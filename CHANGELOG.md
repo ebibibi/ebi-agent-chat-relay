@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Console: an HTML file previews with its own CSS. The preview used a `srcdoc` frame, which
+  inherits the Console's `style-src 'self'` and dropped every style; it now loads
+  `static/html-frame.html`, served with its own policy (inline styles and `data:` images and fonts;
+  no script from the page, no network, no form, no Console access; a clicked link opens a new tab).
+
 - Console front door (#1632): with `CCDB_FRONT_DOOR` (`cloudflare-access`, `gcp-iap` or `jwt`), every
   Console request must carry the proxy's signed assertion for the configured audience, verified
   before any other middleware and in addition to the Console's own sign-in. Off by default; a bad
