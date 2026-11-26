@@ -20,8 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Console: a **🗂️** button under **📍** on the folded situation panel opens it on the family's attached
-  files alone, newest first in one list, without PRs or notes; the panel header has the same toggle,
-  so it works with the panel open and on a phone.
+  files alone, newest first in one list, without PRs or notes; **📄 HTML** lists the HTML documents
+  alone. With the panel open they are buttons beside its title; on a phone they are tabs beside
+  💬 and 📍.
 - Console front door (#1632): with `CCDB_FRONT_DOOR` (`cloudflare-access`, `gcp-iap` or `jwt`), every
   Console request must carry the proxy's signed assertion for the configured audience, verified
   before any other middleware and in addition to the Console's own sign-in. Off by default; a bad
