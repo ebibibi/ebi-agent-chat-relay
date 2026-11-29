@@ -423,6 +423,10 @@ async def _build_system_context(config: RunConfig) -> str | None:
 
         policy = policy_from_env()
         parts.append(agent_guide(policy.scopes if policy is not None else None))
+        # Review decks (ADR-0030) sit beside decision requests: many looks, not one choice.
+        from ..review_deck import agent_guide as review_guide
+
+        parts.append(review_guide())
 
     parts.append(
         "## Situation panel for thread families\n"

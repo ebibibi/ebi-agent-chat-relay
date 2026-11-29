@@ -82,6 +82,7 @@ from .places import clean_name as clean_place
 from .ratelimit import RateLimiter
 from .request_files import DISCORD_CACHE_SECONDS, DISCORD_SCAN, attachment_files, files_for
 from .restart_routes import RestartRoutes, restart_state
+from .reviews import ReviewRoutes
 from .search import SearchRoutes
 from .secretary import SecretaryEventRepository, SecretaryRoutes, apply_deferrals, build_secretary
 from .surface import apply_outcome
@@ -426,6 +427,8 @@ class ConsoleServer:
         r.add_patch(f"{API_PREFIX}/views/{{view_id}}", view_routes.patch)
         r.add_delete(f"{API_PREFIX}/views/{{view_id}}", view_routes.delete)
         page_routes = PageRoutes(self.api)
+        self.review_routes = ReviewRoutes(self, IDENTITY)
+        self.review_routes.register(r, API_PREFIX)
         secretary_routes = SecretaryRoutes(self, self.secretary_events)
         r.add_post(f"{API_PREFIX}/secretary/events", secretary_routes.record)
         r.add_delete(
@@ -823,6 +826,7 @@ class ConsoleServer:
                 "places": await self._place_list(items),
                 "views": await self._view_list(),
                 "pages": await self._page_list(),
+                "reviews": await self.review_routes.open_decks(),
             }
         )
 

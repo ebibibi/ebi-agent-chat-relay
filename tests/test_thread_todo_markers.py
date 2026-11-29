@@ -123,7 +123,8 @@ async def test_prompt_explains_all_three() -> None:
     )
     context = await _build_system_context(config) or ""
     for path, marker in (("waiting", WAIT), ("review", REVIEW), ("action", ACTION)):
-        assert f"/api/threads/$DISCORD_THREAD_ID/{path}" in context
+        # With the closing quote: review decks live under ".../reviews" (ADR-0030).
+        assert f'/api/threads/$DISCORD_THREAD_ID/{path}"' in context
         assert marker in context
 
 
@@ -136,7 +137,8 @@ async def test_prompt_omits_a_disabled_one(monkeypatch: pytest.MonkeyPatch) -> N
         surface=MemorySurface(capabilities=DISCORD_CAPABILITIES), runner=runner, prompt="go"
     )
     context = await _build_system_context(config) or ""
-    assert "/review" not in context
+    # The marker call itself; the review deck guide's ".../reviews" is another endpoint.
+    assert '/api/threads/$DISCORD_THREAD_ID/review"' not in context
     assert "/action" in context
 
 

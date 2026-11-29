@@ -59,7 +59,7 @@ from ..thread_marker import (
 from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
 from ..thread_status import request_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
-from . import ingest_manifest, teams_reply, teams_sync
+from . import ingest_manifest, review_api, teams_reply, teams_sync
 from .attention_api import handle_attention
 from .decision_api import read_mark_request, remember_mark
 from .entra_auth import EntraTokenVerifier, looks_like_jwt
@@ -99,6 +99,7 @@ if TYPE_CHECKING:
     from ..database.pages_repo import PageRepository
     from ..database.repository import SessionRepository
     from ..database.resume_repo import PendingResumeRepository
+    from ..database.review_repo import ReviewDeckRepository
     from ..database.situation_repo import ThreadSituationRepository
     from ..database.summary_repo import ThreadSummaryRepository
     from ..database.task_repo import TaskRepository
@@ -321,6 +322,7 @@ class ApiServer:
         situation_repo: ThreadSituationRepository | None = None,
         decision_repo: DecisionRequestRepository | None = None,
         page_repo: PageRepository | None = None,
+        review_repo: ReviewDeckRepository | None = None,
         transcripts_path: str | None = None,
         ingest_require_complete: bool | None = None,
         teams_vault_root: str | None = None,
@@ -358,6 +360,8 @@ class ApiServer:
         # Decision requests (ADR-0024): what agents asked the person, until answered.
         self.decision_repo = decision_repo
         self.page_repo = page_repo
+        # Review decks (ADR-0030): visual checks a thread asked a person to swipe through.
+        self.review_repo = review_repo
         # Human-activity metering (GET /api/attention). Wired by
         # BridgeComponents.apply_to_api_server; 503 until then.
         self.attention_repo: HumanActivityRepository | None = None
@@ -478,6 +482,13 @@ class ApiServer:
         self.app.router.add_post("/api/pages/{slug}/items", self.add_page_item)
         self.app.router.add_patch("/api/pages/{slug}/items/{key}", self.resolve_page_item)
         self.app.router.add_post("/api/pages/{slug}/files", self.upload_page_file)
+        self.app.router.add_post("/api/threads/{thread_id}/reviews", self.put_review_deck)
+        self.app.router.add_get("/api/threads/{thread_id}/reviews", self.list_review_decks)
+        self.app.router.add_delete(
+            "/api/threads/{thread_id}/reviews/{deck_id}", self.withdraw_review_deck
+        )
+        self.app.router.add_post("/api/reviews/files", self.upload_review_file)
+        self.app.router.add_get("/api/reviews/{deck_id}", self.get_review_deck)
         self.app.router.add_post("/api/threads/{thread_id}/done", self.mark_thread_done)
         self.app.router.add_post("/api/threads/{thread_id}/candidate", self.mark_thread_done)
         self.app.router.add_post("/api/threads/{thread_id}/complete", self.complete_thread)
@@ -2071,6 +2082,26 @@ class ApiServer:
     async def upload_page_file(self, request: web.Request) -> web.Response:
         """POST /api/pages/{slug}/files — keep an image or video an item can attach."""
         return await handle_upload_file(request, self.page_repo)
+
+    async def put_review_deck(self, request: web.Request) -> web.Response:
+        """POST /api/threads/{thread_id}/reviews — register a deck of visual checks."""
+        return await review_api.handle_put_deck(request, self.review_repo)
+
+    async def list_review_decks(self, request: web.Request) -> web.Response:
+        """GET /api/threads/{thread_id}/reviews — the thread's decks, newest first."""
+        return await review_api.handle_list_decks(request, self.review_repo)
+
+    async def withdraw_review_deck(self, request: web.Request) -> web.Response:
+        """DELETE /api/threads/{thread_id}/reviews/{deck_id} — take back an open deck."""
+        return await review_api.handle_withdraw_deck(request, self.review_repo)
+
+    async def get_review_deck(self, request: web.Request) -> web.Response:
+        """GET /api/reviews/{deck_id} — one deck, with its result once answered."""
+        return await review_api.handle_get_deck(request, self.review_repo)
+
+    async def upload_review_file(self, request: web.Request) -> web.Response:
+        """POST /api/reviews/files — keep an image a review card shows."""
+        return await review_api.handle_upload_file(request, self.review_repo)
 
     async def get_situation(self, request: web.Request) -> web.Response:
         """GET /api/threads/{thread_id}/situation — what this parent last wrote for its panel."""

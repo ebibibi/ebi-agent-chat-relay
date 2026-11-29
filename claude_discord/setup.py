@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from .database.pages_repo import PageRepository
     from .database.repository import SessionRepository, UsageStatsRepository
     from .database.resume_repo import PendingResumeRepository
+    from .database.review_repo import ReviewDeckRepository
     from .database.settings_repo import SettingsRepository
     from .database.situation_repo import ThreadSituationRepository
     from .database.summary_repo import ThreadSummaryRepository
@@ -71,6 +72,7 @@ class BridgeComponents:
     situation_repo: ThreadSituationRepository | None = None
     decision_repo: DecisionRequestRepository | None = None
     page_repo: PageRepository | None = None
+    review_repo: ReviewDeckRepository | None = None
     resume_repo: PendingResumeRepository | None = None
     ingest_repo: IngestResultRepository | None = None
     summary_repo: ThreadSummaryRepository | None = None
@@ -119,6 +121,8 @@ class BridgeComponents:
             api_server.decision_repo = self.decision_repo
         if self.page_repo is not None:
             api_server.page_repo = self.page_repo
+        if self.review_repo is not None:
+            api_server.review_repo = self.review_repo
         if self.resume_repo is not None:
             api_server.resume_repo = self.resume_repo
         if self.ingest_repo is not None:
@@ -657,6 +661,7 @@ async def setup_bridge(
         situation_repo=stores.situations,
         decision_repo=stores.decisions,
         page_repo=stores.pages,
+        review_repo=stores.reviews,
         resume_repo=resume_repo,
         ingest_repo=ingest_repo,
         summary_repo=summary_repo,
