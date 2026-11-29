@@ -241,6 +241,7 @@ async function refresh() {
     state.places = data.places || [];
     window.ConsoleViews.onBoard(data.views || []);
     window.ConsolePages.onBoard(data.pages || []);
+    window.ConsoleReview.onBoard(data.reviews || []);
     window.ConsoleFocus.setGuide(data.guide || null);
     window.ConsoleSecretary.onBoard(data.secretary || null);
     window.ConsoleGoals.onBoard();
@@ -509,6 +510,7 @@ function renderNav() {
     window.ConsoleViews.tagNav(),
     window.ConsoleViews.nav(),
     window.ConsolePages.nav(),
+    window.ConsoleReview.nav(),
     window.ConsoleSlots.nav(),
     window.ConsoleSlots.restartBanner(),
     window.ConsoleWorkspace.nav(),
@@ -1018,10 +1020,13 @@ function fillMessages(container, { force = false, toBottom = false } = {}) {
 function syncHash() {
   // The note viewer owns #note/… while it is open (notes.js).
   if (location.hash.startsWith("#note/")) return;
+  // So does the review screen #review/… (review.js).
+  if (location.hash.startsWith("#review/")) return;
   const target = "#" + state.view + (state.open ? "/" + state.open : "");
   if (location.hash !== target) history.replaceState(null, "", target);
 }
 function readHash() {
+  if (location.hash.startsWith("#review/")) return; // review.js opens its own screen
   const [view, item] = location.hash.slice(1).split("/");
   if (isViewKey(view)) state.view = view;
   if (item) { state.open = item; state.selected = item; }

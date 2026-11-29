@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Review decks (experimental, #1609): an agent registers a deck of small visual checks with
+  `POST /api/threads/{id}/reviews`; the person swipes through them in the Console (right approve,
+  left send back with a reason, or an instruction) and the answers return to the thread as one
+  message with a JSON result. See `docs/review-decks.md` and ADR-0030.
 - Evidence-based auto-completion (#1477): `/candidate` accepts an `evidence` body; with
   `CCDB_AUTO_COMPLETE=on` a thread whose waits, decision requests and child threads are all settled
   completes itself after the turn ends. Off by default; `dry-run` reports the verdict only. See

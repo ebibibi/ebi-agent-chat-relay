@@ -159,3 +159,12 @@ async def test_without_the_control_plane_there_is_no_request_format() -> None:
     config = RunConfig(surface=MemorySurface(), runner=runner, prompt="anything")
     context = await _build_system_context(config) or ""
     assert "## Asking the user" not in context
+
+
+async def test_agents_are_told_how_to_send_a_review_deck() -> None:
+    surface = MemorySurface()
+    config = RunConfig(surface=surface, runner=_runner(), prompt="anything")
+    context = await _build_system_context(config) or ""
+    assert "## Asking the user to look: review decks" in context
+    assert "/api/threads/$DISCORD_THREAD_ID/reviews" in context
+    assert '"type": "review_result"' in context

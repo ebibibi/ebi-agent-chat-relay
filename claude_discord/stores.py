@@ -31,6 +31,7 @@ from .database.models import init_db
 from .database.pages_repo import PageRepository
 from .database.repository import SessionRepository, UsageStatsRepository
 from .database.resume_repo import PendingResumeRepository
+from .database.review_repo import ReviewDeckRepository
 from .database.settings_repo import SettingsRepository
 from .database.situation_repo import ThreadSituationRepository
 from .database.summary_repo import ThreadSummaryRepository
@@ -66,6 +67,8 @@ class SessionStores:
     waits: WaitRepository
     #: Screens automation adds to the Console by registering data (``/api/pages``).
     pages: PageRepository
+    #: Review decks: visual checks a person swipes through in the Console (ADR-0030).
+    reviews: ReviewDeckRepository | None = None
 
 
 async def build_session_stores(session_db_path: str) -> SessionStores:
@@ -92,6 +95,8 @@ async def build_session_stores(session_db_path: str) -> SessionStores:
     await pages.init_db()
     # One copy per content of files attached before uploads were deduplicated (#1601).
     pages.start_merging_duplicate_files()
+    reviews = ReviewDeckRepository(session_db_path)
+    await reviews.init_db()
 
     # Adopt every thread this deployment already has, so the ledger answers for
     # all of its conversations rather than only the ones opened from now on.
@@ -118,6 +123,7 @@ async def build_session_stores(session_db_path: str) -> SessionStores:
         attention=attention,
         waits=WaitRepository(session_db_path),
         pages=pages,
+        reviews=reviews,
     )
 
 
