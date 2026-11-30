@@ -150,6 +150,17 @@ class TestPolicy:
             "--upload-pack=touch /tmp/pwned",
             "https://github.com/owner/repo.git\nhttps://evil",
             "",
+            # Path tricks a plain string prefix check would let through.
+            "https://github.com/owner/../someone-else/repo.git",
+            "https://github.com/owner/./../someone-else/repo.git",
+            "https://github.com/owner/%2e%2e/someone-else/repo.git",
+            "https://github.com/owner%2f..%2fsomeone-else/repo.git",
+            "https://github.com/owner-evil/repo.git",
+            "https://github.com/owner//repo.git",
+            "https://github.com/owner\\..\\x/repo.git",
+            "https://github.com/owner/repo.git?x=1",
+            "fd::17",
+            "javascript://github.com/owner/repo.git",
         ],
     )
     def test_refused_remotes(self, url: str) -> None:
@@ -159,6 +170,18 @@ class TestPolicy:
     def test_allowed_remote(self) -> None:
         url = "https://github.com/owner/repo.git"
         assert validate_remote(url, ("https://github.com/owner/",)) == url
+
+    def test_prefix_without_trailing_slash_matches_whole_segments(self) -> None:
+        url = "https://github.com/owner/repo.git"
+        assert validate_remote(url, ("https://github.com/owner",)) == url
+        with pytest.raises(PushRefusedError):
+            validate_remote("https://github.com/owner-evil/r.git", ("https://github.com/owner",))
+
+    def test_scp_like_remote(self) -> None:
+        url = "git@github.com:owner/repo.git"
+        assert validate_remote(url, ("git@github.com:owner/",)) == url
+        with pytest.raises(PushRefusedError):
+            validate_remote("git@github.com:owner/../x/r.git", ("git@github.com:owner/",))
 
     def test_config_off_without_remotes(self) -> None:
         assert GitPushConfig.from_env({}) is None

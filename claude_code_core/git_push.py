@@ -37,6 +37,7 @@ import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
@@ -120,18 +121,52 @@ def validate_branch(branch: str, protected: frozenset[str]) -> str:
     return branch
 
 
+_ENCODED_SEPARATOR_RE = re.compile(r"%(2e|2f|5c)", re.IGNORECASE)
+_SCHEMES = frozenset({"https", "http", "ssh", "git", "file"})
+
+
+def _remote_path(url: str) -> str:
+    """The path part of a URL or of scp-like ``user@host:path`` syntax."""
+    if "://" in url:
+        parts = urlsplit(url)
+        if parts.scheme.lower() not in _SCHEMES:
+            raise PushRefusedError(f"The remote scheme {parts.scheme!r} is not allowed.")
+        if parts.query or parts.fragment:
+            raise PushRefusedError("The remote URL must not have a query or fragment.")
+        if parts.scheme.lower() in ("http", "https") and "@" in parts.netloc:
+            raise PushRefusedError("The remote URL must not carry a user name or credential.")
+        return parts.path
+    if ":" not in url:
+        raise PushRefusedError("The remote must be a URL or user@host:path.")
+    return url.split(":", 1)[1]
+
+
+def _matches_prefix(url: str, prefix: str) -> bool:
+    """Whole-segment prefix match: ``.../owner`` must not admit ``.../owner-evil``."""
+    if url == prefix:
+        return True
+    if not url.startswith(prefix):
+        return False
+    return prefix.endswith(("/", ":")) or url[len(prefix)] == "/"
+
+
 def validate_remote(url: str, prefixes: Sequence[str]) -> str:
-    """The remote must start with an allowed prefix and carry no credential or option."""
+    """Refuse anything but a plain remote under an allowed prefix.
+
+    A string prefix check alone is bypassable (``https://host/owner/../other``),
+    so the path is checked segment by segment first: no ``.`` or ``..``, no
+    empty segment, no backslash and no percent-encoded dot, slash or backslash.
+    With those gone, a whole-segment prefix match is a real path prefix.
+    """
     url = url.strip()
     if not url or any(ch.isspace() or ord(ch) < 32 for ch in url) or url.startswith("-"):
         raise PushRefusedError("The remote URL is empty or contains forbidden characters.")
-    if "://" in url:
-        authority = url.split("://", 1)[1].split("/", 1)[0]
-        if "@" in authority and url.lower().startswith(("http://", "https://")):
-            raise PushRefusedError("The remote URL must not carry a user name or credential.")
-    if "::" in url or url.lower().startswith("ext::"):
-        raise PushRefusedError("Remote helpers in the URL are not allowed.")
-    if not any(url.startswith(prefix) for prefix in prefixes):
+    if "::" in url or "\\" in url or _ENCODED_SEPARATOR_RE.search(url):
+        raise PushRefusedError("The remote URL contains a remote helper or an encoded separator.")
+    segments = _remote_path(url).strip("/").split("/")
+    if any(segment in ("", ".", "..") for segment in segments):
+        raise PushRefusedError("The remote path must not contain empty, '.' or '..' segments.")
+    if not any(_matches_prefix(url, prefix) for prefix in prefixes):
         raise PushRefusedError(f"The remote {url!r} is not in {REMOTES_ENV}.")
     return url
 
@@ -144,36 +179,88 @@ def _relay_git_env() -> dict[str, str]:
     return env
 
 
+def _decode(data: bytes | None) -> str:
+    return (data or b"").decode("utf-8", errors="replace").strip()
+
+
 async def _run(
     argv: Sequence[str],
     *,
     env: Mapping[str, str],
     cwd: str | None = None,
-    stdout_path: str | None = None,
     timeout: float = GIT_TIMEOUT_SECONDS,
 ) -> tuple[int, str, str]:
-    """Run ``argv``; stdout to a file when ``stdout_path`` is given. Returns (code, out, err)."""
-    handle = open(stdout_path, "wb") if stdout_path else None  # noqa: SIM115
+    """Run ``argv`` and return (exit code, stdout, stderr); 124 on timeout."""
+    process = await asyncio.create_subprocess_exec(
+        *argv,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env=dict(env),
+        cwd=cwd,
+    )
     try:
-        process = await asyncio.create_subprocess_exec(
-            *argv,
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=handle if handle else asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            env=dict(env),
-            cwd=cwd,
+        out, err = await asyncio.wait_for(process.communicate(), timeout=timeout)
+    except TimeoutError:
+        process.kill()
+        await process.wait()
+        return 124, "", f"timed out after {timeout:.0f}s"
+    return process.returncode or 0, _decode(out), _decode(err)
+
+
+EXCEEDED = -1
+
+
+async def _run_to_file(
+    argv: Sequence[str],
+    *,
+    env: Mapping[str, str],
+    cwd: str,
+    path: str,
+    limit: int,
+    timeout: float = GIT_TIMEOUT_SECONDS,
+) -> tuple[int, str]:
+    """Stream stdout into ``path``, killing the process once it passes ``limit`` bytes.
+
+    Returns (exit code, stderr); :data:`EXCEEDED` when the limit stopped it.
+    The cap is enforced while the bytes arrive, so an agent cannot make the
+    relay write more than ``limit`` to disk.
+    """
+    process = await asyncio.create_subprocess_exec(
+        *argv,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env=dict(env),
+        cwd=cwd,
+    )
+    assert process.stdout is not None and process.stderr is not None
+    exceeded = False
+
+    async def copy() -> None:
+        nonlocal exceeded
+        written = 0
+        with open(path, "wb") as handle:
+            while chunk := await process.stdout.read(64 * 1024):  # type: ignore[union-attr]
+                written += len(chunk)
+                if written > limit:
+                    exceeded = True
+                    process.kill()
+                    return
+                handle.write(chunk)
+
+    try:
+        _, err = await asyncio.wait_for(
+            asyncio.gather(copy(), process.stderr.read()), timeout=timeout
         )
-        try:
-            out, err = await asyncio.wait_for(process.communicate(), timeout=timeout)
-        except TimeoutError:
-            process.kill()
-            await process.wait()
-            return 124, "", f"timed out after {timeout:.0f}s"
-    finally:
-        if handle:
-            handle.close()
-    decode = lambda data: (data or b"").decode("utf-8", errors="replace").strip()  # noqa: E731
-    return process.returncode or 0, decode(out), decode(err)
+        await process.wait()
+    except TimeoutError:
+        process.kill()
+        await process.wait()
+        return 124, f"timed out after {timeout:.0f}s"
+    if exceeded:
+        return EXCEEDED, ""
+    return process.returncode or 0, _decode(err)
 
 
 def _first_lines(text: str, limit: int = 3) -> str:
@@ -199,11 +286,9 @@ class GitPusher:
         self._git = git
         self._locks: dict[str, asyncio.Lock] = {}
 
-    async def _as_agent(
-        self, repo: str, args: Sequence[str], stdout_path: str | None = None
-    ) -> tuple[int, str, str]:
+    async def _as_agent(self, repo: str, args: Sequence[str]) -> tuple[int, str, str]:
         argv = [*self._agent_prefix, self._git, "-C", repo, *args]
-        return await _run(argv, env=self._agent_env, cwd=repo, stdout_path=stdout_path)
+        return await _run(argv, env=self._agent_env, cwd=repo)
 
     async def origin_url(self, repo: str) -> str:
         code, out, _ = await self._as_agent(repo, ["config", "--get", "remote.origin.url"])
@@ -238,19 +323,30 @@ class GitPusher:
         await self._ensure_mirror(mirror, relay_env)
         with tempfile.TemporaryDirectory(prefix="ccdb-push-", dir=self._config.mirror_dir) as tmp:
             bundle = os.path.join(tmp, "branch.bundle")
-            # 1. As the agent: the branch as a bundle on stdout (the relay owns the file).
-            code, _, err = await self._as_agent(
-                repo,
-                ["bundle", "create", "-", f"refs/heads/{branch}"],
-                stdout_path=bundle,
+            # 1. As the agent: the branch as a bundle on stdout, capped as it streams.
+            code, err = await _run_to_file(
+                [
+                    *self._agent_prefix,
+                    self._git,
+                    "-C",
+                    repo,
+                    "bundle",
+                    "create",
+                    "-",
+                    f"refs/heads/{branch}",
+                ],
+                env=self._agent_env,
+                cwd=repo,
+                path=bundle,
+                limit=self._config.max_bundle_bytes,
             )
+            if code == EXCEEDED:
+                raise PushRefusedError("The branch is larger than CCDB_GIT_PUSH_MAX_BUNDLE_MB.")
             if code != 0:
                 raise PushFailedError(
                     f"Could not read {branch!r} from the repository "
                     f"({_first_lines(err) or f'exit code {code}'})."
                 )
-            if os.path.getsize(bundle) > self._config.max_bundle_bytes:
-                raise PushRefusedError("The branch is larger than CCDB_GIT_PUSH_MAX_BUNDLE_MB.")
             # 2. As the relay, in its own mirror: fetch the data, objects checked.
             incoming = f"refs/ccdb-incoming/{branch}"
             code, _, err = await _run(
