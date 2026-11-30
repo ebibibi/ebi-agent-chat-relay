@@ -1,6 +1,39 @@
-# Contributing to claude-code-discord-bridge
+# Contributing to Ebi Agent Chat Relay
 
-Thanks for your interest in contributing! This project was built by Claude Code and welcomes contributions from both humans and AI agents.
+Thanks for your interest in contributing! This project was built by Claude Code and welcomes
+contributions from both humans and AI agents.
+
+## External pull requests are welcome
+
+You do not need to be a collaborator, and you do not need to ask first for a bug fix, a test, a
+doc fix or a translation. Fork the repository and open a pull request.
+
+- **No DCO, no CLA.** You do not sign anything or add `Signed-off-by` lines. The project is MIT
+  licensed, and by opening a pull request you agree that your contribution is licensed under the
+  same MIT license (inbound = outbound).
+- **AI-written pull requests are fine**, from your own Claude Code, Codex or anything else. The bar
+  is the same as for a human: it works, it is tested, and you can explain it.
+- **Bigger changes** (a new backend, a new frontend, a change to the security model or a public
+  configuration surface): open an issue or a [discussion](https://github.com/ebibibi/ebi-agent-chat-relay/discussions)
+  first, so the design is agreed before you spend the time.
+- **Security problems are not issues.** Report them privately; see
+  [`.github/SECURITY.md`](.github/SECURITY.md).
+
+## From fork to release
+
+| Step | What happens | Who |
+|---|---|---|
+| 1. Issue | Every pull request to `main` must close an issue (the `require-linked-issue` check). Use an existing issue or open one with the problem and what "done" means | You |
+| 2. Branch | Fork, then branch from `main` (names below) | You |
+| 3. Pull request | Open it against `main` with `Closes #<issue>` in the description. The template lists the checks | You |
+| 4. CI approval | Workflow runs from forks wait until a maintainer approves them (the repository requires approval for every external contributor). This is a safety step, not a judgement on your change; if it has waited more than a few days, comment on the pull request | Maintainer |
+| 5. CI | `test (3.12)` and `test (3.13)`: `ruff check`, `ruff format --check`, `pyright`, and `pytest` with branch coverage of at least 75%. Also CodeQL (`Analyze`) and `require-linked-issue`. All must pass | Automatic |
+| 6. Review | A maintainer reviews every external pull request. Owner pull requests are auto-approved; yours are not, and that is intended. Expect questions or requested changes | Maintainer |
+| 7. Merge | Squash merge into `main` | Maintainer |
+| 8. Release | Every merge becomes a patch release automatically (see [Versioning](#versioning)). You never bump the version | Automatic |
+
+If CI fails on something unrelated to your change, say so in the pull request; do not disable a
+check or lower the coverage threshold to get green.
 
 ## Branch Workflow
 
@@ -15,15 +48,17 @@ main (always releasable)
 
 ### Steps
 
-1. **Fork** the repo (or create a branch if you have write access)
-2. **Create a branch** from `main`:
+1. **Open or pick an issue** (required: the pull request must close one)
+2. **Fork** the repo (or create a branch if you have write access)
+3. **Create a branch** from `main`:
    ```bash
    git checkout -b feature/your-feature-name
    ```
-3. **Make your changes** — write code, add tests
-4. **Push** your branch and **open a PR** against `main`
-5. **CI runs automatically** — tests + lint on Python 3.12/3.13, plus CodeQL security scanning
-6. Once CI passes and the PR is reviewed, it gets **merged to main**
+4. **Make your changes** — write code, add tests
+5. **Push** your branch and **open a PR** against `main`, with `Closes #<issue>` in the description
+6. **CI runs** once a maintainer approves the run — tests + lint + types on Python 3.12/3.13, plus
+   CodeQL security scanning
+7. Once CI passes and the PR is reviewed, it gets **squash-merged to main**
 
 ### Branch Naming
 
@@ -183,14 +218,15 @@ unreadable path falls back to a generic prompt rather than dropping the work.
 
 1. Fork the repo and create a feature branch
 2. Write tests for new functionality
-3. Run locally before pushing:
+3. Run locally before pushing (the same commands CI runs):
    ```bash
-   uv run ruff check claude_discord/
-   uv run ruff format --check claude_discord/
-   uv run pytest tests/ -v
+   uv run ruff check claude_discord/ claude_teams/
+   uv run ruff format --check claude_discord/ claude_teams/
+   uv run pyright claude_discord/ claude_teams/
+   uv run pytest tests/ --cov=claude_discord --cov-branch --cov-fail-under=75
    ```
-4. Submit a PR with a clear description of what and why
-5. CI will run automatically — all checks must pass
+4. Submit a PR that closes an issue (`Closes #123`) with a clear description of what and why
+5. CI runs after a maintainer approves the run — all checks must pass
 
 ## Versioning
 

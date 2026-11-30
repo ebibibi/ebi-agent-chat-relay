@@ -228,8 +228,13 @@ contributing with your own Claude Code or Codex. PRs from humans and from agents
   [bug reports](https://github.com/ebibibi/ebi-agent-chat-relay/issues/new?template=bug_report.md) are gold.
 - 💡 **Ideas** go in a [feature request](https://github.com/ebibibi/ebi-agent-chat-relay/issues/new?template=feature_request.md).
 
+External pull requests are welcome, and there is **no DCO or CLA** to sign: contributions are
+MIT, like the rest of the project. Each pull request closes an issue, CI runs once a maintainer
+approves the run, and every merge is released automatically.
+
 Setup is one command (`uv sync --dev`). Read
-**[CONTRIBUTING.md](CONTRIBUTING.md)** for the workflow.
+**[CONTRIBUTING.md](CONTRIBUTING.md)** for the workflow, from fork to release. Security problems
+go through [private reporting](.github/SECURITY.md), not issues.
 
 ---
 
