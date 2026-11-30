@@ -153,8 +153,10 @@ def _refusal(settings: ContainerSettings, backend: str, launch: Launch) -> str |
 class ContainerEnvironment:
     name = CONTAINER
 
-    def __init__(self, settings: ContainerSettings) -> None:
+    def __init__(self, settings: ContainerSettings, run_as: tuple[int, int] | None = None) -> None:
         self._settings = settings
+        # With CCDB_AGENT_USER the container runs as the agent, not the relay.
+        self._run_as = run_as
 
     async def preflight(self, backend: str, launch: Launch) -> str | None:
         settings = self._settings
@@ -191,13 +193,18 @@ class ContainerEnvironment:
         problem = _refusal(self._settings, backend, launch)
         if problem:
             raise ExecutionRefusedError(problem)
-        getuid = getattr(os, "getuid", None)
-        getgid = getattr(os, "getgid", None)
+        if self._run_as is not None:
+            uid, gid = self._run_as
+        else:
+            getuid = getattr(os, "getuid", None)
+            getgid = getattr(os, "getgid", None)
+            uid = getuid() if getuid else None
+            gid = getgid() if getgid else None
         argv = build_container_argv(
             self._settings,
             launch,
             _mounts(self._settings, backend, launch),
-            uid=getuid() if getuid else None,
-            gid=getgid() if getgid else None,
+            uid=uid,
+            gid=gid,
         )
         return replace(launch, argv=argv)

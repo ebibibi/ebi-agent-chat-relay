@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Secret isolation (#1613): with `CCDB_AGENT_USER` set, every CLI backend runs as a separate OS
+  user with an allowlisted environment, so the relay's start-up environment, git credentials and
+  tokens are unreadable from the agent and its children. Off by default; fails closed. Proven by
+  an end-to-end test that runs as root in CI. See `docs/secret-isolation.md` and ADR-0031.
 - Review decks (experimental, #1609): an agent registers a deck of small visual checks with
   `POST /api/threads/{id}/reviews`; the person swipes through them in the Console (right approve,
   left send back with a reason, or an instruction) and the answers return to the thread as one
