@@ -24,7 +24,6 @@ from aiohttp import web
 from claude_code_core.execution import ExecutionConfig
 from claude_code_core.execution.agent_user import (
     AgentUserSettings,
-    agent_environment,
     relay_can_switch,
     wrap_argv,
 )
@@ -48,7 +47,13 @@ def _pusher(config: GitPushConfig, agent: AgentUserSettings) -> GitPusher | None
         _pushers[key] = GitPusher(
             config,
             agent_prefix=wrap_argv(agent, setpriv, ()),
-            agent_env=agent_environment(agent, os.environ),
+            # Only what git needs: the agent's repository config runs with this.
+            agent_env={
+                "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                "HOME": agent.home,
+                "LC_ALL": "C",
+                "GIT_TERMINAL_PROMPT": "0",
+            },
         )
     return _pushers[key]
 
