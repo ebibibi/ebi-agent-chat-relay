@@ -387,7 +387,9 @@ class EventProcessor:
 
             # Interrupt the runner so _run_helper can rerun with a guardrail.
             # Skip when post_compact_rerun=True (guardrail already active; avoid loops).
-            if not self._config.post_compact_rerun:
+            # Skip a manual compact too: the prompt *is* /compact, so a rerun would
+            # compact the fresh summary again and fail with an empty summary (#1624).
+            if not self._config.post_compact_rerun and event.compact_trigger != "manual":
                 self._compact_occurred = True
                 await self._config.runner.interrupt()
 
