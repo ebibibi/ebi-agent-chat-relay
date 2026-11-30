@@ -818,6 +818,39 @@ class TestCompactHandling:
         assert p.compact_occurred is False
 
     @pytest.mark.asyncio
+    async def test_manual_compact_does_not_interrupt_or_rerun(
+        self, thread: MagicMock, runner: MagicMock
+    ) -> None:
+        """A user's /compact is the whole turn: re-running it compacts twice (#1624)."""
+        runner.interrupt = AsyncMock()
+        thread.send = AsyncMock(return_value=MagicMock(embeds=[]))
+        config = _make_config(thread, runner)
+        p = EventProcessor(config)
+
+        await p.process(
+            StreamEvent(message_type=MessageType.SYSTEM, is_compact=True, compact_trigger="manual")
+        )
+
+        runner.interrupt.assert_not_awaited()
+        assert p.compact_occurred is False
+
+    @pytest.mark.asyncio
+    async def test_auto_compact_still_interrupts(
+        self, thread: MagicMock, runner: MagicMock
+    ) -> None:
+        runner.interrupt = AsyncMock()
+        thread.send = AsyncMock(return_value=MagicMock(embeds=[]))
+        config = _make_config(thread, runner)
+        p = EventProcessor(config)
+
+        await p.process(
+            StreamEvent(message_type=MessageType.SYSTEM, is_compact=True, compact_trigger="auto")
+        )
+
+        runner.interrupt.assert_awaited_once()
+        assert p.compact_occurred is True
+
+    @pytest.mark.asyncio
     async def test_progress_resets_stall_timer(self) -> None:
         thread = MagicMock()
         thread.send = AsyncMock(return_value=MagicMock(embeds=[]))
