@@ -49,8 +49,34 @@ jobs:
         env:
           HOME: ${{ runner.temp }}/fakehome
 
+  secret-isolation:
+    # Proves that with CCDB_AGENT_USER the agent cannot read the relay's
+    # secrets (tests/test_secret_isolation_e2e.py). Switching uid needs root, so
+    # this runs on a GitHub-hosted runner, which has passwordless sudo.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --dev
+
+      - name: Secret isolation end to end (as root)
+        run: >
+          sudo env CCDB_REQUIRE_ISOLATION_E2E=1 PYTHONDONTWRITEBYTECODE=1
+          .venv/bin/python -m pytest tests/test_secret_isolation_e2e.py -v -p no:cacheprovider
+
   notify-failure:
-    needs: [test]
+    needs: [test, secret-isolation]
     if: failure()
     runs-on: [self-hosted, linux, x64]
     steps:

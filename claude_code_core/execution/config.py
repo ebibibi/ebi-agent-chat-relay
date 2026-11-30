@@ -21,6 +21,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from .agent_user import AgentUserSettings, parse_agent_user
+
 HOST = "host"
 NATIVE = "native"
 BWRAP = "bwrap"
@@ -205,6 +207,8 @@ class ExecutionConfig:
     bwrap: BwrapSettings = field(default_factory=BwrapSettings)
     container: ContainerSettings = field(default_factory=ContainerSettings)
     ssh: SshSettings = field(default_factory=SshSettings)
+    # Set only when ``CCDB_AGENT_USER`` is: every CLI then runs as that user.
+    agent_user: AgentUserSettings | None = None
     # ``error`` concerns the mode selection itself and refuses every turn;
     # ``mode_errors`` refuse only turns that run in that mode.
     error: str | None = None
@@ -274,6 +278,9 @@ class ExecutionConfig:
         )
         native_errors: list[str] = []
         native = _parse_native(source, native_errors)
+        # A deployment-wide security setting: a mistake in it refuses every turn,
+        # because running as the relay's user is what the operator ruled out.
+        agent_user = parse_agent_user(source, errors)
 
         def joined(found: list[str]) -> str | None:
             return "Execution environment misconfigured: " + " ".join(found) if found else None
@@ -295,6 +302,7 @@ class ExecutionConfig:
             bwrap=bwrap,
             container=container,
             ssh=ssh,
+            agent_user=agent_user,
             error=joined(errors),
             mode_errors=mode_errors,
         )

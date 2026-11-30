@@ -39,3 +39,4 @@ earlier ADR instead of rewriting its history.
 - [ADR-0028: Make Console pages a posting queue for any network](0028-make-pages-a-posting-queue-for-any-network.md) — Free target labels, byte-checked attachments, named counting rules (accepted, 2026-11-22).
 - [ADR-0029: Keep goals in one Markdown note and place threads under them](0029-keep-goals-in-a-markdown-note-and-place-threads-under-them.md) — Goals view: note as the only copy, goal → project → thread, pins stay (accepted, 2026-11-24).
 - [ADR-0030: Add review decks beside decision requests, not as a kind of them](0030-add-review-decks-beside-decision-requests.md) — Swipe visual checks, answered through the reply path (accepted, 2026-11-30).
+- [ADR-0031: Run agents as a separate OS user to keep the relay's secrets out of reach](0031-run-agents-as-a-separate-os-user-to-isolate-relay-secrets.md) — Opt-in `CCDB_AGENT_USER`: allowlisted environment and a setpriv drop on every launch (accepted, 2026-11-30).
