@@ -207,3 +207,23 @@ class TestEndpoint:
         response = await handle_git_push(make_mocked_request("POST", "/api/git/push"))
         assert response.status == 409
         assert b"CCDB_AGENT_USER" in response.body  # type: ignore[operator]
+
+
+class TestStreamingCap:
+    async def test_cap_kills_children_that_hold_the_pipes(self, tmp_path: Path) -> None:
+        import time
+
+        from claude_code_core.git_push import EXCEEDED, _run_to_file
+
+        started = time.monotonic()
+        code, _ = await _run_to_file(
+            ["sh", "-c", "yes >&2 & yes"],  # a child floods stderr, the parent stdout
+            env={"PATH": "/usr/bin:/bin"},
+            cwd=str(tmp_path),
+            path=str(tmp_path / "out"),
+            limit=1024,
+            timeout=20,
+        )
+        assert code == EXCEEDED
+        assert time.monotonic() - started < 10  # not the timeout: the whole group died
+        assert (tmp_path / "out").stat().st_size <= 1024

@@ -29,10 +29,12 @@ See ``docs/secret-isolation.md``.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import logging
 import os
 import re
+import signal
 import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -209,6 +211,15 @@ async def _run(
 
 
 EXCEEDED = -1
+_STDERR_LIMIT = 64 * 1024
+
+
+def _kill_group(process: asyncio.subprocess.Process) -> None:
+    """Kill the process and everything it started in its session."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, signal.SIGKILL)
+    with contextlib.suppress(ProcessLookupError):
+        process.kill()
 
 
 async def _run_to_file(
@@ -220,11 +231,14 @@ async def _run_to_file(
     limit: int,
     timeout: float = GIT_TIMEOUT_SECONDS,
 ) -> tuple[int, str]:
-    """Stream stdout into ``path``, killing the process once it passes ``limit`` bytes.
+    """Stream stdout into ``path``, killing the process group once it passes ``limit`` bytes.
 
     Returns (exit code, stderr); :data:`EXCEEDED` when the limit stopped it.
     The cap is enforced while the bytes arrive, so an agent cannot make the
-    relay write more than ``limit`` to disk.
+    relay write more than ``limit`` to disk. The process gets its own session,
+    so killing it also kills the children (git's pack-objects) that would
+    otherwise keep the pipes open, and at most ``_STDERR_LIMIT`` bytes of
+    stderr are kept.
     """
     process = await asyncio.create_subprocess_exec(
         *argv,
@@ -233,29 +247,36 @@ async def _run_to_file(
         stderr=asyncio.subprocess.PIPE,
         env=dict(env),
         cwd=cwd,
+        start_new_session=True,
     )
-    assert process.stdout is not None and process.stderr is not None
+    stdout, stderr = process.stdout, process.stderr
+    if stdout is None or stderr is None:  # pragma: no cover - PIPE always sets both
+        raise PushFailedError("Could not read the agent's output.")
     exceeded = False
 
     async def copy() -> None:
         nonlocal exceeded
         written = 0
         with open(path, "wb") as handle:
-            while chunk := await process.stdout.read(64 * 1024):  # type: ignore[union-attr]
+            while chunk := await stdout.read(64 * 1024):
                 written += len(chunk)
                 if written > limit:
                     exceeded = True
-                    process.kill()
+                    _kill_group(process)
                     return
                 handle.write(chunk)
 
+    async def read_stderr() -> bytes:
+        kept = await stderr.read(_STDERR_LIMIT)
+        while await stderr.read(64 * 1024):  # drain the rest without keeping it
+            pass
+        return kept
+
     try:
-        _, err = await asyncio.wait_for(
-            asyncio.gather(copy(), process.stderr.read()), timeout=timeout
-        )
-        await process.wait()
+        _, err = await asyncio.wait_for(asyncio.gather(copy(), read_stderr()), timeout=timeout)
+        await asyncio.wait_for(process.wait(), timeout=10)
     except TimeoutError:
-        process.kill()
+        _kill_group(process)
         await process.wait()
         return 124, f"timed out after {timeout:.0f}s"
     if exceeded:
