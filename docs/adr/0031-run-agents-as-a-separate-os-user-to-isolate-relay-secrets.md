@@ -98,7 +98,7 @@ in this change:
 | Part | Where | Why |
 |---|---|---|
 | Separate uid, allowlisted environment | Engine, this ADR | Useful to every deployment, independent of cloud and git host |
-| git credentials only on the relay side | Engine, issue #1614 | Generic, but it must not run git as the relay inside an agent-controlled repository (its `.git/config` and hooks would execute with the relay's privileges): the relay has to read commits out as the agent and push from a repository it owns, to an operator-allowed remote. That is a component of its own |
+| git credentials only on the relay side | Engine, `POST /api/git/push` (#1614) | Generic, but it must not run git as the relay inside an agent-controlled repository (its `.git/config` and hooks would execute with the relay's privileges): the relay has to read commits out as the agent and push from a repository it owns, to an operator-allowed remote. That is a component of its own |
 | Model calls through a local credential proxy | Engine, issue #1615, when needed | The mechanism is generic, but the default deployment signs in with a CLI subscription whose OAuth refresh tokens rotate; proxying it would mean the relay taking over the CLI's refresh. It pays off for API-key and managed-identity deployments, so it is built with the first one |
 | Which identity each cloud gives the runner, Key Vault wiring, image layout | Platform (not this repository) | Cloud-specific |
 

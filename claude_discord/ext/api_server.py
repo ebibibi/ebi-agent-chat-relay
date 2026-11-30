@@ -63,6 +63,7 @@ from . import ingest_manifest, review_api, teams_reply, teams_sync
 from .attention_api import handle_attention
 from .decision_api import read_mark_request, remember_mark
 from .entra_auth import EntraTokenVerifier, looks_like_jwt
+from .git_push_api import handle_git_push
 from .pages_api import (
     handle_add_item,
     handle_delete_page,
@@ -466,6 +467,7 @@ class ApiServer:
         self.app.router.add_get("/api/slots", self.list_slots)
         self.app.router.add_post("/api/slots/{thread_id}/{action}", self.slot_action)
         self.app.router.add_get("/api/restart", self.get_restart)
+        self.app.router.add_post("/api/git/push", self.git_push)
         self.app.router.add_post("/api/restart", self.reserve_restart)
         self.app.router.add_delete("/api/restart", self.cancel_restart)
         self.app.router.add_get("/api/attention", self.get_attention)
@@ -1147,6 +1149,10 @@ class ApiServer:
     async def reserve_restart(self, request: web.Request) -> web.Response:
         """POST /api/restart — hold the queue and restart once idle (see restart_api)."""
         return await handle_reserve_restart(request, self.bot, self.resume_repo)
+
+    async def git_push(self, request: web.Request) -> web.Response:
+        """POST /api/git/push — push an agent's branch with the relay's credential."""
+        return await handle_git_push(request)
 
     async def get_restart(self, request: web.Request) -> web.Response:
         """GET /api/restart — the reserved restart's state."""

@@ -233,3 +233,66 @@ def test_a_relay_home_the_agent_can_enter_is_refused(layout: dict[str, Path]) ->
     assert completed.returncode != 0
     assert "reachable by the agent user" in completed.stderr
     assert completed.stdout == ""
+
+
+async def test_relay_pushes_for_the_agent_without_running_its_repo_config(
+    layout: dict[str, Path],
+) -> None:
+    from claude_code_core.execution.agent_user import AgentUserSettings, wrap_argv
+    from claude_code_core.git_push import GitPushConfig, GitPusher
+
+    nobody = pwd.getpwnam("nobody")
+    agent = AgentUserSettings(
+        uid=nobody.pw_uid, gid=nobody.pw_gid, name="nobody", home=str(layout["agent_home"])
+    )
+    as_agent = list(wrap_argv(agent, shutil.which("setpriv") or "setpriv", ()))
+    agent_env = {"PATH": "/usr/bin:/bin", "HOME": str(layout["agent_home"])}
+    repo = layout["work"] / "repo"
+    marker = layout["base"] / "pwned"
+    identity = ["-c", "user.name=agent", "-c", "user.email=agent@example.invalid"]
+
+    def agent_git(*args: str) -> None:
+        subprocess.run(
+            [*as_agent, "git", *identity, *args], cwd=layout["work"], env=agent_env, check=True
+        )
+
+    agent_git("init", "--quiet", "-b", "feat/x", str(repo))
+    agent_git("-C", str(repo), "commit", "--quiet", "--allow-empty", "-m", "agent work")
+    # Hostile configuration a compromised agent could plant for the relay to run.
+    agent_git("-C", str(repo), "config", "core.fsmonitor", f"touch {marker}")
+    agent_git("-C", str(repo), "config", "core.hooksPath", str(layout["work"]))
+    hook = layout["work"] / "pre-push"
+    subprocess.run([*as_agent, "sh", "-c", f"printf '#!/bin/sh\\ntouch {marker}\\n' > {hook}"])
+    hook.chmod(0o755)
+
+    # The remote lives in the relay's private home: the agent cannot reach it.
+    remote = layout["relay_home"] / "remote.git"
+    subprocess.run(["git", "init", "--bare", "--quiet", str(remote)], check=True)
+    denied = subprocess.run(
+        [*as_agent, "git", "-C", str(repo), "push", f"file://{remote}", "feat/x"],
+        cwd=layout["work"],
+        env=agent_env,
+        capture_output=True,
+        text=True,
+    )
+    assert denied.returncode != 0
+
+    pusher = GitPusher(
+        GitPushConfig(
+            remote_prefixes=(f"file://{layout['relay_home']}/",),
+            mirror_dir=str(layout["relay_home"] / "mirrors"),
+            protected=frozenset({"main"}),
+            max_bundle_bytes=10 * 1024 * 1024,
+        ),
+        agent_prefix=as_agent,
+        agent_env=agent_env,
+    )
+    result = await pusher.push(str(repo), "feat/x", f"file://{remote}")
+    pushed = subprocess.run(
+        ["git", "-C", str(remote), "rev-parse", "refs/heads/feat/x"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert pushed == result.commit
+    assert not marker.exists()
