@@ -105,10 +105,41 @@ ENV CCDB_AGENT_USER=agent
 ## Git credentials stay with the relay
 
 With isolation on, the agent has no git credential: none in its environment, none in its home, and
-the relay's own are unreadable. It can commit locally. Pushing needs the relay to do it on the
-agent's behalf, without running git *as the relay* inside a repository whose `.git/config` and
-hooks the agent controls (that would execute agent-chosen code with the relay's privileges). That
-relay-side push is tracked in issue #1614.
+the relay's own are unreadable. It can commit locally, and asks the relay to push:
+
+```bash
+curl -s -X POST "$CCDB_API_URL/api/git/push" -H "Authorization: Bearer $CCDB_API_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"path": "/work/repo", "branch": "feat/issue-12-fix"}'   # "remote" optional: origin
+```
+
+The relay authenticates with **its own** git credential configuration (a credential helper, a
+token in its private home), which the agent never sees. The obvious implementation, running
+`git push` as the relay inside the agent's repository, would execute whatever the agent wrote into
+that repository's `.git/config` and hooks (`core.fsmonitor`, `core.sshCommand`,
+`credential.helper`, `pre-push`, `url.*.insteadOf`) with the relay's privileges. So the relay never
+runs git there:
+
+1. **As the agent**, `git bundle create - refs/heads/<branch>` writes the branch to a file the
+   relay opened. Whatever the repository's configuration does, it does as the agent.
+2. **As the relay**, in a bare mirror it owns, the bundle is fetched with object checking on. A
+   bundle is data, like a fetch from an untrusted remote.
+3. **As the relay**, the commit is pushed from the mirror, never forced, to `refs/heads/<branch>`
+   only, and only to a remote URL that starts with an allowed prefix.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CCDB_GIT_PUSH_REMOTES` | unset (off) | Comma-separated URL prefixes the relay may push to, for example `https://github.com/your-org/` |
+| `CCDB_GIT_PUSH_PROTECTED` | `main,master` | Branches the endpoint refuses to push to. Protect them on the remote as well |
+| `CCDB_GIT_PUSH_MIRROR_DIR` | `$XDG_STATE_HOME/ccdb/git-push` | The relay-owned mirrors |
+| `CCDB_GIT_PUSH_MAX_BUNDLE_MB` | `512` | Largest branch accepted |
+
+Answers: `200` with the pushed commit; `403` for a refused branch name, protected branch or remote
+(including a URL with a user name or credential in it, or a remote helper such as `ext::`); `404`
+when `CCDB_GIT_PUSH_REMOTES` is unset; `409` without `CCDB_AGENT_USER` (the agent would already
+hold the relay's credentials, so the endpoint would add nothing); `502` when git fails. Opening a
+pull request is the git host's API and stays outside the relay: use a token scoped to that, or let
+the platform do it.
 
 ## What is not covered
 

@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   user with an allowlisted environment, so the relay's start-up environment, git credentials and
   tokens are unreadable from the agent and its children. Off by default; fails closed. Proven by
   an end-to-end test that runs as root in CI. See `docs/secret-isolation.md` and ADR-0031.
+- Relay-side git push (#1614): with secret isolation on and `CCDB_GIT_PUSH_REMOTES` set, an agent
+  asks `POST /api/git/push` to push a branch. The relay reads the branch as the agent into a bundle,
+  fetches it into a mirror it owns and pushes from there with its own credential: never forced,
+  never to a protected branch, only to an allowed remote, and never running the agent
+  repository's configuration or hooks.
 - Review decks (experimental, #1609): an agent registers a deck of small visual checks with
   `POST /api/threads/{id}/reviews`; the person swipes through them in the Console (right approve,
   left send back with a reason, or an instruction) and the answers return to the thread as one
