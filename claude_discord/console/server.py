@@ -1231,6 +1231,10 @@ class ConsoleServer:
         )
         return web.json_response({"status": "stopping"}, status=202)
 
+    async def halt_item(self, item_id: str, who: str) -> web.Response | None:
+        """Stop the item's running turn for a caller outside the Console (see ``_halt``)."""
+        return await self._halt(item_id, who)
+
     async def _halt(self, item_id: str, who: str) -> web.Response | None:
         """Interrupt the item's running turn; an error response, or None when it stops.
 

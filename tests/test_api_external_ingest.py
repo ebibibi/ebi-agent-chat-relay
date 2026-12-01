@@ -64,6 +64,8 @@ class TestExternalAppSurface:
             "/api/teams/reply/status",
             # Token-gated; closes only the threads drafted for the named Teams thread.
             "/api/teams/reply/done",
+            # Token-gated; stops only the drafts running for the named Teams thread.
+            "/api/teams/reply/stop",
         }
 
     def test_does_not_expose_control_plane(
