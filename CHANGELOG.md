@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Console: an HTML file previews with its own CSS. The preview used a `srcdoc` frame, which
+  inherits the Console's `style-src 'self'` and dropped every style; it now loads
+  `static/html-frame.html`, served with its own policy (inline styles and `data:` images and fonts;
+  no script from the page, no network, no form, no Console access; a clicked link opens a new tab).
+
 - Console: a **🗂️** button under **📍** on the folded situation panel opens it on the family's attached
   files alone, newest first in one list, without PRs or notes; **📄 HTML** lists the HTML documents
   alone. With the panel open they are buttons beside its title; on a phone they are tabs beside
