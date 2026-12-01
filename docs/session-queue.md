@@ -93,7 +93,9 @@ If the restart fails — the command exits with an error code, or this process i
 process, so replaying it later would run it twice) and `GET /api/restart` reports `last_error`.
 A bot stuck holding its queue is worse than one that did not restart. A command ended by a
 signal (`sudo systemctl restart` is killed along with the service it is restarting) is not an
-error: only this process surviving the grace period counts as a failure. Pausing a running thread is
+error: once the bot starts closing, the reservation ends with the queue still held and the
+saved rows kept, so a queued run never starts in the process being stopped. Only this process
+still running (not closing) after the grace period counts as a failure. Pausing a running thread is
 refused while the queue is held (`409 held`): the freed slot would stay empty.
 
 Saved runs expire with the other pending resumes (5 minutes), which a normal restart is far
