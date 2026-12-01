@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Console front door (#1632): with `CCDB_FRONT_DOOR` (`cloudflare-access`, `gcp-iap` or `jwt`), every
+  Console request must carry the proxy's signed assertion for the configured audience, verified
+  before any other middleware and in addition to the Console's own sign-in. Off by default; a bad
+  configuration stops the Console from starting. See `docs/front-door.md` and ADR-0032.
 - Secret isolation (#1613): with `CCDB_AGENT_USER` set, every CLI backend runs as a separate OS
   user with an allowlisted environment, so the relay's start-up environment, git credentials and
   tokens are unreadable from the agent and its children. Off by default; fails closed. Proven by

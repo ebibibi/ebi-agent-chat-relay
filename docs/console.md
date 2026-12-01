@@ -637,6 +637,13 @@ Access policy already restricts who gets in: if someone edits the policy by mist
 still stays closed. Multi-factor sign-in then depends on the identity provider (turn on 2-step
 verification or passkeys on that account).
 
+### Behind a proxy on a public origin: require its assertion
+
+If the origin admits the proxy's IP ranges, remember that those ranges are shared with the proxy's
+other customers. `CCDB_FRONT_DOOR` makes the Console verify the proxy's signed assertion
+(Cloudflare Access, Google Cloud IAP or any JWKS-signed JWT) on every request before anything else,
+in addition to the sign-in above. See [front-door.md](front-door.md).
+
 ### Behind an authenticating reverse proxy: expired sign-ins recover by themselves
 
 An identity-aware reverse proxy in front of the Console (Cloudflare Access, Entra application

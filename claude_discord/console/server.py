@@ -65,6 +65,7 @@ from .decision_cleanup import DecisionReviewer
 from .decision_defaults import DecisionDefaulter
 from .deliverables import DeliverableCollector
 from .files import resolve_file
+from .front_door import FrontDoorConfig, install_front_door
 from .goals_api import GoalRoutes
 from .guide import build_guide
 from .logsafe import q as _q
@@ -2256,7 +2257,8 @@ def _agy_usage_command() -> str | None:
 
 async def _start_console(api_server: ApiServer, raw_port: str) -> ConsoleServer | None:
     config = ConsoleAuthConfig.from_env().effective()
-    problems = config.problems()
+    front_door = FrontDoorConfig.from_env()
+    problems = [*config.problems(), *front_door.problems]
     if problems:
         logger.error("Ebi AI Console NOT started: %s", "; ".join(problems))
         return None
@@ -2311,6 +2313,9 @@ async def _start_console(api_server: ApiServer, raw_port: str) -> ConsoleServer 
         state_repo=state_repo,
         cli_login=CliLogin(login_commands()),
     )
+    # Before start(): the gate goes ahead of every other middleware, and aiohttp
+    # freezes the list once the app is set up.
+    install_front_door(console.app, front_door)
     await console.start()
     await _restore_slot_limit(api_server)
     if triage_ask is not None:
