@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import re
 from unittest.mock import MagicMock
 
 import pytest
@@ -38,10 +41,15 @@ async def test_only_the_html_preview_frame_gets_its_own_policy(client) -> None:
     csp = frame.headers["Content-Security-Policy"]
     # The delivered page's CSS applies; scripts other than the frame's own and the network do not.
     assert csp.startswith("sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; ")
-    assert "default-src 'none'; script-src 'self';" in csp
+    # The frame's only script is inline and allowed by its hash, so it needs no request of its own.
+    html = await frame.text()
+    scripts = re.findall(r"<script([^>]*)>(.*?)</script>", html, re.S)
+    assert [attrs for attrs, _ in scripts] == [""], "one inline script, nothing loaded by src"
+    digest = base64.b64encode(hashlib.sha256(scripts[0][1].encode()).digest()).decode()
+    assert f"default-src 'none'; script-src 'sha256-{digest}';" in csp
     assert "style-src 'unsafe-inline'" in csp and "connect-src" not in csp
     assert "frame-ancestors 'self'" in csp and frame.headers["X-Frame-Options"] == "SAMEORIGIN"
-    for other in ("/", "/static/preview.js", "/static/html-frame.js"):
+    for other in ("/", "/static/preview.js", "/static/app.js"):
         response = await client.get(other)
         assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
         assert response.headers["X-Frame-Options"] == "DENY"

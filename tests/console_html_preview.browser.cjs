@@ -23,16 +23,21 @@ const PAGE = '<!doctype html><html><head><style>@import url("https://evil.exampl
   '<form action="https://evil.example/post"><button id="send">send</button></form>' +
   '<script>document.title="ran";parent.postMessage("pwned","*")</script></body></html>';
 
-async function open(t, width, html = PAGE, name = 'report.html') {
+async function open(t, width, html = PAGE, name = 'report.html', {proxy = false} = {}) {
   const browser = await engine.launch(engine === playwright.chromium ?
     {headless: true, executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox']} : {headless: true});
   t.after(() => browser.close());
-  const page = await browser.newPage({viewport: {width, height: 844}});
+  const context = await browser.newContext({viewport: {width, height: 844}});
+  // An authenticating proxy (Cloudflare Access) lets through only requests that carry its
+  // SameSite=Lax cookie; one from the opaque-origin preview frame is cross-site and has none.
+  if (proxy) await context.addCookies([{name: 'CF_Authorization', value: 'signed', domain: 'console.test', path: '/', sameSite: 'Lax'}]);
+  const page = await context.newPage();
   const seen = [];
   await page.route('**/*', async (route) => {
     const req = route.request(), u = new URL(req.url()), p = u.pathname;
     seen.push(req.url());
     if (u.host !== 'console.test') return route.abort();
+    if (proxy && !((await req.allHeaders()).cookie || '').includes('CF_Authorization=')) return route.fulfill({status: 403, body: 'Forbidden'});
     if (p === '/' || p.startsWith('/static/')) {
       const file = p === '/' ? 'index.html' : path.basename(p);
       return route.fulfill({body: fs.readFileSync(path.join(root, file)),
@@ -63,6 +68,8 @@ test('the page CSS applies; its scripts and outside requests do not', async (t) 
   assert.notEqual(await inner.evaluate(() => document.title), 'ran');
   assert.equal(await page.evaluate(() => window.pwned), undefined);
   assert.ok(!seen.some((u) => u.includes('evil.example')), seen.join('\n'));
+  assert.ok(!seen.some((u) => /\/static\/(?!html-frame\.html)/.test(u) && seen.indexOf(u) > seen.findIndex((x) => x.endsWith('/static/html-frame.html'))),
+    'the preview frame loads nothing after itself');
   assert.equal(await viewer.evaluate(() => { try { return parent.document ? 'reachable' : 'blocked'; } catch { return 'blocked'; } }), 'blocked');
   assert.equal(await viewer.evaluate(() => { try { return localStorage.length >= 0 ? 'reachable' : 'blocked'; } catch { return 'blocked'; } }), 'blocked');
   // A clicked link opens in a new tab; a form never submits.
@@ -77,6 +84,11 @@ test('the page CSS applies; its scripts and outside requests do not', async (t) 
   assert.ok(!seen.some((u) => u.includes('evil.example')), seen.join('\n'));
   await page.getByRole('button', {name: 'ソース', exact: true}).click();
   assert.ok((await page.locator('.pv-pre').textContent()).includes('<style>'));
+});
+
+test('behind an authenticating proxy the page still renders styled', async (t) => {
+  const {inner} = await open(t, 1280, PAGE, 'report.html', {proxy: true});
+  assert.equal(await inner.evaluate(() => getComputedStyle(document.getElementById('x')).color), 'rgb(255, 0, 0)');
 });
 
 for (const width of [1280, 390]) test(`a create-html page renders styled at ${width}px`, async (t) => {

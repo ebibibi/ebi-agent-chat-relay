@@ -7,6 +7,17 @@
 </head>
 <body>
 <iframe id="page" sandbox="allow-popups allow-popups-to-escape-sandbox" title="preview"></iframe>
-<script src="/static/html-frame.js"></script>
+<!--
+  Inner side of the HTML preview (preview.js). This page is served with its own policy
+  (server.py: inline styles, embedded images and fonts; no network) and sits in an iframe
+  without allow-same-origin, so it cannot reach the console. The delivered page goes into
+  the nested iframe above, which has no allow-scripts and inherits that policy: its CSS
+  applies, its scripts and outside requests do not run.
+  The script is inline and allowed by its hash (server.py), not loaded from /static: a request
+  from this opaque-origin frame is cross-site and carries no SameSite cookie, so an
+  authenticating proxy in front of the Console (Cloudflare Access) would refuse it.
+  After editing the script, update the hash in server.py (test_console_server.py checks it).
+-->
+<script>"use strict";window.addEventListener("message",(e)=>{if(e.source!==window.parent||typeof e.data!=="string")return;document.getElementById("page").srcdoc=e.data;});</script>
 </body>
 </html>

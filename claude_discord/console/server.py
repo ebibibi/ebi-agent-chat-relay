@@ -191,13 +191,15 @@ _SECURITY_HEADERS = {
 
 #: The HTML preview frame (static/html-frame.html). A delivered page's own CSS must apply, so
 #: this one document gets its own policy instead of the console's: inline styles and embedded
-#: images/fonts only, no network, no script but html-frame.js, framed only by the console.
+#: images/fonts only, no network, no script but the frame's own inline one (allowed by its hash:
+#: a script fetched from this opaque-origin frame would carry no SameSite cookie, so a proxy such
+#: as Cloudflare Access in front of the Console would refuse it), framed only by the console.
 #: Popups are allowed so a clicked link opens in a new tab (the page itself runs no script).
 HTML_FRAME = "html-frame.html"
 _HTML_FRAME_HEADERS = {
     "Content-Security-Policy": (
         "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; "
-        "default-src 'none'; script-src 'self'; "
+        "default-src 'none'; script-src 'sha256-6GjGBtxatODhK4WEk1xDW/6Y+16DsBJj+VFTMKbCt18='; "
         "style-src 'unsafe-inline'; img-src data:; font-src data:; "
         "frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
     ),
