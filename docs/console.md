@@ -12,6 +12,9 @@ existing setup keeps working as it is.
 The JSON API under `/console/api` is the contract. The bundled web client is one consumer of it.
 For recording a demo without your own data on screen, see [docs/demo.md](demo.md).
 
+**One owner per instance.** Console sign-ins are for the instance owner. Serving several people
+means one instance and one execution environment per person ([ADR-0013](adr/0013-keep-the-relay-an-interface-layer.md)).
+
 See [ADR-0010](adr/0010-add-an-api-first-console-on-its-own-listener.md) and, for sign-in,
 [ADR-0012](adr/0012-sign-in-to-the-console-with-passkeys-by-default.md).
 
@@ -900,6 +903,13 @@ group, folded until opened. Entries marked superseded fold under **Replaced (n)*
 redraw. Chat threads are read through the Discord API (the last 300 messages of each, at most 30
 threads per family) and cached until the thread gets a new message or ten minutes pass; a thread that
 could not be read is counted under the list.
+
+**🗂️ Files (n)** shows the attached files alone: every collected file of the family, newest first in one
+flat list (superseded ones included), with the same thumbnails, preview, playback and download, and no PRs,
+links or notes. Folded, it is the **🗂️** button under **📍** on the rail; open, it is one of the
+buttons beside the panel's title, one per other view. On a phone, where the panel is a tab, the bar reads
+**💬 Conversation | 📍 Where things stand | 🗂️ Files | 📄 HTML**. **📄 HTML (n)** lists the attached HTML
+documents alone. A view whose list would be empty shows no button and no tab.
 
 The parent keeps its part with the control-plane API. Agents are told how in their run context:
 
