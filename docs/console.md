@@ -293,6 +293,8 @@ notification posts a reminder; it does not by itself start an agent turn.
 Paste a file, drop it on the reply box, or pick it with 📎 next to Send — up to 10 per reply.
 Each uploads at once (`POST /console/api/uploads`, the raw body, `X-Filename` the
 percent-encoded name) and waits above the box: images as thumbnails, other files as a named chip.
+Past four files the row folds to the first three and a **+N** button that shows the rest; the
+row scrolls past a fixed height either way, so Send stays on screen.
 Images (PNG, JPEG, GIF, WebP) are checked by their bytes and capped at 10 MB; any other file is
 kept as it came under a bare, sanitised version of its name, up to 50 MB. The reply names the
 uploads (`files`), and the agent receives each one by local path. Uploads are served back only
@@ -902,6 +904,13 @@ redraw. Chat threads are read through the Discord API (the last 300 messages of 
 threads per family) and cached until the thread gets a new message or ten minutes pass; a thread that
 could not be read is counted under the list.
 
+**🗂️ Files (n)** shows the attached files alone: every collected file of the family, newest first in one
+flat list (superseded ones included), with the same thumbnails, preview, playback and download, and no PRs,
+links or notes. Folded, it is the **🗂️** button under **📍** on the rail; open, it is one of the
+buttons beside the panel's title, one per other view. On a phone, where the panel is a tab, the bar reads
+**💬 Conversation | 📍 Where things stand | 🗂️ Files | 📄 HTML**. **📄 HTML (n)** lists the attached HTML
+documents alone. A view whose list would be empty shows no button and no tab.
+
 The parent keeps its part with the control-plane API. Agents are told how in their run context:
 
 ```bash
@@ -1210,7 +1219,9 @@ Console does not copy the plugin's scoring. It runs the installed plugin's
 a minute and after every Console write. The plugin is found through
 `EBI_WORKSPACE_PLUGIN_DIR` or Claude Code's `~/.claude/plugins/installed_plugins.json`;
 without it this part of Focus is simply absent (`GET /console/api/workspace/plan` answers
-`{"available": false, "reason": "plugin"}`).
+`{"available": false, "reason": "plugin"}`). The stable plugin (2.3.x) has no follow-ups,
+waiting-for or lapsed deadlines, so with it Focus shows the ranking and stalled projects
+only; the plugin's 2.4 scanner adds the rest.
 
 **Where a thread belongs is worked out, not asked for.** Choosing a context is not a step
 the human has to take: a new thread starts unresolved, the Console binds it in the background,

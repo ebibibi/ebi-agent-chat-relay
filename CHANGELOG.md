@@ -19,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Console: an HTML file previews with its own CSS. The preview used a `srcdoc` frame, which
+  inherits the Console's `style-src 'self'` and dropped every style; it now loads
+  `static/html-frame.html`, served with its own policy (inline styles and `data:` images and fonts;
+  no script from the page, no network, no form, no Console access; a clicked link opens a new tab).
+
+- Console: a **🗂️** button under **📍** on the folded situation panel opens it on the family's attached
+  files alone, newest first in one list, without PRs or notes; **📄 HTML** lists the HTML documents
+  alone. With the panel open they are buttons beside its title; on a phone they are tabs beside
+  💬 and 📍.
 - Console front door (#1632): with `CCDB_FRONT_DOOR` (`cloudflare-access`, `gcp-iap` or `jwt`), every
   Console request must carry the proxy's signed assertion for the configured audience, verified
   before any other middleware and in addition to the Console's own sign-in. Off by default; a bad
@@ -55,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Attaching many files to a Console reply no longer pushes Send off the screen: past four, the
+  tray folds to three and a **+N** button that shows the rest, and its height is capped.
+- Console: the folded situation panel's rail no longer reads "📍 null" when nothing is asked of you.
 - Decision cards no longer disappear when the person writes anything in their thread or the agent
   marks it without a request (#1438). A card closes when answered on the card, replaced by the same
   key, closed by its agent (`DELETE /api/threads/{id}/decisions/{key}`) or when the thread is

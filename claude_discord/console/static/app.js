@@ -19,6 +19,7 @@ const I18N = {
     stop_hint: "Stop this turn now", resume_hint: "Ask the agent to carry on from where it was paused",
     first_hint: "Start this one before the others waiting", later_hint: "Let the others waiting go first",
     paused_toast: "Paused", stopping: "Stopping…", resumed_toast: "Resumed",
+    stop_transcript_not_saved: "The stop was accepted, but its transcript note was not saved. Check the bot log.",
     slots_hint: "Threads running now / the most that may run at once", slots_up: "Allow one more at once",
     slots_down: "Allow one fewer at once", slots_set: (n) => `Up to ${n} at once`, restart_waiting: "🔄 Update waiting", restart_draining: "🔄 Restarting when the running turns finish", restart_restarting: "🔄 Restarting…", restart_after: (t) => `Restarts once nobody has used the bot for a while (after ${t})`, restart_now: "Restart now", restart_later: "In 1 hour", restart_now_toast: "Restarting as soon as the running turns finish", restart_later_toast: "Postponed by 1 hour", restart_hint: "A merged change needs a restart. It waits until nobody has used the bot for a while, so it never restarts under you. ", pinned_group: "📌 Working on now", status_filter: "Status:", status_all: "All", pin: "Pin", unpin: "Pinned",
     pin_up: "Move pin up", pin_down: "Move pin down", pin_first: "Move pin to top", pin_last: "Move pin to bottom",
@@ -46,6 +47,7 @@ const I18N = {
     reply_ph: "Reply… (Ctrl+Enter to send; paste, drop or 📎 to attach files)",
     attach_failed: "Could not attach the file", attach_hint: "Attach files",
     attach_big: (n, max) => `${n} is larger than ${max}`, attach_many: (n) => `At most ${n} files per reply`,
+    attach_more: (n) => `Show all ${n} attachments`, attach_less: "Fold attachments",
     paste_wait: "A file is still uploading",
     slash_hint: "Type / for commands", compact_enter_hint: "Enter to compact", compact_done: "Conversation compacted. Context usage will be measured on the next reply.", compacting: "Compacting the conversation… (up to a few minutes)", slash_desc: { backend: "Switch the AI backend for this conversation",
       model: "Choose the model for the current backend", effort: "Set the reasoning effort",
@@ -53,7 +55,9 @@ const I18N = {
     pressed: (l) => `Pressed: ${l}`,
     clear: "Clear", loading: "Loading…", capturing: "Adding task…", sent: "Sent — the agent will pick it up", sent_live: "Sent into the running turn — the agent reads it while it works", started: "Started", captured: "Added to To do",
     today: "Today", yesterday: "Yesterday",
-    saved: "Saved", offline: "offline", updated: "updated", no_project: "No project", queued: "queued",
+    saved: "Saved", updated: "updated", no_project: "No project", queued: "queued",
+    sync_reconnecting: "Reconnecting", sync_auth_required: "Sign-in required",
+    sync_server_error: "Server error", sync_render_error: "Page update error",
     st: { running: "running", waiting: "waiting for you", review: "to review", action: "your task",
           error: "failed", candidate: "done? (AI thinks so)", done: "done", someday: "someday", todo: "to do", idle: "idle" },
     help: [["j / k", "next / previous"], ["Enter", "open"], ["Esc", "close"], ["e", "done"],
@@ -69,6 +73,7 @@ const I18N = {
     stop_hint: "いまのターンを止めます", resume_hint: "止めたところから続けるようエージェントに頼みます",
     first_hint: "待っているほかのスレッドより先に始めます", later_hint: "待っているほかのスレッドを先にします",
     paused_toast: "一時停止しました", stopping: "停止中…", resumed_toast: "再開しました",
+    stop_transcript_not_saved: "停止は受け付けられましたが、履歴メモを保存できませんでした。ボットログを確認してください。",
     slots_hint: "いま実行中の数 / 同時に動かせる上限", slots_up: "同時に動かせる数を1つ増やす",
     slots_down: "同時に動かせる数を1つ減らす", slots_set: (n) => `同時実行の上限を ${n} にしました`, restart_waiting: "🔄 更新待ち", restart_draining: "🔄 実行中の処理が終わったら再起動します", restart_restarting: "🔄 再起動しています…", restart_after: (t) => `しばらく誰も使っていないときに再起動します（${t} 以降）`, restart_now: "今すぐ再起動", restart_later: "1時間後に", restart_now_toast: "実行中の処理が終わり次第、再起動します", restart_later_toast: "再起動を1時間延ばしました", restart_hint: "マージされた変更の反映に再起動が必要です。使っている最中には再起動せず、しばらく誰も使っていないときに行います。", pinned_group: "📌 いまやってる", status_filter: "ステータス：", status_all: "すべて", pin: "ピン留め", unpin: "ピン中",
     pin_up: "ピンを上へ移動", pin_down: "ピンを下へ移動", pin_first: "ピンを一番上へ移動", pin_last: "ピンを一番下へ移動",
@@ -96,6 +101,7 @@ const I18N = {
     reply_ph: "返信…（Ctrl+Enter で送信。ファイルは貼り付け・ドロップ・📎で添付）",
     attach_failed: "ファイルを添付できませんでした", attach_hint: "ファイルを添付",
     attach_big: (n, max) => `${n} は ${max} を超えています`, attach_many: (n) => `添付は1回 ${n} 件までです`,
+    attach_more: (n) => `添付 ${n} 件をすべて表示`, attach_less: "添付を折りたたむ",
     paste_wait: "ファイルをアップロード中です",
     slash_hint: "/ でコマンド", compact_enter_hint: "Enterで圧縮", compact_done: "会話を圧縮しました。コンテキスト使用量は次の返信後に更新されます。", compacting: "会話を圧縮しています…（数分かかることがあります）", slash_desc: { backend: "この会話のAIバックエンドを切り替える",
       model: "今のバックエンドのモデルを選ぶ", effort: "推論の強さ（effort）を設定する",
@@ -103,7 +109,9 @@ const I18N = {
     pressed: (l) => `押しました: ${l}`,
     clear: "解除", loading: "読み込み中…", capturing: "タスクを登録中…", sent: "送りました。エージェントが拾います", sent_live: "実行中のエージェントに届けました。作業を続けながら読みます", started: "スレッドを開始しました", captured: "「やること」に追加しました",
     today: "今日", yesterday: "昨日",
-    saved: "保存しました", offline: "接続できません", updated: "更新", no_project: "案件なし", queued: "待ち",
+    saved: "保存しました", updated: "更新", no_project: "案件なし", queued: "待ち",
+    sync_reconnecting: "再接続中", sync_auth_required: "再ログインが必要です",
+    sync_server_error: "サーバーエラー", sync_render_error: "画面更新エラー",
     st: { running: "実行中", waiting: "あなたの返事待ち", review: "確認待ち", action: "あなたの作業",
           error: "失敗", candidate: "完了候補（AI判断）", done: "完了", someday: "いつか", todo: "やること", idle: "止まっている" },
     help: [["j / k", "次 / 前"], ["Enter", "開く"], ["Esc", "閉じる"], ["e", "完了"],
@@ -207,7 +215,12 @@ async function api(path, { method = "GET", body } = {}) {
     body: body === undefined ? undefined : JSON.stringify(body) });
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
-  if (res.status === 401) { showLogin(); throw new Error((data && data.error) || "HTTP 401"); }
+  if (res.status === 401) {
+    showLogin();
+    const err = new Error((data && data.error) || "HTTP 401");
+    err.status = 401;
+    throw err;
+  }
   if (!res.ok) {
     // Callers that care (a 409 carrying the current version) read status and data.
     const err = new Error((data && data.error) || `HTTP ${res.status}`);
@@ -219,8 +232,15 @@ async function api(path, { method = "GET", body } = {}) {
 }
 
 async function refresh() {
+  let boardResponseReceived = false;
   try {
     const data = await api("/board");
+    if (!data || !Array.isArray(data.items)) {
+      const err = new Error("The board response is missing its items list");
+      err.syncFailureKind = "response";
+      throw err;
+    }
+    boardResponseReceived = true;
     // An unchanged poll redraws nothing: rebuilding hundreds of rows every few
     // seconds is what makes a phone stutter. Relative times still tick once a minute.
     const sig = JSON.stringify([data.items, data.slots, data.places, data.views, data.secretary]);
@@ -257,8 +277,13 @@ async function refresh() {
     if (open && open.thread_id && (open.running || open.queued)) loadMessages(open.id);
   } catch (err) {
     $("sync").className = "sync bad";
-    // net.js already words a lost network or an expired proxy sign-in; anything else is a server answer.
-    $("sync").textContent = err.kind ? err.message : `${T.offline}: ${err.message}`;
+    // net.js already words a lost network or an expired proxy sign-in.
+    if (err.kind) { $("sync").textContent = err.message; return; }
+    const kind = window.ConsoleSyncErrors.classifySyncFailure(err, boardResponseReceived);
+    const label = kind === "auth" ? T.sync_auth_required
+      : kind === "server" ? T.sync_server_error
+        : kind === "render" ? T.sync_render_error : T.sync_reconnecting;
+    $("sync").textContent = `${label}: ${err.message}`;
   }
 }
 
@@ -730,6 +755,7 @@ function buildDetail(pane, item, key) {
     h("div", { class: "d-main", id: "d-main" }, ...main),
     h("aside", { class: "d-side", id: "d-side", hidden: true, "aria-label": LANG === "ja" ? "現在地" : "Where things stand" },
       h("button", { class: "d-side-rail", id: "d-side-rail", type: "button", hidden: true }),
+      h("button", { class: "d-side-rail d-side-files", id: "d-side-files", type: "button", hidden: true }),
       h("div", { class: "d-side-core", id: "d-side-core" }),
       h("div", { class: "d-side-reply", id: "d-side-reply" })));
   const nodes = [
@@ -1306,6 +1332,8 @@ function wire() {
       return;
     }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Enter on a button or link presses it; it is not "open the selected row".
+    if (e.key === "Enter" && e.target.closest("button, a[href], summary, [role=button]")) return;
     if (state.pendingG) {
       state.pendingG = false;
       if (VIEW_KEYS[e.key]) { setView(VIEW_KEYS[e.key]); e.preventDefault(); }
