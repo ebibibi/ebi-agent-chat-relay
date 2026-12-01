@@ -528,6 +528,7 @@ class ApiServer:
         self.app.router.add_post("/api/teams/sync/ignore", self.teams_sync_ignore)
         self.app.router.add_post("/api/teams/reply/status", self.teams_reply_status)
         self.app.router.add_post("/api/teams/reply/done", self.teams_reply_done)
+        self.app.router.add_post("/api/teams/reply/stop", self.teams_reply_stop)
         # Startup resume routes
         self.app.router.add_post("/api/mark-resume", self.mark_resume)
         # The night settings and the morning brief (#1476)
@@ -565,6 +566,8 @@ class ApiServer:
         # The person's "I answered": closes only the threads drafted for that
         # Teams thread, never an arbitrary one (see teams_reply_done_api).
         app.router.add_post("/api/teams/reply/done", self.teams_reply_done)
+        # Stops only the drafts running for that Teams thread (teams_reply_stop_api).
+        app.router.add_post("/api/teams/reply/stop", self.teams_reply_stop)
         return app
 
     @web.middleware
@@ -3645,7 +3648,7 @@ class ApiServer:
                     for c in status.changes
                 ],
                 # Lets the client offer "I answered" only where it works.
-                "capabilities": {"reply_done": True},
+                "capabilities": {"reply_done": True, "reply_stop": True},
             }
         )
 
@@ -3670,6 +3673,49 @@ class ApiServer:
             running_thread_ids=self._running_thread_ids,
             close=self._close_reply_thread,
         )
+
+    async def teams_reply_stop(self, request: web.Request) -> web.Response:
+        """POST /api/teams/reply/stop — stop the drafts still running for a Teams thread.
+
+        See :mod:`claude_discord.ext.teams_reply_stop_api` for the rules.
+        """
+        from .teams_reply_stop_api import handle_reply_stop
+
+        parsed, err = await self._read_teams_request(request, require_body=False)
+        if err is not None:
+            return err
+        if err := self._require_ingest_repo():
+            return err
+        ref, _visible, _coverage = parsed  # type: ignore[misc]
+        thread_ids = await self.ingest_repo.thread_ids_for_teams_thread(  # type: ignore[union-attr]
+            teams_reply.thread_key(ref)
+        )
+        return await handle_reply_stop(
+            thread_ids,
+            running_thread_ids=self._running_thread_ids,
+            stop=self._stop_reply_thread,
+        )
+
+    async def _stop_reply_thread(self, thread_id: int) -> str | None:
+        """Stop one thread's turn like the Console's Stop button; an error text or None."""
+        if self._console is not None:
+            from ..console.work_repo import thread_item_id
+
+            response = await self._console.halt_item(thread_item_id(thread_id), "teams-extension")
+            if response is None:
+                return None
+            body = json.loads(cast(bytes, response.body))
+            return str(body.get("error") or f"HTTP {response.status}")
+        from ..session_slots import SlotActionError, get_session_slots
+
+        slots = get_session_slots()
+        if slots is None:
+            return "No session slots are running"
+        try:
+            await slots.stop(thread_id)
+        except SlotActionError as exc:
+            return str(exc)
+        return None
 
     async def _close_reply_thread(self, thread_id: int) -> str | None:
         """Mark one thread done like the Console's Done button; an error text or None."""
