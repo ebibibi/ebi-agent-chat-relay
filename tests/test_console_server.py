@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import re
+from html.parser import HTMLParser
 from unittest.mock import MagicMock
 
 import pytest
@@ -35,6 +35,34 @@ async def client(tmp_path):
         yield c
 
 
+def _scripts(html: str) -> list[tuple[list, str]]:
+    """Each <script> in *html*: its attributes and its exact text."""
+
+    class Parser(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__(convert_charrefs=False)
+            self.found: list[tuple[list, str]] = []
+            self.inside = False
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "script":
+                self.found.append((attrs, ""))
+                self.inside = True
+
+        def handle_endtag(self, tag):
+            if tag == "script":
+                self.inside = False
+
+        def handle_data(self, data):
+            if self.inside:
+                attrs, text = self.found[-1]
+                self.found[-1] = (attrs, text + data)
+
+    parser = Parser()
+    parser.feed(html)
+    return parser.found
+
+
 async def test_only_the_html_preview_frame_gets_its_own_policy(client) -> None:
     frame = await client.get("/static/html-frame.html")
     assert frame.status == 200
@@ -43,8 +71,8 @@ async def test_only_the_html_preview_frame_gets_its_own_policy(client) -> None:
     assert csp.startswith("sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; ")
     # The frame's only script is inline and allowed by its hash, so it needs no request of its own.
     html = await frame.text()
-    scripts = re.findall(r"<script([^>]*)>(.*?)</script>", html, re.S)
-    assert [attrs for attrs, _ in scripts] == [""], "one inline script, nothing loaded by src"
+    scripts = _scripts(html)
+    assert [attrs for attrs, _ in scripts] == [[]], "one inline script, nothing loaded by src"
     digest = base64.b64encode(hashlib.sha256(scripts[0][1].encode()).digest()).decode()
     assert f"default-src 'none'; script-src 'sha256-{digest}';" in csp
     assert "style-src 'unsafe-inline'" in csp and "connect-src" not in csp
