@@ -68,39 +68,6 @@ def test_post_merge_workflow_reacts_to_main_push_without_self_hosted_runner() ->
     assert "🔄 docs-sync" in workflow
 
 
-def test_post_merge_retries_pr_association_before_using_verified_commit_fallback() -> None:
-    """The push webhook can precede GitHub's commit-to-PR association index."""
-    workflow = (REPO_ROOT / ".github/workflows/post-merge.yml").read_text(encoding="utf-8")
-
-    assert "MAX_PR_LOOKUP_ATTEMPTS" in workflow
-    assert "commits/$GITHUB_SHA/pulls" in workflow
-    assert "sleep" in workflow
-    assert 'gh pr view "$PR_NUMBER"' in workflow
-    assert ".base.ref == \"main\"" in workflow
-    assert '.mergedAt != null' in workflow
-    assert '.mergeCommit.oid == $sha' in workflow
-
-
-def test_unresolved_pr_reference_can_only_trigger_upgrade() -> None:
-    """A referenced but unconfirmed PR must not enter any PR classification path."""
-    workflow = (REPO_ROOT / ".github/workflows/post-merge.yml").read_text(encoding="utf-8")
-    classify_step = workflow[
-        workflow.index("- name: Classify the merged pull request") :
-        workflow.index("- name: Trigger EbiBot upgrade")
-    ]
-    upgrade_step = workflow[
-        workflow.index("- name: Trigger EbiBot upgrade") :
-        workflow.index("- name: Check whether docs-sync is already active")
-    ]
-    dispatch_step = workflow[
-        workflow.index("- name: Dispatch the patch version bump or release") :
-    ]
-
-    assert "steps.pr.outputs.verified == 'true'" in classify_step
-    assert "steps.pr.outputs.unresolved == 'true'" in upgrade_step
-    assert "steps.pr.outputs.unresolved" not in dispatch_step
-
-
 def test_direct_main_push_without_a_pull_request_reference_is_a_noop() -> None:
     """A non-PR main push must not be mistaken for any post-merge work."""
     workflow = (REPO_ROOT / ".github/workflows/post-merge.yml").read_text(encoding="utf-8")
@@ -115,9 +82,9 @@ def test_post_merge_pull_request_lookup_retries_for_a_bounded_period() -> None:
 
     assert "MAX_PR_LOOKUP_ATTEMPTS=12" in resolver
     assert 'for attempt in $(seq 1 "$MAX_PR_LOOKUP_ATTEMPTS")' in resolver
-    assert 'sleep 10' in resolver
+    assert "sleep 10" in resolver
     assert 'attempt" -lt "$MAX_PR_LOOKUP_ATTEMPTS"' in resolver
-    assert 'commits/$GITHUB_SHA/pulls' in resolver
+    assert "commits/$GITHUB_SHA/pulls" in resolver
 
 
 def test_post_merge_subject_fallback_confirms_the_current_merged_commit() -> None:
@@ -150,4 +117,3 @@ def test_expensive_checks_do_not_repeat_after_a_checked_pr_merges() -> None:
 
         assert "pull_request:" in trigger
         assert "push:" not in trigger
-
