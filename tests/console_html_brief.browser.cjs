@@ -9,7 +9,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '../claude_discord/console/static');
 const TEMPLATE = 'Brief for {{project}}\n\nScope: [everything / one topic]\nAttach it.\n';
 
-for (const [width, project, shown] of [[1440, 'Personal/Relay', 'Personal/Relay'], [390, null, '［プロジェクト］']]) {
+for (const [width, project, shown] of [[1440, 'Personal/Relay', 'Personal/Relay'], [1100, null, '［プロジェクト］']]) {
   test(`📄 inserts the brief at ${width}px without sending`, {timeout: 30000}, async (t) => {
     const browser = await chromium.launch({headless: true, executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox']});
     t.after(() => browser.close());
@@ -52,3 +52,27 @@ for (const [width, project, shown] of [[1440, 'Personal/Relay', 'Personal/Relay'
     for (const b of boxes) assert.ok(b.x >= 0 && b.x + b.width <= width, `inside the screen at ${width}px`);
   });
 }
+
+test('on a phone 📄 is hidden and the reply box keeps its width', {timeout: 30000}, async (t) => {
+  const browser = await chromium.launch({headless: true, executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport: {width: 390, height: 844}, locale: 'ja-JP'});
+  const item = {id: 'c1', thread_id: '1', title: 'Thread', status: 'idle', running: false, bucket: 'idle', priority: 2};
+  await page.route('http://console.test/**', async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === '/' || p.startsWith('/static/')) {
+      const file = p === '/' ? 'index.html' : path.basename(p);
+      return route.fulfill({body: fs.readFileSync(path.join(root, file)),
+        contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
+    }
+    const data = p.endsWith('/board') ? {items: [item], slots: {}, places: []} : p.endsWith('/messages') ? {messages: []} : {};
+    return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
+  });
+  await page.goto('http://console.test/#focus/c1');
+  await page.waitForSelector('#reply');
+  assert.equal(await page.locator('.reply-side .html-brief').isVisible(), false, '📄 is not shown on a phone');
+  const width = async () => page.locator('#reply').evaluate((el) => el.getBoundingClientRect().width);
+  const shown = await width();
+  await page.addStyleTag({content: '.reply-side .html-brief { display: inline-flex !important; }'});
+  assert.ok(shown > await width(), 'hiding 📄 gives the reply box its width back');
+});

@@ -83,3 +83,9 @@
 @media (max-width: 900px) and (max-height: 500px) {
   .reply textarea { --three-lines: calc(3em + 18px); }
 }
+
+/* Phones: the reply box is the main thing; 📄 (html_brief.js) stays on wider screens only,
+   so the box keeps its width beside 📎, 🌙 and Send. */
+@media (max-width: 639px) {
+  .reply-side .html-brief { display: none; }
+}
