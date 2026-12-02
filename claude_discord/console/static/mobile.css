@@ -89,4 +89,6 @@
    so the box keeps its width beside 📎, 🌙 and Send. */
 @media (max-width: 639px) {
   .reply-side .html-brief { display: none; }
+  .html-brief-pop { right: 8px; left: 8px; width: auto; }
+  .html-brief-pop .seg { min-height: 44px; }
 }

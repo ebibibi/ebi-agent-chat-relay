@@ -377,6 +377,23 @@ a.btn.primary { color: #0d1020; }
 .paste-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reply-side { display: flex; flex-direction: column; gap: 6px; align-self: flex-end; }
 .btn.attach { font-size: 16px; padding: 4px 10px; }
+/* 📄's panel (html_brief.js): one row of segmented buttons per blank that lists its options,
+   opening upward from the reply box. */
+.html-brief-pop { position: absolute; z-index: 40; bottom: 100%; right: 16px; margin-bottom: 6px;
+  width: min(460px, calc(100vw - 16px)); max-height: 70vh; overflow: auto; display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px #0008; }
+.html-brief-pop .hb-title { font-weight: 600; }
+.html-brief-pop .hb-row { display: flex; flex-direction: column; gap: 4px; }
+.html-brief-pop .hb-label { color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
+.html-brief-pop .hb-segs { display: flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.html-brief-pop .seg { flex: 1 1 auto; min-height: 32px; padding: 5px 10px; background: var(--raise); color: var(--text);
+  border: 0; border-right: 1px solid var(--line); text-align: center; overflow-wrap: anywhere; cursor: pointer; }
+.html-brief-pop .seg:last-child { border-right: 0; }
+.html-brief-pop .seg:hover { color: var(--accent); }
+.html-brief-pop .seg.on { background: var(--accent); color: #0d1020; font-weight: 600; }
+.html-brief-pop .seg:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
+.html-brief-pop .hb-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.html-brief-pop .hb-hint { flex: 1 1 160px; font-size: 12px; }
 .reply.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .paste-x { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; padding: 0; line-height: 18px; font-size: 11px;
   border: 0; border-radius: 50%; background: rgb(0 0 0 / .7); color: #fff; }
