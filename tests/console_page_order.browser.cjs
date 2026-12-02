@@ -35,7 +35,7 @@ const cardsOf = (order) => {
 const definition = [{slug:'out', title:'📣 配信', open_label:'投稿画面を開く', done_label:'投稿した', skip_label:'',
   position:0, open_count:rows.length}];
 
-async function open(browser, viewport, stored) {
+async function open(browser, viewport, stored, {oldServer = false} = {}) {
   const context = await browser.newContext({viewport, locale:'ja-JP'});
   const page = await context.newPage();
   const errors = [];
@@ -53,7 +53,9 @@ async function open(browser, viewport, stored) {
     if (url.pathname.endsWith('/board')) data = {items:[], slots:{}, places:[], pages:definition};
     else if (url.pathname.endsWith('/pages/out/cards')) {
       asked.push(url.searchParams.get('order'));
-      data = {cards: url.searchParams.get('state') === 'open' ? cardsOf(url.searchParams.get('order')) : []};
+      // A server from before `order` lists the open tab oldest first whatever is asked.
+      const asks = oldServer ? 'oldest' : url.searchParams.get('order');
+      data = {cards: url.searchParams.get('state') === 'open' ? cardsOf(asks) : []};
     }
     return route.fulfill({contentType:'application/json', body:JSON.stringify(data)});
   });
@@ -115,6 +117,15 @@ const titles = (page) => page.locator('.page-card-title').allTextContents();
     assert.deepEqual(again.asked, ['oldest']);
     assert.deepEqual(again.errors, []);
     await again.context.close();
+
+    // A server that ignores `order` (Python not restarted yet) still shows the chosen order.
+    const old = await open(browser, viewport, null, {oldServer:true});
+    assert.deepEqual(await titles(old.page), ['いちばん新しい記事', '真ん中の動画', 'いちばん古い記事']);
+    await old.page.locator('.page-order').click();
+    await old.page.waitForFunction(() => document.querySelector('.page-order')?.dataset.order === 'oldest');
+    assert.deepEqual(await titles(old.page), ['いちばん古い記事', '真ん中の動画', 'いちばん新しい記事']);
+    assert.deepEqual(old.errors, []);
+    await old.context.close();
 
     // Something unknown in storage falls back to newest first.
     const odd = await open(browser, viewport, 'sideways');
