@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import re
+import sqlite3
 import time
 import unicodedata
 from dataclasses import dataclass, field
@@ -470,10 +471,19 @@ class PageRepository:
 
         The board calls this every few seconds, so it is also where open items past their
         page's ``expire_days`` are skipped: at most once a minute, or whenever *now* is given.
+        Write contention defers expiration until the next interval; committed pages remain
+        readable under WAL even while another connection holds the writer lock.
         """
         if now is not None or time.monotonic() - self._expired_at >= _EXPIRE_EVERY_SECONDS:
             self._expired_at = time.monotonic()
-            await self.expire_stale(now)
+            try:
+                await self.expire_stale(now)
+            except sqlite3.OperationalError as exc:
+                # Extended result codes retain the primary code in the low byte.
+                code = getattr(exc, "sqlite_errorcode", 0)
+                if code & 0xFF not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    raise
+                logger.warning("Page expiration deferred due to SQLite contention", exc_info=True)
         return await self._pages(now)
 
     async def _pages(self, now: datetime | None = None) -> list[Page]:
