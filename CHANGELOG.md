@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Console: the reply-side **📄** opens a small panel before anything goes into the box (#1675). Each
+  blank that lists its options (`［A／B］`, or `[A / B]` in English) becomes a row of buttons, the
+  first option picked; **Insert** puts the text with the picks into the reply box and sends
+  nothing. A deployment template (`CCDB_HTML_BRIEF_TEMPLATE_FILE`) follows the same convention; a
+  template without such blanks goes in straight away as before. Esc, Cancel or a click outside
+  closes the panel.
+
 ### Removed
 
 - Canvas mode (画面秘書, ADR-0025) was rejected after trial and is removed (#1552): its screen,

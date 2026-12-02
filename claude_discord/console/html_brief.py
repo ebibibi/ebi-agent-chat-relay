@@ -4,6 +4,10 @@ Like the 🌙 night template (:mod:`.night`), the button only fills the box; the
 sends. A deployment replaces the built-in text with its own file
 (``CCDB_HTML_BRIEF_TEMPLATE_FILE``), for example to name its own style rules or checker.
 ``{{project}}`` in the text becomes the thread's Ebi Workspace project in the browser.
+
+A blank that lists its options -- ``［A／B］``, or ``[A / B]`` with spaces around the slash --
+is picked with buttons before the text goes in (``static/html_brief.js``); the text before it on
+the same line labels the row. A deployment's own file follows the same convention.
 """
 
 from __future__ import annotations
