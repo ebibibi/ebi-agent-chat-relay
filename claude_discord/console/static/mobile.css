@@ -79,6 +79,13 @@
   .list .row.settling { transition: none; }
   .list[data-swipe]::before { transition: none; }
 }
+/* Portrait phones: the box keeps the full width; 📎 🌙 📄 sit in a row below it, Send at the right.
+   Landscape keeps them beside the box: there the height is what is short. */
+@media (max-width: 600px) {
+  .reply { flex-wrap: wrap; }
+  .reply-main { order: -2; flex: 1 0 100%; }
+  .reply-side .btn.primary { margin-left: auto; }
+}
 /* Landscape phones: the conversation needs the height more than a third line does. */
 @media (max-width: 900px) and (max-height: 500px) {
   .reply textarea { --three-lines: calc(3em + 18px); }

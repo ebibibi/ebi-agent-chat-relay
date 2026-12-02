@@ -1,4 +1,4 @@
-// The 📄 beside a reply box puts the "summarize this thread as HTML" template into that box,
+// The 📄 beside a reply or capture box puts the "summarize this thread as HTML" template into that box,
 // sending nothing. The text comes from GET /console/api/html-brief (a deployment may replace it,
 // see html_brief.py); {{project}} becomes the thread's Ebi Workspace project. Loaded before app.js.
 "use strict";
@@ -31,10 +31,11 @@ window.ConsoleHtmlBrief = (() => {
     box.setSelectionRange(at, close >= 0 ? close + 1 : at);
   }
 
+  // *project* is a path, or a function read at click time (the capture box's picker).
   function button(box, project) {
     const label = lang() === "ja" ? "HTMLにまとめる依頼文を入れる（送信はしません）" : "Insert the summarize-as-HTML request (does not send)";
     return h("button", { class: "btn html-brief", type: "button", title: label, "aria-label": label,
-      onclick: (e) => { e.preventDefault(); insert(box, project); }, text: "📄" });
+      onclick: (e) => { e.preventDefault(); insert(box, typeof project === "function" ? project() : project); }, text: "📄" });
   }
 
   return { insert, button };

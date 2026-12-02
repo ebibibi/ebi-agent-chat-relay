@@ -52,3 +52,47 @@ for (const [width, project, shown] of [[1440, 'Personal/Relay', 'Personal/Relay'
     for (const b of boxes) assert.ok(b.x >= 0 && b.x + b.width <= width, `inside the screen at ${width}px`);
   });
 }
+
+// The capture box (a new request) has 📄 too: the project is the one picked above the box at
+// click time. On a phone the reply box keeps the full width; its buttons sit in a row below it.
+for (const width of [1440, 390]) {
+  test(`📄 beside the capture box, and box widths at ${width}px`, {timeout: 30000}, async (t) => {
+    const browser = await chromium.launch({headless: true, executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox']});
+    t.after(() => browser.close());
+    const page = await browser.newPage({viewport: {width, height: 844}, locale: 'ja-JP'});
+    let posts = 0;
+    const item = {id: 'c1', thread_id: '1', title: 'Thread', status: 'idle', running: false, bucket: 'idle', priority: 2};
+    await page.route('http://console.test/**', async (route) => {
+      const p = new URL(route.request().url()).pathname;
+      if (p === '/' || p.startsWith('/static/')) {
+        const file = p === '/' ? 'index.html' : path.basename(p);
+        return route.fulfill({body: fs.readFileSync(path.join(root, file)),
+          contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
+      }
+      if (route.request().method() === 'POST') posts++;
+      if (p.endsWith('/html-brief')) return route.fulfill({contentType: 'application/json', body: JSON.stringify({template: TEMPLATE})});
+      const data = p.endsWith('/board') ? {items: [item], slots: {}, places: []} : p.endsWith('/messages') ? {messages: []}
+        : p.endsWith('/workspace') ? {available: true, entries: [{path: 'Personal/Relay', kind: 'project', tasks: []}]} : {};
+      return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
+    });
+    await page.goto('http://console.test/');
+    await page.waitForSelector('#capture .html-brief');
+    await page.selectOption('#workspace-capture select', 'Personal/Relay');
+    await page.locator('#capture .html-brief').click();
+    await page.waitForFunction((v) => document.querySelector('#capture-input').value === v,
+      TEMPLATE.replace('{{project}}', 'Personal/Relay'));
+    assert.equal(posts, 0, 'nothing is sent');
+    for (const s of ['#capture .attach', '#capture .night', '#capture .html-brief', '#capture-send']) {
+      const b = await page.locator(s).boundingBox();
+      assert.ok(b && b.x >= 0 && b.x + b.width <= width, `${s} inside the screen at ${width}px`);
+    }
+
+    await page.goto('http://console.test/#focus/c1');
+    await page.waitForSelector('#reply');
+    const form = await page.locator('form.reply').boundingBox();
+    const box = await page.locator('#reply').boundingBox();
+    if (width < 900) assert.ok(box.width >= form.width - 24, `reply box ${box.width}px of form ${form.width}px`);
+    const send = await page.locator('.reply button[type="submit"]').boundingBox();
+    assert.ok(send.x + send.width <= width, 'Send inside the screen');
+  });
+}
