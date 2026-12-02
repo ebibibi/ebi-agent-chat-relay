@@ -389,3 +389,74 @@ async def test_a_person_cannot_change_a_rows_mode(console, repo) -> None:
     assert resp.status == 200
     item = (await resp.json())["item"]
     assert (item["mode"], item["error"], item["resolved_by"]) == ("auto", "", "person")
+
+
+# -- the order a tab lists its cards in ------------------------------------------------------
+
+
+async def test_open_cards_can_come_newest_first(repo) -> None:
+    await _video(repo, group="old", created_at=_iso(T0))
+    await _video(repo, group="new", created_at=_iso(T0 + timedelta(hours=2)))
+    await repo.add_item(
+        "out", {"key": "single", "body": "x", "created_at": _iso(T0 + timedelta(hours=1))}
+    )
+    now = T0 + timedelta(hours=3)
+    newest = await list_cards(repo, "out", order="newest", now=now)
+    assert [c["group"] or c["items"][0]["key"] for c in newest] == ["new", "single", "old"]
+    oldest = await list_cards(repo, "out", order="oldest", now=now)
+    assert [c["group"] or c["items"][0]["key"] for c in oldest] == ["old", "single", "new"]
+    # No order keeps the old default, so an older caller sees what it always saw.
+    assert await list_cards(repo, "out", now=now) == oldest
+
+
+async def test_newest_first_keeps_the_newest_cards_when_limited(repo) -> None:
+    await _video(repo, group="old", created_at=_iso(T0))
+    await _video(repo, group="new", created_at=_iso(T0 + timedelta(hours=2)))
+    cards = await list_cards(repo, "out", limit=1, order="newest", now=T0 + timedelta(hours=3))
+    assert [c["group"] for c in cards] == ["new"]
+
+
+async def test_a_row_added_to_an_old_card_brings_it_up(repo) -> None:
+    await _video(repo, group="old", created_at=_iso(T0))
+    await _video(repo, group="mid", created_at=_iso(T0 + timedelta(hours=1)))
+    later = {
+        "key": "old:late",
+        "group": "old",
+        "body": "y",
+        "created_at": _iso(T0 + timedelta(hours=2)),
+    }
+    await repo.add_item("out", later)
+    cards = await list_cards(repo, "out", order="newest", now=T0 + timedelta(hours=3))
+    assert [c["group"] for c in cards] == ["old", "mid"]
+    assert cards[0]["latest_at"] == _iso(T0 + timedelta(hours=2))
+    assert cards[0]["created_at"] == _iso(T0)
+
+
+async def test_resolved_cards_can_come_oldest_first(repo) -> None:
+    for name, hours in (("first", 1), ("second", 2)):
+        await repo.add_item("out", {"key": name, "group": name, "body": name})
+        await repo.resolve_item("out", name, {"state": "done"})
+        async with aiosqlite.connect(repo.db_path) as db:
+            await db.execute(
+                "UPDATE console_page_items SET resolved_at = ? WHERE key = ?",
+                (_iso(T0 + timedelta(hours=hours)), name),
+            )
+            await db.commit()
+    assert [c["group"] for c in await list_cards(repo, "out", "done")] == ["second", "first"]
+    oldest = await list_cards(repo, "out", "done", order="oldest")
+    assert [c["group"] for c in oldest] == ["first", "second"]
+
+
+async def test_an_unknown_order_is_refused(repo) -> None:
+    with pytest.raises(PageError):
+        await list_cards(repo, "out", order="sideways")
+
+
+async def test_the_rest_api_takes_an_order(rest, repo) -> None:
+    await _video(repo, group="old", created_at=_iso(T0))
+    await _video(repo, group="new", created_at=_iso(T0 + timedelta(hours=2)))
+    response = await rest.get("/api/pages/out/cards?order=newest")
+    assert response.status == 200
+    assert [c["group"] for c in (await response.json())["cards"]] == ["new", "old"]
+    bad = await rest.get("/api/pages/out/cards?order=sideways")
+    assert bad.status == 400

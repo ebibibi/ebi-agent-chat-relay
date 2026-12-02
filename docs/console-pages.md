@@ -227,7 +227,18 @@ person should finish (manual rows and stalled `auto` rows). The target filter co
 tab, the rows still open, and shows only the chosen target's rows.
 
 `GET /api/pages/{slug}/cards?state=open&limit=50` lists cards as the Console shows them: each with
-`group` (empty for an item without one), `title`, `state`, `created_at` and every row in `items`.
+`group` (empty for an item without one), `title`, `state`, `created_at` (its first row),
+`latest_at` (its newest row) and every row in `items`.
+
+### Order
+
+The Console lists cards **newest first**; a **⇅** button beside the tabs flips the page to
+oldest first and back with one tap, and the choice is kept on that device per page (#1686).
+`?order=newest|oldest` asks the server for that order, and `limit` keeps the front of it, so
+the newest cards are never the ones cut off. On the open tab a card counts its newest row, so a
+row added to old content brings its card up; on done and skipped the time it was resolved
+counts. Without `order` each tab keeps its earlier default: open oldest first, resolved latest
+first.
 `GET /api/pages/{slug}/items?group=vid-42` lists one card's rows in one state.
 
 ### Buttons on a row

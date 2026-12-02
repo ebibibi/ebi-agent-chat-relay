@@ -141,7 +141,9 @@ window.ConsolePageCards = (() => {
     return h("li", { class: "page-card", "data-group": data.group },
       h("div", { class: "page-card-head" },
         h("span", { class: "page-card-title", text: data.title || data.group }),
-        h("span", { class: "dim page-card-when", text: kit.when(data.created_at) })),
+        // The time the list is sorted by: newest first counts a card's newest row.
+        h("span", { class: "dim page-card-when",
+          text: kit.when(kit.order() === "newest" && data.latest_at ? data.latest_at : data.created_at) })),
       // How to post a row, said once per card instead of under every button.
       todo ? h("p", { class: "page-card-howto dim", text: l.howto }) : null,
       fileList(files, kit, kit.redraw),
