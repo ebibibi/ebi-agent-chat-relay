@@ -203,6 +203,105 @@ class TestTrackerNeverRaises:
         assert plan.resumed == {}
 
 
+class _WriteLock:
+    """Another connection holding the database's write lock (``BEGIN IMMEDIATE``)."""
+
+    def __init__(self, path: str) -> None:
+        self._path = path
+        self._db: aiosqlite.Connection | None = None
+
+    async def acquire(self) -> None:
+        self._db = await aiosqlite.connect(self._path)
+        await self._db.execute("BEGIN IMMEDIATE")
+
+    async def release(self) -> None:
+        assert self._db is not None
+        await self._db.rollback()
+        await self._db.close()
+        self._db = None
+
+
+async def _rows(path: str) -> list[tuple[int, int]]:
+    async with aiosqlite.connect(path) as db:
+        cursor = await db.execute("SELECT thread_id, crash_count FROM inflight_turns")
+        return [(row[0], row[1]) for row in await cursor.fetchall()]
+
+
+class TestBeginUnderWriteContention:
+    """Issue #1534: a locked database must not silently lose the turn's record."""
+
+    def _tracker(
+        self, path: str, delays: tuple[float, ...] = (0.05, 0.05, 0.05)
+    ) -> InflightTracker:
+        return InflightTracker(
+            InflightTurnRepository(path, timeout=0.05),
+            boot_id="live",
+            begin_retry_delays=delays,
+        )
+
+    async def test_turn_is_recorded_once_the_lock_is_released(self, db_path: str) -> None:
+        lock = _WriteLock(db_path)
+        await lock.acquire()
+        tracker = self._tracker(db_path, delays=(0.05, 0.1, 0.2, 0.4))
+        tracker._carried[1] = 2  # a resumed turn's crash count must survive the retry
+
+        await tracker.begin(1, session_id="s", prompt="p")  # returns without blocking the turn
+        await asyncio.sleep(0.12)
+        await lock.release()
+        await tracker.wait_pending()
+
+        assert await _rows(db_path) == [(1, 2)]
+
+    async def test_persistent_lock_gives_up_with_a_warning(
+        self, db_path: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        lock = _WriteLock(db_path)
+        await lock.acquire()
+        tracker = self._tracker(db_path)
+        try:
+            await tracker.begin(1, session_id="s", prompt="p")
+            await tracker.wait_pending()
+        finally:
+            await lock.release()
+
+        assert await _rows(db_path) == []
+        assert any("Could not record in-flight turn" in r.getMessage() for r in caplog.records)
+
+    async def test_a_finished_turn_is_never_reinserted(self, db_path: str) -> None:
+        lock = _WriteLock(db_path)
+        await lock.acquire()
+        tracker = self._tracker(db_path, delays=(0.05, 0.1, 0.2, 0.4))
+        await tracker.begin(1, session_id="s", prompt="p")
+        await lock.release()
+        await tracker.end(1)  # the turn ended while its record was still being retried
+        await tracker.wait_pending()
+        await asyncio.sleep(0.5)
+
+        assert await _rows(db_path) == []
+
+    async def test_a_new_turn_replaces_a_pending_retry(self, db_path: str) -> None:
+        lock = _WriteLock(db_path)
+        await lock.acquire()
+        tracker = self._tracker(db_path, delays=(0.05, 0.1, 0.2, 0.4))
+        await tracker.begin(1, session_id="old", prompt="p")
+        await lock.release()
+        await tracker.begin(1, session_id="new", prompt="q")
+        await tracker.wait_pending()
+
+        async with aiosqlite.connect(db_path) as db:
+            cursor = await db.execute("SELECT session_id FROM inflight_turns")
+            assert [r[0] for r in await cursor.fetchall()] == ["new"]
+
+    async def test_other_errors_are_not_retried(self) -> None:
+        repo = MagicMock(spec=InflightTurnRepository)
+        repo.begin = AsyncMock(side_effect=RuntimeError("disk full"))
+        tracker = InflightTracker(repo, begin_retry_delays=(0.01, 0.01))
+
+        await tracker.begin(1, session_id=None, prompt=None)
+        await tracker.wait_pending()
+        assert repo.begin.await_count == 1
+
+
 def test_resume_prompt_quotes_and_truncates_the_original_message() -> None:
     prompt = crash_resume_prompt("line one\nline two" + "x" * 2000, 1, 2)
     assert "> line one\n> line two" in prompt

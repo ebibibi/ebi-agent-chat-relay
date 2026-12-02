@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sqlite3
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -37,6 +38,19 @@ DEFAULT_MAX_CRASH_RESUMES = 2
 
 #: How often a live process refreshes its in-flight rows.
 HEARTBEAT_SECONDS = 60.0
+
+#: Pauses between background retries of a turn record that hit a locked
+#: database (issue #1534). Each attempt also waits up to the connection timeout.
+BEGIN_RETRY_DELAYS: tuple[float, ...] = (1.0, 2.0, 4.0, 8.0, 15.0)
+
+
+def _is_lock_error(exc: BaseException) -> bool:
+    """True for SQLite's transient write-contention errors (locked / busy)."""
+    if not isinstance(exc, sqlite3.OperationalError):
+        return False
+    message = str(exc).lower()
+    return "locked" in message or "busy" in message
+
 
 _PROMPT_EXCERPT_CHARS = 800
 
@@ -156,6 +170,12 @@ class InflightTracker:
     Bookkeeping must not cost the user a turn, so every database error is
     logged and swallowed — the worst case is the pre-existing behaviour (a
     crashed turn is not resumed).
+
+    A record that fails only because another connection holds the write lock
+    is retried in the background (``begin_retry_delays``) instead of being
+    dropped, without delaying the turn. ``end`` and a newer ``begin`` for the
+    same thread cancel and await that retry first, so a finished or replaced
+    turn is never written back afterwards.
     """
 
     def __init__(
@@ -164,28 +184,84 @@ class InflightTracker:
         *,
         boot_id: str | None = None,
         max_resumes: int = DEFAULT_MAX_CRASH_RESUMES,
+        begin_retry_delays: tuple[float, ...] = BEGIN_RETRY_DELAYS,
     ) -> None:
         self._inflight = inflight
         self.boot_id = boot_id or uuid.uuid4().hex
         self.max_resumes = max_resumes
         self._carried: dict[int, int] = {}
         self._recovered = False
+        self._begin_retry_delays = begin_retry_delays
+        self._pending: dict[int, asyncio.Task[None]] = {}
 
     async def begin(self, thread_id: int, *, session_id: str | None, prompt: str | None) -> None:
         """Record a starting turn, carrying the crash count of a resumed one."""
+        await self._cancel_pending(thread_id)
+        record = {
+            "boot_id": self.boot_id,
+            "session_id": session_id,
+            "prompt": prompt,
+            "crash_count": self._carried.pop(thread_id, 0),
+        }
         try:
-            await self._inflight.begin(
-                thread_id,
-                boot_id=self.boot_id,
-                session_id=session_id,
-                prompt=prompt,
-                crash_count=self._carried.pop(thread_id, 0),
-            )
-        except Exception:
+            await self._inflight.begin(thread_id, **record)
+        except Exception as exc:
+            if _is_lock_error(exc) and self._begin_retry_delays:
+                logger.info(
+                    "In-flight turn of thread %d hit a locked database; retrying", thread_id
+                )
+                self._pending[thread_id] = asyncio.create_task(
+                    self._retry_begin(thread_id, record),
+                    name=f"inflight-begin-retry-{thread_id}",
+                )
+                return
             logger.warning("Could not record in-flight turn of thread %d", thread_id, exc_info=True)
+
+    async def _retry_begin(self, thread_id: int, record: dict[str, Any]) -> None:
+        """Retry a locked-out record with backoff; give up with a warning."""
+        try:
+            for delay in self._begin_retry_delays:
+                await asyncio.sleep(delay)
+                try:
+                    await self._inflight.begin(thread_id, **record)
+                except Exception as exc:
+                    if _is_lock_error(exc):
+                        continue
+                    logger.warning(
+                        "Could not record in-flight turn of thread %d", thread_id, exc_info=True
+                    )
+                    return
+                logger.info("Recorded in-flight turn of thread %d after retrying", thread_id)
+                return
+            logger.warning(
+                "Could not record in-flight turn of thread %d: database stayed locked "
+                "after %d retries; a crash during this turn will not be resumed",
+                thread_id,
+                len(self._begin_retry_delays),
+            )
+        finally:
+            if self._pending.get(thread_id) is asyncio.current_task():
+                self._pending.pop(thread_id, None)
+
+    async def _cancel_pending(self, thread_id: int) -> None:
+        """Stop a background retry and wait until it can no longer write."""
+        task = self._pending.pop(thread_id, None)
+        if task is None or task.done():
+            return
+        task.cancel()
+        # asyncio.wait neither re-raises the task's CancelledError nor swallows
+        # a cancellation of the caller itself.
+        await asyncio.wait([task])
+
+    async def wait_pending(self) -> None:
+        """Wait for every background retry to finish (tests, orderly shutdown)."""
+        tasks = list(self._pending.values())
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     async def end(self, thread_id: int) -> None:
         """Forget a finished turn."""
+        await self._cancel_pending(thread_id)
         try:
             await self._inflight.end(thread_id, boot_id=self.boot_id)
         except Exception:

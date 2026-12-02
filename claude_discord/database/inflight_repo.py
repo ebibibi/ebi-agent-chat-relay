@@ -49,8 +49,10 @@ class InflightTurn:
 class InflightTurnRepository:
     """Async CRUD for the ``inflight_turns`` table (created by ``init_db``)."""
 
-    def __init__(self, db_path: str) -> None:
+    def __init__(self, db_path: str, *, timeout: float = 5.0) -> None:
         self._db_path = db_path
+        #: Seconds a write waits for another connection's lock (sqlite3's default).
+        self._timeout = timeout
 
     async def begin(
         self,
@@ -62,7 +64,7 @@ class InflightTurnRepository:
         crash_count: int = 0,
     ) -> None:
         """Record that a turn started in *thread_id* (replacing any older row)."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with aiosqlite.connect(self._db_path, timeout=self._timeout) as db:
             await db.execute(
                 """
                 INSERT OR REPLACE INTO inflight_turns
@@ -75,7 +77,7 @@ class InflightTurnRepository:
 
     async def end(self, thread_id: int, *, boot_id: str) -> None:
         """Forget the turn in *thread_id*, if this process recorded it."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with aiosqlite.connect(self._db_path, timeout=self._timeout) as db:
             await db.execute(
                 "DELETE FROM inflight_turns WHERE thread_id = ? AND boot_id = ?",
                 (thread_id, boot_id),
