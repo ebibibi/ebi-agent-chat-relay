@@ -147,11 +147,15 @@ window.ConsoleBackend = (() => {
     max: "Max unfinished children", saved: "Parent mode updated",
   };
 
+  const validParentDefaults = (s) =>
+    s && typeof s.enabled === "boolean" && Number.isInteger(s.max_children) ? s : null;
+
   function parentModeControl(item) {
     const path = `/items/${encodeURIComponent(item.id)}/parent-mode`;
     const t = parentText();
     const select = h("select", { class: "team-parent-mode", "aria-label": t.label, title: t.title, disabled: true });
     const draw = (s) => {
+      if (!s || !["default", "on", "off"].includes(s.mode)) { wrap.hidden = true; return; }
       select.replaceChildren(
         h("option", { value: "default", text: s.is_child ? t.child : t.follow(s.default_enabled) }),
         h("option", { value: "on", text: t.on }),
@@ -177,7 +181,9 @@ window.ConsoleBackend = (() => {
       text: t.nav(s.enabled, s.max_children) });
     const save = async (body) => {
       try {
-        s = parentDefaults = await api("/defaults/parent-mode", { method: "POST", body });
+        const next = validParentDefaults(await api("/defaults/parent-mode", { method: "POST", body }));
+        if (!next) throw new Error(t.saved + ": invalid response");
+        s = parentDefaults = next;
         btn.textContent = t.nav(s.enabled, s.max_children);
         btn.classList.toggle("on", s.enabled);
         toast(`✅ ${t.saved}`);
@@ -243,7 +249,9 @@ window.ConsoleBackend = (() => {
   async function loadDefaults() {
     try { defaults = await api("/defaults"); } catch { defaults = null; }
     // A deployment without the settings store has no parent mode: the nav simply omits it.
-    try { parentDefaults = await api("/defaults/parent-mode"); } catch { parentDefaults = null; }
+    // A response without the expected fields (an older relay, a stub) is treated the same way,
+    // so the nav never prints "max undefined children".
+    try { parentDefaults = validParentDefaults(await api("/defaults/parent-mode")); } catch { parentDefaults = null; }
     renderNav();
     defaultsChanged();
   }

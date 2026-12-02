@@ -187,13 +187,21 @@ const usage = { now: NOW / 1000, backends: [
 
 function answer(pathname) {
   const api = pathname.replace(/^\/console\/api/, '');
+  let m;
   if (api === '/me') return { identity: 'demo' };
   if (api === '/board') return { generated_at: ago(0), items, guide, slots: { max: 8, running: 3, waiting: 0 },
     places: [{ name: 'Home', count: 0, registered: true }, { name: 'Office', count: 1, registered: true }] };
   if (api === '/usage') return usage;
   if (api === '/defaults') return catalog('claude', OPUS, 'high');
+  if (api === '/defaults/parent-mode') return { enabled: true, max_children: 5, max_children_limit: 50 };
+  m = api.match(/^\/items\/([^/]+)\/parent-mode$/);
+  if (m) {
+    const it = items.find((i) => i.id === decodeURIComponent(m[1]));
+    const isChild = Boolean(it?.parent_id);
+    return { mode: 'default', enabled: !isChild, source: isChild ? 'child' : 'default', default_enabled: true, is_child: isChild };
+  }
   if (api.endsWith('/children')) return catalog('codex', SOL, 'medium');
-  let m = api.match(/^\/items\/([^/]+)\/messages/);
+  m = api.match(/^\/items\/([^/]+)\/messages/);
   if (m) return { messages: messages[decodeURIComponent(m[1])] || [] };
   m = api.match(/^\/items\/([^/]+)\/commands$/);
   if (m) { const it = items.find((i) => i.id === decodeURIComponent(m[1])); return catalog(it?.backend === 'claude' ? 'claude' : 'codex', it?.model, 'high'); }
@@ -204,6 +212,13 @@ function answer(pathname) {
   if (api === '/places') return { places: [] };
   if (api === '/workspace') return { entries: [] };
   return {};
+}
+
+// A fixture that misses a field the console reads shows up as "undefined" on screen (#1646).
+async function shoot(p, file) {
+  const leaked = await p.evaluate(() => document.body.innerText.match(/.{0,40}\bundefined\b.{0,20}/g));
+  if (leaked) throw new Error(`${file}: the page shows "undefined" (a fixture misses a field): ${leaked.join(' | ')}`);
+  await p.screenshot({ path: path.join(out, file) });
 }
 
 async function page(browser, viewport, lang = 'en', opts = {}) {
@@ -242,7 +257,7 @@ async function page(browser, viewport, lang = 'en', opts = {}) {
     const p = await page(browser, { width: 1440, height: 900 }, language);
     await p.evaluate(() => { setView('focus'); return openItem('t106'); });
     await p.waitForTimeout(800);
-    await p.screenshot({ path: path.join(out, 'console-focus.png') });
+    await shoot(p, 'console-focus.png');
     await p.close();
   }
   if (shots.includes('family')) {
@@ -253,14 +268,14 @@ async function page(browser, viewport, lang = 'en', opts = {}) {
     if (await familyHeading.getAttribute('aria-expanded') === 'false') await familyHeading.click();
     await p.locator('.family-tasks:not([hidden]) .family-report').first().waitFor({ state: 'visible' });
     await p.waitForTimeout(800);
-    await p.screenshot({ path: path.join(out, 'console-family.png') });
+    await shoot(p, 'console-family.png');
     await p.close();
   }
   if (shots.includes('mobile')) {
     const p = await page(browser, { width: 390, height: 844 }, language, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await p.evaluate(() => setView('focus'));
     await p.waitForTimeout(800);
-    await p.screenshot({ path: path.join(out, 'console-mobile.png') });
+    await shoot(p, 'console-mobile.png');
     await p.close();
   }
   await browser.close();
