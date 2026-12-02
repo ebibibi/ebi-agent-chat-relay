@@ -91,7 +91,8 @@ async def handle_list_cards(request: web.Request, repo: PageRepository | None) -
 
     async def action(pages: PageRepository) -> web.Response:
         state = request.query.get("state", STATE_OPEN)
-        cards = await list_cards(pages, _slug(request), state, _limit(request))
+        order = request.query.get("order")
+        cards = await list_cards(pages, _slug(request), state, _limit(request), order=order)
         return web.json_response({"cards": cards})
 
     return await _guarded(repo, action)

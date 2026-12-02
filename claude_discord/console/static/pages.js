@@ -11,6 +11,10 @@
 // fetched as cards; an item without a group is a card of its own and is drawn as before.
 // Files are saved with a normal download and picked in the posting app; nothing reads a file
 // into memory to hand it to a share sheet (#1589).
+//
+// Cards are listed newest first unless the person flips the order with one tap; the choice is
+// kept on this device per page. The server sorts (and limits) in that order, so the list
+// the person works down is the list they see.
 "use strict";
 
 window.ConsolePages = (() => {
@@ -33,6 +37,7 @@ window.ConsolePages = (() => {
     card_files: "このカードの動画（一度保存すれば全部の媒体で使えます）",
     used_by: (t) => `${t} で使う`, saved_here: "この端末に保存済み",
     uses: (m) => m ? `🎬 ${m} の動画を使う` : "🎬 上の動画を使う",
+    newest: "新しい順", oldest: "古い順", order: (now) => `並び順: ${now}（タップで切り替え）`,
   } : {
     open: "Open", done: "Done", skip: "Skip", reopen: "Back to open", copy: "Copy text", copied: "Copied",
     close: "Close", tab_open: "Open", tab_done: "Done", tab_skipped: "Skipped", empty: "Nothing here",
@@ -51,6 +56,7 @@ window.ConsolePages = (() => {
     card_files: "Videos on this card (save once, use on every target)",
     used_by: (t) => `used on ${t}`, saved_here: "saved on this device",
     uses: (m) => m ? `🎬 uses video ${m}` : "🎬 uses the video above",
+    newest: "Newest first", oldest: "Oldest first", order: (now) => `Order: ${now} (tap to switch)`,
   };
   const STORED = "/console/api/pages/";
 
@@ -60,6 +66,7 @@ window.ConsolePages = (() => {
   let tab = "open";
   let cards = []; // the tab's cards; a card is a group of items, or one item without a group
   let target = null; // null = every target
+  let order = "newest"; // "newest" | "oldest", remembered per page on this device
   const blobs = new Map(); // stored image URL -> Promise<Blob>; videos are too large to keep
 
   function onBoard(list) {
@@ -94,6 +101,13 @@ window.ConsolePages = (() => {
   }
 
   const targetKey = (slug) => `page-target:${slug}`;
+  const orderKey = (slug) => `page-order:${slug}`;
+  const ORDERS = ["newest", "oldest"];
+  function storedOrder(slug) {
+    let saved = null;
+    try { saved = localStorage.getItem(orderKey(slug)); } catch { /* storage blocked */ }
+    return ORDERS.includes(saved) ? saved : "newest";
+  }
 
   function show(slug) {
     const page = pages.find((p) => p.slug === slug);
@@ -103,6 +117,7 @@ window.ConsolePages = (() => {
     tab = "open";
     cards = [];
     target = localStorage.getItem(targetKey(slug));
+    order = storedOrder(slug);
     panel.hidden = false;
     panel.setAttribute("aria-label", page.title);
     $("nav").classList.remove("open");
@@ -116,10 +131,11 @@ window.ConsolePages = (() => {
   async function load() {
     const slug = current.slug;
     const wanted = tab;
+    const sorted = order;
     try {
-      const data = await api(`/pages/${encodeURIComponent(slug)}/cards?state=${wanted}`);
+      const data = await api(`/pages/${encodeURIComponent(slug)}/cards?state=${wanted}&order=${sorted}`);
       // A tab or page changed while this was on its way: the newer request will draw.
-      if (current?.slug !== slug || tab !== wanted) return;
+      if (current?.slug !== slug || tab !== wanted || order !== sorted) return;
       cards = data.cards || [];
       draw();
     } catch (err) { toast(err.message); }
@@ -309,6 +325,24 @@ window.ConsolePages = (() => {
     });
   }
 
+  // -- the order ------------------------------------------------------------------------------
+  function flipOrder() {
+    order = order === "newest" ? "oldest" : "newest";
+    try { localStorage.setItem(orderKey(current.slug), order); } catch { /* storage blocked */ }
+    cards = [...cards].reverse(); // at once; the server's list replaces it
+    draw();
+    load();
+  }
+
+  function orderButton() {
+    const l = L();
+    const now = order === "newest" ? l.newest : l.oldest;
+    return h("button", {
+      type: "button", class: "page-order", "data-order": order, title: l.order(now),
+      "aria-label": l.order(now), onclick: flipOrder,
+    }, h("span", { "aria-hidden": "true", text: "⇅" }), h("span", { text: now }));
+  }
+
   // -- the target filter ----------------------------------------------------------------------
   // On the open tab a card also shows rows already finished; the filter counts what is left.
   const counted = (item) => tab !== "open" || item.state === "open";
@@ -321,7 +355,7 @@ window.ConsolePages = (() => {
   }
 
   const kit = {
-    L, tab: () => tab, labels: () => ({
+    L, tab: () => tab, order: () => order, labels: () => ({
       open: current.open_label || L().open, done: current.done_label || L().done, skip: current.skip_label || L().skip,
     }),
     change, copy, toast: (text) => toast(text), attachment, counter, when, save,
@@ -365,7 +399,8 @@ window.ConsolePages = (() => {
         h("h1", { text: current.title + count }),
         button(l.close, hide)),
       h("div", { class: "page-tabs" },
-          tabButton("open", l.tab_open), tabButton("done", l.tab_done), tabButton("skipped", l.tab_skipped)),
+          tabButton("open", l.tab_open), tabButton("done", l.tab_done), tabButton("skipped", l.tab_skipped),
+          orderButton()),
       targetBar(counts, active),
       shown.length
         ? h("ul", { class: "page-items" }, shown.map(({ card, rows }) => card.group

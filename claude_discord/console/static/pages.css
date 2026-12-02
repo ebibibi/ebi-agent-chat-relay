@@ -1,7 +1,9 @@
 /* Declarative pages (pages.js). The dialog frame is shared with the Workspace panel. */
 .nav-page { display:flex; justify-content:space-between; gap:8px; width:100%; text-align:left; }
 .page-shell { width:min(820px,100%); }
-.page-tabs { display:flex; gap:4px; padding:8px 16px; border-bottom:1px solid var(--line); }
+.page-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:8px 16px; border-bottom:1px solid var(--line); }
+.page-order { display:inline-flex; gap:4px; align-items:center; margin-left:auto; min-height:32px; padding:4px 10px; border:1px solid var(--line); border-radius:999px; background:transparent; color:inherit; cursor:pointer; white-space:nowrap; }
+.page-order:hover { background:var(--raise); }
 .page-tab { padding:6px 12px; border:0; border-radius:5px; background:transparent; color:inherit; cursor:pointer; }
 .page-tab.on { background:var(--raise); font-weight:600; }
 .page-items { list-style:none; margin:0; padding:0 16px; flex:1; min-height:0; overflow:auto; }
@@ -36,7 +38,7 @@
 .page-result { flex:1 1 180px; min-width:0; min-height:32px; padding:4px 8px; border:1px solid var(--line); border-radius:5px; background:var(--bg); color:inherit; font:inherit; }
 @media (max-width: 640px) {
   .page-item-actions > * { flex:1 1 auto; min-height:40px; }
-  .page-chip, .page-save { min-height:40px; }
+  .page-chip, .page-save, .page-order { min-height:40px; }
   .page-result { flex-basis:100%; order:10; }
   .page-item-actions .page-done { order:11; }
   .page-item-actions .page-done ~ .btn { order:12; }

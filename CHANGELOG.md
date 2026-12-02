@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Console pages list cards newest first, with a one-tap toggle to oldest first kept per page on
+  the device; `GET /api/pages/{slug}/cards` takes `order=newest|oldest` (#1686).
+
 ## [5.3.0] - 2026-12-02
 
 ### Highlights
