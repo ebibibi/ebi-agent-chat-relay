@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-10-15
+Last updated: 2026-12-02
 
 All notable changes to this project will be documented in this file.
 
@@ -8,6 +8,50 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [5.3.0] - 2026-12-02
+
+### Highlights
+
+About 140 changes since v5.2.0. The detailed entries follow below; this is the short tour.
+
+- **Console built around decisions.** A secretary mode whose home shows at most three decision
+  requests written by the asking agent, each with choices, a recommendation and a deadline
+  (#1353, #1357). Cards stay until answered, replaced, closed or finished (#1439, #1504), can be
+  deferred and restored (#1464), and may proceed unanswered only inside scopes the operator
+  approved in advance (#1480).
+- **Parent and child threads.** The 📍 *Where things stand* panel keeps a family's state beside the
+  conversation and can be read and answered on its own (#1273, #1285); it lists the family's
+  deliverables (#1540) and its attached files and HTML documents (#1660). Lists fold children under
+  their parent (#1298), parent mode lets a thread manage children by default (#1492), an opted-in
+  parent is told when a child finishes (#1479, #1485), and one card can answer the same question
+  from several children (#1494).
+- **Finishing threads with less hand work (opt-in).** Evidence-based auto-completion (#1482),
+  auto-close for routine threads (#1491), a rescue record for every automatic close (#1508), and an
+  agent may close a thread when the person explicitly asks (#1344).
+- **More Console views.** Saved views selected by a rule (#1234), tags as sidebar views (#1444), a
+  Goals view fed by a Markdown note (#1571, #1580, #1586), every unfinished item listed in Focus
+  (#1582), Console pages as a posting queue for any network (#1519, #1564, #1590), swipe review decks
+  for visual checks (experimental, #1610), HTML previews with their own CSS and no script (#1658),
+  phone swipes for rows, back and menu (#1246), and Console-only operation without Discord threads
+  (#1318).
+- **Night work.** A night-instruction preset, morning brief and optional quiet hours (#1481), and a
+  night shift that hands the agents' own next moves over for the night with one tap (#1512).
+- **Security (all opt-in).** A front door that verifies a proxy's signed assertion on every Console
+  request (#1633), secret isolation that runs agent CLIs as a separate OS user (#1618), relay-side
+  git push so agents never hold git credentials (#1621), and OIDC sessions that may invite passkey
+  devices (#1435). Patched JWT/crypto dependency floors (#1320) and cryptography 51.0.0 (#1681).
+- **Reliability.** Turns cut off by SIGKILL or the OOM killer resume after restart (#1371); the bot
+  restarts only when idle and when a change needs it (#1389, #1419, #1645); `/compact` fixes
+  (#1329, #1625).
+- **Automation and backends.** An automation AI policy stored in the relay with a Console dialog to
+  choose each job's AI (#1409, #1412), and `POST /api/spawn` can pin the new thread's AI (#1407).
+- **Teams extension.** Stop a reply still being written (#1629), close reply threads after the user
+  answered (#1570), report whether the latest reply draft is out of date (#1262), and stop tracking
+  an attachment gap (#1268).
+- **Removed:** the experimental Console canvas mode, rejected after trial (#1553).
+- **Contributing:** external pull requests are welcome; the path from fork to release is documented
+  (#1617).
 
 ### Added
 
