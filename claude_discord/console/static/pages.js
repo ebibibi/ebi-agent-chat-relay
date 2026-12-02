@@ -136,7 +136,7 @@ window.ConsolePages = (() => {
       const data = await api(`/pages/${encodeURIComponent(slug)}/cards?state=${wanted}&order=${sorted}`);
       // A tab or page changed while this was on its way: the newer request will draw.
       if (current?.slug !== slug || tab !== wanted || order !== sorted) return;
-      cards = data.cards || [];
+      cards = sortCards(data.cards || []);
       draw();
     } catch (err) { toast(err.message); }
   }
@@ -326,10 +326,24 @@ window.ConsolePages = (() => {
   }
 
   // -- the order ------------------------------------------------------------------------------
+  // The server sorts and limits in the asked order; the list is sorted here too, the same way,
+  // so the order holds even against a server that does not know `order` yet (a static file is
+  // served fresh while the process may still run older code).
+  const latest = (card) => card.latest_at
+    || card.items.reduce((max, i) => (i.created_at > max ? i.created_at : max), card.created_at || "");
+  function sortCards(list) {
+    const time = tab !== "open" ? (c) => c.resolved_at || ""
+      : order === "newest" ? latest : (c) => c.created_at || "";
+    const sign = order === "newest" ? -1 : 1;
+    // A stable sort: cards at the same time keep the server's order.
+    return list.map((card, i) => ({ card, i, t: time(card) }))
+      .sort((a, b) => (a.t < b.t ? -sign : a.t > b.t ? sign : a.i - b.i)).map((x) => x.card);
+  }
+
   function flipOrder() {
     order = order === "newest" ? "oldest" : "newest";
     try { localStorage.setItem(orderKey(current.slug), order); } catch { /* storage blocked */ }
-    cards = [...cards].reverse(); // at once; the server's list replaces it
+    cards = sortCards(cards); // at once; the server's list replaces it
     draw();
     load();
   }

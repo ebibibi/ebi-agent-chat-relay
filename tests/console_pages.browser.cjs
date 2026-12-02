@@ -44,7 +44,8 @@ const patches = [];
       return route.fulfill({contentType:'application/json', body:JSON.stringify(data)});
     });
     await page.goto('http://console.test/');
-    await page.evaluate(() => localStorage.setItem('lang', 'ja'));
+    // This test walks the list oldest first; the order itself is console_page_order.browser.cjs.
+    await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.setItem('page-order:posts', 'oldest'); });
     await page.reload();
     await page.waitForFunction(() => document.querySelector('.nav-page'));
     if (viewport.width < 640) await page.locator('#nav-toggle').click();
