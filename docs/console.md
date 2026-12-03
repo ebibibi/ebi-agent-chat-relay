@@ -757,7 +757,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/passkeys` | Registered passkeys (names and dates, never key material) |
 | POST | `/console/api/passkeys/invite` | A single-use code for adding another device |
 | DELETE | `/console/api/passkeys/{id}` | Remove a passkey and its sessions |
-| GET | `/console/api/board` | Every item, sorted for triage, plus slot usage, the Focus `guide` and the [secretary](#secretary-mode) summary |
+| GET | `/console/api/board?done=all&since=<sig>` | Items sorted for triage, plus slot usage, the Focus `guide` and the [secretary](#secretary-mode) summary. Finished items untouched for 7 days are left out unless `done=all` (`done_scope` says which); the response carries a content signature `sig`, and when `since` equals it only `{unchanged: true, sig, generated_at}` is returned |
 | GET | `/console/api/usage` | Per backend (or pool profile): `available`, `unavailable_until`, and `windows[]` of `{type, utilization, resets_at, status, reset}` |
 | GET | `/console/api/cli-login` | Per CLI: `logged_in` (`null` when unknown), `method`, and the sign-in in progress (`flow`: `state`, `url`, `user_code`, `needs_code`, `message`, `expires_at`) — never a credential |
 | POST | `/console/api/cli-login/{backend}` | `{action: "start" \| "cancel"}` or `{action: "code", code}` (Claude's pasted code) for `claude` / `codex`; 409 when the attempt cannot take it |
