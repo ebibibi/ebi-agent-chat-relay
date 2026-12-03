@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ..thread_marker import (
@@ -318,6 +318,9 @@ def _item(
         "archived": archived,
         "created_at": created_at,
         "last_activity_at": last_activity_at,
+        # When the item itself last changed (marked done, renamed, ...): trim_done keeps
+        # a thread finished today even when its conversation went quiet weeks ago.
+        "updated_at": overlay.updated_at if overlay else last_activity_at,
         "url": url,
         "working_dir": session.working_dir if session else None,
         "backend": session.backend if session else None,
@@ -354,3 +357,36 @@ def triage_key(item: dict[str, Any]) -> tuple[Any, ...]:
     due = item.get("due_at") or "9999"
     waited = item.get("last_activity_at") or "9999"
     return (item.get("priority", DEFAULT_PRIORITY), not item.get("overdue"), due, waited)
+
+
+# Finished items older than this stay off the polled board; the Done view asks for all.
+DONE_KEEP_DAYS = 7
+
+
+def trim_done(
+    items: list[dict[str, Any]], *, now: datetime, keep_days: int = DONE_KEEP_DAYS
+) -> list[dict[str, Any]]:
+    """*items* without the finished ones nobody has touched for *keep_days*.
+
+    The board is polled every few seconds and finished items only ever accumulate, so
+    sending all of them makes every poll grow with the history. A finished item that is
+    the ancestor of one still shown is kept, so the tree never points at a missing parent.
+    """
+    cutoff = now - timedelta(days=keep_days)
+
+    def recent(item: dict[str, Any]) -> bool:
+        for key in ("last_activity_at", "updated_at", "created_at"):
+            moment = _parse(item.get(key))
+            if moment is not None and moment >= cutoff:
+                return True
+        return False
+
+    keep = {i["id"] for i in items if i.get("bucket") != BUCKET_DONE or recent(i)}
+    parents = {i["id"]: i.get("parent_id") for i in items}
+    for item_id in list(keep):
+        parent = parents.get(item_id)
+        # Each step adds a new id, so even a cycle ends once it reaches a kept one.
+        while parent and parent in parents and parent not in keep:
+            keep.add(parent)
+            parent = parents.get(parent)
+    return [i for i in items if i["id"] in keep]

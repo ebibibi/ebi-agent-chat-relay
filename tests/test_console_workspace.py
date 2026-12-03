@@ -497,3 +497,45 @@ def test_finish_milestone_marks_the_row_done_and_keeps_its_notes(notes):
             workspace.finish_milestone("Work/Client/Website", revision, bad)
     with pytest.raises(WorkspaceConflictError):
         workspace.finish_milestone("Work/Client/Website", "stale", 11)
+
+
+def test_snapshot_reuses_parsed_entries_until_their_file_changes(notes, monkeypatch):
+    # Issue #1707: the board polls the snapshot; unchanged Markdown is not parsed again.
+    workspace = Workspace(notes)
+    first = workspace.snapshot()
+    calls = []
+    original = workspace.entry
+    monkeypatch.setattr(workspace, "entry", lambda path: calls.append(path) or original(path))
+
+    assert workspace.snapshot() == first
+    assert calls == []
+
+    status = notes / "02_Contexts" / "Work" / "Client" / "Website" / "status.md"
+    text = status.read_text(encoding="utf-8").replace(
+        "- [x] Old task\n", "- [x] Old task\n- [ ] New step\n"
+    )
+    status.write_text(text, encoding="utf-8")
+    texts = {e["path"]: [t["text"] for t in e["tasks"]] for e in workspace.snapshot()["entries"]}
+    assert calls == ["Work/Client/Website"]
+    assert "New step" in texts["Work/Client/Website"]
+
+
+def test_snapshot_cache_expires_even_without_a_visible_change(notes, monkeypatch):
+    import claude_discord.console.workspace as module
+
+    workspace = Workspace(notes)
+    workspace.snapshot()
+    calls = []
+    original = workspace.entry
+    monkeypatch.setattr(workspace, "entry", lambda path: calls.append(path) or original(path))
+    monkeypatch.setattr(module, "ENTRY_CACHE_SECONDS", 0.0)
+    clock = iter([1e9, 2e9, 3e9, 4e9, 5e9, 6e9])
+    monkeypatch.setattr(module.time, "monotonic", lambda: next(clock))
+    workspace.snapshot()
+    assert sorted(calls) == ["Work/Client", "Work/Client/Website"]
+
+
+def test_snapshot_entries_are_copies(notes):
+    workspace = Workspace(notes)
+    workspace.snapshot()["entries"][0]["tasks"].clear()
+    assert workspace.snapshot()["entries"][0]["tasks"]

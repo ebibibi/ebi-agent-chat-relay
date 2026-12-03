@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
 import re
 import tempfile
 import threading
+import time
 from datetime import UTC, date, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 MAX_DOCUMENT_BYTES = 2_000_000
+# How long a parsed entry is reused at most, even when its file looks unchanged.
+ENTRY_CACHE_SECONDS = 60.0
 # Upper case so the Console classifies the message as an automatic prompt (activity).
 BRIEF_HEADER = "[EBI WORKSPACE CONTEXT]"
 _TASK = re.compile(r"^(\s*[-*+]\s+\[)([ xX])(\]\s+)(.+?)(\r?\n)?$")
@@ -253,6 +257,8 @@ class Workspace:
     def __init__(self, root: Path | None) -> None:
         self.root = root.resolve() if root and (root / "02_Contexts").is_dir() else None
         self._lock = threading.RLock()
+        # path -> (file fingerprint, expires at, parsed entry); see _cached_entry.
+        self._entries: dict[str, tuple[tuple[int, int, int], float, dict[str, Any]]] = {}
 
     @classmethod
     def discover(cls) -> Workspace:
@@ -336,12 +342,37 @@ class Workspace:
             )
             if Path(directory) == base or not {"status.md", "AGENTS.md"}.intersection(files):
                 continue
+            path = Path(directory).relative_to(base).as_posix()
+            name = "status.md" if "status.md" in files else "single-actions.md"
             try:
-                entries.append(self.entry(Path(directory).relative_to(base).as_posix()))
+                entries.append(self._cached_entry(path, Path(directory) / name))
             except (WorkspaceError, OSError, UnicodeError):
                 # One unreadable entry must not expose its target or hide the others.
                 continue
         return {"available": True, "name": self.root.name, "entries": entries}
+
+    def _cached_entry(self, path: str, file: Path) -> dict[str, Any]:
+        """``entry(path)``, reused while its file is unchanged and for at most a minute.
+
+        The board reads the snapshot on every poll; parsing every project's Markdown each
+        time cost more than the rest of the board. The fingerprint catches an edit at
+        once; the short lifetime bounds anything it cannot see (a parent folder gaining
+        an AGENTS.md changes an entry's context without touching its file).
+        """
+        try:
+            stat = file.stat()
+            fingerprint = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+        except FileNotFoundError:
+            fingerprint = (0, 0, 0)
+        now = time.monotonic()
+        with self._lock:
+            cached = self._entries.get(path)
+        if cached is not None and cached[0] == fingerprint and cached[1] > now:
+            return copy.deepcopy(cached[2])
+        entry = self.entry(path)
+        with self._lock:
+            self._entries[path] = (fingerprint, now + ENTRY_CACHE_SECONDS, entry)
+        return copy.deepcopy(entry)
 
     def context(self, path: str) -> dict[str, Any]:
         """What the detail pane shows for an entry: where it stands, what is next, what
