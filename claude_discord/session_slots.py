@@ -116,6 +116,10 @@ class SessionSlotScheduler:
         self._waiting: list[SlotEntry] = []
         self._seq = itertools.count()
         self._held = False
+        # Turns whose CLI run has ended (slot released) but whose end-of-turn
+        # work — outcome markers, completion checks, result delivery — is still
+        # going. A reserved restart waits for these too (see ``begin_finishing``).
+        self._finishing: dict[int, int] = {}
 
     @property
     def max_slots(self) -> int:
@@ -139,6 +143,36 @@ class SessionSlotScheduler:
     @property
     def running_count(self) -> int:
         return len(self._running)
+
+    @property
+    def finishing_count(self) -> int:
+        """Turns that gave their slot back but are still wrapping up."""
+        return sum(self._finishing.values())
+
+    def begin_finishing(self, thread_key: int) -> Callable[[], None]:
+        """Mark a turn as wrapping up; returns an idempotent function that ends it.
+
+        Call it just before releasing the slot, so there is no moment in which
+        the turn is neither running nor finishing. ``running_count == 0`` alone
+        let a reserved restart cut a turn between its last answer and its
+        bookkeeping, and the cut turn was then resumed with a needless
+        "the bot restarted" prompt.
+        """
+        self._finishing[thread_key] = self._finishing.get(thread_key, 0) + 1
+        done = False
+
+        def end() -> None:
+            nonlocal done
+            if done:
+                return
+            done = True
+            left = self._finishing.get(thread_key, 0) - 1
+            if left > 0:
+                self._finishing[thread_key] = left
+            else:
+                self._finishing.pop(thread_key, None)
+
+        return end
 
     @property
     def held(self) -> bool:
@@ -166,11 +200,17 @@ class SessionSlotScheduler:
     # Acquire / release
     # ------------------------------------------------------------------
 
-    def would_wait(self, priority: SlotPriority = SlotPriority.NORMAL) -> bool:
+    def would_wait(
+        self, priority: SlotPriority = SlotPriority.NORMAL, *, thread_key: int | None = None
+    ) -> bool:
         """True if a new run with ``priority`` could not start right now."""
         if self._held or len(self._running) >= self._max_slots:
             return True
-        return any(w.priority >= priority for w in self._waiting)
+        if thread_key is not None and self.is_running(thread_key):
+            return True
+        return any(
+            w.priority >= priority and not self.is_running(w.thread_key) for w in self._waiting
+        )
 
     async def acquire(
         self,
@@ -223,7 +263,14 @@ class SessionSlotScheduler:
         if self._held:
             return
         while len(self._running) < self._max_slots and self._waiting:
-            nxt = self._ordered_waiting()[0]
+            # Different entry points (e.g. chat and scheduler) can submit the
+            # same conversation. Never give its CLI session two writers, and
+            # let unrelated conversations pass a blocked follow-up.
+            nxt = next(
+                (e for e in self._ordered_waiting() if not self.is_running(e.thread_key)), None
+            )
+            if nxt is None:
+                return
             self._waiting.remove(nxt)
             nxt.running = True
             nxt.started_at = time.time()

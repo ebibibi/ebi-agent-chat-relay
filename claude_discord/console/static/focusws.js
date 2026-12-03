@@ -21,22 +21,40 @@ window.ConsoleFocusWorkspace = (() => {
     delegate_hint: "この行をAIに任せる（該当タスクがあればその行を、無ければ新しい仕事として着手）",
     delegate_note: "今日のプラン（goodmorning）からAIに任せた行:", open: "📂", open_hint: "Ebi Workspace で開く",
     more: (n) => `ほか ${n} 件`, follow_up: "📣 催促", lapsed: (n, d) => `期限を${d}日以上過ぎたものが ${n} 件（goodmorning の「期限の見直し」）`,
-    over: (d) => `期限${d}日超過`, today: "今日が期限", soon: (d) => `あと${d}日`, on: (s) => `期限 ${s}`,
+    over: (d) => `期限${d}日超過`, today: "今日が期限", soon: (d) => `期限まであと${d}日`, on: (s) => `期限 ${s}`,
     since: (s) => `${s}〜`, nudge: (s) => `催促 ${s}`, total: (n, all) => `上位 ${n} 件 / 全 ${all} 件`,
     no_line: "元の行を特定できないため、ここでは操作できません",
     stale: (d) => `😴 ${d}日停滞`, stalled: (n) => `😴 停滞中のプロジェクト（${n}件）`,
     no_next: "次のアクションが未設定 — 1つ決める", stalled_more: (n) => `ほか ${n} 件を表示`,
+    redate_target: "📅 目標日", redate_task: "このタスクの期限（行の 📅）を変更",
+    redate_follow_up: "📅 催促日", redate_follow_up_hint: "連絡待ちの催促日（📅）を変更",
+    redate_milestone: (m) => `プロジェクトのマイルストーン「${m}」の目標日を変更（このタスクの期限ではありません）`,
+    project_label: "プロジェクト", ms_over: (d) => `目標日を${d}日過ぎています`, ms_today: "目標日は今日",
+    ms_soon: (d) => `目標日まであと${d}日`, ms_on: (s) => `目標日 ${s}`,
+    ms_done: "✅ 済み", ms_done_hint: (m) => `マイルストーン「${m}」を済み（✅）にする`,
+    ms_finished: (m, next) => `🎯「${m}」を済みにしました` + (next ? `。次のマイルストーンは「${next}」です` : ""),
+    due_not_shown: (d) => `保存しましたが、表示される期限は ${d || "なし"} のままです。元のファイルを確認してください`,
+    milestone_next: (m, iso, next, d) => `🎯「${m}」の目標日を ${iso} に変更しました。次に近いマイルストーンは「${next}」（${d}）です`,
   } : {
     title: "🗂️ From Ebi Workspace", plan: "📋 Today's plan (goodmorning)", waiting: "⏳ Waiting for (Ebi Workspace)",
     done: "✅ Done", redate: "📅 Due", run: "▶ Run with AI", delegate: "▶ Hand to AI",
     delegate_hint: "Hand this line to an agent (its task if one matches, otherwise as new work)",
     delegate_note: "Handed to an agent from today's plan (goodmorning):", open: "📂", open_hint: "Open in Ebi Workspace",
     more: (n) => `${n} more`, follow_up: "📣 Follow up", lapsed: (n, d) => `${n} item(s) more than ${d} days overdue (goodmorning's review list)`,
-    over: (d) => `${d}d overdue`, today: "due today", soon: (d) => `in ${d}d`, on: (s) => `due ${s}`,
+    over: (d) => `${d}d overdue`, today: "due today", soon: (d) => `due in ${d}d`, on: (s) => `due ${s}`,
     since: (s) => `since ${s}`, nudge: (s) => `follow up ${s}`, total: (n, all) => `top ${n} of ${all}`,
     no_line: "The original line could not be identified, so it cannot be changed here",
     stale: (d) => `😴 stalled ${d}d`, stalled: (n) => `😴 Stalled projects (${n})`,
     no_next: "No next action yet — decide one", stalled_more: (n) => `Show ${n} more`,
+    redate_target: "📅 Target", redate_task: "Change this task's own due date (📅 on its line)",
+    redate_follow_up: "📅 Follow-up", redate_follow_up_hint: "Change the follow-up date (📅) of this waiting item",
+    redate_milestone: (m) => `Change the target date of the project's milestone "${m}" (not this task's due date)`,
+    project_label: "Project", ms_over: (d) => `target date passed ${d}d ago`, ms_today: "target date is today",
+    ms_soon: (d) => `target date in ${d}d`, ms_on: (s) => `target ${s}`,
+    ms_done: "✅ Done", ms_done_hint: (m) => `Mark milestone "${m}" done (✅)`,
+    ms_finished: (m, next) => `Marked "${m}" done` + (next ? `. Next milestone: "${next}"` : ""),
+    due_not_shown: (d) => `Saved, but the deadline shown is still ${d || "none"}. Check the original file`,
+    milestone_next: (m, iso, next, d) => `Moved "${m}" to ${iso}. The nearest milestone is now "${next}" (${d})`,
   };
 
   // Task text is Obsidian Markdown; a row shows it as plain text.
@@ -73,14 +91,6 @@ window.ConsoleFocusWorkspace = (() => {
     return l.on(item.due);
   }
 
-  // "📅2026-10-20" replaces the task's own date, or is added before a 🔁 rule / at the end.
-  function withDue(raw, iso) {
-    if (/📅\d{4}-\d{2}-\d{2}/.test(raw)) return raw.replace(/📅\d{4}-\d{2}-\d{2}/, `📅${iso}`);
-    const repeat = raw.indexOf("🔁");
-    return repeat >= 0 ? `${raw.slice(0, repeat).trimEnd()} 📅${iso} ${raw.slice(repeat)}`
-      : `${raw.trimEnd()} 📅${iso}`;
-  }
-
   async function act(fn) {
     if (busy) return;
     busy = true;
@@ -98,9 +108,35 @@ window.ConsoleFocusWorkspace = (() => {
     await api("/workspace/tasks", { method: "PATCH", body: { path: item.path, line: item.line, revision: item.revision, done: true } });
     toast(T.saved);
   });
-  const redate = (item, iso) => act(async () => {
-    await api("/workspace/tasks", { method: "PATCH", body: { path: item.path, line: item.line, revision: item.revision, text: withDue(item.raw, iso) } });
-    toast(T.saved);
+  // Every date a row shows has its own 📅, and each writes where goodmorning reads that date:
+  //   "task"      — the row's own date: 📅 on the next action / single action line
+  //   "milestone" — the 🎯 line: the target date of the マイルストーン row that ranks the project
+  //   "follow_up" — a 催促 row: the 📅 follow-up date on its 連絡待ち line
+  // After saving, the row is read again; a date that did not take is said out loud, and moving
+  // a milestone that lets an earlier one surface says which one now sets the deadline.
+  const TARGETS = {
+    task: (item) => ({ line: item.line, revision: item.revision }),
+    milestone: (item) => ({ milestone_line: item.milestone_line, revision: item.milestone_revision }),
+    follow_up: (item) => ({ follow_up_line: item.due_line, revision: item.follow_up_revision }),
+  };
+  const redate = (item, iso, target) => act(async () => {
+    await api("/workspace/tasks", { method: "PATCH", body: { path: item.path, due: iso, ...TARGETS[target](item) } });
+    await load();
+    const after = plan && [...(plan.items || []), ...(plan.stalled || [])]
+      .find((i) => i.path === item.path && i.kind === item.kind && i.text === item.text);
+    if (target === "milestone") {
+      const next = after && after.milestone_due;
+      toast(!next || next === iso ? T.saved : L().milestone_next(plain(item.milestone), iso, plain(after.milestone), next));
+    } else toast(!after || after.due === iso ? T.saved : L().due_not_shown(after.due));
+  });
+  const finishMilestone = (item) => act(async () => {
+    await api("/workspace/tasks", { method: "PATCH", body: { path: item.path, revision: item.milestone_revision,
+      milestone_line: item.milestone_line, milestone_done: true } });
+    await load();
+    const after = plan && [...(plan.items || []), ...(plan.stalled || [])]
+      .find((i) => i.path === item.path && i.kind === item.kind && i.text === item.text);
+    const next = after && after.milestone && after.milestone !== item.milestone ? plain(after.milestone) : null;
+    toast(L().ms_finished(plain(item.milestone), next));
   });
   const run = (item) => act(async () => {
     const result = await api("/workspace/run", { method: "POST", body: { path: item.path, line: item.line, revision: item.revision } });
@@ -108,15 +144,46 @@ window.ConsoleFocusWorkspace = (() => {
     openItem(result.item.id);
   });
 
-  function dateButton(item) {
-    const input = h("input", { type: "date", class: "ws-focus-date", "aria-label": L().redate,
-      value: item.due || "", hidden: true,
-      onchange: (e) => { if (e.target.value) redate(item, e.target.value); } });
-    const button = h("button", { type: "button", class: "btn", disabled: busy, text: L().redate, onclick: () => {
+  function dateButton(item, target, value, label, hint) {
+    const input = h("input", { type: "date", class: "ws-focus-date", "aria-label": hint,
+      value: value || "", hidden: true,
+      onchange: (e) => { if (e.target.value) redate(item, e.target.value, target); } });
+    const button = h("button", { type: "button", class: "btn", disabled: busy, text: label, title: hint, onclick: () => {
       input.hidden = false;
       if (input.showPicker) { try { input.showPicker(); } catch { input.focus(); } } else input.focus();
     } });
     return [button, input];
+  }
+  const known = (v) => v !== null && v !== undefined;
+
+  // The project's nearest open milestone, kept apart from the task: the row's tag is only ever
+  // the task's own deadline, so a project milestone that has slipped never reads as this task
+  // being overdue. It is labelled "プロジェクト", worded as a target date, and can be moved or
+  // marked done (✅ in the マイルストーン table) right here.
+  function milestoneWhen(days, due) {
+    const l = L();
+    if (!known(days)) return null;
+    if (days < 0) return l.ms_over(-days);
+    if (days === 0) return l.ms_today;
+    if (days <= 7) return l.ms_soon(days);
+    return l.ms_on(due);
+  }
+  function milestoneNode(item) {
+    if (!item.milestone) return null;
+    const l = L();
+    const when = milestoneWhen(item.milestone_days, item.milestone_due);
+    const over = known(item.milestone_days) && item.milestone_days < 0;
+    const editable = known(item.milestone_line) && Boolean(item.milestone_revision);
+    const name = plain(item.milestone);
+    return h("div", { class: "ws-focus-milestone" },
+      h("span", { class: "ws-focus-project-label", text: l.project_label }),
+      h("span", { class: "ws-focus-milestone-name", text: `🎯 ${name}` }),
+      when ? h("span", { class: "ws-ms-when" + (over ? " ws-ms-over" : ""), text: when }) : null,
+      ...(editable ? [
+        h("button", { type: "button", class: "btn", disabled: busy, text: l.ms_done, title: l.ms_done_hint(name),
+          onclick: () => finishMilestone(item) }),
+        ...dateButton(item, "milestone", item.milestone_due, l.redate_target, l.redate_milestone(name)),
+      ] : []));
   }
 
   function itemNode(item) {
@@ -132,19 +199,20 @@ window.ConsoleFocusWorkspace = (() => {
     ].filter(Boolean).map((t) => h("span", { class: "tag" + (stale && t === l.stale(item.stale_days) ? " ws-stale" : ""), text: t }));
     const due = dueText(item);
     if (due) tags.splice(1, 0, h("span", { class: "tag" + (over ? " ws-due-over" : ""), text: due }));
+    const followUp = item.due_source === "follow_up" && known(item.due_line) && Boolean(item.follow_up_revision);
     const actions = usable ? [
       h("button", { type: "button", class: "btn", disabled: busy, text: l.done, onclick: () => complete(item) }),
-      ...dateButton(item),
+      ...dateButton(item, "task", item.due, l.redate, l.redate_task),
       h("button", { type: "button", class: "btn", disabled: busy, text: l.run, onclick: () => run(item) }),
-    ] : [];
+    ] : followUp ? dateButton(item, "follow_up", item.due, l.redate_follow_up, l.redate_follow_up_hint) : [];
     return h("li", { class: "ws-focus-item" },
       h("div", { class: "ws-focus-text" + (item.text ? "" : " dim"), text: item.text ? plain(item.text) : l.no_next }),
       h("div", { class: "ws-focus-meta" },
         h("span", { class: "dim ws-focus-path", text: item.path }),
         ...tags),
-      item.milestone ? h("div", { class: "dim ws-focus-milestone", text: `🎯 ${plain(item.milestone)}` }) : null,
+      milestoneNode(item),
       item.status ? h("div", { class: "dim ws-focus-status", text: `📍 ${plain(item.status)}` }) : null,
-      h("div", { class: "ws-focus-actions", title: usable ? "" : l.no_line },
+      h("div", { class: "ws-focus-actions", title: usable || followUp ? "" : l.no_line },
         ...actions,
         h("button", { type: "button", class: "btn ghost", title: l.open_hint, "aria-label": l.open_hint,
           text: l.open, onclick: () => window.ConsoleWorkspace.open(item.path) })));

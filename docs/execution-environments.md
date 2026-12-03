@@ -93,6 +93,10 @@ directory reach `create_subprocess_exec` exactly as they did before this layer e
 `child_env.py` still strips the relay's own credentials from the environment. That is an
 environment boundary, not an OS one. See [SECURITY.md](SECURITY.md#environment-isolation).
 
+Every mode, `host` included, can additionally run the agent as a **separate OS user** with an
+allowlisted environment (`CCDB_AGENT_USER`), so the relay's own secrets are unreadable from the
+agent. That layer is orthogonal to the mode; see [secret-isolation.md](secret-isolation.md).
+
 ## `native`
 
 **Claude Code.** The relay appends `--settings '{"sandbox":{...}}'` with these settings:
@@ -325,7 +329,8 @@ These are **not** covered by `bwrap`. Choose `container` or `ssh` if they matter
   name in the state directory can have that script rewritten; add it to `CCDB_BWRAP_RO_PATHS`.
 - **Environment variables.** The child environment is the relay's minus the stripped credentials
   (see [SECURITY.md](SECURITY.md#environment-isolation)). A token you export to the relay's
-  process (`GH_TOKEN`, `AWS_*`) reaches the agent in every mode, `bwrap` included.
+  process (`GH_TOKEN`, `AWS_*`) reaches the agent in every mode, `bwrap` included, unless
+  `CCDB_AGENT_USER` turns the environment into an allowlist ([secret-isolation.md](secret-isolation.md)).
 - **Time of check to time of use.** Paths are resolved (`realpath`) and checked immediately before
   the spawn, and the resolved paths are what bwrap binds. A concurrent **unsandboxed** process that
   swaps a path for a symlink in the milliseconds between that check and bwrap's mount could still

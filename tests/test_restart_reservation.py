@@ -157,6 +157,41 @@ async def test_restarts_only_after_running_sessions_finish_and_saves_queue_first
     assert not late.done()
 
 
+async def test_waits_for_a_turn_that_is_still_wrapping_up() -> None:
+    """Issue #1400: a released slot is not a finished turn."""
+    slots = SessionSlotScheduler(2)
+    running = await slots.acquire(1)
+    restarted: list[str] = []
+
+    async def restart() -> None:
+        restarted.append("restart")
+
+    reservation = RestartReservation(slots, restart, poll_interval=0.005)
+    assert reservation.reserve(requested_by="tester", reason="deploy")
+    end = slots.begin_finishing(1)
+    slots.release(running)
+    await asyncio.sleep(0.03)
+    assert restarted == []
+    assert reservation.status()["phase"] == "draining"
+
+    end()
+    await _until(lambda: restarted == ["restart"])
+
+
+def test_finishing_is_counted_per_turn_and_ends_once() -> None:
+    slots = SessionSlotScheduler(2)
+    first = slots.begin_finishing(1)
+    second = slots.begin_finishing(1)
+    other = slots.begin_finishing(2)
+    assert slots.finishing_count == 3
+    first()
+    first()  # a second call does not end someone else's wrap-up
+    assert slots.finishing_count == 2
+    second()
+    other()
+    assert slots.finishing_count == 0
+
+
 async def test_the_requesting_thread_is_resumed_unless_it_has_a_queued_message() -> None:
     slots = SessionSlotScheduler(1)
     slots.hold()
@@ -350,18 +385,64 @@ async def test_api_rejects_a_bad_max_wait(slots) -> None:
             assert response.status == 400
 
 
-async def test_a_command_killed_by_the_restart_itself_is_not_a_failure() -> None:
-    """``sudo systemctl restart`` dies with SIGTERM when systemd stops this process's cgroup.
+async def test_a_command_killed_by_the_restart_itself_waits_for_bot_shutdown() -> None:
+    """A service-cgroup SIGTERM is success only when the bot begins shutting down."""
 
-    That is the restart happening: it must not be reported as failed (which drops the
-    saved runs and the requesting thread's resume) while this process is being stopped.
-    """
-    bot = MagicMock()
-    bot.close = AsyncMock()
+    class ClosingBot:
+        def __init__(self) -> None:
+            self.closed = False
+
+        def is_closed(self) -> bool:
+            return self.closed
+
+    bot = ClosingBot()
     killed = "sh -c 'kill -TERM $$'"
-    # Still waiting for this process to be stopped: no failure reported yet.
-    with pytest.raises(TimeoutError):
-        await asyncio.wait_for(build_restart_action(bot, command=killed, grace_seconds=5)(), 0.5)
-    # Still alive after the grace period: now it is a failure.
-    with pytest.raises(RuntimeError, match="not restarted"):
+    task = asyncio.create_task(build_restart_action(bot, command=killed, grace_seconds=0.5)())
+    await asyncio.sleep(0.05)
+    bot.closed = True
+    await task
+
+
+async def test_a_command_killed_by_the_restart_itself_is_a_failure_if_bot_keeps_running() -> None:
+    bot = MagicMock()
+    bot.is_closed = lambda: False
+    killed = "sh -c 'kill -TERM $$'"
+    with pytest.raises(RuntimeError, match="process was not stopped"):
         await build_restart_action(bot, command=killed, grace_seconds=0.01)()
+
+
+async def test_reserved_restart_keeps_saved_queue_when_bot_shutdown_follows_sigterm() -> None:
+    class ClosingBot:
+        def __init__(self) -> None:
+            self.closed = False
+
+        def is_closed(self) -> bool:
+            return self.closed
+
+    slots = SessionSlotScheduler(1)
+    slots.hold()
+    waiter = await _queued(slots, 4, resume_prompt="queued")
+    repo = _resume_repo()
+    bot = ClosingBot()
+    reservation = RestartReservation(
+        slots,
+        build_restart_action(bot, command="sh -c 'kill -TERM $$'", grace_seconds=0.5),
+        resume_repo=repo,
+        poll_interval=0.005,
+    )
+    assert reservation.reserve(resume_thread_id=8, resume_prompt="verify")
+
+    await _until(lambda: repo.mark.await_count == 2)
+    await asyncio.sleep(0.05)
+    bot.closed = True
+    await _until(lambda: reservation._task is not None and reservation._task.done())
+
+    assert reservation.status()["phase"] == "restarting"
+    assert reservation.status()["last_error"] is None
+    assert slots.held
+    assert not waiter.done()
+    repo.delete_by_thread.assert_not_awaited()
+    assert [(call.args[0], call.kwargs["reason"]) for call in repo.mark.call_args_list] == [
+        (4, QUEUED_RESTART_REASON),
+        (8, RESERVED_RESTART_REASON),
+    ]

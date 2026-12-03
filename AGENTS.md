@@ -56,6 +56,8 @@ Discord frontend for Claude Code CLI. **This is a framework (OSS library), not a
 
 19. **agy is mapped, not gated** (`claude_code_core/antigravity_runner.py`): unlike pi, the Antigravity CLI has an approval loop that fails closed in print mode (approval-gated tools are auto-denied, the turn still reports `SUCCESS`). So ccdb's own skip-permissions / permission mode map onto `--dangerously-skip-permissions` / `--mode`, a denial-only turn is surfaced as an error instead of an empty answer, and `CCDB_ALLOWED_TOOLS` is refused in every mode where agy approves tools on its own (skipped permissions, `acceptEdits`, `auto`) because agy cannot enforce it — only `default` (auto-deny) and `plan` run with an allowlist. Per-turn usage is rebuilt from steps: `result.usage` is the conversation's running total. See `docs/backends.md` and ADR-0016.
 
+20. **The relay's secrets are kept from the agent by uid, not by a list** (`claude_code_core/execution/agent_user.py`): removing variables from the child environment cannot hide the relay's start-up environment (`/proc/<relay>/environ`, `/proc/1/environ` in a container) or the relay user's credential files from a process with the same uid. `CCDB_AGENT_USER` (off by default) makes `prepare_launch()` filter the environment to an allowlist and set the agent's `HOME` *before* the execution mode runs, then wrap the result in `setpriv` (own uid/gid, no groups, no inheritable caps, `no_new_privs`) *after* it, so it composes with every mode instead of being one. A container runtime is not wrapped (the container gets `--user` instead); ssh is not wrapped. It fails closed: a bad value refuses every turn, and a per-spawn probe run *as the agent* refuses a layout it could see through (relay home enterable, unwritable working directory, CLI under the relay's home). `tests/test_secret_isolation_e2e.py` proves it as root in CI, with a control run that must see the secrets. git push on the agent's behalf (`POST /api/git/push`, `claude_code_core/git_push.py`) never runs git as the relay inside the agent's repository: the branch is bundled *as the agent*, fetched into a relay-owned mirror with fsck, and pushed from there without force to an allowlisted remote. See `docs/secret-isolation.md` and ADR-0031.
+
 ### Why REST API over stdout markers for Claude→ccdb communication
 
 Alternative considered: Claude embeds `<!-- ccdb:schedule {...} -->` in response text; ccdb parses stdout.
@@ -113,6 +115,18 @@ uv run python -m claude_discord.main
 「手動で `git pull` が必要」「`systemctl restart` が必要」等と言う前に、
 `scripts/pre-start.sh`・`.github/workflows/`・`examples/ebibot/cogs/` を読むこと。
 自動化されている可能性が高い。
+
+**マージ後は何もしなくてよい。`POST /api/restart` を自分で呼ばない。**（ADR-0026）
+
+1. main へのマージ → Post-merge が `🔄 ebibot-upgrade` を送る
+2. `AutoUpgradeCog`（`git_checkout=True`）が本番チェックアウトを fetch し、変更ファイルで判定する（`claude_discord/deploy_policy.py`）
+   - Python を含まない変更（Console の static、docs、tests、`.github`、`scripts`）→ その場で fast-forward。**再起動しない**（static は毎リクエストでディスクから読む）
+   - それ以外 → 再起動を予約する。予約は **人の最後の操作から `CCDB_RESTART_QUIET_SECONDS`（既定15分）経つまで何も止めない**。人が使っている間は再起動しない。複数の予約は1回にまとまる
+3. 再起動時に `scripts/pre-start.sh` が pull + `uv sync` する
+
+自分で予約してよいのは、自動アップグレードが届かない変更を反映させたいときだけ。そのときも同じ静かな時間のルールに従う。
+`"urgent": true`（静かな時間を待たない）はセキュリティ修正と Bot が壊れているときだけ。理由を `reason` に書く。
+Console の「🔄 更新待ち」から人が「今すぐ再起動」「1時間後に」を選べる。状態は `GET /api/restart`（`phase`・`quiet_at`・`events`）。
 
 ### 開発フロー（worktree + ローカルテスト）
 

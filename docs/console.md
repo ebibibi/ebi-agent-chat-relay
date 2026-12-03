@@ -12,6 +12,9 @@ existing setup keeps working as it is.
 The JSON API under `/console/api` is the contract. The bundled web client is one consumer of it.
 For recording a demo without your own data on screen, see [docs/demo.md](demo.md).
 
+**One owner per instance.** Console sign-ins are for the instance owner. Serving several people
+means one instance and one execution environment per person ([ADR-0013](adr/0013-keep-the-relay-an-interface-layer.md)).
+
 See [ADR-0010](adr/0010-add-an-api-first-console-on-its-own-listener.md) and, for sign-in,
 [ADR-0012](adr/0012-sign-in-to-the-console-with-passkeys-by-default.md).
 
@@ -26,6 +29,13 @@ completion, AI settings, links, pinning and task details. Child-task summaries a
 start collapsed on mobile; tap their headings to expand them. Replying directly to a child
 still requires the explicit child-reply action.
 
+Swipes stand in for the header buttons. In a conversation or a note, swipe right to go back
+(the same layers Escape closes, one at a time). On the list, swipe a row right to finish it
+(with the usual Undo toast) or left to pin or unpin it: the row follows the finger over a green
+or orange band naming the action, and acts only when let go past a third of its width; short
+of that it springs back. Swipe right outside the rows to open Menu and left to close it. Text
+fields, the note editor and sideways-scrolling code blocks keep their own drags.
+
 Changing lists from Menu returns to the list. Drafts and pending uploads survive returning to
 a conversation and rotating the screen. Bulk completion controls appear after selecting a row.
 Desktop controls retain their existing layout.
@@ -34,7 +44,8 @@ Desktop controls retain their existing layout.
 
 | View | Shows |
 |---|---|
-| **Focus** (default) | What you can do now, across every list. Importance (priority first, P0 above P1 whatever else is true; then how close the deadline is; then whose move it is) and readiness are separate axes: only work you can act on right now ranks under "Do this first" and "Then"; anything waiting for a time, a person or a job goes under "⏳ Waiting", soonest first, and moves up once the time it named has come. Each row shows the next step and why it ranks there. Work bound to a place or device (📍 home, office, work PC) is tagged; pick where you are in the bar above the list — one place or several, matched with OR — and work bound to none of them moves to "📍 Somewhere else". Set an item's place with the 📍 button in its header (pick one, Anywhere, or type a new one); add, rename and delete places under "⚙ Manage places" — a rename or delete reaches every item. Work an agent is doing, finished, parked and snoozed items are left out. Reachable with `g f` |
+| **Focus** (default) | What you can do now, across every list. Importance (priority first, P0 above P1 whatever else is true; then how close the deadline is; then whose move it is) and readiness are separate axes: only work you can act on right now ranks under "Do this first" and "Then"; anything waiting for a time, a person or a job goes under "⏳ Waiting", soonest first, and moves up once the time it named has come. Each row shows the next step and why it ranks there. Work bound to a place or device (📍 home, office, work PC) is tagged; pick where you are in the bar above the list — one place or several, matched with OR — and work bound to none of them moves to "📍 Somewhere else". Set an item's place with the 📍 button in its header (pick one, Anywhere, or type a new one); add, rename and delete places under "⚙ Manage places" — a rename or delete reaches every item. Below the ranking, every other unfinished item is listed exactly once, so nothing open goes missing: "📂 Other open items" (threads not ranked because it is not your move, or the triage is stale — review/action/waiting first, then the most recent), "🤖 Agents working", "🏁 Completion candidates" (folded behind a count) and "🔍 Hidden by filters" (items the time chip, a status chip, a saved view or the search kept out — folded, one tap shows them). Each header shows its count and opens or folds on a tap; the choice is remembered. A child whose family is already on screen is reached through that family's card instead of being listed again. Only finished (Done) items are left out. Reachable with `g f` |
+| **🧭 Goals** | (with an [Ebi Workspace](#optional-ebi-workspace)) What you are working toward, from your goals note, each goal with its done-when, due date, milestone progress and the threads that work toward it. See [Goals](#goals). Reachable with `g o` |
 | **Inbox** | The ball is on you: ❓ waiting for an answer, 👀 something to review, 📋 a task only you can do, ⚠️ a failed turn |
 | **Done?** | 🏁 Completion candidates: the agent believes the work is finished. Only you close an item — confirm it with Done (`e`) and it moves to Done; until then it stays listed and is never hidden by "✅ Done hidden". Reachable with `g c` |
 | **Running** | A turn is in flight (or queued for a slot) |
@@ -48,6 +59,16 @@ The status chips above every list narrow it to the statuses you pick — ❓ you
 review, 📋 your task, 🏁 completion candidates, and so on; several at once match with OR, "All"
 clears them. Each chip counts what the current list holds, and the choice is remembered per browser.
 
+For Codex, type **/compact** and press **Enter** to run native compaction. A partial name
+still completes with Enter or Tab; Shift+Enter still inserts a newline. The progress message
+stays beside the reply box until the operation finishes or reports an error, and a failed
+command remains available for retry. Compaction is refused while a turn is running.
+
+After a successful manual compaction, the old context badge is cleared until the next reply
+measures the new history. An unknown measurement is not shown as zero. App-server turns
+report the model's actual context window and count cached input once in context occupancy;
+these measurements are separate from billing/usage counters.
+
 Each thread also shows how full its context window was after its last turn — 🧠 and a percentage
 on the row (amber from 70%, red from 90%), used / window tokens in the detail header — so a
 thread close to compaction is visible before it happens.
@@ -59,7 +80,10 @@ Two modes hide everything but the conversation — the navigation, the list and 
 - **🎯 Focus** (the button in a thread's header, or `z`) shows the open thread full screen.
   Esc, ✕ Exit or leaving the thread returns to the full console.
 - **🔁 Work through** (the button in the Focus view's time bar) runs a queue: the threads you can
-  act on here and now, in Focus order, narrowed to the time bucket chosen in that bar. Each one
+  act on here and now, in Focus order, narrowed to the time bucket chosen in that bar.
+  Only parent and standalone conversations enter the queue; children and grandchildren stay
+  with their parent, even when that parent is absent from the board. If a queued thread
+  becomes a child, it leaves the queue on the next refresh. Each one
   opens full screen with the reply box focused; the strip at the top shows where you are
   (`2 / 7`), how many are left, the AI's estimate and the next step. Sending a reply, finishing
   the thread or ⏭ Skip (`n`) opens the next one — nothing is picked from a list. A thread that
@@ -96,6 +120,105 @@ model call, so it costs nothing per poll and gives the same answer twice
 
 Everything except the last part works without a Workspace; without one the board sends
 `guide.drift: null` and the card leaves that section out.
+
+The next move also considers only parent and standalone conversations, so delegated children
+cannot fill its candidate slots. Family decisions still link to the parent under **Decide
+together**. Open the parent to inspect a child explicitly.
+
+## Secretary mode
+
+The classic lists are built around agent threads. Someone running dozens of them ends up
+opening every thread that waits on them and re-reading it to learn what is being asked.
+Secretary mode is a second display mode built around **decisions** instead
+([ADR-0024](adr/0024-add-a-secretary-mode-built-around-decisions.md)). The switch sits at the
+top of the menu: **Display mode: Classic / Secretary**. It is remembered per browser, and
+the classic mode keeps its look and behavior. With secretary mode on, the menu gains
+**🗂 Secretary**. That screen becomes the home whenever the Console opens without a view
+in the address.
+
+The cards are **decision requests** written by the agent that asks, not summaries
+(v1 summarised each thread's last message with the triage model, and its cards could not be
+answered; see the ADR). A card has at most six lines and is meant to be answerable by someone
+who has forgotten the whole matter:
+
+```
+🔴 Delete hccjp now, or export its data first?
+About: the HCCJP environment of GA v2 is deleted on 11/17; that cannot be undone.
+A Delete as is [recommended]: no extra work; it holds mostly automated tests.
+B Export first: 30-60 minutes of work; storage costs cents a month.
+Deadline: before the deletion on 11/17
+[A Delete as is] [B Export first] [✏️ Another answer]   More ▾
+```
+
+- **🔴 Decide now** — cards for questions (❓) and steps only you can do (📋), ranked like
+  Focus with your own threads before delegated ones; the first three show, the rest are one
+  click away. A button sends the choice to the thread that asked, restating the question
+  (`「<title>」への回答: <label> — <effect>`), through the same reply endpoint as the detail pane.
+  **✏️ Another answer** sends words of your own the same way. **More ▾** unfolds the full
+  request: what it is about, what is happening and why now, what to decide, the choices and
+  their results, the recommendation and why, the material to decide with (the draft, the
+  diff, the numbers, rendered as Markdown), and the deadline.
+- **👀 To review** — the same cards for deliverables (👀).
+- **Proceeding unanswered** — off by default. The owner may list kinds of reversible work
+  for which a card proceeds with its recommendation once its time passes; see
+  [decision-defaults.md](decision-defaults.md).
+- **📭 Waiting without a request** — threads that wait on you (❓/👀/📋/⚠️) but whose agent
+  wrote no request, by title only. Nothing is summarised for them; open the thread.
+- **🤖 Agents at work** (one line each, no progress text) and **✅ Finished today**, where a
+  🏁 candidate can be confirmed with the usual ✅ writeback.
+- Each card names its thread (**↗ title**), one click away.
+
+**Where the requests come from.** An agent sends its request as the JSON body of the marker
+call (`POST /api/threads/{id}/waiting`, `/review` or `/action`). That store is the only place a
+request lives: the secretary home lists the requests of every family, and a family's
+[situation panel](#where-things-stand) shows the same cards for its own threads under
+**🙋 Needed from you**. A parent never copies a child's question. Agents are given the format
+and the bar in their run context. The Console checks the format with
+deterministic rules (`claude_discord/decision_request.py`; no model): the card's four parts,
+one line each, at most three choices (two or more for a question, exactly one recommended), at
+most 300 characters, and all seven parts of the detail. A request that fails is refused with
+400 and every problem listed (`problems`), plus the format (`format`), so the agent rewrites
+it in the same turn. A bare marker call still marks the thread as before; it shows no card.
+
+**When a card goes away** (#1438). A request is stored in `decision_requests`, one open request
+per thread and `key`; a newer one with the same key replaces it. A request closes when the person
+answers it on its card, when its agent closes it (`DELETE /api/threads/{id}/decisions/{key}`,
+`_` for the card sent without a key, `?reason=` optional) because the matter was settled in the
+chat, or when its thread is marked 🏁/✅. A reply typed in the thread and a bare marker do not directly close
+cards, because a thread may ask several things at once. A card shows while its request is open,
+until the thread is finished. It keeps showing while the thread is running: answering one of
+several cards starts a turn, and the questions not yet answered still stand (#1503).
+
+Each card also has **Dismiss** (消す), in both the situation panel and secretary home. It closes
+only that request, preserves its history, sends no answer and does not complete the thread.
+`DELETE /console/api/items/{item_id}/decisions/{request_id}` provides the same authenticated action.
+
+When automatic triage is enabled, its existing backend also checks cards after new conversation
+activity, in the background after the thread stops running. A card closes automatically only when
+the model identifies a specific later human answer, withdrawal or completion report and supplies
+an exact quote found in that later message. Old messages, agent drafts, unrelated chat and elapsed
+deadlines alone do not close cards. An uncertain or failed check leaves the card for the person or
+agent to dismiss. Checks are cached until the conversation or open requests change; board polling
+does not make model calls.
+
+**Trial metrics.** To compare the modes over a week, the Console records which threads you
+open (in either mode) and which answers came from a card, with how long the question had
+waited. It records metadata only, never text. The table is `console_secretary_events`,
+and rows older than 180 days are dropped. `GET /console/api/secretary/stats?days=7` returns
+per-day threads opened, opened per mode, card answers and the median wait before a card
+answer.
+
+## Canvas mode (retired)
+
+A third display mode, canvas mode (画面秘書), let one resident secretary agent lay out the
+screen with widgets (ADR-0025). It was tried and rejected on 2026-11-23 and has been removed:
+its screen, widgets, focus session, screen AI bar, change watcher and `/api/canvas/*`,
+`/api/secretary/{digest,notes,deliver}` and `/console/api/canvas/*` routes are gone. A browser
+that still has it saved opens in secretary mode. Its tables (`canvas_widgets`, `canvas_notes`,
+`canvas_changes`, `canvas_turns`) are left in the database untouched and unread; the night
+settings and the night shift keep their values in `canvas_state` (see
+`docs/night-and-morning.md`). The secretary's old conversation stays an ordinary Console
+conversation.
 
 ## Automatic triage
 
@@ -170,6 +293,8 @@ notification posts a reminder; it does not by itself start an agent turn.
 Paste a file, drop it on the reply box, or pick it with 📎 next to Send — up to 10 per reply.
 Each uploads at once (`POST /console/api/uploads`, the raw body, `X-Filename` the
 percent-encoded name) and waits above the box: images as thumbnails, other files as a named chip.
+Past four files the row folds to the first three and a **+N** button that shows the rest; the
+row scrolls past a fixed height either way, so Send stays on screen.
 Images (PNG, JPEG, GIF, WebP) are checked by their bytes and capped at 10 MB; any other file is
 kept as it came under a bare, sanitised version of its name, up to 50 MB. The reply names the
 uploads (`files`), and the agent receives each one by local path. Uploads are served back only
@@ -228,7 +353,11 @@ restart there is nothing to press — exactly as nothing is waiting any more.
 A strip across the top of every screen shows how much each backend has left: per rate-limit
 window (5-hour, weekly, …) a bar, the percentage used and the time until it resets. Colours turn
 amber at 70% and red at 90%. A backend that is at its limit shows **⛔ back HH:MM** with the time
-remaining. On a phone the strip wraps, so every backend stays visible.
+remaining. On a phone the strip folds to the default backend (the one new conversations start
+with): a **+N ▾** button on the same row shows the others, **▴** folds them again. Sign-in chips
+stay visible while folded, and so does any other backend that is nearly used up (a window at
+90% or more) or at its limit: it stays out with a ⚠ and a red outline until it recovers, and the
+**+N** counts only the backends still folded away. Every page load starts folded.
 
 - **Claude**: the windows the CLI reports after every turn. A window whose reset time has passed
   reads as reset until the next turn refreshes it.
@@ -312,14 +441,33 @@ Each thread carries one-click controls for its state, on its row and in the deta
 | Paused | ▶ Resume — ask the agent to carry on from where it stopped, and clear the mark |
 | Waiting for a slot | ⏫ First — start before the others waiting; ⏬ Later — let them go first |
 
+When a merged change needs a restart, a "🔄 Update waiting" box appears under the running count.
+It says when the restart will happen (once nobody has used the bot for a while; see
+[session-queue.md](session-queue.md#reserved-restart)) and offers two buttons: **Restart now**
+(as soon as the running turns finish) and **In 1 hour** (postpone). `GET /console/api/restart`
+returns the reservation with its recent events (reserved, joined, held, released because someone
+was using the bot, postponed, restarting); `POST /console/api/restart/now` and
+`POST /console/api/restart/later` (`minutes`, default 60) answer it. Pressing them does not count
+as using the bot. The board carries the same state as `restart`.
+
 Stop and Pause work for chat threads and console conversations alike: every run registers an
 interrupt with the slot it holds (`POST /console/api/items/{id}/stop`, `/pause`, `/resume`,
 `/queue` with `action: first|later`). The pause mark is stored on the item (`paused_at`).
 
 📌 in the detail header (or `p`) pins a thread as what you are working on now. Pinned threads
-open every list but Done under a highlighted "📌 Working on now" strip, newest pin first, and
-bring their family with them rather than duplicating it in the tree. The pin is stored with the item
+open every list but Done and Recent under a highlighted "📌 Working on now" strip, and
+bring their family with them rather than duplicating it in the tree. In Focus, the "Next move"
+guide stays above the pinned strip, so the recommended next action is always first. The pin is stored with the item
 (`PATCH /console/api/items/{id}` with `pinned: true|false`), so every device sees it.
+Use ↑ / ↓ to move a pin one place, or ⇈ / ⇊ to move straight to the top / bottom of the
+visible pinned list (touch and keyboard work too).
+Order is saved on the server and survives reloads, polling and switching devices. A family
+moves together. Filtered moves use the visible neighbor without removing hidden pins; a new
+or re-pinned item appears first. Moving a pin does not change its activity time or priority.
+`POST /console/api/items/{id}/pin-order` accepts `target_id` and `placement: before|after`;
+both items must still be pinned. The move is atomic and uses the current server order.
+Recent ignores pin positions and family regrouping: matching items appear strictly by
+activity time, with day headings. Pins keep their visual mark but have no reorder controls there.
 Ticking "📌 Pin" next to the capture box pins the request you are writing as it is added
 (`POST /console/api/items` with `pinned: true`); the tick applies to that one request only, and the
 pin stays when the request is handed to an agent.
@@ -332,6 +480,27 @@ choice is remembered per browser.
 tomorrow 09:00, `c` write down work (the first line is the title, further lines become a note; `Ctrl+Enter` adds it — in every text box `Enter` is a newline and `Ctrl+Enter` sends), `r` reply, `/` filter, `h` hide/show done, `p` pin, `g` then `f`/`i`/`c`/`a`/`u`/`t`/`w`/`d` switches
 view, `?` help. URLs carry the view and the open item (`/#me/t1234`), so a link can point at a
 single item.
+
+## Automation AI
+
+**⚙️ Automation AI** in the nav lists the jobs of an external scheduler and lets you choose,
+per job, the AI it runs on — separately from the default you chat with (ADR-0027):
+
+- **Use the default** — the row "Jobs without their own choice" decides.
+- **Follow the master** — whatever the global default is when the job runs.
+- **Codex / Claude**, with an optional model (empty: that backend's default) and effort.
+
+Each row also shows the AI the job's last spawn actually ran on. **Save** replaces the whole
+policy; an invalid row refuses the save and is named in the error. Until the first save the
+dialog says so: the scheduler then keeps using its own fallback file.
+
+The job list comes from `CCDB_AUTOMATION_JOBS_URL` — a JSON array (or `{"jobs": [...]}`) of
+`{id|job_id, name, group, enabled, schedules|active_schedules, ai_routes, last_ai,
+last_run_at}`. `last_ai` is shown when the relay has no record of the job's last spawn. A job whose
+`ai_routes` are all `direct` is flagged: its script calls an AI itself, so the choice has no
+effect yet. Without it, or
+when the scheduler is down, the dialog shows only the jobs already named in the policy. See
+[backends](backends.md#automation-ai-policy) for the API.
 
 ## Enable it
 
@@ -369,6 +538,7 @@ so open `http://localhost:8100`, not `http://127.0.0.1:8100`. A passkey belongs 
 | `CCDB_CONSOLE_ORIGIN` | *(from the request)* | Comma-separated origins the console may be used from, e.g. `https://console.example.com`. Set it when a proxy rewrites `Host` |
 | `CCDB_CONSOLE_SESSION_DAYS` | `30` | How long a sign-in lasts |
 | `CCDB_CONSOLE_ENROLL` | — | `1` logs a new setup code on start, even when passkeys exist |
+| `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | — | `1` lets an OIDC session invite new passkey devices (not remove them) |
 
 Sessions are `HttpOnly`, `SameSite=Strict` cookies, and only their hash is stored. Removing a
 passkey signs out every session it opened. Only a passkey session (or the token) can add, list or remove
@@ -407,6 +577,11 @@ The console can send you to your identity provider and back, with no Cloudflare 
 Register a **web** client with the provider and use this redirect URI:
 `<your origin>/console/api/auth/oidc/callback`.
 
+When `CCDB_CONSOLE_ORIGIN` lists several origins (say a tailnet name and a public proxy), the
+browser comes back to the origin it started the sign-in from, so register the callback of
+**every** listed origin. A request whose `Host` is not listed (a proxy that rewrites it) uses the
+first origin, as before.
+
 ```dotenv
 CCDB_CONSOLE_ORIGIN=https://console.example.com      # required: the redirect URI is built from it
 CCDB_CONSOLE_OIDC_ISSUER=https://accounts.google.com
@@ -439,7 +614,13 @@ Entra ID, where your admins control every address, you can waive it with
 their own email.
 
 Taking an email off the allowlist, or switching to another issuer, ends its sessions at once.
-A Google or Entra ID session cannot add or remove passkeys; sign in with a passkey for that. Whether you are asked for a second
+A Google or Entra ID session cannot add or remove passkeys; sign in with a passkey for that.
+If your provider will not admit a device (for example, Entra ID Conditional Access requires a
+device enrolled in Intune) and you have no passkey session at hand, set
+`CCDB_CONSOLE_OIDC_ADDS_PASSKEYS=1`: an OIDC session can then **add** a device under
+**🔑 Passkeys → Add a device** and list passkeys, but still not remove them. A passkey added
+this way keeps working after its email leaves the allowlist, so remove it from a passkey session
+when that person's access ends. Whether you are asked for a second
 factor is the provider's policy: turn on 2-step verification or passkeys for the accounts on the
 allowlist.
 
@@ -461,6 +642,52 @@ Access policy already restricts who gets in: if someone edits the policy by mist
 still stays closed. Multi-factor sign-in then depends on the identity provider (turn on 2-step
 verification or passkeys on that account).
 
+### Behind a proxy on a public origin: require its assertion
+
+If the origin admits the proxy's IP ranges, remember that those ranges are shared with the proxy's
+other customers. `CCDB_FRONT_DOOR` makes the Console verify the proxy's signed assertion
+(Cloudflare Access, Google Cloud IAP or any JWKS-signed JWT) on every request before anything else,
+in addition to the sign-in above. See [front-door.md](front-door.md).
+
+### Behind an authenticating reverse proxy: expired sign-ins recover by themselves
+
+An identity-aware reverse proxy in front of the Console (Cloudflare Access, Entra application
+proxy with pre-authentication, oauth2-proxy, …) keeps its own session cookie, and that cookie
+expires on the proxy's schedule — for Entra application proxy when the access token expires,
+about an hour by default. From then on the proxy answers every request with a redirect to the
+identity provider on another origin. `fetch()` follows it, the provider sends no CORS headers,
+and the request fails in the browser as `TypeError: Failed to fetch` before it reaches ccdb.
+Only a full page load can follow the redirect (the provider's own session usually signs the
+browser back in without a prompt), which is why pressing F5 used to fix it.
+
+The Console now tells that apart from a lost network (`static/net.js`, which every request
+goes through): after a failed request it sends one same-origin probe with
+`redirect: "manual"`. A proxy redirects the probe again (`opaqueredirect`); a dead network
+fails it again. A followed redirect that ends in HTML for an API call counts as a sign-in too,
+for proxies whose sign-in page is on the same origin. Nothing here is specific to one proxy.
+
+When the proxy wants a new sign-in:
+
+- A one-line banner says so, with a **Reconnect** button.
+- As soon as nobody has typed for 10 seconds, the page reloads by itself. Before it does, it
+  saves what was typed (every text box that was edited, and the unsent reply of every item)
+  and the open view (`#…`) to `sessionStorage`, and puts them back after the page loads again,
+  even when the provider asked for an interactive sign-in in between.
+- While a module holds unsaved work a reload would lose (an open note with unsaved changes),
+  it never reloads by itself. **Reconnect** signs in again in a small window instead; the
+  proxy sends that window back to `static/reauth.html`, which tells the Console tab and
+  closes. The page stays exactly as it was. If popups are blocked, Reconnect saves and reloads.
+- At most 3 automatic reloads in 10 minutes, at least 30 seconds apart. After that the banner
+  says automatic reconnect stopped and only the button remains, so a sign-in that keeps
+  failing cannot loop.
+
+A real network failure shows "Can't reach the Console — check the network connection" (in
+Japanese when the Console is) instead of `Failed to fetch`, and the next poll retries by itself.
+The Console has no WebSocket or EventSource connection; everything is polled through the same
+path. Module code calls `window.ConsoleNet.fetch` instead of `fetch`; state outside a text box
+is kept across the reload with `ConsoleNet.keep(key, save, restore)`, and unsaved work that
+must block an automatic reload is reported with `ConsoleNet.busy(check)`.
+
 ### Optional: a bearer token for scripts
 
 ```dotenv
@@ -473,19 +700,42 @@ also offers **Use a token instead**.
 
 ## Run without Discord
 
-The console can be the only frontend. With `CCDB_FRONTENDS` set and `discord` left out, ccdb
-never logs in to Discord and does not need `DISCORD_BOT_TOKEN` or `DISCORD_CHANNEL_ID`:
+Choose Console-only operation explicitly:
 
-```dotenv
-CCDB_FRONTENDS=console          # or console,teams
-API_PORT=8099                   # the console starts beside the control plane
-CCDB_CONSOLE_PORT=8100
-CCDB_CONSOLE_TOKEN=...          # or the Cloudflare Access settings above
+```sh
+ccdb start --mode console
 ```
 
-The scheduler, waits and the control-plane API keep running. New conversations, scheduled tasks
-included, open in the console. Startup refuses a configuration without Discord that nobody could
-reach (no console ports and no Teams).
+This needs no Discord account, bot token, channel ID or `.env` file. It defaults to
+control-plane port `8099` and Console port `8100`; configured ports take precedence.
+Open `http://localhost:8100` and use the normal passkey setup. The choice overrides
+`CCDB_FRONTENDS` in the environment or `.env` for this invocation. It never logs in
+to Discord, creates Discord threads or mirrors lounge messages to Discord, even
+when old Discord credentials and channel settings remain in the environment.
+
+For a service, persist the choice in its environment (and keep the port settings):
+
+```dotenv
+CCDB_FRONTENDS=console          # or console,teams to also enable Teams
+API_PORT=8099
+CCDB_CONSOLE_PORT=8100
+```
+
+The scheduler, waits and the control-plane API keep running. `/api/spawn` and
+`/api/ingest` create native Console conversations; `channel_id` is unnecessary and
+ignored. Ingest still requires its dedicated bearer token. Spawned children inherit
+the saved child AI preferences, and their parent link is stored before the first
+turn starts. Attachments and seed messages remain in the conversation even with
+`auto_start=false`. Native history is available through
+`GET /api/threads/{thread_id}/messages`, and relays use the native session host.
+Pending Console turns resume after restart without waiting for a Discord ready event.
+
+Existing Discord histories are not migrated. Unknown Discord IDs fail without a
+Discord fetch, and old pending Discord resumes are left untouched until expiry.
+Switch back with `ccdb start --mode discord` and valid Discord credentials; leaving
+both the flag and `CCDB_FRONTENDS` unset preserves the original Discord default.
+Startup refuses a configuration without Discord that nobody could reach (no Console
+ports and no Teams). Authentication and loopback binding remain unchanged.
 
 ## API
 
@@ -507,7 +757,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/passkeys` | Registered passkeys (names and dates, never key material) |
 | POST | `/console/api/passkeys/invite` | A single-use code for adding another device |
 | DELETE | `/console/api/passkeys/{id}` | Remove a passkey and its sessions |
-| GET | `/console/api/board` | Every item, sorted for triage, plus slot usage and the Focus `guide` |
+| GET | `/console/api/board` | Every item, sorted for triage, plus slot usage, the Focus `guide` and the [secretary](#secretary-mode) summary |
 | GET | `/console/api/usage` | Per backend (or pool profile): `available`, `unavailable_until`, and `windows[]` of `{type, utilization, resets_at, status, reset}` |
 | GET | `/console/api/cli-login` | Per CLI: `logged_in` (`null` when unknown), `method`, and the sign-in in progress (`flow`: `state`, `url`, `user_code`, `needs_code`, `message`, `expires_at`) — never a credential |
 | POST | `/console/api/cli-login/{backend}` | `{action: "start" \| "cancel"}` or `{action: "code", code}` (Claude's pasted code) for `claude` / `codex`; 409 when the attempt cannot take it |
@@ -517,11 +767,23 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | POST | `/console/api/items/{id}/reply` | `{text}` — continues the session, queued behind a running turn |
 | POST | `/console/api/items/{id}/done` | Mark done (also sets the ✅ marker on the thread) |
 | POST | `/console/api/items/{id}/reopen` | Clear the done/someday verdict |
+| POST | `/console/api/secretary/events` | `{kind: "open" \| "answer", item_id, mode?: "classic" \| "secretary", waited_seconds?}` — a [secretary-mode](#secretary-mode) trial record (204) |
+| GET | `/console/api/secretary/stats?days=7` | Per local day: `opened_threads`, `by_mode`, `card_answers`, `answer_wait_seconds_median` |
 | GET / POST | `/console/api/views` | The saved views (also in every board as `views`); save one with `{name, query}` — see [Saved views](#saved-views-and-the-filter-language) |
 | PATCH / DELETE | `/console/api/views/{id}` | Change (`name`, `query`, `position`) or delete a saved view |
+| POST | `/console/api/pages/{slug}` | Define a [page](console-pages.md) (also in every board as `pages`) |
+| GET / POST | `/console/api/pages/{slug}/items` | One page's items in one state (`?state=open`); register an item |
+| GET | `/console/api/pages/{slug}/cards` | One page's [cards](console-pages.md#one-card-per-piece-of-content) on one tab (`?state=open`) |
+| PATCH | `/console/api/pages/{slug}/items/{key}` | A person moves an item to `open`, `done` or `skipped`, optionally with the `result_url` of the post |
+| GET | `/console/api/pages/{slug}/files/{token}/{name}` | A file uploaded to a page, inline (`?download=1` to save) |
+| GET | `/console/api/reviews/{deck_id}` | A [review deck](review-decks.md) (open decks come with every board as `reviews`) |
+| POST | `/console/api/reviews/{deck_id}/submit` | A person sends the deck's answers; they reach the thread as a reply |
+| GET | `/console/api/reviews/files/{token}/{name}` | An image uploaded for a review card, inline |
 | GET / POST / PATCH / DELETE | `/console/api/places` | The managed list of places with open-item counts; add `{name}`, rename `{from, name}` (every item follows), delete `{name}` (items become doable anywhere) |
 | GET | `/console/api/items/{id}/live` | A console conversation's running turn: status, tool activity, the answer so far, whether it can be stopped |
 | POST | `/console/api/items/{id}/messages/{message_id}/actions/{action_id}` | Press a button listed in a message's `actions` (404 once it is answered) |
+| GET | `/console/api/items/{id}/situation` | What the thread's parent wrote for [the family panel](#where-things-stand) (`situation`, or `null`), and every active wait (`waits`) |
+| GET | `/console/api/items/{id}/deliverables` | What the item's whole family produced, newest first: collected files and declared entries (`deliverables`), the family's threads (`threads`) and those that could not be read (`unread`) |
 | POST | `/console/api/items/{id}/stop` | Stop the running turn of a console conversation (409 when nothing runs) |
 | GET | `/console/api/files/{key}/{token}/{name}` | A file an agent delivered in a console conversation |
 | POST | `/console/api/items/{id}/start` | Hand a written-down item to an agent in a console conversation (no chat thread) |
@@ -584,6 +846,124 @@ The button shows the full completion count. A failed descendant leaves its ances
 The immediate Undo reopens only the items completed by that action. This is the web client's
 family action; the individual `/items/{id}/done` API still changes only that item.
 
+### Where things stand
+
+**Any thread with an open decision request shows it here** (#1396), whether or not it has a
+parent or children. A thread on its own with nothing written shows only **🙋 Needed from you**
+with the cards, no empty sections and no second reply box; on a phone the panel is the
+**📍 Where things stand (n)** tab beside the conversation.
+
+A thread family's conversation has a **📍 Where things stand** panel beside it, so a child's report cannot
+push what you are being asked out of view. It does not scroll with the conversation, and it follows
+the parent while you stay on a child.
+
+| Heading | Measured, no agent needed | Written by the parent |
+|---|---|---|
+| 🙋 Needed from you | Every family member marked ❓ 👀 📋 ⚠️, with its latest report and **↩ Reply** | `asks`, each with **↩ Answer** |
+| ⚙️ Running | Active waits | `doing` |
+| 📦 Deliverables | Every file the relay attached in any family thread | `deliverables` |
+| 👥 Each thread | Every other open member: status, how long ago, its latest report, **↩ Reply** | — |
+| ✅ Decided and done | 🏁 completion candidates, finished children (folded) | `decided` |
+
+The panel can be read and answered on its own. At its bottom is a reply box with a **To** selector
+listing the parent and every open child. **↩ Answer** quotes the parent's question into that box
+addressed to the parent; **↩ Reply** on a thread addresses the box to that thread. Sending posts the
+same way as the conversation's own reply box, so you never have to open a child to answer it.
+
+The panel replaces the parent's list of child threads, and a bound Workspace entry (with its
+`status.md`) moves into it, which gives the conversation back the height. A child keeps its family
+block (the way back to the parent and **Reply directly to this child**) in the conversation column.
+
+**›** folds the panel to a rail that shows how many things are asked of you; the rail opens it again.
+The choice is remembered in the browser. Folded, the parent's list of child threads returns above the
+conversation. Below 640 px of pane width, a phone included, the panel is a tab next to the conversation
+that counts what is asked of you; on that tab the panel's reply box is the only one shown, and folded,
+a single button brings the tab back.
+
+The panel names how old the parent's record is, and flags one more than 15 minutes older than the family's
+latest activity. A thread with no children shows no panel unless its agent wrote a record, has an open
+decision request, or produced something.
+
+#### 📦 Deliverables
+
+Everything the family produced, in one list, newest first, each labelled with the thread it came from
+(the label opens that thread). A parent and each of its children show the same list.
+
+- **Collected:** every file the relay's own bot attached in a family thread (what an agent hands over with
+  the attachment marker file), and every file a Console conversation delivered (`📎 Files:`). Nothing
+  else: a person's upload, a webhook post or an outside address in a message is not listed.
+- **Declared:** what the family's agents list in `deliverables` (below): PRs, releases, published or
+  outside URLs, notes in the vault (`/#note/...`), each with **↗ Open**.
+
+An image shows a thumbnail (click to enlarge), a video plays in place on **▶ Play** (fetched only then,
+so opening the panel on a phone downloads no clips), a text document opens in the preview, and every
+file has **⬇ Download**. The list is grouped by kind — 🎬 videos, 🖼️ images, 📄 documents and notes —
+each newest first with three shown and the rest under **n more**; 🔗 PRs, releases and links form their own
+group, folded until opened. Entries marked superseded fold under **Replaced (n)**, struck through. Playing a video survives the panel's periodic
+redraw. Chat threads are read through the Discord API (the last 300 messages of each, at most 30
+threads per family) and cached until the thread gets a new message or ten minutes pass; a thread that
+could not be read is counted under the list.
+
+**🗂️ Files (n)** shows the attached files alone: every collected file of the family, newest first in one
+flat list (superseded ones included), with the same thumbnails, preview, playback and download, and no PRs,
+links or notes. Folded, it is the **🗂️** button under **📍** on the rail; open, it is one of the
+buttons beside the panel's title, one per other view. On a phone, where the panel is a tab, the bar reads
+**💬 Conversation | 📍 Where things stand | 🗂️ Files | 📄 HTML**. **📄 HTML (n)** lists the attached HTML
+documents alone. A view whose list would be empty shows no button and no tab.
+
+The parent keeps its part with the control-plane API. Agents are told how in their run context:
+
+```bash
+curl -s -X PUT "$CCDB_API_URL/api/threads/$DISCORD_THREAD_ID/situation" \
+  -H "Content-Type: application/json" \
+  -d '{"doing": ["Payments and E2E tests in two children"],
+       "decided": ["Payments stay on one provider"]}'
+```
+
+Each field is an array of up to 40 strings of up to 600 characters. A field you send replaces that
+field and one you leave out stays.
+
+`deliverables` is an array of up to 40 objects, written by a parent or a child alike (the panel merges
+the family's records):
+
+```bash
+curl -s -X PUT "$CCDB_API_URL/api/threads/$DISCORD_THREAD_ID/situation" \
+  -H "Content-Type: application/json" \
+  -d '{"deliverables": [
+        {"title": "PR #12 Payment retries", "url": "https://github.com/o/r/pull/12", "kind": "pr"},
+        {"title": "Design note", "url": "/#note/02_Contexts/x/design.md", "kind": "note", "note": "v2"},
+        {"title": "Prototype v1", "file": "short_v1.mp4", "superseded": true}]}'
+```
+
+| Key | |
+|---|---|
+| `title` | Required, up to 200 characters |
+| `url` | `https://`, `http://` or a Console link starting with `/#`; anything else is refused |
+| `file` | Instead of (or with) `url`: the name of a file the thread attached. The newest file of that name (own thread first, then the family) takes the title, note and flag; a name that matches nothing is listed as not found |
+| `kind` | Optional icon: `pr`, `release`, `note`, `doc`, `video`, `image`, `link`, `file` |
+| `note` | Optional, one line, up to 300 characters |
+| `superseded` | `true` folds the entry (or the named file) under **Replaced** |
+
+Like the other fields, the array is replaced as a whole: read the record, keep the earlier entries, send
+the full list. The server stamps each entry with `at`, the time it was first declared, and keeps that time
+when the same entry (same `url`, else `file`, else `title`) is sent again; the panel sorts by it. An `at`
+in the request is accepted, so a record read back can be resent as is, and ignored. Agents are told to list what they produce here as a matter of course.
+
+**🙋 Needed from you** is not written by the parent any more. It shows the family's open
+[decision requests](#secretary-mode) as the same cards as the secretary home (same buttons, an answer
+goes to the thread that asked), then the threads that wait on the person without a request, and any
+text an older turn left in `asks`; those two are tagged **no request**. Agents are told not to write
+questions into `asks`; plain strings are still accepted for compatibility, and an object entry is
+refused with a pointer to the markers. `doing` and `decided` keep their role. An unknown field is refused. `GET` on the same URL returns the record,
+and the Console reads it from `GET /console/api/items/{id}/situation` along with the active waits. The record is
+stored per thread (`thread_situation`), not in `status.md`:
+one project can have several families at once and a family can exist with no project, see
+[ADR-0017](adr/0017-keep-a-family-situation-beside-the-conversation.md).
+
+In the conversation itself, prompts the relay started a turn with (relays from other sessions, finished waits,
+restart resumes) are activity, shown only with **⚙ Activity**. The agent's answers in such a turn stay visible,
+slightly dimmed, under "↪ Handling a report or a finished wait".
+
 ### Selecting and completing multiple threads
 
 Use a row's checkbox (or Ctrl/Cmd-click) to toggle an individual selection. Click a row and
@@ -633,6 +1013,13 @@ thread (`POST /api/ingest` with `"tags"`). Some come from the thread's origin an
 thread started by the Teams Channel Exporter carries `teams-exporter`, including threads from before
 tags existed (it is derived from the start of the first prompt). Rows show tags as `#tag`.
 
+The sidebar automatically lists every tag present on the board under **＃ Tags**, with its open
+item count. Clicking a tag opens matching items across lists, using the same filtering and
+finished-item policy as saved views. No saved rule or setup is needed. These views update with
+each board refresh and survive reloads via `/#tag:<URL-encoded tag>`. They cannot be renamed or
+deleted as saved views; editing the items' tags updates the menu. If an active tag disappears
+from the board entirely, navigation returns to Focus.
+
 API: `GET /console/api/views` → `{"views": [{id, name, query, position}]}`; `POST` with
 `{name, query}`, `PATCH /console/api/views/{id}` with any of `name`, `query`, `position`, and
 `DELETE /console/api/views/{id}` each answer with the new list. Names are up to 40 characters,
@@ -667,6 +1054,23 @@ bold title. Pinning keeps its pin symbol while selection keeps its own outline. 
 refreshes preserve the visible row and its offset, including a thread repeated in a tree and
 its pinned section; only deliberate navigation reveals the selected row.
 
+## Reading file previews
+
+Markdown attachment previews render standard inline and reference images. A relative image
+name resolves to a uniquely named image attached in the same delivery/message, keeping the
+original signed URL for Discord attachments. Otherwise it resolves relative to the document
+URL. Native Console file images are fetched with the same authentication as the document;
+HTTPS web images receive no Console token and send no referrer. Include referenced local
+images with the Markdown file: the preview cannot read arbitrary paths on the agent's disk.
+Ambiguous, blocked or missing images show their alt text and an unavailable message while
+the document remains readable. Raw HTML in Markdown is displayed as text.
+
+Use **Fullscreen** in the preview toolbar to fill the window on desktop or a phone, and
+**Restore size** to return without replacing the document. Escape first restores the size;
+a second Escape closes the preview. Source, copy and download remain available in either size.
+External HTTPS images are permitted by the image policy; scripts, forms, API connections and
+the sandbox for HTML previews retain their existing restrictions.
+
 ## Copying file contents
 
 Text attachments have **Copy contents to clipboard** beside Preview/Download and in the
@@ -680,6 +1084,127 @@ Console replies relayed into Discord which exceed Discord's 2,000-character mess
 are posted as one UTF-8 `message.txt` attachment. The agent receives the original complete
 prompt. A long URL is never split across two Discord messages. A long first line in a new
 capture is kept in its note even when its title is shortened.
+
+## Goals
+
+The **🧭 Goals** view (shown when an [Ebi Workspace](#optional-ebi-workspace) is configured) puts
+the outcomes you are working toward on screen in your own words, and under each one the threads
+that work toward it. See [ADR-0029](adr/0029-keep-goals-in-a-markdown-note-and-place-threads-under-them.md).
+
+**Your goals note is the only copy.** Choose one Markdown note in the vault — in the view's first
+screen, with `CCDB_CONSOLE_GOALS_NOTE=<vault path>`, or as the first line of
+`${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/console-goals.txt` (an optional `limit: 5` line sets
+how many active goals the view warns above). Each `###` heading in its goals section is one goal:
+
+```markdown
+## Goals
+
+### 1️⃣ Ship the product
+- **Done when**: two customers run it from a config file alone
+- **Due**: 2026-12-31
+- **Projects**: [[02_Contexts/dev/relay/status|relay]]
+
+### ⏸️ Write a book
+```
+
+- The section is `## Goals`, `## Current goals`, `## Focus`, `## 目標` or `## いま集中するもの`;
+  without one, every `###` in the note counts.
+- Fields are read by label, in English or Japanese: done when (`Done when`, `達成の定義`, `判定`),
+  due (`Due`, `期限`, or a date or month in the done-when label such as `判定（2027-01）`) and
+  projects (`Projects`, `プロジェクト`). Everything else under the heading is yours and is left alone.
+- A leading ⏸️ pauses a goal and ✅ completes it; keycap numbers (1️⃣ 2️⃣ …) are kept in order.
+
+**Projects and progress.** A goal's projects are the Workspace projects on its projects line, plus
+any link in its section to a project's `status.md` or `overview.md`. Each shows a bar for its
+`## マイルストーン` table (✅ rows over all rows) and the next milestone with its date.
+
+**Which thread goes where.** Strongest first:
+
+1. **Your choice** — the 🧭 chip under every row in the view; stored as the tag `goal:<id>` on the
+   item (`goal:none` = no goal; "Automatic" removes it).
+2. **The thread's project** — the Workspace project it is bound to (see the binding table under
+   Ebi Workspace) is linked to the goal.
+3. **The parent's goal** — a child goes where its parent went.
+4. **The thread's context** — a context written on the goal's projects line (see below) holds
+   the threads bound to it and to none of its projects; the deepest linked context wins.
+
+**Contexts under a goal** ([ADR-0034](adr/0034-backfill-placement-of-older-threads-and-let-goals-hold-contexts.md)).
+Some work is bound to a context, not a project (a customer folder with only `single-actions.md`).
+A context has no definition of done, so it never becomes a goal of its own; but an upper goal can
+hold it. Write it on the goal's projects line, as a link to any of its notes or as its path:
+
+```markdown
+- **Projects**: [[02_Contexts/dev/relay/status|relay]]、[[02_Contexts/biz/clients/single-actions|clients]]、biz/consulting
+```
+
+A link anywhere in the goal's section to a context's `single-actions.md` or `AGENTS.md` counts
+too. The context shows on the card as 🗃️; threads bound to one of its projects still go by that
+project.
+
+Threads bound to a project no goal links are listed under **Projects outside your focus**;
+the rest under **No goal**. Finished threads stay under their goal for 7 days.
+
+**Each goal card** shows the done-when, the due date (days left or over), on its title line how
+many threads are ⚡ running and 🙋 waiting on you (also when the goal is folded), ✅ done in the last
+week, ⚠ when its threads have been quiet for 14 days, the open decision cards of its threads (answer
+them in place) and the deliverables they declared.
+
+**A tree under each goal** ([ADR-0033](adr/0033-make-each-workspace-project-a-goal-and-count-unplaced-work.md)).
+Below the card hang its projects, each a goal of its own: the project's definition of done, read
+from the `## ゴール・完了条件` section of its `overview.md` (also `完了条件`, `ゴール`, `目的・ゴール`,
+`達成条件`, `Goal`, `Done when`, `Definition of done`), or **🎯 done-when not written** linking to that
+file; its milestone count; what runs or waits under it; ✕ to unlink. Under each project its threads,
+a child under its parent, then the threads placed on the goal directly. ▾/▸ folds a goal, a project
+or a thread; finished threads wait behind **✅ Show N finished** per branch. Both are remembered per
+browser. Projects with recent threads that no focus goal links are listed as goals of their own
+under **Projects outside your focus**; threads with neither a goal nor a project form the
+**🚫 No goal** branch.
+
+**Work outside every goal.** Under the header a line counts the threads started in the last 7 days
+and how many of them no goal and no project holds (a context alone has no definition of done,
+so it counts as unplaced unless a goal links it),
+against the 7 days before. It turns red when that share reaches 30% (`CCDB_CONSOLE_GOALS_UNPLACED_WARN`
+sets the percent) or the count grew to 3 or more; a tap opens the **No goal** branch.
+
+**Typing is never lost.** The board and the goals refresh every few seconds; the field being typed
+in (a goal form, the start box, a picker's search) stays in place with its text, caret and IME
+composition, and text left in an open form is kept until it is saved or cancelled.
+
+**Start work from a goal.** **＋ Start work on this goal** on a card opens a box: the first line is
+the title, the rest the note, and Ctrl+Enter (or Start) hands it to an agent at once. The new thread
+carries the goal's tag and is bound to the goal's first project, so the agent gets that project's
+Workspace context and working folder. The thread opens straight away.
+
+**The agent knows the goal.** While a Console conversation serves a goal (chosen, through its
+project or through its parent), every turn carries a `[GOAL CONTEXT]` block beside the Workspace
+brief: the goal's title, state and due date, done-when and why, the goals note and heading to read,
+an excerpt of the goal's section, the linked projects' `overview.md` / `status.md` with milestone
+progress, and what the parent conversation is doing. Like the Workspace brief it is filed under
+activity, not the conversation, and moving the thread to another goal (or to "No goal") changes it
+from the next turn. Threads that live in Discord or Teams do not get it.
+
+**The goal on every thread.** The thread header shows **🧭 Goal: …** (or **🧭 Choose a goal**); one
+tap changes it, like the chip under each row.
+
+**What waits on you.** Under the buttons, **🙋 n waiting on you** counts the threads whose move it is,
+with one jump per goal or project that holds some. In this view the context and status chips are
+hidden and do not filter.
+
+**Folded sections.** **Projects moving outside your goals** and **Not linked to a goal** are one line
+each until opened (remembered per browser). Each outside project has **Put under a goal ▾**: one tap
+writes the project onto that goal's projects line, and its threads move under the goal. A goal with no
+project and no thread is drawn compact, around its start button.
+
+**Editing.** **＋ Write a goal**, and the card's **•••** menu (edit title / done-when / due, ↑ ↓,
+pause, done, resume), write straight into the note: only the lines an edit is about change, the
+note's `updated:` / `最終更新:` move to today, and a line is added to the enclosing Workspace log. An
+edit made in Obsidian since the view read the note is never overwritten: the Console reloads and asks
+you to try again. Renaming a goal keeps the threads you placed under it.
+
+Pins are unchanged: they order what you touch today; goals say what it is for.
+
+API: `GET /console/api/goals`, `POST /console/api/goals` (`revision` and `op`: `add`, `update`,
+`move`, `state`, `link`, `unlink`), `PUT /console/api/goals/config` (`note`, `limit`).
 
 ## Optional Ebi Workspace
 
@@ -728,7 +1253,9 @@ Console does not copy the plugin's scoring. It runs the installed plugin's
 a minute and after every Console write. The plugin is found through
 `EBI_WORKSPACE_PLUGIN_DIR` or Claude Code's `~/.claude/plugins/installed_plugins.json`;
 without it this part of Focus is simply absent (`GET /console/api/workspace/plan` answers
-`{"available": false, "reason": "plugin"}`).
+`{"available": false, "reason": "plugin"}`). The stable plugin (2.3.x) has no follow-ups,
+waiting-for or lapsed deadlines, so with it Focus shows the ranking and stalled projects
+only; the plugin's 2.4 scanner adds the rest.
 
 **Where a thread belongs is worked out, not asked for.** Choosing a context is not a step
 the human has to take: a new thread starts unresolved, the Console binds it in the background,
@@ -758,7 +1285,21 @@ file with a write such as `>>`, `tee` or `sed -i`. Reading a record does not cou
 person decided and whose session recorded nothing, its prompt also lists the Workspace
 entries (path and the first prose line of each `overview.md` / `AGENTS.md`) and asks which
 one the conversation is about. Only an answer that names a listed entry with confidence of at
-least 0.7 binds the thread; small talk and one-off questions stay unresolved. A labelled
+least 0.7 binds the thread; small talk and one-off questions stay unresolved.
+
+**Older threads are asked about once, in the background** ([ADR-0034](adr/0034-backfill-placement-of-older-threads-and-let-goals-hold-contexts.md)).
+Triage only asks when a thread has new activity, so threads that finished before the guess
+existed, or went quiet, would stay unplaced forever. A slow background pass (3 threads every
+2 minutes, one model call at a time, the triage model) asks the same question about threads that
+no person decided and no session recorded: open ones, and finished ones from the last 14 days,
+that are bound to nothing, or only to a context that has projects inside it. A thread bound to a
+context is asked with that context's projects listed first and moves only to a project. A sure
+answer (0.7) is stored as `inferred`; a person's choice (`pinned`, "No Workspace", or a goal
+chosen with the 🧭 chip) is never asked about or replaced. Each thread is asked once per state:
+the `workspace_backfill` table marks it, and only new activity or a changed binding asks again.
+`CCDB_CONSOLE_PLACEMENT_BACKFILL=0` turns the pass off.
+
+A labelled
 repository is written in `overview.md` as `repository: /absolute/path`,
 `working_dir: /absolute/path`, or `- リポジトリ: ~/path`. Overview is available alongside
 tasks; task changes are immediately visible in Obsidian because both use the same files.
@@ -900,3 +1441,37 @@ Agents receive the link format and the existing `/api/search?q=…&body=1` looku
 in their run context, with instructions to use verified IDs only. That search
 can find stored session summaries and local Claude transcripts; it does not make
 all external message histories searchable.
+
+
+### When a conversation is a next-move candidate
+
+An open or recently active conversation is not automatically work for the person. Automatic
+triage separates `needs_human` (a concrete outstanding human action) from `ready` (whether it
+can be done now). Acknowledgments, settled questions, background advice and optional future
+follow-ups do not create tasks. Continuing conversations remain accessible in other lists.
+
+A thread enters Focus only with a current triage result that explicitly confirms such an action
+and names it, or a current human readiness override. Old results and untriaged threads stay out
+until re-evaluated. Captured tasks still work without a model. Running and queued work cannot
+be recommended. The guide also rechecks the latest board before displaying a candidate.
+The prompt version changes once to re-evaluate older guesses; no tasks are completed or archived
+as part of this change, and pin choices are preserved.
+
+
+### Putting a decision off until later
+
+**Later** (後回し) on a decision card moves only that request out of Decide now / To review
+into the secretary home's folded **Later** section. It stays unanswered; no reply is sent and
+the conversation is not finished or snoozed as a whole. Open Later and press **Restore** (戻す)
+to return it to its original decision/review list. Deferral has no automatic expiry and is
+stored on the server, so it survives reloads and is shared across devices.
+
+Other requests in the same thread stay active. A thread whose open requests are all deferred
+is not recommended as the next move or listed as waiting without an explanation. Restore
+reactivates its request; the normal readiness and eligibility checks still apply. A newly
+submitted request is active even if it replaces a deferred request with the same key.
+
+`POST /console/api/items/{item_id}/decisions/{request_id}/defer` accepts
+`{"deferred": true}` or `{"deferred": false}` and returns `{"changed": n}`. The same Console
+authentication, CSRF protection, visible-thread scope and exact request ID checks apply as for
+Dismiss. History and the request's open state are preserved.

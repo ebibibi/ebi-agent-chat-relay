@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -35,7 +36,13 @@ from ..cogs.run_config import RunConfig
 from ..connection_choice import apply_connection
 from ..cross_backend_handoff import ConversationHistoryReader, carry_history_across_backends
 from ..execution_settings import apply_thread_execution_mode, thread_execution_mode
-from ..thread_marker import OUTCOME_ERROR
+from ..thread_marker import (
+    OUTCOME_ERROR,
+    family_code,
+    mark_parent_thread_name,
+    mark_spawned_thread_name,
+)
+from ..turn_ai import TurnAI
 from .attention import console_activity
 from .conversations import CONSOLE_FRONTEND
 from .surface import AGENT_AUTHOR, ConsoleFrontend, ConsoleSurface, apply_outcome
@@ -45,6 +52,15 @@ if TYPE_CHECKING:
     from claude_code_core.attention_repo import AttentionRecorder
 
 logger = logging.getLogger(__name__)
+ResultSink = Callable[[str | None, str | None], Awaitable[None]]
+
+
+@dataclass(frozen=True, slots=True)
+class StopResult:
+    """Whether Stop interrupted a live turn and its note reached the transcript."""
+
+    stopped: bool
+    transcript_persisted: bool
 
 
 class ConsoleSessionHost:
@@ -91,15 +107,83 @@ class ConsoleSessionHost:
     async def owns(self, thread_key: int) -> bool:
         return await self.frontend.owns(thread_key)
 
-    async def stop(self, thread_key: int, who: str) -> bool:
-        """Press Stop on the conversation's running turn. False if nothing runs."""
+    async def stop(self, thread_key: int, who: str) -> StopResult:
+        """Press Stop and report transcript persistence separately from interruption."""
         if not await self.frontend.live.stop(thread_key):
-            return False
-        # The CLI's own interruption output is a diagnostic; say plainly what happened.
-        await self.frontend.repo.append(
-            thread_key, author=who, is_bot=False, content=f"⏹ Stopped by {who}"
+            return StopResult(stopped=False, transcript_persisted=False)
+        try:
+            # The CLI's own interruption output is a diagnostic; say plainly what happened.
+            await self.frontend.repo.append(
+                thread_key, author=who, is_bot=False, content=f"⏹ Stopped by {who}"
+            )
+        except Exception:
+            # Stop has already succeeded. Do not retry a non-idempotent audit append or
+            # turn the accepted interruption into an HTTP failure; preserve the failure
+            # in logs and let the API report that the note is missing.
+            logger.exception(
+                "console: stop succeeded but transcript persistence failed for %d",
+                thread_key,
+            )
+            return StopResult(stopped=True, transcript_persisted=False)
+        return StopResult(stopped=True, transcript_persisted=True)
+
+    async def spawn(
+        self,
+        *,
+        prompt: str,
+        title: str,
+        auto_start: bool = True,
+        attachments: list[tuple[str, bytes]] | None = None,
+        parent_thread_id: int | None = None,
+        lineage_repo: Any = None,
+        result_sink: ResultSink | None = None,
+        ai: TurnAI | tuple[str, str | None, str | None] | None = None,
+    ) -> int:
+        """Create native agent work, storing preferences and lineage before its first turn.
+
+        *ai* — a :class:`TurnAI` or ``(backend, model, effort)`` — is stored as the
+        conversation's own settings before its first turn, so later turns keep it (``/api/spawn``'s
+        ``ai``). Otherwise a child inherits its parent's
+        child preferences.
+        """
+        import uuid
+
+        from claude_code_core.frontend import OutboundFile
+
+        child_ai = TurnAI(*ai) if isinstance(ai, tuple) else ai
+        if child_ai is None and parent_thread_id is not None:
+            preferences = self._settings.for_children()
+            backend = await preferences.current_backend(parent_thread_id)
+            child_ai = TurnAI(
+                backend=backend,
+                model=await preferences.current_model(backend, parent_thread_id),
+                effort=await preferences.current_effort(backend, parent_thread_id),
+            )
+        surface = await self.frontend.open(
+            external_id="spawn:" + uuid.uuid4().hex,
+            title=mark_spawned_thread_name(title, parent_thread_id=parent_thread_id),
         )
-        return True
+        key = surface.thread_key
+        if child_ai is not None:
+            await self._settings.pin_thread(
+                key, child_ai.backend, child_ai.model, child_ai.effort, child_ai.connection
+            )
+        if parent_thread_id is not None:
+            if lineage_repo is not None:
+                await lineage_repo.record(key, parent_thread_id, family_code(parent_thread_id))
+            parent = await self.frontend.repo.get(parent_thread_id)
+            if parent is not None:
+                await self.frontend.repo.set_name(
+                    parent_thread_id, mark_parent_thread_name(parent.name, parent_thread_id)
+                )
+        await self.frontend.repo.append(key, author="agent session", is_bot=False, content=prompt)
+        if attachments:
+            await surface.deliver_files(
+                [OutboundFile(display_name=name, blob=data) for name, data in attachments]
+            )
+        if auto_start:
+            self._spawn(surface, prompt, result_sink=result_sink)
+        return key
 
     async def start(
         self,
@@ -130,8 +214,12 @@ class ConsoleSessionHost:
         into_running_turn: bool = False,
         brief: str | None = None,
         metered: bool = False,
+        ai: TurnAI | None = None,
     ) -> bool:
         """Continue a conversation with the human's message.
+
+        *ai* — the AI chosen on the screen that sent it — runs this turn only; nothing is
+        stored, so the thread's next turn uses its own settings again.
 
         Returns True when the message went into the turn already running,
         False when it was queued as a turn of its own. *metered* marks *prompt*
@@ -149,6 +237,7 @@ class ConsoleSessionHost:
             into_running_turn=into_running_turn,
             brief=brief,
             metered=metered,
+            ai=ai,
         )
 
     async def relay(self, thread_key: int, prompt: str, author: str, *, interrupt: bool) -> str:
@@ -195,6 +284,7 @@ class ConsoleSessionHost:
         into_running_turn: bool = False,
         brief: str | None = None,
         metered: bool = False,
+        ai: TurnAI | None = None,
     ) -> bool:
         """Record the human's message and run it.
 
@@ -212,9 +302,10 @@ class ConsoleSessionHost:
                 surface.thread_key, author="Ebi Workspace", is_bot=True, content=brief
             )
             prompt = f"{prompt}\n\n{brief}"
-        if into_running_turn and await self._inject(surface.thread_key, prompt):
+        # A turn already running keeps its own AI: a screen AI needs a turn of its own.
+        if into_running_turn and ai is None and await self._inject(surface.thread_key, prompt):
             return True
-        self._spawn(surface, prompt)
+        self._spawn(surface, prompt, ai=ai)
         return False
 
     async def _meter(self, thread_key: int, message_id: int, author: str, prompt: str) -> None:
@@ -252,11 +343,20 @@ class ConsoleSessionHost:
             ),
         )
 
-    def _spawn(self, surface: ConsoleSurface, prompt: str) -> None:
+    def _spawn(
+        self,
+        surface: ConsoleSurface,
+        prompt: str,
+        *,
+        result_sink: ResultSink | None = None,
+        ai: TurnAI | None = None,
+    ) -> None:
         # Taken now, not when the task first runs: a reply arriving in between
         # must already see that this one is waiting.
         release = live_runs.hold(surface.thread_key)
-        task = asyncio.create_task(self._run_queued(surface, prompt, release))
+        task = asyncio.create_task(
+            self._run_queued(surface, prompt, release, result_sink=result_sink, ai=ai)
+        )
         self._tasks.add(task)
         task.add_done_callback(self._finished)
 
@@ -266,20 +366,35 @@ class ConsoleSessionHost:
             logger.error("console: turn failed", exc_info=task.exception())
 
     async def _run_queued(
-        self, surface: ConsoleSurface, prompt: str, release: Callable[[], None] = lambda: None
+        self,
+        surface: ConsoleSurface,
+        prompt: str,
+        release: Callable[[], None] = lambda: None,
+        *,
+        result_sink: ResultSink | None = None,
+        ai: TurnAI | None = None,
     ) -> None:
         lock = self._locks.setdefault(surface.thread_key, asyncio.Lock())
         try:
             async with lock:
                 release()
-                await self._run_locked(surface, prompt)
+                await self._run_locked(surface, prompt, result_sink=result_sink, ai=ai)
         finally:
             release()
 
-    async def _run_locked(self, surface: ConsoleSurface, prompt: str) -> None:
+    async def _run_locked(
+        self,
+        surface: ConsoleSurface,
+        prompt: str,
+        *,
+        result_sink: ResultSink | None = None,
+        ai: TurnAI | None = None,
+    ) -> None:
         try:
-            await self._run(surface, prompt)
+            await self._run(surface, prompt, result_sink=result_sink, ai=ai)
         except Exception:
+            if result_sink is not None:
+                await result_sink(None, "Console turn failed")
             logger.exception("console: turn for %d failed", surface.thread_key)
             await surface.send_text("⚠️ The turn could not run. See the bot log.")
             await surface.set_outcome(OUTCOME_ERROR)
@@ -288,13 +403,24 @@ class ConsoleSessionHost:
             self.frontend.live.clear(surface.thread_key)
 
     async def _run(
-        self, surface: ConsoleSurface, prompt: str, *, _account_retry: bool = False
+        self,
+        surface: ConsoleSurface,
+        prompt: str,
+        *,
+        _account_retry: bool = False,
+        result_sink: ResultSink | None = None,
+        ai: TurnAI | None = None,
     ) -> None:
         user_prompt = prompt
         thread_key = surface.thread_key
         record = await self._session_repo.get(thread_key)
-        backend = await self._settings.current_backend(thread_key)
-        model = await self._settings.current_model(backend, thread_key)
+        # A per-turn AI decides this turn only; the thread's settings are not touched.
+        backend = ai.backend if ai is not None else await self._settings.current_backend(thread_key)
+        model = (
+            ai.model
+            if ai is not None and ai.model
+            else await self._settings.current_model(backend, thread_key)
+        )
         runner = self._factory.build(backend=backend, model=model, thread_id=thread_key)
         await apply_thread_execution_mode(runner, getattr(self._settings, "repo", None), thread_key)
 
@@ -315,10 +441,16 @@ class ConsoleSessionHost:
                     reader = history_reader_at(home)
             prompt = await carry_history_across_backends(reader, record, backend, prompt)
 
-        effort = await self._settings.current_effort(backend, thread_key)
+        effort = (
+            ai.effort
+            if ai is not None and ai.effort
+            else await self._settings.current_effort(backend, thread_key)
+        )
         if effort is not None and hasattr(runner, "effort"):
             runner.effort = effort
-        connection = await apply_connection(runner, self._settings, backend, thread_key)
+        connection = await apply_connection(
+            runner, self._settings, backend, thread_key, chosen=ai.connection if ai else None
+        )
 
         # The transcript names the model that wrote each answer, and the route it took.
         model_name = getattr(runner, "model", None)
@@ -347,13 +479,16 @@ class ConsoleSessionHost:
                 claude_command=runner.command,
                 session_origin=CONSOLE_FRONTEND,
                 account_turn=account_turn,
+                result_sink=result_sink,
             )
         )
         failover = await self._finish_account_turn(surface, account_turn)
         # Opt-in failover (retry_on_exhaustion): rerun the same message once on
         # the next profile, as a Discord thread does. A second rejection just reports.
         if failover is not None and failover.retry and not _account_retry:
-            await self._run(surface, user_prompt, _account_retry=True)
+            await self._run(
+                surface, user_prompt, _account_retry=True, result_sink=result_sink, ai=ai
+            )
 
     async def _plan_account(
         self,

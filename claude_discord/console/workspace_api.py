@@ -215,6 +215,24 @@ class WorkspaceRoutes:
                 await asyncio.to_thread(
                     self.server.workspace.add_task, path, body.get("text", ""), revision
                 )
+            elif body.get("milestone_done") is True:
+                await asyncio.to_thread(
+                    self.server.workspace.finish_milestone,
+                    path,
+                    revision,
+                    body.get("milestone_line"),
+                )
+            elif "due" in body:
+                # A deadline goes where goodmorning reads it (a milestone row or the task).
+                await asyncio.to_thread(
+                    self.server.workspace.set_due,
+                    path,
+                    revision,
+                    body.get("due"),
+                    line=body.get("line"),
+                    milestone_line=body.get("milestone_line"),
+                    follow_up_line=body.get("follow_up_line"),
+                )
             else:
                 await asyncio.to_thread(
                     self.server.workspace.update_task,
@@ -227,6 +245,8 @@ class WorkspaceRoutes:
             self.server.workspace_plan.invalidate()
             return web.json_response(await asyncio.to_thread(self.server.workspace.entry, path))
         except WorkspaceConflictError as exc:
+            # The browser's revision came from a cached plan; the next read must be fresh.
+            self.server.workspace_plan.invalidate()
             return web.json_response({"error": str(exc)}, status=409)
         except WorkspaceError as exc:
             return web.json_response({"error": str(exc)}, status=400)

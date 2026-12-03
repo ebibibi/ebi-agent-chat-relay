@@ -12,7 +12,9 @@ instance is a separate OS user, so the boundary is the operating system's, not t
 
 ## What you get
 
-- The Console on its own port, with no Discord or Teams frontend (`CCDB_FRONTENDS=console`)
+- The Console on its own port, with no Discord or Teams frontend (`CCDB_FRONTENDS=console`);
+  [Console-only startup](console.md#run-without-discord) can also be selected with
+  `ccdb start --mode console`
 - An Ebi Workspace vault and Console items written by a **scenario**, with dates relative to the
   reset day: something "due today" is due today every time you record
 - A reset that empties the data (keeping your passkey, so you do not re-enroll before each take),
@@ -75,6 +77,7 @@ The example uses an OS user `ccdb-demo`; replace it with yours.
    CCDB_CONSOLE_TOKEN=<random>                  # the reset seeds items with it
    CCDB_DATA_ROOT=/home/ccdb-demo/data
    EBI_WORKSPACE_NOTES_FOLDER=/home/ccdb-demo/vault
+   CCDB_CONSOLE_GOALS_NOTE=02_Contexts/情シス/目標.md   # the 🧭 Goals view
    CLAUDE_WORKING_DIR=/home/ccdb-demo/vault
    ```
 

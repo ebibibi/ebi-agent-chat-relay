@@ -19,9 +19,11 @@ const I18N = {
     stop_hint: "Stop this turn now", resume_hint: "Ask the agent to carry on from where it was paused",
     first_hint: "Start this one before the others waiting", later_hint: "Let the others waiting go first",
     paused_toast: "Paused", stopping: "Stopping…", resumed_toast: "Resumed",
+    stop_transcript_not_saved: "The stop was accepted, but its transcript note was not saved. Check the bot log.",
     slots_hint: "Threads running now / the most that may run at once", slots_up: "Allow one more at once",
-    slots_down: "Allow one fewer at once", slots_set: (n) => `Up to ${n} at once`, pinned_group: "📌 Working on now", status_filter: "Status:", status_all: "All", pin: "Pin", unpin: "Pinned",
-    pin_hint: "Pin as what you are working on now; pinned threads lead every list (p)", capture_pin: "📌 Pin", capture_pin_hint: "Pin this request as what you are working on now (this one only)", hide_done_off: "✅ Showing done", hide_done_on: "✅ Done hidden",
+    slots_down: "Allow one fewer at once", slots_set: (n) => `Up to ${n} at once`, restart_waiting: "🔄 Update waiting", restart_draining: "🔄 Restarting when the running turns finish", restart_restarting: "🔄 Restarting…", restart_after: (t) => `Restarts once nobody has used the bot for a while (after ${t})`, restart_now: "Restart now", restart_later: "In 1 hour", restart_now_toast: "Restarting as soon as the running turns finish", restart_later_toast: "Postponed by 1 hour", restart_hint: "A merged change needs a restart. It waits until nobody has used the bot for a while, so it never restarts under you. ", pinned_group: "📌 Working on now", status_filter: "Status:", status_all: "All", pin: "Pin", unpin: "Pinned",
+    pin_up: "Move pin up", pin_down: "Move pin down", pin_first: "Move pin to top", pin_last: "Move pin to bottom",
+    pin_hint: "Pin as what you are working on now; pinned threads lead the work lists; Recent stays chronological (p)", capture_pin: "📌 Pin", capture_pin_hint: "Pin this request as what you are working on now (this one only)", hide_done_off: "✅ Showing done", hide_done_on: "✅ Done hidden",
     hide_done_hint: "Hide or show finished items in every list (h)", hide_done_in_done: "The Done list always shows finished items", context_hint: (d) => `Context window used by the last turn: ${d}`, due_over: "overdue", due_in: (x) => `in ${x}`, u_min: "m", u_hour: "h", u_day: "d", focus_ready: "can do now", ready_now: "Can do now", ready_wait: "Waiting", ready_hint: "Whether you can act on this now (click to switch). Dashed: the AI's guess", ready_yours: "Your call. New activity in the conversation hands it back to the AI", ready_back_ai: "Back to the AI's call", focus_from: (d) => `from ${d}`, ai_guess: "AI guess", ai_set: "set by AI", series: (n) => `×${n}`, series_hint: (n) => `${n} items share this title; Focus shows only the newest`,
     guide_title: "🧭 Your next move", guide_unblocks: "▶ Once you answer, the agent carries on", guide_open: "Open",
     guide_reasons: { overdue: "overdue", due_soon: "due within 24h", priority: "high priority", asked: "the agent asked you", review: "a deliverable to review", action: "a step only you can do", error: "the last turn failed" },
@@ -30,7 +32,7 @@ const I18N = {
     guide_elsewhere: (n) => `Nothing to do here; ${n} item(s) need another place.`,
     guide_batches: "🧺 Decide together", guide_batch: (t, n) => `${t} — ${n} decisions`,
     guide_drift: "🔍 Records the Console could not write back", guide_task_open: (t) => `finished, but the Workspace task "${t}" is still open`, guide_record_stale: "finished after its project records were last updated",
-    me: "Inbox", candidate: "Done?", ai: "Running", todo: "To do", idle: "Idle", recent: "Recent", tree: "Tree", snoozed: "Snoozed", done: "Done",
+    me: "Inbox", candidate: "Done?", ai: "Running", todo: "To do", idle: "Idle", recent: "Recent", goals: "🧭 Goals", tree: "Tree", snoozed: "Snoozed", done: "Done",
     filter: "Filter…", capture: "+ Write down work, Ctrl+Enter to add (c) — lines after the first become a note", capture_ai: "+ Write down work, Ctrl+Enter hands it to AI (c) — lines after the first become a note",
     autostart: "AI starts right away", empty: "Nothing here. 🎉",
     activity: (n) => `⚙ Activity (${n})`, details: "Details",
@@ -45,19 +47,22 @@ const I18N = {
     reply_ph: "Reply… (Ctrl+Enter to send; paste, drop or 📎 to attach files)",
     attach_failed: "Could not attach the file", attach_hint: "Attach files",
     attach_big: (n, max) => `${n} is larger than ${max}`, attach_many: (n) => `At most ${n} files per reply`,
+    attach_more: (n) => `Show all ${n} attachments`, attach_less: "Fold attachments",
     paste_wait: "A file is still uploading",
-    slash_hint: "Type / for commands", compacting: "Compacting the conversation… (up to a few minutes)", slash_desc: { backend: "Switch the AI backend for this conversation",
+    slash_hint: "Type / for commands", compact_enter_hint: "Enter to compact", compact_done: "Conversation compacted. Context usage will be measured on the next reply.", compacting: "Compacting the conversation… (up to a few minutes)", slash_desc: { backend: "Switch the AI backend for this conversation",
       model: "Choose the model for the current backend", effort: "Set the reasoning effort",
       compact: "Summarize the conversation to free up context", context: "Show context window usage", cost: "Show token usage and cost" }, send: "Send", hour: "1h", tomorrow: "Tomorrow", week: "Next week",
     pressed: (l) => `Pressed: ${l}`,
     clear: "Clear", loading: "Loading…", capturing: "Adding task…", sent: "Sent — the agent will pick it up", sent_live: "Sent into the running turn — the agent reads it while it works", started: "Started", captured: "Added to To do",
     today: "Today", yesterday: "Yesterday",
-    saved: "Saved", offline: "offline", updated: "updated", no_project: "No project", queued: "queued",
+    saved: "Saved", updated: "updated", no_project: "No project", queued: "queued",
+    sync_reconnecting: "Reconnecting", sync_auth_required: "Sign-in required",
+    sync_server_error: "Server error", sync_render_error: "Page update error",
     st: { running: "running", waiting: "waiting for you", review: "to review", action: "your task",
           error: "failed", candidate: "done? (AI thinks so)", done: "done", someday: "someday", todo: "to do", idle: "idle" },
     help: [["j / k", "next / previous"], ["Enter", "open"], ["Esc", "close"], ["e", "done"],
            ["1–4", "priority P0–P3"], ["s", "snooze until tomorrow"], ["c", "write down work"],
-           ["r", "reply"], ["/", "filter"], ["h", "hide / show done"], ["p", "pin / unpin (working on now)"], ["z", "focus mode: only this thread (Esc leaves)"], ["n", "work-through queue: skip to the next"], ["g then f/i/c/a/u/t/w/d", "go to a view"], ["?", "this help"]],
+           ["r", "reply"], ["/", "filter"], ["h", "hide / show done"], ["p", "pin / unpin (working on now)"], ["z", "focus mode: only this thread (Esc leaves)"], ["n", "work-through queue: skip to the next"], ["g then f/o/i/c/a/u/t/w/d", "go to a view"], ["?", "this help"]],
   },
   ja: {
     focus: "🎯 今やること", effort: { quick: "すぐ", short: "少し", deep: "じっくり" }, effort_all: "すべて", effort_bar: "かかる時間：", effort_min: (n) => `${n}分`, effort_hint: "AIにターンを返すまでにあなたが使う時間の見積もり：⚡ 3分以内、⏱ 20分以内、🧘 それ以上", focus_first: "まずこれ", focus_next: "次に", focus_waiting: "⏳ 待ち", focus_elsewhere: "📍 別の場所でやること", place_new: "新しい場所", add: "追加", delete: "削除", place_manage: "場所の管理", place_hint: "ここでしかできない場所・端末", place_count: (n) => `未完了 ${n}件`, place_unlisted: "未登録", place_unlisted_hint: "スレッドで使われているが一覧にない場所（多くはAIの推定）", place_manage_hint: "名前の変更・削除はすべてのスレッドに反映されます。削除した場所のスレッドは「どこでも」になります。", place_none: "まだ場所はありません。", place_delete_confirm: (n, c) => `「${n}」を未完了の ${c} 件から外しますか？`, here: "いまいる場所：", here_hint: "いまいる場所を全部選べます。どれかに当てはまるものを「ここでできる」とみなします", anywhere: "どこでも", place: "場所", place_ph: "どこでも", no_due: "期限なし", bp_backend: "バックエンド", bp_model: "モデル", bp_effort: "思考の深さ", bp_connection: "接続先（どこで動き、誰が払うか）", bp_kind: { subscription: "サブスク", foundry: "Foundry", bedrock: "Bedrock", vertex: "Vertex", api: "API" }, bp_signed_out: "未ログイン", bp_default_route: "配備の既定", bp_no_models: "この接続先は、その先にあるモデルだけ使えます。下に入力してください。",
@@ -68,9 +73,11 @@ const I18N = {
     stop_hint: "いまのターンを止めます", resume_hint: "止めたところから続けるようエージェントに頼みます",
     first_hint: "待っているほかのスレッドより先に始めます", later_hint: "待っているほかのスレッドを先にします",
     paused_toast: "一時停止しました", stopping: "停止中…", resumed_toast: "再開しました",
+    stop_transcript_not_saved: "停止は受け付けられましたが、履歴メモを保存できませんでした。ボットログを確認してください。",
     slots_hint: "いま実行中の数 / 同時に動かせる上限", slots_up: "同時に動かせる数を1つ増やす",
-    slots_down: "同時に動かせる数を1つ減らす", slots_set: (n) => `同時実行の上限を ${n} にしました`, pinned_group: "📌 いまやってる", status_filter: "ステータス：", status_all: "すべて", pin: "ピン留め", unpin: "ピン中",
-    pin_hint: "いまやってる目印。ピン留めしたスレッドはどの一覧でも一番上に出ます（p）", capture_pin: "📌 ピン留め", capture_pin_hint: "この依頼を「いまやってる」としてピン留めします（この1件だけ）", hide_done_off: "✅ 完了も表示", hide_done_on: "✅ 完了を隠す中",
+    slots_down: "同時に動かせる数を1つ減らす", slots_set: (n) => `同時実行の上限を ${n} にしました`, restart_waiting: "🔄 更新待ち", restart_draining: "🔄 実行中の処理が終わったら再起動します", restart_restarting: "🔄 再起動しています…", restart_after: (t) => `しばらく誰も使っていないときに再起動します（${t} 以降）`, restart_now: "今すぐ再起動", restart_later: "1時間後に", restart_now_toast: "実行中の処理が終わり次第、再起動します", restart_later_toast: "再起動を1時間延ばしました", restart_hint: "マージされた変更の反映に再起動が必要です。使っている最中には再起動せず、しばらく誰も使っていないときに行います。", pinned_group: "📌 いまやってる", status_filter: "ステータス：", status_all: "すべて", pin: "ピン留め", unpin: "ピン中",
+    pin_up: "ピンを上へ移動", pin_down: "ピンを下へ移動", pin_first: "ピンを一番上へ移動", pin_last: "ピンを一番下へ移動",
+    pin_hint: "いまやってる目印。ピン留めは作業一覧の先頭に表示。「更新順」は日時順のままです（p）", capture_pin: "📌 ピン留め", capture_pin_hint: "この依頼を「いまやってる」としてピン留めします（この1件だけ）", hide_done_off: "✅ 完了も表示", hide_done_on: "✅ 完了を隠す中",
     hide_done_hint: "完了したタスクを全部の一覧で隠す／表示する（h）", hide_done_in_done: "「完了」の一覧では常に表示します", context_hint: (d) => `直近のターンで使ったコンテキスト：${d}`, due_over: "超過", due_in: (x) => `あと${x}`, u_min: "分", u_hour: "時間", u_day: "日", focus_ready: "今すぐできる", ready_now: "今できる", ready_wait: "待ち", ready_hint: "いま手を付けられるか（クリックで切り替え）。点線はAIの見立て", ready_yours: "あなたの判断。会話に新しい動きがあればAIの見立てに戻ります", ready_back_ai: "AIの見立てに戻す", focus_from: (d) => `${d}〜`, ai_guess: "AIの見立て", ai_set: "AIが推定", series: (n) => `×${n}`, series_hint: (n) => `同じ名前のスレッド${n}件を、いちばん新しいものにまとめています`,
     guide_title: "🧭 今やる一手", guide_unblocks: "▶ 返すとAIが続きを進めます", guide_open: "開く",
     guide_reasons: { overdue: "期限超過", due_soon: "24時間以内に期限", priority: "優先度が高い", asked: "AIが質問中", review: "成果物の確認待ち", action: "本人しかできない作業", error: "直前のターンが失敗" },
@@ -79,7 +86,7 @@ const I18N = {
     guide_elsewhere: (n) => `ここでできることはありません。別の場所で ${n} 件。`,
     guide_batches: "🧺 まとめて判断", guide_batch: (t, n) => `${t} — ${n}件の判断`,
     guide_drift: "🔍 記録を自動で直せなかった会話", guide_task_open: (t) => `会話では完了、Workspaceのタスク「${t}」は未完了`, guide_record_stale: "会話のあとにプロジェクトの記録が更新されていません",
-    me: "受信箱", candidate: "完了候補", ai: "実行中", todo: "やること", idle: "止まっている", recent: "更新順", tree: "ツリー", snoozed: "スヌーズ中", done: "完了",
+    me: "受信箱", candidate: "完了候補", ai: "実行中", todo: "やること", idle: "止まっている", recent: "更新順", goals: "🧭 目標", tree: "ツリー", snoozed: "スヌーズ中", done: "完了",
     filter: "絞り込み…", capture: "＋ 思いついた仕事を書いて Ctrl+Enter（c）。2行目以降はメモ", capture_ai: "＋ 思いついた仕事を書いて Ctrl+Enter → AIが着手（c）。2行目以降はメモ",
     autostart: "AIがすぐ着手", empty: "ここには何もありません 🎉",
     activity: (n) => `⚙ 内部の動き（${n}）`, details: "詳細",
@@ -94,19 +101,22 @@ const I18N = {
     reply_ph: "返信…（Ctrl+Enter で送信。ファイルは貼り付け・ドロップ・📎で添付）",
     attach_failed: "ファイルを添付できませんでした", attach_hint: "ファイルを添付",
     attach_big: (n, max) => `${n} は ${max} を超えています`, attach_many: (n) => `添付は1回 ${n} 件までです`,
+    attach_more: (n) => `添付 ${n} 件をすべて表示`, attach_less: "添付を折りたたむ",
     paste_wait: "ファイルをアップロード中です",
-    slash_hint: "/ でコマンド", compacting: "会話を圧縮しています…（数分かかることがあります）", slash_desc: { backend: "この会話のAIバックエンドを切り替える",
+    slash_hint: "/ でコマンド", compact_enter_hint: "Enterで圧縮", compact_done: "会話を圧縮しました。コンテキスト使用量は次の返信後に更新されます。", compacting: "会話を圧縮しています…（数分かかることがあります）", slash_desc: { backend: "この会話のAIバックエンドを切り替える",
       model: "今のバックエンドのモデルを選ぶ", effort: "推論の強さ（effort）を設定する",
       compact: "ここまでの会話を要約してコンテキストを空ける", context: "コンテキストの使用量を見る", cost: "トークン使用量と料金を見る" }, send: "送信", hour: "1時間", tomorrow: "明日", week: "来週",
     pressed: (l) => `押しました: ${l}`,
     clear: "解除", loading: "読み込み中…", capturing: "タスクを登録中…", sent: "送りました。エージェントが拾います", sent_live: "実行中のエージェントに届けました。作業を続けながら読みます", started: "スレッドを開始しました", captured: "「やること」に追加しました",
     today: "今日", yesterday: "昨日",
-    saved: "保存しました", offline: "接続できません", updated: "更新", no_project: "案件なし", queued: "待ち",
+    saved: "保存しました", updated: "更新", no_project: "案件なし", queued: "待ち",
+    sync_reconnecting: "再接続中", sync_auth_required: "再ログインが必要です",
+    sync_server_error: "サーバーエラー", sync_render_error: "画面更新エラー",
     st: { running: "実行中", waiting: "あなたの返事待ち", review: "確認待ち", action: "あなたの作業",
           error: "失敗", candidate: "完了候補（AI判断）", done: "完了", someday: "いつか", todo: "やること", idle: "止まっている" },
     help: [["j / k", "次 / 前"], ["Enter", "開く"], ["Esc", "閉じる"], ["e", "完了"],
            ["1〜4", "優先度 P0〜P3"], ["s", "明日までスヌーズ"], ["c", "仕事を書き留める"],
-           ["r", "返信"], ["/", "絞り込み"], ["h", "完了を隠す／表示"], ["p", "ピン留め／解除（いまやってる）"], ["z", "集中モード：このスレッドだけ表示（Escで戻る）"], ["n", "連続処理：スキップして次へ"], ["g → f/i/c/a/u/t/w/d", "画面を移動"], ["?", "このヘルプ"]],
+           ["r", "返信"], ["/", "絞り込み"], ["h", "完了を隠す／表示"], ["p", "ピン留め／解除（いまやってる）"], ["z", "集中モード：このスレッドだけ表示（Escで戻る）"], ["n", "連続処理：スキップして次へ"], ["g → f/o/i/c/a/u/t/w/d", "画面を移動"], ["?", "このヘルプ"]],
   },
 };
 // ?lang=ja|en pins the language; otherwise the browser's preference decides.
@@ -123,12 +133,13 @@ document.documentElement.lang = LANG;
 const STATUS_ICON = { running: "⚙️", waiting: "❓", review: "👀", action: "📋", error: "⚠️",
   candidate: "🏁", done: "✅", someday: "💤", todo: "○", idle: "·" };
 const VIEWS = [
-  { key: "focus", hot: true }, { key: "me", hot: true }, { key: "candidate" }, { key: "ai" }, { key: "todo" }, { key: "idle" },
+  { key: "focus", hot: true }, { key: "goals", when: () => window.ConsoleWorkspace.available() }, { key: "me", hot: true }, { key: "candidate" }, { key: "ai" }, { key: "todo" }, { key: "idle" },
   { sep: true }, { key: "recent" }, { key: "tree" }, { key: "snoozed" }, { key: "done" },
 ];
 // A built-in list, or a saved view (views.js) — known once the first board arrives.
-const isViewKey = (key) => VIEWS.some((v) => v.key === key) || window.ConsoleViews.isKey(key);
-const VIEW_KEYS = { f: "focus", i: "me", c: "candidate", a: "ai", u: "recent", t: "tree", w: "todo", d: "done" };
+const isViewKey = (key) => VIEWS.some((v) => v.key === key && (!v.when || v.when())) || window.ConsoleViews.isKey(key) ||
+  (key === window.ConsoleSecretary.VIEW && window.ConsoleSecretary.on());
+const VIEW_KEYS = { f: "focus", o: "goals", i: "me", c: "candidate", a: "ai", u: "recent", t: "tree", w: "todo", d: "done" };
 
 const state = {
   items: [], byId: new Map(), slots: {}, view: localStorage.getItem("view") || "focus",
@@ -142,6 +153,9 @@ const state = {
   drawerOpen: localStorage.getItem("drawerOpen") === "1",
   unseen: 0,
 };
+// Secretary mode (secretary.js) is its own home; with the mode off its view falls back to Focus.
+if (window.ConsoleSecretary.on() && !location.hash.slice(1)) state.view = window.ConsoleSecretary.VIEW;
+if (state.view === window.ConsoleSecretary.VIEW && !window.ConsoleSecretary.on()) state.view = "focus";
 
 // ---------------------------------------------------------------- dom helpers
 function h(tag, attrs = {}, ...children) {
@@ -197,11 +211,16 @@ async function api(path, { method = "GET", body } = {}) {
   const token = localStorage.getItem("token");
   if (token) headers.Authorization = `Bearer ${token}`;
   if (method !== "GET") { headers["X-Console-Request"] = "1"; headers["Content-Type"] = "application/json"; }
-  const res = await fetch(API + path, { method, headers, credentials: "same-origin",
+  const res = await window.ConsoleNet.fetch(API + path, { method, headers, credentials: "same-origin",
     body: body === undefined ? undefined : JSON.stringify(body) });
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
-  if (res.status === 401) { showLogin(); throw new Error((data && data.error) || "HTTP 401"); }
+  if (res.status === 401) {
+    showLogin();
+    const err = new Error((data && data.error) || "HTTP 401");
+    err.status = 401;
+    throw err;
+  }
   if (!res.ok) {
     // Callers that care (a 409 carrying the current version) read status and data.
     const err = new Error((data && data.error) || `HTTP ${res.status}`);
@@ -213,11 +232,18 @@ async function api(path, { method = "GET", body } = {}) {
 }
 
 async function refresh() {
+  let boardResponseReceived = false;
   try {
     const data = await api("/board");
+    if (!data || !Array.isArray(data.items)) {
+      const err = new Error("The board response is missing its items list");
+      err.syncFailureKind = "response";
+      throw err;
+    }
+    boardResponseReceived = true;
     // An unchanged poll redraws nothing: rebuilding hundreds of rows every few
     // seconds is what makes a phone stutter. Relative times still tick once a minute.
-    const sig = JSON.stringify([data.items, data.slots, data.places, data.views]);
+    const sig = JSON.stringify([data.items, data.slots, data.places, data.views, data.secretary]);
     // A search hit pushed into state.items locally still gets reconciled as before.
     const unchanged = sig === state.boardSig && state.items.length === data.items.length
       && Date.now() - state.renderedAt < STALE_RENDER_MS;
@@ -231,9 +257,14 @@ async function refresh() {
     state.byId = new Map(data.items.map((i) => [i.id, i]));
     window.ConsoleSlots.onBoard(data.items);
     state.slots = data.slots || {};
+    state.restart = data.restart || { reserved: false };
     state.places = data.places || [];
     window.ConsoleViews.onBoard(data.views || []);
+    window.ConsolePages.onBoard(data.pages || []);
+    window.ConsoleReview.onBoard(data.reviews || []);
     window.ConsoleFocus.setGuide(data.guide || null);
+    window.ConsoleSecretary.onBoard(data.secretary || null);
+    window.ConsoleGoals.onBoard();
     if (!state.defaultsLoaded) { state.defaultsLoaded = true; window.ConsoleBackend.loadDefaults(); }
     if (state.open && !state.byId.has(state.open)) state.open = null;
     // Whatever is on screen is being read.
@@ -246,7 +277,13 @@ async function refresh() {
     if (open && open.thread_id && (open.running || open.queued)) loadMessages(open.id);
   } catch (err) {
     $("sync").className = "sync bad";
-    $("sync").textContent = `${T.offline}: ${err.message}`;
+    // net.js already words a lost network or an expired proxy sign-in.
+    if (err.kind) { $("sync").textContent = err.message; return; }
+    const kind = window.ConsoleSyncErrors.classifySyncFailure(err, boardResponseReceived);
+    const label = kind === "auth" ? T.sync_auth_required
+      : kind === "server" ? T.sync_server_error
+        : kind === "render" ? T.sync_render_error : T.sync_reconnecting;
+    $("sync").textContent = `${label}: ${err.message}`;
   }
 }
 
@@ -320,11 +357,24 @@ function matches(item) {
   }
   return !state.filter || window.ConsoleQuery.test(item, state.filter);
 }
-// Pinned items ("working on now") open every view but Done, newest pin first, and leave
+// Pinned items ("working on now") open every view but Done and Recent, in the saved order, and leave
 // their usual place so nothing is listed twice — except in the tree, whose shape needs them.
 const isPinned = (i) => Boolean(i.pinned_at) && i.bucket !== "done";
 function visibleRows() {
-  return window.ConsoleFamily.groupRows(ungroupedRows());
+  if (state.view === window.ConsoleSecretary.VIEW) return window.ConsoleSecretary.rows();
+  const ungrouped = ungroupedRows();
+  // Recent is a timeline: family regrouping would pull an older parent above its child.
+  // Goals place each thread on its own (a child may serve another goal than its parent), so
+  // regrouping by family would pull a whole family under the goal of one of its children.
+  const rows = chronologicalView() || state.view === "goals" ? ungrouped : window.ConsoleFamily.groupRows(ungrouped);
+  const pins = rows.filter(r => r.pinId);
+  pins.forEach((row, index) => {
+    row.pinFirst = index > 0 ? pins[0].pinId : null;
+    row.pinLast = index < pins.length - 1 ? pins.at(-1).pinId : null;
+    row.pinPrevious = pins[index - 1]?.pinId;
+    row.pinNext = pins[index + 1]?.pinId;
+  });
+  return rows;
 }
 // The status chips sit on top of every view and narrow it; they count the view as it is
 // before narrowing, so switching one on never hides the others it offers.
@@ -333,21 +383,32 @@ function ungroupedRows() {
   // The Workspace chips count the view before either filter; the status chips, after it.
   const WF = window.ConsoleWsFilter;
   const inView = isWideView() ? shown : shown.filter((i) => i.bucket === state.view);
-  const wsBar = WF.bar(inView);
-  const items = WF.apply(shown);
+  // The Goals view is organised by goal; the context and status chips would only push it down.
+  const goalsView = state.view === "goals";
+  const wsBar = goalsView ? null : WF.bar(inView);
+  // Hidden chips must not keep filtering what the Goals view shows.
+  const items = goalsView ? shown : WF.apply(shown);
   const SF = window.ConsoleStatusFilter;
   const all = pinnedFirst(items);
-  const bar = SF.bar(all);
-  const rows = SF.active() ? pinnedFirst(SF.apply(items)) : all;
+  const bar = goalsView ? null : SF.bar(all);
+  const rows = SF.active() && !goalsView ? pinnedFirst(SF.apply(items)) : all;
   const viewBar = window.ConsoleViews.bar();
-  return [viewBar && { node: viewBar }, wsBar && { node: wsBar }, bar && { node: bar }, ...rows].filter(Boolean);
+  // The next move is the anchor of Focus, above pins and list filters alike.
+  const guide = state.view === "focus" ? window.ConsoleFocus.card(items) : null;
+  return [guide && { node: guide }, viewBar && { node: viewBar }, wsBar && { node: wsBar },
+    bar && { node: bar }, ...rows].filter(Boolean);
 }
+const chronologicalView = () => state.view === "recent" && !window.ConsoleViews.active();
 function pinnedFirst(items) {
+  // Goals order their own threads, pinned ones first within each goal.
+  if (chronologicalView() || state.view === "goals") return viewRows(items);
   const pinned = state.view === "done" ? [] : items.filter(isPinned)
-    .sort((a, b) => (b.pinned_at || "").localeCompare(a.pinned_at || ""));
+    .sort((a, b) => (a.pin_position != null) - (b.pin_position != null) ||
+      (a.pin_position ?? 0) - (b.pin_position ?? 0) ||
+      (b.pinned_at || "").localeCompare(a.pinned_at || "") || a.id.localeCompare(b.id));
   if (!pinned.length) return viewRows(items);
   const rest = state.view === "tree" ? viewRows(items) : dropEmptyGroups(viewRows(items.filter((i) => !isPinned(i))));
-  return [{ group: T.pinned_group, cls: "group pinned-group" }, ...pinned.map((item) => ({ item, depth: 0 })), ...rest];
+  return [{ group: T.pinned_group, cls: "group pinned-group" }, ...pinned.map((item) => ({ item, depth: 0, pinId: item.id })), ...rest];
 }
 // A heading whose rows all moved to the pinned strip has nothing left under it.
 function dropEmptyGroups(rows) {
@@ -355,12 +416,13 @@ function dropEmptyGroups(rows) {
     rows.slice(i + 1).find((n) => n.group !== undefined || n.item)?.item !== undefined);
 }
 // Views that list every bucket at once; the others are one bucket each.
-const isWideView = () => ["focus", "tree", "recent"].includes(state.view) || window.ConsoleViews.active();
+const isWideView = () => ["focus", "goals", "tree", "recent"].includes(state.view) || window.ConsoleViews.active();
 function viewRows(items) {
   if (window.ConsoleViews.active()) return window.ConsoleViews.rows(items);
   if (state.view === "tree") return treeRows(items.filter((i) => i.bucket !== "done"));
   if (state.view === "recent") return window.ConsoleRecent.rows(items);
   if (state.view === "focus") return window.ConsoleFocus.rows(items);
+  if (state.view === "goals") return window.ConsoleGoals.rows(items);
   return window.ConsoleWsFilter.rows(items.filter((i) => i.bucket === state.view));
 }
 function treeRows(items) {
@@ -399,13 +461,33 @@ function treeRows(items) {
 // The Done view always shows its items, and so does a query that asks for finished ones;
 // everywhere else the switch decides.
 function hidingDone() {
-  if (!state.hideDone || state.view === "done") return false;
+  // The Goals view folds finished threads per goal itself (goals.js).
+  if (!state.hideDone || state.view === "done" || state.view === "goals") return false;
   return !window.ConsoleQuery.wantsDone(`${window.ConsoleViews.query() || ""} ${state.filter}`);
 }
 async function togglePin(id) {
   const item = state.byId.get(id);
   if (!item) return;
   await patch(id, { pinned: !item.pinned_at });
+}
+let pinMoving = false;
+async function movePin(id, target, placement, button) {
+  if (pinMoving || !target) return;
+  pinMoving = true;
+  try {
+    await api(`/items/${encodeURIComponent(id)}/pin-order`, {
+      method: "POST", body: { target_id: target, placement },
+    });
+    toast(T.saved);
+    const keepFocus = document.activeElement === button;
+    await refresh();
+    if (keepFocus && document.activeElement === document.body) {
+      const controls = [...document.querySelectorAll(".pin-order button")]
+        .filter(b => b.dataset.pinId === id && !b.disabled);
+      (controls.find(b => b.className === button.className) || controls[0])?.focus();
+    }
+  } catch (err) { toast(err.message); }
+  finally { pinMoving = false; }
 }
 function setHideDone(on) {
   state.hideDone = on;
@@ -439,28 +521,38 @@ function renderNav() {
   for (const i of state.items) counts[i.bucket] = (counts[i.bucket] || 0) + 1;
   counts.tree = state.items.filter((i) => i.bucket !== "done").length;
   counts.focus = window.ConsoleFocus.count(state.items);
+  counts.goals = window.ConsoleGoals.count();
   const nav = $("nav-views");
-  nav.replaceChildren(
-    ...VIEWS.map((v) => v.sep ? h("div", { class: "sep" }) : h("button", {
+  nav.replaceChildren(...[
+    window.ConsoleSecretary.switcher(),
+    window.ConsoleSecretary.nav(),
+    ...VIEWS.filter((v) => !v.when || v.when()).map((v) => v.sep ? h("div", { class: "sep" }) : h("button", {
       class: state.view === v.key ? "active" : "",
       "aria-current": state.view === v.key ? "page" : null,
       onclick: () => setView(v.key),
     }, h("span", { text: T[v.key] }), h("span", {
       class: "count" + (v.hot && counts[v.key] ? " hot" : ""), text: counts[v.key] || "",
     }))),
+    window.ConsoleViews.tagNav(),
     window.ConsoleViews.nav(),
+    window.ConsolePages.nav(),
+    window.ConsoleReview.nav(),
     window.ConsoleSlots.nav(),
+    window.ConsoleSlots.restartBanner(),
     window.ConsoleWorkspace.nav(),
     window.ConsoleNoteSearch.nav(),
     window.ConsoleBackend.nav(),
     window.ConsoleBackend.childNav(),
+    window.ConsoleBackend.parentNav ? window.ConsoleBackend.parentNav() : null,
+    window.ConsoleAutomation ? window.ConsoleAutomation.nav() : null,
     window.ConsoleNotify ? h("button", { class: "nav-notify" + (window.ConsoleNotify.isOn() ? " on" : ""),
       onclick: () => window.ConsoleNotify.toggle() },
       h("span", { text: window.ConsoleNotify.isOn() ? T.notify_on : T.notify_off })) : null,
     h("button", { class: "nav-auth", onclick: () => window.ConsoleAuth.showDevices() },
       h("span", { text: `🔑 ${window.ConsoleAuth.label}` })),
-  );
-  $("view-title").textContent = window.ConsoleViews.title() || T[state.view];
+  ].filter(Boolean));
+  $("view-title").textContent = window.ConsoleViews.title() ||
+    (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]);
   const hot = counts.me || 0;
   document.title = hot ? `(${hot}) Ebi AI Console` : "Ebi AI Console";
 }
@@ -468,6 +560,7 @@ function renderNav() {
 function renderList() {
   const rows = visibleRows();
   window.ConsoleBulk?.sync(rows);
+  document.querySelector(".list-pane").classList.toggle("secretary-view", state.view === window.ConsoleSecretary.VIEW);
   const list = $("list");
   const top = list.scrollTop;
   const edge = list.getBoundingClientRect().top;
@@ -484,22 +577,23 @@ function renderList() {
     if (row.node) { group = null; nodes.push(row.node); continue; }
     const occurrence = occurrences.get(row.item.id) || 0;
     const node = rowNode({...row, rowKey: `${row.item.id}:${occurrence}`});
+    if (row.treeCls) node.classList.add(...row.treeCls.split(" "));
     node.dataset.occurrence = String(occurrence);
     occurrences.set(row.item.id, occurrence + 1);
     if (row.family) {
       if (group?.id !== row.family.root.id) {
         const shown = rows.filter(r => r.family?.root.id === row.family.root.id && r.depth > 0).length;
-        const card = window.ConsoleFamily.listGroup(row.family, shown);
+        const card = window.ConsoleFamily.listGroup(row.family, shown, row.folded);
         nodes.push(card);
         group = {id:row.family.root.id, list:card.querySelector('.thread-group-rows')};
       }
       group.list.append(node);
     } else { group = null; nodes.push(node); }
   }
-  list.replaceChildren(...nodes);
+  window.ConsoleSecretary.replaceContent(list, ...nodes);
   window.ConsoleBulk?.toolbar();
   const empty = $("empty");
-  empty.hidden = rows.some((r) => r.item);
+  empty.hidden = rows.some((r) => r.item) || state.view === window.ConsoleSecretary.VIEW;
   empty.textContent = T.empty;
   const restored = anchor && [...list.querySelectorAll('.row')].find((row) => row.dataset.itemId === anchor.dataset.itemId && row.dataset.occurrence === anchor.dataset.occurrence);
   list.scrollTop = restored
@@ -513,7 +607,7 @@ function revealSelection() {
   if (sel) sel.scrollIntoView({ block: "nearest" });
 }
 
-function rowNode({ item, depth, children, rowKey, family }) {
+function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pinNext, pinFirst, pinLast }) {
   const meta = [];
   const wsTag = window.ConsoleWsBind.badge(item);
   if (wsTag) meta.push(wsTag);
@@ -545,6 +639,15 @@ function rowNode({ item, depth, children, rowKey, family }) {
     h("span", { class: `pri p${item.priority}` + (item.priority_by === "ai" ? " ai" : ""),
     title: item.priority_by === "ai" ? T.ai_set : null, text: `P${item.priority}` })];
   side.push(dueLabel(item));
+  if (pinId) side.push(h("span", { class: "pin-order" },
+    ...[["first", pinFirst, "before", T.pin_first, "⇈"], ["up", pinPrevious, "before", T.pin_up, "↑"],
+      ["down", pinNext, "after", T.pin_down, "↓"], ["last", pinLast, "after", T.pin_last, "⇊"]]
+      .map(([direction, target, placement, label, symbol]) => h("button", {
+        class: `btn pin-${direction}`, type: "button", title: label, "aria-label": label,
+        disabled: !target, "data-pin-id": pinId,
+        onkeydown: (event) => { if (["Enter", " "].includes(event.key)) event.stopPropagation(); },
+        onclick: (event) => { event.stopPropagation(); movePin(pinId, target, placement, event.currentTarget); },
+      }, symbol))));
   const twisty = children
     ? h("span", { class: "tw", onclick: (e) => { e.stopPropagation(); toggleCollapse(item.id); },
         text: state.collapsed.has(item.id) ? "▸" : "▾" })
@@ -567,7 +670,8 @@ function rowNode({ item, depth, children, rowKey, family }) {
         state.selected === item.id ? h("span", {class:"selection-label",text: document.documentElement.lang === "ja" ? "▶ 選択中" : "▶ Selected"}) : null,
         item.title || item.thread_name || item.id),
       h("div", { class: "meta" }, ...meta),
-      state.view === "focus" ? window.ConsoleFocus.note(item) : null),
+      state.view === "focus" ? window.ConsoleFocus.note(item) : null,
+      state.view === "goals" ? window.ConsoleGoals.note(item) : null),
     h("div", { class: "side" }, ...side),
   );
 }
@@ -605,6 +709,7 @@ function renderDetail() {
   window.ConsoleMobile.layout(item, !editing);
   window.ConsoleFamily.render(item);
   window.ConsoleWsPane.render(item);
+  window.ConsoleSituation.render(item);
   window.ConsoleThreadNotes.render(item);
   window.ConsoleZen.bar(pane);
   placeToasts();
@@ -620,10 +725,7 @@ function buildDetail(pane, item, key) {
   const msgs = h("div", { class: "msgs", id: "msgs", onscroll: updateJump });
   const jump = h("button", { class: "jump", id: "jump", type: "button", hidden: true,
     onclick: () => { msgs.scrollTop = msgs.scrollHeight; updateJump(); } });
-  const nodes = [
-    h("div", { class: "d-head", id: "d-head" }),
-    h("div", { class: "d-drawer", id: "d-drawer", hidden: true }),
-    window.ConsoleBackend.controls(item),
+  const main = [
     h("section", { class: "family", id: "d-family", hidden: true, "aria-label": LANG === "ja" ? "親子スレッド" : "Thread family" }),
     h("section", { class: "ws-pane", id: "d-ws", hidden: true, "aria-label": "Ebi Workspace" }),
     h("section", { class: "tnotes", id: "d-notes", hidden: true }),
@@ -639,16 +741,34 @@ function buildDetail(pane, item, key) {
     const meta = h("div", { class: "reply-meta", hidden: true });
     const form = h("form", { class: "reply", onsubmit: (e) => { e.preventDefault(); sendReply(item.id, box); } },
       h("div", { class: "reply-main" }, meta, tray, box),
-      h("div", { class: "reply-side" }, window.ConsolePaste.button(item.id),
+      h("div", { class: "reply-side" }, window.ConsolePaste.button(item.id), window.ConsoleNight.button(box),
+        window.ConsoleHtmlBrief.button(box, item.workspace_path),
         h("button", { class: "btn primary", type: "submit", text: T.send })));
-    nodes.push(form);
+    main.push(form);
     box.value = state.drafts[item.id] || "";
     window.ConsolePaste.attach(box, item.id, tray);
     window.ConsoleSlash.attach(box, item.id, meta);
     window.ConsoleBoxSize.attach(form, box, grow);
     requestAnimationFrame(() => grow(box));
   }
+  // The panel beside a thread family sits in .d-side; see situation.js.
+  const body = h("div", { class: "d-body", id: "d-body" },
+    h("div", { class: "d-tabs", id: "d-tabs", hidden: true }),
+    h("div", { class: "d-main", id: "d-main" }, ...main),
+    h("aside", { class: "d-side", id: "d-side", hidden: true, "aria-label": LANG === "ja" ? "現在地" : "Where things stand" },
+      h("button", { class: "d-side-rail", id: "d-side-rail", type: "button", hidden: true }),
+      h("button", { class: "d-side-rail d-side-files", id: "d-side-files", type: "button", hidden: true }),
+      h("div", { class: "d-side-core", id: "d-side-core" }),
+      h("div", { class: "d-side-reply", id: "d-side-reply" })));
+  const nodes = [
+    h("div", { class: "d-head", id: "d-head" }),
+    h("div", { class: "d-drawer", id: "d-drawer", hidden: true }),
+    window.ConsoleBackend.controls(item),
+    body,
+  ];
   pane.replaceChildren(...nodes.filter(Boolean));
+  window.ConsoleSituation.attach(body);
+  window.ConsoleReadHold.attach(msgs);
 }
 
 function headParts(item) {
@@ -670,6 +790,7 @@ function headParts(item) {
     "aria-pressed": pinned ? "true" : "false", onclick: () => togglePin(item.id),
     text: pinned ? `📌 ${T.unpin}` : `📌 ${T.pin}` }));
   parts.push(window.ConsolePlaces.picker(item));
+  parts.push(window.ConsoleGoals.headerChip(item));
   const ready = window.ConsoleFocus.readyToggle(item);
   if (ready) parts.push(ready);
   parts.push(window.ConsoleWsBind.control(item));
@@ -785,7 +906,7 @@ function messageNode(m) {
     const look = remote && P && P.kind(a.filename)
       ? h("button", { class: "btn file-look", type: "button", text: `👁 ${P.label}`,
           onclick: () => P.open(a.filename, () => P.fetchBlob(a.url),
-            () => window.open(a.url, "_blank", "noopener,noreferrer")) })
+            () => window.open(a.url, "_blank", "noopener,noreferrer"), { url: a.url, attachments: m.attachments || [] }) })
       : null;
     body.append(h("div", { class: "file" }, remote
       ? h("a", { href: a.url, target: "_blank", rel: "noopener noreferrer", text: `📎 ${a.filename}` })
@@ -834,6 +955,65 @@ function chatImage(a) {
   return btn;
 }
 
+// Unchanged messages keep their nodes, so a poll leaves a thumbnail, a file row or a text
+// selection inside them alone and nothing above the reader changes height. Rebuilding every
+// node dropped the thumbnails until they loaded again: the text jumped and came back.
+function messageKey(m, background) {
+  return JSON.stringify([m.kind, m.is_bot, m.author, m.model, m.created_at, m.content, m.truncated,
+    m.embeds, m.attachments, m.actions, background]);
+}
+function syncMessages(container, shown, background) {
+  const old = new Map();
+  for (const node of container.children) if (node.dataset.mid) old.set(node.dataset.mid, node);
+  const nodes = shown.map((m, i) => {
+    const mid = m.id != null ? String(m.id) : `#${i}`;
+    const key = messageKey(m, background.has(m.id));
+    const kept = old.get(mid);
+    if (kept && kept.dataset.key === key) return kept;
+    const node = background.has(m.id) ? window.ConsoleSituation.markBackground(messageNode(m)) : messageNode(m);
+    node.dataset.mid = mid;
+    node.dataset.key = key;
+    return node;
+  });
+  const wanted = new Set(nodes);
+  for (const node of [...container.children]) if (!wanted.has(node)) node.remove();
+  nodes.forEach((node, i) => {
+    if (container.children[i] !== node) container.insertBefore(node, container.children[i] || null);
+  });
+}
+
+// What the reader is looking at: the first message still showing at the top, and where.
+// Putting that message back where it was keeps the text still when something above it
+// changes height; a bare scrollTop does not. (Phones turn the browser's own anchoring off.)
+function readingAnchor(box) {
+  const edge = box.getBoundingClientRect().top;
+  for (const node of box.children) {
+    const rect = node.getBoundingClientRect();
+    if (rect.bottom > edge) return { node, mid: node.dataset.mid, offset: rect.top - edge };
+  }
+  return null;
+}
+function restoreAnchor(box, anchor, top) {
+  box.scrollTop = top;
+  if (!anchor) return;
+  const node = anchor.node.parentElement === box ? anchor.node
+    : anchor.mid && box.querySelector(`:scope > [data-mid="${CSS.escape(anchor.mid)}"]`);
+  if (node) box.scrollTop += node.getBoundingClientRect().top - box.getBoundingClientRect().top - anchor.offset;
+}
+// Runs a change to the conversation's content: a reader at the end stays at the end,
+// anyone else keeps reading the same line.
+function holdReading(change) {
+  const box = $("msgs");
+  if (!box) return change();
+  const pinned = nearBottom(box);
+  const anchor = pinned ? null : readingAnchor(box);
+  const top = box.scrollTop;
+  const result = change();
+  if (pinned) box.scrollTop = box.scrollHeight;
+  else restoreAnchor(box, anchor, top);
+  return result;
+}
+
 function fillMessages(container, { force = false, toBottom = false } = {}) {
   if (state.messagesFor !== state.open) {
     if (!container.dataset.sig) container.replaceChildren(h("div", { class: "empty", text: T.loading }));
@@ -848,14 +1028,18 @@ function fillMessages(container, { force = false, toBottom = false } = {}) {
   const first = !container.dataset.sig || !container.dataset.sig.startsWith(`${state.open}|`);
   const follow = toBottom || first || nearBottom(container);
   const before = container.dataset.count ? Number(container.dataset.count) : shown.length;
+  const anchor = follow ? null : readingAnchor(container);
   const top = container.scrollTop;
   container.dataset.sig = sig;
   container.dataset.count = String(shown.length);
-  container.replaceChildren(...(shown.length ? shown.map(messageNode) : [h("div", { class: "empty", text: T.no_messages })]));
+  const background = window.ConsoleSituation.backgroundIds(state.messages);
+  if (shown.length) syncMessages(container, shown, background);
+  else container.replaceChildren(h("div", { class: "empty", text: T.no_messages }));
+  // File rows for new answers right away: added on the next live tick they would land above the reader.
+  window.ConsoleLive?.linkFiles();
   if (follow) container.scrollTop = container.scrollHeight;
   else {
-    // Replacing every child can reset the scroll position; put the reader back where they were.
-    container.scrollTop = top;
+    restoreAnchor(container, anchor, top);
     if (shown.length > before) state.unseen = (state.unseen || 0) + shown.length - before;
   }
   updateJump();
@@ -865,10 +1049,13 @@ function fillMessages(container, { force = false, toBottom = false } = {}) {
 function syncHash() {
   // The note viewer owns #note/… while it is open (notes.js).
   if (location.hash.startsWith("#note/")) return;
+  // So does the review screen #review/… (review.js).
+  if (location.hash.startsWith("#review/")) return;
   const target = "#" + state.view + (state.open ? "/" + state.open : "");
   if (location.hash !== target) history.replaceState(null, "", target);
 }
 function readHash() {
+  if (location.hash.startsWith("#review/")) return; // review.js opens its own screen
   const [view, item] = location.hash.slice(1).split("/");
   if (isViewKey(view)) state.view = view;
   if (item) { state.open = item; state.selected = item; }
@@ -916,6 +1103,8 @@ function toggleCollapse(id) {
   renderList();
 }
 async function openItem(id) {
+  // Trial metric (secretary.js): a thread opened, counted once per opening.
+  if (state.open !== id) window.ConsoleSecretary.logOpen(id);
   if (state.open !== id) state.directReply = null;
   if (state.open !== id) state.unseen = 0;
   state.open = id;
@@ -1061,7 +1250,9 @@ function move(delta) {
   else { renderList(); revealSelection(); }
 }
 function showLogin() {
-  window.ConsoleAuth.showLogin(refresh);
+  // Startup requests that got a 401 are not retried by refresh(), so the Workspace nav is
+  // loaded again here; without it the button stays hidden until the page is reloaded.
+  window.ConsoleAuth.showLogin(() => { window.ConsoleWorkspace.load(); return refresh(); });
 }
 function showHelp(show) {
   $("help").dataset.mode = "help";
@@ -1117,7 +1308,7 @@ function wire() {
     capture(text).then((ok) => { if (ok) { input.value = ""; grow(input); } });
   };
   window.ConsolePaste.attach($("capture-input"), CAPTURE, $("capture-tray"));
-  $("capture-attach").replaceWith(window.ConsolePaste.button(CAPTURE));
+  $("capture-attach").replaceWith(window.ConsolePaste.button(CAPTURE), window.ConsoleNight.shiftButton($("capture-input")));
   $("capture").addEventListener("submit", (e) => { e.preventDefault(); submitCapture(); });
   // Do not let a drop/paste add files to the pending submission's attachment tray.
   for (const type of ["drop", "paste"]) $("capture").addEventListener(type, (e) => {
@@ -1131,6 +1322,9 @@ function wire() {
   $("help").addEventListener("click", () => { if ($("help").dataset.mode !== "login") showHelp(false); });
 
   document.addEventListener("keydown", (e) => {
+    // An IME is composing (Japanese input): its Escape cancels the conversion, it is not ours.
+    // Blurring here threw the person out of the reply box mid-sentence (#1430).
+    if (e.isComposing || e.keyCode === 229) return;
     // A rich editor (contenteditable, possibly inside a shadow root) is typing too.
     const typing = e.target.matches("input, textarea, select, [contenteditable]")
       || e.composedPath().some((n) => n.isContentEditable);
@@ -1140,6 +1334,8 @@ function wire() {
       return;
     }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Enter on a button or link presses it; it is not "open the selected row".
+    if (e.key === "Enter" && e.target.closest("button, a[href], summary, [role=button]")) return;
     if (state.pendingG) {
       state.pendingG = false;
       if (VIEW_KEYS[e.key]) { setView(VIEW_KEYS[e.key]); e.preventDefault(); }
@@ -1177,6 +1373,10 @@ function wire() {
   });
 }
 
+// Unsent replies of every item, not only the open one, survive a sign-in reload (net.js).
+window.ConsoleNet.keep("reply-drafts", () => (Object.keys(state.drafts).length ? state.drafts : null),
+  (saved) => { for (const [k, v] of Object.entries(saved || {})) if (typeof v === "string" && !state.drafts[k]) state.drafts[k] = v; });
+window.addEventListener("console:reconnected", () => { state.boardSig = ""; refresh(); });
 readHash();
 wire();
 window.ConsoleLinks.wire();

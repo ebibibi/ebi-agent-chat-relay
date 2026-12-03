@@ -141,6 +141,11 @@ Provider credentials (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, ...) and general va
 
 ### This is an environment boundary, not an OS boundary
 
+> To keep the relay's secrets (its start-up environment in `/proc/<pid>/environ`, its git and CLI
+> credentials, any token it was given) out of the agent's reach, set `CCDB_AGENT_USER`: every CLI
+> then runs as a separate OS user with an allowlisted environment. See
+> [secret-isolation.md](secret-isolation.md).
+
 Stripping variables does not stop an agent from reading the files those values came from. Under
 the default `host` execution environment, the CLI runs as the relay's user and can read anything
 that user can: the relay's `.env`, `~/.ssh`, the Docker socket. To put an OS boundary around the

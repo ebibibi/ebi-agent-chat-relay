@@ -197,7 +197,7 @@ uv sync --extra api
 | メソッド | パス | 説明 |
 |----------|------|------|
 | GET | `/api/health` | ヘルスチェック |
-| POST | `/api/notify` | 即時通知の送信 |
+| POST | `/api/notify` | 即時通知の送信（`channel_id` に [Ebi AI Console](../../console.md) の会話 ID を指定すると、その会話に投稿します。Discord のメンションは取り除かれます） |
 | POST | `/api/schedule` | 通知のスケジュール |
 | GET | `/api/scheduled` | 保留中の通知一覧 |
 | DELETE | `/api/scheduled/{id}` | スケジュール済み通知のキャンセル |
@@ -213,6 +213,7 @@ uv sync --extra api
 | DELETE | `/api/ingest/summary` | `key` の保存済みサマリーをクリアし、次回インジェストで完全な再サマリーを強制 |
 | POST | `/api/teams/sync/plan` | 上流スレッドのミラーに何が足りないかを問い合わせる — ID + ハッシュを送ると `want_messages`/`want_attachments`/`newest_have_mid` が返る（ingest-token 認証） |
 | POST | `/api/teams/sync/push` | plan が要求したメッセージを Vault 配下に 1 件 1 ファイルで保存。添付ファイルと追記専用の `chain.jsonl` を伴う |
+| POST | `/api/teams/sync/ignore` | スレッドの未取得添付の追跡をやめる（`ignore: true`）または再開する（`ignore: false`）。無視した添付は `pending` / `unavailable` から外れて再要求されなくなり、`ignored` と README には残る |
 | POST | `/api/mark-resume` | 次回 Bot 起動時のスレッド自動リジュームを登録 |
 | GET | `/api/lounge` | AI Lounge の最近のメッセージを取得 |
 | POST | `/api/lounge` | AI Lounge にメッセージを投稿（`label` オプション）。200 文字を超えると `hint` フィールドを返す |

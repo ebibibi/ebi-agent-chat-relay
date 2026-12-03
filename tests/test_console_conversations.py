@@ -8,6 +8,8 @@ itself, resumes the same session on a reply, and shows outcomes on the board.
 from __future__ import annotations
 
 import asyncio
+import logging
+import sqlite3
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import quote
@@ -45,6 +47,10 @@ class FakeSessions:
 
     async def get(self, key: int) -> SimpleNamespace | None:
         return self.records.get(key)
+
+    async def update_context_stats(self, thread_id, context_window, context_used):
+        self.records[thread_id].context_window = context_window
+        self.records[thread_id].context_used = context_used
 
 
 @pytest.fixture
@@ -382,10 +388,46 @@ async def test_live_and_stop_endpoints(env) -> None:
     await surface.offer_interrupt(on_stop)
     stop = await env.client.post(f"/console/api/items/{item_id}/stop", json={}, headers=WRITE)
     assert stop.status == 202 and pressed == [True]
+    assert await stop.json() == {"status": "stopping"}
     history = await env.conversations.history(int(item_id[1:]), 10)
     assert history[-1].content == "⏹ Stopped by token"
+    assert sum(m.content == "⏹ Stopped by token" for m in history) == 1
 
     assert (await env.client.get("/console/api/items/t1/live", headers=AUTH)).status == 404
+
+
+async def test_stop_stays_accepted_when_audit_append_hits_sqlite_lock(env, caplog) -> None:
+    item_id = await _start(env)
+    thread_key = int(item_id[1:])
+    surface = await env.host.frontend.resolve_surface(thread_key)
+    pressed: list[bool] = []
+
+    async def on_stop() -> None:
+        pressed.append(True)
+
+    await surface.offer_interrupt(on_stop)
+    lock = sqlite3.connect(env.conversations.db_path, timeout=0)
+    try:
+        lock.execute("BEGIN IMMEDIATE")
+        with caplog.at_level(logging.ERROR, logger="claude_discord.console.host"):
+            response = await env.client.post(
+                f"/console/api/items/{item_id}/stop", json={}, headers=WRITE
+            )
+        assert response.status == 202
+        assert await response.json() == {
+            "status": "stopping",
+            "warning": "stop_transcript_not_saved",
+        }
+        assert pressed == [True]
+        assert any(
+            "transcript persistence failed" in record.getMessage() for record in caplog.records
+        )
+    finally:
+        lock.rollback()
+        lock.close()
+
+    history = await env.conversations.history(thread_key, 20)
+    assert not any(m.content == "⏹ Stopped by token" for m in history)
 
 
 async def test_files_need_authentication_and_a_real_path(env) -> None:
@@ -1026,3 +1068,84 @@ async def test_an_interrupting_relay_stops_the_console_turn_first(env) -> None:
 async def test_a_relay_to_an_unknown_console_key_raises_lookup_error(env) -> None:
     with pytest.raises(LookupError):
         await env.host.relay(987654, "hi", "thread 42", interrupt=False)
+
+
+async def test_manual_compact_invalidates_old_context_measurements(env):
+    settings = FakeSettings()
+    env.console.api.components.backend_settings = settings
+    item_id = await _start(env)
+    key = int(item_id[1:])
+    settings.backend[key] = "codex"
+    sessions = FakeSessions()
+    sessions.records[key] = SimpleNamespace(
+        session_id="a1b2-1234", backend="codex", context_window=1000000, context_used=339902
+    )
+    env.console.api.session_repo = sessions
+    env.console._codex_compact = AsyncMock()
+    result = await env.client.post(
+        f"/console/api/items/{item_id}/command", json={"name": "compact"}, headers=WRITE
+    )
+    assert result.status == 200
+    assert sessions.records[key].context_window is None
+    assert sessions.records[key].context_used is None
+
+
+async def test_failed_compact_keeps_context_measurements(env):
+    from claude_discord.console.codex_compact import CompactError
+
+    settings = FakeSettings()
+    env.console.api.components.backend_settings = settings
+    item_id = await _start(env)
+    key = int(item_id[1:])
+    settings.backend[key] = "codex"
+    sessions = FakeSessions()
+    sessions.records[key] = SimpleNamespace(
+        session_id="a1b2-1234", backend="codex", context_window=475000, context_used=100000
+    )
+    env.console.api.session_repo = sessions
+    env.console._codex_compact = AsyncMock(side_effect=CompactError("not compacted"))
+    result = await env.client.post(
+        f"/console/api/items/{item_id}/command", json={"name": "compact"}, headers=WRITE
+    )
+    assert result.status == 502
+    assert sessions.records[key].context_used == 100000
+    assert key not in env.console._compacting
+
+
+async def test_a_per_turn_ai_runs_one_turn_and_writes_no_setting(env) -> None:
+    """A reply's ``ai``: this turn only; the thread's next turn uses its own settings."""
+    item_id = await _start(env)
+    settings = env.host._settings
+    factory = env.host._factory
+    factory.build.reset_mock()
+    replied = await env.client.post(
+        f"/console/api/items/{item_id}/reply",
+        json={"text": "with codex", "ai": {"backend": "codex", "model": "gpt-6-astra"}},
+        headers=WRITE,
+    )
+    assert replied.status == 202
+    await _settle(env.host)
+    assert factory.build.call_args.kwargs["backend"] == "codex"
+    assert factory.build.call_args.kwargs["model"] == "gpt-6-astra"
+    # Nothing was stored: no setter on the settings was called.
+    for name in ("set_backend", "set_model", "set_effort", "set_connection"):
+        assert not getattr(settings, name).called, name
+    replied = await env.client.post(
+        f"/console/api/items/{item_id}/reply", json={"text": "and again"}, headers=WRITE
+    )
+    await _settle(env.host)
+    assert factory.build.call_args.kwargs["backend"] == "claude", "back to the thread's own"
+
+
+async def test_a_screen_ai_that_is_not_offered_is_refused(env) -> None:
+    item_id = await _start(env)
+    for ai in (
+        {"backend": "evil"},
+        {"backend": "claude", "model": "--dangerously"},
+        {"backend": "claude", "effort": "ludicrous"},
+        {"backend": "claude", "x": 1},
+    ):
+        refused = await env.client.post(
+            f"/console/api/items/{item_id}/reply", json={"text": "t", "ai": ai}, headers=WRITE
+        )
+        assert refused.status == 400, ai

@@ -818,6 +818,39 @@ class TestCompactHandling:
         assert p.compact_occurred is False
 
     @pytest.mark.asyncio
+    async def test_manual_compact_does_not_interrupt_or_rerun(
+        self, thread: MagicMock, runner: MagicMock
+    ) -> None:
+        """A user's /compact is the whole turn: re-running it compacts twice (#1624)."""
+        runner.interrupt = AsyncMock()
+        thread.send = AsyncMock(return_value=MagicMock(embeds=[]))
+        config = _make_config(thread, runner)
+        p = EventProcessor(config)
+
+        await p.process(
+            StreamEvent(message_type=MessageType.SYSTEM, is_compact=True, compact_trigger="manual")
+        )
+
+        runner.interrupt.assert_not_awaited()
+        assert p.compact_occurred is False
+
+    @pytest.mark.asyncio
+    async def test_auto_compact_still_interrupts(
+        self, thread: MagicMock, runner: MagicMock
+    ) -> None:
+        runner.interrupt = AsyncMock()
+        thread.send = AsyncMock(return_value=MagicMock(embeds=[]))
+        config = _make_config(thread, runner)
+        p = EventProcessor(config)
+
+        await p.process(
+            StreamEvent(message_type=MessageType.SYSTEM, is_compact=True, compact_trigger="auto")
+        )
+
+        runner.interrupt.assert_awaited_once()
+        assert p.compact_occurred is True
+
+    @pytest.mark.asyncio
     async def test_progress_resets_stall_timer(self) -> None:
         thread = MagicMock()
         thread.send = AsyncMock(return_value=MagicMock(embeds=[]))
@@ -1755,3 +1788,28 @@ class TestRejectedResumeIsNotPersisted:
         await p.process(_make_result_event(session_id="s2"))
 
         repo.save.assert_called_once()
+
+
+async def test_codex_explicit_context_usage_does_not_double_count_cached_input(
+    thread, runner, tmp_path
+):
+    from claude_discord.database.models import init_db
+    from claude_discord.database.repository import SessionRepository
+
+    db = str(tmp_path / "codex-context.db")
+    await init_db(db)
+    repo = SessionRepository(db)
+    await repo.save(thread_id=thread.id, session_id="s-context")
+    processor = EventProcessor(_make_config(thread, runner, repo=repo))
+    await processor.process(
+        _make_result_event(
+            session_id="s-context",
+            input_tokens=100000,
+            cache_read_tokens=90000,
+            context_window=475000,
+            context_used=100000,
+        )
+    )
+    record = await repo.get(thread.id)
+    assert record.context_window == 475000
+    assert record.context_used == 100000

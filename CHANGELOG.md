@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-10-15
+Last updated: 2026-12-03
 
 All notable changes to this project will be documented in this file.
 
@@ -10,6 +10,272 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+
+- Console Goals view: text typed into a goal form, the "start work" box or a picker's search no
+  longer disappears when the board or the goals refresh; the field keeps its focus and caret,
+  and an unchanged goals reload no longer redraws the view (#1697).
+
+### Added
+
+- Console Goals view places older threads by itself: a slow background pass asks the triage model,
+  once per thread state, which Workspace entry a thread nobody placed belongs to (unbound, or bound
+  only to a context that has projects), and binds sure answers as `inferred`; a person's choices
+  are never touched (`CCDB_CONSOLE_PLACEMENT_BACKFILL=0` turns it off). An upper goal can now hold
+  a context written on its projects line, so context work lands under a goal (ADR-0034, #1703).
+- Console Goals view shows each goal as a tree: its threads hang under it (children under
+  their parent), the goal's line says what is running or waiting on you even when folded, each
+  goal folds to one line, finished threads wait behind a per-goal toggle, and threads without a
+  goal form a "No goal" branch (#1699). Each Workspace project is a goal of its own (ADR-0033):
+  its definition of done is read from its `overview.md`, a project without one is marked, and a
+  header line counts the threads started in the last week that no goal holds, warning when their
+  share grows (`CCDB_CONSOLE_GOALS_UNPLACED_WARN`).
+- Console pages list cards newest first, with a one-tap toggle to oldest first kept per page on
+  the device; `GET /api/pages/{slug}/cards` takes `order=newest|oldest` (#1686).
+
+## [5.3.0] - 2026-12-02
+
+### Highlights
+
+About 140 changes since v5.2.0. The detailed entries follow below; this is the short tour.
+
+- **Console built around decisions.** A secretary mode whose home shows at most three decision
+  requests written by the asking agent, each with choices, a recommendation and a deadline
+  (#1353, #1357). Cards stay until answered, replaced, closed or finished (#1439, #1504), can be
+  deferred and restored (#1464), and may proceed unanswered only inside scopes the operator
+  approved in advance (#1480).
+- **Parent and child threads.** The 📍 *Where things stand* panel keeps a family's state beside the
+  conversation and can be read and answered on its own (#1273, #1285); it lists the family's
+  deliverables (#1540) and its attached files and HTML documents (#1660). Lists fold children under
+  their parent (#1298), parent mode lets a thread manage children by default (#1492), an opted-in
+  parent is told when a child finishes (#1479, #1485), and one card can answer the same question
+  from several children (#1494).
+- **Finishing threads with less hand work (opt-in).** Evidence-based auto-completion (#1482),
+  auto-close for routine threads (#1491), a rescue record for every automatic close (#1508), and an
+  agent may close a thread when the person explicitly asks (#1344).
+- **More Console views.** Saved views selected by a rule (#1234), tags as sidebar views (#1444), a
+  Goals view fed by a Markdown note (#1571, #1580, #1586), every unfinished item listed in Focus
+  (#1582), Console pages as a posting queue for any network (#1519, #1564, #1590), swipe review decks
+  for visual checks (experimental, #1610), HTML previews with their own CSS and no script (#1658),
+  phone swipes for rows, back and menu (#1246), and Console-only operation without Discord threads
+  (#1318).
+- **Night work.** A night-instruction preset, morning brief and optional quiet hours (#1481), and a
+  night shift that hands the agents' own next moves over for the night with one tap (#1512).
+- **Security (all opt-in).** A front door that verifies a proxy's signed assertion on every Console
+  request (#1633), secret isolation that runs agent CLIs as a separate OS user (#1618), relay-side
+  git push so agents never hold git credentials (#1621), and OIDC sessions that may invite passkey
+  devices (#1435). Patched JWT/crypto dependency floors (#1320) and cryptography 51.0.0 (#1681).
+- **Reliability.** Turns cut off by SIGKILL or the OOM killer resume after restart (#1371); the bot
+  restarts only when idle and when a change needs it (#1389, #1419, #1645); `/compact` fixes
+  (#1329, #1625).
+- **Automation and backends.** An automation AI policy stored in the relay with a Console dialog to
+  choose each job's AI (#1409, #1412), and `POST /api/spawn` can pin the new thread's AI (#1407).
+- **Teams extension.** Stop a reply still being written (#1629), close reply threads after the user
+  answered (#1570), report whether the latest reply draft is out of date (#1262), and stop tracking
+  an attachment gap (#1268).
+- **Removed:** the experimental Console canvas mode, rejected after trial (#1553).
+- **Contributing:** external pull requests are welcome; the path from fork to release is documented
+  (#1617).
+
+### Added
+
+- Console: the reply-side **📄** opens a small panel before anything goes into the box (#1675). Each
+  blank that lists its options (`［A／B］`, or `[A / B]` in English) becomes a row of buttons, the
+  first option picked; **Insert** puts the text with the picks into the reply box and sends
+  nothing. A deployment template (`CCDB_HTML_BRIEF_TEMPLATE_FILE`) follows the same convention; a
+  template without such blanks goes in straight away as before. Esc, Cancel or a click outside
+  closes the panel.
+
+### Removed
+
+- Canvas mode (画面秘書, ADR-0025) was rejected after trial and is removed (#1552): its screen,
+  widgets, focus session, screen AI bar, resident secretary wakes and the `/api/canvas/*`,
+  `/api/secretary/{digest,notes,deliver}` and `/console/api/canvas/*` routes. A saved canvas mode
+  opens in secretary mode. The night settings, night shift and morning brief are unchanged; no
+  table or stored row is deleted.
+
+### Added
+
+- Console: an HTML file previews with its own CSS. The preview used a `srcdoc` frame, which
+  inherits the Console's `style-src 'self'` and dropped every style; it now loads
+  `static/html-frame.html`, served with its own policy (inline styles and `data:` images and fonts;
+  no script from the page, no network, no form, no Console access; a clicked link opens a new tab).
+
+- Console: a **🗂️** button under **📍** on the folded situation panel opens it on the family's attached
+  files alone, newest first in one list, without PRs or notes; **📄 HTML** lists the HTML documents
+  alone. With the panel open they are buttons beside its title; on a phone they are tabs beside
+  💬 and 📍.
+- Console front door (#1632): with `CCDB_FRONT_DOOR` (`cloudflare-access`, `gcp-iap` or `jwt`), every
+  Console request must carry the proxy's signed assertion for the configured audience, verified
+  before any other middleware and in addition to the Console's own sign-in. Off by default; a bad
+  configuration stops the Console from starting. See `docs/front-door.md` and ADR-0032.
+- Secret isolation (#1613): with `CCDB_AGENT_USER` set, every CLI backend runs as a separate OS
+  user with an allowlisted environment, so the relay's start-up environment, git credentials and
+  tokens are unreadable from the agent and its children. Off by default; fails closed. Proven by
+  an end-to-end test that runs as root in CI. See `docs/secret-isolation.md` and ADR-0031.
+- Relay-side git push (#1614): with secret isolation on and `CCDB_GIT_PUSH_REMOTES` set, an agent
+  asks `POST /api/git/push` to push a branch. The relay reads the branch as the agent into a bundle,
+  fetches it into a mirror it owns and pushes from there with its own credential: never forced,
+  never to a protected branch, only to an allowed remote, and never running the agent
+  repository's configuration or hooks.
+- Review decks (experimental, #1609): an agent registers a deck of small visual checks with
+  `POST /api/threads/{id}/reviews`; the person swipes through them in the Console (right approve,
+  left send back with a reason, or an instruction) and the answers return to the thread as one
+  message with a JSON result. See `docs/review-decks.md` and ADR-0030.
+- Evidence-based auto-completion (#1477): `/candidate` accepts an `evidence` body; with
+  `CCDB_AUTO_COMPLETE=on` a thread whose waits, decision requests and child threads are all settled
+  completes itself after the turn ends. Off by default; `dry-run` reports the verdict only. See
+  `docs/auto-complete.md`.
+- Auto-close for routine threads (#1490): with `CCDB_AUTO_CLOSE=on`, a finished auto-upgrade thread
+  closes itself, and a housekeeping job can close threads it reviewed via
+  `POST /api/threads/{id}/auto-close` (`CCDB_AUTO_CLOSE_KINDS=upgrade,sweep`). Every automatic close is
+  tagged `auto-closed` with its reason, last state and where any human next step went, and is listed
+  by `GET /api/auto-closures` for reopening. Off by default. See `docs/auto-close.md`.
+- Evidence-based auto-completion now leaves the same rescue record (`auto-closed:evidence`), so it is
+  listed by `GET /api/auto-closures` and can be reopened from the Console (#1507).
+
+- Console: 📄 beside a reply box fills it with a request to summarize the thread as one HTML page
+  and attach it; like 🌙 it sends nothing (hidden below 640px, so a phone keeps the reply box wide). `GET /console/api/html-brief` serves the text;
+  `CCDB_HTML_BRIEF_TEMPLATE_FILE` replaces the built-in one (at most 4000 characters), and
+  `{{project}}` becomes the thread's Ebi Workspace project.
+
+### Fixed
+
+- Attaching many files to a Console reply no longer pushes Send off the screen: past four, the
+  tray folds to three and a **+N** button that shows the rest, and its height is capped.
+- Console: the folded situation panel's rail no longer reads "📍 null" when nothing is asked of you.
+- Decision cards no longer disappear when the person writes anything in their thread or the agent
+  marks it without a request (#1438). A card closes when answered on the card, replaced by the same
+  key, closed by its agent (`DELETE /api/threads/{id}/decisions/{key}`) or when the thread is
+  finished, and shows while open.
+- Escape during IME composition (cancelling a Japanese conversion) no longer blurs the text box
+  being typed in; the canvas reply box to the secretary is at least six lines and its column wider
+  (#1430).
+
+### Added
+
+- `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS=1` lets a Google / Entra ID session invite a new passkey
+  device (**🔑 Passkeys → Add a device**) for devices the identity provider will not admit;
+  removing passkeys still needs a passkey session. Off by default (#1434).
+
+- Focus session shows the **whole decision request** (all seven parts with headings, open) and a
+  large **↗ Open the source thread to work on it** button, primary for tasks (#1417).
+- Canvas mode **⚡ this screen's AI** (#1401): pick backend, connection, model and effort for
+  what is sent from the canvas and the focus session; it rides on each send as `ai` and runs
+  that turn only (Console conversations and chat threads), plus the secretary's wakes while the
+  screen is open. Nothing is stored; settings, scheduled tasks, waits and child threads are
+  untouched.
+- The situation panel shows a thread's open **decision request beside its conversation for
+  every thread** (#1396), not only for families: cards only (no empty sections) when the thread
+  stands alone; a tab on a phone. Agents are told where their cards appear.
+- **Turns cut off by a crash are resumed** (#1368): a turn now records itself in
+  `inflight_turns` when it starts and removes the row when it ends. A row left by an earlier
+  process means it died mid-turn (SIGKILL, the OOM killer) without the clean shutdown that writes
+  `pending_resumes`. On the first `on_ready` such a turn is queued as a `crash_recovery` resume,
+  quoting the message it was handling, through the same startup loop and 5-minute window as a
+  clean restart. A turn silent for longer than that window, or one that already crashed the bot
+  twice in a row, is not run again: the thread is told instead. See `docs/runtime-reliability.md`.
+
+- Console **canvas mode** (#1358, ADR-0025): a third display mode in which one resident
+  secretary agent lays out the whole screen. Widgets on the left (`decision`, `diff`, `table`,
+  `markdown`, `timeline`, `agents`, `metric`) are placed over `PUT /api/canvas/widgets/{key}` as
+  structured data and drawn by fixed renderers; its conversation is on the right. The secretary
+  keeps a note per thread in the relay, reads only what changed (`GET /api/secretary/digest`),
+  and is woken by board changes, never by a timer: at least ten minutes apart, at most 24 times
+  a day by default, pausable, with usage on screen. Decision cards answer the asking thread;
+  other widget buttons and `POST /api/secretary/deliver` reach threads through the secretary.
+  Classic and secretary modes are unchanged.
+- Canvas secretary **fresh turns** (#1387): every turn starts a new agent session with a compact
+  brief in an empty directory (`--setting-sources ""`), so the context no longer grows with the
+  day; measured about 31k tokens per call instead of 58k. The default cap is 8 wakes a day and the
+  cap and interval change live from the canvas (⚙), without a restart.
+- Canvas mode **flows** (#1374): everything from a thread links to it and the opened thread
+  offers **← Back to the secretary** (a focus session is suspended and resumed); review cards
+  show the files their thread delivered, text inline; a card with nothing to look at sends the
+  person to the thread; a 👀 request whose materials only point at an attachment is refused;
+  widget buttons and session ends say what was sent. Widgets take `thread_id`, tables
+  `row_threads`.
+- Canvas mode **focus session** and **today's timetable** (#1360): the secretary prepares a
+  session (`PUT /api/canvas/session`) that shows the open decisions one at a time, full screen,
+  with their material, answered with one key (1-3, C, S, →) and reported back to the secretary at
+  the end; a `schedule` widget draws you / AI / waiting-on-others on one time axis; any widget
+  opens full screen.
+- Console **secretary mode** (#1352, ADR-0024): a second display mode next to Classic. It is
+  switched in the menu and remembered per browser. Its home shows at most three decisions
+  (🔴 *Decide now*). Each one says what is asked, why, and the recommended answer, and an answer
+  is one click or a few words through the usual reply endpoint. Below that the home shows what
+  to review, what agents are doing, and what finished today. Triage words the decisions inside
+  its existing per-item call, without extra calls or a re-triage of every item. The screen is
+  built without a model. Opened threads and card answers are recorded as metadata for the
+  trial (`GET /console/api/secretary/stats`). Classic mode is unchanged.
+- Console **secretary mode v2** (ADR-0024 revised): the cards are now **decision requests** written
+  by the agent that asks, not triage summaries. An agent sends one as the JSON body of
+  `/waiting`, `/review` or `/action`; that store is the only copy. The card has at most six lines (what to decide, what it is
+  about, up to three choices with one recommended, the deadline), one button per choice, and the
+  seven-part full request folded under **More**. The format is checked deterministically and a
+  bad request is refused with 400 and every problem listed. Requests close on an answer, on a new
+  mark or on 🏁/✅. Threads waiting without a request are listed apart, by title only. A family's
+  situation panel shows the same cards under **🙋 Needed from you** instead of text the parent
+  wrote; agents no longer write questions into `asks` (strings are still accepted and shown as
+  "no request"). Bare marker calls keep working. The v1 triage
+  fields (`ask`, `suggest`, `options`) are no longer requested, which saves their output tokens.
+
+### Changed
+
+- Console lists other than the tree show a thread family as its parent and a dim **▸ N child threads**
+  line instead of every child; clicking it unfolds the children (remembered per family). People talk
+  to the parent, so the children no longer crowd 🎯 Focus. A family whose child is open stays unfolded.
+
+### Changed
+
+- Console, 📍 *Where things stand*: the panel can be read and answered on its own. Each open thread
+  shows its status and latest report, a reply box at the bottom sends to the parent or any open child
+  (**↩ Answer** and **↩ Reply** address it without leaving the panel), and **›** folds the panel to a
+  rail that remembers the choice. The panel replaces the parent's list of child threads while open.
+
+### Fixed
+
+- Console OIDC sign-in returns to the origin it started from (#1420): with several origins in
+  `CCDB_CONSOLE_ORIGIN`, the redirect URI was always the first one, so signing in through a public
+  proxy landed on an address that may be unreachable. The URI is sealed into the flow cookie and
+  used for the token exchange; an unlisted `Host` keeps the first origin.
+- Console: a parent's child threads can be checked from the conversation again. Beside the 📍 panel
+  the family list is one steady line (**▸ Child threads**, with counts) that unfolds on click, and the
+  choice is remembered; phones keep it in the panel's tab. #1296 had hidden it for good.
+- Console: in a parent thread with the 📍 panel open, the family list no longer flips on and off
+  above the conversation as children's reports arrive. Each flip moved the text by the list's height
+  (230 px, dozens of times a minute, in a family with many children).
+- Console: the line being read now stays put whenever the conversation changes size, not only
+  when messages re-render. The usual cause was a child's report reloading, which made the family list
+  above the conversation shrink and grow; the header, the live panel and late images did the same.
+  The family list also keeps the last report while a newer one loads.
+- Console: reading further up a conversation no longer jumps while a turn runs. Each poll rebuilt
+  every message, so delivered-file thumbnails vanished until they loaded again: the text moved and
+  came back on phones, and drifted on desktops. Unchanged messages now keep their nodes, the first
+  message in view is put back where it was, and a phone's viewport events no longer rewind a scroll.
+- Console: opening a child thread keeps *Reply directly to this child* and the way back to the parent
+  in the conversation column. On a wide pane they had moved under the parent's record in the side
+  panel, often below its fold, so a child could not be replied to.
+
+### Added
+
+- Console pages: a session, script or job adds a screen to the Console's menu by registering data
+  over `/api/pages`, with no code loaded into the browser. Items are worked through by a person and
+  can be resolved by automation that observes the outcome. See `docs/console-pages.md`.
+
+### Added
+
+- **A panel beside a thread family's conversation** — 📍 *Where things stand* stays in place while
+  reports arrive and shows what is needed from you, what is running and what is decided and done.
+  Status, running turns, waits and finished children are measured; the parent adds its open questions,
+  what it is doing and what is settled through `PUT /api/threads/{id}/situation`, and the panel says how
+  old that record is. **↩ Answer** quotes a question into the reply to the parent. On a narrow pane or a
+  phone it is a tab next to the conversation, with the reply box still there.
+
+### Fixed
+
+- **Relayed prompts no longer read as the person speaking** — in a Console conversation, relays from
+  other sessions, finished waits and restart resumes were shown as your messages and read by triage as
+  your words. They are `activity` now, and answers in such a turn carry a small label.
 
 - **Ebi AI Console messages count toward attention metering** — starting an item, replying and
   picking a skill from the Console now write `human_activity` rows (metadata only). They were

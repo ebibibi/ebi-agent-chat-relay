@@ -63,6 +63,7 @@ class AppServerSession:
         self._reader: asyncio.Task[None] | None = None
         self._stderr: asyncio.Task[None] | None = None
         self._usage: dict[str, Any] = {}
+        self._context_window: int | None = None
         self._closing = False
         self.outstanding: dict[str, InjectedMessage] = {}
 
@@ -232,6 +233,9 @@ class AppServerSession:
                 params["model"] = runner.model
             if session_id:
                 params["threadId"] = session_id
+                # Only the thread id is consumed below. Full history can exceed
+                # the bounded JSON-line reader; Codex retains it server-side.
+                params["excludeTurns"] = True
             try:
                 response = await self._request(
                     "thread/resume" if session_id else "thread/start", params
@@ -243,6 +247,7 @@ class AppServerSession:
                     raise
                 # Safe only before turn/start: no tools or user input ran yet.
                 params.pop("threadId", None)
+                params.pop("excludeTurns", None)
                 response = await self._request("thread/start", params)
             self.thread_id = response["thread"]["id"]
             yield StreamEvent(
@@ -286,7 +291,11 @@ class AppServerSession:
                     continue
                 method = notification["method"]
                 if method == "thread/tokenUsage/updated":
-                    self._usage = params.get("tokenUsage", {}).get("last", {})
+                    usage = params.get("tokenUsage", {})
+                    self._usage = usage.get("last", {})
+                    window = usage.get("modelContextWindow")
+                    if isinstance(window, int) and window > 0:
+                        self._context_window = window
                 if method == "turn/completed":
                     if params.get("turn", {}).get("id") != self.turn_id:
                         continue
@@ -307,6 +316,8 @@ class AppServerSession:
                         input_tokens=self._usage.get("inputTokens"),
                         output_tokens=self._usage.get("outputTokens"),
                         cache_read_tokens=self._usage.get("cachedInputTokens"),
+                        context_window=self._context_window,
+                        context_used=self._usage.get("inputTokens"),
                     )
                     return
                 for event in item_events(notification):

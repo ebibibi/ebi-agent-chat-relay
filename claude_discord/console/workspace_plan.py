@@ -29,7 +29,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from .workspace import Workspace, WorkspaceError
+from .workspace import Workspace, WorkspaceError, due_on
 
 logger = logging.getLogger(__name__)
 
@@ -68,11 +68,24 @@ out = {
     "projects": [plain(asdict(p)) for p in result.projects],
     "single_actions": [plain(asdict(s)) for s in result.single_actions],
 }
+# The stable plugin (2.3.x) predates follow-ups, waiting-for, lapsed deadlines and rel_path:
+# fill those in as "none" so its ranking still reaches Focus. 2.4's scanner supplies them.
+contexts = Path(sys.argv[2]) / "02_Contexts"
+follow_up_score = getattr(ws, "follow_up_score", None)
 for p, raw in zip(out["projects"], result.projects):
+    if not p.get("rel_path"):
+        try:
+            p["rel_path"] = Path(p["path"]).relative_to(contexts).as_posix()
+        except ValueError:
+            p["rel_path"] = f'{p["context"]}/{p["name"]}' if p["context"] else p["name"]
+    for key in ("waiting", "due_follow_ups", "lapsed_milestones"):
+        p.setdefault(key, [])
+    due = getattr(raw, "due_follow_ups", [])
     p["follow_up_scores"] = [
-        ws.follow_up_score(raw.priority, (w.follow_up - result.scan_date).days)
-        for w in raw.due_follow_ups
-    ]
+        follow_up_score(raw.priority, (w.follow_up - result.scan_date).days) for w in due
+    ] if follow_up_score else []
+for s in out["single_actions"]:
+    s.setdefault("lapsed", False)
 json.dump(out, sys.stdout, ensure_ascii=False)
 """
 
@@ -229,9 +242,38 @@ class WorkspacePlan:
                 return {"due": None, "days": None}
             return {"due": value, "days": (date.fromisoformat(value) - today).days}
 
+        def milestone(p: dict[str, Any]) -> dict[str, Any]:
+            """The milestone that sets the project's deadline, with its own date and line.
+
+            goodmorning ranks a project by its nearest open マイルストーン row. That date is
+            the milestone's, not the next action's, so it is shown (and edited) on the 🎯
+            line; moving it can bring the next milestone forward, which then shows there.
+            """
+            if not p["nearest_deadline"]:
+                return {
+                    "milestone": None,
+                    "milestone_due": None,
+                    "milestone_days": None,
+                    "milestone_line": None,
+                }
+            found = entry(p["rel_path"])
+            rows = [
+                m for m in (found or {}).get("milestones", []) if m["date"] == p["nearest_deadline"]
+            ]
+            named = [m for m in rows if m["name"] == p.get("nearest_milestone")]
+            pick = (named or rows or [None])[0]
+            at = due(p["nearest_deadline"])
+            return {
+                "milestone": p.get("nearest_milestone") or (pick["name"] if pick else None),
+                "milestone_due": at["due"],
+                "milestone_days": at["days"],
+                "milestone_line": pick["line"] if pick else None,
+                "milestone_revision": found["revision"] if found and pick else None,
+            }
+
         def project_row(p: dict[str, Any]) -> dict[str, Any]:
             stale = p["category"] == "stale"
-            return row(
+            project = row(
                 "project",
                 p["rel_path"],
                 p["next_actions"][0],
@@ -240,9 +282,31 @@ class WorkspacePlan:
                 more=len(p["next_actions"]) - 1,
                 status=_first_line(p["current_status"]),
                 stale_days=p["staleness_days"] if stale else None,
-                # Why a project ranks high is often a milestone, not its next action.
-                milestone=p.get("nearest_milestone") or None,
-                **due(p["nearest_deadline"]),
+                **milestone(p),
+            )
+            # The row's own date is the next action's own deadline, if it has one.
+            own = due_on(project["raw"], today) if project["raw"] else None
+            return {
+                **project,
+                **due(own.isoformat() if own else None),
+                "due_source": "task" if project["line"] is not None else None,
+                "due_line": None,
+            }
+
+        def follow_up_row(p: dict[str, Any], w: dict[str, Any], score: int) -> dict[str, Any]:
+            found = entry(p["rel_path"])
+            same = [x for x in (found or {}).get("waiting", []) if x["text"] == w["text"].strip()]
+            line = same[0]["line"] if len(same) == 1 else None
+            return row(
+                "follow_up",
+                p["rel_path"],
+                f"{w['who']} / {w['what']}" if w["who"] else w["text"],
+                score,
+                priority=p["priority"] or None,
+                due_source="follow_up" if line is not None else None,
+                due_line=line,
+                follow_up_revision=found["revision"] if found and line is not None else None,
+                **due(w["follow_up"]),
             )
 
         lapsed = int(scan.get("lapsed_days", 14))
@@ -273,21 +337,13 @@ class WorkspacePlan:
                         "priority": p["priority"] or None,
                         "status": _first_line(p["current_status"]),
                         "stale_days": p["staleness_days"] if p["category"] == "stale" else None,
-                        **due(p["nearest_deadline"]),
+                        **due(None),
+                        **milestone(p),
                     }
                 )
             scores = p.get("follow_up_scores") or []
             for w, score in zip(p["due_follow_ups"], scores, strict=False):
-                follow_ups.append(
-                    row(
-                        "follow_up",
-                        path,
-                        f"{w['who']} / {w['what']}" if w["who"] else w["text"],
-                        score,
-                        priority=p["priority"] or None,
-                        **due(w["follow_up"]),
-                    )
-                )
+                follow_ups.append(follow_up_row(p, w, score))
             for w in p["waiting"]:
                 waiting.append(
                     {
@@ -309,6 +365,8 @@ class WorkspacePlan:
                         s["text"],
                         s["score"],
                         priority=s["priority"] or None,
+                        due_source="task",
+                        due_line=None,
                         **due(s["deadline"]),
                     )
                 )
