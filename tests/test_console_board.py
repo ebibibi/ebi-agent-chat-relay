@@ -211,3 +211,57 @@ def test_a_snoozed_candidate_is_snoozed() -> None:
         overlays=[overlay("t1", snoozed_until="2026-10-11T00:00:00Z")],
     )["t1"]
     assert (item["status"], item["bucket"]) == ("candidate", BUCKET_SNOOZED)
+
+
+# --------------------------------------------------------------- trim_done (Issue #1707)
+
+
+def _row(item_id: str, bucket: str, when: str, parent: str | None = None) -> dict:
+    return {
+        "id": item_id,
+        "bucket": bucket,
+        "parent_id": parent,
+        "last_activity_at": when,
+        "updated_at": when,
+        "created_at": when,
+    }
+
+
+TRIM_NOW = datetime(2026, 12, 3, tzinfo=UTC)
+OLD = "2026-11-01T00:00:00Z"
+FRESH = "2026-12-01T00:00:00Z"
+
+
+def test_trim_done_drops_only_old_finished_items() -> None:
+    from claude_discord.console.board import trim_done
+
+    items = [_row("open", "me", OLD), _row("old", "done", OLD), _row("new", "done", FRESH)]
+    assert [i["id"] for i in trim_done(items, now=TRIM_NOW)] == ["open", "new"]
+
+
+def test_trim_done_keeps_an_item_finished_recently_after_a_quiet_thread() -> None:
+    from claude_discord.console.board import trim_done
+
+    item = _row("t", "done", OLD)
+    item["updated_at"] = FRESH  # marked done today, conversation quiet for a month
+    assert trim_done([item], now=TRIM_NOW) == [item]
+
+
+def test_trim_done_keeps_old_finished_ancestors_of_shown_items() -> None:
+    from claude_discord.console.board import trim_done
+
+    items = [
+        _row("root", "done", OLD),
+        _row("mid", "done", OLD, parent="root"),
+        _row("leaf", "me", OLD, parent="mid"),
+        _row("lone", "done", OLD),
+    ]
+    assert [i["id"] for i in trim_done(items, now=TRIM_NOW)] == ["root", "mid", "leaf"]
+
+
+def test_trim_done_survives_a_parent_cycle() -> None:
+    from claude_discord.console.board import trim_done
+
+    items = [_row("a", "done", OLD, parent="b"), _row("b", "done", OLD, parent="a")]
+    items.append(_row("c", "me", FRESH, parent="a"))
+    assert {i["id"] for i in trim_done(items, now=TRIM_NOW)} == {"a", "b", "c"}

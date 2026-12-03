@@ -499,3 +499,28 @@ async def test_the_html_brief_text_is_served_behind_authentication(client) -> No
     )
     assert response.status == 200
     assert (await response.json())["template"].startswith("Summarize the recent conversation")
+
+
+async def test_board_answers_unchanged_when_the_client_already_has_it(client) -> None:
+    # Issue #1707: a poll that finds nothing new must not resend the whole board.
+    await client.post("/console/api/items", json={"title": "Sort the receipts"}, headers=WRITE)
+    first = await (await client.get("/console/api/board", headers=AUTH)).json()
+    assert first["sig"] and first["done_scope"] == "recent"
+
+    same = await (await client.get(f"/console/api/board?since={first['sig']}", headers=AUTH)).json()
+    assert same["unchanged"] is True and same["sig"] == first["sig"] and "items" not in same
+
+    await client.post("/console/api/items", json={"title": "Call the plumber"}, headers=WRITE)
+    changed = await (
+        await client.get(f"/console/api/board?since={first['sig']}", headers=AUTH)
+    ).json()
+    assert "unchanged" not in changed and len(changed["items"]) == 2
+
+
+async def test_board_sends_every_finished_item_when_asked(client) -> None:
+    await client.post("/console/api/items", json={"title": "Sort the receipts"}, headers=WRITE)
+    recent = await (await client.get("/console/api/board", headers=AUTH)).json()
+    full = await (await client.get("/console/api/board?done=all", headers=AUTH)).json()
+    assert full["done_scope"] == "all"
+    # A different scope is different content: its signature never answers the other.
+    assert full["sig"] != recent["sig"]

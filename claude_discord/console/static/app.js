@@ -231,27 +231,59 @@ async function api(path, { method = "GET", body } = {}) {
   return data;
 }
 
+// The polled board leaves out finished items nobody touched for a week (they only ever
+// pile up); the views that show finished work, and opening one that is not listed, ask
+// for all of them.
+function wantsAllDone() {
+  if (state.view === "done" || state.view === "goals") return true;
+  if (window.ConsoleQuery.wantsDone(`${window.ConsoleViews.query() || ""} ${state.filter}`)) return true;
+  return Boolean(state.open && state.fetchAllFor === state.open);
+}
+function boardPath(allDone) {
+  const params = new URLSearchParams();
+  if (allDone) params.set("done", "all");
+  // A search hit pushed into state.items locally must still be reconciled, so only a
+  // list exactly as the server sent it may be answered with "unchanged".
+  if (state.boardSig && state.items.length === state.serverCount) params.set("since", state.boardSig);
+  const query = params.toString();
+  return query ? `/board?${query}` : "/board";
+}
+// A view or filter that needs the finished items fetches them now, not at the next poll.
+function syncBoardScope() {
+  if (state.boardAllDone === undefined || state.boardAllDone || !wantsAllDone() || state.scopeQueued) return;
+  state.scopeQueued = true;
+  setTimeout(() => { state.scopeQueued = false; refresh(); }, 0);
+}
 async function refresh() {
   let boardResponseReceived = false;
   try {
-    const data = await api("/board");
-    if (!data || !Array.isArray(data.items)) {
+    const allDone = wantsAllDone();
+    // The signature is for one scope; switching scope must bring the whole list.
+    if (allDone !== state.boardAllDone) state.boardSig = null;
+    const data = await api(boardPath(allDone));
+    if (!data || (!data.unchanged && !Array.isArray(data.items))) {
       const err = new Error("The board response is missing its items list");
       err.syncFailureKind = "response";
       throw err;
     }
     boardResponseReceived = true;
-    // An unchanged poll redraws nothing: rebuilding hundreds of rows every few
-    // seconds is what makes a phone stutter. Relative times still tick once a minute.
-    const sig = JSON.stringify([data.items, data.slots, data.places, data.views, data.secretary]);
-    // A search hit pushed into state.items locally still gets reconciled as before.
-    const unchanged = sig === state.boardSig && state.items.length === data.items.length
-      && Date.now() - state.renderedAt < STALE_RENDER_MS;
-    state.boardSig = sig;
+    state.boardSig = data.sig || null;
+    state.boardAllDone = allDone;
     state.lastSync = new Date();
     $("sync").className = "sync";
     $("sync").textContent = `${T.updated} ${state.lastSync.toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
-    if (unchanged) return;
+    // An unchanged poll redraws nothing: rebuilding hundreds of rows every few
+    // seconds is what makes a phone stutter. Relative times still tick once a minute.
+    if (data.unchanged) {
+      if (Date.now() - state.renderedAt >= STALE_RENDER_MS) { state.renderedAt = Date.now(); render(); }
+      return;
+    }
+    // The open item was left out as old and finished: fetch everything once before closing it.
+    if (data.done_scope === "recent" && state.open && !data.items.some((i) => i.id === state.open)) {
+      state.fetchAllFor = state.open;
+      return refresh();
+    }
+    state.serverCount = data.items.length;
     state.renderedAt = Date.now();
     state.items = data.items;
     state.byId = new Map(data.items.map((i) => [i.id, i]));
@@ -514,6 +546,7 @@ function render() {
   renderList();
   renderDetail();
   window.ConsoleZen.paint();
+  syncBoardScope();
 }
 
 function renderNav() {
@@ -1114,7 +1147,14 @@ async function openItem(id) {
   state.messagesFor = null;
   render();
   revealSelection();
-  const item = state.byId.get(id);
+  let item = state.byId.get(id);
+  if (!item && state.boardAllDone === false) {
+    // Linked but not on the polled board: an old finished item. Fetch all, then look again.
+    state.fetchAllFor = id;
+    await refresh();
+    if (state.open !== id) return;
+    item = state.byId.get(id);
+  }
   if (!item || !item.thread_id) { state.messagesFor = id; state.messages = []; return; }
   await loadMessages(id);
 }

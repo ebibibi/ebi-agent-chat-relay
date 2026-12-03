@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import os
@@ -46,7 +47,7 @@ from . import placement
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
-from .board import SessionInfo, ThreadSnapshot, build_board
+from .board import SessionInfo, ThreadSnapshot, build_board, trim_done
 from .cli_login import CliLogin, login_commands
 from .cli_login_routes import CliLoginRoutes
 from .codex_compact import CompactError, compact_codex_session
@@ -258,6 +259,20 @@ def _listed(value: object) -> list[object]:
     if value is None:
         return []
     return list(value) if isinstance(value, list) else [value]
+
+
+def _board_response(payload: dict[str, Any], *, since: str | None) -> web.Response:
+    """The board, or only ``unchanged`` when the client already holds this exact content.
+
+    The signature covers everything but the timestamp, so a poll that finds nothing new
+    costs a few bytes instead of the whole board, on the wire and in the browser.
+    """
+    body = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    sig = hashlib.sha256(body.encode("utf-8")).hexdigest()[:32]
+    generated_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if since and since == sig:
+        return web.json_response({"unchanged": True, "sig": sig, "generated_at": generated_at})
+    return web.json_response({**payload, "sig": sig, "generated_at": generated_at})
 
 
 def _error(message: str, status: int) -> web.Response:
@@ -900,20 +915,21 @@ class ConsoleServer:
             except Exception:
                 # Guesses are garnish; the board still answers without them.
                 logger.exception("console: could not read triage")
-        return web.json_response(
-            {
-                "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "items": items,
-                "guide": build_guide(items, records=records),
-                "secretary": build_secretary(items, await self._open_requests()),
-                "slots": self._slots(),
-                "restart": restart_state(),
-                "places": await self._place_list(items),
-                "views": await self._view_list(),
-                "pages": await self._page_list(),
-                "reviews": await self.review_routes.open_decks(),
-            }
-        )
+        # Everything derived is computed from every item; only the list sent is trimmed.
+        all_done = request.query.get("done") == "all"
+        payload = {
+            "items": items if all_done else trim_done(items, now=datetime.now(UTC)),
+            "done_scope": "all" if all_done else "recent",
+            "guide": build_guide(items, records=records),
+            "secretary": build_secretary(items, await self._open_requests()),
+            "slots": self._slots(),
+            "restart": restart_state(),
+            "places": await self._place_list(items),
+            "views": await self._view_list(),
+            "pages": await self._page_list(),
+            "reviews": await self.review_routes.open_decks(),
+        }
+        return _board_response(payload, since=request.query.get("since"))
 
     async def _open_requests(self) -> list[dict[str, Any]]:
         """The decision requests agents sent and nobody has answered (ADR-0024)."""
