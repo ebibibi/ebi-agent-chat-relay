@@ -21,16 +21,22 @@ from aiohttp.test_utils import TestClient, TestServer
 from claude_discord.database.lineage_repo import ThreadLineageRepository
 from claude_discord.database.models import init_db
 from claude_discord.database.notification_repo import NotificationRepository
+from claude_discord.ext import parent_notify
 from claude_discord.ext.api_server import ApiServer
 from claude_discord.ext.parent_notify import (
     DEDUPE_SECONDS,
     DEFAULT_ENV_VAR,
     MAX_PER_CHILD_ENV_VAR,
+    OUTCOME_TURN_END,
     ParentNotifier,
     build_report_prompt,
+    note_reported,
+    note_turn_start,
     parse_opt_in,
+    report_turn_end,
+    set_turn_end_reporter,
 )
-from claude_discord.relay import RelayGuard
+from claude_discord.relay import RelayGuard, build_relay_prompt
 from claude_discord.thread_marker import (
     OUTCOME_CANDIDATE,
     OUTCOME_DONE,
@@ -356,5 +362,122 @@ async def test_public_hook_reports_for_other_marking_paths(api, lineage) -> None
     server, _ = api
     await _opted_in_child(lineage)
     result = await server.notify_parent_of_outcome(CHILD, OUTCOME_DONE, "Audit DNS")
+    assert result == "sent"
+    server._dispatch_relay.assert_awaited_once()
+
+
+# ---------------------------------------------------------------------------
+# A turn that ends without a report
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def reporter():
+    """A recording turn-end reporter, installed for the test only."""
+    calls: list[int] = []
+
+    async def report(thread_id: int) -> str:
+        calls.append(thread_id)
+        return "sent"
+
+    parent_notify._expecting.clear()
+    set_turn_end_reporter(report)
+    yield calls
+    set_turn_end_reporter(None)
+    parent_notify._expecting.clear()
+
+
+async def test_spawned_turn_that_ends_silently_is_reported(reporter) -> None:
+    note_turn_start(CHILD, "Port the delivery rules", fresh=True)
+    assert await report_turn_end(CHILD) == "sent"
+    assert reporter == [CHILD]
+    # Once per turn: the next end without a new AI request reports nothing.
+    assert await report_turn_end(CHILD) == "not_expected"
+
+
+async def test_turn_the_parent_relayed_is_reported(reporter) -> None:
+    prompt = build_relay_prompt(text="Write REPORT.md", from_thread=PARENT, hop=1)
+    note_turn_start(CHILD, f"[EBI WORKSPACE CONTEXT] ...\n{prompt}", fresh=False)
+    assert await report_turn_end(CHILD) == "sent"
+
+
+async def test_turn_the_human_started_is_not_reported(reporter) -> None:
+    note_turn_start(CHILD, "どうなった？", fresh=False)
+    assert await report_turn_end(CHILD) == "not_expected"
+    assert reporter == []
+
+
+async def test_child_that_told_its_parent_itself_is_not_reported_again(reporter) -> None:
+    note_turn_start(CHILD, "x", fresh=True)
+    note_reported(CHILD)
+    assert await report_turn_end(CHILD) == "not_expected"
+
+
+async def test_a_sent_mark_covers_the_turn(lineage: ThreadLineageRepository, reporter) -> None:
+    await _opted_in_child(lineage)
+    note_turn_start(CHILD, "x", fresh=True)
+    notifier = _notifier(lineage, AsyncMock(return_value=True), _Clock())
+    assert await notifier.on_outcome(CHILD, OUTCOME_CANDIDATE, thread_name="x", changed=True) == (
+        "sent"
+    )
+    assert await report_turn_end(CHILD) == "not_expected"
+
+
+async def test_an_unchanged_mark_leaves_the_turn_to_be_reported(
+    lineage: ThreadLineageRepository, reporter
+) -> None:
+    """Re-marking 🏁 after rework changes no title, so the turn end must carry the news."""
+    await _opted_in_child(lineage)
+    note_turn_start(CHILD, "x", fresh=False)
+    note_turn_start(CHILD, build_relay_prompt(text="redo", from_thread=PARENT, hop=1), fresh=False)
+    notifier = _notifier(lineage, AsyncMock(return_value=True), _Clock())
+    assert await notifier.on_outcome(CHILD, OUTCOME_CANDIDATE, thread_name="x", changed=False) == (
+        "unchanged"
+    )
+    assert await report_turn_end(CHILD) == "sent"
+
+
+async def test_on_turn_end_reports_the_stop(lineage: ThreadLineageRepository) -> None:
+    await _opted_in_child(lineage)
+    dispatch = AsyncMock(return_value=True)
+    clock = _Clock()
+    notifier = _notifier(lineage, dispatch, clock)
+    assert await notifier.on_outcome(CHILD, OUTCOME_CANDIDATE, thread_name="x", changed=True) == (
+        "sent"
+    )
+    clock.now += 61  # outside the relay guard's duplicate window, inside DEDUPE_SECONDS
+
+    result = await notifier.on_turn_end(CHILD, thread_name="🏁 Audit DNS")
+
+    assert result == "sent"
+    prompt = dispatch.await_args.args[1]
+    assert "stopped" in prompt and "Audit DNS" in prompt
+    target = await lineage.notify_target(CHILD)
+    assert target is not None and (target.last_outcome, target.count) == (OUTCOME_TURN_END, 2)
+
+
+async def test_on_turn_end_needs_the_opt_in(lineage: ThreadLineageRepository) -> None:
+    await lineage.record(CHILD, PARENT, family_code(PARENT))
+    dispatch = AsyncMock(return_value=True)
+    result = await _notifier(lineage, dispatch, _Clock()).on_turn_end(CHILD, thread_name="x")
+    assert result == "not_opted_in"
+    dispatch.assert_not_awaited()
+
+
+async def test_on_turn_end_counts_toward_the_cap(
+    lineage: ThreadLineageRepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(MAX_PER_CHILD_ENV_VAR, "1")
+    await _opted_in_child(lineage)
+    await lineage.record_notified(CHILD, OUTCOME_CANDIDATE, 5.0)
+    dispatch = AsyncMock(return_value=True)
+    result = await _notifier(lineage, dispatch, _Clock()).on_turn_end(CHILD, thread_name="x")
+    assert result == "cap_reached"
+
+
+async def test_server_reports_turn_end_with_the_title(api, lineage) -> None:
+    server, _ = api
+    await _opted_in_child(lineage)
+    result = await server.report_turn_end(CHILD)
     assert result == "sent"
     server._dispatch_relay.assert_awaited_once()

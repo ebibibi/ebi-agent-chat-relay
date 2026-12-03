@@ -25,6 +25,13 @@ Guard rails, in the order they are checked:
   as any thread-to-thread message (pair and sender burst limits, hop 0).
 
 A failed report is logged and never fails the child's mark.
+
+A child that ends its turn without a mark used to leave the parent waiting in
+silence: it stopped half way, wrote its question as plain text, or re-marked
+``🏁`` after rework (an unchanged mark is not reported). So when a turn an AI
+was waiting on ends — the spawn's first turn, or a turn a relayed message
+started — and no report reached the parent during it, the relay reports
+``turn_end`` instead. A turn the human started reports nothing.
 """
 
 from __future__ import annotations
@@ -46,7 +53,7 @@ from ..thread_marker import (
 )
 
 if TYPE_CHECKING:
-    from ..database.lineage_repo import ThreadLineageRepository
+    from ..database.lineage_repo import NotifyTarget, ThreadLineageRepository
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +62,8 @@ MAX_PER_CHILD_ENV_VAR = "CCDB_NOTIFY_PARENT_MAX_PER_CHILD"
 DEFAULT_MAX_PER_CHILD = 10
 DEDUPE_SECONDS = 600.0
 
+OUTCOME_TURN_END = "turn_end"
+
 # What each mark means to the parent, in one line it can act on.
 _STATES: dict[str, str] = {
     OUTCOME_CANDIDATE: "finished — it proposes that its work is complete",
@@ -62,8 +71,20 @@ _STATES: dict[str, str] = {
     OUTCOME_WAITING: "waiting — it needs an answer from the human",
     OUTCOME_REVIEW: "review — it has a deliverable for the human to look over",
     OUTCOME_ACTION: "action — the human has a task to do outside the chat",
+    OUTCOME_TURN_END: (
+        "stopped — its turn ended without a new report. It may be stuck, may have "
+        "finished or asked something without marking it, or may have re-marked a "
+        "state it already had; read its last messages"
+    ),
 }
-NOTIFIED_OUTCOMES = frozenset(_STATES)
+NOTIFIED_OUTCOMES = frozenset(_STATES) - {OUTCOME_TURN_END}
+
+_RELAY_HEADER = "[MESSAGE FROM ANOTHER AI SESSION — thread "
+# Threads whose current turn an AI is waiting on. shortcut: in memory, so a
+# restart mid-turn forgets it; persist it if restarts start losing reports.
+_expecting: set[int] = set()
+TurnEndReporter = Callable[[int], Awaitable[str]]
+_reporter: TurnEndReporter | None = None
 
 # (parent_thread_id, prompt, from_thread) -> delivered?
 Dispatch = Callable[[int, str, int], Awaitable[bool]]
@@ -165,10 +186,26 @@ class ParentNotifier:
             and now - target.last_at < DEDUPE_SECONDS
         ):
             return "duplicate"
+        return await self._send(thread_id, target, outcome, thread_name)
+
+    async def on_turn_end(self, thread_id: int, *, thread_name: str) -> str:
+        """Report that *thread_id* ended a turn without reporting, if it opted in. Never raises."""
+        try:
+            target = await self.lineage.notify_target(thread_id)
+            if target is None:
+                return "not_opted_in"
+            return await self._send(thread_id, target, OUTCOME_TURN_END, thread_name)
+        except Exception:
+            logger.exception("Could not report the end of thread %s's turn", thread_id)
+            return "error"
+
+    async def _send(
+        self, thread_id: int, target: NotifyTarget, outcome: str, thread_name: str
+    ) -> str:
         if target.count >= max_per_child():
             logger.info("thread %s reached its parent-report cap (%d)", thread_id, target.count)
             return "cap_reached"
-
+        now = self.wall_clock()
         parent = target.parent_thread_id
         prompt = build_report_prompt(
             child_thread_id=thread_id, child_title=thread_name, outcome=outcome
@@ -192,5 +229,44 @@ class ParentNotifier:
         if not delivered:
             return "not_delivered"
         await self.lineage.record_notified(thread_id, outcome, now)
+        _expecting.discard(thread_id)
         logger.info("Reported thread %s (%s) to parent %s", thread_id, outcome, parent)
         return "sent"
+
+
+def note_turn_start(thread_id: int, prompt: str, *, fresh: bool) -> None:
+    """Remember that an AI waits on this turn: a spawn's first turn, or one a relay started."""
+    if fresh or _RELAY_HEADER in prompt:
+        _expecting.add(thread_id)
+
+
+def note_reported(thread_id: int) -> None:
+    """The child told its parent itself (a mark or a relayed message); no turn-end report."""
+    _expecting.discard(thread_id)
+
+
+def set_turn_end_reporter(reporter: TurnEndReporter | None) -> None:
+    global _reporter  # noqa: PLW0603
+    _reporter = reporter
+
+
+def clear_turn_end_reporter(reporter: TurnEndReporter) -> None:
+    """Uninstall *reporter*, unless another server has installed its own since."""
+    global _reporter  # noqa: PLW0603
+    if _reporter == reporter:
+        _reporter = None
+
+
+async def report_turn_end(thread_id: int) -> str:
+    """Called when a turn ends: tell the parent if an AI waited on it and heard nothing."""
+    if thread_id not in _expecting:
+        return "not_expected"
+    _expecting.discard(thread_id)
+    reporter = _reporter
+    if reporter is None:
+        return "no_reporter"
+    try:
+        return await reporter(thread_id)
+    except Exception:
+        logger.exception("Could not report the end of thread %s's turn", thread_id)
+        return "error"
