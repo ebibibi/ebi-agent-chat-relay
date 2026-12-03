@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Console Goals view: text typed into a goal form, the "start work" box or a picker's search no
+  longer disappears when the board or the goals refresh; the field keeps its focus and caret,
+  and an unchanged goals reload no longer redraws the view (#1697).
+
 ### Added
 
 - Console pages list cards newest first, with a one-tap toggle to oldest first kept per page on

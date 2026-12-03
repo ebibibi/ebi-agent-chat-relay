@@ -140,14 +140,29 @@ window.ConsoleSecretary = (() => {
   // Retain the connected editing card AND its ancestor chain. Moving even the same
   // textarea into a new card blurs it and cancels IME composition. Surrounding cards
   // and reports still update. A removed, answered or deferred request is not retained.
+  // What must stay in place while it is typed in: a decision card's reply box, or any part
+  // of a list marked data-keep="<stable key>" (the goals view's forms and pickers) whose
+  // text field has the focus. A button with the focus keeps nothing: clicking one is what
+  // asks for the redraw.
+  const TYPING = "textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])";
+  function keeper(editor) {
+    if (!editor || !editor.matches) return null;
+    const card = editor.matches(".sec-reply") && editor.closest(".sec-card");
+    if (card) return { node: card, find: (root) => [...root.querySelectorAll(".sec-card")].find((n) =>
+      n.dataset.requestId === card.dataset.requestId && n.querySelector(".sec-reply")) };
+    const kept = editor.matches(TYPING) && editor.closest("[data-keep]");
+    if (kept) return { node: kept, find: (root) => [...root.querySelectorAll("[data-keep]")].find((n) =>
+      n.dataset.keep === kept.dataset.keep) };
+    return null;
+  }
+
   function replaceContent(container, ...children) {
-    const editor = document.activeElement;
-    const card = editor?.matches(".sec-reply") && editor.closest(".sec-card");
+    const keep = keeper(document.activeElement);
+    const card = keep?.node;
     if (!card || !container.contains(card)) { container.replaceChildren(...children); return; }
     const next = document.createDocumentFragment();
     next.append(...children);
-    const replacement = [...next.querySelectorAll(".sec-card")].find((n) =>
-      n.dataset.requestId === card.dataset.requestId && n.querySelector(".sec-reply"));
+    const replacement = keep.find(next);
     if (!replacement) { container.replaceChildren(next); return; }
     const patch = (oldParent, newParent) => {
       if (oldParent === card) return;

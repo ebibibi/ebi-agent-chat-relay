@@ -225,3 +225,67 @@ test('Work starts from a goal, projects join goals, the header shows the goal', 
   await page.waitForTimeout(200);
   assert.deepEqual(writes.at(-1).body, {op: 'link', id: 'g2', project: 'Me/Ads', revision: 'r1'});
 });
+
+// A board poll or the goals reload redraws the list every few seconds. Whatever is being
+// typed must survive it: the text, the focus and the caret (and so an IME composition).
+test('Typing in the goals view survives the periodic redraw', {timeout: 40000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  let revision = 1;
+  const fresh = () => { const g = goalsFixture(); g.note.revision = `r${revision++}`; return g; };
+  const page = await open(browser, {width: 1440, height: 900}, [], fresh);
+  const redraw = () => page.evaluate(async () => { await window.ConsoleGoals.load(true); render(); });
+
+  // A new goal being written.
+  await page.locator('.goal-add').click();
+  const title = page.locator('.goal-header .goal-form input').first();
+  await title.pressSequentially('Write a bo');
+  await page.locator('.goal-header .goal-form textarea').click();
+  await page.locator('.goal-header .goal-form textarea').pressSequentially('one chapter');
+  await page.evaluate(() => { const el = document.activeElement; el.setSelectionRange(3, 3); });
+  const before = await page.locator('.goal-header .goal-form textarea').elementHandle();
+  await redraw();
+  await redraw();
+  assert.equal(await title.inputValue(), 'Write a bo');
+  assert.equal(await page.locator('.goal-header .goal-form textarea').inputValue(), 'one chapter');
+  assert.ok(await before.evaluate((el) => el.isConnected && document.activeElement === el),
+    'the textarea being typed in is the same node and keeps the focus');
+  assert.deepEqual(await page.evaluate(() => [document.activeElement.selectionStart, document.activeElement.selectionEnd]), [3, 3]);
+  // Text typed but left unfocused is not lost either.
+  await page.locator('.goal-header .goal-form input').nth(1).click();
+  await page.evaluate(() => document.activeElement.blur());
+  await redraw();
+  assert.equal(await page.locator('.goal-header .goal-form textarea').inputValue(), 'one chapter');
+  await page.locator('.goal-header .goal-form .btn.ghost').click();
+  assert.equal(await page.locator('.goal-header .goal-form').count(), 0);
+
+  // Editing an existing goal.
+  const card = page.locator('.goal-card[data-goal-id="g1"]');
+  await card.locator('.goal-tools summary').click();
+  await card.locator('.goal-tools-body button', {hasText: '直す'}).click();
+  const edit = page.locator('.goal-card[data-goal-id="g1"] .goal-form input').first();
+  await edit.press('End');
+  await edit.pressSequentially(' now');
+  await redraw();
+  assert.equal(await edit.inputValue(), 'Launch the website now');
+  assert.ok(await edit.evaluate((el) => document.activeElement === el));
+
+  // Saving closes the form even though its input had the focus.
+  await edit.press('Control+Enter');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.goal-card[data-goal-id="g1"] .goal-form').count(), 0);
+
+  // The "start work" box and the goal picker's search box.
+  await page.locator('.goal-card[data-goal-id="g1"] .goal-start').click();
+  await page.locator('.goal-start-text').pressSequentially('Draft the FAQ');
+  await redraw();
+  assert.equal(await page.locator('.goal-start-text').inputValue(), 'Draft the FAQ');
+  assert.ok(await page.locator('.goal-start-text').evaluate((el) => document.activeElement === el));
+  await page.locator('.goal-start-form .btn.ghost').click();
+
+  await page.locator('.row[data-item-id="t1"] .goal-pick').click();
+  await page.locator('.goal-pop input').pressSequentially('Hir');
+  await redraw();
+  assert.equal(await page.locator('.goal-pop input').inputValue(), 'Hir');
+  assert.ok(await page.locator('.goal-pop input').evaluate((el) => document.activeElement === el));
+});

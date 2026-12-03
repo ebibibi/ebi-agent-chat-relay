@@ -65,6 +65,19 @@ window.ConsoleGoals = (() => {
   let editing = null; // a goal id, "new", or null
   let showPaused = localStorage.getItem("goalsShowPaused") === "1";
   let starting = null; // the goal whose "start work" box is open
+  // The list is redrawn on every board change and every goals reload. What is being typed
+  // must not go with it: the text lives here, keyed by form, until it is saved or dropped,
+  // and the part being typed in is marked data-keep so the redraw leaves that very node in
+  // place (focus, caret and an IME composition included; see ConsoleSecretary.replaceContent).
+  const drafts = new Map();
+  const focusOnOpen = new Set(); // forms opened since the last draw: focused once, not on every redraw
+  const draft = (key, field, fallback) => drafts.get(key)?.[field] ?? fallback;
+  const remember = (key, field, el) => el.addEventListener("input", () => {
+    drafts.set(key, { ...drafts.get(key), [field]: el.value });
+  });
+  const openForm = (key) => { focusOnOpen.add(key); };
+  function closeEdit() { if (editing) drafts.delete(`form:${editing}`); editing = null; }
+  function closeStart() { if (starting) drafts.delete(`start:${starting}`); starting = null; }
   // Folded sections ("outside", "unlinked"): folded unless opened, remembered per browser.
   const opened = new Set(JSON.parse(localStorage.getItem("goalsOpenSections") || "[]"));
   const toggleSection = (key) => {
@@ -75,6 +88,7 @@ window.ConsoleGoals = (() => {
 
   const isView = () => typeof state !== "undefined" && state.view === VIEW;
 
+  let dataSig = "";
   async function load(force = false) {
     if (loading) return loading;
     if (!force && data && Date.now() - loadedAt < RELOAD_MS) return null;
@@ -82,6 +96,10 @@ window.ConsoleGoals = (() => {
       try { data = await api("/goals"); }
       catch (err) { data = { available: false, reason: "error", error: err.message }; }
       finally { loadedAt = Date.now(); loading = null; }
+      // An unchanged reload draws nothing: every 15 s it would rebuild the whole view.
+      const sig = JSON.stringify(data);
+      if (sig === dataSig) return;
+      dataSig = sig;
       if (isView()) render();
     })();
     return loading;
@@ -102,7 +120,7 @@ window.ConsoleGoals = (() => {
     try {
       await api("/goals", { method: "POST", body: { ...action, revision: data?.note?.revision } });
       if (!quiet) toast(L().saved);
-      editing = null;
+      closeEdit();
     } catch (err) {
       toast(err.status === 409 ? L().conflict : err.message);
     }
@@ -173,7 +191,7 @@ window.ConsoleGoals = (() => {
         onclick: () => send({ op: "unlink", id: goal.id, project: p.path }) }, "✕")));
     const add = h("button", { type: "button", class: "btn ghost goal-add-project", text: l.project_add,
       onclick: (e) => projectPicker(goal, e.currentTarget) });
-    return h("div", { class: "goal-projects" }, ...chips, add);
+    return h("div", { class: "goal-projects", "data-keep": `projects:${goal.id}` }, ...chips, add);
   }
 
   function popup(anchor, label, options) {
@@ -232,7 +250,7 @@ window.ConsoleGoals = (() => {
     if (note) body.note = note;
     if (goal.projects.length) body.workspace_path = goal.projects[0].path;
     const data = await api("/items", { method: "POST", body });
-    starting = null;
+    closeStart();
     toast(data.start_error || L().started);
     await refresh();
     await load(true);
@@ -243,9 +261,12 @@ window.ConsoleGoals = (() => {
     const l = L();
     if (starting !== goal.id) {
       return h("button", { type: "button", class: "btn primary goal-start", text: l.start,
-        onclick: () => { starting = goal.id; render(); } });
+        onclick: () => { closeStart(); starting = goal.id; openForm(`start:${goal.id}`); render(); } });
     }
+    const key = `start:${goal.id}`;
     const box = h("textarea", { class: "goal-in goal-start-text", rows: 3, placeholder: l.start_ph, "aria-label": l.start });
+    box.value = draft(key, "text", "");
+    remember(key, "text", box);
     let busy = false;
     const go = async () => {
       if (busy || !box.value.trim()) { box.focus(); return; }
@@ -254,22 +275,28 @@ window.ConsoleGoals = (() => {
     };
     box.addEventListener("keydown", (e) => {
       if (isSendKey(e)) { e.preventDefault(); go(); }
-      if (e.key === "Escape") { starting = null; render(); }
+      if (e.key === "Escape") { closeStart(); render(); }
     });
-    setTimeout(() => box.focus(), 0);
-    return h("div", { class: "goal-form goal-start-form" }, box,
+    if (focusOnOpen.delete(key)) setTimeout(() => box.focus(), 0);
+    return h("div", { class: "goal-form goal-start-form", "data-keep": key }, box,
       h("div", { class: "goal-form-buttons" },
         h("button", { type: "button", class: "btn primary", text: l.start_send, onclick: go }),
-        h("button", { type: "button", class: "btn ghost", text: l.cancel, onclick: () => { starting = null; render(); } })));
+        h("button", { type: "button", class: "btn ghost", text: l.cancel, onclick: () => { closeStart(); render(); } })));
   }
 
   // -- the form that writes or edits a goal ----------------------------------------------
   function form(goal) {
     const l = L();
-    const title = h("input", { type: "text", class: "goal-in", "aria-label": l.f_title, placeholder: l.f_title, value: goal?.title || "" });
+    const key = `form:${goal ? goal.id : "new"}`;
+    const title = h("input", { type: "text", class: "goal-in", "aria-label": l.f_title, placeholder: l.f_title });
     const done = h("textarea", { class: "goal-in", rows: 2, "aria-label": l.f_done, placeholder: l.f_done });
-    done.value = goal?.done_when || "";
-    const due = h("input", { type: "text", class: "goal-in due", "aria-label": l.f_due, placeholder: l.f_due, value: goal?.due || "" });
+    const due = h("input", { type: "text", class: "goal-in due", "aria-label": l.f_due, placeholder: l.f_due });
+    title.value = draft(key, "title", goal?.title || "");
+    done.value = draft(key, "done", goal?.done_when || "");
+    due.value = draft(key, "due", goal?.due || "");
+    remember(key, "title", title);
+    remember(key, "done", done);
+    remember(key, "due", due);
     const save = async () => {
       if (!title.value.trim()) { title.focus(); return; }
       if (!goal) {
@@ -281,28 +308,28 @@ window.ConsoleGoals = (() => {
       if (title.value.trim() !== goal.title) change.title = title.value;
       if (done.value.trim() !== (goal.done_when || "")) change.done_when = done.value;
       if (due.value.trim() !== (goal.due || "")) change.due = due.value;
-      if (Object.keys(change).length === 2) { editing = null; render(); return; }
+      if (Object.keys(change).length === 2) { closeEdit(); render(); return; }
       await send(change);
     };
-    const keys = (e) => { if (isSendKey(e)) { e.preventDefault(); save(); } if (e.key === "Escape") { editing = null; render(); } };
+    const keys = (e) => { if (isSendKey(e)) { e.preventDefault(); save(); } if (e.key === "Escape") { closeEdit(); render(); } };
     for (const el of [title, done, due]) el.addEventListener("keydown", keys);
-    setTimeout(() => title.focus(), 0);
-    return h("div", { class: "goal-form" }, title, done, due,
+    if (focusOnOpen.delete(key)) setTimeout(() => title.focus(), 0);
+    return h("div", { class: "goal-form", "data-keep": key }, title, done, due,
       h("div", { class: "goal-form-buttons" },
         h("button", { type: "button", class: "btn primary", text: l.save, onclick: save }),
-        h("button", { type: "button", class: "btn ghost", text: l.cancel, onclick: () => { editing = null; render(); } })));
+        h("button", { type: "button", class: "btn ghost", text: l.cancel, onclick: () => { closeEdit(); render(); } })));
   }
 
   function card(goal, index, total) {
     const l = L();
-    if (editing === goal.id) return h("li", { class: "goal-card editing" }, form(goal));
+    if (editing === goal.id) return h("li", { class: "goal-card editing", "data-goal-id": goal.id }, form(goal));
     const stateButtons = goal.state === "active"
       ? [h("button", { type: "button", class: "btn ghost", text: l.pause, onclick: () => send({ op: "state", id: goal.id, state: "paused" }) }),
         h("button", { type: "button", class: "btn ghost", text: l.complete, onclick: () => send({ op: "state", id: goal.id, state: "done" }) })]
       : [h("button", { type: "button", class: "btn ghost", text: l.resume, onclick: () => send({ op: "state", id: goal.id, state: "active" }) })];
     const tools = h("details", { class: "goal-tools" }, h("summary", { text: "•••", "aria-label": l.edit }),
       h("div", { class: "goal-tools-body" },
-        h("button", { type: "button", class: "btn ghost", text: l.edit, onclick: () => { editing = goal.id; render(); } }),
+        h("button", { type: "button", class: "btn ghost", text: l.edit, onclick: () => { closeEdit(); editing = goal.id; openForm(`form:${goal.id}`); render(); } }),
         h("button", { type: "button", class: "btn ghost", text: l.up, disabled: index === 0,
           onclick: () => send({ op: "move", id: goal.id, index: index - 1 }, { quiet: true }) }),
         h("button", { type: "button", class: "btn ghost", text: l.down, disabled: index === total - 1,
@@ -346,7 +373,7 @@ window.ConsoleGoals = (() => {
   function outsideCard(project) {
     const asks = asksFor(project.items);
     return h("li", { class: "goal-card outside", "data-project": project.path },
-      h("div", { class: "goal-head" },
+      h("div", { class: "goal-head", "data-keep": `outside:${project.path}` },
         h("span", { class: "goal-num", text: "🗂️" }),
         h("a", { class: "goal-title", href: `#note/${encodeURI(`02_Contexts/${project.path}/status.md`)}`, text: project.path }),
         h("button", { type: "button", class: "btn ghost goal-into", text: L().into_goal,
@@ -365,7 +392,7 @@ window.ConsoleGoals = (() => {
         h("a", { href: `#note/${encodeURI(note)}`, text: note }),
         h("span", { class: "dim", text: ` · ${l.active(data.active, data.limit)}` })),
       h("div", { class: "goal-bar-buttons" },
-        h("button", { type: "button", class: "btn primary goal-add", text: l.add, onclick: () => { editing = "new"; render(); } }),
+        h("button", { type: "button", class: "btn primary goal-add", text: l.add, onclick: () => { closeEdit(); editing = "new"; openForm("form:new"); render(); } }),
         h("button", { type: "button", class: "btn ghost", text: showPaused ? l.hide_paused : l.show_paused,
           onclick: () => { showPaused = !showPaused; localStorage.setItem("goalsShowPaused", showPaused ? "1" : "0"); render(); } })),
       yours(),
@@ -460,7 +487,7 @@ window.ConsoleGoals = (() => {
       title: why ? l.placed[why] : l.pick,
       onclick: (e) => { e.stopPropagation(); goalPicker(item, e.currentTarget); },
       text: `🧭 ${goal ? (goal.number || "") + " " + goal.title : l.pick} ▾` });
-    return h("div", { class: "goal-note" }, doing ? h("span", { class: "dim", text: doing }) : null, chip);
+    return h("div", { class: "goal-note", "data-keep": `note:${item.id}` }, doing ? h("span", { class: "dim", text: doing }) : null, chip);
   }
 
   // In the thread header: which goal this thread serves, always visible, one tap to change.
