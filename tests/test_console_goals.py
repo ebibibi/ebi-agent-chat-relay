@@ -295,3 +295,63 @@ def test_goal_brief_names_the_goal_its_note_and_projects() -> None:
     assert "The parent conversation is currently: Stage 2 waiting for review" in text
     long = goal_brief.brief(relay, note_file="x", section="a" * 5000, projects=[])
     assert len(long) < 2000
+
+
+# -- ADR-0033: a project's own definition of done, and the work no goal holds ----------------
+def test_done_criteria_reads_the_goal_section_of_an_overview() -> None:
+    overview = (
+        "# Relay — Overview\n\n## 何のプロジェクトか\n\nA bot.\n\n"
+        "## ゴール・完了条件\n\n- Console が売れる形になる\n- 導入手順が10分で終わる\n\n"
+        "## 関係者\n\n- me\n"
+    )
+    assert gl.done_criteria(overview) == "Console が売れる形になる / 導入手順が10分で終わる"
+    assert gl.done_criteria("## Done when\n\nThe client signs off.\n") == "The client signs off."
+    # Not written: no section, an empty one, or the template's placeholder.
+    assert gl.done_criteria("## 何のプロジェクトか\n\nA bot.\n") is None
+    assert gl.done_criteria("## ゴール\n\n## 関係者\n- me\n") is None
+    assert gl.done_criteria("## ゴール・完了条件\n\n{{goal}}\n") is None
+    assert gl.done_criteria("## ゴール\n\n<!-- write it -->\n") is None
+    long = gl.done_criteria("## 完了条件\n\n" + "あ" * 500 + "\n")
+    assert long is not None and len(long) <= gl.DONE_CRITERIA_CHARS
+
+
+def test_projects_carry_their_definition_of_done() -> None:
+    goals = gl.parse_goals(NOTE)
+    for g in goals:
+        g["projects"] = ["dev/relay"] if g["title"].startswith("Make") else []
+    projects = {
+        "dev/relay": {"kind": "project", "name": "relay", "done_when": "It sells"},
+        "biz/sns": {"kind": "project", "name": "sns"},
+    }
+    out = gl.build(goals, [item("t3", workspace_path="biz/sns")], projects, now=NOW)
+    relay = next(g for g in out["goals"] if g["title"].startswith("Make"))["projects"][0]
+    assert (relay["done_when"], relay["defined"]) == ("It sells", True)
+    assert (out["outside"][0]["done_when"], out["outside"][0]["defined"]) == (None, False)
+
+
+def test_activity_counts_threads_started_without_a_goal() -> None:
+    def started(item_id: str, day: int, **kw) -> dict:
+        return item(item_id, created_at=f"2026-11-{day:02d}T09:00:00Z", **kw)
+
+    items = [
+        started("a1", 23, workspace_path="dev/relay"),  # under a goal
+        started("a2", 22, workspace_path="biz/sns"),  # a project of its own: placed
+        started("a3", 21, workspace_path="biz"),  # a context only: unplaced
+        started("a4", 20),  # nothing: unplaced
+        started("a5", 19, bucket="done", last_activity_at="2026-11-19T10:00:00Z"),  # finished too
+        started("b1", 15),  # the week before: unplaced
+        started("b2", 14, workspace_path="dev/relay"),
+        started("c1", 1),  # older: not counted
+    ]
+    activity = screen(items)["activity"]
+    assert activity == {
+        "days": 7,
+        "started": 5,
+        "unplaced": 3,
+        "previous_started": 2,
+        "previous_unplaced": 1,
+        "warn": True,
+        "warn_percent": 30,
+    }
+    calm = screen([started("a1", 23, workspace_path="dev/relay")])["activity"]
+    assert (calm["started"], calm["unplaced"], calm["warn"]) == (1, 0, False)
