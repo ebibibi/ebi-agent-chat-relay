@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 All notable changes to this project will be documented in this file.
 
@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Console Goals view places older threads by itself: a slow background pass asks the triage model,
+  once per thread state, which Workspace entry a thread nobody placed belongs to (unbound, or bound
+  only to a context that has projects), and binds sure answers as `inferred`; a person's choices
+  are never touched (`CCDB_CONSOLE_PLACEMENT_BACKFILL=0` turns it off). An upper goal can now hold
+  a context written on its projects line, so context work lands under a goal (ADR-0034, #1703).
 - Console Goals view shows each goal as a tree: its threads hang under it (children under
   their parent), the goal's line says what is running or waiting on you even when folded, each
   goal folds to one line, finished threads wait behind a per-goal toggle, and threads without a

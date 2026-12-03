@@ -355,3 +355,69 @@ def test_activity_counts_threads_started_without_a_goal() -> None:
     }
     calm = screen([started("a1", 23, workspace_path="dev/relay")])["activity"]
     assert (calm["started"], calm["unplaced"], calm["warn"]) == (1, 0, False)
+
+
+# -- contexts linked to an upper goal (ADR-0034) ----------------------------------------------
+CONTEXT_NOTE = """## Goals
+
+### 1️⃣ Grow the business
+- **Projects**: [[02_Contexts/biz/clients/single-actions|clients]]、biz/garage、02_Contexts/dev
+- see [[02_Contexts/biz/sns/status|sns]] and [[02_Contexts/home/AGENTS]] and [[02_Contexts/dev/x]]
+"""
+KINDS = {
+    "biz": "context",
+    "biz/clients": "context",
+    "biz/garage": "project",
+    "biz/sns": "project",
+    "dev": "context",
+    "home": "context",
+}
+
+
+def test_resolve_contexts_reads_the_projects_line_and_context_notes() -> None:
+    [goal] = gl.parse_goals(CONTEXT_NOTE)
+
+    def resolve(target: str, source: str) -> str | None:
+        return target + ".md"
+
+    found = gl.resolve_contexts(goal, resolve, "x.md", KINDS)
+    # A link on the projects line, a written path, the context's own note anywhere in the
+    # section. A project (biz/garage, biz/sns) is never a context; a prose link to a plain note
+    # (dev/x) does not link its context.
+    assert found == ["biz/clients", "home", "dev"]
+
+
+def test_threads_of_a_linked_context_go_under_the_goal_but_projects_keep_theirs() -> None:
+    goals = gl.parse_goals(NOTE)
+    relay_id = gl.goal_id("Make the relay a product")
+    site_id = gl.goal_id("Ship the website")
+    for g in goals:
+        g["projects"] = ["dev/relay"] if g["id"] == relay_id else []
+        linked = {site_id: ["biz"], relay_id: ["biz/deep"]}
+        g["contexts"] = linked.get(g["id"], [])
+    projects = {
+        "dev/relay": {"kind": "project"},
+        "biz/sns": {"kind": "project"},
+        "biz": {"kind": "context"},
+        "biz/deep": {"kind": "context"},
+    }
+    items = [
+        item("c1", workspace_path="biz"),
+        item("c2", workspace_path="biz/deep"),  # the deepest linked context wins
+        item("c3", workspace_path="biz/sns"),  # a project: stays a project of its own
+        item("c4", parent_id="t9", workspace_path="biz"),
+        item("t9", workspace_path="dev/relay"),  # the parent's goal beats the context
+        item("c5", workspace_path="biz", tags=["goal:none"]),  # a person's choice wins
+    ]
+    out = gl.build(goals, items, projects, now=NOW)
+    by = {g["id"]: g for g in out["goals"]}
+    assert by[site_id]["items"] == ["c1"]
+    assert by[site_id]["why_placed"] == {"c1": "context"}
+    assert by[site_id]["contexts"] == [{"path": "biz", "name": "biz"}]
+    assert sorted(by[relay_id]["items"]) == ["c2", "c4", "t9"]
+    assert by[relay_id]["why_placed"]["c4"] == "parent"
+    assert [p["path"] for p in out["outside"]] == ["biz/sns"]
+    assert out["unlinked"] == ["c5"]
+    # A context linked to a goal no longer counts as unplaced.
+    started = [item("n1", created_at="2026-11-23T00:00:00Z", workspace_path="biz")]
+    assert gl.activity(started, goals, {"biz": "context"}, NOW)["unplaced"] == 0

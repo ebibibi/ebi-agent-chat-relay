@@ -278,3 +278,26 @@ async def test_no_goals_note_means_no_goal_context(env, notes, tmp_path, monkeyp
     await _settle(env.host)
     assert "[EBI WORKSPACE CONTEXT]" in env.runs[-1].prompt
     assert "[GOAL CONTEXT]" not in env.runs[-1].prompt
+
+
+async def test_a_goal_holds_a_context_written_on_its_projects_line(
+    env, notes, tmp_path, monkeypatch
+):
+    setup(env, notes, tmp_path, monkeypatch)
+    focus = notes / "02_Contexts" / "Work" / "focus.md"
+    focus.write_text(
+        focus.read_text(encoding="utf-8") + "- **Projects**: Work/Client\n", encoding="utf-8"
+    )
+    created = await env.client.post(
+        "/console/api/items",
+        headers=WRITE,
+        json={"title": "Call the client back", "workspace_path": "Work/Client"},
+    )
+    item = (await created.json())["item"]
+    data = await (await env.client.get("/console/api/goals", headers=AUTH)).json()
+    launch, hire = data["goals"]
+    assert hire["contexts"] == [{"path": "Work/Client", "name": "Client"}]
+    assert hire["items"] == [item["id"]]
+    assert hire["why_placed"] == {item["id"]: "context"}
+    assert launch["contexts"] == []
+    assert data["activity"]["unplaced"] == 0

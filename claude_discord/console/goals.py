@@ -337,6 +337,7 @@ def _goal(parsed: Parsed, block: Block) -> dict[str, Any]:
     found: dict[str, tuple[str, str, int]] = {}
     links: list[str] = []
     project_links: list[str] = []
+    project_text: list[str] = []
     for n in range(block.start + 1, block.end):
         line = lines[n]
         parsed_field = _field(line)
@@ -346,6 +347,7 @@ def _goal(parsed: Parsed, block: Block) -> dict[str, Any]:
         links.extend(targets)
         if parsed_field and parsed_field[0] == "projects":
             project_links.extend(targets)
+            project_text.append(parsed_field[2])
     done_label, done_value, _ = found.get("done_when", ("", "", -1))
     due_value = found.get("due", ("", "", -1))[1]
     due = parse_due(due_value) or parse_due(done_label)
@@ -361,6 +363,7 @@ def _goal(parsed: Parsed, block: Block) -> dict[str, Any]:
         "line": block.start + 1,
         "links": links,
         "project_links": project_links,
+        "project_text": project_text,
     }
 
 
@@ -399,6 +402,51 @@ def resolve_projects(
                 if candidate not in found:
                     found.append(candidate)
                 break
+    return found
+
+
+def resolve_contexts(
+    goal: dict[str, Any],
+    resolve: Any,
+    source: str,
+    kinds: dict[str, str],
+) -> list[str]:
+    """The Workspace contexts a goal links, in the order the note names them (ADR-0034).
+
+    A context holds no definition of done, so it is never a project goal; linking one puts the
+    threads bound to it (and to no project) under this upper goal. It is linked from the
+    projects line — a wikilink to any note of the context, or its path written as text
+    (``biz/clients``) — or anywhere in the section by a link to its ``single-actions.md`` or
+    ``AGENTS.md``. A link that lands inside a project is the project's, not its context's.
+    """
+    found: list[str] = []
+
+    def add(path: str) -> None:
+        if kinds.get(path) == "context" and path not in found:
+            found.append(path)
+
+    explicit = set(goal["project_links"])
+    for target in goal["links"]:
+        path = resolve(target, source)
+        if not path or not path.startswith("02_Contexts/"):
+            continue
+        pure = PurePosixPath(path)
+        if target not in explicit and pure.name not in ("single-actions.md", "AGENTS.md"):
+            continue
+        parts = pure.parent.parts[1:]
+        for end in range(len(parts), 0, -1):
+            candidate = "/".join(parts[:end])
+            if kinds.get(candidate) == "project":
+                break
+            if kinds.get(candidate) == "context":
+                add(candidate)
+                break
+    for text in goal.get("project_text", ()):
+        for token in re.split(r"[、,，;；\s]+", _WIKILINK.sub(" ", text)):
+            token = token.strip().strip("`").strip("/")
+            if token.startswith("02_Contexts/"):
+                token = token[len("02_Contexts/") :]
+            add(token)
     return found
 
 
@@ -482,8 +530,10 @@ def assign(
     """``item id → (where, why)``; where is ``goal:<id>``, ``project:<path>`` or ``none``.
 
     Strongest first: a person's choice (``chosen``), the thread's Workspace project linked
-    to a goal (``project``), the parent's placement (``parent``). An item bound to a project
-    no goal links lands under that project; everything else is ``none``.
+    to a goal (``project``), the parent's placement (``parent``), the thread's context linked
+    to a goal (``context``, only when the thread is bound to no project; the deepest linked
+    context wins). An item bound to a project no goal links lands under that project;
+    everything else is ``none``.
     """
     by_id = {i["id"]: i for i in items}
     known = {g["id"] for g in goals}
@@ -502,6 +552,17 @@ def assign(
                     return (f"goal:{goal['id']}", "project")
         return None
 
+    def by_context(item: dict[str, Any]) -> tuple[str, str] | None:
+        path = item.get("workspace_path")
+        if not path or project_kind.get(path) == "project":
+            return None
+        best: tuple[int, str] | None = None
+        for goal in goals:
+            for context in goal.get("contexts") or ():
+                if _under(path, context) and (best is None or len(context) > best[0]):
+                    best = (len(context), goal["id"])
+        return (f"goal:{best[1]}", "context") if best else None
+
     def place(item: dict[str, Any], seen: set[str]) -> tuple[str, str]:
         if item["id"] in out:
             return out[item["id"]]
@@ -512,6 +573,8 @@ def assign(
                 where, _ = place(parent, seen | {item["id"]})
                 if where != "none":
                     found = (where, "parent")
+        if found is None:
+            found = by_context(item)
         if found is None:
             path = item.get("workspace_path")
             if path and project_kind.get(path) == "project":
@@ -586,6 +649,9 @@ def build(
                 **{k: goal[k] for k in ("id", "number", "title", "state", "done_when", "due")},
                 **{k: goal[k] for k in ("why", "line")},
                 "projects": [project_view(p) for p in goal["projects"]],
+                "contexts": [
+                    {"path": c, "name": PurePosixPath(c).name} for c in goal.get("contexts") or ()
+                ],
                 "items": [i["id"] for i in members],
                 "why_placed": {i["id"]: placed[i["id"]][1] for i in members},
                 "counts": _counts(members),
