@@ -74,7 +74,12 @@ from .pages_api import (
     handle_resolve_item,
     handle_upload_file,
 )
-from .parent_notify import ParentNotifier
+from .parent_notify import (
+    ParentNotifier,
+    clear_turn_end_reporter,
+    note_reported,
+    set_turn_end_reporter,
+)
 from .parent_notify import default_enabled as notify_default_enabled
 from .parent_notify import parse_opt_in as parse_notify_opt_in
 from .restart_api import handle_cancel_restart, handle_get_restart, handle_reserve_restart
@@ -386,6 +391,8 @@ class ApiServer:
 
         self.auto_closer = AutoCloser(self)
         set_system_closer(self.auto_closer.close)
+        # A child that stops without reporting still tells its parent (parent_notify).
+        set_turn_end_reporter(self.report_turn_end)
         self.attention_params: AttentionParams | None = None
         # Where Claude Code transcripts live, for /api/search?body=1. Falls back
         # to the standard ~/.claude/projects location so body search is
@@ -691,6 +698,7 @@ class ApiServer:
         from ..auto_close import clear_system_closer
 
         clear_system_closer(self.auto_closer.close)
+        clear_turn_end_reporter(self.report_turn_end)
         if self._runner:
             await self._runner.cleanup()
         if self._ext_runner:
@@ -1337,6 +1345,13 @@ class ApiServer:
                 thread_id, text=text, from_thread=from_thread, mode=mode, hop=hop
             )
             accepted = response.status == 202
+            # A child relaying to its own parent has reported; its turn end need not.
+            if (
+                accepted
+                and self.lineage_repo is not None
+                and await self.lineage_repo.parent_of(from_thread) == thread_id
+            ):
+                note_reported(from_thread)
             return response
         finally:
             if not accepted:
@@ -2199,6 +2214,16 @@ class ApiServer:
         return await notifier.on_outcome(
             thread_id, outcome, thread_name=thread_name, changed=changed
         )
+
+    async def report_turn_end(self, thread_id: int) -> str:
+        """Tell an opted-in child's parent that its turn ended without a report."""
+        notifier = self._parent_notifier()
+        if notifier is None:
+            return "no_lineage"
+        from .auto_complete_api import ApiCompletionHost
+
+        title = await ApiCompletionHost(self).thread_title(thread_id)
+        return await notifier.on_turn_end(thread_id, thread_name=title or "")
 
     async def _apply_thread_outcome(self, thread_id: int, outcome: str) -> web.Response:
         conversations = self.console_conversations

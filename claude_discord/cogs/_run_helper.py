@@ -30,6 +30,7 @@ from .. import live_runs
 from ..discord_ui.ask_handler import collect_ask_answers
 from ..discord_ui.embeds import error_embed, timeout_embed
 from ..discord_ui.slot_views import SlotWaitView, waiting_embed
+from ..ext.parent_notify import forget_turn, note_turn_start, report_turn_end
 from ..lounge import build_lounge_prompt
 from ..pr_completion_gate import GitHubPrCompletionGate, build_completion_prompt
 from ..session_slots import (
@@ -704,6 +705,7 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     person (reruns, AskUserQuestion): a held queue or an unanswered question
     must not keep a reserved restart waiting forever.
     """
+    note_turn_start(config.surface.thread_key, config.prompt, fresh=config.session_id is None)
     system_context = await _build_system_context(config)
     runner = (
         config.runner.clone(append_system_prompt=system_context)
@@ -765,6 +767,7 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
             )
             with contextlib.suppress(BaseException):
                 await asyncio.shield(_report_undelivered(config, unread_on_cancel))
+        forget_turn(config.surface.thread_key)
         raise
     except Exception as exc:
         logger.exception("Error running Claude CLI for thread %d", config.surface.thread_key)
@@ -783,6 +786,7 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
         await _show_outcome(config, OUTCOME_ERROR)
         await _emit_result_sink(config, None, f"{type(exc).__name__}: {exc}")
         await _report_undelivered(config, _unread_messages(runner))
+        await report_turn_end(config.surface.thread_key)
         return processor.session_id
     finally:
         live_runs.unregister(config.surface.thread_key, live)
@@ -839,6 +843,7 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
             await _post_questions(config, processor.pending_ask)
             await _report_undelivered(config, unread)
             await _emit_result_sink(config, processor.final_assistant_text, processor.final_error)
+            await report_turn_end(config.surface.thread_key)
             return processor.session_id
         wrap_up.end()  # waiting for a person, not wrapping up
         answer_prompt = await collect_ask_answers(
@@ -885,6 +890,7 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     if processor.final_error:
         await _show_outcome(config, OUTCOME_ERROR)
     await _emit_result_sink(config, processor.final_assistant_text, processor.final_error)
+    await report_turn_end(config.surface.thread_key)
     return processor.session_id
 
 
