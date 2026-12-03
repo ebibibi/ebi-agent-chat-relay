@@ -33,6 +33,10 @@ window.ConsoleGoals = (() => {
       start_send: "Start", started: "Started under the goal", into_goal: "Put under a goal ▾", into_pick: "Put this project under",
       yours_total: (n) => `🙋 ${n} waiting on you`, nothing_yours: "Nothing waits on you", jump: (g, n) => `${g} ${n}`,
       section: (t, n) => `${t} (${n})`, header_pick: "🧭 Goal:", header_none: "🧭 Choose a goal",
+      fold: "Fold this goal's threads", unfold: "Show this goal's threads",
+      show_done: (n) => `✅ Show ${n} finished`, hide_done: (n) => `✅ Hide ${n} finished`,
+      live: (r, y) => [r ? `⚡ ${r} running` : "", y ? `🙋 ${y} yours` : ""].filter(Boolean).join(" · "),
+      idle_now: "nothing moving now", unlinked_branch: "🚫 No goal",
     },
     ja: {
       title: "🧭 目標", source: "正本:", active: (n, l) => (l ? `進行中 ${n} / 上限 ${l}` : `進行中 ${n}`),
@@ -55,6 +59,10 @@ window.ConsoleGoals = (() => {
       start_send: "始める", started: "目標の下で仕事を始めました", into_goal: "この目標に入れる ▾", into_pick: "このプロジェクトを入れる目標",
       yours_total: (n) => `🙋 あなた待ち ${n}件`, nothing_yours: "あなた待ちはありません", jump: (g, n) => `${g} ${n}件`,
       section: (t, n) => `${t}（${n}）`, header_pick: "🧭 目標:", header_none: "🧭 目標を選ぶ",
+      fold: "この目標のスレッドを畳む", unfold: "この目標のスレッドを開く",
+      show_done: (n) => `✅ 完了 ${n}件を表示`, hide_done: (n) => `✅ 完了 ${n}件を隠す`,
+      live: (r, y) => [r ? `⚡ 実行中 ${r}` : "", y ? `🙋 あなた待ち ${y}` : ""].filter(Boolean).join(" · "),
+      idle_now: "いま動いているものなし", unlinked_branch: "🚫 目標なし",
     },
   };
   const L = () => STR[document.documentElement.lang === "ja" ? "ja" : "en"];
@@ -80,11 +88,26 @@ window.ConsoleGoals = (() => {
   function closeStart() { if (starting) drafts.delete(`start:${starting}`); starting = null; }
   // Folded sections ("outside", "unlinked"): folded unless opened, remembered per browser.
   const opened = new Set(JSON.parse(localStorage.getItem("goalsOpenSections") || "[]"));
+  // A remembered set of keys, toggled by a tap and redrawn.
+  const stored = (name) => {
+    let set;
+    try { set = new Set(JSON.parse(localStorage.getItem(name) || "[]")); } catch { set = new Set(); }
+    set.flip = (key) => {
+      if (set.has(key)) set.delete(key); else set.add(key);
+      localStorage.setItem(name, JSON.stringify([...set]));
+      render();
+    };
+    return set;
+  };
   const toggleSection = (key) => {
     if (opened.has(key)) opened.delete(key); else opened.add(key);
     localStorage.setItem("goalsOpenSections", JSON.stringify([...opened]));
     render();
   };
+  // Each goal is a branch of the tree: its threads hang under it, folded on request, and its
+  // finished threads stay hidden until asked for. Both remembered per browser.
+  const folded = stored("goalsFoldedBranches");
+  const doneShown = stored("goalsDoneShownBranches");
 
   const isView = () => typeof state !== "undefined" && state.view === VIEW;
 
@@ -163,10 +186,10 @@ window.ConsoleGoals = (() => {
 
   function counts(c, quiet) {
     const l = L();
+    // Running and waiting on you are on the title line (liveChip); here what is left.
+    if (!c.done && !quiet) return null;
     return h("div", { class: "goal-counts" },
-      h("span", { class: "c-run", text: `${l.running} ${c.running}` }),
-      h("span", { class: "c-you" + (c.yours ? " hot" : ""), text: `${l.yours} ${c.yours}` }),
-      h("span", { class: "c-done", text: `${l.done7} ${c.done}` }),
+      c.done ? h("span", { class: "c-done", text: `${l.done7} ${c.done}` }) : null,
       quiet ? h("span", { class: "c-quiet", text: l.quiet }) : null);
   }
 
@@ -320,6 +343,21 @@ window.ConsoleGoals = (() => {
         h("button", { type: "button", class: "btn ghost", text: l.cancel, onclick: () => { closeEdit(); render(); } })));
   }
 
+  // The goal's own line says what moves under it now, so a folded branch still tells.
+  function liveChip(c) {
+    const text = L().live(c.running, c.yours);
+    return h("span", { class: "goal-live" + (c.running ? " run" : "") + (c.yours ? " you" : ""),
+      text: text || L().idle_now });
+  }
+
+  function twisty(key, n) {
+    if (!n) return h("span", { class: "goal-tw empty" });
+    const shut = folded.has(key);
+    return h("button", { type: "button", class: "goal-tw", "aria-expanded": shut ? "false" : "true",
+      title: shut ? L().unfold : L().fold, "aria-label": shut ? L().unfold : L().fold,
+      onclick: () => folded.flip(key), text: shut ? "▸" : "▾" });
+  }
+
   function card(goal, index, total) {
     const l = L();
     if (editing === goal.id) return h("li", { class: "goal-card editing", "data-goal-id": goal.id }, form(goal));
@@ -348,20 +386,20 @@ window.ConsoleGoals = (() => {
         goal.done_when ? h("div", { class: "goal-done" }, h("span", { class: "dim", text: `${l.done_when} ` }), goal.done_when) : null,
         h("div", { class: "goal-actions" }, start, projectLinks(goal)));
     }
-    return h("li", { class: `goal-card state-${goal.state}`, "data-goal-id": goal.id },
+    return h("li", { class: `goal-card state-${goal.state}` + (folded.has(goal.id) ? " folded" : ""), "data-goal-id": goal.id },
       h("div", { class: "goal-head" },
+        twisty(goal.id, goal.items.length),
         h("span", { class: "goal-num", text: goal.number || (goal.state === "active" ? "🧭" : "") }),
         h("span", { class: "goal-title", text: goal.title }),
         goal.state !== "active" ? h("span", { class: "goal-chip", text: l.state[goal.state] }) : null,
-        dueChip(goal), tools),
+        liveChip(goal.counts), dueChip(goal), tools),
       goal.done_when ? h("div", { class: "goal-done" }, h("span", { class: "dim", text: `${l.done_when} ` }), goal.done_when) : null,
       ...goal.projects.map(progress).filter(Boolean),
-      projectLinks(goal),
-      counts(goal.counts, goal.quiet),
+      // One line under the title, so the goal's threads start right below it.
+      h("div", { class: "goal-actions" }, start, projectLinks(goal), counts(goal.counts, goal.quiet),
+        deliverables(goal.deliverables)),
       asks.length ? h("div", { class: "goal-asks" }, ...asks) : null,
-      deliverables(goal.deliverables),
-      goal.items.length ? null : h("div", { class: "dim goal-empty", text: l.none_yet }),
-      start ? h("div", { class: "goal-actions" }, start) : null);
+      goal.items.length ? null : h("div", { class: "dim goal-empty", text: l.none_yet }));
   }
 
   // The open decision cards of these threads, answered in place like on the secretary home.
@@ -374,8 +412,10 @@ window.ConsoleGoals = (() => {
     const asks = asksFor(project.items);
     return h("li", { class: "goal-card outside", "data-project": project.path },
       h("div", { class: "goal-head", "data-keep": `outside:${project.path}` },
+        twisty(`project:${project.path}`, project.items.length),
         h("span", { class: "goal-num", text: "🗂️" }),
         h("a", { class: "goal-title", href: `#note/${encodeURI(`02_Contexts/${project.path}/status.md`)}`, text: project.path }),
+        liveChip(project.counts),
         h("button", { type: "button", class: "btn ghost goal-into", text: L().into_goal,
           onclick: (e) => intoGoal(project, e.currentTarget) })),
       progress(project),
@@ -445,9 +485,61 @@ window.ConsoleGoals = (() => {
   // Pinned threads lead their goal; then whose move it is, then the newest activity.
   function ordered(ids, items) {
     const byId = new Map(items.map((i) => [i.id, i]));
-    const rank = (i) => (i.pinned_at && i.bucket !== "done" ? 0 : i.bucket === "me" ? 1 : i.bucket === "done" ? 3 : 2);
+    const running = (i) => i.running || i.status === "running";
+    const rank = (i) => (i.pinned_at && i.bucket !== "done" ? 0 : i.bucket === "me" ? 1 : i.bucket === "done" ? 4 : running(i) ? 2 : 3);
     return ids.map((id) => byId.get(id)).filter(Boolean)
       .sort((a, b) => rank(a) - rank(b) || (b.last_activity_at || "").localeCompare(a.last_activity_at || ""));
+  }
+
+  // The threads of one branch as a tree: a thread whose parent sits in the same branch hangs
+  // under it (its own ▾ folds it), the rest start the branch. Finished threads are hidden
+  // behind a toggle at the end of the branch; a child of a hidden one moves up a level.
+  function branch(key, ids, items) {
+    if (folded.has(key)) return [];
+    const all = ordered(ids, items);
+    const finished = all.filter((i) => i.bucket === "done");
+    const showDone = doneShown.has(key);
+    const shown = showDone ? all : all.filter((i) => i.bucket !== "done");
+    const out = treeOf(shown).map((r) => ({ ...r, treeCls: "goal-branch" +
+      (r.item.running || r.item.status === "running" ? " run" : r.item.bucket === "me" ? " you" : "") }));
+    if (finished.length) {
+      out.push({ node: h("li", { class: "goal-done-toggle", "data-branch": key },
+        h("button", { type: "button", class: "btn ghost", "aria-pressed": showDone ? "true" : "false",
+          onclick: () => doneShown.flip(key), text: showDone ? L().hide_done(finished.length) : L().show_done(finished.length) })) });
+    }
+    return out;
+  }
+
+  function treeOf(list) {
+    const ids = new Set(list.map((i) => i.id));
+    const kids = new Map();
+    for (const i of list) {
+      const p = i.parent_id && i.parent_id !== i.id && ids.has(i.parent_id) ? i.parent_id : null;
+      if (!kids.has(p)) kids.set(p, []);
+      kids.get(p).push(i);
+    }
+    const out = [];
+    const seen = new Set();
+    const walk = (parent, depth) => {
+      const level = kids.get(parent) || [];
+      level.forEach((item) => {
+        if (seen.has(item.id)) return;
+        seen.add(item.id);
+        const children = (kids.get(item.id) || []).length;
+        out.push({ item, depth, children });
+        if (children && !state.collapsed.has(item.id)) walk(item.id, depth + 1);
+      });
+    };
+    walk(null, 0);
+    // A parent loop never reaches a root: start those threads at the top level all the same.
+    for (const item of list) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      const children = (kids.get(item.id) || []).length;
+      out.push({ item, depth: 0, children });
+      if (children && !state.collapsed.has(item.id)) walk(item.id, 1);
+    }
+    return out;
   }
 
   function rows(items) {
@@ -459,19 +551,19 @@ window.ConsoleGoals = (() => {
     const goals = data.goals.filter((g) => showPaused || g.state === "active");
     goals.forEach((goal) => {
       out.push({ node: card(goal, data.goals.indexOf(goal), data.goals.length) });
-      out.push(...ordered(goal.items, items).map((item) => ({ item, depth: 0 })));
+      out.push(...branch(goal.id, goal.items, items));
     });
     if (data.outside.length) {
       out.push({ node: sectionHead("outside", l.outside, data.outside.length) });
       for (const project of opened.has("outside") ? data.outside : []) {
         out.push({ node: outsideCard(project) });
-        out.push(...ordered(project.items, items).map((item) => ({ item, depth: 0 })));
+        out.push(...branch(`project:${project.path}`, project.items, items));
       }
     }
     const loose = ordered(data.unlinked, items);
     if (loose.length) {
-      out.push({ node: sectionHead("unlinked", l.unlinked, loose.length) });
-      if (opened.has("unlinked")) out.push(...loose.map((item) => ({ item, depth: 0 })));
+      out.push({ node: sectionHead("unlinked", l.unlinked_branch, loose.length) });
+      if (opened.has("unlinked")) out.push(...branch("unlinked", data.unlinked, items));
     }
     return out;
   }
@@ -486,7 +578,8 @@ window.ConsoleGoals = (() => {
     const chip = h("button", { type: "button", class: "tag goal-pick",
       title: why ? l.placed[why] : l.pick,
       onclick: (e) => { e.stopPropagation(); goalPicker(item, e.currentTarget); },
-      text: `🧭 ${goal ? (goal.number || "") + " " + goal.title : l.pick} ▾` });
+      // Under its goal's branch the goal is already named above it: the chip only moves it.
+      text: goal ? "🧭 ▾" : `🧭 ${l.pick} ▾`, "aria-label": goal ? `${l.pick}: ${goal.title}` : l.pick });
     return h("div", { class: "goal-note", "data-keep": `note:${item.id}` }, doing ? h("span", { class: "dim", text: doing }) : null, chip);
   }
 

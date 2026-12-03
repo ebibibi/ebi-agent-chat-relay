@@ -461,7 +461,8 @@ function treeRows(items) {
 // The Done view always shows its items, and so does a query that asks for finished ones;
 // everywhere else the switch decides.
 function hidingDone() {
-  if (!state.hideDone || state.view === "done") return false;
+  // The Goals view folds finished threads per goal itself (goals.js).
+  if (!state.hideDone || state.view === "done" || state.view === "goals") return false;
   return !window.ConsoleQuery.wantsDone(`${window.ConsoleViews.query() || ""} ${state.filter}`);
 }
 async function togglePin(id) {
@@ -576,6 +577,7 @@ function renderList() {
     if (row.node) { group = null; nodes.push(row.node); continue; }
     const occurrence = occurrences.get(row.item.id) || 0;
     const node = rowNode({...row, rowKey: `${row.item.id}:${occurrence}`});
+    if (row.treeCls) node.classList.add(...row.treeCls.split(" "));
     node.dataset.occurrence = String(occurrence);
     occurrences.set(row.item.id, occurrence + 1);
     if (row.family) {

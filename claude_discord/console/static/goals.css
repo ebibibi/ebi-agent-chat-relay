@@ -92,3 +92,33 @@ a.goal-title { font-weight: 600; }
   .goal-section { margin-left: 8px; margin-right: 8px; }
   .goal-head-chip { max-width: 100%; }
 }
+
+/* Round 3: each goal is a branch; its threads hang under it as a tree (goals.js branch()). */
+.goal-tw { background: none; border: 0; color: var(--dim); font-size: 13px; width: 18px; padding: 0; cursor: pointer; }
+.goal-tw:hover { color: var(--text); }
+.goal-tw.empty { display: inline-block; cursor: default; }
+.goal-live { font-size: 12px; white-space: nowrap; color: var(--dim); }
+.goal-live.run { color: var(--accent); font-weight: 600; }
+.goal-live.you { color: var(--me); font-weight: 600; }
+.goal-card.folded { margin-bottom: 4px; }
+/* The card is the trunk; its threads sit on a guide line below it. */
+.goal-card:not(.folded) { margin-bottom: 0; border-bottom-left-radius: 0; }
+#list > .row.goal-branch, #list > .goal-done-toggle { margin-left: 26px; border-left: 2px solid var(--line);
+  position: relative; }
+#list > .row.goal-branch::before { content: ""; position: absolute; left: 0; top: 17px; width: 8px;
+  border-top: 2px solid var(--line); }
+#list > .row.goal-branch.run { border-left-color: var(--line); }
+#list > .row.goal-branch.run::before { border-top-color: var(--accent); }
+#list > .row.goal-branch.you::before { border-top-color: var(--me); }
+#list > .row.goal-branch.run .title { color: var(--text); font-weight: 650; }
+#list > .row.goal-branch.done { opacity: .6; }
+#list > .row.goal-branch.sel { border-left-color: var(--accent); }
+.goal-done-toggle { list-style: none; padding: 2px 0 6px 14px; }
+.goal-done-toggle .btn { font-size: 12px; padding: 1px 8px; }
+
+@media (max-width: 900px) {
+  #list > .row.goal-branch, #list > .goal-done-toggle { margin-left: 14px; }
+}
+.goal-card:not(.compact) .goal-actions { margin-top: 6px; }
+.goal-actions .goal-counts, .goal-actions .goal-deliverables { margin: 0; }
+.goal-card:not(.compact) .goal-start { font-size: 12px; padding: 2px 10px; }

@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Console Goals view shows each goal as a tree: its threads hang under it (children under
+  their parent), the goal's line says what is running or waiting on you even when folded, each
+  goal folds to one line, finished threads wait behind a per-goal toggle, and threads without a
+  goal form a "No goal" branch (#1699).
 - Console pages list cards newest first, with a one-tap toggle to oldest first kept per page on
   the device; `GET /api/pages/{slug}/cards` takes `order=newest|oldest` (#1686).
 
