@@ -1125,6 +1125,21 @@ any link in its section to a project's `status.md` or `overview.md`. Each shows 
 2. **The thread's project** — the Workspace project it is bound to (see the binding table under
    Ebi Workspace) is linked to the goal.
 3. **The parent's goal** — a child goes where its parent went.
+4. **The thread's context** — a context written on the goal's projects line (see below) holds
+   the threads bound to it and to none of its projects; the deepest linked context wins.
+
+**Contexts under a goal** ([ADR-0034](adr/0034-backfill-placement-of-older-threads-and-let-goals-hold-contexts.md)).
+Some work is bound to a context, not a project (a customer folder with only `single-actions.md`).
+A context has no definition of done, so it never becomes a goal of its own; but an upper goal can
+hold it. Write it on the goal's projects line, as a link to any of its notes or as its path:
+
+```markdown
+- **Projects**: [[02_Contexts/dev/relay/status|relay]]、[[02_Contexts/biz/clients/single-actions|clients]]、biz/consulting
+```
+
+A link anywhere in the goal's section to a context's `single-actions.md` or `AGENTS.md` counts
+too. The context shows on the card as 🗃️; threads bound to one of its projects still go by that
+project.
 
 Threads bound to a project no goal links are listed under **Projects outside your focus**;
 the rest under **No goal**. Finished threads stay under their goal for 7 days.
@@ -1146,7 +1161,8 @@ under **Projects outside your focus**; threads with neither a goal nor a project
 **🚫 No goal** branch.
 
 **Work outside every goal.** Under the header a line counts the threads started in the last 7 days
-and how many of them no goal and no project holds (a context alone has no definition of done),
+and how many of them no goal and no project holds (a context alone has no definition of done,
+so it counts as unplaced unless a goal links it),
 against the 7 days before. It turns red when that share reaches 30% (`CCDB_CONSOLE_GOALS_UNPLACED_WARN`
 sets the percent) or the count grew to 3 or more; a tap opens the **No goal** branch.
 
@@ -1269,7 +1285,21 @@ file with a write such as `>>`, `tee` or `sed -i`. Reading a record does not cou
 person decided and whose session recorded nothing, its prompt also lists the Workspace
 entries (path and the first prose line of each `overview.md` / `AGENTS.md`) and asks which
 one the conversation is about. Only an answer that names a listed entry with confidence of at
-least 0.7 binds the thread; small talk and one-off questions stay unresolved. A labelled
+least 0.7 binds the thread; small talk and one-off questions stay unresolved.
+
+**Older threads are asked about once, in the background** ([ADR-0034](adr/0034-backfill-placement-of-older-threads-and-let-goals-hold-contexts.md)).
+Triage only asks when a thread has new activity, so threads that finished before the guess
+existed, or went quiet, would stay unplaced forever. A slow background pass (3 threads every
+2 minutes, one model call at a time, the triage model) asks the same question about threads that
+no person decided and no session recorded: open ones, and finished ones from the last 14 days,
+that are bound to nothing, or only to a context that has projects inside it. A thread bound to a
+context is asked with that context's projects listed first and moves only to a project. A sure
+answer (0.7) is stored as `inferred`; a person's choice (`pinned`, "No Workspace", or a goal
+chosen with the 🧭 chip) is never asked about or replaced. Each thread is asked once per state:
+the `workspace_backfill` table marks it, and only new activity or a changed binding asks again.
+`CCDB_CONSOLE_PLACEMENT_BACKFILL=0` turns the pass off.
+
+A labelled
 repository is written in `overview.md` as `repository: /absolute/path`,
 `working_dir: /absolute/path`, or `- リポジトリ: ~/path`. Overview is available alongside
 tasks; task changes are immediately visible in Obsidian because both use the same files.

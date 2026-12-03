@@ -27,7 +27,8 @@ window.ConsoleGoals = (() => {
       setup: "Choose the Markdown note that holds your goals (vault path, e.g. 02_Contexts/Me/goals.md). Each ### heading under ## Goals is a goal.",
       setup_save: "Use this note", no_workspace: "Goals need an Ebi Workspace vault.",
       missing: (p) => `The goals note ${p} is missing or hidden.`, loading: "Loading goals…",
-      pick: "Goal", pick_auto: "Automatic", pick_none: "No goal", placed: { chosen: "your choice", project: "from the project", parent: "from the parent" },
+      pick: "Goal", pick_auto: "Automatic", pick_none: "No goal", placed: { chosen: "your choice", project: "from the project", parent: "from the parent", context: "from the context" },
+      context_hint: "Threads bound to this context (and to none of its projects) go under this goal",
       project_pick: "Link a Workspace project", state: { paused: "⏸ paused", done: "✅ done" },
       start: "＋ Start work on this goal", start_ph: "What should the AI do for this goal? First line = title. Ctrl+Enter sends",
       start_send: "Start", started: "Started under the goal", into_goal: "Put under a goal ▾", into_pick: "Put this project under",
@@ -58,7 +59,8 @@ window.ConsoleGoals = (() => {
       setup: "目標を書いた Markdown ノートを選んでください（ボールト内のパス。例: 02_Contexts/自分/目標.md）。## 目標 の下の ### 見出しが1つずつ目標になります。",
       setup_save: "このノートを使う", no_workspace: "目標を使うには Ebi Workspace のボールトが必要です。",
       missing: (p) => `目標のノート ${p} が見つからないか、非表示に設定されています。`, loading: "目標を読み込み中…",
-      pick: "目標", pick_auto: "自動", pick_none: "目標なし", placed: { chosen: "あなたが選択", project: "プロジェクトから", parent: "親スレッドから" },
+      pick: "目標", pick_auto: "自動", pick_none: "目標なし", placed: { chosen: "あなたが選択", project: "プロジェクトから", parent: "親スレッドから", context: "コンテキストから" },
+      context_hint: "このコンテキストに紐づくスレッド（配下のプロジェクトのものを除く）をこの目標の下に置きます",
       project_pick: "Workspace のプロジェクトを紐づける", state: { paused: "⏸ 止めている", done: "✅ 達成" },
       start: "＋ この目標で仕事を始める", start_ph: "この目標のために AI に何をしてほしいか。1行目が題名。Ctrl+Enter で送信",
       start_send: "始める", started: "目標の下で仕事を始めました", into_goal: "この目標に入れる ▾", into_pick: "このプロジェクトを入れる目標",
@@ -224,7 +226,10 @@ window.ConsoleGoals = (() => {
         onclick: () => send({ op: "unlink", id: goal.id, project: p.path }) }, "✕")));
     const add = h("button", { type: "button", class: "btn ghost goal-add-project", text: l.project_add,
       onclick: (e) => projectPicker(goal, e.currentTarget) });
-    return h("div", { class: "goal-projects", "data-keep": `projects:${goal.id}` }, ...chips, add);
+    // ADR-0034: contexts written on the goal's projects line; edited in the note, not here.
+    const contexts = (goal.contexts || []).map((c) => h("span", { class: "goal-project goal-context", title: l.context_hint },
+      h("a", { href: `#note/${encodeURI(`02_Contexts/${c.path}/single-actions.md`)}`, text: `🗃️ ${c.path}` })));
+    return h("div", { class: "goal-projects", "data-keep": `projects:${goal.id}` }, ...chips, ...contexts, add);
   }
 
   function popup(anchor, label, options) {

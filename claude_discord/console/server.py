@@ -42,6 +42,7 @@ from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
+from . import placement
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
@@ -365,6 +366,7 @@ class ConsoleServer:
         #: The managed list of places work can be bound to.
         self.places = places
         self._triager: Triager | None = None
+        self._placement: placement.PlacementBackfill | None = None
         #: The console's own conversations. Work started here lives in them,
         #: not in a chat thread; chat threads are still shown alongside.
         self.conversations = conversations
@@ -617,6 +619,35 @@ class ConsoleServer:
         )
         self._triager.start(self._board_items, TRIAGE_INTERVAL_SECONDS)
         logger.info("Ebi AI Console: automatic triage on (%s)", model)
+        self._start_placement(ask, model)
+
+    def _start_placement(self, ask: Callable[[str], Awaitable[str | None]], model: str) -> None:
+        """Ask where older unplaced threads belong, a few at a time (ADR-0034)."""
+        if self.triage is None or self._placement is not None or not placement.enabled():
+            return
+        if self.workspace.root is None:
+            return
+        self._placement = placement.PlacementBackfill(
+            placement.BackfillRepository(self.triage.db_path),
+            ask=ask,
+            read_messages=self.triage_messages,
+            workspace_index=self.workspace_index,
+            workspace_kinds=self._workspace_kinds,
+            bind=self._bind_inferred,
+            model=model,
+        )
+        self._placement.start(self._placement_board)
+
+    async def _workspace_kinds(self) -> dict[str, str]:
+        if self.workspace.root is None:
+            return {}
+        snapshot = await asyncio.to_thread(self.workspace.snapshot)
+        return {e["path"]: e["kind"] for e in snapshot["entries"]}
+
+    async def _placement_board(self) -> list[dict[str, Any]]:
+        """Board items with the working-directory guesses applied, as the Goals view sees them."""
+        items = await self._board_items()
+        return await asyncio.to_thread(self.workspace.bind_items, items)
 
     def _build_night_desk(self, repo: ConsoleStateRepository | None) -> NightDesk | None:
         if repo is None:
@@ -678,6 +709,8 @@ class ConsoleServer:
             self._records_task = None
         if self._triager is not None:
             await self._triager.stop()
+        if self._placement is not None:
+            await self._placement.stop()
         if self.cli_login is not None:
             await self.cli_login.close()
         if self._runner:

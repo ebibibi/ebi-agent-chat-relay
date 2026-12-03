@@ -81,8 +81,10 @@ class GoalRoutes:
         def resolve(target: str, source: str) -> str | None:
             return index.resolve(target, source)["path"]
 
+        kinds = {e["path"]: str(e.get("kind")) for e in entries}
         for goal in goals:
             goal["projects"] = gl.resolve_projects(goal, resolve, note["path"], project_paths)
+            goal["contexts"] = gl.resolve_contexts(goal, resolve, note["path"], kinds)
         linked: set[str] = {p for g in goals for p in g["projects"]}
         bound: set[str] = {str(i["workspace_path"]) for i in items if i.get("workspace_path")}
         projects = self._projects(entries, linked | {p for p in bound if p in project_paths})
