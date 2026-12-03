@@ -37,6 +37,11 @@ window.ConsoleGoals = (() => {
       show_done: (n) => `✅ Show ${n} finished`, hide_done: (n) => `✅ Hide ${n} finished`,
       live: (r, y) => [r ? `⚡ ${r} running` : "", y ? `🙋 ${y} yours` : ""].filter(Boolean).join(" · "),
       idle_now: "nothing moving now", unlinked_branch: "🚫 No goal",
+      undefined: "🎯 done-when not written", undefined_hint: "Write the goal / done-when section of this project's overview.md",
+      outside_goals: "Projects outside your focus (each is a goal of its own)", unlink: "Unlink from this goal",
+      activity: (a) => `Work outside every goal: ${a.unplaced} of ${a.started} threads started in ${a.days} d` +
+        (a.started ? ` (${Math.round((a.unplaced * 100) / a.started)}%)` : "") + ` · the ${a.days} d before: ${a.previous_unplaced}`,
+      activity_warn: () => " ⚠ more than usual: give them a goal or a project",
     },
     ja: {
       title: "🧭 目標", source: "正本:", active: (n, l) => (l ? `進行中 ${n} / 上限 ${l}` : `進行中 ${n}`),
@@ -63,6 +68,11 @@ window.ConsoleGoals = (() => {
       show_done: (n) => `✅ 完了 ${n}件を表示`, hide_done: (n) => `✅ 完了 ${n}件を隠す`,
       live: (r, y) => [r ? `⚡ 実行中 ${r}` : "", y ? `🙋 あなた待ち ${y}` : ""].filter(Boolean).join(" · "),
       idle_now: "いま動いているものなし", unlinked_branch: "🚫 目標なし",
+      undefined: "🎯 完了条件が未定義", undefined_hint: "このプロジェクトの overview.md に「ゴール・完了条件」を書く",
+      outside_goals: "注力の外のプロジェクト（それぞれが目標）", unlink: "この目標から外す",
+      activity: (a) => `目標に紐づかない活動: 直近${a.days}日に始めた ${a.started}件中 ${a.unplaced}件` +
+        (a.started ? `（${Math.round((a.unplaced * 100) / a.started)}%）` : "") + ` · その前の${a.days}日 ${a.previous_unplaced}件`,
+      activity_warn: () => " ⚠ 増えています。目標かプロジェクトに入れましょう",
     },
   };
   const L = () => STR[document.documentElement.lang === "ja" ? "ja" : "en"];
@@ -206,9 +216,9 @@ window.ConsoleGoals = (() => {
         : h("span", { class: "dim", text: d.title || d.file })));
   }
 
-  function projectLinks(goal) {
+  function projectLinks(goal, withChips = true) {
     const l = L();
-    const chips = goal.projects.map((p) => h("span", { class: "goal-project" },
+    const chips = !withChips ? [] : goal.projects.map((p) => h("span", { class: "goal-project" },
       h("a", { href: `#note/${encodeURI(`02_Contexts/${p.path}/status.md`)}`, text: `🗂️ ${p.path}` }),
       h("button", { type: "button", class: "goal-x", title: "✕", "aria-label": "✕",
         onclick: () => send({ op: "unlink", id: goal.id, project: p.path }) }, "✕")));
@@ -388,15 +398,14 @@ window.ConsoleGoals = (() => {
     }
     return h("li", { class: `goal-card state-${goal.state}` + (folded.has(goal.id) ? " folded" : ""), "data-goal-id": goal.id },
       h("div", { class: "goal-head" },
-        twisty(goal.id, goal.items.length),
+        twisty(goal.id, goal.items.length + goal.projects.length),
         h("span", { class: "goal-num", text: goal.number || (goal.state === "active" ? "🧭" : "") }),
         h("span", { class: "goal-title", text: goal.title }),
         goal.state !== "active" ? h("span", { class: "goal-chip", text: l.state[goal.state] }) : null,
         liveChip(goal.counts), dueChip(goal), tools),
       goal.done_when ? h("div", { class: "goal-done" }, h("span", { class: "dim", text: `${l.done_when} ` }), goal.done_when) : null,
-      ...goal.projects.map(progress).filter(Boolean),
-      // One line under the title, so the goal's threads start right below it.
-      h("div", { class: "goal-actions" }, start, projectLinks(goal), counts(goal.counts, goal.quiet),
+      // One line under the title, so the goal's projects and threads start right below it.
+      h("div", { class: "goal-actions" }, start, projectLinks(goal, false), counts(goal.counts, goal.quiet),
         deliverables(goal.deliverables)),
       asks.length ? h("div", { class: "goal-asks" }, ...asks) : null,
       goal.items.length ? null : h("div", { class: "dim goal-empty", text: l.none_yet }));
@@ -418,6 +427,7 @@ window.ConsoleGoals = (() => {
         liveChip(project.counts),
         h("button", { type: "button", class: "btn ghost goal-into", text: L().into_goal,
           onclick: (e) => intoGoal(project, e.currentTarget) })),
+      doneLine(project),
       progress(project),
       counts(project.counts, false),
       asks.length ? h("div", { class: "goal-asks" }, ...asks) : null,
@@ -436,7 +446,21 @@ window.ConsoleGoals = (() => {
         h("button", { type: "button", class: "btn ghost", text: showPaused ? l.hide_paused : l.show_paused,
           onclick: () => { showPaused = !showPaused; localStorage.setItem("goalsShowPaused", showPaused ? "1" : "0"); render(); } })),
       yours(),
+      activityLine(),
       editing === "new" ? form(null) : null);
+  }
+
+  // How much new work no goal holds (ADR-0033): a warning when it grows, one tap to see it.
+  function activityLine() {
+    const a = data.activity;
+    if (!a || !a.started) return null;
+    const l = L();
+    return h("button", { type: "button", class: "goal-activity" + (a.warn ? " warn" : ""),
+      onclick: () => {
+        if (!opened.has("unlinked")) toggleSection("unlinked");
+        requestAnimationFrame(() => document.querySelector('[data-section="unlinked"]')?.scrollIntoView({ block: "start", behavior: "smooth" }));
+      },
+      text: l.activity(a) + (a.warn ? l.activity_warn(a) : "") });
   }
 
   // How much waits on the person, and where: one jump per goal that holds some.
@@ -494,20 +518,81 @@ window.ConsoleGoals = (() => {
   // The threads of one branch as a tree: a thread whose parent sits in the same branch hangs
   // under it (its own ▾ folds it), the rest start the branch. Finished threads are hidden
   // behind a toggle at the end of the branch; a child of a hidden one moves up a level.
-  function branch(key, ids, items) {
+  function branch(key, ids, items, offset = 0) {
     if (folded.has(key)) return [];
     const all = ordered(ids, items);
     const finished = all.filter((i) => i.bucket === "done");
     const showDone = doneShown.has(key);
     const shown = showDone ? all : all.filter((i) => i.bucket !== "done");
-    const out = treeOf(shown).map((r) => ({ ...r, treeCls: "goal-branch" +
-      (r.item.running || r.item.status === "running" ? " run" : r.item.bucket === "me" ? " you" : "") }));
+    const out = treeOf(shown).map((r) => ({ ...r, depth: r.depth + offset, treeCls: "goal-branch" +
+      (offset ? " in-project" : "") + (isRunning(r.item) ? " run" : r.item.bucket === "me" ? " you" : "") }));
     if (finished.length) {
-      out.push({ node: h("li", { class: "goal-done-toggle", "data-branch": key },
+      out.push({ node: h("li", { class: "goal-done-toggle" + (offset ? " in-project" : ""), "data-branch": key },
         h("button", { type: "button", class: "btn ghost", "aria-pressed": showDone ? "true" : "false",
           onclick: () => doneShown.flip(key), text: showDone ? L().hide_done(finished.length) : L().show_done(finished.length) })) });
     }
     return out;
+  }
+
+  const isRunning = (i) => i.running || i.status === "running";
+  const underPath = (path, project) => !!path && (path === project || path.startsWith(`${project}/`));
+
+  // A goal's branch: one node per linked project (the project is a goal of its own, ADR-0033)
+  // with that project's threads under it, then the threads placed on the goal directly.
+  // A thread follows its parent into a project when it has no project of its own.
+  function goalBranch(goal, items) {
+    if (folded.has(goal.id)) return [];
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const members = new Set(goal.items);
+    const projectOf = (id, seen = new Set()) => {
+      const it = byId.get(id);
+      if (!it || seen.has(id)) return null;
+      seen.add(id);
+      const own = goal.projects.find((p) => underPath(it.workspace_path, p.path));
+      if (own) return own.path;
+      return it.parent_id && members.has(it.parent_id) ? projectOf(it.parent_id, seen) : null;
+    };
+    const groups = new Map(goal.projects.map((p) => [p.path, []]));
+    const direct = [];
+    for (const id of goal.items) {
+      const p = projectOf(id);
+      (p ? groups.get(p) : direct).push(id);
+    }
+    const out = [];
+    for (const p of goal.projects) {
+      const ids = groups.get(p.path);
+      out.push({ node: projectNode(goal, p, ids, byId) });
+      out.push(...branch(`project:${p.path}`, ids, items, 1));
+    }
+    out.push(...branch(goal.id, direct, items));
+    return out;
+  }
+
+  function doneLine(project) {
+    const l = L();
+    const overview = `#note/${encodeURI(`02_Contexts/${project.path}/overview.md`)}`;
+    return project.done_when
+      ? h("div", { class: "goal-done goal-proj-done" }, h("span", { class: "dim", text: `${l.done_when} ` }), project.done_when)
+      : h("div", { class: "goal-done goal-proj-done" },
+        h("a", { class: "goal-chip undefined", href: overview, title: l.undefined_hint, text: l.undefined }));
+  }
+
+  function projectNode(goal, project, ids, byId) {
+    const l = L();
+    const key = `project:${project.path}`;
+    const open = ids.map((id) => byId.get(id)).filter((i) => i && i.bucket !== "done");
+    const c = { running: open.filter(isRunning).length, yours: open.filter((i) => i.bucket === "me").length };
+    const m = project.milestones;
+    return h("li", { class: "goal-proj-node" + (project.done_when ? "" : " undefined") + (folded.has(key) ? " folded" : ""),
+      "data-project": project.path, "data-keep": `proj:${goal.id}:${project.path}` },
+      h("div", { class: "goal-proj-head" },
+        twisty(key, ids.length),
+        h("a", { class: "goal-proj-title", href: `#note/${encodeURI(`02_Contexts/${project.path}/status.md`)}`, text: `🗂️ ${project.name}` }),
+        m && m.total ? h("span", { class: "goal-chip", title: l.milestones, text: `${m.done}/${m.total}` }) : null,
+        liveChip(c),
+        h("button", { type: "button", class: "goal-x", title: l.unlink, "aria-label": l.unlink,
+          onclick: () => send({ op: "unlink", id: goal.id, project: project.path }) }, "✕")),
+      doneLine(project));
   }
 
   function treeOf(list) {
@@ -551,10 +636,10 @@ window.ConsoleGoals = (() => {
     const goals = data.goals.filter((g) => showPaused || g.state === "active");
     goals.forEach((goal) => {
       out.push({ node: card(goal, data.goals.indexOf(goal), data.goals.length) });
-      out.push(...branch(goal.id, goal.items, items));
+      out.push(...goalBranch(goal, items));
     });
     if (data.outside.length) {
-      out.push({ node: sectionHead("outside", l.outside, data.outside.length) });
+      out.push({ node: sectionHead("outside", l.outside_goals, data.outside.length) });
       for (const project of opened.has("outside") ? data.outside : []) {
         out.push({ node: outsideCard(project) });
         out.push(...branch(`project:${project.path}`, project.items, items));

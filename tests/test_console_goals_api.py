@@ -36,6 +36,10 @@ def setup(env, notes, tmp_path, monkeypatch, *, configured: bool = True) -> None
         "| Design | 2026-11-01 | ✅ |\n| Launch | 2026-12-20 | ⬜ |\n",
         encoding="utf-8",
     )
+    (notes / "02_Contexts/Work/Client/Website/overview.md").write_text(
+        "# Website\n\n## ゴール・完了条件\n\n- The site is live and the client signed off\n",
+        encoding="utf-8",
+    )
     env.console.workspace = Workspace(notes)
     if configured:
         gl.save_config("02_Contexts/Work/focus.md", 5)
@@ -80,8 +84,11 @@ async def test_goal_shows_projects_milestones_and_threads(env, notes, tmp_path, 
             "path": "Work/Client/Website",
             "name": "Website",
             "milestones": {"done": 1, "total": 2, "next": {"name": "Launch", "date": "2026-12-20"}},
+            "done_when": "The site is live and the client signed off",
+            "defined": True,
         }
     ]
+    assert data["activity"]["started"] == 1 and data["activity"]["unplaced"] == 0
     assert launch["items"] == [item["id"]]
     assert hire["items"] == [] and data["active"] == 2
 

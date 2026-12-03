@@ -1126,15 +1126,33 @@ any link in its section to a project's `status.md` or `overview.md`. Each shows 
    Ebi Workspace) is linked to the goal.
 3. **The parent's goal** — a child goes where its parent went.
 
-Threads bound to a project no goal links are listed under **Projects moving outside your goals**;
-the rest under **Not linked to a goal**. Finished threads stay under their goal for 7 days.
+Threads bound to a project no goal links are listed under **Projects outside your focus**;
+the rest under **No goal**. Finished threads stay under their goal for 7 days.
 
-**Each goal card** shows the done-when, the due date (days left or over), milestone progress,
-projects (open the note, ✕ to unlink, ＋ to link), how many threads are ⚡ running, 🙋 waiting on
-you and ✅ done in the last week, ⚠ when its threads have been quiet for 14 days, the open decision
-cards of its threads (answer them in place) and the deliverables they declared. Its threads follow
-as ordinary rows — pinned first, then the ones waiting on you — with the first line of what each is
-doing.
+**Each goal card** shows the done-when, the due date (days left or over), on its title line how
+many threads are ⚡ running and 🙋 waiting on you (also when the goal is folded), ✅ done in the last
+week, ⚠ when its threads have been quiet for 14 days, the open decision cards of its threads (answer
+them in place) and the deliverables they declared.
+
+**A tree under each goal** ([ADR-0033](adr/0033-make-each-workspace-project-a-goal-and-count-unplaced-work.md)).
+Below the card hang its projects, each a goal of its own: the project's definition of done, read
+from the `## ゴール・完了条件` section of its `overview.md` (also `完了条件`, `ゴール`, `目的・ゴール`,
+`達成条件`, `Goal`, `Done when`, `Definition of done`), or **🎯 done-when not written** linking to that
+file; its milestone count; what runs or waits under it; ✕ to unlink. Under each project its threads,
+a child under its parent, then the threads placed on the goal directly. ▾/▸ folds a goal, a project
+or a thread; finished threads wait behind **✅ Show N finished** per branch. Both are remembered per
+browser. Projects with recent threads that no focus goal links are listed as goals of their own
+under **Projects outside your focus**; threads with neither a goal nor a project form the
+**🚫 No goal** branch.
+
+**Work outside every goal.** Under the header a line counts the threads started in the last 7 days
+and how many of them no goal and no project holds (a context alone has no definition of done),
+against the 7 days before. It turns red when that share reaches 30% (`CCDB_CONSOLE_GOALS_UNPLACED_WARN`
+sets the percent) or the count grew to 3 or more; a tap opens the **No goal** branch.
+
+**Typing is never lost.** The board and the goals refresh every few seconds; the field being typed
+in (a goal form, the start box, a picker's search) stays in place with its text, caret and IME
+composition, and text left in an open form is kept until it is saved or cancelled.
 
 **Start work from a goal.** **＋ Start work on this goal** on a card opens a box: the first line is
 the title, the rest the note, and Ctrl+Enter (or Start) hands it to an agent at once. The new thread

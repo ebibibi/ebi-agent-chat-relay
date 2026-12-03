@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
@@ -27,6 +28,16 @@ logger = logging.getLogger(__name__)
 
 #: Declared deliverables shown per goal; the family panel keeps the full list.
 MAX_DELIVERABLES = 8
+
+
+def _read_plain(path: Path) -> str | None:
+    """A note's text, or None when it is missing, unreadable or a symlink (never followed)."""
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
 
 
 def _error(message: str, status: int, **extra: Any) -> web.Response:
@@ -49,12 +60,12 @@ class GoalRoutes:
             path = entry["path"]
             info: dict[str, Any] = {"kind": entry.get("kind"), "name": path.rsplit("/", 1)[-1]}
             if path in wanted and entry.get("kind") == "project" and root is not None:
-                status = root / "02_Contexts" / path / "status.md"
-                try:
-                    if not status.is_symlink():
-                        info["milestones"] = gl.milestones(status.read_text(encoding="utf-8"))
-                except (OSError, UnicodeError):
-                    info["milestones"] = None
+                folder = root / "02_Contexts" / path
+                text = _read_plain(folder / "status.md")
+                info["milestones"] = gl.milestones(text) if text is not None else None
+                # ADR-0033: the project's own definition of done.
+                overview = _read_plain(folder / "overview.md")
+                info["done_when"] = gl.done_criteria(overview) if overview is not None else None
             out[path] = info
         return out
 
@@ -75,7 +86,7 @@ class GoalRoutes:
         linked: set[str] = {p for g in goals for p in g["projects"]}
         bound: set[str] = {str(i["workspace_path"]) for i in items if i.get("workspace_path")}
         projects = self._projects(entries, linked | {p for p in bound if p in project_paths})
-        screen = gl.build(goals, items, projects)
+        screen = gl.build(goals, items, projects, warn_percent=gl.unplaced_warn_percent())
         active = sum(1 for g in goals if g["state"] == gl.STATE_ACTIVE)
         return {
             "available": True,

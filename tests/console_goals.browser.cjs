@@ -80,7 +80,7 @@ test('Goals view on a desktop', {timeout: 40000}, async (t) => {
     ['Launch the website', 'Hire someone']);
   const card = page.locator('.goal-card[data-goal-id="g1"]');
   assert.match(await card.textContent(), /the client signs off/);
-  assert.match(await card.locator('.goal-progress').textContent(), /1\/3/);
+  assert.match(await page.locator('.goal-proj-node[data-project="Work/Website"] .goal-chip').first().textContent(), /1\/3/);
   assert.match(await card.locator('.goal-live').textContent(), /あなた待ち 1/);
   assert.equal(await card.locator('.goal-deliverables a').getAttribute('href'), 'https://example.com/pull/12');
 
@@ -90,14 +90,15 @@ test('Goals view on a desktop', {timeout: 40000}, async (t) => {
   assert.match(await page.locator('.goal-yours').textContent(), /あなた待ち 1件/);
   await page.locator('.goal-section-toggle').nth(0).click();
   await page.locator('.goal-section-toggle').nth(1).click();
-  // Threads are ordinary rows under their goal: the one waiting on you first.
+  // Threads are ordinary rows under their goal and project.
   const titles = await page.locator('#list > li').evaluateAll((lis) => lis.map((li) =>
     li.dataset.goalId ? `goal:${li.dataset.goalId}` : li.classList.contains('goal-card') ? 'outside'
       : li.classList.contains('row') ? li.querySelector('.title').textContent.trim() : li.textContent.trim()));
   const at = (x) => titles.findIndex((s) => s.includes(x));
-  assert.ok(at('goal:g1') < at('Answer the client'));
-  assert.ok(at('Answer the client') < at('Build the page'));
-  assert.ok(at('Build the page') < at('goal:g2'));
+  // The project's thread under the project first, then the one placed on the goal directly.
+  assert.ok(at('goal:g1') < at('Build the page'));
+  assert.ok(at('Build the page') < at('Answer the client'));
+  assert.ok(at('Answer the client') < at('goal:g2'));
   assert.ok(at('outside') < at('Ad copy'));
   assert.ok(at('Ad copy') < at('Random question'));
   assert.match(await page.locator('.row[data-item-id="t1"] .goal-note').textContent(), /Writing the landing page/);
@@ -299,6 +300,9 @@ test('Goals view shows each goal as a tree of its threads', {timeout: 40000}, as
     const g = goalsFixture();
     g.goals[0].items = ['t1', 't2', 't5', 't6'];
     g.goals[0].counts = {running: 2, yours: 1, done: 1, open: 3};
+    g.activity = {days: 7, started: 5, unplaced: 3, previous_started: 2, previous_unplaced: 1, warn: true, warn_percent: 30};
+    g.outside[0].done_when = 'Ads bring 10 leads a month';
+    g.outside[0].defined = true;
     return g;
   };
   items.push(
@@ -311,13 +315,25 @@ test('Goals view shows each goal as a tree of its threads', {timeout: 40000}, as
   await page.evaluate(() => localStorage.clear());
 
   const order = () => page.locator('#list > li').evaluateAll((lis) => lis.map((li) =>
-    li.dataset.goalId ? `goal:${li.dataset.goalId}` : li.dataset.itemId || li.className));
+    li.dataset.goalId ? `goal:${li.dataset.goalId}` : li.classList.contains('goal-proj-node') ? `project:${li.dataset.project}`
+      : li.dataset.itemId || li.className));
+  const indent = (id) => page.locator(`.row[data-item-id="${id}"] .main`).evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft) || 0);
   let rows = await order();
   const at = (x) => rows.indexOf(x);
-  // Under the goal: the one waiting on you, the running one with its child beneath it.
-  assert.ok(at('goal:g1') < at('t2') && at('t2') < at('t1') && at('t1') < at('t5') && at('t5') < at('goal:g2'));
+  // Under the goal: its project (a goal of its own), the project's thread with its child
+  // beneath it, then the thread placed on the goal directly.
+  assert.ok(at('goal:g1') < at('project:Work/Website') && at('project:Work/Website') < at('t1'));
+  assert.ok(at('t1') < at('t5') && at('t5') < at('t2') && at('t2') < at('goal:g2'));
+  const proj = page.locator('.goal-proj-node[data-project="Work/Website"]');
+  assert.match(await proj.textContent(), /完了条件が未定義/);
+  assert.equal(await proj.locator('a.undefined').getAttribute('href'), '#note/02_Contexts/Work/Website/overview.md');
+  assert.match(await proj.locator('.goal-live').textContent(), /実行中 2/);
+  assert.ok(await indent('t1') > 0, 'a project thread sits under its project');
+  // The work no goal holds is counted, and warns when it grows.
+  const activity = page.locator('.goal-activity');
+  assert.match(await activity.textContent(), /目標に紐づかない活動: 直近7日に始めた 5件中 3件（60%）/);
+  assert.ok(await activity.evaluate((el) => el.classList.contains('warn')));
   assert.ok(await page.locator('.row[data-item-id="t5"]').evaluate((el) => el.classList.contains('goal-branch')));
-  const indent = (id) => page.locator(`.row[data-item-id="${id}"] .main`).evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft) || 0);
   assert.ok(await indent('t5') > await indent('t1'), 'the child sits deeper than its parent');
   assert.ok(await page.locator('.row[data-item-id="t1"]').evaluate((el) => el.classList.contains('run')));
   assert.match(await page.locator('.goal-card[data-goal-id="g1"] .goal-live').textContent(), /実行中 2.*あなた待ち 1/);
@@ -342,5 +358,6 @@ test('Goals view shows each goal as a tree of its threads', {timeout: 40000}, as
   assert.match(await page.locator('.goal-section[data-section="unlinked"]').textContent(), /目標なし/);
   assert.ok(await page.locator('.row[data-item-id="t4"]').evaluate((el) => el.classList.contains('goal-branch')));
   await page.locator('.goal-section-toggle').first().click();
+  assert.match(await page.locator('.goal-card.outside').textContent(), /Ads bring 10 leads a month/);
   await page.screenshot({path: process.env.GOALS_SHOT_DIR ? path.join(process.env.GOALS_SHOT_DIR, 'goals-tree.png') : '/tmp/goals-tree.png', fullPage: true});
 });

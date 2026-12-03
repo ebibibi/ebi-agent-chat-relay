@@ -58,6 +58,24 @@ MAX_TITLE_CHARS = 200
 MAX_FIELD_CHARS = 1000
 CONFIG_ENV = "CCDB_CONSOLE_GOALS_NOTE"
 LIMIT_ENV = "CCDB_CONSOLE_GOALS_LIMIT"
+# ADR-0033: a project's own definition of done, read from its overview.md.
+DONE_CRITERIA_HEADINGS = (
+    "ゴール・完了条件",
+    "完了条件",
+    "ゴール",
+    "目的・ゴール",
+    "達成条件",
+    "goal",
+    "goals",
+    "done when",
+    "definition of done",
+)
+DONE_CRITERIA_CHARS = 200
+# The work no goal holds: threads started in the last ACTIVITY_DAYS, against the days before.
+ACTIVITY_DAYS = 7
+UNPLACED_WARN_ENV = "CCDB_CONSOLE_GOALS_UNPLACED_WARN"
+UNPLACED_WARN_PERCENT = 30
+UNPLACED_GROWTH_MIN = 3
 
 _KEYCAPS = [f"{n}️⃣" for n in range(10)] + ["🔟"]
 _NUMBER = re.compile(r"^(?:[0-9]️?⃣|🔟)\s*")
@@ -165,6 +183,76 @@ def plain(text: str) -> str:
     text = _WIKILINK.sub(lambda m: m[2] or PurePosixPath(m[1]).name, text)
     text = _MDLINK.sub(r"\1", text)
     return re.sub(r"\*\*|__|`", "", text).strip()
+
+
+def done_criteria(overview: str) -> str | None:
+    """The first lines of an overview's goal / done-when section, or None when not written."""
+    lines: list[str] = []
+    inside = False
+    for raw in overview.splitlines():
+        if raw.startswith("## "):
+            if inside:
+                break
+            inside = raw[3:].strip().lower() in DONE_CRITERIA_HEADINGS
+            continue
+        if not inside or raw.startswith("#"):
+            continue
+        text = plain(re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+(?:\[.\]\s+)?", "", raw))
+        if not text or text.startswith("<!--") or text.startswith("{{"):
+            continue
+        lines.append(text)
+    if not lines:
+        return None
+    joined = " / ".join(lines)
+    return joined if len(joined) <= DONE_CRITERIA_CHARS else joined[: DONE_CRITERIA_CHARS - 1] + "…"
+
+
+def unplaced_warn_percent() -> int:
+    """The share of unplaced new threads that turns the activity line into a warning."""
+    try:
+        value = int(os.environ.get(UNPLACED_WARN_ENV, ""))
+    except ValueError:
+        return UNPLACED_WARN_PERCENT
+    return value if 1 <= value <= 100 else UNPLACED_WARN_PERCENT
+
+
+def activity(
+    items: list[dict[str, Any]],
+    goals: list[dict[str, Any]],
+    project_kind: dict[str, str],
+    now: datetime,
+    warn_percent: int = UNPLACED_WARN_PERCENT,
+) -> dict[str, Any]:
+    """How many threads started lately, and how many of them no goal and no project holds.
+
+    Counted by when a thread started (last activity moves with every message, so a week could
+    not be compared with the one before). A thread bound to a context only is unplaced: a
+    context has no definition of done (ADR-0033).
+    """
+    window = timedelta(days=ACTIVITY_DAYS)
+    live_items = [i for i in items if not i.get("archived")]
+    placed = assign(live_items, goals, project_kind)
+    counts = {"started": 0, "unplaced": 0, "previous_started": 0, "previous_unplaced": 0}
+    for item in live_items:
+        start = _stamp(item.get("created_at"))
+        if start is None or start > now:
+            continue
+        age = now - start
+        prefix = "" if age <= window else "previous_" if age <= 2 * window else None
+        if prefix is None:
+            continue
+        counts[prefix + "started"] += 1
+        if placed[item["id"]][0] == "none":
+            counts[prefix + "unplaced"] += 1
+    unplaced = counts["unplaced"]
+    share = bool(counts["started"]) and unplaced * 100 >= warn_percent * counts["started"]
+    growing = unplaced >= UNPLACED_GROWTH_MIN and unplaced > counts["previous_unplaced"]
+    return {
+        "days": ACTIVITY_DAYS,
+        **counts,
+        "warn": bool(unplaced) and (share or growing),
+        "warn_percent": warn_percent,
+    }
 
 
 def _split_heading(raw: str) -> tuple[str, str, str]:
@@ -465,11 +553,12 @@ def build(
     projects: dict[str, dict[str, Any]],
     *,
     now: datetime | None = None,
+    warn_percent: int = UNPLACED_WARN_PERCENT,
 ) -> dict[str, Any]:
     """The goals screen: each goal with its projects and threads, then what no goal holds.
 
     *goals* come from :func:`parse_goals` with ``projects`` (resolved Workspace paths) set;
-    *projects* maps every Workspace path to ``{"kind", "name", "milestones"}``.
+    *projects* maps every Workspace path to ``{"kind", "name", "milestones", "done_when"}``.
     """
     now = now or datetime.now(UTC)
     shown = [i for i in items if live(i, now)]
@@ -485,6 +574,8 @@ def build(
             "path": path,
             "name": info.get("name") or PurePosixPath(path).name,
             "milestones": info.get("milestones"),
+            "done_when": info.get("done_when"),
+            "defined": bool(info.get("done_when")),
         }
 
     out_goals = []
@@ -513,7 +604,12 @@ def build(
         )
     outside.sort(key=lambda p: (-p["counts"]["open"], p["path"]))
     unlinked = [i["id"] for i in groups.get("none", []) if i.get("bucket") != "done"]
-    return {"goals": out_goals, "outside": outside, "unlinked": unlinked}
+    return {
+        "goals": out_goals,
+        "outside": outside,
+        "unlinked": unlinked,
+        "activity": activity(items, goals, kinds, now, warn_percent),
+    }
 
 
 # -- editing --------------------------------------------------------------------------------
