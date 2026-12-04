@@ -21,6 +21,7 @@ import aiohttp
 import discord
 from discord.ext import commands
 
+from ..auto_close import KIND_TRIGGER, Closure, close_system_thread
 from ..cogs._run_helper import run_claude_with_config
 from ..cogs.headless_backend import build_headless_runner
 from ..cogs.run_config import RunConfig
@@ -180,6 +181,8 @@ class WebhookTriggerCog(commands.Cog):
                 )
             )
 
+            if session_id:
+                await _close_if_allowed(thread.id, prefix)
             reaction = "✅" if session_id else "❌"
             try:
                 await message.add_reaction(reaction)
@@ -191,3 +194,16 @@ class WebhookTriggerCog(commands.Cog):
                 logger.debug("Discord session closed before completion reaction", exc_info=True)
         finally:
             self._active_count -= 1
+
+
+async def _close_if_allowed(thread_id: int, prefix: str) -> None:
+    """Close a finished trigger thread when the operator enabled it (#1753).
+
+    A trigger fires on every merge, so its threads would otherwise pile up as
+    completion candidates. ccdb still keeps the thread open while it has an
+    active wait or an open decision request; a failed run never gets here.
+    """
+    await close_system_thread(
+        thread_id,
+        Closure(kind=KIND_TRIGGER, reason=f"the `{prefix}` run finished"),
+    )

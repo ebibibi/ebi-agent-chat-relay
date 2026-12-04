@@ -6,6 +6,7 @@ the work is over. Two kinds of thread never get that far and still wait for some
 | Kind | What it is | When it closes |
 |---|---|---|
 | `upgrade` | The thread ccdb opens for every release it applies | When the upgrade finished with nothing for a human: already up to date, applied, a quiet restart reserved, or restarted. A warning or a failure stays open. |
+| `trigger` | The thread a webhook trigger opens (e.g. `🔄 docs-sync` on every merge) | When the trigger's run finished successfully. A failed run, an active wait or an open decision request keeps it open. |
 | `sweep` | A periodic housekeeping job reviews candidates and stalled threads | When the job calls `POST /api/threads/{id}/auto-close` for a thread it judged over |
 
 It is **off by default**; nothing changes until the operator sets `CCDB_AUTO_CLOSE`.
@@ -75,7 +76,7 @@ for a malformed body or a thread closing itself (use `/candidate` for that).
 | Variable | Values | Default |
 |---|---|---|
 | `CCDB_AUTO_CLOSE` | `off`, `dry-run` (judge and log, never close), `on` | `off` |
-| `CCDB_AUTO_CLOSE_KINDS` | comma list of `upgrade`, `sweep` | `upgrade` |
+| `CCDB_AUTO_CLOSE_KINDS` | comma list of `upgrade`, `sweep`, `trigger` | `upgrade` |
 | `CCDB_AUTO_CLOSE_RESCUE_DAYS` | 1–365 | `30` |
 
 An unknown mode is `off` and unknown kinds are ignored: a typo must never widen what closes on its
