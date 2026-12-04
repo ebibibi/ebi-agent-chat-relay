@@ -491,6 +491,10 @@ button.family-link:hover { color: var(--accent); border-color: var(--accent); }
 .capture-status:empty { display: none; }
 .capture[aria-busy="true"] { opacity: .8; }
 .capture[aria-busy="true"] textarea { cursor: progress; }
+/* Send reacts on press: a pressed look at once, then "Sending…" until the server answers (#1715). */
+.reply-send:active:not(:disabled) { transform: scale(.96); filter: brightness(.9); }
+.reply-send[aria-busy="true"] { opacity: .75; cursor: progress; }
+.reply textarea:disabled { opacity: .7; cursor: progress; }
 /* The Focus guide card: the next move and why, batched decisions, record drift. */
 .guide-card { list-style: none; margin: 10px 14px 4px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--ai) 45%, var(--line));
   border-radius: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
