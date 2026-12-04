@@ -24,6 +24,7 @@ import fnmatch
 import hashlib
 import os
 import re
+import stat
 import tempfile
 import threading
 import time
@@ -236,6 +237,10 @@ class Vault:
 
 # -- links -----------------------------------------------------------------------------
 INDEX_SECONDS = 30.0
+# More changed folders than this at once: a full walk is as cheap and simpler.
+MAX_INCREMENTAL_FOLDERS = 200
+# A folder modified this recently when listed is listed again next time.
+RACY_NS = 2_000_000_000
 MAX_BACKLINK_FILES = 50_000
 _WIKILINK = re.compile(r"(!?)\[\[([^\[\]\n]+?)\]\]")
 _FENCE = re.compile(r"(?ms)^(```|~~~).*?^\1")
@@ -267,15 +272,18 @@ class _Snapshot(NamedTuple):
     stamps: dict[str, int]  # folder -> st_mtime_ns at the walk
 
 
-def _unchanged(stamps: dict[str, int]) -> bool:
-    """Whether every folder still has the mtime it had at the walk."""
-    for directory, stamp in stamps.items():
-        try:
-            if os.stat(directory).st_mtime_ns != stamp:
-                return False
-        except OSError:
-            return False
-    return True
+def _stamp_of(directory: str) -> int:
+    """A folder's mtime, or -1 when it is gone or no longer a real folder."""
+    try:
+        st = os.lstat(directory)
+    except OSError:
+        return -1
+    return st.st_mtime_ns if stat.S_ISDIR(st.st_mode) else -1
+
+
+def _changed(stamps: dict[str, int]) -> list[str]:
+    """Folders whose mtime moved since the walk (added, removed or renamed entries)."""
+    return [d for d, stamp in stamps.items() if stamp < 0 or _stamp_of(d) != stamp]
 
 
 class NoteIndex:
@@ -302,24 +310,36 @@ class NoteIndex:
     def _by_name(self) -> dict[str, list[str]]:
         return self._snap.by_name
 
-    def _walk(self, patterns: list[str], stamps: dict[str, int]) -> list[str]:
-        """Every visible file; records each visited folder's mtime in *stamps*."""
+    def _walk(
+        self,
+        patterns: list[str],
+        stamps: dict[str, int],
+        start: Path | None = None,
+        skip: set[str] | frozenset[str] = frozenset(),
+    ) -> list[str]:
+        """Every visible file under *start* (the vault root by default).
+
+        Records each visited folder's mtime in *stamps*. Folders named in *skip* are not
+        entered: an incremental refresh already holds what is under them.
+        """
         root = self.vault.root
         if root is None:
             return []
         out = []
-        for directory, dirs, files in os.walk(root, followlinks=False):
+        for directory, dirs, files in os.walk(start or root, followlinks=False):
             base = Path(directory)
-            try:
-                stamps[directory] = os.stat(directory).st_mtime_ns
-            except OSError:
-                stamps[directory] = -1
+            stamp = _stamp_of(directory)
+            # Folder mtimes tick coarsely (milliseconds): an entry added within the same
+            # tick as this listing leaves the mtime as recorded. A folder changed that
+            # recently is therefore marked to be listed again at the next refresh.
+            stamps[directory] = -1 if time.time_ns() - stamp < RACY_NS else stamp
             rel_dir = base.relative_to(root).as_posix()
             dirs[:] = sorted(
                 d
                 for d in dirs
                 if not (base / d).is_symlink()
                 and not excluded(f"{rel_dir}/{d}/x" if rel_dir != "." else f"{d}/x", patterns)
+                and str(base / d) not in skip
             )
             for name in files:
                 rel = name if rel_dir == "." else f"{rel_dir}/{name}"
@@ -331,13 +351,51 @@ class NoteIndex:
                 out.append(rel)
         return sorted(out)
 
+    def _update(self, snap: _Snapshot, changed: list[str]) -> tuple[list[str], dict[str, int]]:
+        """The index with only the *changed* folders listed again.
+
+        A folder that is gone (or became a link) loses everything under it. A folder that
+        is still there loses its own files and is listed again, entering only subfolders
+        the index has not seen; the ones it knows are either unchanged or in *changed*
+        themselves. The same filters as a full walk apply to everything listed.
+        """
+        root = self.vault.root
+        assert root is not None
+        patterns = snap.patterns or []
+        stamps = dict(snap.stamps)
+        paths = set(snap.paths)
+        gone = [d for d in changed if _stamp_of(d) < 0]
+        for directory in gone:
+            rel = Path(directory).relative_to(root).as_posix()
+            prefix = "" if rel == "." else rel + "/"
+            paths = {p for p in paths if not p.startswith(prefix)}
+            stamps = {
+                d: v
+                for d, v in stamps.items()
+                if d != directory and not d.startswith(directory + "/")
+            }
+        relisted = {
+            "" if (rel := Path(d).relative_to(root).as_posix()) == "." else rel
+            for d in changed
+            if d not in gone and d in stamps
+        }
+        # Drop the files directly inside every folder listed again, in one pass.
+        paths = {p for p in paths if p.rpartition("/")[0] not in relisted}
+        for directory in changed:
+            if directory in gone or directory not in stamps:
+                continue
+            known = set(stamps) - {directory}
+            paths.update(self._walk(patterns, stamps, Path(directory), known))
+        return sorted(paths), stamps
+
     def refresh(self, *, force: bool = False) -> None:
         """Rebuild when stale, and at once when the exclusion list changed (never fail open).
 
         A stale index is first checked against the mtime of every folder the last walk
         visited: adding, removing or renaming a file changes its folder's mtime, so when
         none moved the names are still right and the walk (over a second of CPU on a
-        vault of 15,000 files) is skipped. File contents are not part of this index.
+        vault of 15,000 files) is skipped, and when a few moved only those are listed
+        again. File contents are not part of this index.
         """
         with self._lock:
             patterns = self.vault.patterns()
@@ -347,14 +405,20 @@ class NoteIndex:
             if not force and snap.paths and same_patterns:
                 if fresh:
                     return
-                if _unchanged(snap.stamps):
+                changed = _changed(snap.stamps)
+                if not changed:
                     self._built = time.monotonic()
                     return
+            else:
+                changed = None
             stamps: dict[str, int] = {}
-            paths = self._walk(patterns, stamps)
+            if changed is not None and len(changed) <= MAX_INCREMENTAL_FOLDERS:
+                paths, stamps = self._update(snap, changed)
+            else:
+                paths = self._walk(patterns, stamps)
             by_name: dict[str, list[str]] = {}
             for rel in paths:
-                name = PurePosixPath(rel).name.lower()
+                name = rel.rpartition("/")[2].lower()
                 by_name.setdefault(name, []).append(rel)
                 if name.endswith(".md"):
                     by_name.setdefault(name[:-3], []).append(rel)
