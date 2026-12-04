@@ -301,3 +301,19 @@ async def test_a_goal_holds_a_context_written_on_its_projects_line(
     assert hire["why_placed"] == {item["id"]: "context"}
     assert launch["contexts"] == []
     assert data["activity"]["unplaced"] == 0
+
+
+async def test_goals_answer_unchanged_when_the_client_has_them(env, notes, tmp_path, monkeypatch):
+    setup(env, notes, tmp_path, monkeypatch)
+    first = await (await env.client.get("/console/api/goals", headers=AUTH)).json()
+    assert first["available"] is True and first["sig"]
+    same = await (
+        await env.client.get(f"/console/api/goals?since={first['sig']}", headers=AUTH)
+    ).json()
+    assert same["unchanged"] is True and "goals" not in same
+    focus = notes / "02_Contexts" / "Work" / "focus.md"
+    focus.write_text(focus.read_text(encoding="utf-8") + "\n## New goal\n", encoding="utf-8")
+    changed = await (
+        await env.client.get(f"/console/api/goals?since={first['sig']}", headers=AUTH)
+    ).json()
+    assert "unchanged" not in changed and changed["sig"] != first["sig"]

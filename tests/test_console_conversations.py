@@ -1149,3 +1149,17 @@ async def test_a_screen_ai_that_is_not_offered_is_refused(env) -> None:
             f"/console/api/items/{item_id}/reply", json={"text": "t", "ai": ai}, headers=WRITE
         )
         assert refused.status == 400, ai
+
+
+async def test_the_transcript_answers_unchanged_when_the_client_has_it(env) -> None:
+    # A running turn re-reads the messages every few seconds; most reads find nothing new.
+    item_id = await _start(env)
+    url = f"/console/api/items/{item_id}/messages"
+    first = await (await env.client.get(url, headers=AUTH)).json()
+    assert first["sig"] and len(first["messages"]) == 2
+
+    same = await (await env.client.get(f"{url}?since={first['sig']}", headers=AUTH)).json()
+    assert same["unchanged"] is True and same["sig"] == first["sig"] and "messages" not in same
+
+    stale = await (await env.client.get(f"{url}?since=other", headers=AUTH)).json()
+    assert "unchanged" not in stale and stale["messages"] == first["messages"]

@@ -308,3 +308,39 @@ async def test_save_route_conflict_and_log(env, vault, tmp_path, monkeypatch):
     assert "ノート編集: notes.md" in (project / "log.md").read_text(encoding="utf-8")
     stale = await env.client.put(url, headers=WRITE, json=body)
     assert stale.status == 409 and (await stale.json())["current"]["text"] == "final\n"
+
+
+def test_a_stale_index_is_not_rewalked_while_no_folder_changed(vault, tmp_path, monkeypatch):
+    # The goals view resolves wikilinks on every poll; re-walking a vault of 15,000 files
+    # every 30 s cost over a second of CPU each time though no file had been added.
+    from claude_discord.console import vault as vault_mod
+    from claude_discord.console.vault import NoteIndex
+
+    index = NoteIndex(Vault(vault, tmp_path / "exclude.txt"))
+    walks = []
+    real_walk = index._walk
+    monkeypatch.setattr(index, "_walk", lambda *a: walks.append(1) or real_walk(*a))
+    assert index.resolve("Idea")["path"] == "04_Knowledge/Idea.md"
+    assert len(walks) == 1
+
+    index._built -= vault_mod.INDEX_SECONDS + 1  # stale, but nothing moved
+    (vault / "04_Knowledge" / "Idea.md").write_text("# edited\n", encoding="utf-8")
+    assert index.resolve("Idea")["path"] == "04_Knowledge/Idea.md"
+    assert len(walks) == 1
+
+    _write(vault, "04_Knowledge/deep/New.md")  # a new file moves its folder's mtime
+    assert index.resolve("New")["path"] is None  # still fresh: the old answer stands
+    index._built -= vault_mod.INDEX_SECONDS + 1
+    assert index.resolve("New")["path"] == "04_Knowledge/deep/New.md"
+    assert len(walks) == 2
+
+
+def test_a_changed_exclusion_list_hides_at_once_without_waiting(vault, tmp_path):
+    from claude_discord.console.vault import NoteIndex
+
+    v = Vault(vault, tmp_path / "exclude.txt")
+    v.save_excludes("")
+    index = NoteIndex(v)
+    assert index.resolve("Idea")["path"] == "04_Knowledge/Idea.md"
+    v.save_excludes("04_Knowledge/\n")
+    assert index.resolve("Idea") == {"path": None, "candidates": []}

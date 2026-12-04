@@ -128,7 +128,13 @@ window.ConsoleGoals = (() => {
     if (loading) return loading;
     if (!force && data && Date.now() - loadedAt < RELOAD_MS) return null;
     loading = (async () => {
-      try { data = await api("/goals"); }
+      // The server answers "unchanged" to the signature of what is already held.
+      const since = data && data.sig ? `?since=${encodeURIComponent(data.sig)}` : "";
+      try {
+        const got = await api(`/goals${since}`);
+        if (got && got.unchanged && data && data.sig === got.sig) return;
+        data = got;
+      }
       catch (err) { data = { available: false, reason: "error", error: err.message }; }
       finally { loadedAt = Date.now(); loading = null; }
       // An unchanged reload draws nothing: every 15 s it would rebuild the whole view.
