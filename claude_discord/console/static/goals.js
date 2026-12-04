@@ -37,7 +37,7 @@ window.ConsoleGoals = (() => {
       fold: "Fold this goal's threads", unfold: "Show this goal's threads",
       show_done: (n) => `✅ Show ${n} finished`, hide_done: (n) => `✅ Hide ${n} finished`,
       live: (r, y) => [r ? `⚡ ${r} running` : "", y ? `🙋 ${y} yours` : ""].filter(Boolean).join(" · "),
-      idle_now: "nothing moving now", unlinked_branch: "🚫 No goal",
+      idle_now: "nothing moving now", unlinked_branch: "🚫 No goal", to_dashboard: "📊 Dashboard",
       undefined: "🎯 done-when not written", undefined_hint: "Write the goal / done-when section of this project's overview.md",
       outside_goals: "Projects outside your focus (each is a goal of its own)", unlink: "Unlink from this goal",
       activity: (a) => `Work outside every goal: ${a.unplaced} of ${a.started} threads started in ${a.days} d` +
@@ -69,7 +69,7 @@ window.ConsoleGoals = (() => {
       fold: "この目標のスレッドを畳む", unfold: "この目標のスレッドを開く",
       show_done: (n) => `✅ 完了 ${n}件を表示`, hide_done: (n) => `✅ 完了 ${n}件を隠す`,
       live: (r, y) => [r ? `⚡ 実行中 ${r}` : "", y ? `🙋 あなた待ち ${y}` : ""].filter(Boolean).join(" · "),
-      idle_now: "いま動いているものなし", unlinked_branch: "🚫 目標なし",
+      idle_now: "いま動いているものなし", unlinked_branch: "🚫 目標なし", to_dashboard: "📊 ダッシュボードに戻る",
       undefined: "🎯 完了条件が未定義", undefined_hint: "このプロジェクトの overview.md に「ゴール・完了条件」を書く",
       outside_goals: "注力の外のプロジェクト（それぞれが目標）", unlink: "この目標から外す",
       activity: (a) => `目標に紐づかない活動: 直近${a.days}日に始めた ${a.started}件中 ${a.unplaced}件` +
@@ -84,6 +84,9 @@ window.ConsoleGoals = (() => {
   let loading = null;
   let editing = null; // a goal id, "new", or null
   let showPaused = localStorage.getItem("goalsShowPaused") === "1";
+  // The view opens as the dashboard (goalsdash.js, ADR-0036); the tree is one tap away.
+  let mode = "dashboard";
+  const dashboardOn = () => mode === "dashboard" && Boolean(data && data.available);
   let starting = null; // the goal whose "start work" box is open
   // The list is redrawn on every board change and every goals reload. What is being typed
   // must not go with it: the text lives here, keyed by form, until it is saved or dropped,
@@ -453,6 +456,7 @@ window.ConsoleGoals = (() => {
         h("a", { href: `#note/${encodeURI(note)}`, text: note }),
         h("span", { class: "dim", text: ` · ${l.active(data.active, data.limit)}` })),
       h("div", { class: "goal-bar-buttons" },
+        h("button", { type: "button", class: "btn goal-to-dash", text: l.to_dashboard, onclick: () => { mode = "dashboard"; render(); } }),
         h("button", { type: "button", class: "btn primary goal-add", text: l.add, onclick: () => { closeEdit(); editing = "new"; openForm("form:new"); render(); } }),
         h("button", { type: "button", class: "btn ghost", text: showPaused ? l.hide_paused : l.show_paused,
           onclick: () => { showPaused = !showPaused; localStorage.setItem("goalsShowPaused", showPaused ? "1" : "0"); render(); } })),
@@ -494,6 +498,21 @@ window.ConsoleGoals = (() => {
       ...data.outside.filter((p) => p.counts.yours)
         .map((p) => jump(`🗂️ ${p.name}`, p.counts.yours, `[data-project="${CSS.escape(p.path)}"]`, "outside")),
       looseYours ? jump(l.unlinked, looseYours, '[data-section="unlinked"]', "unlinked") : null);
+  }
+
+  // From the dashboard down to the tree: at one goal, at the threads no goal holds, or at the top.
+  function showTree(goalId) {
+    mode = "tree";
+    if (goalId && folded.has(goalId)) folded.flip(goalId);
+    render();
+    const at = goalId ? `[data-goal-id="${CSS.escape(goalId)}"]` : ".goal-header";
+    requestAnimationFrame(() => document.querySelector(`#list ${at}`)?.scrollIntoView({ block: "start" }));
+  }
+
+  function showUnlinked() {
+    mode = "tree";
+    if (!opened.has("unlinked")) toggleSection("unlinked"); else render();
+    requestAnimationFrame(() => document.querySelector('[data-section="unlinked"]')?.scrollIntoView({ block: "start" }));
   }
 
   function sectionHead(key, title, n) {
@@ -648,6 +667,10 @@ window.ConsoleGoals = (() => {
     const l = L();
     if (!data) return [{ node: h("li", { class: "goal-setup dim", text: l.loading }) }];
     if (!data.available) return [{ node: setupCard() }];
+    if (mode === "dashboard") {
+      window.ConsoleGoalsDash.paint(data, { showTree, showUnlinked });
+      return [];
+    }
     const out = [{ node: header() }];
     const goals = data.goals.filter((g) => showPaused || g.state === "active");
     goals.forEach((goal) => {
@@ -697,5 +720,5 @@ window.ConsoleGoals = (() => {
 
   const count = () => (data && data.available ? data.goals.filter((g) => g.state === "active").length : 0);
 
-  return { VIEW, rows, note, onBoard, load, count, headerChip, strings: L };
+  return { VIEW, rows, note, onBoard, load, count, headerChip, dashboardOn, showTree, strings: L };
 })();

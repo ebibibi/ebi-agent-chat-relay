@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="/static/review.css">
 <link rel="stylesheet" href="/static/secretary.css">
 <link rel="stylesheet" href="/static/goals.css">
+<link rel="stylesheet" href="/static/goalsdash.css">
 <link rel="stylesheet" href="/static/zen.css">
 <link rel="stylesheet" href="/static/mobile.css">
 </head>
@@ -27,10 +28,10 @@
 <div id="app" class="app">
   <nav id="nav" class="nav" aria-label="Views">
     <div class="brand">Ebi AI Console</div>
+    <div id="nav-views"></div>
     <label class="language-picker" for="language-select">🌐 日本語 / English
       <select id="language-select"><option value="ja">日本語</option><option value="en">English</option></select>
     </label>
-    <div id="nav-views"></div>
   </nav>
   <main class="list-pane">
     <header class="list-head">
@@ -56,6 +57,7 @@
     </form>
     <span id="capture-status" class="capture-status" role="status" aria-live="polite"></span>
     <div id="bulk-bar" class="bulk-bar"></div>
+    <div id="goals-dash" class="goals-dash" hidden></div>
     <ul id="list" class="list" role="listbox"></ul>
     <p id="empty" class="empty" hidden></p>
   </main>
@@ -81,6 +83,7 @@
 <script src="/static/places.js"></script>
 <script src="/static/focusws.js"></script>
 <script src="/static/focus.js"></script>
+<script src="/static/goalsdash.js"></script>
 <script src="/static/goals.js"></script>
 <script src="/static/secretary.js"></script>
 <script src="/static/zen.js"></script>

@@ -1,4 +1,5 @@
-// Secretary mode: the switch, the decision home, answering from a card, and the trial records.
+// The secretary: always in the menu (ADR-0036, no display-mode switch), the decision home,
+// answering from a card, and the trial records.
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_secretary.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -42,7 +43,7 @@ const secretary = {
   done_today: [{id: 't4', title: 'Weekly digest', since: ago(60), candidate: true}], calm: false,
 };
 
-async function open(t, storage = {}) {
+async function open(t, storage = {}, hash = '#secretary') {
   const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
   t.after(() => browser.close());
   const page = await browser.newPage({viewport: {width: 1280, height: 900}, locale: 'ja-JP'});
@@ -69,34 +70,36 @@ async function open(t, storage = {}) {
     return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
   });
   await page.addInitScript((s) => { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); }, storage);
-  await page.goto('http://console.test/');
+  await page.goto(`http://console.test/${hash}`);
   await page.waitForFunction(() => state.items.length === 5);
   return {page, posted, errors};
 }
 
-test('classic mode keeps its home and gains only the switch', {timeout: 30000}, async (t) => {
-  const {page, errors} = await open(t);
-  assert.equal(await page.evaluate(() => state.view), 'focus');
-  assert.equal(await page.locator('.mode-switch').count(), 1);
-  assert.equal(await page.locator('.sec-block').count(), 0);
-  assert.doesNotMatch(await page.locator('#nav-views').innerText(), /🗂 秘書/);
+test('one display mode: goals is the home, the secretary sits after Focus, no switch', {timeout: 30000}, async (t) => {
+  const {page, errors} = await open(t, {}, '');
+  assert.equal(await page.evaluate(() => state.view), 'goals');
+  assert.equal(await page.locator('.mode-switch').count(), 0);
+  const nav = await page.locator('#nav-views > button').allInnerTexts();
+  assert.match(nav[0], /目標/);
+  assert.match(nav[1], /今やること/);
+  assert.match(nav[2], /🗂 秘書/);
   assert.deepEqual(errors, []);
 });
 
-test('a saved canvas mode, now retired, opens in secretary mode with only two chips', {timeout: 30000}, async (t) => {
-  const {page, errors} = await open(t, {consoleMode: 'canvas'});
-  assert.equal(await page.evaluate(() => localStorage.getItem('consoleMode')), 'secretary');
-  assert.equal(await page.evaluate(() => state.view), 'secretary');
-  assert.equal(await page.locator('#canvas').count(), 0);
-  assert.equal(await page.locator('.mode-switch button').count(), 2);
-  assert.doesNotMatch(await page.locator('.mode-switch').innerText(), /画面秘書/);
-  assert.equal(await page.evaluate(() => typeof window.ConsoleCanvas), 'undefined');
-  assert.deepEqual(errors, []);
+test('a saved display mode (classic, secretary or the retired canvas) is forgotten', {timeout: 30000}, async (t) => {
+  for (const mode of ['canvas', 'classic', 'secretary']) {
+    const {page, errors} = await open(t, {consoleMode: mode}, '');
+    assert.equal(await page.evaluate(() => localStorage.getItem('consoleMode')), null);
+    assert.equal(await page.evaluate(() => state.view), 'goals');
+    assert.equal(await page.locator('#canvas').count(), 0);
+    assert.equal(await page.evaluate(() => typeof window.ConsoleCanvas), 'undefined');
+    assert.deepEqual(errors, []);
+  }
 });
 
 test('the secretary home answers from a card and records the trial', {timeout: 30000}, async (t) => {
-  const {page, posted, errors} = await open(t);
-  await page.locator('.mode-switch').getByRole('button', {name: '秘書', exact: true}).click();
+  const {page, posted, errors} = await open(t, {}, '#focus');
+  await page.locator('#nav-views > button', {hasText: '秘書'}).click();
   await page.waitForFunction(() => location.hash === '#secretary');
   assert.equal(await page.locator('#view-title').innerText(), '🗂 秘書');
   const cards = page.locator('.sec-decide .sec-card');
@@ -144,16 +147,16 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   assert.deepEqual(errors, []);
 });
 
-test('secretary mode is the home after a reload, and switching back restores Focus', {timeout: 30000}, async (t) => {
-  const {page} = await open(t, {consoleMode: 'secretary', view: 'me'});
+test('a link to the secretary opens it, and Focus is one tap away', {timeout: 30000}, async (t) => {
+  const {page} = await open(t, {view: 'me'});
   assert.equal(await page.evaluate(() => state.view), 'secretary');
-  await page.locator('.mode-switch').getByRole('button', {name: '従来'}).click();
+  await page.locator('#nav-views > button', {hasText: '今やること'}).click();
   await page.waitForFunction(() => state.view === 'focus');
   assert.equal(await page.locator('.sec-block').count(), 0);
 });
 
 for (const width of [1440, 390]) test(`dismiss removes just one card without replying (${width}px)`, {timeout:30000}, async t => {
-  const {page, posted} = await open(t, {consoleMode:'secretary'});
+  const {page, posted} = await open(t, {});
   await page.setViewportSize({width,height:900});
   await page.locator('.sec-card').first().waitFor();
   let removed = false;
@@ -167,8 +170,7 @@ for (const width of [1440, 390]) test(`dismiss removes just one card without rep
   await page.waitForFunction(() => !document.querySelector('.sec-title')?.textContent.includes('Publish release'));
   assert.equal(await page.locator('.sec-card').filter({hasText:'Third question'}).count(), 1);
   assert.equal(posted.filter(p => p.path.endsWith('/reply')).length, 0);
-  // The same card renderer supplies the situation panel in classic mode.
-  await page.evaluate(() => { localStorage.setItem('consoleMode','classic'); });
+  // The same card renderer supplies a thread's situation panel.
   await page.reload();
   await page.evaluate(() => openItem('t1'));
   if (width <= 900) await page.locator('#d-tabs .sit-tab').last().click();
@@ -177,7 +179,7 @@ for (const width of [1440, 390]) test(`dismiss removes just one card without rep
 });
 
 for (const width of [1440,390]) test(`defer and restore one unanswered card (${width}px)`,{timeout:30000},async t=>{
-  const {page,posted}=await open(t,{consoleMode:'secretary'});
+  const {page,posted}=await open(t,{});
   await page.setViewportSize({width,height:900});
   await page.locator('.sec-card').first().waitFor();
   let deferred=false;

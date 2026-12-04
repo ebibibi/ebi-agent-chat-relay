@@ -1,5 +1,6 @@
-// Secretary mode (ADR-0024): a second display mode beside the classic lists. Its home is one
-// screen built for decisions, not threads — the server sends it with every board (secretary.py),
+// The secretary (ADR-0024): a screen built for decisions, not threads. Since ADR-0036 it is
+// always in the menu, after Goals and Focus; the classic / secretary display-mode switch is gone.
+// The server sends it with every board (secretary.py),
 // built without a model from the decision requests the asking agents wrote themselves:
 //   🔴 Decide now / 👀 To review — cards of at most six lines (what to decide, what it is about,
 //      the choices, the deadline), one button per choice, the full request folded under
@@ -7,18 +8,15 @@
 //      detail pane, restating the question, and closes the request.
 //   📭 Waiting without a request — listed by title only; nothing is summarised for them.
 //   🤖 Agents at work (one line each) · ✅ Finished today (🏁 can be confirmed)
-// The classic mode is untouched: with the mode off this file adds only the switch in the menu
-// and a silent "opened a thread" record. The trial's metrics (which threads were opened, which
-// answers came from a card) are posted to /secretary/events as metadata only — never the text.
+// The trial's metrics (which threads were opened, which answers came from a card) are posted
+// to /secretary/events as metadata only — never the text.
 // Loaded before app.js, which calls on(), rows(), onBoard(), nav(), switcher(), title(), logOpen().
 "use strict";
 
 window.ConsoleSecretary = (() => {
-  const KEY = "consoleMode";
   const VIEW = "secretary";
-  // Canvas mode (ADR-0025) was retired on 2026-11-23: a browser that still has it saved
-  // opens in secretary mode, the closest of the remaining two.
-  if (localStorage.getItem(KEY) === "canvas") localStorage.setItem(KEY, VIEW);
+  // The saved display mode (classic / secretary / the retired canvas) means nothing any more.
+  localStorage.removeItem("consoleMode");
   const STRINGS = {
     en: {
       title: "🗂 Secretary", mode: "Display mode", classic: "Classic", secretary: "Secretary",
@@ -73,7 +71,8 @@ window.ConsoleSecretary = (() => {
   };
   const S = () => STRINGS[document.documentElement.lang === "ja" ? "ja" : "en"];
 
-  const on = () => localStorage.getItem(KEY) === VIEW;
+  // Since ADR-0036 there is one display mode: the secretary is always in the menu.
+  const on = () => true;
   let summary = null;
   // Cards answered here, until the board shows the thread moving: id -> the text sent.
   const sent = new Map();
@@ -101,24 +100,12 @@ window.ConsoleSecretary = (() => {
   }
   const logOpen = (id) => { if (id) record("open", id); };
 
-  function setMode(next) {
-    localStorage.setItem(KEY, next);
-    if (next === VIEW) setView(VIEW);
-    else setView(state.view === VIEW ? "focus" : state.view);
-  }
+  // The display-mode switch (classic / secretary) was removed with ADR-0036; kept as a no-op
+  // so a caller that still asks for it draws nothing.
+  const switcher = () => null;
 
-  // The switch in the menu, in both modes.
-  function switcher() {
-    const s = S();
-    const chip = (key, label) => h("button", { type: "button", class: "chip" + ((on() ? VIEW : "classic") === key ? " on" : ""),
-      "aria-pressed": (on() ? VIEW : "classic") === key ? "true" : "false", onclick: () => setMode(key), text: label });
-    return h("div", { class: "mode-switch", role: "group", "aria-label": s.mode },
-      h("span", { class: "dim", text: s.mode }), chip("classic", s.classic), chip(VIEW, s.secretary));
-  }
-
-  // The secretary home as a menu entry, only in secretary mode.
+  // The secretary home as a menu entry.
   function nav() {
-    if (!on()) return null;
     const count = summary ? summary.decide.length + (summary.decide_more || 0) + summary.review.length : 0;
     return h("button", { class: state.view === VIEW ? "active" : "", "aria-current": state.view === VIEW ? "page" : null,
       onclick: () => setView(VIEW) }, h("span", { text: S().title }),

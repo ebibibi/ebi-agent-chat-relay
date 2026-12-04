@@ -63,7 +63,7 @@ async function open(browser, viewport, writes, goals) {
   });
   await page.goto('http://console.test/');
   await page.waitForFunction(() => window.ConsoleWorkspace && window.ConsoleWorkspace.available());
-  await page.evaluate(() => setView('goals'));
+  await page.evaluate(() => { setView('goals'); window.ConsoleGoals.showTree(null); });
   await page.locator('.goal-card').first().waitFor();
   return page;
 }
@@ -200,7 +200,7 @@ test('Work starts from a goal, projects join goals, the header shows the goal', 
   });
   await page.goto('http://console.test/');
   await page.waitForFunction(() => window.ConsoleWorkspace && window.ConsoleWorkspace.available());
-  await page.evaluate(() => setView('goals'));
+  await page.evaluate(() => { setView('goals'); window.ConsoleGoals.showTree(null); });
   await page.locator('.goal-card').first().waitFor();
 
   // An empty goal is compact, with starting work as its main action.
@@ -219,7 +219,7 @@ test('Work starts from a goal, projects join goals, the header shows the goal', 
   assert.match(await page.locator('#d-head .goal-head-chip').textContent(), /目標: 1️⃣ Launch the website/);
 
   // A project outside every goal joins one in one tap.
-  await page.evaluate(() => setView('goals'));
+  await page.evaluate(() => { setView('goals'); window.ConsoleGoals.showTree(null); });
   await page.locator('.goal-section-toggle').first().click();
   await page.locator('.goal-card.outside .goal-into').click();
   await page.locator('.goal-pop .ws-bind-option', {hasText: 'Hire someone'}).click();

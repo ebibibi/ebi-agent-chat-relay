@@ -133,12 +133,12 @@ document.documentElement.lang = LANG;
 const STATUS_ICON = { running: "⚙️", waiting: "❓", review: "👀", action: "📋", error: "⚠️",
   candidate: "🏁", done: "✅", someday: "💤", todo: "○", idle: "·" };
 const VIEWS = [
-  { key: "focus", hot: true }, { key: "goals", when: () => window.ConsoleWorkspace.available() }, { key: "me", hot: true }, { key: "candidate" }, { key: "ai" }, { key: "todo" }, { key: "idle" },
+  { key: "goals" }, { key: "focus", hot: true }, { key: "me", hot: true }, { key: "candidate" }, { key: "ai" }, { key: "todo" }, { key: "idle" },
   { sep: true }, { key: "recent" }, { key: "tree" }, { key: "snoozed" }, { key: "done" },
 ];
 // A built-in list, or a saved view (views.js) — known once the first board arrives.
 const isViewKey = (key) => VIEWS.some((v) => v.key === key && (!v.when || v.when())) || window.ConsoleViews.isKey(key) ||
-  (key === window.ConsoleSecretary.VIEW && window.ConsoleSecretary.on());
+  key === window.ConsoleSecretary.VIEW;
 const VIEW_KEYS = { f: "focus", o: "goals", i: "me", c: "candidate", a: "ai", u: "recent", t: "tree", w: "todo", d: "done" };
 
 const state = {
@@ -153,9 +153,9 @@ const state = {
   drawerOpen: localStorage.getItem("drawerOpen") === "1",
   unseen: 0,
 };
-// Secretary mode (secretary.js) is its own home; with the mode off its view falls back to Focus.
-if (window.ConsoleSecretary.on() && !location.hash.slice(1)) state.view = window.ConsoleSecretary.VIEW;
-if (state.view === window.ConsoleSecretary.VIEW && !window.ConsoleSecretary.on()) state.view = "focus";
+// Opening the Console starts at the goals dashboard (ADR-0036): first where things stand, then
+// the secretary's decisions, then Focus. A link to a view (#focus, #me/…) still opens that view.
+if (!location.hash.slice(1)) state.view = "goals";
 
 // ---------------------------------------------------------------- dom helpers
 function h(tag, attrs = {}, ...children) {
@@ -557,15 +557,14 @@ function renderNav() {
   counts.goals = window.ConsoleGoals.count();
   const nav = $("nav-views");
   nav.replaceChildren(...[
-    window.ConsoleSecretary.switcher(),
-    window.ConsoleSecretary.nav(),
-    ...VIEWS.filter((v) => !v.when || v.when()).map((v) => v.sep ? h("div", { class: "sep" }) : h("button", {
+    // Goals, Focus, then the secretary's decisions: the order a day is meant to go in.
+    ...VIEWS.filter((v) => !v.when || v.when()).flatMap((v) => [v.sep ? h("div", { class: "sep" }) : h("button", {
       class: state.view === v.key ? "active" : "",
       "aria-current": state.view === v.key ? "page" : null,
       onclick: () => setView(v.key),
     }, h("span", { text: T[v.key] }), h("span", {
       class: "count" + (v.hot && counts[v.key] ? " hot" : ""), text: counts[v.key] || "",
-    }))),
+    })), v.key === "focus" ? window.ConsoleSecretary.nav() : null]),
     window.ConsoleViews.tagNav(),
     window.ConsoleViews.nav(),
     window.ConsolePages.nav(),
@@ -594,6 +593,11 @@ function renderList() {
   const rows = visibleRows();
   window.ConsoleBulk?.sync(rows);
   document.querySelector(".list-pane").classList.toggle("secretary-view", state.view === window.ConsoleSecretary.VIEW);
+  // The goals dashboard draws into its own box beside the list (goalsdash.js), so its embedded
+  // dashboards are not reloaded by every board refresh.
+  const dash = state.view === "goals" && window.ConsoleGoals.dashboardOn();
+  document.querySelector(".list-pane").classList.toggle("goals-dash-view", dash);
+  if (!dash) window.ConsoleGoalsDash.hide();
   const list = $("list");
   const top = list.scrollTop;
   const edge = list.getBoundingClientRect().top;
@@ -626,7 +630,7 @@ function renderList() {
   window.ConsoleSecretary.replaceContent(list, ...nodes);
   window.ConsoleBulk?.toolbar();
   const empty = $("empty");
-  empty.hidden = rows.some((r) => r.item) || state.view === window.ConsoleSecretary.VIEW;
+  empty.hidden = rows.some((r) => r.item) || state.view === window.ConsoleSecretary.VIEW || state.view === "goals";
   empty.textContent = T.empty;
   const restored = anchor && [...list.querySelectorAll('.row')].find((row) => row.dataset.itemId === anchor.dataset.itemId && row.dataset.occurrence === anchor.dataset.occurrence);
   list.scrollTop = restored

@@ -555,3 +555,18 @@ async def test_every_asset_the_page_names_is_served(client) -> None:
     assert len(urls) > 20
     for url in urls:
         assert (await client.get(url)).status == 200, url
+
+
+async def test_frames_are_limited_to_configured_dashboard_origins(client, monkeypatch) -> None:
+    from claude_discord.console import goals as gl
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", "/nonexistent-ccdb-test")
+    monkeypatch.delenv(gl.FRAME_ENV, raising=False)
+    csp = (await client.get("/")).headers["Content-Security-Policy"]
+    frame_src = next(d for d in csp.split(";") if d.strip().startswith("frame-src")).split()
+    assert frame_src == ["frame-src", "'self'"]
+    monkeypatch.setenv(gl.FRAME_ENV, "https://dash.example.com")
+    csp = (await client.get("/")).headers["Content-Security-Policy"]
+    frame_src = next(d for d in csp.split(";") if d.strip().startswith("frame-src")).split()
+    assert frame_src == ["frame-src", "'self'", "https://dash.example.com"]
+    assert "frame-ancestors 'none'" in csp
