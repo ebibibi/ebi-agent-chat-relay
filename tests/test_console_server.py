@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import re
 from html.parser import HTMLParser
 from unittest.mock import AsyncMock, MagicMock
 
@@ -524,3 +525,33 @@ async def test_board_sends_every_finished_item_when_asked(client) -> None:
     assert full["done_scope"] == "all"
     # A different scope is different content: its signature never answers the other.
     assert full["sig"] != recent["sig"]
+
+
+async def test_the_page_names_each_asset_with_its_version(client) -> None:
+    # Opening the Console must not download every script again (about seventy files).
+    page = await (await client.get("/")).text()
+    match = re.search(r'"/static/app\.js\?v=([0-9a-f]{16})"', page)
+    assert match, "app.js is referenced with its content version"
+
+    fresh = await client.get(f"/static/app.js?v={match[1]}")
+    assert fresh.status == 200
+    assert "immutable" in fresh.headers["Cache-Control"]
+    assert fresh.headers["ETag"] == f'"{match[1]}"'
+
+    stale = await client.get("/static/app.js?v=0000000000000000")
+    assert stale.headers["Cache-Control"] == "private, no-cache"
+
+    again = await client.get("/static/app.js", headers={"If-None-Match": f'"{match[1]}"'})
+    assert again.status == 304 and not await again.read()
+
+
+async def test_the_page_itself_is_never_cached(client) -> None:
+    assert (await client.get("/")).headers["Cache-Control"] == "no-store"
+
+
+async def test_every_asset_the_page_names_is_served(client) -> None:
+    page = await (await client.get("/")).text()
+    urls = set(re.findall(r'"(/static/[^"]+)"', page))
+    assert len(urls) > 20
+    for url in urls:
+        assert (await client.get(url)).status == 200, url
