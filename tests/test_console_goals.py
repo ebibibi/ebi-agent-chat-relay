@@ -387,7 +387,7 @@ def test_resolve_contexts_reads_the_projects_line_and_context_notes() -> None:
     assert found == ["biz/clients", "home", "dev"]
 
 
-def test_threads_of_a_linked_context_go_under_the_goal_but_projects_keep_theirs() -> None:
+def test_threads_of_a_linked_context_go_under_the_goal() -> None:
     goals = gl.parse_goals(NOTE)
     relay_id = gl.goal_id("Make the relay a product")
     site_id = gl.goal_id("Ship the website")
@@ -404,20 +404,66 @@ def test_threads_of_a_linked_context_go_under_the_goal_but_projects_keep_theirs(
     items = [
         item("c1", workspace_path="biz"),
         item("c2", workspace_path="biz/deep"),  # the deepest linked context wins
-        item("c3", workspace_path="biz/sns"),  # a project: stays a project of its own
+        item("c3", workspace_path="biz/sns"),  # a project no goal links follows its context
         item("c4", parent_id="t9", workspace_path="biz"),
         item("t9", workspace_path="dev/relay"),  # the parent's goal beats the context
         item("c5", workspace_path="biz", tags=["goal:none"]),  # a person's choice wins
     ]
     out = gl.build(goals, items, projects, now=NOW)
     by = {g["id"]: g for g in out["goals"]}
-    assert by[site_id]["items"] == ["c1"]
-    assert by[site_id]["why_placed"] == {"c1": "context"}
+    assert by[site_id]["items"] == ["c1", "c3"]
+    assert by[site_id]["why_placed"] == {"c1": "context", "c3": "context"}
     assert by[site_id]["contexts"] == [{"path": "biz", "name": "biz"}]
     assert sorted(by[relay_id]["items"]) == ["c2", "c4", "t9"]
     assert by[relay_id]["why_placed"]["c4"] == "parent"
-    assert [p["path"] for p in out["outside"]] == ["biz/sns"]
+    assert out["outside"] == []
     assert out["unlinked"] == ["c5"]
     # A context linked to a goal no longer counts as unplaced.
     started = [item("n1", created_at="2026-11-23T00:00:00Z", workspace_path="biz")]
     assert gl.activity(started, goals, {"biz": "context"}, NOW)["unplaced"] == 0
+
+
+# -- projects inside a linked context (ADR-0035) ----------------------------------------------
+def test_projects_in_a_linked_context_follow_it_unless_a_goal_links_them() -> None:
+    goals = gl.parse_goals(NOTE)
+    relay_id = gl.goal_id("Make the relay a product")
+    site_id = gl.goal_id("Ship the website")
+    for g in goals:
+        # The relay goal links biz/shop itself; the site goal links the whole biz context.
+        g["projects"] = ["biz/shop"] if g["id"] == relay_id else []
+        g["contexts"] = {site_id: ["biz"], relay_id: ["biz/deep"]}.get(g["id"], [])
+    projects = {
+        "biz": {"kind": "context"},
+        "biz/deep": {"kind": "context"},
+        "biz/shop": {"kind": "project", "name": "shop"},
+        "biz/sns": {"kind": "project", "name": "sns", "milestones": {"done": 1, "total": 3}},
+        "biz/deep/lab": {"kind": "project", "name": "lab"},
+        "dev/tool": {"kind": "project", "name": "tool"},
+    }
+    items = [
+        item("p1", workspace_path="biz/sns"),  # project in a linked context
+        item("p2", workspace_path="biz/sns/notes"),  # a note inside that project
+        item("p3", workspace_path="biz/shop"),  # a goal links the project: that goal wins
+        item("p4", workspace_path="biz/deep/lab"),  # the deepest linked context wins
+        item("p5", workspace_path="biz/sns", tags=[f"goal:{relay_id}"]),  # a choice wins
+        item("p6", workspace_path="dev/tool"),  # in no linked context: outside as before
+        item("p7", parent_id="p3", workspace_path="biz/sns"),  # the parent's goal beats context
+    ]
+    out = gl.build(goals, items, projects, now=NOW)
+    by = {g["id"]: g for g in out["goals"]}
+    assert by[site_id]["items"] == ["p1", "p2"]
+    assert by[site_id]["why_placed"] == {"p1": "context", "p2": "context"}
+    assert [(p["path"], p["milestones"]) for p in by[site_id]["context_projects"]] == [
+        ("biz/sns", {"done": 1, "total": 3})
+    ]
+    assert sorted(by[relay_id]["items"]) == ["p3", "p4", "p5", "p7"]
+    assert by[relay_id]["why_placed"] == {
+        "p3": "project",
+        "p4": "context",
+        "p5": "chosen",
+        "p7": "parent",
+    }
+    # Only projects reached through a context are listed; a linked project is on its line.
+    assert [p["path"] for p in by[relay_id]["context_projects"]] == ["biz/deep/lab"]
+    assert [p["path"] for p in out["outside"]] == ["dev/tool"]
+    assert out["unlinked"] == []

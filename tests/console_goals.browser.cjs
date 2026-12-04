@@ -361,3 +361,30 @@ test('Goals view shows each goal as a tree of its threads', {timeout: 40000}, as
   assert.match(await page.locator('.goal-card.outside').textContent(), /Ads bring 10 leads a month/);
   await page.screenshot({path: process.env.GOALS_SHOT_DIR ? path.join(process.env.GOALS_SHOT_DIR, 'goals-tree.png') : '/tmp/goals-tree.png', fullPage: true});
 });
+
+test('A project in a goal-linked context hangs under that goal without an unlink button', {timeout: 40000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  // ADR-0035: the second goal links the context "Me"; its project "Me/Ads" follows it.
+  const viaContext = () => {
+    const g = goalsFixture();
+    g.goals[1].contexts = [{path: 'Me', name: 'Me'}];
+    g.goals[1].context_projects = [{path: 'Me/Ads', name: 'Ads', milestones: {done: 1, total: 2}, done_when: null, defined: false}];
+    g.goals[1].items = ['t3'];
+    g.goals[1].why_placed = {t3: 'context'};
+    g.outside = [];
+    return g;
+  };
+  const page = await open(browser, {width: 1440, height: 1100}, [], viaContext);
+  await page.evaluate(() => localStorage.clear());
+  const order = await page.locator('#list > li').evaluateAll((lis) => lis.map((li) =>
+    li.dataset.goalId ? `goal:${li.dataset.goalId}` : li.classList.contains('goal-proj-node') ? `project:${li.dataset.project}`
+      : li.dataset.itemId || li.className));
+  const at = (x) => order.indexOf(x);
+  assert.ok(at('goal:g2') < at('project:Me/Ads') && at('project:Me/Ads') < at('t3'));
+  const node = page.locator('.goal-proj-node[data-project="Me/Ads"]');
+  assert.equal(await node.locator('.goal-x').count(), 0, 'not on the goal line: nothing to unlink');
+  assert.equal(await node.locator('.goal-via-context').count(), 1);
+  assert.match(await node.textContent(), /1\/2/);
+  assert.equal(await page.locator('.goal-section[data-section="outside"]').count(), 0);
+});

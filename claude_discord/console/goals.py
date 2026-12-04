@@ -531,9 +531,10 @@ def assign(
 
     Strongest first: a person's choice (``chosen``), the thread's Workspace project linked
     to a goal (``project``), the parent's placement (``parent``), the thread's context linked
-    to a goal (``context``, only when the thread is bound to no project; the deepest linked
-    context wins). An item bound to a project no goal links lands under that project;
-    everything else is ``none``.
+    to a goal (``context``; the deepest linked context wins). A project no goal links follows
+    the deepest linked context it sits in (ADR-0035); a goal that links the project itself
+    always wins over that. An item bound to a project neither reaches lands under that
+    project; everything else is ``none``.
     """
     by_id = {i["id"]: i for i in items}
     known = {g["id"] for g in goals}
@@ -554,7 +555,7 @@ def assign(
 
     def by_context(item: dict[str, Any]) -> tuple[str, str] | None:
         path = item.get("workspace_path")
-        if not path or project_kind.get(path) == "project":
+        if not path:
             return None
         best: tuple[int, str] | None = None
         for goal in goals:
@@ -587,6 +588,33 @@ def assign(
     for item in items:
         place(item, set())
     return out
+
+
+def _project_of(path: str, project_kind: dict[str, str]) -> str | None:
+    """The Workspace project *path* is (or sits in), or None when it is in no project."""
+    parts = PurePosixPath(path).parts
+    for n in range(len(parts), 0, -1):
+        candidate = "/".join(parts[:n])
+        if project_kind.get(candidate) == "project":
+            return candidate
+    return None
+
+
+def _context_projects(
+    members: list[dict[str, Any]],
+    placed: dict[str, tuple[str, str]],
+    project_kind: dict[str, str],
+) -> list[str]:
+    """Projects whose threads came under a goal through its linked context (ADR-0035)."""
+    found: set[str] = set()
+    for item in members:
+        path = item.get("workspace_path")
+        if not path or placed[item["id"]][1] != "context":
+            continue
+        project = _project_of(path, project_kind)
+        if project:
+            found.add(project)
+    return sorted(found)
 
 
 def _counts(members: list[dict[str, Any]]) -> dict[str, int]:
@@ -651,6 +679,9 @@ def build(
                 "projects": [project_view(p) for p in goal["projects"]],
                 "contexts": [
                     {"path": c, "name": PurePosixPath(c).name} for c in goal.get("contexts") or ()
+                ],
+                "context_projects": [
+                    project_view(p) for p in _context_projects(members, placed, kinds)
                 ],
                 "items": [i["id"] for i in members],
                 "why_placed": {i["id"]: placed[i["id"]][1] for i in members},
