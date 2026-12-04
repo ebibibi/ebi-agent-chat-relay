@@ -61,6 +61,11 @@ left out.
 }
 ```
 
+A caller that is not a thread — a scheduled script that opened notification threads through
+`/api/notify` and later sees the event behind them resolved — sends `"from_job": "<job name>"`
+(1–64 of `A-Z a-z 0-9 _ . : -`) instead of `from_thread`. Either identity is only logged; every other
+rule is the same (#1745).
+
 Returns 200 (`status: closed`, or `kept` in dry-run), 403 while sweeps are not enabled, 409 when a
 measured fact or a missing `followup` keeps it open (the reasons are in `auto_close.reasons`), 400
 for a malformed body or a thread closing itself (use `/candidate` for that).

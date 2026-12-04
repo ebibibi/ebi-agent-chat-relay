@@ -338,6 +338,25 @@ class TestRoutes:
             await client.close()
 
     @pytest.mark.asyncio
+    async def test_auto_close_accepts_a_job_without_a_thread(self, db_path: str) -> None:
+        console = await _console(db_path)
+        api = _fake_api(console)
+        client = await _client(api, ON_ALL)
+        try:
+            url = f"/api/threads/{THREAD}/auto-close"
+            for bad in ("", "has space", "x" * 65, 42, None):
+                body = {"from_job": bad, "reason": "over"}
+                assert (await client.post(url, json=body)).status == 400, bad
+            bad_thread = {"from_thread": "abc", "from_job": "watch", "reason": "over"}
+            assert (await client.post(url, json=bad_thread)).status == 400
+            job = {"from_job": "ccdb_github_watch", "reason": "closed on GitHub"}
+            resp = await client.post(url, json=job)
+            assert resp.status == 200
+            assert (await resp.json())["status"] == "closed"
+        finally:
+            await client.close()
+
+    @pytest.mark.asyncio
     async def test_sweep_lists_candidates_and_stale_idle(self, db_path: str) -> None:
         console = await _console(db_path)
         console.board = [
