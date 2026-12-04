@@ -539,3 +539,27 @@ def test_snapshot_entries_are_copies(notes):
     workspace = Workspace(notes)
     workspace.snapshot()["entries"][0]["tasks"].clear()
     assert workspace.snapshot()["entries"][0]["tasks"]
+
+
+def test_repository_binding_is_reused_until_the_overview_changes(notes, tmp_path, monkeypatch):
+    # The board binds every poll; an unchanged overview.md is not read again.
+    repo, other = tmp_path / "repo", tmp_path / "other"
+    repo.mkdir()
+    other.mkdir()
+    overview = notes / "02_Contexts/Work/Client/Website/overview.md"
+    overview.write_text(f"# Website\n- リポジトリ: `{repo}`\n")
+    workspace = Workspace(notes)
+    item = [{"id": "code", "working_dir": str(other)}]
+    assert workspace.bind_items(item)[0]["workspace_path"] is None
+
+    reads = []
+    original = workspace._read_repository
+    monkeypatch.setattr(
+        workspace, "_read_repository", lambda path: reads.append(path) or original(path)
+    )
+    workspace.bind_items(item)
+    assert reads == []
+
+    overview.write_text(f"# Website\n- リポジトリ: `{other}`\n")
+    assert workspace.bind_items(item)[0]["workspace_path"] == "Work/Client/Website"
+    assert reads == ["Work/Client/Website"]

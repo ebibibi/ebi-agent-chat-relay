@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import os
@@ -161,6 +160,28 @@ def _read(path: Path) -> str:
     return data.decode("utf-8")
 
 
+def _copy_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    """A copy a caller may change: an entry is scalars and lists of flat dicts.
+
+    ``copy.deepcopy`` did the same job at several times the cost on every poll.
+    """
+    return {
+        key: [dict(v) if isinstance(v, dict) else v for v in value]
+        if isinstance(value, list)
+        else value
+        for key, value in entry.items()
+    }
+
+
+def _fingerprint(file: Path) -> tuple[int, int, int]:
+    """What changes when *file* is edited or replaced; zeros when it does not exist."""
+    try:
+        stat = file.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return (0, 0, 0)
+    return (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+
+
 def _revision(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
@@ -259,6 +280,8 @@ class Workspace:
         self._lock = threading.RLock()
         # path -> (file fingerprint, expires at, parsed entry); see _cached_entry.
         self._entries: dict[str, tuple[tuple[int, int, int], float, dict[str, Any]]] = {}
+        # path -> (overview.md fingerprint, expires at, repository); see _repository.
+        self._repositories: dict[str, tuple[tuple[int, int, int], float, Path | None]] = {}
 
     @classmethod
     def discover(cls) -> Workspace:
@@ -359,20 +382,16 @@ class Workspace:
         once; the short lifetime bounds anything it cannot see (a parent folder gaining
         an AGENTS.md changes an entry's context without touching its file).
         """
-        try:
-            stat = file.stat()
-            fingerprint = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
-        except FileNotFoundError:
-            fingerprint = (0, 0, 0)
+        fingerprint = _fingerprint(file)
         now = time.monotonic()
         with self._lock:
             cached = self._entries.get(path)
         if cached is not None and cached[0] == fingerprint and cached[1] > now:
-            return copy.deepcopy(cached[2])
+            return _copy_entry(cached[2])
         entry = self.entry(path)
         with self._lock:
             self._entries[path] = (fingerprint, now + ENTRY_CACHE_SECONDS, entry)
-        return copy.deepcopy(entry)
+        return _copy_entry(entry)
 
     def context(self, path: str) -> dict[str, Any]:
         """What the detail pane shows for an entry: where it stands, what is next, what
@@ -657,7 +676,28 @@ class Workspace:
             self._write_tasks(path, content, revision, f"タスク追加: {label}")
 
     def _repository(self, path: str) -> Path | None:
-        """Only an explicitly labelled local repository is an automatic association."""
+        """Only an explicitly labelled local repository is an automatic association.
+
+        Every board poll binds items against every entry; reading and re-validating each
+        ``overview.md`` each time cost more than the rest of the binding. The answer is
+        reused while the file is unchanged, for at most ``ENTRY_CACHE_SECONDS``.
+        """
+        try:
+            file = self._directory(path) / "overview.md"
+        except (WorkspaceError, OSError):
+            return None
+        fingerprint = _fingerprint(file)
+        now = time.monotonic()
+        with self._lock:
+            cached = self._repositories.get(path)
+        if cached is not None and cached[0] == fingerprint and cached[1] > now:
+            return cached[2]
+        repository = self._read_repository(path)
+        with self._lock:
+            self._repositories[path] = (fingerprint, now + ENTRY_CACHE_SECONDS, repository)
+        return repository
+
+    def _read_repository(self, path: str) -> Path | None:
         try:
             overview = self.document(path, "overview.md")
         except (WorkspaceError, OSError, UnicodeError):
