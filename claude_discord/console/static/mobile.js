@@ -47,7 +47,7 @@ window.ConsoleMobile = (() => {
     if (narrow.matches) {
       if (itemId !== item.id) {state.drawerOpen = false; itemId = item.id;}
       for (const node of [...row.children]) {
-        if (!node.matches('[aria-label=close], .d-status, .d-title-input, .detail-nav-toggle, .d-more, .stop')) actions.append(node);
+        if (!node.matches('[aria-label=close], .d-status, .d-title-input, .detail-nav-toggle, .d-more, .stop, .d-ctx.ai-urgent')) actions.append(node);
       }
       // Finish leads the panel so it is in the same spot in every thread.
       const finish = head.querySelector(':scope > .d-finish');

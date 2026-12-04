@@ -1,6 +1,6 @@
 // Usage strip: how much each backend has left and when an exhausted one is back.
-// Always on screen, above the board; on a phone it folds to the default backend (plus any backend
-// that is nearly used up) until opened.
+// Always on screen, above the board; on a phone, and anywhere while the AI details are folded
+// (aifold.js), it folds to the default backend (plus any backend that is nearly used up) until opened.
 // Server data reaches the page through textContent only.
 "use strict";
 
@@ -100,7 +100,7 @@
     // A phone folds the strip to the default backend; sign-in chips stay, they need action, and so
     // does any other backend that is nearly or fully used up: it stays out, outlined, until it recovers.
     const def = window.ConsoleBackend && window.ConsoleBackend.defaultBackend();
-    const fold = narrow.matches && backends.some((b) => b.backend !== def);
+    const fold = (narrow.matches || !window.ConsoleAiFold.isOpen()) && backends.some((b) => b.backend !== def);
     const alert = backends.map((b) => fold && b.backend !== def && tight(b));
     const hidden = backends.filter((b, i) => b.backend !== def && !alert[i]).length;
     alert.forEach((on, i) => blocks[i].classList.toggle("alert", on));
@@ -149,5 +149,6 @@
   window.addEventListener("console-defaults-change", () => { open = false; render(); });
   window.addEventListener("console-language-change", render);
   window.addEventListener("console-cli-login-change", render);
+  window.addEventListener("console-ai-fold-change", () => { open = false; render(); });
   load();
 })();

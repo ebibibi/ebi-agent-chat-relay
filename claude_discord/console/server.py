@@ -99,6 +99,7 @@ from .triage import (
     apply_triage,
 )
 from .triage_models import CLAUDE_TRIAGE_MODEL, BackendAsk, installed
+from .ui_defaults import ui_defaults
 from .unchanged import signed_response
 from .uploads import (
     MAX_ATTACHMENTS_PER_REPLY,
@@ -922,7 +923,7 @@ class ConsoleServer:
 
     # -- reads -------------------------------------------------------------
     async def me(self, request: web.Request) -> web.Response:
-        return web.json_response({"identity": request[IDENTITY]})
+        return web.json_response({"identity": request[IDENTITY], "ui": ui_defaults()})
 
     async def html_brief(self, request: web.Request) -> web.Response:
         """The 📄 button's text (see :mod:`.html_brief`)."""

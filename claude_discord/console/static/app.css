@@ -549,3 +549,8 @@ button.family-link:hover { color: var(--accent); border-color: var(--accent); }
 .net-banner { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 12px; max-width: min(640px, calc(100vw - 24px)); padding: 8px 10px 8px 14px; background: var(--raise); border: 1px solid var(--warn, #d29922); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.35); overflow-wrap: anywhere; }
 .net-banner-btn { flex: none; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; font: inherit; }
 .net-banner-btn:hover { border-color: var(--me); }
+
+/* "Auto" display (aifold.js, #1760): LLM details fold behind one line; html.ai-open shows them. */
+html:not(.ai-open) .ai-detail { display: none !important; }
+.team-settings .ai-fold-toggle { color: var(--dim); }
+.team-settings .ai-fold-toggle.on { color: inherit; }
