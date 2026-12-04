@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -319,7 +320,14 @@ def test_a_stale_index_is_not_rewalked_while_no_folder_changed(vault, tmp_path, 
     index = NoteIndex(Vault(vault, tmp_path / "exclude.txt"))
     walks = []
     real_walk = index._walk
-    monkeypatch.setattr(index, "_walk", lambda *a: walks.append(1) or real_walk(*a))
+
+    # Only full walks count: a partial one lists the changed folders alone.
+    def counting_walk(*args):
+        if len(args) < 3:
+            walks.append(1)
+        return real_walk(*args)
+
+    monkeypatch.setattr(index, "_walk", counting_walk)
     assert index.resolve("Idea")["path"] == "04_Knowledge/Idea.md"
     assert len(walks) == 1
 
@@ -332,7 +340,7 @@ def test_a_stale_index_is_not_rewalked_while_no_folder_changed(vault, tmp_path, 
     assert index.resolve("New")["path"] is None  # still fresh: the old answer stands
     index._built -= vault_mod.INDEX_SECONDS + 1
     assert index.resolve("New")["path"] == "04_Knowledge/deep/New.md"
-    assert len(walks) == 2
+    assert len(walks) == 1  # only the changed folders were listed again
 
 
 def test_a_changed_exclusion_list_hides_at_once_without_waiting(vault, tmp_path):
@@ -344,3 +352,64 @@ def test_a_changed_exclusion_list_hides_at_once_without_waiting(vault, tmp_path)
     assert index.resolve("Idea")["path"] == "04_Knowledge/Idea.md"
     v.save_excludes("04_Knowledge/\n")
     assert index.resolve("Idea") == {"path": None, "candidates": []}
+
+
+def test_an_incremental_refresh_matches_a_full_walk(vault, tmp_path, monkeypatch):
+    # Only the folders whose mtime moved are listed again; the result must be exactly
+    # what a fresh walk finds, excluded and hidden paths included.
+    import os
+    import shutil
+
+    from claude_discord.console import vault as vault_mod
+    from claude_discord.console.vault import NoteIndex
+
+    v = Vault(vault, tmp_path / "exclude.txt")
+    v.save_excludes("secret/\n")
+    _write(vault, "A/one.md")
+    _write(vault, "A/sub/two.md")
+    _write(vault, "B/three.md")
+    _write(vault, "B/deep/er/four.md")
+    index = NoteIndex(v)
+    index.refresh()
+    full_walks = []
+    real_walk = index._walk
+    monkeypatch.setattr(index, "_walk", lambda *a: full_walks.append(len(a) < 3) or real_walk(*a))
+
+    _write(vault, "A/new.md")  # a file added
+    (vault / "A" / "one.md").unlink()  # a file removed
+    _write(vault, "C/fresh/five.md")  # a new folder tree
+    shutil.rmtree(vault / "B" / "deep")  # a folder tree removed
+    (vault / "A" / "sub").rename(vault / "A" / "moved")  # a folder renamed
+    _write(vault, "secret/Leak.md")  # inside an excluded folder
+    _write(vault, "A/.hidden/x.md")  # inside a hidden folder
+    os.symlink(vault / "B", vault / "A" / "link")  # a link to a folder
+    index._built -= vault_mod.INDEX_SECONDS + 1
+    index.refresh()
+    assert full_walks
+    assert not any(full_walks)  # only partial walks
+
+    fresh = NoteIndex(v)
+    fresh.refresh()
+    assert index._paths == fresh._paths
+    assert index._snap.stamps.keys() == fresh._snap.stamps.keys()
+    assert index.resolve("five")["path"] == "C/fresh/five.md"
+    assert index.resolve("two")["path"] == "A/moved/two.md"
+    assert index.resolve("four")["path"] is None
+    assert index.resolve("Leak")["path"] is None
+
+
+def test_a_folder_changed_while_it_was_listed_is_listed_again(vault, tmp_path):
+    # The mtime of a folder written in the same tick as the listing does not move when
+    # a file lands right after it; such a folder must not count as settled.
+    from claude_discord.console import vault as vault_mod
+    from claude_discord.console.vault import NoteIndex
+
+    index = NoteIndex(Vault(vault, tmp_path / "exclude.txt"))
+    _write(vault, "Fast/a.md")
+    index.refresh()
+    assert index._snap.stamps[str(vault / "Fast")] == -1
+    stamp = (vault / "Fast").stat().st_mtime_ns
+    _write(vault, "Fast/b.md")
+    os.utime(vault / "Fast", ns=(stamp, stamp))  # the same tick: mtime did not move
+    index._built -= vault_mod.INDEX_SECONDS + 1
+    assert index.resolve("b")["path"] == "Fast/b.md"
