@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-import aiosqlite
+from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from .page_files import PageFiles, StoredFile, kind_of_name, parse_url
 
@@ -456,7 +456,7 @@ class PageRepository:
         return self._db_path
 
     async def init_db(self) -> None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.executescript(_SCHEMA)
             for table, columns in _ADDED_COLUMNS.items():
                 rows = await db.execute_fetchall(f"PRAGMA table_info({table})")
@@ -489,7 +489,7 @@ class PageRepository:
     async def _pages(self, now: datetime | None = None) -> list[Page]:
         # An automatic item counts once it has waited too long for its outcome.
         cutoff = _stamp((now or datetime.now(UTC)) - AUTO_RESULT_WAIT)
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 f"""
                 SELECT {_PAGE_COLUMNS},
@@ -523,7 +523,7 @@ class PageRepository:
         """
         moment = now or datetime.now(UTC)
         total = 0
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             pages = await db.execute_fetchall(
                 "SELECT slug, expire_days FROM console_pages WHERE expire_days > 0"
             )
@@ -565,7 +565,7 @@ class PageRepository:
         if await self.get_page(slug) is None and len(await self._pages()) >= MAX_PAGES:
             raise PageError(f"at most {MAX_PAGES} pages")
         now = _now()
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute(
                 """
                 INSERT INTO console_pages (slug, title, open_label, done_label, skip_label,
@@ -589,7 +589,7 @@ class PageRepository:
 
     async def delete_page(self, slug: str) -> None:
         """Remove the page, its items and the files uploaded to it."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             # Explicit: SQLite ignores ON DELETE CASCADE unless each connection turns it on.
             await db.execute("DELETE FROM console_page_items WHERE page_slug = ?", (slug,))
             cursor = await db.execute("DELETE FROM console_pages WHERE slug = ?", (slug,))
@@ -610,7 +610,7 @@ class PageRepository:
         if days <= 0:
             return 0
         cutoff = ((now or datetime.now(UTC)) - timedelta(days=days)).strftime(_TIME_FORMAT)
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT state, resolved_at, attachments FROM console_page_items"
                 " WHERE attachments != ''"
@@ -639,7 +639,7 @@ class PageRepository:
         and a copy no item lists any more is deleted. Answers the bytes freed. Running it again
         changes nothing.
         """
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT page_slug, key, attachments FROM console_page_items"
                 " WHERE attachments != '' ORDER BY created_at, key"
@@ -671,7 +671,7 @@ class PageRepository:
             if merged != entries:
                 updates.append((json.dumps(merged, ensure_ascii=False), slug, key))
         if updates:
-            async with aiosqlite.connect(self._db_path) as db:
+            async with pooled_connect(self._db_path) as db:
                 await db.executemany(
                     "UPDATE console_page_items SET attachments = ? WHERE page_slug = ? AND key = ?",
                     updates,
@@ -709,7 +709,7 @@ class PageRepository:
         """Delete the copies in *candidates* that no item lists; answer the bytes freed."""
         if not candidates:
             return 0
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT attachments FROM console_page_items WHERE attachments != ''"
             )
@@ -766,7 +766,7 @@ class PageRepository:
             if value is not None:
                 where += f" AND {column} = ?"
                 params = (*params, value)
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 f"SELECT {ITEM_COLUMNS} FROM console_page_items"  # noqa: S608 (constants)
                 f" WHERE {where} ORDER BY {order} LIMIT ?",
@@ -800,7 +800,7 @@ class PageRepository:
         attachments = json.dumps(self._attachments(slug, fields.get("attachments")))
         values = (title, text, url, source, target, attachments, max_chars, rule, link)
         values += (group, group_title)
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             cursor = await db.execute(
                 """
                 INSERT INTO console_page_items
@@ -885,7 +885,7 @@ class PageRepository:
         if error and not reopened:
             raise PageError("error describes a row still open: send it with state open")
         current = await self._require_item(slug, key)
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute(
                 "UPDATE console_page_items"
                 " SET state = ?, resolved_by = ?, result_url = ?, resolved_at = ?,"
@@ -907,7 +907,7 @@ class PageRepository:
 
     async def _require_item(self, slug: str, key: str) -> PageItem:
         page = await self._require_page(slug)
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 f"SELECT {ITEM_COLUMNS} FROM console_page_items"  # noqa: S608 (constants)
                 " WHERE page_slug = ? AND key = ?",

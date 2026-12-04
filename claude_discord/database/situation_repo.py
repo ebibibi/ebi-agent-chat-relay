@@ -23,6 +23,8 @@ from typing import Any
 
 import aiosqlite
 
+from claude_code_core.sqlite_pool import connect as pooled_connect
+
 SITUATION_FIELDS = ("asks", "doing", "decided", "deliverables")
 TEXT_FIELDS = ("asks", "doing", "decided")
 MAX_ENTRIES = 40
@@ -180,6 +182,21 @@ class Situation:
         }
 
 
+# Stay well under SQLite's bound-parameter limit (999 on old builds).
+_QUERY_CHUNK = 500
+
+
+def _situation(row: aiosqlite.Row) -> Situation:
+    return Situation(
+        thread_id=row["thread_id"],
+        asks=json.loads(row["asks"]),
+        doing=json.loads(row["doing"]),
+        decided=json.loads(row["decided"]),
+        updated_at=row["updated_at"],
+        deliverables=json.loads(row["deliverables"] or "[]"),
+    )
+
+
 class ThreadSituationRepository:
     """CRUD for the ``thread_situation`` table."""
 
@@ -187,32 +204,27 @@ class ThreadSituationRepository:
         self._db_path = db_path
 
     async def get(self, thread_id: int) -> Situation | None:
-        async with aiosqlite.connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            rows = list(
-                await db.execute_fetchall(
-                    "SELECT * FROM thread_situation WHERE thread_id = ?", (int(thread_id),)
-                )
-            )
-        if not rows:
-            return None
-        row = rows[0]
-        return Situation(
-            thread_id=row["thread_id"],
-            asks=json.loads(row["asks"]),
-            doing=json.loads(row["doing"]),
-            decided=json.loads(row["decided"]),
-            updated_at=row["updated_at"],
-            deliverables=json.loads(row["deliverables"] or "[]"),
-        )
+        found = await self.get_many([thread_id])
+        return found[0] if found else None
 
     async def get_many(self, thread_ids: list[int]) -> list[Situation]:
-        """The records of several threads (a family), in no particular order."""
-        found = []
-        for thread_id in dict.fromkeys(int(t) for t in thread_ids):
-            record = await self.get(thread_id)
-            if record is not None:
-                found.append(record)
+        """The records of several threads (a family, a goals page), in no particular order.
+
+        One connection and one query per chunk, not one per thread.
+        """
+        ids = list(dict.fromkeys(int(t) for t in thread_ids))
+        found: list[Situation] = []
+        if not ids:
+            return found
+        async with pooled_connect(self._db_path) as db:
+            db.row_factory = aiosqlite.Row
+            for start in range(0, len(ids), _QUERY_CHUNK):
+                chunk = ids[start : start + _QUERY_CHUNK]
+                marks = ",".join("?" * len(chunk))
+                rows = await db.execute_fetchall(
+                    f"SELECT * FROM thread_situation WHERE thread_id IN ({marks})", chunk
+                )
+                found.extend(_situation(row) for row in rows)
         return found
 
     async def _stamped(self, thread_id: int, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -237,7 +249,7 @@ class ThreadSituationRepository:
             json.dumps(fields[name], ensure_ascii=False) if name in fields else None
             for name in SITUATION_FIELDS
         ]
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute(
                 """
                 INSERT INTO thread_situation

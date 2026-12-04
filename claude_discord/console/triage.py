@@ -36,6 +36,7 @@ import aiosqlite
 
 from claude_code_core.child_env import strip_transport_credentials
 from claude_code_core.runner import resolve_cli_argv
+from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from .work_repo import DEFAULT_PRIORITY, READINESS_NOW, READINESS_WAITING
 
@@ -228,7 +229,7 @@ class TriageRepository:
         return self._db_path
 
     async def init_db(self) -> None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.executescript(_SCHEMA)
             have = {row[1] for row in await db.execute_fetchall("PRAGMA table_info(ai_triage)")}
             for name, kind in _ADDED_COLUMNS:
@@ -237,13 +238,13 @@ class TriageRepository:
             await db.commit()
 
     async def all(self) -> dict[str, Triage]:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await db.execute_fetchall("SELECT * FROM ai_triage")
         return {r["item_id"]: _to_triage(r) for r in rows}
 
     async def save(self, item_id: str, result: TriageResult, *, basis: str, model: str) -> None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute(
                 "INSERT INTO ai_triage (item_id, priority, due_at, reason, next_step, ready,"
                 " ready_at, waiting_for, place, minutes, needs_human, basis, model, updated_at)"
@@ -280,7 +281,7 @@ class TriageRepository:
         """A human set these fields: the model's guess no longer applies to them."""
         if not priority and not due and not place:
             return
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute(
                 "INSERT INTO ai_triage (item_id, pinned_priority, pinned_due, pinned_place)"
                 " VALUES (?, ?, ?, ?) ON CONFLICT(item_id) DO UPDATE SET"

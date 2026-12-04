@@ -27,6 +27,7 @@ import aiosqlite
 
 from claude_code_core.attention import SOURCE_BACKFILL, SOURCE_LIVE, HumanActivity
 from claude_code_core.attention_repo import HumanActivityRepository
+from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from .conversations import CONSOLE_FRONTEND
 from .messages import is_machine_author
@@ -132,7 +133,7 @@ async def backfill_console(
     """
     skip = frozenset(skip_contents)
     stats = BackfillStats()
-    async with aiosqlite.connect(conversations_db) as db:
+    async with pooled_connect(conversations_db) as db:
         db.row_factory = aiosqlite.Row
         cursor = await db.execute(
             "SELECT m.id, m.thread_key, m.author, m.content, m.created_at, c.name"

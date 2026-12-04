@@ -23,6 +23,8 @@ from dataclasses import dataclass
 
 import aiosqlite
 
+from claude_code_core.sqlite_pool import connect as pooled_connect
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_TTL_MINUTES = 5
@@ -70,7 +72,7 @@ class PendingResumeRepository:
         Returns the row id of the inserted/replaced row.
         The UNIQUE constraint on thread_id means only the latest mark survives.
         """
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             cursor = await db.execute(
                 """
                 INSERT OR REPLACE INTO pending_resumes
@@ -96,7 +98,7 @@ class PendingResumeRepository:
         Rows outside the TTL are pruned in the same call so they don't
         accumulate indefinitely.
         """
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
 
             # Prune expired rows first
@@ -132,12 +134,12 @@ class PendingResumeRepository:
 
     async def delete(self, row_id: int) -> None:
         """Delete a pending resume by its row id (call after processing)."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute("DELETE FROM pending_resumes WHERE id = ?", (row_id,))
             await db.commit()
 
     async def delete_by_thread(self, thread_id: int) -> None:
         """Delete a pending resume by thread id (alternative cleanup path)."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute("DELETE FROM pending_resumes WHERE thread_id = ?", (thread_id,))
             await db.commit()

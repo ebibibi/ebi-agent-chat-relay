@@ -11,6 +11,8 @@ from pathlib import Path
 
 import aiosqlite
 
+from claude_code_core.sqlite_pool import connect as pooled_connect
+
 logger = logging.getLogger(__name__)
 
 NOTIFICATION_SCHEMA = """
@@ -42,7 +44,7 @@ class NotificationRepository:
     async def init_db(self) -> None:
         """Initialize the notification schema, including a fresh deployment directory."""
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             await db.executescript(NOTIFICATION_SCHEMA)
             await db.commit()
         logger.info("Notification DB initialized at %s", self.db_path)
@@ -58,7 +60,7 @@ class NotificationRepository:
         channel_id: int | None = None,
     ) -> int:
         """Schedule a notification. Returns the created ID."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             cursor = await db.execute(
                 """INSERT INTO scheduled_notifications
                     (message, title, color, scheduled_at, source, channel_id)
@@ -73,7 +75,7 @@ class NotificationRepository:
 
     async def get_pending(self, before: str | None = None) -> list[dict]:
         """Get pending notifications, optionally filtered by time."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
             if before:
                 cursor = await db.execute(
@@ -93,7 +95,7 @@ class NotificationRepository:
 
     async def mark_sent(self, notification_id: int) -> None:
         """Mark a notification as sent."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             await db.execute(
                 """UPDATE scheduled_notifications
                    SET status = 'sent', sent_at = datetime('now', 'localtime')
@@ -104,7 +106,7 @@ class NotificationRepository:
 
     async def mark_failed(self, notification_id: int, error: str) -> None:
         """Mark a notification as failed."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             await db.execute(
                 """UPDATE scheduled_notifications
                    SET status = 'failed', error_message = ?
@@ -115,7 +117,7 @@ class NotificationRepository:
 
     async def cancel(self, notification_id: int) -> bool:
         """Cancel a pending notification. Returns True if cancelled."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             cursor = await db.execute(
                 """UPDATE scheduled_notifications
                    SET status = 'cancelled'

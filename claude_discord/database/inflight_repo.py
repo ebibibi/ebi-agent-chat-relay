@@ -28,6 +28,8 @@ from dataclasses import dataclass
 
 import aiosqlite
 
+from claude_code_core.sqlite_pool import connect as pooled_connect
+
 logger = logging.getLogger(__name__)
 
 
@@ -64,7 +66,7 @@ class InflightTurnRepository:
         crash_count: int = 0,
     ) -> None:
         """Record that a turn started in *thread_id* (replacing any older row)."""
-        async with aiosqlite.connect(self._db_path, timeout=self._timeout) as db:
+        async with pooled_connect(self._db_path, timeout=self._timeout) as db:
             await db.execute(
                 """
                 INSERT OR REPLACE INTO inflight_turns
@@ -77,7 +79,7 @@ class InflightTurnRepository:
 
     async def end(self, thread_id: int, *, boot_id: str) -> None:
         """Forget the turn in *thread_id*, if this process recorded it."""
-        async with aiosqlite.connect(self._db_path, timeout=self._timeout) as db:
+        async with pooled_connect(self._db_path, timeout=self._timeout) as db:
             await db.execute(
                 "DELETE FROM inflight_turns WHERE thread_id = ? AND boot_id = ?",
                 (thread_id, boot_id),
@@ -86,7 +88,7 @@ class InflightTurnRepository:
 
     async def heartbeat(self, boot_id: str) -> None:
         """Mark every turn of this process as still alive."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute(
                 """
                 UPDATE inflight_turns
@@ -103,7 +105,7 @@ class InflightTurnRepository:
         Deleting in the same call keeps recovery single-fire: whatever the
         caller does next, a second startup never sees the same row again.
         """
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
                 """

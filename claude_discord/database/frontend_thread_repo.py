@@ -22,6 +22,7 @@ from dataclasses import dataclass
 import aiosqlite
 
 from claude_code_core.frontend import DISCORD_FRONTEND, ThreadKey, issue_thread_key
+from claude_code_core.sqlite_pool import connect as pooled_connect
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,7 @@ class FrontendThreadRepository:
         through — that is the address, not the identity, and a conversation can
         legitimately be seen from a channel we had not recorded before.
         """
-        async with aiosqlite.connect(self.db_path) as conn:
+        async with pooled_connect(self.db_path) as conn:
             conn.row_factory = aiosqlite.Row
             cursor = await conn.execute(
                 "SELECT thread_key FROM frontend_threads WHERE frontend = ? AND external_id = ?",
@@ -93,7 +94,7 @@ class FrontendThreadRepository:
 
     async def resolve(self, thread_key: ThreadKey) -> FrontendThread | None:
         """Find where to post, given the key ccdb stores. None if unknown."""
-        async with aiosqlite.connect(self.db_path) as conn:
+        async with pooled_connect(self.db_path) as conn:
             conn.row_factory = aiosqlite.Row
             cursor = await conn.execute(
                 "SELECT thread_key, frontend, external_id, parent_external_id "
@@ -105,7 +106,7 @@ class FrontendThreadRepository:
 
     async def key_for(self, frontend: str, external_id: str) -> ThreadKey | None:
         """The reverse lookup: what key did this conversation get, if any."""
-        async with aiosqlite.connect(self.db_path) as conn:
+        async with pooled_connect(self.db_path) as conn:
             cursor = await conn.execute(
                 "SELECT thread_key FROM frontend_threads WHERE frontend = ? AND external_id = ?",
                 (frontend, external_id),
@@ -126,7 +127,7 @@ class FrontendThreadRepository:
             How many rows were added this time — zero on every run after the
             first, which is what makes it safe to call unconditionally.
         """
-        async with aiosqlite.connect(self.db_path) as conn:
+        async with pooled_connect(self.db_path) as conn:
             cursor = await conn.execute(
                 "INSERT OR IGNORE INTO frontend_threads (thread_key, frontend, external_id) "
                 "SELECT thread_id, ?, CAST(thread_id AS TEXT) FROM sessions",

@@ -99,22 +99,31 @@ class GoalRoutes:
             **screen,
         }
 
-    async def _deliverables(self, items: list[dict[str, Any]], ids: list[str]) -> list[dict]:
+    async def _situations(self, items: list[dict[str, Any]], ids: list[str]) -> dict[str, Any]:
+        """The written situation of each listed item's thread, by item id, in one query."""
         repo = getattr(self.server.api, "situation_repo", None)
         if repo is None:
-            return []
+            return {}
         by_id = {i["id"]: i for i in items}
+        threads: dict[str, int] = {}
+        for item_id in ids:
+            thread = (by_id.get(item_id) or {}).get("thread_id")
+            if thread:
+                threads[item_id] = int(thread)
+        try:
+            records = await repo.get_many(list(threads.values()))
+        except Exception:
+            logger.exception("console: goals: situations unreadable")
+            return {}
+        by_thread = {r.thread_id: r for r in records}
+        return {i: by_thread[t] for i, t in threads.items() if t in by_thread}
+
+    @staticmethod
+    def _deliverables(situations: dict[str, Any], ids: list[str]) -> list[dict]:
         seen: set[str] = set()
         out: list[dict[str, Any]] = []
         for item_id in ids:
-            thread = (by_id.get(item_id) or {}).get("thread_id")
-            if not thread:
-                continue
-            try:
-                written = await repo.get(int(thread))
-            except Exception:
-                logger.exception("console: goals: situation of %s unreadable", thread)
-                continue
+            written = situations.get(item_id)
             for entry in (written.deliverables if written else None) or []:
                 key = entry.get("url") or entry.get("file") or entry.get("title")
                 if not key or key in seen or entry.get("superseded"):
@@ -123,21 +132,12 @@ class GoalRoutes:
                 out.append({k: entry.get(k) for k in ("title", "url", "kind", "file")})
         return out[:MAX_DELIVERABLES]
 
-    async def _doing(self, items: list[dict[str, Any]], ids: list[str]) -> dict[str, str]:
+    @staticmethod
+    def _doing(situations: dict[str, Any], ids: list[str]) -> dict[str, str]:
         """The first "doing" line of each listed thread's situation, by item id."""
-        repo = getattr(self.server.api, "situation_repo", None)
-        if repo is None:
-            return {}
-        by_id = {i["id"]: i for i in items}
         out: dict[str, str] = {}
         for item_id in ids:
-            thread = (by_id.get(item_id) or {}).get("thread_id")
-            if not thread:
-                continue
-            try:
-                written = await repo.get(int(thread))
-            except Exception:
-                continue
+            written = situations.get(item_id)
             if written and written.doing:
                 out[item_id] = str(written.doing[0])[:200]
         return out
@@ -157,9 +157,11 @@ class GoalRoutes:
             logger.exception("console: goals unreadable")
             return _error("Could not read the goals", 500)
         groups = [g["items"] for g in data["goals"]] + [p["items"] for p in data["outside"]]
+        listed = [i for ids in groups for i in ids]
+        situations = await self._situations(items, listed)
         for holder, ids in zip(data["goals"] + data["outside"], groups, strict=True):
-            holder["deliverables"] = await self._deliverables(items, ids)
-        data["doing"] = await self._doing(items, [i for ids in groups for i in ids])
+            holder["deliverables"] = self._deliverables(situations, ids)
+        data["doing"] = self._doing(situations, listed)
         return signed_response(data, since=request.rel_url.query.get("since"))
 
     # -- writing --------------------------------------------------------------------------

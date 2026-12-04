@@ -17,6 +17,8 @@ from dataclasses import dataclass
 
 import aiosqlite
 
+from claude_code_core.sqlite_pool import connect as pooled_connect
+
 logger = logging.getLogger(__name__)
 
 # A claim is a hint for the next few hours of work, not a lease on a resource.
@@ -79,7 +81,7 @@ class ClaimRepository:
             when another live thread holds it.
         """
         ttl = max(1, min(MAX_TTL_SECONDS, ttl_seconds))
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             # IMMEDIATE takes the write lock up front so two sessions racing for
             # the same resource cannot both read "unclaimed" and both insert.
@@ -119,7 +121,7 @@ class ClaimRepository:
 
     async def list_active(self, resource: str | None = None) -> list[Claim]:
         """Return unexpired claims, most recently created first."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             await self._delete_expired(db)
             await db.commit()
@@ -143,7 +145,7 @@ class ClaimRepository:
         Returns:
             True when a row was removed.
         """
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             if force:
                 cursor = await db.execute(
                     "DELETE FROM resource_claims WHERE resource = ?",
@@ -159,7 +161,7 @@ class ClaimRepository:
 
     async def release_all_for_thread(self, thread_id: int) -> int:
         """Drop every claim held by a thread.  Returns the number removed."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             cursor = await db.execute(
                 "DELETE FROM resource_claims WHERE thread_id = ?",
                 (thread_id,),

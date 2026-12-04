@@ -12,6 +12,8 @@ from datetime import datetime, timedelta, timezone
 
 import aiosqlite
 
+from claude_code_core.sqlite_pool import connect as pooled_connect
+
 logger = logging.getLogger(__name__)
 
 # Sentinel for update(): tells "the caller did not mention this field" (leave the
@@ -68,7 +70,7 @@ class TaskRepository:
 
     async def init_db(self) -> None:
         """Initialize the task schema and run migrations."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             await db.executescript(TASK_SCHEMA)
             # Migration: add anchor columns if they don't exist yet
             cursor = await db.execute("PRAGMA table_info(scheduled_tasks)")
@@ -116,7 +118,7 @@ class TaskRepository:
 
     async def _db_execute(self, sql: str, params: tuple = ()) -> None:
         """Execute a DML statement (for tests and internal use)."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             await db.execute(sql, params)
             await db.commit()
 
@@ -126,7 +128,7 @@ class TaskRepository:
 
     async def get(self, task_id: int) -> dict | None:
         """Return a single task by ID, or None if not found."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute("SELECT * FROM scheduled_tasks WHERE id = ?", (task_id,))
             row = await cursor.fetchone()
@@ -139,7 +141,7 @@ class TaskRepository:
 
     async def get_all(self) -> list[dict]:
         """Return all tasks (enabled and disabled)."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute("SELECT * FROM scheduled_tasks ORDER BY created_at")
             rows = await cursor.fetchall()
@@ -154,7 +156,7 @@ class TaskRepository:
     async def get_due(self, now: float | None = None) -> list[dict]:
         """Return enabled tasks whose next_run_at is in the past."""
         ts = now if now is not None else time.time()
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
                 """SELECT * FROM scheduled_tasks
@@ -220,7 +222,7 @@ class TaskRepository:
             next_run = now
         else:
             next_run = now + interval_seconds
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             cursor = await db.execute(
                 """INSERT INTO scheduled_tasks
                    (name, prompt, interval_seconds, channel_id, working_dir,
@@ -259,7 +261,7 @@ class TaskRepository:
         """
         now = time.time()
         # Check if this task has an anchor
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
                 "SELECT anchor_hour, anchor_minute FROM scheduled_tasks WHERE id = ?",
@@ -282,21 +284,21 @@ class TaskRepository:
 
     async def delete_by_name(self, name: str) -> bool:
         """Delete a task by its unique name. Returns True if a row was deleted."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             cursor = await db.execute("DELETE FROM scheduled_tasks WHERE name = ?", (name,))
             await db.commit()
             return cursor.rowcount > 0
 
     async def delete(self, task_id: int) -> bool:
         """Delete a task. Returns True if a row was deleted."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             cursor = await db.execute("DELETE FROM scheduled_tasks WHERE id = ?", (task_id,))
             await db.commit()
             return cursor.rowcount > 0
 
     async def set_enabled(self, task_id: int, *, enabled: bool) -> bool:
         """Enable or disable a task. Returns True if updated."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             cursor = await db.execute(
                 "UPDATE scheduled_tasks SET enabled = ? WHERE id = ?",
                 (1 if enabled else 0, task_id),
@@ -364,7 +366,7 @@ class TaskRepository:
             return False
         values.append(task_id)
         sql = f"UPDATE scheduled_tasks SET {', '.join(fields)} WHERE id = ?"  # noqa: S608
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             cursor = await db.execute(sql, tuple(values))
             await db.commit()
             return cursor.rowcount > 0
