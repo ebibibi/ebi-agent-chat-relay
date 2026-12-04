@@ -1,0 +1,155 @@
+// The goals dashboard (ADR-0036): the Console's first screen.
+// Run: NODE_PATH=<dir with playwright> node --test tests/console_goals_dashboard.browser.cjs
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {chromium} = require('playwright');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '../claude_discord/console/static');
+const shot = (name) => process.env.GOALS_SHOT_DIR ? path.join(process.env.GOALS_SHOT_DIR, name) : `/tmp/${name}`;
+
+const progress = (level, extra = {}) => ({started_7: 0, started_30: 0, done_30: 0, running: 0, yours: 0,
+  touched_7: 0, touched_30: 0, level, ...extra});
+function fixture() {
+  return {
+    available: true, note: {path: '02_Contexts/目標.md', revision: 'r1', modified: 0}, limit: 9, active: 3,
+    goals: [
+      {id: 'g1', number: '1️⃣', title: 'SNS上のプレゼンスを高める', state: 'active', done_when: '指名相談が月1件以上',
+        due: null, why: '受注の入口', line: 5, projects: [], contexts: [], context_projects: [], items: ['t1'],
+        why_placed: {}, counts: {running: 1, yours: 0, done: 0, open: 1}, quiet: false, deliverables: [],
+        progress: progress('good', {started_7: 4, started_30: 9, done_30: 6, running: 1, yours: 2, touched_7: 5, touched_30: 11}),
+        dashboards: [{url: 'https://dash.test/youtube', title: 'YouTube', allowed: true},
+          {url: 'https://elsewhere.test/x', title: 'elsewhere.test', allowed: false}]},
+      {id: 'g2', number: '2️⃣', title: 'ドラムを続ける', state: 'active', done_when: '発表会に出る', due: '2027-03-31',
+        why: null, line: 9, projects: [], contexts: [], context_projects: [], items: [], why_placed: {},
+        counts: {running: 0, yours: 0, done: 0, open: 0}, quiet: false, deliverables: [],
+        progress: progress('low', {touched_30: 1}), dashboards: []},
+      {id: 'g3', number: '3️⃣', title: '健康を維持する', state: 'active', done_when: null, due: null, why: null, line: 12,
+        projects: [], contexts: [], context_projects: [], items: [], why_placed: {}, counts: {running: 0, yours: 0, done: 0, open: 0},
+        quiet: false, deliverables: [], progress: progress('none'), dashboards: []},
+      {id: 'g4', number: '', title: '昔の目標', state: 'done', done_when: null, due: null, why: null, line: 14,
+        projects: [], contexts: [], context_projects: [], items: [], why_placed: {}, counts: {running: 0, yours: 0, done: 0, open: 0},
+        quiet: false, deliverables: [], progress: progress('none'), dashboards: []},
+    ],
+    outside: [], unlinked: ['t2'], doing: {},
+    activity: {days: 7, started: 5, unplaced: 2, previous_started: 3, previous_unplaced: 1, warn: true, warn_percent: 30},
+    focus_rate: {'7': {days: 7, linked: 3, total: 5, unlinked: 2, percent: 60},
+      '30': {days: 30, linked: 5, total: 8, unlinked: 3, percent: 62}},
+  };
+}
+const items = [
+  {id: 't1', thread_id: '1', title: 'Write the post', status: 'running', bucket: 'ai', running: true, priority: 2, tags: [],
+    last_activity_at: '2026-12-03T00:00:00Z'},
+  {id: 't2', thread_id: '2', title: 'A loose question', status: 'idle', bucket: 'idle', running: false, priority: 2, tags: [],
+    last_activity_at: '2026-12-03T00:00:00Z'},
+];
+
+async function open(browser, viewport, goals = fixture, hash = '') {
+  const page = await browser.newPage({viewport, locale: 'ja-JP'});
+  const frames = [];
+  await page.route('https://dash.test/**', (route) => {
+    frames.push(route.request().url());
+    return route.fulfill({contentType: 'text/html; charset=utf-8', body: '<!doctype html><body style="font:14px sans-serif">登録者 1,234 → 1,300</body>'});
+  });
+  await page.route('http://console.test/**', async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === '/' || p.startsWith('/static/')) {
+      const file = p === '/' ? 'index.html' : path.basename(p);
+      return route.fulfill({body: fs.readFileSync(path.join(root, file)), contentType:
+        file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
+    }
+    let data = {};
+    if (p.endsWith('/board')) data = {items, slots: {}, places: []};
+    else if (p.endsWith('/workspace')) data = {available: true, entries: []};
+    else if (p.endsWith('/goals')) data = goals();
+    else if (p.endsWith('/messages')) data = {messages: []};
+    return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
+  });
+  await page.goto(`http://console.test/${hash}`);
+  return {page, frames};
+}
+
+test('The Console opens on the goals dashboard', {timeout: 60000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  const {page, frames} = await open(browser, {width: 1440, height: 1000});
+  await page.locator('.gd-card').first().waitFor();
+  assert.equal(await page.evaluate(() => state.view), 'goals');
+
+  // The menu: goals, focus and the secretary lead; no display-mode switch; language at the bottom.
+  const nav = await page.locator('#nav-views > button').allInnerTexts();
+  assert.match(nav[0], /目標/);
+  assert.match(nav[1], /今やること/);
+  assert.match(nav[2], /秘書/);
+  assert.equal(await page.locator('.mode-switch').count(), 0);
+  assert.ok(await page.evaluate(() => document.getElementById('nav-views').compareDocumentPosition(
+    document.querySelector('.language-picker')) & Node.DOCUMENT_POSITION_FOLLOWING));
+
+  // The top: how much of the work serves a goal, and the way to what does not.
+  assert.deepEqual(await page.locator('.gd-rate-value').allInnerTexts(), ['60%', '62%']);
+  assert.match(await page.locator('.gd-unlinked').innerText(), /目標に紐づかない仕事 2件/);
+
+  // One card per active goal, each saying how much it is worked on.
+  assert.deepEqual(await page.locator('.gd-title').allInnerTexts(), ['SNS上のプレゼンスを高める', 'ドラムを続ける', '健康を維持する']);
+  assert.deepEqual(await page.locator('.gd-level').allInnerTexts(), ['🟢 ちゃんとやっている', '🟡 少ない', '🔴 全然取り組めていない']);
+  const sns = page.locator('.gd-card[data-goal-id="g1"]');
+  assert.match(await sns.innerText(), /指名相談が月1件以上/);
+  assert.match(await sns.innerText(), /始めた 4件（7日）· 9件（30日）/);
+  assert.match(await sns.innerText(), /完了 6件（30日）/);
+  assert.match(await page.locator('.gd-foot').innerText(), /止めた・達成した目標 1件/);
+  // The thread list and the capture box give the dashboard the whole width.
+  assert.equal(await page.locator('#capture').isVisible(), false);
+
+  // An allowed dashboard is framed: sandboxed in its own origin, no referrer; another is a link.
+  const frame = sns.locator('iframe');
+  assert.equal(await frame.getAttribute('src'), 'https://dash.test/youtube');
+  assert.equal(await frame.getAttribute('sandbox'), 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin');
+  assert.equal(await frame.getAttribute('referrerpolicy'), 'no-referrer');
+  assert.match(await sns.locator('.gd-embed.blocked').innerText(), /frame: https:\/\/elsewhere\.test/);
+  await page.waitForFunction(() => document.querySelector('.gd-card iframe').contentWindow);
+  await page.waitForTimeout(300);
+  const handle = await frame.elementHandle();
+  const loads = frames.length;
+  for (let i = 0; i < 3; i++) await page.evaluate(async () => { await window.ConsoleGoals.load(true); render(); });
+  assert.ok(await handle.evaluate((el) => el.isConnected), 'the frame is the same node after redraws');
+  assert.equal(frames.length, loads, 'a redraw does not reload the embedded dashboard');
+  await page.screenshot({path: shot('goals-dashboard.png')});
+
+  // Down to the tree at one goal, and back.
+  await sns.locator('.gd-tree').click();
+  await page.locator('#list .goal-card[data-goal-id="g1"]').waitFor();
+  assert.equal(await page.locator('#goals-dash').isVisible(), false);
+  await page.locator('.goal-to-dash').click();
+  await page.locator('.gd-card').first().waitFor();
+  assert.ok(await handle.evaluate((el) => el.isConnected), 'the frame survives a trip to the tree');
+  // The unplaced work opens as the "No goal" branch.
+  await page.locator('.gd-unlinked').click();
+  await page.locator('.row[data-item-id="t2"]').waitFor();
+});
+
+test('A link to another view still opens it, and the dashboard fits a phone', {timeout: 40000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  const first = await open(browser, {width: 1200, height: 800}, fixture, '#focus');
+  await first.page.waitForFunction(() => typeof state !== 'undefined' && state.items.length > 0);
+  assert.equal(await first.page.evaluate(() => state.view), 'focus');
+  assert.equal(await first.page.locator('#goals-dash').isVisible(), false);
+
+  const {page} = await open(browser, {width: 390, height: 844});
+  await page.locator('.gd-card').first().waitFor();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1 ||
+    [...document.querySelectorAll('.gd-card')].some((el) => el.scrollWidth > el.clientWidth + 1));
+  assert.equal(overflow, false);
+  await page.screenshot({path: shot('goals-dashboard-390.png')});
+});
+
+test('Without a goals note the dashboard explains how to set one up', {timeout: 30000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  const {page} = await open(browser, {width: 1200, height: 800}, () => ({available: false, reason: 'config'}));
+  await page.locator('.goal-setup input').waitFor();
+  assert.equal(await page.locator('#goals-dash').isVisible(), false);
+  const none = await open(browser, {width: 1200, height: 800}, () => ({available: false, reason: 'workspace'}));
+  await none.page.locator('.goal-setup').waitFor();
+  assert.match(await none.page.locator('.goal-setup').innerText(), /Ebi Workspace/);
+});

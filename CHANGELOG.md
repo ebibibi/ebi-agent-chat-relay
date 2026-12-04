@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Console opens on a goals dashboard (ADR-0036): each goal with its done-when, why and due
+  date, threads started / finished / running / waiting, a "worked on / little / not at all" reading,
+  embedded https dashboards from the goals note (framed only from origins listed with `frame:` in
+  the goals config file or `CCDB_CONSOLE_FRAME_ORIGINS`), and the share of the last 7 / 30 days'
+  work that serves a goal. The classic / secretary display-mode switch is removed: the menu leads
+  with Goals, Focus and the secretary, and the language picker sits at the bottom of the menu.
 - Console Goals view places older threads by itself: a slow background pass asks the triage model,
   once per thread state, which Workspace entry a thread nobody placed belongs to (unbound, or bound
   only to a context that has projects), and binds sure answers as `inferred`; a person's choices

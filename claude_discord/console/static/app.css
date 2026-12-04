@@ -46,7 +46,9 @@ button { cursor: pointer; }
 
 .nav { background: var(--panel); border-right: 1px solid var(--line); padding: 12px 8px; overflow-y: auto; }
 .nav .brand { font-weight: 700; padding: 4px 10px 12px; letter-spacing: .02em; }
-.language-picker { display: flex; flex-direction: column; gap: 6px; padding: 0 10px 12px; font-size: 12px; color: var(--dim); }
+/* At the bottom of the menu since ADR-0036: chosen once, rarely changed. */
+.language-picker { display: flex; flex-direction: column; gap: 6px; padding: 12px 10px; margin-top: 12px;
+  border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); }
 .language-picker select { width: 100%; min-height: 32px; }
 .nav button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px;
   background: none; border: 0; border-radius: 6px; padding: 7px 10px; text-align: left; }

@@ -89,7 +89,13 @@ class GoalRoutes:
         linked: set[str] = {p for g in goals for p in g["projects"]}
         bound: set[str] = {str(i["workspace_path"]) for i in items if i.get("workspace_path")}
         projects = self._projects(entries, linked | {p for p in bound if p in project_paths})
-        screen = gl.build(goals, items, projects, warn_percent=gl.unplaced_warn_percent())
+        screen = gl.build(
+            goals,
+            items,
+            projects,
+            warn_percent=gl.unplaced_warn_percent(),
+            frame_origins=gl.frame_origins(),
+        )
         active = sum(1 for g in goals if g["state"] == gl.STATE_ACTIVE)
         return {
             "available": True,

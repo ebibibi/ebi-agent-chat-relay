@@ -57,7 +57,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
     });
     await page.goto('http://console.test/');
-    await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.removeItem('situationHidden'); localStorage.setItem('consoleMode', 'classic'); });
+    await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.removeItem('situationHidden'); });
     await page.reload();
     await page.waitForFunction(() => typeof state !== 'undefined' && state.items.length === 3);
 

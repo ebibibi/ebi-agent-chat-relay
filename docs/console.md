@@ -129,12 +129,13 @@ together**. Open the parent to inspect a child explicitly.
 
 The classic lists are built around agent threads. Someone running dozens of them ends up
 opening every thread that waits on them and re-reading it to learn what is being asked.
-Secretary mode is a second display mode built around **decisions** instead
-([ADR-0024](adr/0024-add-a-secretary-mode-built-around-decisions.md)). The switch sits at the
-top of the menu: **Display mode: Classic / Secretary**. It is remembered per browser, and
-the classic mode keeps its look and behavior. With secretary mode on, the menu gains
-**🗂 Secretary**. That screen becomes the home whenever the Console opens without a view
-in the address.
+The secretary is a screen built around **decisions** instead
+([ADR-0024](adr/0024-add-a-secretary-mode-built-around-decisions.md)). It began as a second
+display mode beside the classic lists; since
+[ADR-0036](adr/0036-open-the-console-on-a-goals-dashboard.md) there is one mode and
+**🗂 Secretary** is always in the menu, right after **🧭 Goals** and **Focus** — the order a day
+is meant to go in: see where the goals stand, answer what waits on you, then work through Focus.
+A display mode saved by an older version is forgotten.
 
 The cards are **decision requests** written by the agent that asks, not summaries
 (v1 summarised each thread's last message with the triage model, and its cards could not be
@@ -214,7 +215,7 @@ A third display mode, canvas mode (画面秘書), let one resident secretary age
 screen with widgets (ADR-0025). It was tried and rejected on 2026-11-23 and has been removed:
 its screen, widgets, focus session, screen AI bar, change watcher and `/api/canvas/*`,
 `/api/secretary/{digest,notes,deliver}` and `/console/api/canvas/*` routes are gone. A browser
-that still has it saved opens in secretary mode. Its tables (`canvas_widgets`, `canvas_notes`,
+that still has it saved opens on the goals dashboard. Its tables (`canvas_widgets`, `canvas_notes`,
 `canvas_changes`, `canvas_turns`) are left in the database untouched and unread; the night
 settings and the night shift keep their values in `canvas_state` (see
 `docs/night-and-morning.md`). The secretary's old conversation stays an ordinary Console
@@ -1087,9 +1088,31 @@ capture is kept in its note even when its title is shortened.
 
 ## Goals
 
-The **🧭 Goals** view (shown when an [Ebi Workspace](#optional-ebi-workspace) is configured) puts
-the outcomes you are working toward on screen in your own words, and under each one the threads
-that work toward it. See [ADR-0029](adr/0029-keep-goals-in-a-markdown-note-and-place-threads-under-them.md).
+The **🧭 Goals** view puts the outcomes you are working toward on screen in your own words, and
+under each one the threads that work toward it. See
+[ADR-0029](adr/0029-keep-goals-in-a-markdown-note-and-place-threads-under-them.md). Without an
+[Ebi Workspace](#optional-ebi-workspace) or a goals note it explains how to set one up.
+
+**The goals dashboard is the Console's first screen**
+([ADR-0036](adr/0036-open-the-console-on-a-goals-dashboard.md)). Opening the Console without a
+view in the address shows it, across the whole width; a link such as `#focus` still opens its view.
+
+- On top, **the share of work serving a goal**: of the threads active in the last 7 and 30 days,
+  how many a goal holds (a project no goal links does not count). Next to it the threads of the
+  last 7 days that no goal holds — one tap opens them as the **No goal** branch of the tree.
+- One card per active goal: its title, done-when, why and due date; threads started (7 / 30 days),
+  finished (30 days), ⚡ running, 🙋 waiting on you, active (7 / 30 days); and how that reads —
+  **🟢 worked on** (3 or more threads active in the last 7 days), **🟡 little** (some in the last
+  30 days) or **🔴 not worked on at all**. **🌳 Threads** goes down to the tree at that goal, and
+  **📊 Dashboard** comes back.
+- **Embedded dashboards.** A goal may carry dashboard lines; each https page is shown in the card:
+  `- **ダッシュボード**: [YouTube](https://dash.example.com/youtube)` (also `Dashboard`; several
+  per line or several lines, up to 4). A page is framed only when its origin is allowed by the
+  operator — a `frame: https://dash.example.com` line in the goals config file or
+  `CCDB_CONSOLE_FRAME_ORIGINS` (space-separated) — which adds it to the Console's `frame-src`;
+  otherwise the card shows a link and says which line to add. Framed pages run their scripts in
+  their own origin (`sandbox` without `allow-same-origin` for the Console's own), send no
+  referrer, and are not reloaded when the board refreshes.
 
 **Your goals note is the only copy.** Choose one Markdown note in the vault — in the view's first
 screen, with `CCDB_CONSOLE_GOALS_NOTE=<vault path>`, or as the first line of

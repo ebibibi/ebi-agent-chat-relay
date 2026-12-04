@@ -41,7 +41,7 @@ const secretary = {decide: [card], decide_more: 0, review: [], review_more: 0, u
       return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
     });
     await page.goto('http://console.test/');
-    await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.removeItem('situationHidden'); localStorage.setItem('consoleMode', 'classic'); });
+    await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.removeItem('situationHidden'); });
     await page.reload();
     await page.waitForFunction(() => typeof state !== 'undefined' && state.items.length === 2);
 

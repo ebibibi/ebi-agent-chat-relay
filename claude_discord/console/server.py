@@ -44,6 +44,7 @@ from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
+from . import goals as goals_model
 from . import placement
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
@@ -216,6 +217,8 @@ _SECURITY_HEADERS = {
         "style-src 'self'; script-src 'self'; "
         # Discord's CDN is also readable (CORS "*") so a chat attachment can be previewed.
         "connect-src 'self' https://cdn.discordapp.com https://media.discordapp.net; "
+        # Goal dashboards (ADR-0036) may frame only the https origins the operator listed.
+        "frame-src 'self'; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
@@ -240,6 +243,30 @@ _HTML_FRAME_HEADERS = {
     ),
     "X-Frame-Options": "SAMEORIGIN",
 }
+
+
+_frame_cache: dict[str, Any] = {"key": None, "origins": []}
+
+
+def _with_frame_origins(csp: str) -> str:
+    """*csp* with the configured dashboard origins added to ``frame-src`` (ADR-0036).
+
+    Origins come only from the operator (``CCDB_CONSOLE_FRAME_ORIGINS`` or ``frame:`` lines of
+    the goals config file), each validated as ``https://host[:port]``; re-read when either changes.
+    """
+    path = goals_model.config_file()
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        mtime = None
+    key = (os.environ.get(goals_model.FRAME_ENV, ""), str(path), mtime)
+    if _frame_cache["key"] != key:
+        _frame_cache["key"] = key
+        _frame_cache["origins"] = goals_model.frame_origins(path)
+    origins = _frame_cache["origins"]
+    if not origins:
+        return csp
+    return csp.replace("frame-src 'self';", "frame-src 'self' " + " ".join(origins) + ";", 1)
 
 
 #: The thread a "Resume" button continues: a short instruction, not a new task.
@@ -585,6 +612,8 @@ class ConsoleServer:
     ) -> web.StreamResponse:
         response = await self._guarded(request, handler)
         for name, value in _SECURITY_HEADERS.items():
+            if name == "Content-Security-Policy":
+                value = _with_frame_origins(value)
             response.headers.setdefault(name, value)
         _compress(request, response)
         return response

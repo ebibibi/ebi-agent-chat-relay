@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib.parse import urlsplit
 
 #: Section headings (``## …``) that hold the goals. Without one, every ``###`` counts.
 SECTIONS = ("いま集中するもの", "目標", "Goals", "Current goals", "Focus")
@@ -34,6 +35,7 @@ LABELS = {
     "due": ("期限", "Due", "Deadline"),
     "why": ("なぜ", "Why"),
     "projects": ("プロジェクト", "Projects", "Project"),
+    "dashboards": ("ダッシュボード", "Dashboard", "Dashboards"),
 }
 #: What a new field line is written as, per field.
 WRITE_LABEL = {"done_when": "達成の定義", "due": "期限", "projects": "プロジェクト"}
@@ -76,6 +78,18 @@ ACTIVITY_DAYS = 7
 UNPLACED_WARN_ENV = "CCDB_CONSOLE_GOALS_UNPLACED_WARN"
 UNPLACED_WARN_PERCENT = 30
 UNPLACED_GROWTH_MIN = 3
+# ADR-0036: the goals dashboard. External dashboards a goal embeds, and the origins the
+# Console's CSP lets it frame (config file ``frame: https://…`` lines and this variable).
+FRAME_ENV = "CCDB_CONSOLE_FRAME_ORIGINS"
+MAX_DASHBOARDS = 4
+MAX_URL_CHARS = 2000
+_ORIGIN = re.compile(
+    r"^https://[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?/?$", re.IGNORECASE
+)
+_URL_IN_TEXT = re.compile(r"\[([^\]]*)\]\((\S+?)\)|(\S+)")
+# How much a goal is worked on: threads with activity in the last 7 / 30 days.
+PROGRESS_WINDOWS = (7, 30)
+GOOD_TOUCHED_7 = 3
 
 _KEYCAPS = [f"{n}️⃣" for n in range(10)] + ["🔟"]
 _NUMBER = re.compile(r"^(?:[0-9]️?⃣|🔟)\s*")
@@ -120,6 +134,8 @@ def load_config(path: Path | None = None) -> dict[str, Any]:
             continue
         if line.lower().startswith("limit:"):
             limit_text = limit_text or line.split(":", 1)[1].strip()
+        elif line.lower().startswith("frame:"):
+            continue
         elif note is None:
             note = line
     limit = None
@@ -205,6 +221,65 @@ def done_criteria(overview: str) -> str | None:
         return None
     joined = " / ".join(lines)
     return joined if len(joined) <= DONE_CRITERIA_CHARS else joined[: DONE_CRITERIA_CHARS - 1] + "…"
+
+
+def dashboard_url(url: str) -> str | None:
+    """*url* when it is a plain https URL a frame may load (no credentials), else None."""
+    url = url.strip().rstrip("、,;")
+    if len(url) > MAX_URL_CHARS or any(c.isspace() for c in url):
+        return None
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if parts.scheme != "https" or not parts.hostname or "@" in parts.netloc:
+        return None
+    return url
+
+
+def dashboards(values: list[str]) -> list[dict[str, str]]:
+    """The https dashboards written on a goal's dashboard lines: ``[title](url)`` or a bare URL."""
+    out: list[dict[str, str]] = []
+    for value in values:
+        for match in _URL_IN_TEXT.finditer(value):
+            title, link, bare = match.groups()
+            url = dashboard_url(link or bare or "")
+            if url is None or any(d["url"] == url for d in out):
+                continue
+            host = urlsplit(url).hostname or url
+            out.append({"url": url, "title": plain(title or "") or host})
+    return out[:MAX_DASHBOARDS]
+
+
+def origin_of(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}".lower()
+
+
+def clean_origin(value: str) -> str | None:
+    """``https://host[:port]`` (a trailing slash dropped), or None for anything else."""
+    value = value.strip()
+    return value.rstrip("/").lower() if _ORIGIN.match(value) else None
+
+
+def frame_origins(path: Path | None = None) -> list[str]:
+    """The https origins the Console may frame: the environment's, then the config file's."""
+    found: list[str] = []
+    for raw in (os.environ.get(FRAME_ENV) or "").split():
+        origin = clean_origin(raw)
+        if origin and origin not in found:
+            found.append(origin)
+    try:
+        lines = (path or config_file()).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        lines = []
+    for raw in lines:
+        line = raw.strip()
+        if line.lower().startswith("frame:"):
+            origin = clean_origin(line.split(":", 1)[1])
+            if origin and origin not in found:
+                found.append(origin)
+    return found
 
 
 def unplaced_warn_percent() -> int:
@@ -338,9 +413,12 @@ def _goal(parsed: Parsed, block: Block) -> dict[str, Any]:
     links: list[str] = []
     project_links: list[str] = []
     project_text: list[str] = []
+    dashboard_text: list[str] = []
     for n in range(block.start + 1, block.end):
         line = lines[n]
         parsed_field = _field(line)
+        if parsed_field and parsed_field[0] == "dashboards":
+            dashboard_text.append(parsed_field[2])
         if parsed_field and parsed_field[0] not in found:
             found[parsed_field[0]] = (parsed_field[1], parsed_field[2], n)
         targets = [m[1].strip() for m in _WIKILINK.finditer(line)]
@@ -364,6 +442,7 @@ def _goal(parsed: Parsed, block: Block) -> dict[str, Any]:
         "links": links,
         "project_links": project_links,
         "project_text": project_text,
+        "dashboards": dashboards(dashboard_text),
     }
 
 
@@ -632,6 +711,57 @@ def _counts(members: list[dict[str, Any]]) -> dict[str, int]:
     return counts
 
 
+def _within(value: str | None, now: datetime, days: int) -> bool:
+    stamp = _stamp(value)
+    return stamp is not None and timedelta(0) <= now - stamp <= timedelta(days=days)
+
+
+def _progress(members: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+    """How much a goal is worked on: started, finished, running, waiting and touched lately.
+
+    ``level`` is ``good`` with GOOD_TOUCHED_7 or more threads active in the last week,
+    ``low`` with any activity in the last 30 days, else ``none``.
+    """
+    short, long = PROGRESS_WINDOWS
+    counts = _counts(members)
+    touched_7 = sum(1 for i in members if _within(i.get("last_activity_at"), now, short))
+    touched_30 = sum(1 for i in members if _within(i.get("last_activity_at"), now, long))
+    level = "good" if touched_7 >= GOOD_TOUCHED_7 else "low" if touched_30 else "none"
+    return {
+        "started_7": sum(1 for i in members if _within(i.get("created_at"), now, short)),
+        "started_30": sum(1 for i in members if _within(i.get("created_at"), now, long)),
+        "done_30": sum(
+            1
+            for i in members
+            if i.get("bucket") == "done" and _within(i.get("last_activity_at"), now, long)
+        ),
+        "running": counts["running"],
+        "yours": counts["yours"],
+        "touched_7": touched_7,
+        "touched_30": touched_30,
+        "level": level,
+    }
+
+
+def focus_rate(
+    items: list[dict[str, Any]], placed: dict[str, tuple[str, str]], now: datetime
+) -> dict[str, dict[str, Any]]:
+    """Per window, the share of threads active in it that serve a goal (not a project alone)."""
+    out: dict[str, dict[str, Any]] = {}
+    for days in PROGRESS_WINDOWS:
+        recent = [i for i in items if _within(i.get("last_activity_at"), now, days)]
+        linked = sum(1 for i in recent if placed[i["id"]][0].startswith("goal:"))
+        total = len(recent)
+        out[str(days)] = {
+            "days": days,
+            "linked": linked,
+            "total": total,
+            "unlinked": total - linked,
+            "percent": linked * 100 // total if total else None,
+        }
+    return out
+
+
 def _quiet(members: list[dict[str, Any]], now: datetime) -> bool:
     stamps = [_stamp(i.get("last_activity_at")) for i in members if i.get("bucket") != "done"]
     stamps = [s for s in stamps if s is not None]
@@ -645,6 +775,7 @@ def build(
     *,
     now: datetime | None = None,
     warn_percent: int = UNPLACED_WARN_PERCENT,
+    frame_origins: list[str] | None = None,
 ) -> dict[str, Any]:
     """The goals screen: each goal with its projects and threads, then what no goal holds.
 
@@ -658,6 +789,13 @@ def build(
     groups: dict[str, list[dict[str, Any]]] = {}
     for item in shown:
         groups.setdefault(placed[item["id"]][0], []).append(item)
+    # The dashboard's numbers look back further than the tree shows (ADR-0036).
+    counted = [i for i in items if not i.get("archived")]
+    placed_all = assign(counted, goals, kinds)
+    history: dict[str, list[dict[str, Any]]] = {}
+    for item in counted:
+        history.setdefault(placed_all[item["id"]][0], []).append(item)
+    allowed = set(frame_origins or ())
 
     def project_view(path: str) -> dict[str, Any]:
         info = projects.get(path, {})
@@ -687,6 +825,11 @@ def build(
                 "why_placed": {i["id"]: placed[i["id"]][1] for i in members},
                 "counts": _counts(members),
                 "quiet": _quiet(members, now),
+                "progress": _progress(history.get(f"goal:{goal['id']}", []), now),
+                "dashboards": [
+                    {**d, "allowed": origin_of(d["url"]) in allowed}
+                    for d in goal.get("dashboards") or ()
+                ],
             }
         )
     outside = []
@@ -706,6 +849,7 @@ def build(
         "outside": outside,
         "unlinked": unlinked,
         "activity": activity(items, goals, kinds, now, warn_percent),
+        "focus_rate": focus_rate(counted, placed_all, now),
     }
 
 
