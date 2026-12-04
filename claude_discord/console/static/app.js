@@ -1160,9 +1160,15 @@ async function openItem(id) {
 }
 async function loadMessages(id) {
   try {
-    const data = await api(`/items/${encodeURIComponent(id)}/messages?limit=${HISTORY}`);
+    // The messages on screen are sent back as a signature: while nothing new was
+    // written the server answers "unchanged" instead of the whole history.
+    const since = state.messagesFor === id && state.messagesSig ? `&since=${encodeURIComponent(state.messagesSig)}` : "";
+    const data = await api(`/items/${encodeURIComponent(id)}/messages?limit=${HISTORY}${since}`);
     if (state.open !== id) return;
+    if (data.unchanged && state.messagesFor === id) { state.messagesSig = data.sig || null; return; }
+    if (!Array.isArray(data.messages)) throw new Error("The messages response is missing its list");
     state.messages = data.messages;
+    state.messagesSig = data.sig || null;
     state.messagesFor = id;
     const box = $("msgs");
     if (box) fillMessages(box);

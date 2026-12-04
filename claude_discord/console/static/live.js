@@ -5,6 +5,9 @@
 
 (() => {
   const TICK_MS = 2000;
+  // Nothing running and no answer due: the board's own poll (8 s) already reports a turn
+  // that starts, so /live is asked only every IDLE_EVERY ticks instead of every 2 s.
+  const IDLE_EVERY = 4;
   const FILES = "/console/api/files/";
   const L = new Proxy({
     en: { working: "Working…", download: "Download",
@@ -20,6 +23,7 @@
   const wasRunning = new Set();
   let ticks = 0;
   let last = null; // { id, data } of the panel on screen, to redraw after a re-render
+  let checked = null; // the item whose /live was last read, so a newly opened one is read at once
 
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -86,12 +90,22 @@
     if (box) box.replaceChildren();
   }
 
+  // Whether the open item may have a turn under way or an answer still due.
+  function busy(id, item) {
+    if (item.running || item.queued || wasRunning.has(id)) return true;
+    const lastMsg = state.messagesFor === id ? state.messages[state.messages.length - 1] : null;
+    return Boolean(lastMsg && !lastMsg.is_bot);
+  }
+
   async function tick() {
     ticks += 1;
+    // A hidden tab shows nothing: no request until it is visible again.
+    if (document.hidden) return;
     linkFiles();
     const id = state.open;
     const item = id ? state.byId.get(id) : null;
     if (!item || !item.thread_id || notConsole.has(id)) { clear(); return; }
+    if (!busy(id, item) && ticks % IDLE_EVERY !== 0 && checked === id) return;
     let data;
     try { data = await api(`/items/${encodeURIComponent(id)}/live`); }
     catch (err) {
@@ -99,6 +113,7 @@
       return;
     }
     if (state.open !== id) return;
+    checked = id;
     if (data.running || data.live) {
       wasRunning.add(id);
       draw(id, data);
@@ -266,5 +281,6 @@
   }
 
   setInterval(tick, TICK_MS);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
   window.ConsoleLive = { linkFiles };
 })();

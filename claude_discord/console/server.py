@@ -98,6 +98,7 @@ from .triage import (
     apply_triage,
 )
 from .triage_models import CLAUDE_TRIAGE_MODEL, BackendAsk, installed
+from .unchanged import signed_response
 from .uploads import (
     MAX_ATTACHMENTS_PER_REPLY,
     UploadError,
@@ -263,17 +264,8 @@ def _listed(value: object) -> list[object]:
 
 
 def _board_response(payload: dict[str, Any], *, since: str | None) -> web.Response:
-    """The board, or only ``unchanged`` when the client already holds this exact content.
-
-    The signature covers everything but the timestamp, so a poll that finds nothing new
-    costs a few bytes instead of the whole board, on the wire and in the browser.
-    """
-    body = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    sig = hashlib.sha256(body.encode("utf-8")).hexdigest()[:32]
-    generated_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    if since and since == sig:
-        return web.json_response({"unchanged": True, "sig": sig, "generated_at": generated_at})
-    return web.json_response({**payload, "sig": sig, "generated_at": generated_at})
+    """The board, or only ``unchanged`` when the client already holds this exact content."""
+    return signed_response(payload, since=since)
 
 
 class _StaticFiles:
@@ -1296,7 +1288,8 @@ class ConsoleServer:
         key = await self._conversation_key(request.match_info["item_id"])
         if key is not None and self.conversations is not None:
             history = await self.conversations.history(key, limit)
-            return web.json_response({"messages": [with_kind(m.as_dict()) for m in history]})
+            payload = {"messages": [with_kind(m.as_dict()) for m in history]}
+            return signed_response(payload, since=request.rel_url.query.get("since"))
         thread, err = await self._thread_for(request.match_info["item_id"])
         if err:
             return err
@@ -1305,7 +1298,7 @@ class ConsoleServer:
         except Exception as exc:
             logger.warning("console: history of %s failed: %s", thread.id, exc)
             return _error("could not read the thread", 502)
-        return web.json_response({"messages": messages})
+        return signed_response({"messages": messages}, since=request.rel_url.query.get("since"))
 
     async def _history_window(self, thread: Any, limit: int) -> list[dict[str, object]]:
         """The latest *limit* conversation messages, oldest first, with the activity between them.

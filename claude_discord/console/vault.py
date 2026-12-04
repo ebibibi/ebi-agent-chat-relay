@@ -29,7 +29,7 @@ import threading
 import time
 from datetime import date
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, NamedTuple
 
 MAX_NOTE_BYTES = 2_000_000
 MAX_FILE_BYTES = 20_000_000
@@ -257,6 +257,27 @@ def wikilinks(text: str) -> list[str]:
     return list(seen)
 
 
+class _Snapshot(NamedTuple):
+    """One walk of the vault: the exclusion list it applied and what it found."""
+
+    patterns: list[str] | None
+    paths: list[str]
+    by_name: dict[str, list[str]]
+    known: frozenset[str]
+    stamps: dict[str, int]  # folder -> st_mtime_ns at the walk
+
+
+def _unchanged(stamps: dict[str, int]) -> bool:
+    """Whether every folder still has the mtime it had at the walk."""
+    for directory, stamp in stamps.items():
+        try:
+            if os.stat(directory).st_mtime_ns != stamp:
+                return False
+        except OSError:
+            return False
+    return True
+
+
 class NoteIndex:
     """File names in the vault for Obsidian-style link resolution, plus backlinks.
 
@@ -268,19 +289,31 @@ class NoteIndex:
         self.vault = vault
         self._lock = threading.Lock()
         self._built = 0.0
-        self._patterns: list[str] | None = None
-        self._paths: list[str] = []
-        self._by_name: dict[str, list[str]] = {}
+        # Everything one walk produced, swapped in as a single object so a reader never
+        # pairs paths from one walk with the exclusion list of another.
+        self._snap = _Snapshot(None, [], {}, frozenset(), {})
         self._links: dict[str, tuple[float, list[str]]] = {}
 
-    def _walk(self) -> list[str]:
+    @property
+    def _paths(self) -> list[str]:
+        return self._snap.paths
+
+    @property
+    def _by_name(self) -> dict[str, list[str]]:
+        return self._snap.by_name
+
+    def _walk(self, patterns: list[str], stamps: dict[str, int]) -> list[str]:
+        """Every visible file; records each visited folder's mtime in *stamps*."""
         root = self.vault.root
         if root is None:
             return []
-        patterns = self.vault.patterns()
         out = []
         for directory, dirs, files in os.walk(root, followlinks=False):
             base = Path(directory)
+            try:
+                stamps[directory] = os.stat(directory).st_mtime_ns
+            except OSError:
+                stamps[directory] = -1
             rel_dir = base.relative_to(root).as_posix()
             dirs[:] = sorted(
                 d
@@ -299,45 +332,66 @@ class NoteIndex:
         return sorted(out)
 
     def refresh(self, *, force: bool = False) -> None:
-        """Rebuild when stale, and at once when the exclusion list changed (never fail open)."""
+        """Rebuild when stale, and at once when the exclusion list changed (never fail open).
+
+        A stale index is first checked against the mtime of every folder the last walk
+        visited: adding, removing or renaming a file changes its folder's mtime, so when
+        none moved the names are still right and the walk (over a second of CPU on a
+        vault of 15,000 files) is skipped. File contents are not part of this index.
+        """
         with self._lock:
             patterns = self.vault.patterns()
+            snap = self._snap
+            same_patterns = patterns == snap.patterns
             fresh = time.monotonic() - self._built < INDEX_SECONDS
-            if not force and self._paths and fresh and patterns == self._patterns:
-                return
-            self._patterns = patterns
-            paths = self._walk()
+            if not force and snap.paths and same_patterns:
+                if fresh:
+                    return
+                if _unchanged(snap.stamps):
+                    self._built = time.monotonic()
+                    return
+            stamps: dict[str, int] = {}
+            paths = self._walk(patterns, stamps)
             by_name: dict[str, list[str]] = {}
             for rel in paths:
                 name = PurePosixPath(rel).name.lower()
                 by_name.setdefault(name, []).append(rel)
                 if name.endswith(".md"):
                     by_name.setdefault(name[:-3], []).append(rel)
-            self._paths, self._by_name, self._built = paths, by_name, time.monotonic()
+            self._snap = _Snapshot(list(patterns), paths, by_name, frozenset(paths), stamps)
+            self._built = time.monotonic()
 
-    def _visible(self, paths: list[str]) -> list[str]:
-        """Drop anything the current exclusion list hides, whatever the index holds."""
+    def _visible(self, paths: list[str], snap: _Snapshot | None = None) -> list[str]:
+        """Drop anything the current exclusion list hides, whatever the index holds.
+
+        Paths from an index walked under exactly the current list were filtered by it
+        already; re-matching every candidate on each link resolution is what made the
+        goals view cost seconds of CPU.
+        """
         patterns = self.vault.patterns()
+        if snap is not None and snap.patterns == patterns:
+            return list(paths)
         return [p for p in paths if not excluded(p, patterns)]
 
     def resolve(self, target: str, source: str = "") -> dict[str, Any]:
-        found = self._resolve(target, source)
-        if found["path"] is not None and not self._visible([found["path"]]):
+        self.refresh()
+        snap = self._snap
+        found = self._resolve(target, source, snap)
+        if found["path"] is not None and not self._visible([found["path"]], snap):
             return {"path": None, "candidates": []}
-        return {"path": found["path"], "candidates": self._visible(found["candidates"])}
+        return {"path": found["path"], "candidates": self._visible(found["candidates"], snap)}
 
-    def _resolve(self, target: str, source: str = "") -> dict[str, Any]:
+    def _resolve(self, target: str, source: str, snap: _Snapshot) -> dict[str, Any]:
         """Where ``[[target]]`` in note *source* points: ``{"path", "candidates"}``.
 
         Obsidian's order: a path from the vault root, then relative to the source note,
         then a unique file name; with several files of that name, the one closest to the
         source wins (same folder, then the shortest path).
         """
-        self.refresh()
         name = link_target(target)
         if not name:
             return {"path": None, "candidates": []}
-        known = set(self._paths)
+        known = snap.known
         wanted = [name, f"{name}.md"]
         for candidate in wanted:
             if candidate.lstrip("/") in known:
@@ -348,9 +402,9 @@ class NoteIndex:
             if joined in known:
                 return {"path": joined, "candidates": []}
         if "/" in name:
-            tails = [p for p in self._paths if any(p.endswith("/" + w) for w in wanted)]
+            tails = [p for p in snap.paths if any(p.endswith("/" + w) for w in wanted)]
         else:
-            tails = list(dict.fromkeys(self._by_name.get(name.lower(), [])))
+            tails = list(dict.fromkeys(snap.by_name.get(name.lower(), [])))
         if not tails:
             return {"path": None, "candidates": []}
         same = [p for p in tails if PurePosixPath(p).parent == source_dir]

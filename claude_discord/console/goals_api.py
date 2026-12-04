@@ -16,6 +16,7 @@ from aiohttp import web
 
 from . import goal_brief
 from . import goals as gl
+from .unchanged import signed_response
 from .vault import VaultConflictError, VaultError
 from .work_repo import WorkItemError, thread_item_id
 from .workspace import WorkspaceError
@@ -159,7 +160,7 @@ class GoalRoutes:
         for holder, ids in zip(data["goals"] + data["outside"], groups, strict=True):
             holder["deliverables"] = await self._deliverables(items, ids)
         data["doing"] = await self._doing(items, [i for ids in groups for i in ids])
-        return web.json_response(data)
+        return signed_response(data, since=request.rel_url.query.get("since"))
 
     # -- writing --------------------------------------------------------------------------
     async def change(self, request: web.Request) -> web.Response:
