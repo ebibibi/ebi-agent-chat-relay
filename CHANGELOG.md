@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 All notable changes to this project will be documented in this file.
 
@@ -8,6 +8,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [5.4.0] - 2026-12-04 — 軽量化バーン！
+
+### Performance
+
+The Console and the bot behind it had been getting slower as history piled up. This release
+measures where the time went in production and removes it:
+
+- The board polled every few seconds now leaves out finished items untouched for a week (the
+  Done and Goals views and finished-item searches still get all of them), and answers
+  `unchanged` when the client already holds the same content: about 346 KB → about 100 KB
+  per poll (#1710).
+- Workspace parsing is cached by file fingerprint: an unchanged `status.md` or `overview.md`
+  is not parsed again on every poll (#1710, #1724).
+- Shell assets are referenced with a content version and cached as immutable: reopening the
+  Console no longer downloads about seventy scripts and stylesheets (over 1.2 MB) (#1726).
+- SQLite connections are pooled instead of opened per query (`CCDB_SQLITE_POOL=0` restores
+  the old behaviour); the Goals view reads thread situations in one query. New opens of
+  `sessions.db` went from about 8 per second to none (#1732).
+- `/live`, `/messages` and `/goals` polling is lighter (unchanged answers, fewer and smaller
+  requests), and the Vault index rereads only the folders that changed (#1730, #1740).
 
 ### Fixed
 
