@@ -64,6 +64,9 @@ for (const width of [1440,390]) test(`independent manager and child AI pickers a
  });
  await page.evaluate(()=>openItem('t100'));
  if(width===390)await page.locator('.d-more').click();
+ // Folded behind the "Auto" line by default (#1760): one tap opens the pickers.
+ assert.equal(await page.locator('.team-child-ai').isVisible(),false);
+ await page.locator('.ai-fold-toggle').click();
  await page.locator('.team-child-ai').click();
  await page.locator('.backend-picker').getByRole('button',{name:'pi',exact:true}).click();
  await page.locator('.backend-picker').getByRole('button',{name:'provider/gpt-6.1-sol',exact:true}).click();

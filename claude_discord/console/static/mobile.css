@@ -16,6 +16,9 @@
   .mobile-tools .btn, .mobile-tools input, .mobile-tools select { min-height: 44px; }
   .mobile-tools .team-settings { padding: 0; border: 0; flex-shrink: 0; }
   .mobile-tools .team-settings .btn { flex: 1 1 100%; text-align: left; }
+  /* Context about to run out stays in the head row while folded (aifold.js): the percentage only. */
+  .detail .d-head-row > .d-ctx.ai-urgent { flex: none; padding: 0 4px; font-size: 12px; }
+  .detail .d-head-row > .d-ctx .d-ctx-more { display: none; }
   .detail .mobile-tools .d-drawer { padding: 0; border: 0; max-height: none; overflow: visible; }
   .mobile-tools .controls label { flex-wrap: wrap; min-width: 0; max-width: 100%; }
   .mobile-tools input, .mobile-tools select { min-width: 0; max-width: 100%; font-size: 16px; }
