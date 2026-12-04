@@ -51,7 +51,7 @@ const I18N = {
     paste_wait: "A file is still uploading",
     slash_hint: "Type / for commands", compact_enter_hint: "Enter to compact", compact_done: "Conversation compacted. Context usage will be measured on the next reply.", compacting: "Compacting the conversation… (up to a few minutes)", slash_desc: { backend: "Switch the AI backend for this conversation",
       model: "Choose the model for the current backend", effort: "Set the reasoning effort",
-      compact: "Summarize the conversation to free up context", context: "Show context window usage", cost: "Show token usage and cost" }, send: "Send", hour: "1h", tomorrow: "Tomorrow", week: "Next week",
+      compact: "Summarize the conversation to free up context", context: "Show context window usage", cost: "Show token usage and cost" }, send: "Send", sending: "Sending…", hour: "1h", tomorrow: "Tomorrow", week: "Next week",
     pressed: (l) => `Pressed: ${l}`,
     clear: "Clear", loading: "Loading…", capturing: "Adding task…", sent: "Sent — the agent will pick it up", sent_live: "Sent into the running turn — the agent reads it while it works", started: "Started", captured: "Added to To do",
     today: "Today", yesterday: "Yesterday",
@@ -105,7 +105,7 @@ const I18N = {
     paste_wait: "ファイルをアップロード中です",
     slash_hint: "/ でコマンド", compact_enter_hint: "Enterで圧縮", compact_done: "会話を圧縮しました。コンテキスト使用量は次の返信後に更新されます。", compacting: "会話を圧縮しています…（数分かかることがあります）", slash_desc: { backend: "この会話のAIバックエンドを切り替える",
       model: "今のバックエンドのモデルを選ぶ", effort: "推論の強さ（effort）を設定する",
-      compact: "ここまでの会話を要約してコンテキストを空ける", context: "コンテキストの使用量を見る", cost: "トークン使用量と料金を見る" }, send: "送信", hour: "1時間", tomorrow: "明日", week: "来週",
+      compact: "ここまでの会話を要約してコンテキストを空ける", context: "コンテキストの使用量を見る", cost: "トークン使用量と料金を見る" }, send: "送信", sending: "送信中…", hour: "1時間", tomorrow: "明日", week: "来週",
     pressed: (l) => `押しました: ${l}`,
     clear: "解除", loading: "読み込み中…", capturing: "タスクを登録中…", sent: "送りました。エージェントが拾います", sent_live: "実行中のエージェントに届けました。作業を続けながら読みます", started: "スレッドを開始しました", captured: "「やること」に追加しました",
     today: "今日", yesterday: "昨日",
@@ -776,7 +776,7 @@ function buildDetail(pane, item, key) {
       h("div", { class: "reply-main" }, meta, tray, box),
       h("div", { class: "reply-side" }, window.ConsolePaste.button(item.id), window.ConsoleNight.button(box),
         window.ConsoleHtmlBrief.button(box, item.workspace_path),
-        h("button", { class: "btn primary", type: "submit", text: T.send })));
+        h("button", { class: "btn primary reply-send", type: "submit", text: T.send })));
     main.push(form);
     box.value = state.drafts[item.id] || "";
     window.ConsolePaste.attach(box, item.id, tray);
@@ -1182,6 +1182,16 @@ async function patch(id, changes) {
 const isSendKey = (e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing;
 // Items with a send in flight: repeated Ctrl+Enter or clicks must not post the text twice.
 const sending = new Set();
+// The reply POST waits for the chat thread to take the message, often seconds; the button
+// shows that wait at once, before any request, so a press never looks ignored (#1715).
+function setReplyBusy(box, busy) {
+  box.disabled = busy;
+  const button = box.form?.querySelector(".reply-send");
+  if (!button) return;
+  button.disabled = busy;
+  button.setAttribute("aria-busy", String(busy));
+  button.textContent = busy ? T.sending : T.send;
+}
 async function sendReply(id, box) {
   if (sending.has(id)) return;
   const text = box.value.trim();
@@ -1189,7 +1199,7 @@ async function sendReply(id, box) {
   if (files === null) { toast(T.paste_wait); return; }
   if (!text && !files.length) return;
   sending.add(id);
-  box.disabled = true;
+  setReplyBusy(box, true);
   try {
     // "/backend codex", "/model opus", "/kb-save …": a command, not a reply.
     if (!files.length && await window.ConsoleSlash.run(id, text)) {
@@ -1209,7 +1219,7 @@ async function sendReply(id, box) {
     await refresh();
     setTimeout(() => loadMessages(id), 1500);
   } catch (err) { toast(err.message); }
-  finally { sending.delete(id); box.disabled = false; box.focus(); }
+  finally { sending.delete(id); setReplyBusy(box, false); box.focus(); }
 }
 async function startItem(id) {
   try {
