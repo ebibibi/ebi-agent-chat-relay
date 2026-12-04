@@ -169,6 +169,10 @@ button.slash-now:hover { border-color: var(--accent); }
 .focus-rest-toggle:hover, .focus-rest-toggle:focus-visible { color: inherit; }
 .focus-rest-count { min-width: 1.6em; padding: 0 6px; border-radius: 9px; background: rgba(127,127,127,.18); text-align: center; font-size: 12px; }
 .focus-rest-action { margin-left: auto; font-weight: 400; font-size: 12px; }
+/* 🏁 Complete all candidates (bulk.js candidatesButton), beside the candidates header. */
+.group.focus-rest.has-all { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.group.focus-rest.has-all .focus-rest-toggle { flex: 1 1 220px; width: auto; }
+.btn.bulk-candidates { min-height: 36px; white-space: nowrap; }
 .tw { display: inline-block; width: 16px; color: var(--dim); text-align: center; }
 
 .pri { display: inline-block; min-width: 24px; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; text-align: center; }

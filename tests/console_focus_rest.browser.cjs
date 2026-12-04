@@ -60,7 +60,7 @@ test('every unfinished item is listed once; ranked work stays on top', {timeout:
   assert.deepEqual(shown.slice(3), ['review', 'idle', 'run']);
   assert.deepEqual(await headers(page), ['▾ 📂 その他の未完了 2 畳む', '▾ 🤖 AIが作業中 1 畳む', '▸ 🏁 完了候補 2 表示']);
   // Candidates are folded behind their count, one tap away.
-  await page.locator('.focus-rest-candidates button').click();
+  await page.locator('.focus-rest-candidates .focus-rest-toggle').click();
   shown = await ids(page);
   assert.deepEqual(shown.slice(-2).sort(), ['c1', 'c2']);
   const openIds = ['now', 'later', 'deep', 'idle', 'review', 'run', 'c1', 'c2'];
@@ -86,11 +86,11 @@ test('items a filter hides are counted and shown on one tap', {timeout: 30000}, 
 
 test('Focus with the rest stays inside a phone screen (390px)', {timeout: 30000}, async t => {
   const page = await open(t, board(), {width: 390});
-  await page.locator('.focus-rest-candidates button').click();
+  await page.locator('.focus-rest-candidates .focus-rest-toggle').click();
   await page.locator('#list .row[data-item-id="c1"]').waitFor();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 0, `no horizontal scroll (${overflow}px)`);
-  const box = await page.locator('.focus-rest-candidates button').boundingBox();
+  const box = await page.locator('.focus-rest-candidates .focus-rest-toggle').boundingBox();
   assert.ok(box.height >= 40 && box.width <= 390, `tap target ${box.width}x${box.height}`);
 });
 

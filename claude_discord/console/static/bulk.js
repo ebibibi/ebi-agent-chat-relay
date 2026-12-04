@@ -1,8 +1,10 @@
 // Selection is tied to IDs; range anchors are tied to the displayed row occurrence.
+// "Complete all candidates" (finishCandidates) runs the same loop over every 🏁 thread shown,
+// without completing the work of a child that is not itself a candidate.
 "use strict";
 window.ConsoleBulk = (() => {
   const selected = new Set(), errors = new Map();
-  let order = [], anchor = null, busy = false, message = '';
+  let order = [], anchor = null, busy = false, message = '', scope = null;
   const ja = () => document.documentElement.lang === 'ja';
   function sync(rows) {
     const occurrences = new Map();
@@ -22,8 +24,34 @@ window.ConsoleBulk = (() => {
     }
     order = next;
   }
+  // Which of `ids` (plus their 🏁 descendants) to complete, children first. A thread is a
+  // target only while it is a completion candidate and no turn is running or queued; one
+  // with an unfinished descendant that is not a candidate is skipped, so finishing a parent
+  // never leaves a working or waiting child behind it. Pure: tested without a browser.
+  function candidateTargets(items, ids) {
+    const kids = new Map();
+    for (const i of items) if (i.parent_id) kids.set(i.parent_id, [...(kids.get(i.parent_id) || []), i]);
+    const byId = new Map(items.map(i => [i.id, i]));
+    const isCandidate = i => Boolean(i) && i.bucket === 'candidate' && !i.running && !i.queued;
+    const blocked = (id, seen = new Set()) => (kids.get(id) || []).some(child => {
+      if (seen.has(child.id)) return false;
+      seen.add(child.id);
+      return (child.bucket !== 'done' && !isCandidate(child)) || blocked(child.id, seen);
+    });
+    const requested = new Set(ids), seen = new Set(), result = [], skipped = [];
+    const visit = (id, inherited) => {
+      if (seen.has(id)) return;
+      seen.add(id);
+      const wanted = isCandidate(byId.get(id)) && (inherited || requested.has(id));
+      for (const child of kids.get(id) || []) visit(child.id, wanted);
+      if (wanted) (blocked(id) ? skipped : result).push(id);
+    };
+    ids.forEach(id => visit(id, false));
+    return {ids: result, skipped};
+  }
   function choose(id, key, range) {
     if (busy) return;
+    scope = null;
     const visible = new Set(order.map(row => row.id));
     for (const chosen of selected) if (!visible.has(chosen)) selected.delete(chosen);
     errors.clear(); message = '';
@@ -49,10 +77,15 @@ window.ConsoleBulk = (() => {
       'aria-label':(ja()?'まとめて操作する対象に選択: ':'Select for bulk action: ')+(item.title || item.id),
       onclick:e => { e.stopPropagation(); choose(item.id,key,e.shiftKey); }});
   }
-  function clear() { if (busy) return; selected.clear(); errors.clear(); anchor=null; message=''; renderList(); }
+  function clear() { if (busy) return; selected.clear(); errors.clear(); anchor=null; message=''; scope=null; renderList(); }
+  // Retrying after "complete all candidates" re-applies the candidate rule to what failed.
+  const pending = () => scope === 'candidates' ? candidateTargets(state.items, [...selected]).ids :
+    window.ConsoleFinish.targets([...selected]);
   async function finish() {
     if (busy || !selected.size) return;
-    const ids = window.ConsoleFinish.targets([...selected]);
+    await run(pending());
+  }
+  async function run(ids) {
     busy = true; errors.clear(); message = ja()?'完了処理中…':'Completing…'; renderList();
     const result = await window.ConsoleFinish.completeMany(ids, (n) => {
       message = ja()?`完了処理中 ${n}/${ids.length}`:`Completing ${n}/${ids.length}`; toolbar();
@@ -64,10 +97,50 @@ window.ConsoleBulk = (() => {
     await refresh();
     busy=false; renderList();
   }
+  function confirmText(targets, skipped) {
+    const names = targets.slice(0, 3).map(id => `・${(state.byId.get(id)?.title || id).slice(0, 40)}`);
+    const more = targets.length - names.length;
+    return ja() ? [`🏁 完了候補 ${targets.length}件をすべて完了にします。`, ...names,
+      ...(more > 0 ? [`…ほか${more}件`] : []),
+      ...(skipped.length ? [`※ 作業中・判断待ちの子スレッドがある${skipped.length}件は対象外です。`] : [])].join('\n') :
+      [`🏁 Complete all ${targets.length} completion candidates?`, ...names,
+        ...(more > 0 ? [`…and ${more} more`] : []),
+        ...(skipped.length ? [`Skipped ${skipped.length} with a child still working or waiting.`] : [])].join('\n');
+  }
+  // `ids`: the candidates the human is looking at. Re-read at the click, not at render time.
+  async function finishCandidates(ids) {
+    if (busy) return;
+    const {ids: targets, skipped} = candidateTargets(state.items, ids);
+    if (!targets.length) {
+      message = ja() ? '完了にできる完了候補はありません' : 'No completion candidates to complete';
+      toolbar(); return;
+    }
+    if (!window.confirm(confirmText(targets, skipped))) return;
+    selected.clear(); errors.clear(); anchor = null; scope = 'candidates';
+    targets.forEach(id => selected.add(id));
+    await run(targets);
+    if (!errors.size) scope = null;
+  }
+  const label = n => (ja() ? `🏁 完了候補をすべて完了（${n}件）` : `🏁 Complete all candidates (${n})`);
+  // The button beside a list of candidates; `ids` are the candidates that list shows.
+  function candidatesButton(ids, cls = '') {
+    const n = candidateTargets(state.items, ids).ids.length;
+    if (!n) return null;
+    return h('button', {type:'button', class:`btn bulk-candidates ${cls}`.trim(), disabled:busy,
+      text:busy ? (ja() ? '処理中…' : 'Completing…') : label(n),
+      onclick:e => { e.stopPropagation(); finishCandidates(ids); }});
+  }
+  // The candidate view, or a status filter narrowed to candidates alone, offers it in the bar.
+  function listCandidates() {
+    const onlyCandidates = state.view === 'candidate' || window.ConsoleStatusFilter?.only?.('candidate');
+    if (!onlyCandidates || state.view === 'focus') return [];
+    return [...new Set(order.map(r => r.id))].filter(id => state.byId.get(id)?.bucket === 'candidate');
+  }
   function toolbar() {
     const bar = $('bulk-bar'); if (!bar) return;
-    bar.dataset.active = String(Boolean(selected.size || busy || message || errors.size));
-    const targets = window.ConsoleFinish.targets([...selected]);
+    const all = selected.size || busy ? null : candidatesButton(listCandidates());
+    bar.dataset.active = String(Boolean(selected.size || busy || message || errors.size || all));
+    const targets = pending();
     const count = ja()?`${selected.size}件選択・完了対象 ${targets.length}件（子を含む）`:
       `${selected.size} selected · ${targets.length} to complete (including children)`;
     bar.replaceChildren(h('span',{id:'bulk-count',text:selected.size?count:
@@ -75,9 +148,10 @@ window.ConsoleBulk = (() => {
       h('button',{id:'bulk-finish',class:'btn',type:'button',disabled:busy||!selected.size,
         text:busy?(ja()?'処理中…':'Completing…'):errors.size?(ja()?'失敗分を再試行':'Retry failed'):(ja()?'まとめて完了':'Complete selected'),onclick:finish}),
       h('button',{id:'bulk-clear',class:'btn',type:'button',disabled:busy||!selected.size,text:ja()?'選択解除':'Clear selection',onclick:clear}),
+      ...(all ? [all] : []),
       h('span',{id:'bulk-status',role:'status',text:message}),
       h('ul',{id:'bulk-errors',hidden:!errors.size},...[...errors].map(([id,error])=>h('li',{
         text:`${state.byId.get(id)?.title || id}: ${error}`}))));
   }
-  return {sync,click,checkbox,toolbar,clear,has:id=>selected.has(id)};
+  return {sync,click,checkbox,toolbar,clear,has:id=>selected.has(id),candidateTargets,candidatesButton,finishCandidates};
 })();

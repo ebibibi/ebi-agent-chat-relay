@@ -49,5 +49,5 @@ window.ConsoleStatusFilter = (() => {
         T.st[s], () => toggle(s))));
   }
 
-  return { apply, bar, active: () => on.size > 0 };
+  return { apply, bar, active: () => on.size > 0, only: (status) => on.size === 1 && on.has(status) };
 })();
