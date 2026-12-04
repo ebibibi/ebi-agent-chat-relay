@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -166,6 +167,28 @@ def _positive_int(value: object) -> int | None:
     return number if number > 0 else None
 
 
+_JOB_NAME = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
+
+
+def _caller(body: dict[str, Any]) -> tuple[int | str | None, str | None]:
+    """Who asks for the close: a thread ID, or a job name for a caller with no thread."""
+    if body.get("from_thread") is not None:
+        thread = _positive_int(body.get("from_thread"))
+        if thread is None:
+            return None, "from_thread must be a positive thread ID"
+        return thread, None
+    job = body.get("from_job")
+    if job is None:
+        return None, "from_thread (your thread ID) or from_job (your job name) is required"
+    if not isinstance(job, str) or not _JOB_NAME.fullmatch(job):
+        return None, "from_job must be 1-64 characters of letters, digits, '_', '.', ':' or '-'"
+    return job, None
+
+
+def _caller_label(caller: int | str | None) -> str:
+    return f"job {caller}" if isinstance(caller, str) else f"thread {caller}"
+
+
 def _days(request: web.Request, name: str, default: int, limit: int) -> int | None:
     raw = request.rel_url.query.get(name)
     if raw is None or raw == "":
@@ -178,7 +201,9 @@ async def handle_auto_close(request: web.Request, closer: AutoCloser) -> web.Res
     """``POST /api/threads/{thread_id}/auto-close`` for a housekeeping job.
 
     Body: ``{"from_thread": <int>, "reason": "...", "summary": "...",
-    "human_next_step": false, "followup": "<where it was recorded>"}``.
+    "human_next_step": false, "followup": "<where it was recorded>"}``. A caller
+    that is not a thread (a scheduled script) names itself with ``from_job``
+    instead of ``from_thread`` (#1745); the identity is only logged.
     200 when closed (or judged in dry-run), 403 when the operator has not
     enabled sweeps, 409 when a measured fact or a missing ``followup`` keeps it open.
     """
@@ -191,9 +216,9 @@ async def handle_auto_close(request: web.Request, closer: AutoCloser) -> web.Res
         return web.json_response({"error": "Invalid JSON"}, status=400)
     if not isinstance(body, dict):
         return web.json_response({"error": "Body must be a JSON object"}, status=400)
-    caller = _positive_int(body.get("from_thread"))
-    if caller is None:
-        return web.json_response({"error": "from_thread (your thread ID) is required"}, status=400)
+    caller, error = _caller(body)
+    if error:
+        return web.json_response({"error": error}, status=400)
     if caller == thread_id:
         return web.json_response(
             {"error": "A sweep closes other threads; close your own with /candidate"}, status=400
@@ -208,7 +233,7 @@ async def handle_auto_close(request: web.Request, closer: AutoCloser) -> web.Res
             status=403,
         )
     verdict = await closer.close(thread_id, closure)
-    logger.info("auto-close requested by thread %d for thread %d", caller, thread_id)
+    logger.info("auto-close requested by %s for thread %d", _caller_label(caller), thread_id)
     status = 200 if verdict.eligible else 409
     return web.json_response(
         {"status": "closed" if verdict.close else "kept", "auto_close": verdict.as_dict()},

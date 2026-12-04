@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the goals config file or `CCDB_CONSOLE_FRAME_ORIGINS`), and the share of the last 7 / 30 days'
   work that serves a goal. The classic / secretary display-mode switch is removed: the menu leads
   with Goals, Focus and the secretary, and the language picker sits at the bottom of the menu.
+- `POST /api/threads/{id}/auto-close` accepts `from_job` (a job name) from a caller that is not a
+  thread, so a scheduled watcher can close the notification threads it opened once the event behind
+  them is resolved; every other auto-close rule is unchanged (#1745).
 - Console Goals view places older threads by itself: a slow background pass asks the triage model,
   once per thread state, which Workspace entry a thread nobody placed belongs to (unbound, or bound
   only to a context that has projects), and binds sure answers as `inferred`; a person's choices
