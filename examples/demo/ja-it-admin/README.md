@@ -13,6 +13,14 @@ Scroll Focus to the bottom. The ranking above is unchanged; below it, 📂 そ�
 are counted under 絞り込みで非表示 and appear on one tap. No unfinished thread is missing and
 none is listed twice. Repeat at phone width.
 
+## Complete every candidate at once
+
+Beside 🏁 完了候補 (folded or open), press 🏁 完了候補をすべて完了（N件）. One confirmation lists
+the count and the first titles; OK completes them, children before parents, with the same
+progress and retry as まとめて完了. A candidate whose child is still working or waiting is
+skipped and said so in the confirmation, and that child stays open. The 完了候補 view, or the
+status chip narrowed to 🏁 alone, offers the same button in the bulk bar.
+
 ## Decision card cleanup
 
 Open a thread's situation panel or the secretary home and dismiss one obsolete request with

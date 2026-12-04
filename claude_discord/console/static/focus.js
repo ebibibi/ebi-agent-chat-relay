@@ -200,16 +200,19 @@ window.ConsoleFocus = (() => {
     ];
   }
 
-  function restHeader(key, n) {
+  function restHeader(key, list) {
+    const n = list.length;
     const open = restOpen[key];
     const t = restText();
-    return h("li", { class: `group focus-rest focus-rest-${key}` },
+    // Candidates can be finished all at once from here, folded or not (bulk.js).
+    const all = key === "candidates" ? window.ConsoleBulk?.candidatesButton(list.map((i) => i.id), "focus-rest-all") : null;
+    return h("li", { class: `group focus-rest focus-rest-${key}` + (all ? " has-all" : "") },
       h("button", { type: "button", class: "focus-rest-toggle", "aria-expanded": open ? "true" : "false",
         title: t.hint, onclick: () => toggleRest(key) },
         h("span", { class: "focus-rest-caret", text: open ? "▾" : "▸" }),
         h("span", { class: "focus-rest-label", text: t[key] }),
         h("span", { class: "focus-rest-count", text: String(n) }),
-        h("span", { class: "focus-rest-action dim", text: open ? t.hide : t.show })));
+        h("span", { class: "focus-rest-action dim", text: open ? t.hide : t.show })), all);
   }
 
   // The rows under the ranking: each lower section with its count, open or folded.
@@ -232,7 +235,7 @@ window.ConsoleFocus = (() => {
       // Only a section that is open draws its families; a folded one leaves them to later ones.
       if (restOpen[key]) list.forEach((i) => placed.add(rootOf(i)));
       if (!list.length) continue;
-      out.push({ node: restHeader(key, list.length) });
+      out.push({ node: restHeader(key, list) });
       if (restOpen[key]) out.push(...list.map((item) => ({ item, depth: 0 })));
     }
     return out;

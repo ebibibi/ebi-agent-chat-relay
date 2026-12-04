@@ -224,3 +224,53 @@ test('refresh preserves a nested family row as the scroll anchor', async t => {
   assert.equal(after.id,before.id);
   assert.ok(Math.abs(after.offset-before.offset)<1);
 });
+
+const cand = (id, extra = {}) => fixture(id, {status:'candidate', bucket:'candidate', ...extra});
+test('candidate view: one button completes every candidate, never a working child', async t => {
+  const app = await setup(t, [cand('c1'), cand('c2'), cand('p'), cand('k',{parent_id:'p'}),
+    cand('blocked'), fixture('w',{parent_id:'blocked',status:'waiting',bucket:'me'}), cand('run',{running:true}), fixture('idle')]);
+  await app.page.evaluate(() => setView('candidate'));
+  const button = app.page.locator('#bulk-bar .bulk-candidates');
+  assert.equal(await button.innerText(), '🏁 Complete all candidates (4)');
+  const prompts = [];
+  app.page.on('dialog', d => { prompts.push(d.message()); d.accept(); });
+  await button.click();
+  await app.page.waitForFunction(() => document.querySelector('#bulk-status').textContent.includes('4 completed'));
+  assert.match(prompts[0], /Complete all 4 completion candidates/);
+  assert.match(prompts[0], /Skipped 1 with a child still working or waiting/);
+  assert.deepEqual([...app.requests].sort(), ['c1','c2','k','p']);
+  assert.ok(app.requests.indexOf('k') < app.requests.indexOf('p'), 'child before parent');
+  for (const id of ['blocked','w','run','idle']) assert.notEqual(app.items.find(i=>i.id===id).bucket,'done',id);
+});
+test('cancelling the confirmation completes nothing; a failure can be retried', async t => {
+  const app = await setup(t, [cand('a'), cand('b')]);
+  await app.page.evaluate(() => setView('candidate'));
+  app.page.once('dialog', d => d.dismiss());
+  await app.page.locator('#bulk-bar .bulk-candidates').click();
+  assert.deepEqual(app.requests, []);
+  app.fail.add('b');
+  app.page.once('dialog', d => d.accept());
+  await app.page.locator('#bulk-bar .bulk-candidates').click();
+  await app.page.waitForFunction(() => document.querySelector('#bulk-status').textContent.includes('1 failed'));
+  app.fail.clear();
+  await app.page.locator('#bulk-finish').click();
+  await app.page.waitForFunction(() => document.querySelector('#bulk-status').textContent.includes('1 completed'));
+  assert.deepEqual(app.requests, ['a','b','b']);
+});
+test('Focus offers it on the folded candidates header, in Japanese too', async t => {
+  const app = await setup(t, [cand('c1'), cand('c2'), fixture('idle')]);
+  await app.page.evaluate(() => { document.documentElement.lang = 'ja'; setView('focus'); });
+  const button = app.page.locator('.focus-rest-candidates .bulk-candidates');
+  assert.equal(await button.innerText(), '🏁 完了候補をすべて完了（2件）');
+  await app.page.setViewportSize({width:390, height:800});
+  const overflow = await app.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(overflow <= 0, `no horizontal scroll on a phone (${overflow}px)`);
+  const box = await button.boundingBox();
+  assert.ok(box && box.width <= 390 && box.height >= 36, `tap target ${box?.width}x${box?.height}`);
+  let prompt = '';
+  app.page.once('dialog', d => { prompt = d.message(); d.accept(); });
+  await button.click();
+  await app.page.waitForFunction(() => document.querySelector('#bulk-status').textContent.includes('2件を完了'));
+  assert.match(prompt, /完了候補 2件をすべて完了にします/);
+  assert.deepEqual([...app.requests].sort(), ['c1','c2']);
+});

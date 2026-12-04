@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Console: 🏁 Complete all candidates (N) finishes every completion candidate in one press,
+  after one confirmation that lists the count and the first titles. It sits beside Focus's
+  🏁 Completion candidates header and, in the candidate view or with the status chip narrowed
+  to 🏁 alone, in the bulk bar. Running or queued threads are left out, children finish before
+  their parents, and a candidate with a child still working or waiting is skipped with that
+  child left open. Progress, failures and retry are the same as Complete selected.
+
 ## [5.4.0] - 2026-12-04 — 軽量化バーン！
 
 ### Performance
