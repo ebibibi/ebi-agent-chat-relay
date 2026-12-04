@@ -28,7 +28,7 @@ window.ConsoleGoals = (() => {
       setup_save: "Use this note", no_workspace: "Goals need an Ebi Workspace vault.",
       missing: (p) => `The goals note ${p} is missing or hidden.`, loading: "Loading goals…",
       pick: "Goal", pick_auto: "Automatic", pick_none: "No goal", placed: { chosen: "your choice", project: "from the project", parent: "from the parent", context: "from the context" },
-      context_hint: "Threads bound to this context (and to none of its projects) go under this goal",
+      context_hint: "Threads bound to this context, or to a project in it that no goal links, go under this goal",
       project_pick: "Link a Workspace project", state: { paused: "⏸ paused", done: "✅ done" },
       start: "＋ Start work on this goal", start_ph: "What should the AI do for this goal? First line = title. Ctrl+Enter sends",
       start_send: "Start", started: "Started under the goal", into_goal: "Put under a goal ▾", into_pick: "Put this project under",
@@ -60,7 +60,7 @@ window.ConsoleGoals = (() => {
       setup_save: "このノートを使う", no_workspace: "目標を使うには Ebi Workspace のボールトが必要です。",
       missing: (p) => `目標のノート ${p} が見つからないか、非表示に設定されています。`, loading: "目標を読み込み中…",
       pick: "目標", pick_auto: "自動", pick_none: "目標なし", placed: { chosen: "あなたが選択", project: "プロジェクトから", parent: "親スレッドから", context: "コンテキストから" },
-      context_hint: "このコンテキストに紐づくスレッド（配下のプロジェクトのものを除く）をこの目標の下に置きます",
+      context_hint: "このコンテキストと、その配下でどの目標にも紐付いていないプロジェクトのスレッドを、この目標の下に置きます",
       project_pick: "Workspace のプロジェクトを紐づける", state: { paused: "⏸ 止めている", done: "✅ 達成" },
       start: "＋ この目標で仕事を始める", start_ph: "この目標のために AI に何をしてほしいか。1行目が題名。Ctrl+Enter で送信",
       start_send: "始める", started: "目標の下で仕事を始めました", into_goal: "この目標に入れる ▾", into_pick: "このプロジェクトを入れる目標",
@@ -549,24 +549,27 @@ window.ConsoleGoals = (() => {
     if (folded.has(goal.id)) return [];
     const byId = new Map(items.map((i) => [i.id, i]));
     const members = new Set(goal.items);
+    // Linked projects first, then the projects its linked contexts brought in (ADR-0035).
+    const linked = new Set(goal.projects.map((p) => p.path));
+    const nodes = [...goal.projects, ...(goal.context_projects || []).filter((p) => !linked.has(p.path))];
     const projectOf = (id, seen = new Set()) => {
       const it = byId.get(id);
       if (!it || seen.has(id)) return null;
       seen.add(id);
-      const own = goal.projects.find((p) => underPath(it.workspace_path, p.path));
+      const own = nodes.find((p) => underPath(it.workspace_path, p.path));
       if (own) return own.path;
       return it.parent_id && members.has(it.parent_id) ? projectOf(it.parent_id, seen) : null;
     };
-    const groups = new Map(goal.projects.map((p) => [p.path, []]));
+    const groups = new Map(nodes.map((p) => [p.path, []]));
     const direct = [];
     for (const id of goal.items) {
       const p = projectOf(id);
       (p ? groups.get(p) : direct).push(id);
     }
     const out = [];
-    for (const p of goal.projects) {
+    for (const p of nodes) {
       const ids = groups.get(p.path);
-      out.push({ node: projectNode(goal, p, ids, byId) });
+      out.push({ node: projectNode(goal, p, ids, byId, linked.has(p.path)) });
       out.push(...branch(`project:${p.path}`, ids, items, 1));
     }
     out.push(...branch(goal.id, direct, items));
@@ -582,7 +585,7 @@ window.ConsoleGoals = (() => {
         h("a", { class: "goal-chip undefined", href: overview, title: l.undefined_hint, text: l.undefined }));
   }
 
-  function projectNode(goal, project, ids, byId) {
+  function projectNode(goal, project, ids, byId, linked = true) {
     const l = L();
     const key = `project:${project.path}`;
     const open = ids.map((id) => byId.get(id)).filter((i) => i && i.bucket !== "done");
@@ -595,8 +598,10 @@ window.ConsoleGoals = (() => {
         h("a", { class: "goal-proj-title", href: `#note/${encodeURI(`02_Contexts/${project.path}/status.md`)}`, text: `🗂️ ${project.name}` }),
         m && m.total ? h("span", { class: "goal-chip", title: l.milestones, text: `${m.done}/${m.total}` }) : null,
         liveChip(c),
-        h("button", { type: "button", class: "goal-x", title: l.unlink, "aria-label": l.unlink,
-          onclick: () => send({ op: "unlink", id: goal.id, project: project.path }) }, "✕")),
+        // A project that came in through a linked context is not on the goal's line: no ✕.
+        linked ? h("button", { type: "button", class: "goal-x", title: l.unlink, "aria-label": l.unlink,
+          onclick: () => send({ op: "unlink", id: goal.id, project: project.path }) }, "✕")
+          : h("span", { class: "dim goal-via-context", title: l.context_hint, text: "🗃️" })),
       doneLine(project));
   }
 

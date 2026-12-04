@@ -71,3 +71,5 @@ Two causes:
   Console proposes nothing by itself.
 - A thread re-asked after new activity is also re-guessed by triage when it is open; both write the
   same `inferred` binding, so the later answer wins.
+
+> Extended by [ADR-0035](0035-let-projects-in-a-goal-linked-context-follow-it.md): a project inside a linked context that no goal links now follows the context.

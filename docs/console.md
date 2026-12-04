@@ -1126,7 +1126,8 @@ any link in its section to a project's `status.md` or `overview.md`. Each shows 
    Ebi Workspace) is linked to the goal.
 3. **The parent's goal** — a child goes where its parent went.
 4. **The thread's context** — a context written on the goal's projects line (see below) holds
-   the threads bound to it and to none of its projects; the deepest linked context wins.
+   the threads bound to it, and to any project inside it that no goal links; the deepest linked
+   context wins.
 
 **Contexts under a goal** ([ADR-0034](adr/0034-backfill-placement-of-older-threads-and-let-goals-hold-contexts.md)).
 Some work is bound to a context, not a project (a customer folder with only `single-actions.md`).
@@ -1138,10 +1139,13 @@ hold it. Write it on the goal's projects line, as a link to any of its notes or 
 ```
 
 A link anywhere in the goal's section to a context's `single-actions.md` or `AGENTS.md` counts
-too. The context shows on the card as 🗃️; threads bound to one of its projects still go by that
-project.
+too. The context shows on the card as 🗃️. A project inside it that no goal links follows it
+([ADR-0035](adr/0035-let-projects-in-a-goal-linked-context-follow-it.md)): its threads go under
+the goal and the project appears in the goal's tree marked 🗃️ (no ✕, as it is not on the line).
+A goal that links the project itself always wins over a context link.
 
-Threads bound to a project no goal links are listed under **Projects outside your focus**;
+Threads bound to a project that no goal links and no linked context holds are listed under
+**Projects outside your focus**;
 the rest under **No goal**. Finished threads stay under their goal for 7 days.
 
 **Each goal card** shows the done-when, the due date (days left or over), on its title line how
