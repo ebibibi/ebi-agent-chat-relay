@@ -20,7 +20,7 @@ import json
 from datetime import datetime
 from typing import Any
 
-import aiosqlite
+from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from .pages_repo import (
     DEFAULT_ITEM_LIMIT,
@@ -103,7 +103,7 @@ async def list_cards(
     groups = await _groups_on_tab(repo, page, state, count, newest=newest)
     column = "created_at" if state == STATE_OPEN else "resolved_at"
     sort = f"{column} {'DESC' if newest else 'ASC'}, key"
-    async with aiosqlite.connect(repo.db_path) as db:
+    async with pooled_connect(repo.db_path) as db:
         rows = list(
             await db.execute_fetchall(
                 f"SELECT rowid, {ITEM_COLUMNS} FROM console_page_items"  # noqa: S608 (constants)
@@ -141,7 +141,7 @@ async def _groups_on_tab(
     repo: PageRepository, page: Page, state: str, count: int, *, newest: bool
 ) -> list[str]:
     """The first *count* groups on a tab, in the order the tab lists them."""
-    async with aiosqlite.connect(repo.db_path) as db:
+    async with pooled_connect(repo.db_path) as db:
         rows = await db.execute_fetchall(
             "SELECT group_key, GROUP_CONCAT(DISTINCT state), MIN(created_at), MAX(resolved_at),"
             " MAX(created_at)"

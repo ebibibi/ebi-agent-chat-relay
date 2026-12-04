@@ -20,6 +20,8 @@ import logging
 
 import aiosqlite
 
+from claude_code_core.sqlite_pool import connect as pooled_connect
+
 logger = logging.getLogger(__name__)
 
 INGEST_RESULT_SCHEMA = """
@@ -62,7 +64,7 @@ class IngestResultRepository:
 
     async def init_db(self) -> None:
         """Create the ingest_results schema if it does not exist."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             await db.executescript(INGEST_RESULT_SCHEMA)
             # Backfill columns added after the initial release on existing DBs.
             cursor = await db.execute("PRAGMA table_info(ingest_results)")
@@ -97,7 +99,7 @@ class IngestResultRepository:
         it answers and the newest message stored when it started (see
         ``ext/teams_reply.py``).
         """
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             await db.execute(
                 "INSERT INTO ingest_results "
                 "(result_id, status, thread_id, thread_name, summary_key, pending_marker, "
@@ -129,7 +131,7 @@ class IngestResultRepository:
 
     async def get(self, result_id: str) -> dict | None:
         """Return a single ingest result by id, or None if not found."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
                 "SELECT * FROM ingest_results WHERE result_id = ?", (result_id,)
@@ -139,7 +141,7 @@ class IngestResultRepository:
 
     async def latest_for_teams_thread(self, teams_thread_key: str) -> dict | None:
         """Return the newest run linked to a Teams thread, or None."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
                 "SELECT * FROM ingest_results WHERE teams_thread_key = ? "
@@ -151,7 +153,7 @@ class IngestResultRepository:
 
     async def thread_ids_for_teams_thread(self, teams_thread_key: str) -> list[int]:
         """Every thread spawned for a Teams thread's replies, newest first, no duplicates."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             cursor = await db.execute(
                 "SELECT thread_id FROM ingest_results WHERE teams_thread_key = ? "
                 "AND thread_id IS NOT NULL ORDER BY created_at DESC, rowid DESC",
@@ -169,7 +171,7 @@ class IngestResultRepository:
         self, result_id: str, thread_id: str, thread_name: str | None = None
     ) -> None:
         """Attach the spawned Discord thread info to an existing result row."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             await db.execute(
                 "UPDATE ingest_results SET thread_id = ?, thread_name = ?, "
                 "updated_at = datetime('now', 'localtime') WHERE result_id = ?",
@@ -179,7 +181,7 @@ class IngestResultRepository:
 
     async def set_result(self, result_id: str, result: str) -> None:
         """Mark a result done and store the session's final assistant reply."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             await db.execute(
                 "UPDATE ingest_results SET status = 'done', result = ?, "
                 "updated_at = datetime('now', 'localtime') WHERE result_id = ?",
@@ -190,7 +192,7 @@ class IngestResultRepository:
 
     async def set_error(self, result_id: str, error: str) -> None:
         """Mark a result failed and store the error message."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             await db.execute(
                 "UPDATE ingest_results SET status = 'error', error = ?, "
                 "updated_at = datetime('now', 'localtime') WHERE result_id = ?",
@@ -201,7 +203,7 @@ class IngestResultRepository:
 
     async def count(self) -> int:
         """Return the number of stored ingest results."""
-        async with aiosqlite.connect(self.db_path) as db:
+        async with pooled_connect(self.db_path) as db:
             cursor = await db.execute("SELECT COUNT(*) FROM ingest_results")
             row = await cursor.fetchone()
         return int(row[0]) if row else 0

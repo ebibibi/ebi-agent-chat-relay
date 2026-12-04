@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import aiosqlite
+from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from .goals import chosen_goal
 from .triage import (
@@ -216,12 +216,12 @@ class BackfillRepository:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.executescript(_SCHEMA)
             await db.commit()
 
     async def all(self) -> dict[str, Mark]:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT item_id, basis, answer, confidence, bound FROM workspace_backfill"
             )
@@ -237,7 +237,7 @@ class BackfillRepository:
         bound: bool,
         model: str,
     ) -> None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute(
                 "INSERT INTO workspace_backfill"
                 " (item_id, basis, answer, confidence, bound, model, updated_at)"

@@ -25,9 +25,12 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 
 import aiosqlite
+
+from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from .. import waits
 from ..waits import ProbeResult, WaitSpec
@@ -141,13 +144,13 @@ def _row_to_wait(row: aiosqlite.Row) -> Wait:
 
 
 class WaitRepository:
-    """CRUD for the ``pending_waits`` table. Short-lived connections, like its siblings."""
+    """CRUD for the ``pending_waits`` table. Pooled connections, like its siblings."""
 
     def __init__(self, db_path: str) -> None:
         self._db_path = db_path
 
-    def _connect(self) -> aiosqlite.Connection:
-        return aiosqlite.connect(self._db_path)
+    def _connect(self) -> AbstractAsyncContextManager[aiosqlite.Connection]:
+        return pooled_connect(self._db_path)
 
     async def create(self, spec: WaitSpec, *, now: float) -> tuple[Wait, bool]:
         """Store *spec* as an active wait.

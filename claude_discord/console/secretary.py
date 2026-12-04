@@ -38,8 +38,9 @@ from collections.abc import Iterable, Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-import aiosqlite
 from aiohttp import web
+
+from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from ..decision_request import material_state
 from .guide import reasons
@@ -246,7 +247,7 @@ class SecretaryEventRepository:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.executescript(_SCHEMA)
             await db.execute(
                 "DELETE FROM console_secretary_events WHERE at < ?",
@@ -263,7 +264,7 @@ class SecretaryEventRepository:
         waited_seconds: int | None = None,
         at: datetime | None = None,
     ) -> None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute(
                 "INSERT INTO console_secretary_events (at, kind, item_id, mode, waited_seconds)"
                 " VALUES (?, ?, ?, ?, ?)",
@@ -275,7 +276,7 @@ class SecretaryEventRepository:
         """Per local day, oldest first, only days with events."""
         now = now or datetime.now(UTC)
         since = _stamp(now - timedelta(days=days))
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT at, kind, item_id, mode, waited_seconds FROM console_secretary_events"
                 " WHERE at >= ? ORDER BY at",

@@ -19,6 +19,8 @@ from typing import Any
 
 import aiosqlite
 
+from claude_code_core.sqlite_pool import connect as pooled_connect
+
 #: Priorities run from 0 (drop everything) to 3 (whenever). New work is 2.
 MIN_PRIORITY = 0
 MAX_PRIORITY = 3
@@ -334,7 +336,7 @@ class WorkItemRepository:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.executescript(_SCHEMA)
             have = {row[1] for row in await db.execute_fetchall("PRAGMA table_info(work_items)")}
             if "place" not in have:
@@ -365,13 +367,13 @@ class WorkItemRepository:
             await db.commit()
 
     async def list_all(self) -> list[WorkItem]:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await db.execute_fetchall("SELECT * FROM work_items")
         return [_row_to_item(r) for r in rows]
 
     async def get(self, item_id: str) -> WorkItem | None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = list(
                 await db.execute_fetchall("SELECT * FROM work_items WHERE id = ?", (item_id,))
@@ -438,7 +440,7 @@ class WorkItemRepository:
         """
         if placement not in ("before", "after") or item_id == target_id:
             raise WorkItemError("Choose a different pin and placement before or after")
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute("BEGIN IMMEDIATE")
             rows = await db.execute_fetchall(
                 "SELECT id FROM work_items WHERE pinned_at IS NOT NULL"
@@ -503,7 +505,7 @@ class WorkItemRepository:
             updated_at=_now(),
         )
         # One transaction: a crash halfway must not lose the capture.
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute("DELETE FROM work_items WHERE id = ?", (item_id,))
             await db.execute(
                 "UPDATE work_items SET parent_id = ? WHERE parent_id = ?", (overlay.id, item_id)
@@ -554,7 +556,7 @@ class WorkItemRepository:
             cursor = explicit or (implicit_parents or {}).get(cursor)
 
     async def _write(self, item: WorkItem) -> None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await self._upsert(db, item)
             await db.commit()
 

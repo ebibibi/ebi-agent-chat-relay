@@ -19,6 +19,8 @@ from typing import Any
 
 import aiosqlite
 
+from claude_code_core.sqlite_pool import connect as pooled_connect
+
 from ..review_deck import ReviewCard, ReviewDeckSpec
 from .page_files import PageFiles
 
@@ -129,14 +131,14 @@ class ReviewDeckRepository:
         self.files = PageFiles(files_dir or Path(db_path).parent / "review_files")
 
     async def init_db(self) -> None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.executescript(_SCHEMA)
             await db.commit()
 
     async def put(self, thread_id: int, spec: ReviewDeckSpec) -> ReviewDeck:
         """Store *spec* as a new open deck of *thread_id*, replacing its open deck with the key."""
         deck_id = uuid.uuid4().hex[:16]
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             if spec.key:
                 await db.execute(
                     "UPDATE review_decks SET state = ?, closed_at = ?"
@@ -172,7 +174,7 @@ class ReviewDeckRepository:
         return deck
 
     async def get(self, deck_id: str) -> ReviewDeck | None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = list(
                 await db.execute_fetchall("SELECT * FROM review_decks WHERE id = ?", (deck_id,))
@@ -180,7 +182,7 @@ class ReviewDeckRepository:
         return _row(rows[0]) if rows else None
 
     async def list_open(self) -> list[ReviewDeck]:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await db.execute_fetchall(
                 "SELECT * FROM review_decks WHERE state = ? ORDER BY created_at, rowid",
@@ -190,7 +192,7 @@ class ReviewDeckRepository:
 
     async def list_for_thread(self, thread_id: int, *, limit: int = 20) -> list[ReviewDeck]:
         """The thread's decks, newest first, in every state."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await db.execute_fetchall(
                 "SELECT * FROM review_decks WHERE thread_id = ?"
@@ -201,7 +203,7 @@ class ReviewDeckRepository:
 
     async def claim_submission(self, deck_id: str, result: dict[str, Any], who: str) -> bool:
         """Close an open deck with *result*. False when it was not open (sent twice, withdrawn)."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             cursor = await db.execute(
                 "UPDATE review_decks SET state = ?, closed_at = ?, result = ?, submitted_by = ?"
                 " WHERE id = ? AND state = ?",
@@ -219,7 +221,7 @@ class ReviewDeckRepository:
 
     async def release_submission(self, deck_id: str) -> None:
         """Open a claimed deck again: its result could not be delivered."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute(
                 "UPDATE review_decks SET state = ?, closed_at = NULL, result = NULL,"
                 " submitted_by = NULL WHERE id = ? AND state = ?",
@@ -229,7 +231,7 @@ class ReviewDeckRepository:
 
     async def withdraw(self, thread_id: int, deck_id: str) -> bool:
         """The agent takes back one of its open decks."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             cursor = await db.execute(
                 "UPDATE review_decks SET state = ?, closed_at = ?"
                 " WHERE id = ? AND thread_id = ? AND state = ?",

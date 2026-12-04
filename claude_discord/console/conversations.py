@@ -16,6 +16,8 @@ from typing import Any
 
 import aiosqlite
 
+from claude_code_core.sqlite_pool import connect as pooled_connect
+
 #: The ``frontend`` name in the ledger and in ``sessions.origin``.
 CONSOLE_FRONTEND = "console"
 
@@ -96,7 +98,7 @@ class ConversationRepository:
         return self._db_path
 
     async def init_db(self) -> None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.executescript(_SCHEMA)
             # Added after the table shipped; CREATE IF NOT EXISTS keeps old columns.
             columns = {
@@ -118,7 +120,7 @@ class ConversationRepository:
             created_at=now,
             last_activity_at=now,
         )
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute(
                 "INSERT OR IGNORE INTO console_conversations"
                 " (thread_key, name, created_at, last_activity_at) VALUES (?, ?, ?, ?)",
@@ -133,7 +135,7 @@ class ConversationRepository:
         return conversation
 
     async def get(self, thread_key: int) -> Conversation | None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = list(
                 await db.execute_fetchall(
@@ -143,13 +145,13 @@ class ConversationRepository:
         return _to_conversation(rows[0]) if rows else None
 
     async def list_all(self) -> list[Conversation]:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await db.execute_fetchall("SELECT * FROM console_conversations")
         return [_to_conversation(r) for r in rows]
 
     async def set_name(self, thread_key: int, name: str) -> None:
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             await db.execute(
                 "UPDATE console_conversations SET name = ? WHERE thread_key = ?",
                 (name.strip()[:MAX_NAME_CHARS], thread_key),
@@ -167,7 +169,7 @@ class ConversationRepository:
     ) -> int:
         """Store a message and move the conversation's last activity to now."""
         now = _now()
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             cursor = await db.execute(
                 "INSERT INTO console_messages"
                 " (thread_key, author, is_bot, content, created_at, model)"
@@ -183,7 +185,7 @@ class ConversationRepository:
 
     async def search(self, query: str, limit: int = 50) -> list[dict[str, Any]]:
         """Latest matching message per conversation; literal substring, including % and _."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await db.execute_fetchall(
                 "SELECT m.thread_key, m.content FROM console_messages m "
@@ -196,7 +198,7 @@ class ConversationRepository:
 
     async def history(self, thread_key: int, limit: int) -> list[ConsoleMessage]:
         """The latest *limit* messages, oldest first."""
-        async with aiosqlite.connect(self._db_path) as db:
+        async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await db.execute_fetchall(
                 "SELECT * FROM console_messages WHERE thread_key = ? ORDER BY id DESC LIMIT ?",
