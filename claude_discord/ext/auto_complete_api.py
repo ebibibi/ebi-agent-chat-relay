@@ -308,12 +308,17 @@ class ApiCompletionHost:
         if conversations is not None and await conversations.get(thread_id) is not None:
             await conversations.append(thread_id, author="ccdb", is_bot=True, content=text)
             return
-        bot = self._api.bot
-        channel = bot.get_channel(thread_id) or await bot.fetch_channel(thread_id)
         import discord
 
-        # The evidence is the agent's text: it must not ping anyone.
-        await channel.send(text, allowed_mentions=discord.AllowedMentions.none())
+        bot = self._api.bot
+        try:
+            channel = bot.get_channel(thread_id) or await bot.fetch_channel(thread_id)
+            # The evidence is the agent's text: it must not ping anyone.
+            await channel.send(text, allowed_mentions=discord.AllowedMentions.none())
+        except (discord.NotFound, discord.Forbidden) as exc:
+            # A thread deleted (or closed to the bot) on Discord has nowhere to show the
+            # note; the close itself is still recorded on the work item and reversible.
+            logger.warning("note for thread %d not posted: %s", thread_id, exc)
 
     async def record(self, thread_id: int, evidence: Evidence) -> None:
         """Keep the rescue record an automatic close leaves (#1490)."""

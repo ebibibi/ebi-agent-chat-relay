@@ -346,6 +346,23 @@ async def test_host_posts_a_mention_free_note_in_a_discord_thread() -> None:
     assert isinstance(kwargs["allowed_mentions"], discord.AllowedMentions)
 
 
+async def test_host_skips_the_note_when_the_discord_thread_is_gone() -> None:
+    import discord
+
+    from claude_discord.ext.auto_complete_api import ApiCompletionHost
+
+    response = MagicMock(status=404, reason="Not Found")
+    api = MagicMock()
+    api.console_conversations = None
+    api.bot.get_channel.return_value = None
+    api.bot.fetch_channel = AsyncMock(
+        side_effect=discord.NotFound(response, {"code": 10003, "message": "Unknown Channel"})
+    )
+    # Must not raise: the close goes on without a note to show it.
+    await ApiCompletionHost(api).post_note(THREAD, "closed")
+    api.bot.fetch_channel.assert_awaited_once_with(THREAD)
+
+
 async def test_pending_set_follows_the_scheduled_completion() -> None:
     from claude_discord.ext.auto_complete_api import auto_completion_pending
 
