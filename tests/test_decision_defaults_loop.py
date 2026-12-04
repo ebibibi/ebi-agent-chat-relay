@@ -44,7 +44,11 @@ async def repo(tmp_path):
 
 def _defaulter(repo, deliver=None, policy=POLICY):
     deliver = deliver or AsyncMock(return_value=True)
-    return DecisionDefaulter(repo, policy=lambda: policy, deliver=deliver), deliver
+
+    async def current():
+        return policy
+
+    return DecisionDefaulter(repo, policy=current, deliver=deliver), deliver
 
 
 async def test_due_card_proceeds_with_the_recommendation_and_closes(repo):

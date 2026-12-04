@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from aiohttp import web
 
-from ..decision_default import policy_from_env
+from ..decision_default import resolve_policy
 from ..decision_request import (
     KINDS,
     DecisionRequestError,
@@ -27,6 +27,7 @@ from ..thread_marker import OUTCOME_ACTION, OUTCOME_REVIEW, OUTCOME_WAITING
 
 if TYPE_CHECKING:
     from ..database.decision_repo import DecisionRequest, DecisionRequestRepository
+    from ..database.settings_repo import SettingsRepository
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ assert set(OUTCOME_KINDS.values()) == set(KINDS)
 
 
 async def read_mark_request(
-    request: web.Request, outcome: str
+    request: web.Request, outcome: str, settings: SettingsRepository | None = None
 ) -> tuple[DecisionRequestSpec | None, web.Response | None]:
     """The request a mark carries, ``(None, None)`` for a bare mark, or a 400 to return."""
     # body_exists, not can_read_body: /candidate reads the body first for its
@@ -58,8 +59,9 @@ async def read_mark_request(
             {"error": "A decision request goes with /waiting, /review or /action"}, status=400
         )
     try:
-        # Read per request, so the owner's scope list applies without a restart (#1478).
-        policy = policy_from_env()
+        # Read per request, so the owner's scope list applies without a restart (#1478),
+        # including what the owner switched in the Console (#1759).
+        policy = await resolve_policy(settings)
         scopes = policy.scopes if policy is not None else None
         return parse_request(body, kind=kind, scopes=scopes), None
     except DecisionRequestError as exc:

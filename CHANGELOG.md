@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Console: decision defaults can be switched on the secretary home (#1759). The folded
+  "⏱️ When nobody answers a card in time" block turns the safe scopes (drafts, read-only
+  checks) on and off with no file and no restart; it stays off for new installations. The
+  scope file still works: a Console switch wins for its own key, file-only scopes are shown
+  read-only, and a broken file still turns everything off. Publishing, sending, payment,
+  deletion and production changes cannot be switched on from the screen.
+
 - Console: 🏁 Complete all candidates (N) finishes every completion candidate in one press,
   after one confirmation that lists the count and the first titles. It sits beside Focus's
   🏁 Completion candidates header and, in the candidate view or with the status chip narrowed

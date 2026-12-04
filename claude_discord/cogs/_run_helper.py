@@ -419,10 +419,11 @@ async def _build_system_context(config: RunConfig) -> str | None:
         parts.append(parent_mode_section)
 
     if getattr(config.runner, "api_port", None) is not None:
-        from ..decision_default import policy_from_env
+        from ..decision_default import resolve_policy
         from ..decision_request import agent_guide
 
-        policy = policy_from_env()
+        settings_owner = config.backend_settings
+        policy = await resolve_policy(settings_owner.repo if settings_owner is not None else None)
         parts.append(agent_guide(policy.scopes if policy is not None else None))
         # Review decks (ADR-0030) sit beside decision requests: many looks, not one choice.
         from ..review_deck import agent_guide as review_guide

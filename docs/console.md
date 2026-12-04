@@ -160,8 +160,14 @@ Deadline: before the deletion on 11/17
   their results, the recommendation and why, the material to decide with (the draft, the
   diff, the numbers, rendered as Markdown), and the deadline.
 - **👀 To review** — the same cards for deliverables (👀).
-- **Proceeding unanswered** — off by default. The owner may list kinds of reversible work
-  for which a card proceeds with its recommendation once its time passes; see
+- **⏱️ When nobody answers a card in time** — the last block, folded; its summary line says
+  what proceeds (`Off` until the owner turns something on). Unfolded, it switches the kinds of
+  reversible work for which a card proceeds with its recommendation once its time passes:
+  **drafts** (write drafts, notes and documents; publish or send nothing) and **read-only
+  checks**. Only that fixed list can be switched here; publishing, sending, payment, deletion
+  and production changes cannot. Scopes listed only in the server's scope file are shown
+  read-only. `GET/POST /console/api/defaults/decision-defaults` (`{"scope", "mode":
+  "on"|"off"|"default"}`) behind the usual sign-in, CSRF header and rate limit. See
   [decision-defaults.md](decision-defaults.md).
 - **📭 Waiting without a request** — threads that wait on you (❓/👀/📋/⚠️) but whose agent
   wrote no request, by title only. Nothing is summarised for them; open the thread.

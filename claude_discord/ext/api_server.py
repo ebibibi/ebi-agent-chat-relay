@@ -2165,7 +2165,10 @@ class ApiServer:
         except (ValueError, KeyError):
             return web.json_response({"error": "Invalid thread_id"}, status=400)
         # Checked before the mark: a refused request must not leave a bare marker behind.
-        spec, refused = await read_mark_request(request, outcome)
+        settings_owner = self._backend_settings()
+        spec, refused = await read_mark_request(
+            request, outcome, getattr(settings_owner, "repo", None)
+        )
         if refused is not None:
             return refused
         response = await self._apply_thread_outcome(thread_id, outcome)
