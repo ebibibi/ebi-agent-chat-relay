@@ -43,6 +43,7 @@ __all__ = [
     "HUMAN_NEXT_TAG",
     "KIND_EVIDENCE",
     "KIND_SWEEP",
+    "KIND_TRIGGER",
     "KIND_UPGRADE",
     "MODE_DRY_RUN",
     "MODE_OFF",
@@ -70,10 +71,12 @@ _MODES = frozenset({MODE_OFF, MODE_DRY_RUN, MODE_ON})
 KIND_UPGRADE = "upgrade"
 #: A housekeeping job's review of candidates and stalled threads.
 KIND_SWEEP = "sweep"
+#: A thread a webhook trigger opened (e.g. ``🔄 docs-sync``) whose run finished.
+KIND_TRIGGER = "trigger"
 #: Evidence-based completion (:mod:`claude_discord.auto_complete`). Recorded the
 #: same way so it can be rescued, but governed by ``CCDB_AUTO_COMPLETE``, not here.
 KIND_EVIDENCE = "evidence"
-KINDS = frozenset({KIND_UPGRADE, KIND_SWEEP})
+KINDS = frozenset({KIND_UPGRADE, KIND_SWEEP, KIND_TRIGGER})
 
 MODE_ENV_VAR = "CCDB_AUTO_CLOSE"
 KINDS_ENV_VAR = "CCDB_AUTO_CLOSE_KINDS"

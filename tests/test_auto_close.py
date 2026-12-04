@@ -435,3 +435,14 @@ class TestEvidenceRecord:
 
         host = ApiCompletionHost(_fake_api(None))
         await host.record(THREAD, Evidence(deliverables=("x",)))
+
+
+def test_trigger_kind_is_opt_in() -> None:
+    from claude_discord.auto_close import KIND_TRIGGER
+
+    default = AutoClosePolicy.from_env({"CCDB_AUTO_CLOSE": "on"})
+    assert not default.allows(KIND_TRIGGER)
+    enabled = AutoClosePolicy.from_env(
+        {"CCDB_AUTO_CLOSE": "on", "CCDB_AUTO_CLOSE_KINDS": "upgrade,sweep,trigger"}
+    )
+    assert enabled.allows(KIND_TRIGGER)

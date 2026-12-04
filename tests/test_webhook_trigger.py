@@ -439,3 +439,39 @@ class TestWebhookTriggerDataclass:
         trigger = WebhookTrigger(prompt="test")
         with pytest.raises(AttributeError):
             trigger.prompt = "changed"  # type: ignore[misc]
+
+
+class TestAutoClose:
+    """A finished trigger run asks ccdb to close its thread (#1753)."""
+
+    @pytest.mark.asyncio
+    async def test_success_requests_trigger_close(self, cog: WebhookTriggerCog) -> None:
+        msg = _make_message(content="🔄 docs-sync")
+        thread = msg.create_thread.return_value
+        thread.id = 4242
+        with (
+            patch(_PATCH_RUN, new_callable=AsyncMock, return_value="session-abc"),
+            patch(
+                "claude_discord.cogs.webhook_trigger.close_system_thread",
+                new_callable=AsyncMock,
+            ) as mock_close,
+        ):
+            await cog.on_message(msg)
+        mock_close.assert_awaited_once()
+        thread_id, closure = mock_close.await_args.args
+        assert thread_id == 4242
+        assert closure.kind == "trigger"
+        assert "docs-sync" in closure.reason
+
+    @pytest.mark.asyncio
+    async def test_failure_keeps_thread_open(self, cog: WebhookTriggerCog) -> None:
+        msg = _make_message(content="🔄 docs-sync")
+        with (
+            patch(_PATCH_RUN, new_callable=AsyncMock, return_value=None),
+            patch(
+                "claude_discord.cogs.webhook_trigger.close_system_thread",
+                new_callable=AsyncMock,
+            ) as mock_close,
+        ):
+            await cog.on_message(msg)
+        mock_close.assert_not_awaited()

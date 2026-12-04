@@ -148,8 +148,20 @@ cd /home/ebi/claude-code-discord-bridge && git worktree remove "$WORKTREE_DIR"
 ```
 """
 
-DOCS_SYNC_PROMPT = _COMMON_HEADER + _TRANSLATE_JA_STEP + _PR_STEP_SYNC
-DOCS_TRANSLATE_PROMPT = _COMMON_HEADER + _TRANSLATE_FULL_STEP + _PR_STEP_TRANSLATE
+_FINISH_STEP = """
+## Finishing
+
+This thread opens on every merge, so it must not wait on anyone:
+- Do NOT register a ccdb wait for CI and do NOT wait for the PR checks.
+  Auto-merge lands the PR when CI passes, and the docs-sync failure
+  notifier posts to Discord when CI fails.
+- Do NOT mark the thread as a completion candidate or ask the user anything.
+  ccdb closes this thread automatically when your run ends.
+- If nothing needed updating, say so in one line and stop.
+"""
+
+DOCS_SYNC_PROMPT = _COMMON_HEADER + _TRANSLATE_JA_STEP + _PR_STEP_SYNC + _FINISH_STEP
+DOCS_TRANSLATE_PROMPT = _COMMON_HEADER + _TRANSLATE_FULL_STEP + _PR_STEP_TRANSLATE + _FINISH_STEP
 
 BRIDGE_DIR = os.getenv("CCDB_REPO_DIR", os.path.expanduser("~/claude-code-discord-bridge"))
 
