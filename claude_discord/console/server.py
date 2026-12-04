@@ -18,6 +18,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -266,6 +267,47 @@ def _board_response(payload: dict[str, Any], *, since: str | None) -> web.Respon
     return signed_response(payload, since=since)
 
 
+class _StaticFiles:
+    """The shell's files, read once per change and named by a version of their content."""
+
+    _REFERENCE = re.compile(r"""(["'])/static/([A-Za-z0-9_.-]+)\1""")
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        self._files: dict[Path, tuple[tuple[int, int], bytes, str]] = {}
+        self._listing: tuple[float, dict[str, Path]] = (0.0, {})
+
+    def listing(self) -> dict[str, Path]:
+        """Name -> path of every file, listed again at most once a second."""
+        now = time.monotonic()
+        if not self._listing[1] or now - self._listing[0] > 1.0:
+            self._listing = (now, {p.name: p for p in self.directory.iterdir() if p.is_file()})
+        return self._listing[1]
+
+    def read(self, path: Path) -> tuple[bytes, str]:
+        """(content, version); read again whenever the file changed on disk."""
+        stat = path.stat()
+        key = (stat.st_mtime_ns, stat.st_size)
+        cached = self._files.get(path)
+        if cached is None or cached[0] != key:
+            body = path.read_bytes()
+            cached = (key, body, hashlib.sha256(body).hexdigest()[:16])
+            self._files[path] = cached
+        return cached[1], cached[2]
+
+    def versioned_page(self, page: bytes, allowed: dict[str, Path]) -> bytes:
+        """*page* with every ``/static/<name>`` it names carrying ``?v=<version>``."""
+
+        def versioned(match: re.Match[str]) -> str:
+            quote, name = match[1], match[2]
+            path = allowed.get(name)
+            if path is None:
+                return match[0]
+            return f"{quote}/static/{name}?v={self.read(path)[1]}{quote}"
+
+        return self._REFERENCE.sub(versioned, page.decode("utf-8")).encode("utf-8")
+
+
 def _error(message: str, status: int) -> web.Response:
     return web.json_response({"error": message}, status=status)
 
@@ -384,6 +426,7 @@ class ConsoleServer:
         self.host = host
         self.port = port
         self._limiter = RateLimiter(MUTATION_RATE_PER_MINUTE)
+        self._static = _StaticFiles(STATIC_DIR)
         auth_limiter = RateLimiter(AUTH_RATE_PER_MINUTE)
         store = store or (passkeys.store if passkeys is not None else None)
         self.auth_routes = (
@@ -810,21 +853,42 @@ class ConsoleServer:
 
     # -- shell -------------------------------------------------------------
     async def index(self, request: web.Request) -> web.StreamResponse:
-        return self._file("index.html")
+        return self._file(request, "index.html")
 
     async def static(self, request: web.Request) -> web.StreamResponse:
-        return self._file(request.match_info["name"])
+        return self._file(request, request.match_info["name"])
 
-    def _file(self, name: str) -> web.StreamResponse:
+    def _file(self, request: web.Request, name: str) -> web.StreamResponse:
+        """A shell file. The page names each asset with its content version, so a browser
+        keeps assets across visits and a deploy still reaches it at once.
+
+        Without this every visit downloaded every script and stylesheet again (about
+        seventy files, over a megabyte), which is most of what opening the Console costs.
+        """
         # A fixed directory listing, not a path join: no traversal to reason about.
-        allowed = {p.name: p for p in STATIC_DIR.iterdir() if p.is_file()}
+        allowed = self._static.listing()
         path = allowed.get(name)
         if path is None or path.suffix not in _STATIC_TYPES:
             raise web.HTTPNotFound()
         headers = {"Content-Type": _STATIC_TYPES[path.suffix]}
         if name == HTML_FRAME:
             headers.update(_HTML_FRAME_HEADERS)
-        return web.Response(body=path.read_bytes(), content_type=None, headers=headers)
+        body, version = self._static.read(path)
+        if name == "index.html":
+            # The page itself always comes fresh (no-store): it carries the versions.
+            body = self._static.versioned_page(body, allowed)
+            return web.Response(body=body, content_type=None, headers=headers)
+        etag = f'"{version}"'
+        headers["ETag"] = etag
+        immutable = request.query.get("v") == version
+        headers["Cache-Control"] = (
+            "private, max-age=31536000, immutable" if immutable else "private, no-cache"
+        )
+        sent = [t.strip() for t in request.headers.get("If-None-Match", "").split(",")]
+        if etag in sent:
+            kept = {k: v for k, v in headers.items() if k != "Content-Type"}
+            return web.Response(status=304, headers=kept)
+        return web.Response(body=body, content_type=None, headers=headers)
 
     # -- reads -------------------------------------------------------------
     async def me(self, request: web.Request) -> web.Response:
