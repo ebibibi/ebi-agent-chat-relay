@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `/effort`, the Console and per-turn AI settings accept `xhigh` for the Claude backend
+  (#1779): low/medium/high/xhigh/max. The default is unchanged.
+
 ### Added
 
 - Console: decision defaults can be switched on the secretary home (#1759). The folded

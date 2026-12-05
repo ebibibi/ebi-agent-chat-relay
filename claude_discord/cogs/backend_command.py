@@ -33,7 +33,7 @@ SCOPE_THREAD = "thread"
 SCOPE_GLOBAL = "global"
 
 VALID_EFFORTS: dict[str, frozenset[str]] = {
-    "claude": frozenset({"low", "medium", "high", "max"}),
+    "claude": frozenset({"low", "medium", "high", "xhigh", "max"}),
     "codex": VALID_CODEX_EFFORTS,
     "local": VALID_CODEX_EFFORTS,
     # pi calls this "thinking" and includes an explicit "off".
@@ -42,7 +42,7 @@ VALID_EFFORTS: dict[str, frozenset[str]] = {
 }
 
 EFFORT_ORDER: dict[str, list[str]] = {
-    "claude": ["low", "medium", "high", "max"],
+    "claude": ["low", "medium", "high", "xhigh", "max"],
     "codex": ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
     "local": ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
     "pi": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
@@ -498,7 +498,7 @@ class BackendCommandCog(commands.Cog):
     @app_commands.autocomplete(level=_effort_level_autocomplete)
     @app_commands.describe(
         level=(
-            "Effort level. Claude: low/medium/high/max. "
+            "Effort level. Claude: low/medium/high/xhigh/max. "
             "Codex: low/medium/high/xhigh/max/ultra (model-dependent). "
             "Omit to show current."
         ),

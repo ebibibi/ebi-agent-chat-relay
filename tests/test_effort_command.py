@@ -117,6 +117,16 @@ class TestEffortCommand:
 
         assert await settings.current_effort("claude") == "max"
 
+    async def test_claude_accepts_xhigh(self) -> None:
+        """Current Claude models and the Claude Code CLI take xhigh between high and max."""
+        settings = await _settings()  # default backend claude
+        cog = _make_cog(settings)
+        interaction = _channel_interaction()
+
+        await cog.effort_command.callback(cog, interaction, level="xhigh", scope="global")
+
+        assert await settings.current_effort("claude") == "xhigh"
+
     async def test_thread_scope_persists_per_thread(self) -> None:
         settings = await _settings()
         await settings.set_backend("codex", thread_id=77)
