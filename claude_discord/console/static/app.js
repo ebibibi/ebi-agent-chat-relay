@@ -293,6 +293,7 @@ async function refresh() {
     state.places = data.places || [];
     window.ConsoleViews.onBoard(data.views || []);
     window.ConsolePages.onBoard(data.pages || []);
+    window.ConsoleSwitches.onBoard();
     window.ConsoleReview.onBoard(data.reviews || []);
     window.ConsoleFocus.setGuide(data.guide || null);
     window.ConsoleSecretary.onBoard(data.secretary || null);
@@ -570,6 +571,7 @@ function renderNav() {
     window.ConsoleViews.tagNav(),
     window.ConsoleViews.nav(),
     window.ConsolePages.nav(),
+    window.ConsoleSwitches.nav(),
     window.ConsoleReview.nav(),
     window.ConsoleSlots.nav(),
     window.ConsoleSlots.restartBanner(),

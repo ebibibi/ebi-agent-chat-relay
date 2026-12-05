@@ -84,6 +84,13 @@ from .parent_notify import default_enabled as notify_default_enabled
 from .parent_notify import parse_opt_in as parse_notify_opt_in
 from .restart_api import handle_cancel_restart, handle_get_restart, handle_reserve_restart
 from .situation_api import handle_get_situation, handle_put_situation
+from .switches_api import (
+    handle_delete_group,
+    handle_get_group,
+    handle_list_groups,
+    handle_put_group,
+    handle_set_value,
+)
 from .teams_store import MAX_ATTACHMENT_BYTES as TEAMS_MAX_ATTACHMENT_BYTES
 from .teams_store import TeamsVaultStore
 from .teams_sync import ThreadRef
@@ -108,6 +115,7 @@ if TYPE_CHECKING:
     from ..database.review_repo import ReviewDeckRepository
     from ..database.situation_repo import ThreadSituationRepository
     from ..database.summary_repo import ThreadSummaryRepository
+    from ..database.switches_repo import SwitchRepository
     from ..database.task_repo import TaskRepository
     from ..database.wait_repo import WaitRepository
 
@@ -328,6 +336,7 @@ class ApiServer:
         situation_repo: ThreadSituationRepository | None = None,
         decision_repo: DecisionRequestRepository | None = None,
         page_repo: PageRepository | None = None,
+        switch_repo: SwitchRepository | None = None,
         review_repo: ReviewDeckRepository | None = None,
         transcripts_path: str | None = None,
         ingest_require_complete: bool | None = None,
@@ -366,6 +375,8 @@ class ApiServer:
         # Decision requests (ADR-0024): what agents asked the person, until answered.
         self.decision_repo = decision_repo
         self.page_repo = page_repo
+        # Console switches (ADR-0038): on/off settings scripts register and people flip.
+        self.switch_repo = switch_repo
         # Review decks (ADR-0030): visual checks a thread asked a person to swipe through.
         self.review_repo = review_repo
         # Human-activity metering (GET /api/attention). Wired by
@@ -491,6 +502,11 @@ class ApiServer:
         self.app.router.add_post("/api/pages/{slug}/items", self.add_page_item)
         self.app.router.add_patch("/api/pages/{slug}/items/{key}", self.resolve_page_item)
         self.app.router.add_post("/api/pages/{slug}/files", self.upload_page_file)
+        self.app.router.add_get("/api/switches", self.list_switch_groups)
+        self.app.router.add_get("/api/switches/{slug}", self.get_switch_group)
+        self.app.router.add_put("/api/switches/{slug}", self.put_switch_group)
+        self.app.router.add_delete("/api/switches/{slug}", self.delete_switch_group)
+        self.app.router.add_patch("/api/switches/{slug}/{switch_id}", self.set_switch_value)
         self.app.router.add_post("/api/threads/{thread_id}/reviews", self.put_review_deck)
         self.app.router.add_get("/api/threads/{thread_id}/reviews", self.list_review_decks)
         self.app.router.add_delete(
@@ -2106,6 +2122,26 @@ class ApiServer:
     async def upload_page_file(self, request: web.Request) -> web.Response:
         """POST /api/pages/{slug}/files — keep an image or video an item can attach."""
         return await handle_upload_file(request, self.page_repo)
+
+    async def list_switch_groups(self, request: web.Request) -> web.Response:
+        """GET /api/switches — every switch group with each switch's effective value."""
+        return await handle_list_groups(request, self.switch_repo)
+
+    async def get_switch_group(self, request: web.Request) -> web.Response:
+        """GET /api/switches/{slug} — one group; what its owner reads before it acts."""
+        return await handle_get_group(request, self.switch_repo)
+
+    async def put_switch_group(self, request: web.Request) -> web.Response:
+        """PUT /api/switches/{slug} — register a group; values a person set are kept."""
+        return await handle_put_group(request, self.switch_repo)
+
+    async def delete_switch_group(self, request: web.Request) -> web.Response:
+        """DELETE /api/switches/{slug} — remove a group and its values."""
+        return await handle_delete_group(request, self.switch_repo)
+
+    async def set_switch_value(self, request: web.Request) -> web.Response:
+        """PATCH /api/switches/{slug}/{switch_id} — turn one switch on or off."""
+        return await handle_set_value(request, self.switch_repo)
 
     async def put_review_deck(self, request: web.Request) -> web.Response:
         """POST /api/threads/{thread_id}/reviews — register a deck of visual checks."""

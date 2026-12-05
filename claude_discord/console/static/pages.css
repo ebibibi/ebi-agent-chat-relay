@@ -81,3 +81,20 @@
 .page-row-detail > summary::-webkit-details-marker { display:none; }
 .page-row-detail > summary::before { content:"▸"; }
 .page-row-detail[open] > summary::before { content:"▾"; }
+/* Console switches (switches.js, ADR-0038): one row per switch, a toggle a thumb can hit. */
+.switch-groups { flex:1; min-height:0; overflow:auto; padding:0 16px 16px; }
+.switch-group { padding-top:12px; }
+.switch-group-title { font-size:16px; margin:4px 0; overflow-wrap:anywhere; }
+.switch-group-desc { margin:0 0 6px; font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.switch-list { list-style:none; margin:0; padding:0; }
+.switch-row { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); }
+.switch-text { flex:1; min-width:0; }
+.switch-label { display:block; font-weight:600; overflow-wrap:anywhere; cursor:pointer; }
+.switch-desc { font-size:13px; margin-top:2px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.switch-meta { font-size:12px; margin-top:4px; overflow-wrap:anywhere; }
+.switch-toggle { flex:none; display:inline-flex; align-items:center; gap:8px; min-width:88px; min-height:44px; padding:6px 12px 6px 6px; border:1px solid var(--line); border-radius:999px; background:transparent; color:inherit; cursor:pointer; font:inherit; }
+.switch-toggle .switch-knob { width:28px; height:28px; border-radius:50%; background:var(--dim); transition:transform .15s; }
+.switch-toggle.on { background:var(--accent); border-color:var(--accent); color:#fff; flex-direction:row-reverse; padding:6px 6px 6px 12px; }
+.switch-toggle.on .switch-knob { background:#fff; }
+.switch-toggle:disabled { opacity:.6; cursor:progress; }
+.switch-state { font-weight:600; min-width:2.5em; text-align:center; }
