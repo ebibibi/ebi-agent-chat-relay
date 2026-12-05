@@ -125,17 +125,24 @@ class SessionRegistry:
         Combines the base Layer 1 warning with Layer 2 context about
         other active sessions.
         """
-        notice = _BASE_CONCURRENCY_NOTICE.format(thread_id=thread_id)
+        return self.build_base_notice(thread_id) + self.build_other_sessions_notice(thread_id)
+
+    def build_base_notice(self, thread_id: int) -> str:
+        """The Layer 1 warning alone: fixed for a thread, so safe in a system prompt."""
+        return _BASE_CONCURRENCY_NOTICE.format(thread_id=thread_id)
+
+    def build_other_sessions_notice(self, thread_id: int) -> str:
+        """The Layer 2 list of other active sessions, or ``""`` when there are none."""
         others = self.list_others(thread_id)
-        if others:
-            notice += _OTHER_SESSIONS_HEADER
-            for s in others:
-                line = f"- {s.description}"
-                if s.working_dir:
-                    line += f" (working in {s.working_dir})"
-                notice += line + "\n"
-            notice += (
-                "\nIf your work targets the same repository as any session above, "
-                "you MUST use a git worktree. Do NOT proceed without isolation.\n"
-            )
-        return notice
+        if not others:
+            return ""
+        notice = _OTHER_SESSIONS_HEADER
+        for s in others:
+            line = f"- {s.description}"
+            if s.working_dir:
+                line += f" (working in {s.working_dir})"
+            notice += line + "\n"
+        return notice + (
+            "\nIf your work targets the same repository as any session above, "
+            "you MUST use a git worktree. Do NOT proceed without isolation.\n"
+        )

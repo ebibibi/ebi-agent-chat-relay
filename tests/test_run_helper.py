@@ -1001,10 +1001,14 @@ class TestConcurrencyIntegration:
 
     @pytest.mark.asyncio
     @pytest.mark.real_system_context
-    async def test_other_sessions_in_system_prompt(
+    async def test_other_sessions_ride_on_the_user_message(
         self, thread: MagicMock, runner: MagicMock, repo: MagicMock
     ) -> None:
-        """When other sessions exist, their info should appear in --append-system-prompt."""
+        """Other sessions change every turn, so they go with the user message (#1778).
+
+        The system prompt is replayed verbatim on resume; a list kept there would
+        stay frozen at the first turn.
+        """
         registry = SessionRegistry()
         registry.register(9999, "running /goodmorning", "/home/ebi")
 
@@ -1019,14 +1023,17 @@ class TestConcurrencyIntegration:
 
         await run_claude_in_thread(thread, runner, repo, "fix the bug", None, registry=registry)
 
-        # User prompt is unchanged.
+        # The user's text comes last, after the relay-context block.
         assert len(captured_prompt) == 1
-        assert captured_prompt[0] == "fix the bug"
+        assert captured_prompt[0].endswith("fix the bug")
+        assert "<relay-context>" in captured_prompt[0]
+        assert "/goodmorning" in captured_prompt[0]
 
-        # Other session info is in the system prompt, not the user message.
+        # The system prompt keeps only the standing rules.
         _, kwargs = runner.clone.call_args
         system_prompt = kwargs.get("append_system_prompt", "")
-        assert "/goodmorning" in system_prompt
+        assert "[CONCURRENCY NOTICE" in system_prompt
+        assert "/goodmorning" not in system_prompt
 
     @pytest.mark.asyncio
     async def test_no_registry_no_clone(
@@ -1453,7 +1460,8 @@ class TestCompactRerun:
         # Provide a registry so that _build_system_context() returns non-None,
         # which triggers runner.clone() — the scenario where the bug occurs.
         registry = MagicMock(spec=SessionRegistry)
-        registry.build_concurrency_notice.return_value = "notice"
+        registry.build_base_notice.return_value = "notice"
+        registry.build_other_sessions_notice.return_value = ""
         registry.list_others.return_value = []
 
         config = RunConfig(

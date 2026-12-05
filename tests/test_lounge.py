@@ -511,15 +511,14 @@ class TestLoungeApiEndpoints:
 
 
 class TestRunHelperLoungeInjection:
-    """Verify that lounge context is injected as --append-system-prompt when lounge_repo is set."""
+    """Lounge rules go in the system prompt; lounge posts ride on the user message."""
 
     @pytest.mark.real_system_context
-    async def test_lounge_context_injected_as_system_prompt(self) -> None:
-        """When lounge_repo has messages, they appear in --append-system-prompt (not user prompt).
+    async def test_lounge_posts_ride_on_the_user_message(self) -> None:
+        """Posts change every turn, so they go with the user message as a delta (#1778).
 
-        Lounge context is ephemeral metadata that must NOT accumulate in session history.
-        Injecting it via --append-system-prompt (system prompt) prevents the "Prompt is too
-        long" error that would otherwise occur in long-running sessions.
+        The system prompt is replayed verbatim on resume: posts kept there would be
+        frozen at the first turn (or, on backends that re-send it, break the cache).
         """
         from claude_discord.cogs._run_helper import run_claude_in_thread
 
@@ -561,15 +560,15 @@ class TestRunHelperLoungeInjection:
         )
 
         assert captured_prompt, "runner.run was not called"
-        # User prompt is unchanged — lounge context is NOT in the user message.
-        assert captured_prompt[0] == "Do something cool"
+        assert captured_prompt[0].endswith("Do something cool")
+        assert "Busy here!" in captured_prompt[0]
 
-        # Lounge context is in --append-system-prompt via clone().
+        # The lounge rules are in --append-system-prompt via clone(); the posts are not.
         runner.clone.assert_called_once()
         _, kwargs = runner.clone.call_args
         system_prompt = kwargs.get("append_system_prompt", "")
-        assert "BotX" in system_prompt
-        assert "Busy here!" in system_prompt
+        assert "AI LOUNGE" in system_prompt
+        assert "Busy here!" not in system_prompt
 
     @pytest.mark.real_system_context
     async def test_no_lounge_context_when_repo_is_none(self) -> None:
