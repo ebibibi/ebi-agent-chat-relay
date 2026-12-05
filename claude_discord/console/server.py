@@ -93,6 +93,7 @@ from .reviews import ReviewRoutes
 from .search import SearchRoutes
 from .secretary import SecretaryEventRepository, SecretaryRoutes, apply_deferrals, build_secretary
 from .surface import apply_outcome
+from .switches import SwitchRoutes
 from .triage import INTERVAL_SECONDS as TRIAGE_INTERVAL_SECONDS
 from .triage import (
     Triager,
@@ -100,6 +101,7 @@ from .triage import (
     apply_triage,
 )
 from .triage_models import CLAUDE_TRIAGE_MODEL, BackendAsk, installed
+from .ui_defaults import ui_defaults
 from .unchanged import signed_response
 from .uploads import (
     MAX_ATTACHMENTS_PER_REPLY,
@@ -559,6 +561,7 @@ class ConsoleServer:
         r.add_patch(f"{API_PREFIX}/views/{{view_id}}", view_routes.patch)
         r.add_delete(f"{API_PREFIX}/views/{{view_id}}", view_routes.delete)
         page_routes = PageRoutes(self.api)
+        SwitchRoutes(self.api, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         self.review_routes = ReviewRoutes(self, IDENTITY)
         self.review_routes.register(r, API_PREFIX)
         secretary_routes = SecretaryRoutes(self, self.secretary_events)
@@ -931,7 +934,7 @@ class ConsoleServer:
 
     # -- reads -------------------------------------------------------------
     async def me(self, request: web.Request) -> web.Response:
-        return web.json_response({"identity": request[IDENTITY]})
+        return web.json_response({"identity": request[IDENTITY], "ui": ui_defaults()})
 
     async def html_brief(self, request: web.Request) -> web.Response:
         """The 📄 button's text (see :mod:`.html_brief`)."""

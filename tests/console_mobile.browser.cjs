@@ -55,6 +55,9 @@ for(const [width,height] of [[320,700],[390,844],[844,390]])test(`mobile reading
  await page.locator('#detail input[type=file]').setInputFiles({name:'file.txt',mimeType:'text/plain',buffer:Buffer.from('notes')});
  await page.waitForFunction(()=>ConsolePaste.ready('t100')?.length===1);
  await page.locator('.d-more').click();
+ // The AI pickers fold behind the "Auto" line (#1760); it is in the same panel, one tap away.
+ assert.equal(await page.locator('.team-child-ai').isVisible(),false);
+ await page.locator('.ai-fold-toggle').click();
  assert.equal(await page.locator('.team-child-ai').isVisible(),true);
  assert.equal(await page.locator('.d-finish').isVisible(),true);
  if(process.env.CONSOLE_SCREENSHOT_DIR)await page.screenshot({path:`${process.env.CONSOLE_SCREENSHOT_DIR}/tools-${width}.png`});

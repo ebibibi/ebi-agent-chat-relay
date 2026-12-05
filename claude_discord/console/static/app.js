@@ -293,6 +293,7 @@ async function refresh() {
     state.places = data.places || [];
     window.ConsoleViews.onBoard(data.views || []);
     window.ConsolePages.onBoard(data.pages || []);
+    window.ConsoleSwitches.onBoard();
     window.ConsoleReview.onBoard(data.reviews || []);
     window.ConsoleFocus.setGuide(data.guide || null);
     window.ConsoleSecretary.onBoard(data.secretary || null);
@@ -342,13 +343,15 @@ function shortDate(iso) {
 function tokens(n) {
   return n >= 1e6 ? `${(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : `${Math.round(n / 1000)}k`;
 }
+// Below the alert level it folds with the other AI details (aifold.js); at it, it stays out.
 function contextTag(item, full) {
   const c = item.context;
   if (!c) return null;
   const level = c.pct >= 90 ? " full" : c.pct >= 70 ? " warm" : "";
+  const fold = window.ConsoleAiFold.urgent(c) ? " ai-urgent" : " ai-detail";
   const detail = `${tokens(c.used)} / ${tokens(c.window)}`;
-  return h("span", { class: (full ? "btn d-ctx" : "ctx") + level, title: T.context_hint(detail),
-    text: full ? `🧠 ${c.pct}% · ${detail}` : `🧠 ${c.pct}%` });
+  return h("span", { class: (full ? "btn d-ctx" : "ctx") + level + fold, title: T.context_hint(detail) },
+    `🧠 ${c.pct}%`, full ? h("span", { class: "d-ctx-more", text: ` · ${detail}` }) : null);
 }
 function dueLeft(iso) {
   const min = (new Date(iso).getTime() - Date.now()) / 60000;
@@ -568,6 +571,7 @@ function renderNav() {
     window.ConsoleViews.tagNav(),
     window.ConsoleViews.nav(),
     window.ConsolePages.nav(),
+    window.ConsoleSwitches.nav(),
     window.ConsoleReview.nav(),
     window.ConsoleSlots.nav(),
     window.ConsoleSlots.restartBanner(),

@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read-only, and a broken file still turns everything off. Publishing, sending, payment,
   deletion and production changes cannot be switched on from the screen.
 
+- Console switches (#1767, ADR-0038): scripts register groups of on/off settings over
+  `PUT /api/switches/{slug}`, a person flips them with one tap under ⚙️ Switches in the
+  menu, and the script reads the effective value from `GET /api/switches/{slug}`.
+  Re-registering keeps what a person set. See `docs/console-switches.md`.
 - Console: 🏁 Complete all candidates (N) finishes every completion candidate in one press,
   after one confirmation that lists the count and the first titles. It sits beside Focus's
   🏁 Completion candidates header and, in the candidate view or with the status chip narrowed

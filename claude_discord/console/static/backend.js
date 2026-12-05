@@ -216,17 +216,22 @@ window.ConsoleBackend = (() => {
     return btn;
   }
 
+  // The pickers fold behind "🤖 Auto: <this thread's AI>" (aifold.js, #1760). Parent mode is
+  // how the work is split, not an LLM detail, so it stays beside the line.
   function controls(item) {
     if (!item.thread_id) return null;
-    const make = (cls, label, scope) => {
-      const btn = h("button", {class: `btn ${cls}`, type: "button", text: label,
+    const fold = window.ConsoleAiFold.toggle();
+    const make = (cls, label, scope, onSummary) => {
+      const btn = h("button", {class: `btn ai-detail ${cls}`, type: "button", text: label,
         onclick: e => { e.stopPropagation(); open(scope, btn); }});
-      scope.onChange = c => { btn.textContent = `${label}: ${summary(c)}`; };
+      scope.onChange = c => { btn.textContent = `${label}: ${summary(c)}`; if (onSummary) onSummary(c); };
       scope.load().then(scope.onChange).catch(() => {});
       return btn;
     };
     return h("div", {class: "team-settings"},
-      make("team-manager-ai", teamText().manager, forItem(item.id)),
+      fold,
+      make("team-manager-ai", teamText().manager, forItem(item.id),
+        c => window.ConsoleAiFold.setSummary(fold, summary(c))),
       make("team-child-ai", teamText().child, childScope(item.id)),
       parentModeControl(item));
   }

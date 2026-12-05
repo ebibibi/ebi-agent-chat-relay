@@ -31,7 +31,7 @@ window.ConsoleSlash = (() => {
     if (!c) return;
     const parts = [c.backend, c.model, c.effort].filter(Boolean).join(" · ");
     const id = itemId;
-    const now = h("button", { class: "slash-now", type: "button", title: T.bp_title_thread,
+    const now = h("button", { class: "slash-now ai-detail", type: "button", title: T.bp_title_thread,
       onclick: (e) => {
         e.stopPropagation();
         window.ConsoleBackend.open(window.ConsoleBackend.forItem(id, (next) => {
