@@ -14,6 +14,7 @@ def test_a_screen_ai_is_checked_against_what_is_offered() -> None:
     ai = parse_turn_ai({"backend": "claude", "model": "opus", "effort": "high"})
     assert ai == TurnAI(backend="claude", model="opus", effort="high")
     assert parse_turn_ai({"backend": "codex", "model": "", "effort": None}).model is None
+    assert parse_turn_ai({"backend": "claude", "effort": "xhigh"}).effort == "xhigh"
     for bad in (
         "claude",
         {"backend": "nope"},
