@@ -17,6 +17,7 @@ from claude_code_core.memory_surface import MemorySurface
 from claude_discord.cogs._run_helper import _build_system_context
 from claude_discord.cogs.run_config import RunConfig
 from claude_discord.concurrency import SessionRegistry
+from claude_discord.turn_context import build_turn_context
 
 
 def _runner() -> MagicMock:
@@ -63,7 +64,7 @@ async def test_the_session_is_registered_under_the_surface_key() -> None:
         surface=surface, runner=_runner(), prompt="scheduled work", registry=registry
     )
 
-    await _build_system_context(config)
+    await build_turn_context(config)
 
     assert surface.thread_key in {s.thread_id for s in registry.list_active()}
 
@@ -78,7 +79,7 @@ async def test_lounge_context_is_built_without_a_discord_thread() -> None:
         lounge_repo=lounge_repo,
     )
 
-    await _build_system_context(config)
+    await build_turn_context(config)
 
     lounge_repo.get_recent.assert_awaited_once()
 

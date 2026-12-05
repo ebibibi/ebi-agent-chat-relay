@@ -56,7 +56,7 @@ Already use Claude Code CLI directly? Sync your existing terminal sessions into 
 
 A shared "breakroom" channel where all concurrent sessions announce themselves, read each other's updates, and coordinate before disruptive operations.
 
-Each session receives the lounge context automatically as ephemeral system/developer instructions (`--append-system-prompt` for Claude, `developer_instructions` for Codex), rather than as part of the conversation history. This prevents the context from accumulating across turns, which would otherwise cause "Prompt is too long" errors in long-running sessions. The injected context includes recent messages from other sessions plus the rule to check before doing anything destructive.
+Each session receives the lounge rules once, in its system/developer instructions (`--append-system-prompt` for Claude, `developer_instructions` for Codex), which stay byte-identical for the whole conversation so the prompt cache holds. The parts that change between turns (recent lounge posts, the other active sessions and their working directories, and the post-compact guardrail) travel in a short `<relay-context>` block in front of that turn's message, as a delta: a new session gets the full snapshot, a resumed turn only the posts it has not seen and the session list when it changed. A slash-command message gets no block; its delta waits for the next message.
 
 ```bash
 # Sessions post their intentions before starting:

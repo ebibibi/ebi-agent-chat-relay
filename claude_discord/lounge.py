@@ -56,7 +56,8 @@ Labels are free-form. Examples: "bug-hunter", "night-shift", "frontend", "carefu
 
 [READ BEFORE DESTRUCTIVE OPERATIONS]
 Before bot restarts, force pushes, DB operations, or anything that affects all sessions:
-1. Check the recent lounge messages below
+1. Check the recent lounge messages (the relay attaches new ones to your
+   messages as relay context)
 2. If another session is actively working, wait for it to finish or announce your intent
 3. Only proceed if the coast is clear — report before and after
 
@@ -170,42 +171,59 @@ _NO_MESSAGES = "\n(No messages yet — be the first to say hello!)\n"
 _INVITE_CLOSE = "\n---\n"
 
 
+def build_lounge_invite() -> str:
+    """Return the static part of the lounge context: what it is and how to use it.
+
+    It carries no per-turn data, so it can sit in the system prompt and stay
+    byte-identical for the whole conversation (issue #1778). The posts
+    themselves travel with each turn's user message (``turn_context``).
+    """
+    return _LOUNGE_INVITE + _INVITE_CLOSE
+
+
+def format_lounge_messages(
+    messages: list[LoungeMessage],
+    *,
+    current_thread_id: int | None = None,
+) -> list[str]:
+    """Format lounge posts one per line, marking this thread's own posts.
+
+    The ``[this thread]`` marker tells the agent "this was me in a previous
+    context window, not another session" — critical after compaction.
+    """
+    lines = []
+    for msg in messages:
+        # posted_at is "YYYY-MM-DD HH:MM:SS" (SQLite localtime); keep HH:MM.
+        timestamp = msg.posted_at[11:16] if len(msg.posted_at) >= 16 else msg.posted_at
+        marker = ""
+        if (
+            current_thread_id is not None
+            and msg.thread_id is not None
+            and msg.thread_id == current_thread_id
+        ):
+            marker = " [this thread]"
+        lines.append(f"  [{timestamp}] {msg.label}{marker}: {msg.message}")
+    return lines
+
+
 def build_lounge_prompt(
     recent_messages: list[LoungeMessage],
     *,
     current_thread_id: int | None = None,
 ) -> str:
-    """Return the full lounge context string to prepend to Claude's prompt.
+    """Return the invitation followed by the recent posts, as one string.
 
     Args:
         recent_messages: Recent messages from LoungeRepository.get_recent(),
                          in chronological order (oldest first).
-        current_thread_id: The Discord thread ID of the current session.
-                           Messages from this thread are annotated with
-                           ``[this thread]`` so the AI can distinguish its
-                           own earlier posts from other sessions' posts
-                           (critical after context compaction).
+        current_thread_id: The thread ID of the current session; its own
+                           posts are annotated with ``[this thread]``.
     """
     parts = [_LOUNGE_INVITE]
-
     if recent_messages:
         parts.append(_RECENT_HEADER)
-        for msg in recent_messages:
-            # Truncate the timestamp to HH:MM for readability (posted_at is
-            # "YYYY-MM-DD HH:MM:SS" from SQLite datetime('now', 'localtime')).
-            timestamp = msg.posted_at[11:16] if len(msg.posted_at) >= 16 else msg.posted_at
-            # Annotate messages from the current thread so the AI knows
-            # "this was me in a previous context window, not another session".
-            marker = ""
-            if (
-                current_thread_id is not None
-                and msg.thread_id is not None
-                and msg.thread_id == current_thread_id
-            ):
-                marker = " [this thread]"
-            parts.append(f"  [{timestamp}] {msg.label}{marker}: {msg.message}")
+        parts.extend(format_lounge_messages(recent_messages, current_thread_id=current_thread_id))
     else:
         parts.append(_NO_MESSAGES)
-
     parts.append(_INVITE_CLOSE)
     return "\n".join(parts)

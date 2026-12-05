@@ -31,7 +31,7 @@ from ..discord_ui.ask_handler import collect_ask_answers
 from ..discord_ui.embeds import error_embed, timeout_embed
 from ..discord_ui.slot_views import SlotWaitView, waiting_embed
 from ..ext.parent_notify import forget_turn, note_turn_start, report_turn_end
-from ..lounge import build_lounge_prompt
+from ..lounge import build_lounge_invite
 from ..pr_completion_gate import GitHubPrCompletionGate, build_completion_prompt
 from ..session_slots import (
     SessionSlotScheduler,
@@ -42,6 +42,12 @@ from ..session_slots import (
 )
 from ..thread_marker import OUTCOME_ERROR, OUTCOME_WAITING
 from ..thread_status import schedule_thread_outcome
+from ..turn_context import (
+    POST_COMPACT_GUARDRAIL,
+    attach_turn_context,
+    build_turn_context,
+    is_slash_command,
+)
 from .event_processor import EventProcessor, _backend_name_from_runner
 from .run_config import RunConfig
 
@@ -121,19 +127,8 @@ def configure_wakeup_scheduler(task_repo) -> None:
 # Max characters for tool result display (re-exported for backward compat).
 TOOL_RESULT_MAX_CHARS = 3000
 
-# Injected via --append-system-prompt after context compaction to prevent
-# Claude from auto-executing "pending tasks" from the compacted summary.
-_POST_COMPACT_GUARDRAIL = (
-    "⚠️ POST-COMPACT GUARDRAIL (MANDATORY): Context was just compacted. "
-    "You MUST follow these rules:\n"
-    "1. Do NOT automatically execute any external actions "
-    "(posting to Teams/Slack/Discord/email, calling external APIs, creating resources, etc.) "
-    "based on 'in progress' or 'pending' tasks in the compacted context summary.\n"
-    "2. Treat every such pending task as needing fresh authorization from the user.\n"
-    "3. Respond ONLY to what is explicitly requested in the user's current message.\n"
-    "4. If relevant, briefly mention what you were doing before compaction.\n"
-    "These rules override any implied continuation in the compacted summary."
-)
+# Kept for importers; the guardrail now rides on the rerun turn's user message.
+_POST_COMPACT_GUARDRAIL = POST_COMPACT_GUARDRAIL
 
 _TIMEOUT_PATTERN = re.compile(r"Timed out after (\d+) seconds")
 
@@ -316,46 +311,25 @@ async def _build_parent_mode_section(config: RunConfig) -> str | None:
 
 
 async def _build_system_context(config: RunConfig) -> str | None:
-    """Build ephemeral system context from AI Lounge and concurrency notice.
+    """Build the relay's standing instructions for this thread's system prompt.
 
     Returns a string to inject as backend-specific developer/system instructions, or
-    None if no context is available. Keeping it separate from the user message prevents
-    this ephemeral metadata from accumulating in session history, which would otherwise
-    cause "Prompt is too long" errors over long conversations.
+    None if no context is available. It must be byte-identical on every turn of a
+    conversation: Claude Code records the system prompt on the first request and
+    replays it on resume, and backends that re-send it lose the prompt cache for the
+    whole history when it changes (#1778). Anything that changes between turns —
+    lounge posts, other active sessions, the post-compact guardrail — belongs in
+    ``turn_context.build_turn_context`` instead, which rides on the user message.
     """
     parts: list[str] = []
 
-    # Layer 3: AI Lounge context (recent messages + invitation).
+    # Layer 3: AI Lounge — what it is and how to use it. Posts arrive per turn.
     if config.lounge_repo is not None:
-        try:
-            recent = await config.lounge_repo.get_recent(limit=10)
-            lounge_context = build_lounge_prompt(
-                recent, current_thread_id=config.surface.thread_key
-            )
-            parts.append(lounge_context)
-            logger.debug("Lounge context built (%d recent message(s))", len(recent))
-        except Exception:
-            logger.warning("Failed to fetch lounge context — skipping", exc_info=True)
+        parts.append(build_lounge_invite())
 
-    # Layer 1 + 2: Register session and build concurrency notice.
+    # Layer 1: the concurrency rules. The live session list (Layer 2) arrives per turn.
     if config.registry is not None:
-        config.registry.register(
-            config.surface.thread_key, config.prompt[:100], config.runner.working_dir
-        )
-        others = config.registry.list_others(config.surface.thread_key)
-        notice = config.registry.build_concurrency_notice(config.surface.thread_key)
-        parts.append(notice)
-        logger.info(
-            "Concurrency notice built for thread %d (%d other active session(s), dir=%s)",
-            config.surface.thread_key,
-            len(others),
-            config.runner.working_dir or "(default)",
-        )
-    else:
-        logger.debug(
-            "No session registry — concurrency notice skipped for thread %d",
-            config.surface.thread_key,
-        )
+        parts.append(config.registry.build_base_notice(config.surface.thread_key))
 
     # File delivery marker: always injected so Claude knows the per-thread
     # marker name, even when it discovers the mechanism from session history
@@ -474,10 +448,15 @@ async def _build_system_context(config: RunConfig) -> str | None:
     if wait_section:
         parts.append(wait_section)
 
-    # Post-compact guardrail: prevent auto-execution of "pending tasks" from summary.
-    if config.post_compact_rerun:
-        parts.append(_POST_COMPACT_GUARDRAIL)
-        logger.info("Post-compact guardrail injected for thread %d", config.surface.thread_key)
+    # The guardrail normally rides on the rerun turn's message, but a slash
+    # command cannot carry a block. Compaction re-records the system prompt
+    # anyway, so here it costs no cache — and it must never be dropped.
+    if config.post_compact_rerun and is_slash_command(config.prompt):
+        parts.append(POST_COMPACT_GUARDRAIL)
+        logger.info(
+            "Post-compact guardrail put in the system prompt for slash prompt in thread %d",
+            config.surface.thread_key,
+        )
 
     return "\n\n".join(parts) if parts else None
 
@@ -708,6 +687,7 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     """
     note_turn_start(config.surface.thread_key, config.prompt, fresh=config.session_id is None)
     system_context = await _build_system_context(config)
+    run_prompt = attach_turn_context(config.prompt, await build_turn_context(config))
     runner = (
         config.runner.clone(append_system_prompt=system_context)
         if system_context
@@ -752,7 +732,7 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     )
     live_runs.register(config.surface.thread_key, live)
     try:
-        async for event in runner.run(config.prompt, session_id=config.session_id):
+        async for event in runner.run(run_prompt, session_id=config.session_id):
             if processor.should_drain and not event.is_complete:
                 continue
             await processor.process(event)

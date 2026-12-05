@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `/effort`, the Console and per-turn AI settings accept `xhigh` for the Claude backend
   (#1779): low/medium/high/xhigh/max. The default is unchanged.
+- The system prompt stays the same on every turn of a conversation (#1778). Claude Code records
+  it on the first request and replays it on resume, so the lounge posts, the list of other
+  active sessions and the post-compact guardrail that used to live there were frozen at the
+  first turn (and the guardrail stayed until the next compaction); Codex and pi re-send it and
+  lost the prompt cache whenever it changed. Those parts now travel as a short
+  `<relay-context>` delta in front of the turn's message: new lounge posts, the session list
+  when it changed, and the guardrail on the rerun turn only.
 
 ### Added
 
