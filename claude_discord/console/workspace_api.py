@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
+from .goal_tasks import goal_tag
 from .thread_notes import changed_notes
 from .vault import VaultConflictError, VaultError, wikilinks
 from .workspace import WorkspaceConflictError, WorkspaceError
@@ -274,6 +275,8 @@ class WorkspaceRoutes:
                     # Started from that task: the person chose where it belongs.
                     "workspace_source": "pinned",
                     "workspace_reason": "task",
+                    # Run from a goal's card: the thread stays under that goal.
+                    "tags": goal_tag(body.get("goal")),
                 }
             )
             return await self.server._start_guarded(item.id, {}, request[IDENTITY])

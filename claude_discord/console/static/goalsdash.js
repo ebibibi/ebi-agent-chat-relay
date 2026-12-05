@@ -137,12 +137,24 @@ window.ConsoleGoalsDash = (() => {
     active.forEach((goal, index) => {
       let c = cards.get(goal.id);
       if (!c) {
-        c = { section: h("section", { class: "gd-card", "data-goal-id": goal.id }), info: null, embeds: null, embedSig: null };
+        c = { section: h("section", { class: "gd-card", "data-goal-id": goal.id }), info: null, acts: null, actSig: null, embeds: null, embedSig: null };
         cards.set(goal.id, c);
       }
       const nextInfo = info(goal, actions);
       if (c.info) c.info.replaceWith(nextInfo); else c.section.append(nextInfo);
       c.info = nextInfo;
+      // What can be done for the goal (goaltasks.js): redrawn only when it changed, and never
+      // under the person's fingers (a box being typed in keeps its text, focus and caret).
+      const tasks = window.ConsoleGoalTasks;
+      const actSig = tasks.signature(goal);
+      const typing = c.acts && c.acts.contains(document.activeElement) && document.activeElement.matches("textarea, input, select");
+      if (actSig !== c.actSig && !typing) {
+        const next = h("div", { class: "gd-acts" }, tasks.block(goal));
+        if (c.acts) c.acts.replaceWith(next); else c.info.after(next);
+        c.acts = next;
+        c.actSig = actSig;
+      }
+      if (c.acts.previousElementSibling !== c.info) c.info.after(c.acts);
       // The frames are rebuilt only when the goal's dashboards change.
       const sig = JSON.stringify([goal.dashboards || [], document.documentElement.lang]);
       if (sig !== c.embedSig) {

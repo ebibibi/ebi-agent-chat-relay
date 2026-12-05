@@ -1,0 +1,37 @@
+/* What a goal card lets a person do (goaltasks.js): its next move, its tasks, the box. */
+.gt-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.goal-act { margin: 8px 0 0 32px; }
+.gd-acts { min-width: 0; }
+.gd-acts:empty { display: none; }
+.gd-acts .goal-start { align-self: flex-start; font-size: 12.5px; padding: 3px 10px; }
+
+.gt-tasks { border-top: 1px dashed var(--line); padding-top: 6px; min-width: 0; }
+.gt-head { font-size: 12px; margin-bottom: 2px; }
+.gt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.gt-task { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; padding: 3px 0; min-width: 0; }
+.gt-text { flex: 1 1 220px; min-width: 0; background: none; border: 0; padding: 0; color: inherit; font: inherit;
+  font-size: 13.5px; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.gt-text:hover { color: var(--accent); text-decoration: underline; }
+.gt-where { font-size: 11.5px; white-space: nowrap; }
+.gt-due { font-size: 11.5px; color: var(--dim); white-space: nowrap; }
+.gt-due.over { color: var(--err); font-weight: 600; }
+.gt-buttons { display: inline-flex; gap: 4px; margin-left: auto; }
+.gt-buttons .btn { font-size: 12px; padding: 2px 9px; white-space: nowrap; }
+.gt-task.has-thread .gt-go { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.gt-more { align-self: flex-start; background: none; border: 0; padding: 2px 0; color: var(--accent); font-size: 12px; cursor: pointer; }
+
+.gt-next { border: 1px solid #6b2f2f; background: color-mix(in srgb, var(--err) 8%, transparent); border-radius: 10px;
+  padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.gt-next-head { font-size: 13px; overflow-wrap: anywhere; }
+.gt-next-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.gt-next-buttons .btn { font-size: 12.5px; padding: 3px 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.gt-compose { margin-top: 0; }
+.gt-compose .goal-form-buttons { flex-wrap: wrap; align-items: center; }
+.gt-target { max-width: 220px; font-size: 12.5px; }
+.gt-hint { font-size: 12px; margin: 4px 0 0; }
+
+@media (max-width: 640px) {
+  .goal-act { margin-left: 0; }
+  .gt-buttons { margin-left: 0; }
+}

@@ -123,6 +123,13 @@ note = "メニューの「🧭 目標」を開く。目標ごとに達成の定�
 priority = 1
 project = "Console確認"
 
+# The goal cards act: each goal's Workspace tasks, one box to add a task or start work, the next move.
+[[items]]
+title = "目標カードからタスクを開き、足し、次の一手を打つ"
+note = "「🧭 目標」の「1️⃣ 新入社員が初日から仕事を始められる」に M365運用 の次のアクションが期限順に並ぶ。1行を「▶ AIに任せる」で始めると会話が開き、目標に戻るとその行が「↗ 会話を開く」になる。「＋ タスクを足す・仕事を始める」で1行書いて「📋 タスクに追加」し、status.md の次のアクションに1行だけ増えたことを確認する。動きのない目標には「💡 次の一手」が出る。"
+priority = 1
+project = "Console確認"
+
 # Reorder two pins using their row buttons, then reload to verify persistence.
 [[items]]
 title = "ピン留めを好きな順番に並べる"
