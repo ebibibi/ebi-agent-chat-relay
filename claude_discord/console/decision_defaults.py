@@ -5,10 +5,10 @@ posts a labelled automatic notice into the card's thread — which resumes the a
 the card as ``defaulted``. It never acts as the person: the notice says it is automatic, and it
 is not metered as the person's attention.
 
-A card is left waiting when any of these holds, re-checked on every pass: the owner's scope
-file no longer lists its scope (or is gone), someone moved it to Later, its thread is running,
-queued, finished or archived, or the board does not know the thread. One card per thread per
-pass: the notice starts a turn, and the next card waits for that turn to end.
+A card is left waiting when any of these holds, re-checked on every pass: its scope is no
+longer on (in the scope file or the Console switches, #1759), someone moved it to Later, its
+thread is running, queued, finished or archived, or the board does not know the thread. One
+card per thread per pass: the notice starts a turn, and the next card waits for that turn to end.
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ class DecisionDefaulter:
         self,
         repo: DecisionRequestRepository,
         *,
-        policy: Callable[[], DefaultPolicy | None],
+        policy: Callable[[], Awaitable[DefaultPolicy | None]],
         deliver: Deliver,
     ) -> None:
         self.repo = repo
@@ -79,7 +79,7 @@ class DecisionDefaulter:
     async def run_once(
         self, items: Sequence[dict[str, Any]], *, now: datetime | None = None
     ) -> int:
-        policy = self.policy()
+        policy = await self.policy()
         if policy is None or not policy.scopes:
             return 0
         now = now or datetime.now(UTC)

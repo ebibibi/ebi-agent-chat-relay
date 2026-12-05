@@ -37,7 +37,7 @@ from claude_code_core.attention_repo import AttentionRecorder
 from ..account_turns import session_home
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
 from ..database.pages_repo import PageRepository
-from ..decision_default import policy_from_env
+from ..decision_default import DefaultPolicy, resolve_policy
 from ..human_activity import note_human_activity
 from ..message_actions import message_actions
 from ..teams_exporter import source_tags
@@ -67,6 +67,7 @@ from .console_state import ConsoleStateRepository
 from .conversations import ConversationRepository
 from .decision_cleanup import DecisionReviewer
 from .decision_defaults import DecisionDefaulter
+from .decision_defaults_routes import DecisionDefaultsRoutes
 from .deliverables import DeliverableCollector
 from .files import resolve_file
 from .front_door import FrontDoorConfig, install_front_door
@@ -545,6 +546,9 @@ class ConsoleServer:
         AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
+        DecisionDefaultsRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
+            r, API_PREFIX
+        )
         ParentModeRoutes(
             self._backend_settings,
             lambda item_id: self._command_key(item_id),
@@ -661,11 +665,16 @@ class ConsoleServer:
         if self.night_shift is not None:
             self.night_shift.start()
 
+    async def _decision_policy(self) -> DefaultPolicy | None:
+        """The owner's approved scopes: the scope file and the Console switches (#1759)."""
+        settings = self._backend_settings()
+        return await resolve_policy(getattr(settings, "repo", None))
+
     def _start_decision_defaults(self) -> None:
         """Proceed with due cards inside the owner's approved scopes (#1478).
 
-        Always running and cheap: without ``CCDB_DECISION_DEFAULTS_FILE`` each pass returns at
-        once, and the file is re-read every pass so the owner's list applies without a restart.
+        Always running and cheap: with no scope approved each pass returns at once, and the
+        file and the Console switches are re-read every pass, so a change applies at once.
         """
         repo = getattr(self.api, "decision_repo", None)
         if repo is None or self._defaulter is not None:
@@ -675,7 +684,7 @@ class ConsoleServer:
             response = await self._deliver(item_id, text, "automatic default", metered=False)
             return response.status < 300
 
-        self._defaulter = DecisionDefaulter(repo, policy=policy_from_env, deliver=deliver)
+        self._defaulter = DecisionDefaulter(repo, policy=self._decision_policy, deliver=deliver)
         self._defaulter.start(self._board_items)
 
     def start_triage(self, ask: Callable[[str], Awaitable[str | None]], *, model: str) -> None:
@@ -754,8 +763,8 @@ class ConsoleServer:
             waits = getattr(self.api, "wait_repo", None)
             return set(await waits.active_thread_ids()) if waits is not None else set()
 
-        def scopes() -> list[str]:
-            policy = policy_from_env()
+        async def scopes() -> list[str]:
+            policy = await self._decision_policy()
             return list(policy.scopes.values()) if policy is not None else []
 
         async def limit() -> int:

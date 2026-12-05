@@ -113,6 +113,9 @@ class World:
     async def board(self) -> list[dict[str, Any]]:
         return [dict(i) for i in self.items]
 
+    async def scopes(self) -> list[str]:
+        return ["drafts and read-only checks"]
+
     async def open_requests(self) -> list[dict[str, Any]]:
         return list(self.requests)
 
@@ -136,7 +139,7 @@ def _shift(repo: ConsoleStateRepository, world: World) -> NightShift:
         requests=world.open_requests,
         deliver=world.deliver,
         waiting=world.waiting,
-        scopes=lambda: ["drafts and read-only checks"],
+        scopes=world.scopes,
         limit=world.limit,
         clock=lambda: world.clock[0],
     )

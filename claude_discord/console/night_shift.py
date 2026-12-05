@@ -19,8 +19,9 @@ What it picks, re-checked when it sends:
 
 Nothing is sent at once: the plan waits :data:`GRACE_SECONDS` so the person can take items out
 (or cancel all) from the answer the button shows. The scope comes from the owner's decision
-defaults (``CCDB_DECISION_DEFAULTS_FILE``, #1478) when configured; otherwise from a fixed,
-conservative one. The message says it is automatic: it is not the person's answer to anything.
+defaults (#1478: the scope file and the Console switches, #1759) when configured; otherwise
+from a fixed, conservative one. The message says it is automatic: it is not the person's
+answer to anything.
 """
 
 from __future__ import annotations
@@ -188,7 +189,7 @@ class NightShift:
         requests: Callable[[], Awaitable[list[dict[str, Any]]]],
         deliver: Deliver,
         waiting: Callable[[], Awaitable[set[int]]] | None = None,
-        scopes: Callable[[], Iterable[str]] = lambda: (),
+        scopes: Callable[[], Awaitable[Iterable[str]]] | None = None,
         limit: Callable[[], Awaitable[int]] | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
@@ -300,7 +301,8 @@ class NightShift:
             asking = {str(r.get("thread_id")) for r in requests if not r.get("deferred_at")}
             waiting = {str(t) for t in await self._held_threads()}
             lang = shift.get("lang") or "ja"
-            text = instruction(shift.get("note"), scope_text(self._scopes(), lang), lang)
+            labels = await self._scopes() if self._scopes is not None else ()
+            text = instruction(shift.get("note"), scope_text(labels, lang), lang)
             sent = 0
             for entry in planned:
                 item = items.get(entry["id"])

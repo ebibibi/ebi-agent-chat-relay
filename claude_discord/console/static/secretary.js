@@ -373,6 +373,9 @@ window.ConsoleSecretary = (() => {
       onclick: () => window.ConsoleFinish.finish(entry.id), text: s.confirm }) : null;
     out.push(block("sec-working", s.working, sum.working.map((e) => line(e)), s.none_working, sum.working_more));
     out.push(block("sec-done", s.done, sum.done_today.map((e) => line(e, confirm(e))), s.none_done, 0));
+    // What proceeds when nobody answers (decisiondefaults.js): folded, last.
+    const defaults = window.ConsoleDecisionDefaults?.block();
+    if (defaults) out.push(defaults);
     return out.map((node) => ({ node }));
   }
 
