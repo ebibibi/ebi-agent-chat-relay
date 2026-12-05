@@ -88,3 +88,11 @@
 .dlv-group { display: flex; flex-direction: column; gap: 6px; }
 .dlv-group-head { font-size: 12px; font-weight: 700; color: var(--dim); }
 .dlv-group summary.dlv-group-head { cursor: pointer; }
+
+/* Narrow (phone): a card's answer box must not be squeezed by the panel's own reply box. With the
+   keyboard up only a third of the screen is left, so the panel's box shrinks to one line while
+   empty and unfocused, and steps aside entirely while a card's answer is being written. */
+.d-body[data-layout="tabs"] .sit-reply textarea:placeholder-shown:not(:focus) { height: 40px !important; min-height: 0; resize: none; }
+.d-body[data-layout="tabs"] .sit-reply:has(textarea:placeholder-shown:not(:focus)) .btn { display: none; }
+.d-body[data-layout="tabs"] .d-side-reply { padding: 6px 8px; }
+.d-body[data-layout="tabs"] .d-side:has(.d-side-core :is(textarea, input:not([type=checkbox]):not([type=radio])):focus) .d-side-reply { display: none; }
