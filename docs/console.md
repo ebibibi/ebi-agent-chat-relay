@@ -1137,12 +1137,19 @@ view in the address shows it, across the whole width; a link such as `#focus` st
 - On top, **the share of work serving a goal**: of the threads active in the last 7 and 30 days,
   how many a goal holds (a project no goal links does not count). Next to it the threads of the
   last 7 days that no goal holds — one tap opens them as the **No goal** branch of the tree.
-- One card per active goal: its title, done-when, why and due date; threads started (7 / 30 days),
-  finished (30 days), ⚡ running, 🙋 waiting on you, active (7 / 30 days); and how that reads —
-  **🟢 worked on** (3 or more threads active in the last 7 days), **🟡 little** (some in the last
-  30 days) or **🔴 not worked on at all**. **🌳 Threads** goes down to the tree at that goal, and
-  **📊 Dashboard** comes back.
-- **Embedded dashboards.** A goal may carry dashboard lines; each https page is shown in the card:
+- **The goals as a list**, one line each, so every goal and how much it is worked on fit the first
+  screen: the title, how that reads — **🟢 worked on** (3 or more threads active in the last 7
+  days), **🟡 little** (some in the last 30 days) or **🔴 not worked on at all** — the threads
+  active in the last 7 / 30 days, ⚡ running, 🙋 waiting on you and the due date. Nothing is open
+  until you tap a goal (which goals are open is remembered per browser).
+- **A tapped goal opens in this order:** first its **conversations** — only the parent threads
+  (a thread whose parent is in the same goal is reached from that parent; `↳ n` says how many
+  started from it), running and waiting-on-you first, finished ones behind a toggle; a tap opens
+  the conversation. Then what can be done (its next actions and the box that adds one or starts
+  work). Then **the goals note's side**: done-when, why, due, threads started (7 / 30 days),
+  finished (30 days), a link to the note, and the embedded dashboards. **🌳 As a tree** goes down
+  to the tree at that goal, and **📊 Dashboard** comes back.
+- **Embedded dashboards.** A goal may carry dashboard lines; each https page is shown in the opened goal:
   `- **ダッシュボード**: [YouTube](https://dash.example.com/youtube)` (also `Dashboard`; several
   per line or several lines, up to 4). A page is framed only when its origin is allowed by the
   operator — a `frame: https://dash.example.com` line in the goals config file or
