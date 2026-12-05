@@ -43,6 +43,9 @@ question first: **"what do I do now?"**
   done-when and due date, how many threads started, finished, run or wait on you, a 🟢 worked on /
   🟡 little / 🔴 not at all reading, and the share of the last 7 / 30 days' work that serves a goal.
   A goal can embed its own https dashboards (from origins you allow).
+  Each goal card lists the open Workspace tasks of its projects (deadline first): open the thread
+  already on one, hand it to an agent, check it off, or add a task in one box. A stalled goal
+  shows its next move.
 - **Focus view** — a cheap, tool-less model reads each thread with new activity and fills in
   priority, due date, the next step and whether it needs a particular place (📍 office, home).
   Your next move is pinned at the top. Anything a person sets by hand always wins.
