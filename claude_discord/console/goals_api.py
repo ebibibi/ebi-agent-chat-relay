@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
-from . import goal_brief
+from . import goal_brief, goal_tasks
 from . import goals as gl
 from .unchanged import signed_response
 from .vault import VaultConflictError, VaultError
@@ -96,6 +97,8 @@ class GoalRoutes:
             warn_percent=gl.unplaced_warn_percent(),
             frame_origins=gl.frame_origins(),
         )
+        # What can be done for each goal: its projects' open tasks, and whether it stalled.
+        goal_tasks.attach(screen["goals"], entries, items, date.today())
         active = sum(1 for g in goals if g["state"] == gl.STATE_ACTIVE)
         return {
             "available": True,

@@ -30,8 +30,7 @@ window.ConsoleGoals = (() => {
       pick: "Goal", pick_auto: "Automatic", pick_none: "No goal", placed: { chosen: "your choice", project: "from the project", parent: "from the parent", context: "from the context" },
       context_hint: "Threads bound to this context, or to a project in it that no goal links, go under this goal",
       project_pick: "Link a Workspace project", state: { paused: "⏸ paused", done: "✅ done" },
-      start: "＋ Start work on this goal", start_ph: "What should the AI do for this goal? First line = title. Ctrl+Enter sends",
-      start_send: "Start", started: "Started under the goal", into_goal: "Put under a goal ▾", into_pick: "Put this project under",
+      into_goal: "Put under a goal ▾", into_pick: "Put this project under",
       yours_total: (n) => `🙋 ${n} waiting on you`, nothing_yours: "Nothing waits on you", jump: (g, n) => `${g} ${n}`,
       section: (t, n) => `${t} (${n})`, header_pick: "🧭 Goal:", header_none: "🧭 Choose a goal",
       fold: "Fold this goal's threads", unfold: "Show this goal's threads",
@@ -62,8 +61,7 @@ window.ConsoleGoals = (() => {
       pick: "目標", pick_auto: "自動", pick_none: "目標なし", placed: { chosen: "あなたが選択", project: "プロジェクトから", parent: "親スレッドから", context: "コンテキストから" },
       context_hint: "このコンテキストと、その配下でどの目標にも紐付いていないプロジェクトのスレッドを、この目標の下に置きます",
       project_pick: "Workspace のプロジェクトを紐づける", state: { paused: "⏸ 止めている", done: "✅ 達成" },
-      start: "＋ この目標で仕事を始める", start_ph: "この目標のために AI に何をしてほしいか。1行目が題名。Ctrl+Enter で送信",
-      start_send: "始める", started: "目標の下で仕事を始めました", into_goal: "この目標に入れる ▾", into_pick: "このプロジェクトを入れる目標",
+      into_goal: "この目標に入れる ▾", into_pick: "このプロジェクトを入れる目標",
       yours_total: (n) => `🙋 あなた待ち ${n}件`, nothing_yours: "あなた待ちはありません", jump: (g, n) => `${g} ${n}件`,
       section: (t, n) => `${t}（${n}）`, header_pick: "🧭 目標:", header_none: "🧭 目標を選ぶ",
       fold: "この目標のスレッドを畳む", unfold: "この目標のスレッドを開く",
@@ -87,7 +85,6 @@ window.ConsoleGoals = (() => {
   // The view opens as the dashboard (goalsdash.js, ADR-0036); the tree is one tap away.
   let mode = "dashboard";
   const dashboardOn = () => mode === "dashboard" && Boolean(data && data.available);
-  let starting = null; // the goal whose "start work" box is open
   // The list is redrawn on every board change and every goals reload. What is being typed
   // must not go with it: the text lives here, keyed by form, until it is saved or dropped,
   // and the part being typed in is marked data-keep so the redraw leaves that very node in
@@ -100,7 +97,6 @@ window.ConsoleGoals = (() => {
   });
   const openForm = (key) => { focusOnOpen.add(key); };
   function closeEdit() { if (editing) drafts.delete(`form:${editing}`); editing = null; }
-  function closeStart() { if (starting) drafts.delete(`start:${starting}`); starting = null; }
   // Folded sections ("outside", "unlinked"): folded unless opened, remembered per browser.
   const opened = new Set(JSON.parse(localStorage.getItem("goalsOpenSections") || "[]"));
   // A remembered set of keys, toggled by a tap and redrawn.
@@ -287,49 +283,9 @@ window.ConsoleGoals = (() => {
     ]);
   }
 
-  // -- starting work from a goal --------------------------------------------------------
-  // A new conversation tagged with the goal and bound to its first project, so the agent
-  // gets that project's Workspace context and working folder. Same route as the capture box.
-  async function startWork(goal, text) {
-    const [first, ...rest] = text.trim().split("\n");
-    const body = { title: first.trim().slice(0, 200), start: true, tags: [`goal:${goal.id}`] };
-    const note = first.trim().length > 200 ? text.trim() : rest.join("\n").trim();
-    if (note) body.note = note;
-    if (goal.projects.length) body.workspace_path = goal.projects[0].path;
-    const data = await api("/items", { method: "POST", body });
-    closeStart();
-    toast(data.start_error || L().started);
-    await refresh();
-    await load(true);
-    if (data.item?.id) openItem(data.item.id);
-  }
-
-  function startBox(goal) {
-    const l = L();
-    if (starting !== goal.id) {
-      return h("button", { type: "button", class: "btn primary goal-start", text: l.start,
-        onclick: () => { closeStart(); starting = goal.id; openForm(`start:${goal.id}`); render(); } });
-    }
-    const key = `start:${goal.id}`;
-    const box = h("textarea", { class: "goal-in goal-start-text", rows: 3, placeholder: l.start_ph, "aria-label": l.start });
-    box.value = draft(key, "text", "");
-    remember(key, "text", box);
-    let busy = false;
-    const go = async () => {
-      if (busy || !box.value.trim()) { box.focus(); return; }
-      busy = true;
-      try { await startWork(goal, box.value); } catch (err) { toast(err.message); busy = false; }
-    };
-    box.addEventListener("keydown", (e) => {
-      if (isSendKey(e)) { e.preventDefault(); go(); }
-      if (e.key === "Escape") { closeStart(); render(); }
-    });
-    if (focusOnOpen.delete(key)) setTimeout(() => box.focus(), 0);
-    return h("div", { class: "goal-form goal-start-form", "data-keep": key }, box,
-      h("div", { class: "goal-form-buttons" },
-        h("button", { type: "button", class: "btn primary", text: l.start_send, onclick: go }),
-        h("button", { type: "button", class: "btn ghost", text: l.cancel, onclick: () => { closeStart(); render(); } })));
-  }
+  // -- acting from a goal (goaltasks.js) ---------------------------------------------------
+  // Its tasks, the box that adds one or starts work, and the next move when it stalled.
+  window.ConsoleGoalTasks.use({ redraw: () => render(), reload: () => load(true) });
 
   // -- the form that writes or edits a goal ----------------------------------------------
   function form(goal) {
@@ -399,7 +355,10 @@ window.ConsoleGoals = (() => {
         ...stateButtons));
     const asks = asksFor(goal.items);
     const empty = !goal.items.length && !goal.projects.length;
-    const start = goal.state === "active" ? startBox(goal) : null;
+    const tasks = window.ConsoleGoalTasks;
+    const start = tasks.composer(goal);
+    const acts = goal.state === "active" ? [tasks.nextMove(goal), tasks.list(goal)].filter(Boolean) : [];
+    const actBlock = acts.length ? h("div", { class: "gt-block goal-act" }, ...acts) : null;
     if (empty) {
       return h("li", { class: `goal-card compact state-${goal.state}`, "data-goal-id": goal.id },
         h("div", { class: "goal-head" },
@@ -408,7 +367,7 @@ window.ConsoleGoals = (() => {
           goal.state !== "active" ? h("span", { class: "goal-chip", text: l.state[goal.state] }) : null,
           dueChip(goal), tools),
         goal.done_when ? h("div", { class: "goal-done" }, h("span", { class: "dim", text: `${l.done_when} ` }), goal.done_when) : null,
-        h("div", { class: "goal-actions" }, start, projectLinks(goal)));
+        h("div", { class: "goal-actions" }, start, projectLinks(goal)), actBlock);
     }
     return h("li", { class: `goal-card state-${goal.state}` + (folded.has(goal.id) ? " folded" : ""), "data-goal-id": goal.id },
       h("div", { class: "goal-head" },
@@ -421,6 +380,7 @@ window.ConsoleGoals = (() => {
       // One line under the title, so the goal's projects and threads start right below it.
       h("div", { class: "goal-actions" }, start, projectLinks(goal, false), counts(goal.counts, goal.quiet),
         deliverables(goal.deliverables)),
+      actBlock,
       asks.length ? h("div", { class: "goal-asks" }, ...asks) : null,
       goal.items.length ? null : h("div", { class: "dim goal-empty", text: l.none_yet }));
   }
