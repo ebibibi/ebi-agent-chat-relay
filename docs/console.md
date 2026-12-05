@@ -806,6 +806,8 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/pages/{slug}/cards` | One page's [cards](console-pages.md#one-card-per-piece-of-content) on one tab (`?state=open`) |
 | PATCH | `/console/api/pages/{slug}/items/{key}` | A person moves an item to `open`, `done` or `skipped`, optionally with the `result_url` of the post |
 | GET | `/console/api/pages/{slug}/files/{token}/{name}` | A file uploaded to a page, inline (`?download=1` to save) |
+| GET | `/console/api/switches` | Every [switch group](console-switches.md) with each switch's effective value |
+| PATCH | `/console/api/switches/{slug}/{id}` | A person turns a switch on or off: `{value}`; the sign-in is recorded as `changed_by` |
 | GET | `/console/api/reviews/{deck_id}` | A [review deck](review-decks.md) (open decks come with every board as `reviews`) |
 | POST | `/console/api/reviews/{deck_id}/submit` | A person sends the deck's answers; they reach the thread as a reply |
 | GET | `/console/api/reviews/files/{token}/{name}` | An image uploaded for a review card, inline |

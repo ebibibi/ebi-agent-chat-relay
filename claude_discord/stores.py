@@ -35,6 +35,7 @@ from .database.review_repo import ReviewDeckRepository
 from .database.settings_repo import SettingsRepository
 from .database.situation_repo import ThreadSituationRepository
 from .database.summary_repo import ThreadSummaryRepository
+from .database.switches_repo import SwitchRepository
 from .database.wait_repo import WaitRepository
 
 logger = logging.getLogger(__name__)
@@ -69,6 +70,8 @@ class SessionStores:
     pages: PageRepository
     #: Review decks: visual checks a person swipes through in the Console (ADR-0030).
     reviews: ReviewDeckRepository | None = None
+    #: On/off settings scripts register and a person flips in the Console (ADR-0038).
+    switches: SwitchRepository | None = None
 
 
 async def build_session_stores(session_db_path: str) -> SessionStores:
@@ -97,6 +100,8 @@ async def build_session_stores(session_db_path: str) -> SessionStores:
     pages.start_merging_duplicate_files()
     reviews = ReviewDeckRepository(session_db_path)
     await reviews.init_db()
+    switches = SwitchRepository(session_db_path)
+    await switches.init_db()
 
     # Adopt every thread this deployment already has, so the ledger answers for
     # all of its conversations rather than only the ones opened from now on.
@@ -124,6 +129,7 @@ async def build_session_stores(session_db_path: str) -> SessionStores:
         waits=WaitRepository(session_db_path),
         pages=pages,
         reviews=reviews,
+        switches=switches,
     )
 
 
