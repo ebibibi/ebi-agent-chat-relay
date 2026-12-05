@@ -15,7 +15,7 @@ function fixture() {
     available: true, note: {path: '02_Contexts/目標.md', revision: 'r1', modified: 0}, limit: 9, active: 3,
     goals: [
       {id: 'g1', number: '1️⃣', title: 'SNS上のプレゼンスを高める', state: 'active', done_when: '指名相談が月1件以上',
-        due: null, why: '受注の入口', line: 5, projects: [], contexts: [], context_projects: [], items: ['t1'],
+        due: null, why: '受注の入口', line: 5, projects: [], contexts: [], context_projects: [], items: ['t1', 't3', 't4'],
         why_placed: {}, counts: {running: 1, yours: 0, done: 0, open: 1}, quiet: false, deliverables: [],
         progress: progress('good', {started_7: 4, started_30: 9, done_30: 6, running: 1, yours: 2, touched_7: 5, touched_30: 11}),
         dashboards: [{url: 'https://dash.test/youtube', title: 'YouTube', allowed: true},
@@ -40,6 +40,10 @@ function fixture() {
 const items = [
   {id: 't1', thread_id: '1', title: 'Write the post', status: 'running', bucket: 'ai', running: true, priority: 2, tags: [],
     last_activity_at: '2026-12-03T00:00:00Z'},
+  {id: 't3', thread_id: '3', title: 'A child of the post', status: 'idle', bucket: 'idle', running: false, priority: 2, tags: [],
+    parent_id: 't1', last_activity_at: '2026-12-04T00:00:00Z'},
+  {id: 't4', thread_id: '4', title: 'An old finished post', status: 'done', bucket: 'done', running: false, priority: 2, tags: [],
+    last_activity_at: '2026-11-01T00:00:00Z'},
   {id: 't2', thread_id: '2', title: 'A loose question', status: 'idle', bucket: 'idle', running: false, priority: 2, tags: [],
     last_activity_at: '2026-12-03T00:00:00Z'},
 ];
@@ -89,16 +93,39 @@ test('The Console opens on the goals dashboard', {timeout: 60000}, async (t) => 
   assert.deepEqual(await page.locator('.gd-rate-value').allInnerTexts(), ['60%', '62%']);
   assert.match(await page.locator('.gd-unlinked').innerText(), /目標に紐づかない仕事 2件/);
 
-  // One card per active goal, each saying how much it is worked on.
+  // First the list: one line per active goal, each saying how much it is worked on; nothing open.
   assert.deepEqual(await page.locator('.gd-title').allInnerTexts(), ['SNS上のプレゼンスを高める', 'ドラムを続ける', '健康を維持する']);
   assert.deepEqual(await page.locator('.gd-level').allInnerTexts(), ['🟢 ちゃんとやっている', '🟡 少ない', '🔴 全然取り組めていない']);
-  const sns = page.locator('.gd-card[data-goal-id="g1"]');
-  assert.match(await sns.innerText(), /指名相談が月1件以上/);
-  assert.match(await sns.innerText(), /始めた 4件（7日）· 9件（30日）/);
-  assert.match(await sns.innerText(), /完了 6件（30日）/);
+  assert.match(await page.locator('.gd-card[data-goal-id="g1"] .gd-row').innerText(), /動いた 5件\/7日 · 11件\/30日/);
+  assert.equal(await page.locator('.gd-detail').count(), 0);
+  assert.equal(await page.locator('.gd-thread').count(), 0);
+  // All of it fits the first screen: the last goal's level is visible without scrolling.
+  const lastLevel = await page.locator('.gd-card[data-goal-id="g3"] .gd-level').boundingBox();
+  assert.ok(lastLevel.y + lastLevel.height <= 1000, `the last goal's level is on the first screen (${lastLevel.y})`);
   assert.match(await page.locator('.gd-foot').innerText(), /止めた・達成した目標 1件/);
   // The thread list and the capture box give the dashboard the whole width.
   assert.equal(await page.locator('#capture').isVisible(), false);
+  await page.screenshot({path: shot('goals-dashboard-list.png')});
+
+  // A tap opens the goal: its parent conversations first, then the note's side below them.
+  const sns = page.locator('.gd-card[data-goal-id="g1"]');
+  await sns.locator('.gd-row').click();
+  await sns.locator('.gd-detail').waitFor();
+  assert.equal(await sns.locator('.gd-row').getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(await sns.locator('.gd-thread-title').allInnerTexts(), ['Write the post']);
+  assert.match(await sns.locator('.gd-thread[data-item-id="t1"] .gd-kids').innerText(), /子 1/);
+  assert.equal(await sns.locator('.gd-thread[data-item-id="t3"]').count(), 0, 'a child conversation is not listed');
+  const parts = await sns.locator('.gd-detail > *').evaluateAll((els) => els.map((e) => e.className));
+  assert.deepEqual(parts.slice(0, 3), ['gd-threads', 'gd-acts', 'gd-info']);
+  assert.match(await sns.locator('.gd-info').innerText(), /指名相談が月1件以上/);
+  assert.match(await sns.locator('.gd-info').innerText(), /始めた 4件（7日）· 9件（30日）/);
+  assert.match(await sns.locator('.gd-info').innerText(), /完了 6件（30日）/);
+  assert.equal(await sns.locator('.gd-note-link').getAttribute('href'), '#note/02_Contexts/%E7%9B%AE%E6%A8%99.md');
+  // Finished conversations wait behind a toggle.
+  await sns.locator('.gd-done-toggle').click();
+  await sns.locator('.gd-thread[data-item-id="t4"]').waitFor();
+  await sns.locator('.gd-done-toggle').click();
+  await page.waitForFunction(() => !document.querySelector('.gd-thread[data-item-id="t4"]'));
 
   // An allowed dashboard is framed: sandboxed in its own origin, no referrer; another is a link.
   const frame = sns.locator('iframe');
@@ -109,11 +136,20 @@ test('The Console opens on the goals dashboard', {timeout: 60000}, async (t) => 
   await page.waitForFunction(() => document.querySelector('.gd-card iframe').contentWindow);
   await page.waitForTimeout(300);
   const handle = await frame.elementHandle();
+  const button = await sns.locator('.gd-thread-go').first().elementHandle();
   const loads = frames.length;
   for (let i = 0; i < 3; i++) await page.evaluate(async () => { await window.ConsoleGoals.load(true); render(); });
   assert.ok(await handle.evaluate((el) => el.isConnected), 'the frame is the same node after redraws');
+  assert.ok(await button.evaluate((el) => el.isConnected), 'an unchanged thread list is not rebuilt');
   assert.equal(frames.length, loads, 'a redraw does not reload the embedded dashboard');
   await page.screenshot({path: shot('goals-dashboard.png')});
+
+  // Opening stays across a reload; a tap on a conversation opens it.
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('goalsDashOpen'))), ['g1']);
+  await sns.locator('.gd-thread-go').first().click();
+  await page.waitForFunction(() => state.selected === 't1');
+  await page.evaluate(() => { setView('goals'); });
+  await sns.locator('.gd-detail').waitFor();
 
   // Down to the tree at one goal, and back.
   await sns.locator('.gd-tree').click();
@@ -137,6 +173,8 @@ test('A link to another view still opens it, and the dashboard fits a phone', {t
 
   const {page} = await open(browser, {width: 390, height: 844});
   await page.locator('.gd-card').first().waitFor();
+  await page.locator('.gd-card[data-goal-id="g1"] .gd-row').click();
+  await page.locator('.gd-thread').first().waitFor();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1 ||
     [...document.querySelectorAll('.gd-card')].some((el) => el.scrollWidth > el.clientWidth + 1));
   assert.equal(overflow, false);

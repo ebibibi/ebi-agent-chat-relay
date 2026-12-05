@@ -55,6 +55,8 @@ const items = [
 
 async function open(browser, viewport) {
   const page = await browser.newPage({viewport, locale: 'ja-JP'});
+  // The dashboard lists the goals folded; the tasks are inside an opened goal.
+  await page.addInitScript(() => localStorage.setItem('goalsDashOpen', JSON.stringify(['g1', 'g2', 'g3'])));
   const writes = [];
   await page.route('http://console.test/**', async (route) => {
     const req = route.request();
