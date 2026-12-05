@@ -42,7 +42,12 @@ from ..session_slots import (
 )
 from ..thread_marker import OUTCOME_ERROR, OUTCOME_WAITING
 from ..thread_status import schedule_thread_outcome
-from ..turn_context import POST_COMPACT_GUARDRAIL, attach_turn_context, build_turn_context
+from ..turn_context import (
+    POST_COMPACT_GUARDRAIL,
+    attach_turn_context,
+    build_turn_context,
+    is_slash_command,
+)
 from .event_processor import EventProcessor, _backend_name_from_runner
 from .run_config import RunConfig
 
@@ -442,6 +447,16 @@ async def _build_system_context(config: RunConfig) -> str | None:
     wait_section = _build_wait_section(config)
     if wait_section:
         parts.append(wait_section)
+
+    # The guardrail normally rides on the rerun turn's message, but a slash
+    # command cannot carry a block. Compaction re-records the system prompt
+    # anyway, so here it costs no cache — and it must never be dropped.
+    if config.post_compact_rerun and is_slash_command(config.prompt):
+        parts.append(POST_COMPACT_GUARDRAIL)
+        logger.info(
+            "Post-compact guardrail put in the system prompt for slash prompt in thread %d",
+            config.surface.thread_key,
+        )
 
     return "\n\n".join(parts) if parts else None
 

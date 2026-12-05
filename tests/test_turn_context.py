@@ -241,3 +241,24 @@ async def test_lounge_failure_does_not_block_the_turn(world) -> None:
         registry=registry,
     )
     await build_turn_context(config, tracker=tracker)  # must not raise
+
+
+async def test_a_slash_command_rerun_still_gets_the_guardrail(world) -> None:
+    """The block cannot ride on /skill, so the guardrail goes into the system prompt.
+
+    Compaction already re-records the system prompt, so this costs no extra cache.
+    """
+    surface, lounge, registry, tracker = world
+    config = _config(
+        surface, lounge, registry, session_id="s", prompt="/goodmorning", post_compact_rerun=True
+    )
+
+    assert await build_turn_context(config, tracker=tracker) is None
+    system = await _build_system_context(config)
+    assert system is not None and "POST-COMPACT GUARDRAIL" in system
+
+
+async def test_an_ordinary_rerun_keeps_the_guardrail_out_of_the_system_prompt(world) -> None:
+    surface, lounge, registry, _ = world
+    config = _config(surface, lounge, registry, session_id="s", post_compact_rerun=True)
+    assert "POST-COMPACT GUARDRAIL" not in (await _build_system_context(config) or "")
