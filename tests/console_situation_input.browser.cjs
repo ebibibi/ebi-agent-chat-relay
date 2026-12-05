@@ -100,6 +100,24 @@ const secretary = {decide: [card], decide_more: 0, review: [], review_more: 0, u
   assert.equal(await editor.evaluate(n => n === window.originalEditor && document.activeElement === n && n.selectionStart === 1 && n.selectionEnd === 3), true);
   assert.ok(await editor.evaluate(n => n.getBoundingClientRect().width >= 250 && n.getBoundingClientRect().height >= 140));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no phone horizontal overflow');
+  // With the keyboard up the card's answer gets the room: the panel's own reply box steps aside.
+  assert.equal(await page.locator('#d-side-reply').isVisible(), false, 'panel composer hidden while a card is answered');
+  await page.setViewportSize({width: 390, height: 420});
+  // Polled: the resize reflows the panel asynchronously, exactly as a keyboard does.
+  await page.waitForFunction(() => { const n = document.querySelector('#d-side .sec-reply');
+    n.scrollIntoView({block: 'nearest'}); const r = n.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= innerHeight; }, null, {timeout: 3000});
+  // Empty and unfocused, the panel composer is one line, not a block that eats the screen.
+  await editor.evaluate(n => n.blur());
+  await page.locator('#sit-reply').fill('');
+  await page.locator('#sit-reply').evaluate(n => n.blur());
+  assert.equal(await page.locator('#d-side-reply').isVisible(), true);
+  assert.ok(await page.locator('#d-side-reply').evaluate(n => n.getBoundingClientRect().height <= 90), 'compact panel composer');
+  await page.locator('#sit-reply').focus();
+  assert.ok(await page.locator('#sit-reply').evaluate(n => n.getBoundingClientRect().height >= 100), 'composer opens when tapped');
+  await page.locator('#sit-reply').evaluate(n => n.blur());
+  await page.setViewportSize({width: 390, height: 844});
+  await editor.focus();
   // A composing Ctrl+Enter must not submit an incomplete Japanese answer.
   await editor.evaluate(n => n.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true, isComposing: true, bubbles: true})));
   assert.equal(sent.length, 0);
