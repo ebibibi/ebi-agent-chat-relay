@@ -80,8 +80,8 @@ for (const width of [1440, 390]) test(`tag views are automatic and survive refre
   page.on('pageerror', e => errors.push(e.message));
   const row = (id, bucket, tags) => ({id, title:id, thread_id:id.slice(1), bucket,
     status:bucket === 'done' ? 'done' : bucket === 'ai' ? 'running' : 'review', priority:2, tags});
-  let items = [row('t1','me',['teams-exporter','source/日本語']), row('t2','ai',['teams-exporter']),
-    row('t3','done',['teams-exporter']), row('t4','me',[])];
+  let items = [row('t1','me',['teams-exporter','source/日本語','goal:g1234abcd']), row('t2','ai',['teams-exporter']),
+    row('t3','done',['teams-exporter','auto-closed','auto-closed:sweep','finished-only']), row('t4','me',[])];
   let mutations = 0;
   await page.route('http://console.test/**', async route => {
     const req = route.request(), p = new URL(req.url()).pathname;
@@ -92,7 +92,7 @@ for (const width of [1440, 390]) test(`tag views are automatic and survive refre
         file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
     }
     let data = {};
-    if (p.endsWith('/board')) data = {items,slots:{},places:[],views:[]};
+    if (p.endsWith('/board')) data = {items,slots:{},places:[],views:[],pages:[{slug:'p1',title:'メモ帳',open_count:0}]};
     else if (p.endsWith('/workspace/plan')) data = {available:false};
     else if (p.endsWith('/workspace')) data = {available:false,entries:[]};
     return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
@@ -102,18 +102,23 @@ for (const width of [1440, 390]) test(`tag views are automatic and survive refre
   await nav.waitFor({state:'attached'});
   const openMenu = async () => { if (width <= 900) await page.locator('#nav-toggle').click(); };
   await openMenu();
-  const teams = nav.getByRole('button', {name:'#teams-exporter 2', exact:true});
+  // Bookkeeping tags and tags with only finished work stay out of the menu.
+  assert.deepEqual(await nav.locator('button > span:first-child').allInnerTexts(), ['#source/日本語', 'Teams 返信の下書き']);
+  // Pages come before the tags.
+  assert.ok(await page.evaluate(() => document.querySelector('.nav-pages')
+    .compareDocumentPosition(document.querySelector('.nav-views-tags')) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const teams = nav.getByRole('button', {name:'Teams 返信の下書き 2', exact:true});
   await teams.click();
   await page.waitForFunction(() => document.querySelectorAll('#list .row').length === 2);
-  assert.equal(await page.locator('#view-title').innerText(), '#teams-exporter');
+  assert.equal(await page.locator('#view-title').innerText(), 'Teams 返信の下書き');
   assert.equal(await page.locator('#list .row').filter({hasText:'t4'}).count(), 0);
-  assert.equal(await nav.getByRole('button', {name:'#teams-exporter 2', exact:true}).getAttribute('aria-current'), 'page');
+  assert.equal(await nav.getByRole('button', {name:'Teams 返信の下書き 2', exact:true}).getAttribute('aria-current'), 'page');
   assert.equal(await page.locator('.view-bar button').count(), 0); // automatic tags cannot be deleted as saved views
   await page.fill('#filter', 'title:t1');
   await page.waitForFunction(() => document.querySelectorAll('#list .row').length === 1);
   await page.fill('#filter', '');
   await page.reload();
-  await page.waitForFunction(() => document.getElementById('view-title').textContent === '#teams-exporter');
+  await page.waitForFunction(() => document.getElementById('view-title').textContent === 'Teams 返信の下書き');
   assert.equal(await page.locator('#list .row').count(), 2);
   await openMenu();
   await nav.getByRole('button', {name:'#source/日本語 1', exact:true}).click();

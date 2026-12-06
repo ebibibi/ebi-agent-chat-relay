@@ -568,9 +568,10 @@ function renderNav() {
     }, h("span", { text: T[v.key] }), h("span", {
       class: "count" + (v.hot && counts[v.key] ? " hot" : ""), text: counts[v.key] || "",
     })), v.key === "focus" ? window.ConsoleSecretary.nav() : null]),
-    window.ConsoleViews.tagNav(),
-    window.ConsoleViews.nav(),
+    // Pages next: places a person keeps; then their saved views; automatic tags last.
     window.ConsolePages.nav(),
+    window.ConsoleViews.nav(),
+    window.ConsoleViews.tagNav(),
     window.ConsoleSwitches.nav(),
     window.ConsoleReview.nav(),
     window.ConsoleSlots.nav(),
