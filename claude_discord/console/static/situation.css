@@ -96,3 +96,9 @@
 .d-body[data-layout="tabs"] .sit-reply:has(textarea:placeholder-shown:not(:focus)) .btn { display: none; }
 .d-body[data-layout="tabs"] .d-side-reply { padding: 6px 8px; }
 .d-body[data-layout="tabs"] .d-side:has(.d-side-core :is(textarea, input:not([type=checkbox]):not([type=radio])):focus) .d-side-reply { display: none; }
+/* Typing in it: three lines like the chat box, capped by what the keyboard leaves (40vh counts the
+   whole screen on iOS); 16px so iOS does not zoom; 宛先 and 送信 share one row. */
+.d-body[data-layout="tabs"] .sit-reply { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.d-body[data-layout="tabs"] .sit-reply textarea { --three-lines: calc(4.5em + 18px); grid-column: 1 / -1; font-size: 16px; resize: none;
+  min-height: var(--three-lines); max-height: max(var(--three-lines), min(192px, calc(var(--mobile-height, 100dvh) * .24))); }
+.d-body[data-layout="tabs"] .sit-reply .btn { grid-row: 1; grid-column: 2; }
