@@ -106,7 +106,7 @@ const secretary = {decide: [card], decide_more: 0, review: [], review_more: 0, u
   // Polled: the resize reflows the panel asynchronously, exactly as a keyboard does.
   await page.waitForFunction(() => { const n = document.querySelector('#d-side .sec-reply');
     n.scrollIntoView({block: 'nearest'}); const r = n.getBoundingClientRect();
-    return r.top >= 0 && r.bottom <= innerHeight; }, null, {timeout: 3000});
+    return r.top >= -1 && r.bottom <= innerHeight + 1; }, null, {timeout: 3000}); // ±1: scroll offsets are fractional
   // Empty and unfocused, the panel composer is one line, not a block that eats the screen.
   await editor.evaluate(n => n.blur());
   await page.locator('#sit-reply').fill('');
@@ -114,7 +114,15 @@ const secretary = {decide: [card], decide_more: 0, review: [], review_more: 0, u
   assert.equal(await page.locator('#d-side-reply').isVisible(), true);
   assert.ok(await page.locator('#d-side-reply').evaluate(n => n.getBoundingClientRect().height <= 90), 'compact panel composer');
   await page.locator('#sit-reply').focus();
-  assert.ok(await page.locator('#sit-reply').evaluate(n => n.getBoundingClientRect().height >= 100), 'composer opens when tapped');
+  // Tapped, it opens to three lines like the chat box; 宛先 and 送信 share one row above it.
+  assert.ok(await page.locator('#sit-reply').evaluate(n => n.getBoundingClientRect().height >= 88), 'composer opens when tapped');
+  assert.ok(await page.locator('.sit-reply').evaluate((f) => { const b = f.querySelector('.btn').getBoundingClientRect();
+    const to = f.querySelector('.sit-to').getBoundingClientRect(), box = f.querySelector('textarea').getBoundingClientRect();
+    return b.height > 0 && b.top < to.bottom && to.top < b.bottom && b.bottom <= box.top; }), 'send beside 宛先');
+  // A long answer grows only to a quarter of what the keyboard leaves, not to 40vh of the whole screen.
+  await page.locator('#sit-reply').fill(Array(12).fill('行').join('\n'));
+  assert.ok(await page.locator('#sit-reply').evaluate(n => n.getBoundingClientRect().height <= innerHeight * .24 + 1), 'capped by the visible height');
+  await page.locator('#sit-reply').fill('');
   await page.locator('#sit-reply').evaluate(n => n.blur());
   await page.setViewportSize({width: 390, height: 844});
   await editor.focus();
