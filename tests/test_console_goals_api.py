@@ -317,3 +317,73 @@ async def test_goals_answer_unchanged_when_the_client_has_them(env, notes, tmp_p
         await env.client.get(f"/console/api/goals?since={first['sig']}", headers=AUTH)
     ).json()
     assert "unchanged" not in changed and changed["sig"] != first["sig"]
+
+
+class _Row:
+    def __init__(self, conversation_id: str, occurred_at) -> None:
+        self.conversation_id = conversation_id
+        self.occurred_at = occurred_at
+
+
+class _Repo:
+    def __init__(self, rows, fail: bool = False) -> None:
+        self.rows, self.fail, self.calls = rows, fail, 0
+
+    async def list_between(self, start, end):
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("database is locked")
+        return [r for r in self.rows if start <= r.occurred_at < end]
+
+
+def _routes(repo, enabled: bool = True):
+    from types import SimpleNamespace
+
+    from claude_discord.console.goals_api import GoalRoutes
+
+    recorder = SimpleNamespace(repo=repo, enabled=enabled)
+    server = SimpleNamespace(
+        api=SimpleNamespace(components=SimpleNamespace(attention_recorder=recorder))
+    )
+    return GoalRoutes(server)  # type: ignore[arg-type]
+
+
+async def test_the_persons_last_message_per_thread_comes_from_the_attention_record():
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC)
+    repo = _Repo(
+        [
+            _Row("11", now - timedelta(days=3)),
+            _Row("11", now - timedelta(hours=1)),
+            _Row("22", now - timedelta(days=20)),
+            _Row("33", now - timedelta(days=60)),
+        ]
+    )
+    routes = _routes(repo)
+    got = await routes._human_at()
+    assert got is not None and set(got) == {"11", "22"}
+    assert got["11"] == (now - timedelta(hours=1)).isoformat()
+    # The dashboard polls: the record is read again only after a short while.
+    await routes._human_at()
+    assert repo.calls == 1
+
+
+async def test_without_metering_the_dashboard_counts_every_thread():
+    assert await _routes(_Repo([]), enabled=False)._human_at() is None
+    assert await _routes(_Repo([], fail=True))._human_at() is None
+    from types import SimpleNamespace
+
+    from claude_discord.console.goals_api import GoalRoutes
+
+    bare = GoalRoutes(SimpleNamespace(api=SimpleNamespace()))  # type: ignore[arg-type]
+    assert await bare._human_at() is None
+
+
+async def test_the_screen_says_which_basis_it_counted_on(env, notes, tmp_path, monkeypatch):
+    setup(env, notes, tmp_path, monkeypatch)
+    data = await (await env.client.get("/console/api/goals", headers=AUTH)).json()
+    assert data["basis"] in ("all", "human")
+    first = data["goals"][0]
+    assert {"metrics", "focus", "pages", "next_step"} <= set(first)
+    assert "dashboards" not in first

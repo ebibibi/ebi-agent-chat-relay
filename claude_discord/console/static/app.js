@@ -597,8 +597,8 @@ function renderList() {
   const rows = visibleRows();
   window.ConsoleBulk?.sync(rows);
   document.querySelector(".list-pane").classList.toggle("secretary-view", state.view === window.ConsoleSecretary.VIEW);
-  // The goals dashboard draws into its own box beside the list (goalsdash.js), so its embedded
-  // dashboards are not reloaded by every board refresh.
+  // The goals dashboard draws into its own box beside the list (goalsdash.js), so a board
+  // refresh does not rebuild what it shows (an open goal, a box being typed in).
   const dash = state.view === "goals" && window.ConsoleGoals.dashboardOn();
   document.querySelector(".list-pane").classList.toggle("goals-dash-view", dash);
   if (!dash) window.ConsoleGoalsDash.hide();

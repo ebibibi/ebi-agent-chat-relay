@@ -157,3 +157,28 @@ async def test_a_task_added_for_a_goal_lands_in_its_project(env, notes, tmp_path
     assert "## 次のアクション\n- [ ] Draft the FAQ\n" in after
     data = await (await env.client.get("/console/api/goals", headers=AUTH)).json()
     assert data["goals"][0]["tasks"]["open"] == 2
+
+
+def test_next_step_is_the_first_open_line_of_the_first_linked_project_with_one():
+    goal = {
+        "projects": [{"path": "W/Done"}, {"path": "W/Site"}, {"path": "W/Ads"}],
+        "contexts": [{"path": "W"}],
+    }
+    entries = {
+        "W/Done": _entry("W/Done", [(3, "Shipped", True)]),
+        "W/Site": _entry(
+            "W/Site", [(9, "Fix 📅2026-12-01", False), (5, "Write copy", False), (4, "Old", True)]
+        ),
+        "W/Ads": _entry("W/Ads", [(2, "Plan ads", False)]),
+        "W": _entry("W", [(1, "Call back", False)], kind="context"),
+    }
+    # File order, not deadline order: status.md's next action is the line written first.
+    assert gt.next_step(goal, entries) == {
+        "path": "W/Site",
+        "name": "Site",
+        "text": "Write copy",
+        "line": 5,
+    }
+    # A context's single actions are not a project's next action.
+    assert gt.next_step({"projects": [], "contexts": [{"path": "W"}]}, entries) is None
+    assert gt.next_step({"projects": [{"path": "W/Done"}]}, entries) is None

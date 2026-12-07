@@ -130,6 +130,13 @@ note = "「🧭 目標」の「1️⃣ 新入社員が初日から仕事を始�
 priority = 1
 project = "Console確認"
 
+# The goals dashboard leads with the outcome and counts the person's own time (ADR-0039).
+[[items]]
+title = "目標の数字と、自分が使った時間を見る"
+note = "「🧭 目標」の1行目は「★ 新入社員が初日から仕事を始められる」。右に「初日から使えた入社 1 / 3回 ▲1」が大きく出て、タイトルの下に「注力: 来月の入社2名のアカウント準備」と M365運用 の最初の次のアクションが1行で並ぶ。「あなた n件/7日」は自分が発言したスレッドだけを数え、AIだけが動いたスレッドは「🤖 AIのみ」に別に出る。指標の行が無い「3️⃣」は「指標未設定」と出ることを確認する。"
+priority = 1
+project = "Console確認"
+
 # Reorder two pins using their row buttons, then reload to verify persistence.
 [[items]]
 title = "ピン留めを好きな順番に並べる"

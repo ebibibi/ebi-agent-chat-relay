@@ -1,4 +1,4 @@
-/* The goals dashboard (goalsdash.js, ADR-0036): the Console's first screen. */
+/* The goals dashboard (goalsdash.js, ADR-0036, ADR-0039): the Console's first screen. */
 .list-pane.goals-dash-view #capture, .list-pane.goals-dash-view #capture-status, .list-pane.goals-dash-view #workspace-capture,
 .list-pane.goals-dash-view #bulk-bar, .list-pane.goals-dash-view #filter,
 .list-pane.goals-dash-view #hide-done, .list-pane.goals-dash-view #search-messages { display: none; }
@@ -24,7 +24,7 @@
 .gd-unlinked { background: none; border: 1px solid #6b2f2f; color: var(--err); border-radius: 8px; padding: 5px 12px;
   font-weight: 600; cursor: pointer; text-align: left; }
 .gd-unlinked:hover { background: color-mix(in srgb, var(--err) 12%, transparent); }
-.gd-source { font-size: 12px; overflow-wrap: anywhere; }
+.gd-source, .gd-basis { font-size: 12px; overflow-wrap: anywhere; }
 .gd-source a { color: var(--accent); text-decoration: none; }
 
 /* The goals as a list: one line each, the level and the counts on it; a tap opens the goal. */
@@ -40,7 +40,28 @@
 .gd-card.open > .gd-row { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .gd-caret { color: var(--dim); width: 14px; flex: none; }
 .gd-num { font-size: 18px; flex: none; }
-.gd-title { flex: 1 1 220px; margin: 0; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
+.gd-head { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gd-title { margin: 0; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
+.gd-star { color: #e0b341; }
+/* One line of what comes next: the note's focus, then the first open next action. */
+.gd-next { display: flex; gap: 4px 12px; min-width: 0; font-size: 12.5px; font-weight: 400; }
+.gd-focus, .gd-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-focus { color: #e0b341; flex: 0 1 auto; max-width: 45%; }
+.gd-step { color: var(--dim); flex: 1 1 auto; }
+/* The outcome the goal aims at: the note's metric line, large, first on the row's side. */
+.gd-metric { display: inline-flex; align-items: baseline; gap: 6px; padding-right: 6px; white-space: nowrap; }
+.gd-metric-name { font-size: 12px; color: var(--dim); }
+.gd-metric-value b { font-size: 24px; font-weight: 800; line-height: 1; color: var(--text); }
+.gd-metric-target { font-size: 14px; color: var(--dim); }
+.gd-metric-delta { font-size: 12px; font-weight: 700; }
+.gd-metric-delta.up { color: var(--ai); }
+.gd-metric-delta.down { color: var(--err); }
+.gd-metric-delta.flat { color: var(--dim); }
+.gd-metric.unset { font-size: 11.5px; color: var(--dim); border: 1px dashed var(--line); border-radius: 10px; padding: 1px 8px; }
+.gd-ai-only { font-size: 11.5px; color: var(--dim); white-space: nowrap; opacity: .85; }
+.gd-metric-list { margin: 2px 0 0; padding-left: 18px; }
+.gd-pages a { color: var(--accent); text-decoration: none; }
+.gd-pages a:hover { text-decoration: underline; }
 .gd-row-side { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: flex-end; }
 .gd-row-num { font-size: 12.5px; color: var(--dim); white-space: nowrap; }
 .gd-level { font-size: 12.5px; font-weight: 700; padding: 2px 10px; border-radius: 999px; white-space: nowrap;
@@ -75,25 +96,18 @@
 .gd-chip.you { color: var(--me); border-color: #5a4526; font-weight: 600; }
 .gd-tree { font-size: 12.5px; padding: 3px 10px; }
 
-.gd-embeds { display: flex; flex-direction: column; gap: 10px; }
-.gd-embeds.empty { display: none; }
-.gd-embed { margin: 4px 0 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
-.gd-embed-head { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; font-size: 12.5px;
-  border-bottom: 1px solid var(--line); }
-.gd-embed-head a { color: var(--accent); text-decoration: none; white-space: nowrap; }
-.gd-embed-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gd-embed iframe { display: block; width: 100%; height: 380px; border: 0; background: #fff; }
-.gd-embed figcaption { font-size: 11.5px; padding: 4px 10px; }
-.gd-embed.blocked p { margin: 0; padding: 10px; font-size: 12.5px; overflow-wrap: anywhere; }
 .gd-foot { margin-top: 14px; font-size: 12.5px; }
 
 @media (max-width: 900px) {
   .goals-dash { padding: 10px 8px 24px; }
   .gd-rate { min-width: 0; flex: 1 1 140px; }
   .gd-rate-value { font-size: 24px; }
-  .gd-embed iframe { height: 300px; }
   .gd-row { padding: 9px 10px; }
-  .gd-title { font-size: 15px; flex-basis: calc(100% - 60px); }
+  .gd-head { flex-basis: calc(100% - 60px); }
+  .gd-title { font-size: 15px; }
+  .gd-next { flex-direction: column; }
+  .gd-focus { max-width: 100%; }
+  .gd-metric-value b { font-size: 20px; }
   .gd-row-side { justify-content: flex-start; padding-left: 24px; }
   .gd-detail { padding: 4px 10px 12px; }
   .gd-thread-at { display: none; }
