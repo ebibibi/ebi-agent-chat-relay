@@ -25,16 +25,24 @@ window.ConsoleViews = (() => {
 
   let views = [];
   let tags = [];
+  // Bookkeeping the Console writes for itself: why a thread was closed automatically, and the
+  // goal a thread was filed under (the Goals screen shows those by name). They are not a way a
+  // person sorts work, so they stay out of the menu; the filter box still selects on them.
+  const SYSTEM_TAG = /^(auto-closed(:|$)|goal:)/;
+  // Tags an integration sets, named for a person rather than by their machine key.
+  const TAG_LABELS = { "teams-exporter": { ja: "Teams 返信の下書き", en: "Teams reply drafts" } };
+  const label = (tag) => TAG_LABELS[tag]?.[ja() ? "ja" : "en"] || `#${tag}`;
   // Tags already on the board become views without writes or per-device setup. Encode the
   // whole tag so slashes and non-ASCII labels round-trip through #view/item deep links.
-  const boardTags = () => [...new Set(state.items.flatMap((i) => i.tags || []))].sort()
+  const boardTags = () => [...new Set(state.items.flatMap((i) => i.tags || []))]
+    .filter((tag) => !SYSTEM_TAG.test(tag)).sort()
     .map((tag) => ({ id: `tag:${encodeURIComponent(tag)}`, name: tag, query: `tag:${tag}`, tag: true }));
   const current = () => [...views, ...tags].find((v) => v.id === state.view) || null;
   const isKey = (key) => /^v[0-9a-f]{10}$/.test(key || "") || /^tag:.+/.test(key || "");
   const active = () => isKey(state.view);
   // The active view's rule, or null outside a saved view.
   const query = () => (active() ? current()?.query ?? "" : null);
-  const title = () => { const v = active() && current(); return v ? (v.tag ? `#${v.name}` : `🔖 ${v.name}`) : null; };
+  const title = () => { const v = active() && current(); return v ? (v.tag ? label(v.name) : `🔖 ${v.name}`) : null; };
 
   function onBoard(list) {
     views = Array.isArray(list) ? list : [];
@@ -57,12 +65,14 @@ window.ConsoleViews = (() => {
       ...list.map((v) => h("button", {
         class: state.view === v.id ? "active" : "", "aria-current": state.view === v.id ? "page" : null,
         title: v.query, onclick: () => setView(v.id),
-      }, h("span", { text: v.tag ? `#${v.name}` : v.name }),
+      }, h("span", { text: v.tag ? label(v.name) : v.name }),
       h("span", { class: "count", text: String(count(v)) }))));
   }
 
   const nav = () => navGroup(views, "nav-views-saved", L().heading);
-  const tagNav = () => navGroup(tags, "nav-views-tags", L().tag_heading);
+  // Only tags with open work earn a menu line (the one being looked at stays).
+  const tagNav = () => navGroup(tags.filter((v) => v.id === state.view || count(v) > 0),
+    "nav-views-tags", L().tag_heading);
 
   // A saved view lists its items in board order, under project headings when grouping is on.
   const rows = (items) => window.ConsoleWsFilter.rows(items);
