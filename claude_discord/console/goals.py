@@ -27,6 +27,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
+from . import goal_outcome as outcome
+
 #: Section headings (``## …``) that hold the goals. Without one, every ``###`` counts.
 SECTIONS = ("いま集中するもの", "目標", "Goals", "Current goals", "Focus")
 #: Label aliases of the fields a goal may carry; the part before a bracket is compared.
@@ -35,7 +37,10 @@ LABELS = {
     "due": ("期限", "Due", "Deadline"),
     "why": ("なぜ", "Why"),
     "projects": ("プロジェクト", "Projects", "Project"),
-    "dashboards": ("ダッシュボード", "Dashboard", "Dashboards"),
+    # ADR-0039: related pages, shown as plain links (``ダッシュボード`` is the old name).
+    "pages": ("参考リンク", "リンク", "Links", "ダッシュボード", "Dashboard", "Dashboards"),
+    "metric": ("指標", "Metric", "Metrics", "KPI"),
+    "focus": ("いまの注力", "Focus now", "Current focus"),
 }
 #: What a new field line is written as, per field.
 WRITE_LABEL = {"done_when": "達成の定義", "due": "期限", "projects": "プロジェクト"}
@@ -78,14 +83,9 @@ ACTIVITY_DAYS = 7
 UNPLACED_WARN_ENV = "CCDB_CONSOLE_GOALS_UNPLACED_WARN"
 UNPLACED_WARN_PERCENT = 30
 UNPLACED_GROWTH_MIN = 3
-# ADR-0036: the goals dashboard. External dashboards a goal embeds, and the origins the
-# Console's CSP lets it frame (config file ``frame: https://…`` lines and this variable).
-FRAME_ENV = "CCDB_CONSOLE_FRAME_ORIGINS"
-MAX_DASHBOARDS = 4
+# ADR-0036 / ADR-0039: the related pages a goal lists (never framed any more).
+MAX_PAGES = 4
 MAX_URL_CHARS = 2000
-_ORIGIN = re.compile(
-    r"^https://[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?/?$", re.IGNORECASE
-)
 _URL_IN_TEXT = re.compile(r"\[([^\]]*)\]\((\S+?)\)|(\S+)")
 # How much a goal is worked on: threads with activity in the last 7 / 30 days.
 PROGRESS_WINDOWS = (7, 30)
@@ -135,6 +135,7 @@ def load_config(path: Path | None = None) -> dict[str, Any]:
         if line.lower().startswith("limit:"):
             limit_text = limit_text or line.split(":", 1)[1].strip()
         elif line.lower().startswith("frame:"):
+            # ADR-0039 removed embedded dashboards; an old ``frame:`` line is ignored.
             continue
         elif note is None:
             note = line
@@ -223,8 +224,8 @@ def done_criteria(overview: str) -> str | None:
     return joined if len(joined) <= DONE_CRITERIA_CHARS else joined[: DONE_CRITERIA_CHARS - 1] + "…"
 
 
-def dashboard_url(url: str) -> str | None:
-    """*url* when it is a plain https URL a frame may load (no credentials), else None."""
+def page_url(url: str) -> str | None:
+    """*url* when it is a plain https URL (no credentials), else None."""
     url = url.strip().rstrip("、,;")
     if len(url) > MAX_URL_CHARS or any(c.isspace() for c in url):
         return None
@@ -237,49 +238,18 @@ def dashboard_url(url: str) -> str | None:
     return url
 
 
-def dashboards(values: list[str]) -> list[dict[str, str]]:
-    """The https dashboards written on a goal's dashboard lines: ``[title](url)`` or a bare URL."""
+def pages(values: list[str]) -> list[dict[str, str]]:
+    """The https pages written on a goal's link lines: ``[title](url)`` or a bare URL."""
     out: list[dict[str, str]] = []
     for value in values:
         for match in _URL_IN_TEXT.finditer(value):
             title, link, bare = match.groups()
-            url = dashboard_url(link or bare or "")
+            url = page_url(link or bare or "")
             if url is None or any(d["url"] == url for d in out):
                 continue
             host = urlsplit(url).hostname or url
             out.append({"url": url, "title": plain(title or "") or host})
-    return out[:MAX_DASHBOARDS]
-
-
-def origin_of(url: str) -> str:
-    parts = urlsplit(url)
-    return f"{parts.scheme}://{parts.netloc}".lower()
-
-
-def clean_origin(value: str) -> str | None:
-    """``https://host[:port]`` (a trailing slash dropped), or None for anything else."""
-    value = value.strip()
-    return value.rstrip("/").lower() if _ORIGIN.match(value) else None
-
-
-def frame_origins(path: Path | None = None) -> list[str]:
-    """The https origins the Console may frame: the environment's, then the config file's."""
-    found: list[str] = []
-    for raw in (os.environ.get(FRAME_ENV) or "").split():
-        origin = clean_origin(raw)
-        if origin and origin not in found:
-            found.append(origin)
-    try:
-        lines = (path or config_file()).read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeError):
-        lines = []
-    for raw in lines:
-        line = raw.strip()
-        if line.lower().startswith("frame:"):
-            origin = clean_origin(line.split(":", 1)[1])
-            if origin and origin not in found:
-                found.append(origin)
-    return found
+    return out[:MAX_PAGES]
 
 
 def unplaced_warn_percent() -> int:
@@ -413,12 +383,12 @@ def _goal(parsed: Parsed, block: Block) -> dict[str, Any]:
     links: list[str] = []
     project_links: list[str] = []
     project_text: list[str] = []
-    dashboard_text: list[str] = []
+    many: dict[str, list[str]] = {"pages": [], "metric": [], "focus": []}
     for n in range(block.start + 1, block.end):
         line = lines[n]
         parsed_field = _field(line)
-        if parsed_field and parsed_field[0] == "dashboards":
-            dashboard_text.append(parsed_field[2])
+        if parsed_field and parsed_field[0] in many:
+            many[parsed_field[0]].append(parsed_field[2])
         if parsed_field and parsed_field[0] not in found:
             found[parsed_field[0]] = (parsed_field[1], parsed_field[2], n)
         targets = [m[1].strip() for m in _WIKILINK.finditer(line)]
@@ -442,7 +412,9 @@ def _goal(parsed: Parsed, block: Block) -> dict[str, Any]:
         "links": links,
         "project_links": project_links,
         "project_text": project_text,
-        "dashboards": dashboards(dashboard_text),
+        "pages": pages(many["pages"]),
+        "metrics": outcome.metrics([plain(v) for v in many["metric"]]),
+        "focus": outcome.focus([plain(v) for v in many["focus"]]),
     }
 
 
@@ -716,40 +688,74 @@ def _within(value: str | None, now: datetime, days: int) -> bool:
     return stamp is not None and timedelta(0) <= now - stamp <= timedelta(days=days)
 
 
-def _progress(members: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
-    """How much a goal is worked on: started, finished, running, waiting and touched lately.
+def _person_spoke(human_at: dict[str, str] | None, now: datetime) -> Any:
+    """``(item, days) → bool``: whether the person worked in the thread within *days*.
 
-    ``level`` is ``good`` with GOOD_TOUCHED_7 or more threads active in the last week,
-    ``low`` with any activity in the last 30 days, else ``none``.
+    With *human_at* (thread id → the person's last message there, ADR-0039) only a message a
+    person wrote counts; without it (attention metering off) any activity does, as before.
+    """
+    if human_at is None:
+        return lambda item, days: _within(item.get("last_activity_at"), now, days)
+    return lambda item, days: _within(human_at.get(str(item.get("thread_id") or "")), now, days)
+
+
+def _progress(
+    members: list[dict[str, Any]], now: datetime, human_at: dict[str, str] | None = None
+) -> dict[str, Any]:
+    """How much the person works on a goal: started, finished, running, waiting, touched.
+
+    ``level`` is ``good`` with GOOD_TOUCHED_7 or more threads the person worked in during the
+    last week, ``low`` with any in the last 30 days, else ``none``. Started and finished count
+    the threads the person worked in during the last 30 days; ``ai_only_*`` are the threads
+    that moved in the window without the person (None when there is no record of the person).
     """
     short, long = PROGRESS_WINDOWS
     counts = _counts(members)
-    touched_7 = sum(1 for i in members if _within(i.get("last_activity_at"), now, short))
-    touched_30 = sum(1 for i in members if _within(i.get("last_activity_at"), now, long))
+    spoke = _person_spoke(human_at, now)
+    mine = [i for i in members if spoke(i, long)]
+    touched_7 = sum(1 for i in members if spoke(i, short))
+    touched_30 = len(mine)
     level = "good" if touched_7 >= GOOD_TOUCHED_7 else "low" if touched_30 else "none"
-    return {
-        "started_7": sum(1 for i in members if _within(i.get("created_at"), now, short)),
-        "started_30": sum(1 for i in members if _within(i.get("created_at"), now, long)),
-        "done_30": sum(
+
+    def ai_only(days: int) -> int | None:
+        if human_at is None:
+            return None
+        return sum(
             1
             for i in members
+            if _within(i.get("last_activity_at"), now, days) and not spoke(i, days)
+        )
+
+    return {
+        "started_7": sum(1 for i in mine if _within(i.get("created_at"), now, short)),
+        "started_30": sum(1 for i in mine if _within(i.get("created_at"), now, long)),
+        "done_30": sum(
+            1
+            for i in mine
             if i.get("bucket") == "done" and _within(i.get("last_activity_at"), now, long)
         ),
         "running": counts["running"],
         "yours": counts["yours"],
         "touched_7": touched_7,
         "touched_30": touched_30,
+        "ai_only_7": ai_only(short),
+        "ai_only_30": ai_only(long),
         "level": level,
     }
 
 
 def focus_rate(
-    items: list[dict[str, Any]], placed: dict[str, tuple[str, str]], now: datetime
+    items: list[dict[str, Any]],
+    placed: dict[str, tuple[str, str]],
+    now: datetime,
+    human_at: dict[str, str] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Per window, the share of threads active in it that serve a goal (not a project alone)."""
+    """Per window, the share of the person's recent threads that serve a goal (not a project
+    alone). Without a record of the person, every thread active in the window counts."""
+    spoke = _person_spoke(human_at, now)
     out: dict[str, dict[str, Any]] = {}
     for days in PROGRESS_WINDOWS:
-        recent = [i for i in items if _within(i.get("last_activity_at"), now, days)]
+        recent = [i for i in items if spoke(i, days)]
         linked = sum(1 for i in recent if placed[i["id"]][0].startswith("goal:"))
         total = len(recent)
         out[str(days)] = {
@@ -775,12 +781,14 @@ def build(
     *,
     now: datetime | None = None,
     warn_percent: int = UNPLACED_WARN_PERCENT,
-    frame_origins: list[str] | None = None,
+    human_at: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """The goals screen: each goal with its projects and threads, then what no goal holds.
 
     *goals* come from :func:`parse_goals` with ``projects`` (resolved Workspace paths) set;
     *projects* maps every Workspace path to ``{"kind", "name", "milestones", "done_when"}``.
+    *human_at* maps a thread id to the person's last message in it (ISO time); with it the
+    dashboard's numbers count only the person's time (ADR-0039), without it every thread.
     """
     now = now or datetime.now(UTC)
     shown = [i for i in items if live(i, now)]
@@ -795,7 +803,6 @@ def build(
     history: dict[str, list[dict[str, Any]]] = {}
     for item in counted:
         history.setdefault(placed_all[item["id"]][0], []).append(item)
-    allowed = set(frame_origins or ())
 
     def project_view(path: str) -> dict[str, Any]:
         info = projects.get(path, {})
@@ -825,11 +832,10 @@ def build(
                 "why_placed": {i["id"]: placed[i["id"]][1] for i in members},
                 "counts": _counts(members),
                 "quiet": _quiet(members, now),
-                "progress": _progress(history.get(f"goal:{goal['id']}", []), now),
-                "dashboards": [
-                    {**d, "allowed": origin_of(d["url"]) in allowed}
-                    for d in goal.get("dashboards") or ()
-                ],
+                "progress": _progress(history.get(f"goal:{goal['id']}", []), now, human_at),
+                "pages": list(goal.get("pages") or ()),
+                "metrics": list(goal.get("metrics") or ()),
+                "focus": goal.get("focus"),
             }
         )
     outside = []
@@ -849,7 +855,8 @@ def build(
         "outside": outside,
         "unlinked": unlinked,
         "activity": activity(items, goals, kinds, now, warn_percent),
-        "focus_rate": focus_rate(counted, placed_all, now),
+        "focus_rate": focus_rate(counted, placed_all, now, human_at),
+        "basis": "all" if human_at is None else "human",
     }
 
 

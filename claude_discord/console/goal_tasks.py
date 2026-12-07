@@ -101,6 +101,30 @@ def goal_tasks(
     }
 
 
+def next_step(goal: dict[str, Any], entries: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    """The first open task, in file order, of the first linked project that has one (ADR-0039).
+
+    Only the projects the goal links by name: a project's status.md "次のアクション" is the
+    one line that says what comes next. None when no linked project has an open task.
+    """
+    for project in goal.get("projects") or ():
+        path = project.get("path")
+        entry = entries.get(path) if path else None
+        if entry is None or entry.get("kind") not in (None, "project"):
+            continue
+        open_tasks = [t for t in entry.get("tasks") or () if not t.get("done")]
+        if not open_tasks:
+            continue
+        first = min(open_tasks, key=lambda t: t.get("line") or 0)
+        return {
+            "path": path,
+            "name": entry.get("name") or str(path).rsplit("/", 1)[-1],
+            "text": str(first.get("text") or "")[:TITLE_CHARS],
+            "line": first.get("line"),
+        }
+    return None
+
+
 def stalled(goal: dict[str, Any]) -> bool:
     """An active goal nobody is working on: no thread in 30 days, or its threads quiet."""
     if goal.get("state") != "active":
@@ -115,12 +139,13 @@ def attach(
     items: list[dict[str, Any]],
     today: date,
 ) -> None:
-    """Set ``tasks`` and ``stalled`` on every goal of the screen (in place: the screen is
-    the caller's own fresh dict)."""
+    """Set ``tasks``, ``next_step`` and ``stalled`` on every goal of the screen (in place:
+    the screen is the caller's own fresh dict)."""
     by_path = {str(e["path"]): e for e in entries if e.get("path")}
     threads = _threads(items)
     for goal in goals:
         goal["tasks"] = goal_tasks(goal, by_path, threads, today)
+        goal["next_step"] = next_step(goal, by_path)
         goal["stalled"] = stalled(goal)
 
 

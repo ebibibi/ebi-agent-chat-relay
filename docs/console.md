@@ -1137,29 +1137,54 @@ under each one the threads that work toward it. See
 ([ADR-0036](adr/0036-open-the-console-on-a-goals-dashboard.md)). Opening the Console without a
 view in the address shows it, across the whole width; a link such as `#focus` still opens its view.
 
-- On top, **the share of work serving a goal**: of the threads active in the last 7 and 30 days,
-  how many a goal holds (a project no goal links does not count). Next to it the threads of the
-  last 7 days that no goal holds — one tap opens them as the **No goal** branch of the tree.
-- **The goals as a list**, one line each, so every goal and how much it is worked on fit the first
-  screen: the title, how that reads — **🟢 worked on** (3 or more threads active in the last 7
-  days), **🟡 little** (some in the last 30 days) or **🔴 not worked on at all** — the threads
-  active in the last 7 / 30 days, ⚡ running, 🙋 waiting on you and the due date. Nothing is open
-  until you tap a goal (which goals are open is remembered per browser).
+What it counts is **your own time** ([ADR-0039](adr/0039-lead-the-goals-dashboard-with-outcomes-and-the-persons-time.md)):
+a thread counts for a goal when you wrote in it within the window — on Discord, in the Console
+or in Teams — taken from the attention record (`human_activity`, the data behind `/attention`).
+Scheduled runs, threads an agent spawned and the relay's own prompts are not your time; threads
+that moved only that way are shown apart as **🤖 AI only**. When attention metering is off, every
+thread is counted as before and the screen says so.
+
+- On top, **the share of work serving a goal**: of the threads you wrote in during the last 7 and
+  30 days, how many a goal holds (a project no goal links does not count). Next to it the threads
+  of the last 7 days that no goal holds — one tap opens them as the **No goal** branch of the tree.
+- **The goals as a list**, one line each, so every goal fits the first screen. Goals with a
+  `いまの注力` line come first, starred. Each line shows:
+  - **the outcome first**: the goal's first `指標` line as current / target, the current value
+    large, with ▲ / ▼ when a previous value is written; **指標未設定** when the goal has none;
+  - how that reads — **🟢 worked on** (you wrote in 3 or more threads in the last 7 days),
+    **🟡 little** (some in the last 30 days) or **🔴 not worked on at all** — and those counts;
+  - 🤖 AI only (threads that moved in the last 7 days without you), ⚡ running, 🙋 waiting on you
+    and the due date;
+  - **one line of what comes next**: the focus line, and the first open next action of the first
+    linked project that has one (its status.md "次のアクション", in file order).
+
+  Nothing is open until you tap a goal (which goals are open is remembered per browser).
 - **A tapped goal opens in this order:** first its **conversations** — only the parent threads
   (a thread whose parent is in the same goal is reached from that parent; `↳ n` says how many
   started from it), running and waiting-on-you first, finished ones behind a toggle; a tap opens
   the conversation. Then what can be done (its next actions and the box that adds one or starts
-  work). Then **the goals note's side**: done-when, why, due, threads started (7 / 30 days),
-  finished (30 days), a link to the note, and the embedded dashboards. **🌳 As a tree** goes down
-  to the tree at that goal, and **📊 Dashboard** comes back.
-- **Embedded dashboards.** A goal may carry dashboard lines; each https page is shown in the opened goal:
-  `- **ダッシュボード**: [YouTube](https://dash.example.com/youtube)` (also `Dashboard`; several
-  per line or several lines, up to 4). A page is framed only when its origin is allowed by the
-  operator — a `frame: https://dash.example.com` line in the goals config file or
-  `CCDB_CONSOLE_FRAME_ORIGINS` (space-separated) — which adds it to the Console's `frame-src`;
-  otherwise the card shows a link and says which line to add. Framed pages run their scripts in
-  their own origin (`sandbox` without `allow-same-origin` for the Console's own), send no
-  referrer, and are not reloaded when the board refreshes.
+  work). Then **the goals note's side**: every metric (with its previous value), the focus,
+  done-when, why, the related pages, due, threads started (7 / 30 days), finished (30 days) and a
+  link to the note. **🌳 As a tree** goes down to the tree at that goal, and **📊 Dashboard**
+  comes back.
+- **Related pages are links.** `- **参考リンク**: [Growth](https://dash.example.com/growth)` (also
+  `ダッシュボード`, `Dashboard`, `Links`; https only, up to 4) opens in a new tab. Pages are no
+  longer embedded: a framed page was too narrow to read. An old `frame:` line in the goals config
+  file and `CCDB_CONSOLE_FRAME_ORIGINS` are ignored, and the Console frames only its own pages.
+
+The lines a goal's dashboard row reads:
+
+```markdown
+### 4️⃣ Get work from what I publish
+- **Done when**: one inquiry a month comes from what I publish
+- **指標**: inquiries 1 / 1 a month（前回 0）
+- いまの注力: one long video a month
+- **Projects**: [[02_Contexts/media/status|media]]
+- **参考リンク**: [Growth](https://dash.example.com/growth)
+```
+
+A metric line is `<name> <current> / <target>`; `（前回 <value>）` or `(prev <value>)` at the end is
+the value before it. The Console never fetches values — update the line when the number changes.
 
 **Your goals note is the only copy.** Choose one Markdown note in the vault — in the view's first
 screen, with `CCDB_CONSOLE_GOALS_NOTE=<vault path>`, or as the first line of

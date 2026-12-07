@@ -17,7 +17,7 @@ const task = (p, line, text, extra = {}) => ({path: p, name: p.split('/').at(-1)
 const goal = (id, number, title, level, extra = {}) => ({id, number, title, state: 'active', done_when: null, due: null,
   why: null, line: 1, projects: [], contexts: [], context_projects: [], items: [], why_placed: {},
   counts: {running: 0, yours: 0, done: 0, open: 0}, quiet: false, deliverables: [], progress: progress(level),
-  dashboards: [], tasks: {open: 0, list: [], targets: []}, stalled: false, ...extra});
+  pages: [], metrics: [], focus: null, next_step: null, tasks: {open: 0, list: [], targets: []}, stalled: false, ...extra});
 function fixture() {
   return {
     available: true, note: {path: '02_Contexts/目標.md', revision: 'r1', modified: 0}, limit: 9, active: 3,

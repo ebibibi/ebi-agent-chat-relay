@@ -557,16 +557,10 @@ async def test_every_asset_the_page_names_is_served(client) -> None:
         assert (await client.get(url)).status == 200, url
 
 
-async def test_frames_are_limited_to_configured_dashboard_origins(client, monkeypatch) -> None:
-    from claude_discord.console import goals as gl
-
-    monkeypatch.setenv("XDG_CONFIG_HOME", "/nonexistent-ccdb-test")
-    monkeypatch.delenv(gl.FRAME_ENV, raising=False)
+async def test_only_the_consoles_own_pages_are_framed(client, monkeypatch) -> None:
+    # ADR-0039 removed embedded goal dashboards: an old origin setting no longer widens frame-src.
+    monkeypatch.setenv("CCDB_CONSOLE_FRAME_ORIGINS", "https://dash.example.com")
     csp = (await client.get("/")).headers["Content-Security-Policy"]
     frame_src = next(d for d in csp.split(";") if d.strip().startswith("frame-src")).split()
     assert frame_src == ["frame-src", "'self'"]
-    monkeypatch.setenv(gl.FRAME_ENV, "https://dash.example.com")
-    csp = (await client.get("/")).headers["Content-Security-Policy"]
-    frame_src = next(d for d in csp.split(";") if d.strip().startswith("frame-src")).split()
-    assert frame_src == ["frame-src", "'self'", "https://dash.example.com"]
     assert "frame-ancestors 'none'" in csp

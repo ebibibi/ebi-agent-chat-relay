@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import date
+import time
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -30,6 +31,10 @@ logger = logging.getLogger(__name__)
 
 #: Declared deliverables shown per goal; the family panel keeps the full list.
 MAX_DELIVERABLES = 8
+#: How far back the person's messages are read (the dashboard's longest window, plus a day).
+HUMAN_LOOKBACK = timedelta(days=31)
+#: The dashboard polls; the person's messages are read again at most this often (seconds).
+HUMAN_CACHE_SECONDS = 20.0
 
 
 def _read_plain(path: Path) -> str | None:
@@ -49,6 +54,7 @@ def _error(message: str, status: int, **extra: Any) -> web.Response:
 class GoalRoutes:
     def __init__(self, server: ConsoleServer) -> None:
         self.server = server
+        self._human_cache: tuple[float, dict[str, str] | None] | None = None
 
     # -- reading --------------------------------------------------------------------------
     def _read_note(self, path: str) -> dict[str, Any]:
@@ -71,7 +77,42 @@ class GoalRoutes:
             out[path] = info
         return out
 
-    def _compose(self, items: list[dict[str, Any]], config: dict[str, Any]) -> dict[str, Any]:
+    async def _human_at(self) -> dict[str, str] | None:
+        """Thread id → when a person last wrote in it (ISO), from the attention record.
+
+        The record (``human_activity``) holds one row per message a person typed, on any
+        frontend, and never the relay's own prompts, scheduled runs or child threads' turns, so
+        it is what "the person's time" is measured with (ADR-0039). None when metering is off
+        or unreadable: the dashboard then counts every thread, as before.
+        """
+        cached = self._human_cache
+        if cached is not None and time.monotonic() - cached[0] < HUMAN_CACHE_SECONDS:
+            return cached[1]
+        recorder = getattr(getattr(self.server.api, "components", None), "attention_recorder", None)
+        repo = getattr(recorder, "repo", None)
+        result: dict[str, str] | None = None
+        if recorder is not None and getattr(recorder, "enabled", False) and repo is not None:
+            now = datetime.now(UTC)
+            try:
+                rows = await repo.list_between(now - HUMAN_LOOKBACK, now + timedelta(minutes=5))
+            except Exception:
+                logger.exception("console: goals: the person's activity is unreadable")
+            else:
+                latest: dict[str, datetime] = {}
+                for row in rows:
+                    key = str(row.conversation_id)
+                    if key not in latest or row.occurred_at > latest[key]:
+                        latest[key] = row.occurred_at
+                result = {k: v.astimezone(UTC).isoformat() for k, v in latest.items()}
+        self._human_cache = (time.monotonic(), result)
+        return result
+
+    def _compose(
+        self,
+        items: list[dict[str, Any]],
+        config: dict[str, Any],
+        human_at: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
         workspace = self.server.workspace
         entries = workspace.snapshot()["entries"]
         items = workspace.bind_items(items, entries)
@@ -95,7 +136,7 @@ class GoalRoutes:
             items,
             projects,
             warn_percent=gl.unplaced_warn_percent(),
-            frame_origins=gl.frame_origins(),
+            human_at=human_at,
         )
         # What can be done for each goal: its projects' open tasks, and whether it stalled.
         goal_tasks.attach(screen["goals"], entries, items, date.today())
@@ -158,8 +199,9 @@ class GoalRoutes:
         if not config["note"]:
             return web.json_response({"available": False, "reason": "config"})
         items = await self.server._board_items()
+        human_at = await self._human_at()
         try:
-            data = await asyncio.to_thread(self._compose, items, config)
+            data = await asyncio.to_thread(self._compose, items, config, human_at)
         except VaultError:
             return web.json_response({"available": False, "reason": "note", "path": config["note"]})
         except (WorkspaceError, OSError, UnicodeError):

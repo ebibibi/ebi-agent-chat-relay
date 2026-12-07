@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-04
+Last updated: 2026-12-07
 
 All notable changes to this project will be documented in this file.
 
@@ -20,6 +20,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lost the prompt cache whenever it changed. Those parts now travel as a short
   `<relay-context>` delta in front of the turn's message: new lounge posts, the session list
   when it changed, and the guardrail on the rerun turn only.
+
+### Changed
+
+- Console goals dashboard leads with outcomes and counts only your own time (#1799,
+  [ADR-0039](docs/adr/0039-lead-the-goals-dashboard-with-outcomes-and-the-persons-time.md)).
+  A goal's `- **指標**: <name> <current> / <target>` line is shown first on its row, the current
+  value large, with the change when `（前回 <value>）` is written; goals without one say
+  "指標未設定". The level, the counts and the share of work serving a goal count only threads a
+  person wrote in (the attention record); threads that moved without the person are shown apart
+  as "🤖 AI only". A `- いまの注力: …` line stars the goal, lists it first and is shown with the
+  first open next action of its first linked project.
+
+### Removed
+
+- Console goals dashboard no longer embeds external pages (#1799): the iframes, the CSP
+  `frame-src` additions, the `frame:` lines of the goals config file and
+  `CCDB_CONSOLE_FRAME_ORIGINS` are gone (an old setting is ignored). `ダッシュボード` and the new
+  `参考リンク` lines are shown as plain links.
 
 ### Added
 

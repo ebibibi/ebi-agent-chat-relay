@@ -1,5 +1,5 @@
-"""The goals dashboard (ADR-0034): embedded dashboards, how much each goal is worked on,
-and how much of the work serves a goal at all."""
+"""The goals dashboard (ADR-0036, ADR-0039): what each goal aims at in numbers, how much of
+the person's time it gets, what comes next, and how much of the work serves a goal at all."""
 
 from __future__ import annotations
 
@@ -15,13 +15,16 @@ NOTE = """## 目標
 
 - **達成の定義**: one inquiry a month
 - **なぜ**: the best way in
+- **指標**: 指名相談 1 / 月1件（前回 0）
 - **ダッシュボード**: [YouTube](https://dash.example.com/youtube), https://stats.example.org/sns?x=1
 - **Dashboard**: http://insecure.example.com/, javascript:alert(1), https://user:pw@evil.example.com/
 - **プロジェクト**: [[02_Contexts/media/status|media]]
+- いまの注力: 2️⃣ one **video** a month
 
 ### 2️⃣ Stay healthy
 
 - **達成の定義**: no new re-checks
+- **参考リンク**: [体重の記録](https://health.example.com/weight)
 
 ### 3️⃣ Learn the drums
 """
@@ -96,32 +99,38 @@ def board() -> dict:
     return gl.build(goals, items, projects, now=NOW)
 
 
-def test_dashboards_are_https_links_from_the_goal() -> None:
-    grow = gl.parse_goals(NOTE)[0]
-    assert grow["dashboards"] == [
+def test_related_pages_are_https_links_from_the_goal() -> None:
+    grow, healthy, drums = gl.parse_goals(NOTE)
+    # The old dashboard lines and the new 参考リンク lines are both plain links now.
+    assert grow["pages"] == [
         {"url": "https://dash.example.com/youtube", "title": "YouTube"},
         {"url": "https://stats.example.org/sns?x=1", "title": "stats.example.org"},
     ]
-    assert gl.parse_goals(NOTE)[1]["dashboards"] == []
+    assert healthy["pages"] == [{"url": "https://health.example.com/weight", "title": "体重の記録"}]
+    assert drums["pages"] == []
 
 
-def test_frame_origins_come_from_the_config_file_and_the_environment(tmp_path, monkeypatch):
-    monkeypatch.delenv(gl.FRAME_ENV, raising=False)
-    config = tmp_path / "goals.txt"
-    config.write_text(
-        "02_Contexts/goals.md\nlimit: 5\nframe: https://dash.example.com\n"
-        "frame: http://insecure.example.com\nframe: https://stats.example.org/path\n"
-        "frame: https://ok.example.net:8443/\nframe: *\n",
-        encoding="utf-8",
-    )
-    assert gl.frame_origins(config) == ["https://dash.example.com", "https://ok.example.net:8443"]
-    monkeypatch.setenv(gl.FRAME_ENV, "https://env.example.com https://dash.example.com bad")
-    assert gl.frame_origins(config) == [
-        "https://env.example.com",
-        "https://dash.example.com",
-        "https://ok.example.net:8443",
+def test_metric_and_focus_lines_are_read_from_the_goal() -> None:
+    grow, healthy, _ = gl.parse_goals(NOTE)
+    assert grow["metrics"] == [
+        {
+            "name": "指名相談",
+            "current": "1",
+            "target": "月1件",
+            "previous": "0",
+            "delta": 1,
+            "text": "指名相談 1 / 月1件",
+        }
     ]
-    assert gl.load_config(config)["note"] == "02_Contexts/goals.md"
+    assert grow["focus"] == "2️⃣ one video a month"
+    assert healthy["metrics"] == [] and healthy["focus"] is None
+
+
+def test_old_frame_lines_in_the_config_file_are_ignored(tmp_path) -> None:
+    config = tmp_path / "goals.txt"
+    config.write_text("02_Contexts/goals.md\nframe: https://dash.example.com\n", encoding="utf-8")
+    assert gl.load_config(config) == {"note": "02_Contexts/goals.md", "limit": None}
+    assert not hasattr(gl, "frame_origins")
 
 
 def test_each_goal_says_how_much_it_is_worked_on() -> None:
@@ -136,8 +145,11 @@ def test_each_goal_says_how_much_it_is_worked_on() -> None:
         "yours": 1,
         "touched_7": 3,
         "touched_30": 4,
+        "ai_only_7": None,
+        "ai_only_30": None,
         "level": "good",
     }
+    assert out["basis"] == "all"
     assert by["Learn the drums"]["progress"]["level"] == "low"
     assert by["Learn the drums"]["progress"]["touched_30"] == 1
     assert by["Stay healthy"]["progress"]["level"] == "none"
@@ -153,13 +165,66 @@ def test_focus_rate_is_the_share_of_recent_work_under_a_goal() -> None:
     assert gl.build([], [], {}, now=NOW)["focus_rate"]["7"]["percent"] is None
 
 
-def test_dashboards_say_whether_the_console_may_frame_them() -> None:
+def human_board() -> dict:
+    """The same threads, with a record of when the person last wrote in each."""
+    goals = gl.parse_goals(NOTE)
+    for g in goals:
+        g["projects"] = ["media"] if g["title"].startswith("Grow") else []
+    projects = {"media": {"kind": "project", "name": "media"}}
+    items = [
+        item("a1", workspace_path="media", created_at=day(3), last_activity_at=day(3)),
+        item("a2", workspace_path="media", created_at=day(2), last_activity_at=day(3)),
+        item(
+            "a3",
+            workspace_path="media",
+            created_at=day(1),
+            last_activity_at=day(2),
+            bucket="done",
+            status="done",
+        ),
+        item("a4", workspace_path="media", created_at=day(-20), last_activity_at=day(-20)),
+        item("n1", created_at=day(3), last_activity_at=day(3)),
+        item("n2", created_at=day(2), last_activity_at=day(2)),
+    ]
+    # The person wrote in a1 this week and in a4 three weeks ago; a2 and a3 are the AI's own
+    # (a scheduled run, a child thread), and so is n2. n1 is the person's, under no goal.
+    # item() drops the id's first letter for thread_id, so a1 and n1 would share one.
+    for it in items:
+        it["thread_id"] = it["id"]
+    human_at = {"a1": day(3), "a4": day(-20), "n1": day(3)}
+    return gl.build(goals, items, projects, now=NOW, human_at=human_at)
+
+
+def test_only_the_persons_threads_count_and_the_ai_only_ones_are_counted_apart() -> None:
+    out = human_board()
+    assert out["basis"] == "human"
+    grow = {g["title"]: g for g in out["goals"]}["Grow the channel"]["progress"]
+    # Without the record this goal would read "good" (three threads moved this week).
+    assert grow["touched_7"] == 1 and grow["touched_30"] == 2
+    assert grow["level"] == "low"
+    assert grow["started_7"] == 1 and grow["started_30"] == 2
+    assert grow["done_30"] == 0
+    assert grow["ai_only_7"] == 2 and grow["ai_only_30"] == 2
+    # The share of work serving a goal counts the person's threads only: a1 and n1 this week.
+    assert out["focus_rate"]["7"] == {
+        "days": 7,
+        "linked": 1,
+        "total": 2,
+        "unlinked": 1,
+        "percent": 50,
+    }
+    assert out["focus_rate"]["30"]["total"] == 3
+
+
+def test_goal_carries_its_metrics_focus_and_pages_to_the_screen() -> None:
     goals = gl.parse_goals(NOTE)
     for g in goals:
         g["projects"] = []
-    out = gl.build(goals, [], {}, now=NOW, frame_origins=["https://dash.example.com"])
-    dashboards = out["goals"][0]["dashboards"]
-    assert [(d["url"], d["allowed"]) for d in dashboards] == [
-        ("https://dash.example.com/youtube", True),
-        ("https://stats.example.org/sns?x=1", False),
+    grow = gl.build(goals, [], {}, now=NOW)["goals"][0]
+    assert grow["metrics"][0]["current"] == "1"
+    assert grow["focus"] == "2️⃣ one video a month"
+    assert [p["url"] for p in grow["pages"]] == [
+        "https://dash.example.com/youtube",
+        "https://stats.example.org/sns?x=1",
     ]
+    assert "dashboards" not in grow
