@@ -39,10 +39,13 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 Running several agents is easy; keeping track of them is the hard part. The console answers one
 question first: **"what do I do now?"**
 
-- **Goals first** — the console opens on a dashboard of your goals note: each goal with its
-  done-when and due date, how many threads started, finished, run or wait on you, a 🟢 worked on /
-  🟡 little / 🔴 not at all reading, and the share of the last 7 / 30 days' work that serves a goal.
-  A goal can embed its own https dashboards (from origins you allow).
+- **Goals first** — the console opens on a dashboard of your goals note. Each goal leads with its
+  outcome (a `指標` metric, current / target, with the change since last time), then its done-when
+  and due date, how many threads started, finished, run or wait on you, a 🟢 worked on / 🟡 little /
+  🔴 not at all reading, and the share of the last 7 / 30 days' work that serves a goal. Those
+  counts measure only your own time (threads you wrote in); threads that moved without you are
+  shown apart as 🤖 AI only. A goal marked as the current focus is starred and listed first, and
+  related pages are plain links.
   Each goal card lists the open Workspace tasks of its projects (deadline first): open the thread
   already on one, hand it to an agent, check it off, or add a task in one box. A stalled goal
   shows its next move.
