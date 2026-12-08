@@ -95,6 +95,7 @@ from .surface import apply_outcome
 from .switches import SwitchRoutes
 from .triage import INTERVAL_SECONDS as TRIAGE_INTERVAL_SECONDS
 from .triage import (
+    VIDEO_TAG,
     Triager,
     TriageRepository,
     apply_triage,
@@ -1590,6 +1591,7 @@ class ConsoleServer:
         body, err = await self._json(request)
         if err:
             return err
+        before = await self.work_repo.get(request.match_info["item_id"]) if "tags" in body else None
         try:
             await self._workspace_changes(body)
             implicit = {
@@ -1609,6 +1611,11 @@ class ConsoleServer:
             await self.triage.pin(
                 item.id, priority="priority" in body, due="due_at" in body, place="place" in body
             )
+        if self.triage is not None and "tags" in body and VIDEO_TAG not in item.tags:
+            # Removing the video tag, whoever set it, keeps the model from putting it back.
+            row = await self.triage.get(item.id)
+            if (before is not None and VIDEO_TAG in before.tags) or (row and row.video_idea):
+                await self.triage.pin(item.id, video=True)
         return web.json_response({"item": item.as_dict()})
 
     async def move_pin(self, request: web.Request) -> web.Response:

@@ -202,6 +202,12 @@ button.slash-now:hover { border-color: var(--accent); }
 .detail .d-ready.on { color: var(--text); border-color: color-mix(in srgb, var(--ai) 50%, var(--line)); }
 .detail .d-ready.ai { font-style: italic; border-style: dashed; }
 .ai-note .ready-now { font-size: 11px; padding: 0 6px; }
+.video-note { font-size: 13px; margin-top: 4px; }
+.video-note .video-title { font-weight: 600; }
+.video-note .video-points { margin: 2px 0 0; padding-left: 20px; color: var(--text); }
+.video-note .video-points li { margin: 1px 0; }
+.video-line { align-items: flex-start; }
+.tag.video-tag.ai { border-style: dashed; }
 .place-menu { position: fixed; z-index: 20; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
   padding: 10px; display: flex; flex-direction: column; gap: 8px; max-width: 320px; box-shadow: 0 8px 24px rgb(0 0 0 / .4); font-size: 12px; }
 .place-menu .chips { display: flex; flex-wrap: wrap; gap: 6px; }

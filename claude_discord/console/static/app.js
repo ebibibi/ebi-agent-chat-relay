@@ -660,7 +660,9 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
     meta.push(h("span", { class: "tag where", text: T[item.bucket] }));
   }
   if (state.view !== "tree" && item.project) meta.push(h("span", { class: "tag", text: item.project }));
-  for (const tag of item.tags || []) meta.push(h("span", { class: "tag label", title: `tag:${tag}`, text: `#${tag}` }));
+  for (const tag of item.tags || []) {
+    meta.push(window.ConsoleVideo.chip(item, tag) || h("span", { class: "tag label", title: `tag:${tag}`, text: `#${tag}` }));
+  }
   const place = window.ConsoleFocus.placeTag(item);
   if (place) meta.push(place);
   const effort = item.focus !== null && item.focus !== undefined ? window.ConsoleFocus.effortTag(item) : null;
@@ -713,7 +715,8 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
         item.title || item.thread_name || item.id),
       h("div", { class: "meta" }, ...meta),
       state.view === "focus" ? window.ConsoleFocus.note(item) : null,
-      state.view === "goals" ? window.ConsoleGoals.note(item) : null),
+      state.view === "goals" ? window.ConsoleGoals.note(item) : null,
+      window.ConsoleVideo.note(item)),
     h("div", { class: "side" }, ...side),
   );
 }
@@ -870,6 +873,7 @@ function drawerParts(item) {
       h("label", {}, T.priority, pri), h("label", {}, T.due, due),
       h("label", {}, T.project, project), h("label", {}, T.tags, tags), h("label", {}, T.parent, parent)),
     window.ConsoleFocus.drawerLine(item),
+    window.ConsoleVideo.drawerLine(item),
     h("div", { class: "controls" }, h("span", { class: "dim", text: T.snooze }), ...snooze),
     h("div", { class: "controls" }, ...actions),
   ];
