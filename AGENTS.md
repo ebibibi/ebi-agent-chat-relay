@@ -118,7 +118,7 @@ uv run python -m claude_discord.main
 
 **マージ後は何もしなくてよい。`POST /api/restart` を自分で呼ばない。**（ADR-0026）
 
-1. main へのマージ → Post-merge が `🔄 ebibot-upgrade` を送る
+1. main へのマージ → Post-merge が `🔄 ebibot-upgrade` を送る（Discord 無しの構成 = `CCDB_FRONTENDS` に `discord` が無いときは、webhook の代わりに `AutoUpgradeCog` が `origin/main` を `CCDB_UPGRADE_POLL_SECONDS`（既定300秒）ごとに見に行く。docs-sync も新しいコミットを見て Console で起動する。`docs/console.md`「Deploys and triggers without Discord」）
 2. `AutoUpgradeCog`（`git_checkout=True`）が本番チェックアウトを fetch し、変更ファイルで判定する（`claude_discord/deploy_policy.py`）
    - Python を含まない変更（Console の static、docs、tests、`.github`、`scripts`）→ その場で fast-forward。**再起動しない**（static は毎リクエストでディスクから読む）
    - それ以外 → 再起動を予約する。予約は **人の最後の操作から `CCDB_RESTART_QUIET_SECONDS`（既定15分）経つまで何も止めない**。人が使っている間は再起動しない。複数の予約は1回にまとまる

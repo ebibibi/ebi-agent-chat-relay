@@ -89,3 +89,26 @@ async def load_custom_cogs(
 
     logger.info("Custom cogs loaded: %d/%d from %s", loaded, len(files), cogs_dir)
     return loaded
+
+
+def skip_without_discord(bot: object, cog_name: str, what_stops: str) -> bool:
+    """True (after logging why) when *bot* runs without Discord.
+
+    For a custom Cog whose only input is Discord itself (messages in a channel,
+    thread deletions). Without Discord it would load and never fire, which looks
+    exactly like a working Cog on a quiet day; call this first in ``setup()``
+    and return when it is True, so the log says the feature is off and what
+    stops working::
+
+        if skip_without_discord(bot, "AlertResponderCog", "alert investigations"):
+            return
+    """
+    if getattr(bot, "headless", False) is not True:
+        return False
+    logger.warning(
+        "%s not loaded: it listens to Discord and this deployment runs without it "
+        "(CCDB_FRONTENDS has no 'discord'), so %s stop.",
+        cog_name,
+        what_stops,
+    )
+    return True

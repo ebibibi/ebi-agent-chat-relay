@@ -858,6 +858,29 @@ both the flag and `CCDB_FRONTENDS` unset preserves the original Discord default.
 Startup refuses a configuration without Discord that nobody could reach (no Console
 ports and no Teams). Authentication and loopback binding remain unchanged.
 
+### Deploys and triggers without Discord
+
+Anything that used to start from a message in a Discord channel needs another
+trigger once Discord is off:
+
+- **Auto-upgrade** (`AutoUpgradeCog` with `git_checkout=True`) polls
+  `origin/main` every `CCDB_UPGRADE_POLL_SECONDS` (default `300`, minimum `30`,
+  `0` turns it off) instead of waiting for the post-merge webhook, and then takes
+  exactly the same steps: fast-forward when no Python changed, otherwise reserve a
+  quiet restart. Nothing has to reach the host from outside. The first check after
+  startup only records where `main` is. A deployment with Discord keeps the
+  webhook and does not poll unless `UpgradeConfig.poll_seconds` asks for it.
+- **Webhook triggers** (`WebhookTriggerCog`, e.g. docs-sync) can name an
+  `upstream_trigger`: each time the poll sees new commits on `main` it fires that
+  trigger in a new Console conversation, with the merged range appended to the
+  prompt. Commits whose subjects start with `upstream_skip_prefixes` (its own
+  `[docs-sync]` merges, version bumps) do not fire it. Other triggers can only be
+  started with `WebhookTriggerCog.fire()`; startup logs which ones.
+- **Cogs whose only input is Discord** (watching a channel for alerts, reacting
+  to a thread being deleted) cannot work at all. A custom Cog can call
+  `claude_discord.cog_loader.skip_without_discord()` in `setup()` so the log says
+  it is off and what stops, instead of loading and never firing.
+
 ## API
 
 Endpoints need authentication unless marked *(no sign-in)*. Every method except `GET` also needs

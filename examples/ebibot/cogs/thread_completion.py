@@ -51,6 +51,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from claude_code_core.transcript_search import default_transcripts_root, find_transcript
+from claude_discord.cog_loader import skip_without_discord
 from claude_discord.cogs._run_helper import run_claude_with_config
 from claude_discord.cogs.headless_backend import (
     backend_factory_from_components,
@@ -370,6 +371,8 @@ class ThreadCompletionCog(commands.Cog):
 
 async def setup(bot: commands.Bot, runner: object, components: object) -> None:
     """Entry point called by the custom Cog loader."""
+    if skip_without_discord(bot, "ThreadCompletionCog", "completion records on thread deletion"):
+        return
     if THREAD_COMPLETION_CHANNEL_ID is None:
         logger.warning(
             "ThreadCompletionCog: THREAD_COMPLETION_CHANNEL_ID is not set — Cog disabled."

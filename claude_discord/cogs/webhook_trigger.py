@@ -3,6 +3,12 @@
 Generic pattern for triggering Claude Code runs via Discord webhooks.
 Useful for CI/CD pipelines (e.g. GitHub Actions → Discord → Claude Code).
 
+Without Discord no webhook message can arrive. A trigger can instead be fired
+by new upstream commits (``upstream_trigger``), which AutoUpgradeCog announces
+when it polls a git checkout, or directly through :meth:`WebhookTriggerCog.fire`.
+Those runs open a conversation on the deployment's primary frontend (the
+Console when Discord is off).
+
 Security design:
 - Only processes messages with a webhook_id (ignores regular users and bots)
 - Optional webhook_id allowlist for stricter access control
@@ -30,9 +36,11 @@ from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
 
 if TYPE_CHECKING:
     from claude_code_core.backend import SessionBackend
+    from claude_code_core.frontend import SessionFrontend
 
     from ..backend_factory import BackendFactory
     from ..backend_settings import BackendSettings
+    from .auto_upgrade import UpstreamAdvance
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +79,14 @@ class WebhookTriggerCog(commands.Cog):
             If None, all webhooks are accepted.
         channel_ids: Optional set of channel IDs to listen in.
             If None, listens in all channels.
+        frontend: Where runs fired without a Discord message open their
+            conversation (``components.frontend``). Needed for :meth:`fire`.
+        upstream_trigger: Prefix of the trigger to fire when AutoUpgradeCog's
+            poll reports new upstream commits. None (default) ignores that event.
+        upstream_skip_prefixes: Commit subject prefixes that are not new work
+            (e.g. ``"[docs-sync]"``, so docs-sync does not re-fire on its own
+            merge). The trigger fires only when some new commit's subject
+            starts with none of them.
     """
 
     def __init__(
@@ -83,7 +99,15 @@ class WebhookTriggerCog(commands.Cog):
         registry: SessionRegistry | None = None,
         backend_factory: BackendFactory | None = None,
         backend_settings: BackendSettings | None = None,
+        frontend: SessionFrontend | None = None,
+        upstream_trigger: str | None = None,
+        upstream_skip_prefixes: tuple[str, ...] = (),
     ) -> None:
+        if upstream_trigger is not None and upstream_trigger not in triggers:
+            raise ValueError(f"upstream_trigger {upstream_trigger!r} is not one of the triggers")
+        self._frontend = frontend
+        self._upstream_trigger = upstream_trigger
+        self._upstream_skip_prefixes = upstream_skip_prefixes
         self.bot = bot
         self.runner = runner
         self.triggers = triggers
@@ -95,10 +119,106 @@ class WebhookTriggerCog(commands.Cog):
         self._locks: dict[str, asyncio.Lock] = {prefix: asyncio.Lock() for prefix in triggers}
         self._active_count: int = 0
 
+    async def cog_load(self) -> None:
+        """Say which triggers can never fire in a deployment without Discord."""
+        if getattr(self.bot, "headless", False) is not True:
+            return
+        if self._frontend is None:
+            unreachable = list(self.triggers)
+        else:
+            unreachable = [p for p in self.triggers if p != self._upstream_trigger]
+        if unreachable:
+            logger.warning(
+                "WebhookTriggerCog: running without Discord, so no webhook message can fire %s%s",
+                ", ".join(repr(p) for p in unreachable),
+                "" if self._frontend is None else " (only fire() can)",
+            )
+
     @property
     def active_count(self) -> int:
         """Number of currently running webhook-triggered Claude sessions."""
         return self._active_count
+
+    @commands.Cog.listener()
+    async def on_ccdb_upstream_advanced(self, advance: UpstreamAdvance) -> None:
+        """Fire ``upstream_trigger`` for new upstream commits that are not our own."""
+        prefix = self._upstream_trigger
+        if prefix is None:
+            return
+        skip = self._upstream_skip_prefixes
+        work = [s for s in advance.subjects if not (skip and s.startswith(skip))]
+        if not work:
+            logger.info(
+                "Upstream moved to %s with only skipped commits; %r not fired",
+                advance.new_sha[:12],
+                prefix,
+            )
+            return
+        listed = "\n".join(f"- {s}" for s in work)
+        context = (
+            "\n\n## Commits merged since the last run\n\n"
+            f"Range: `{advance.old_sha}..{advance.new_sha}`. Analyse this range "
+            f"rather than only the last commit.\n{listed}\n"
+        )
+        await self.fire(prefix, context=context)
+
+    async def fire(self, prefix: str, *, context: str | None = None) -> bool:
+        """Run trigger *prefix* without a Discord message, in a new conversation.
+
+        *context* is appended to the trigger's prompt. Returns False when the
+        trigger is unknown, already running, or there is no frontend to open a
+        conversation on; True once the run has finished (successfully or not).
+        """
+        trigger = self.triggers.get(prefix)
+        if trigger is None:
+            logger.warning("WebhookTriggerCog: no trigger %r to fire", prefix)
+            return False
+        if self._frontend is None:
+            logger.warning("WebhookTriggerCog: cannot fire %r without a frontend", prefix)
+            return False
+        lock = self._locks[prefix]
+        if lock.locked():
+            logger.info("WebhookTriggerCog: %r is already running; skipped", prefix)
+            return False
+        async with lock:
+            surface = await self._frontend.create_surface(parent_id="webhook-trigger", title=prefix)
+            thread_key = surface.thread_key
+            logger.info("WebhookTriggerCog: fired %r in conversation %s", prefix, thread_key)
+            runner = await self._build_runner(thread_key, trigger)
+            self._active_count += 1
+            try:
+                session_id = await run_claude_with_config(
+                    RunConfig(
+                        surface=surface,
+                        runner=runner,
+                        repo=None,
+                        prompt=trigger.prompt + (context or ""),
+                        session_id=None,
+                        status=None,
+                        registry=self._registry,
+                        backend_settings=self._backend_settings,
+                    )
+                )
+            finally:
+                self._active_count -= 1
+            if session_id:
+                await _close_if_allowed(thread_key, prefix)
+            else:
+                logger.warning("WebhookTriggerCog: the %r run ended without a session", prefix)
+        return True
+
+    async def _build_runner(self, thread_id: int, trigger: WebhookTrigger) -> SessionBackend:
+        return await build_headless_runner(
+            self.runner,
+            factory=self._backend_factory,
+            settings=self._backend_settings,
+            thread_id=thread_id,
+            working_dir=trigger.working_dir,
+            timeout_seconds=trigger.timeout,
+            allowed_tools=trigger.allowed_tools,
+            permission_mode=trigger.permission_mode,
+            dangerously_skip_permissions=trigger.dangerously_skip_permissions,
+        )
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:
@@ -154,17 +274,7 @@ class WebhookTriggerCog(commands.Cog):
             auto_archive_duration=THREAD_AUTO_ARCHIVE_MINUTES,
         )
 
-        runner = await build_headless_runner(
-            self.runner,
-            factory=self._backend_factory,
-            settings=self._backend_settings,
-            thread_id=thread.id,
-            working_dir=trigger.working_dir,
-            timeout_seconds=trigger.timeout,
-            allowed_tools=trigger.allowed_tools,
-            permission_mode=trigger.permission_mode,
-            dangerously_skip_permissions=trigger.dangerously_skip_permissions,
-        )
+        runner = await self._build_runner(thread.id, trigger)
 
         self._active_count += 1
         try:

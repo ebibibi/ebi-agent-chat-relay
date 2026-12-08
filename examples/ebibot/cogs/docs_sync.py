@@ -1,7 +1,9 @@
 """Docs Sync — ccdb WebhookTriggerCog configuration for auto-documentation.
 
 Two modes:
-- "docs-sync" (normal push): English docs sync + Japanese translation only
+- "docs-sync" (normal push): English docs sync + Japanese translation only.
+  Fired by the post-merge Discord webhook, or, when the bot runs without
+  Discord, by new commits on main seen by AutoUpgradeCog's poll.
 - "docs-sync-translate" (release): Full multi-language translation
 
 This file is prompt/config-only.  Execution logic lives in ccdb's WebhookTriggerCog.
@@ -163,6 +165,10 @@ This thread opens on every merge, so it must not wait on anyone:
 DOCS_SYNC_PROMPT = _COMMON_HEADER + _TRANSLATE_JA_STEP + _PR_STEP_SYNC + _FINISH_STEP
 DOCS_TRANSLATE_PROMPT = _COMMON_HEADER + _TRANSLATE_FULL_STEP + _PR_STEP_TRANSLATE + _FINISH_STEP
 
+#: Commits that are not new work for docs-sync (the same PRs post-merge.yml skips):
+#: its own merges, the version bump after every merge, and releases.
+UPSTREAM_SKIP_PREFIXES = ("[docs-sync]", "chore: bump version", "release:")
+
 BRIDGE_DIR = os.getenv("CCDB_REPO_DIR", os.path.expanduser("~/claude-code-discord-bridge"))
 
 DOCS_SYNC_TRIGGERS = {
@@ -197,5 +203,10 @@ async def setup(bot: object, runner: object, components: object) -> None:
         channel_ids=channel_ids or None,
         backend_factory=backend_factory_from_components(components),
         backend_settings=backend_settings_from_components(components),
+        # Without Discord no webhook arrives: AutoUpgradeCog's poll of main
+        # announces new commits instead, and docs-sync runs in a Console thread.
+        frontend=getattr(components, "frontend", None),
+        upstream_trigger="\U0001f504 docs-sync",
+        upstream_skip_prefixes=UPSTREAM_SKIP_PREFIXES,
     )
     await bot.add_cog(cog)  # type: ignore[union-attr]

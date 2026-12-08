@@ -3,6 +3,13 @@
 Generic pattern for auto-upgrading a pip/uv package when a webhook fires.
 Typical use: upstream library pushes a new release → CI sends webhook → bot upgrades itself.
 
+A deployment without Discord (``CCDB_FRONTENDS`` without ``discord``) never
+receives that webhook. For a git checkout it polls the upstream branch instead
+(:attr:`UpgradeConfig.poll_seconds`) and runs the same checkout pipeline, so a
+merge still reaches production. Each new upstream commit range is announced as
+the ``ccdb_upstream_advanced`` bot event (:class:`UpstreamAdvance`) so other
+Cogs (e.g. a docs-sync trigger) can react to merges without a webhook either.
+
 Security design:
 - Only processes messages with a webhook_id
 - Optional webhook_id allowlist
@@ -15,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError
@@ -71,6 +79,68 @@ async def _close_if_allowed(thread_id: int, outcome: str) -> None:
         thread_id,
         Closure(kind=KIND_UPGRADE, reason="the upgrade finished", summary=outcome[:300]),
     )
+
+
+#: Seconds between upstream checks when polling is on and nothing overrides it.
+DEFAULT_POLL_SECONDS = 300
+#: The shortest interval accepted, so a typo cannot hammer the git remote.
+_MIN_POLL_SECONDS = 30
+#: Environment override of the polling interval; ``0`` turns polling off.
+POLL_SECONDS_ENV = "CCDB_UPGRADE_POLL_SECONDS"
+#: Bot event dispatched (as ``on_ccdb_upstream_advanced``) when polling sees new commits.
+UPSTREAM_ADVANCED_EVENT = "ccdb_upstream_advanced"
+#: Most commit subjects carried by one :class:`UpstreamAdvance`.
+_MAX_SUBJECTS = 50
+
+
+@dataclass(frozen=True)
+class UpstreamAdvance:
+    """New commits the upstream branch gained since the previous poll.
+
+    ``subjects`` lists the new commits' subject lines, newest first, so a
+    listener can ignore commits it caused itself (e.g. ``[docs-sync] …``).
+    """
+
+    old_sha: str
+    new_sha: str
+    subjects: tuple[str, ...]
+
+
+class _LogStatus:
+    """Stands in for the upgrade thread when there is no Discord thread to post to."""
+
+    id = 0
+
+    async def send(self, content: str) -> None:
+        logger.info("Auto-upgrade: %s", content)
+
+
+def _env_poll_seconds() -> int:
+    """The interval from :data:`POLL_SECONDS_ENV`, or the default; 0 means off."""
+    raw = os.getenv(POLL_SECONDS_ENV, "").strip()
+    if not raw:
+        return DEFAULT_POLL_SECONDS
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning(
+            "%s=%r is not an integer; polling every %ds",
+            POLL_SECONDS_ENV,
+            raw,
+            DEFAULT_POLL_SECONDS,
+        )
+        return DEFAULT_POLL_SECONDS
+    return _clamp_poll_seconds(value)
+
+
+def _clamp_poll_seconds(value: int) -> int:
+    if value <= 0:
+        return 0
+    return max(value, _MIN_POLL_SECONDS)
+
+
+def _is_headless(bot: object) -> bool:
+    return getattr(bot, "headless", False) is True
 
 
 #: Settings key holding the thread that asked for the restart now under way. The
@@ -218,6 +288,13 @@ class UpgradeConfig:
     (:mod:`claude_discord.restart_reservation`), whose startup script pulls it."""
     git_remote: str = "origin"
     git_branch: str = "main"
+    poll_seconds: int | None = None
+    """How often to poll ``git_remote/git_branch`` for new commits (git_checkout only).
+
+    ``None`` (default): poll only when the bot runs without Discord, where no
+    webhook can arrive, every :data:`POLL_SECONDS_ENV` seconds (default
+    :data:`DEFAULT_POLL_SECONDS`). ``0``: never poll. A positive value: always
+    poll at that interval (at least 30s), alongside the webhook."""
 
 
 class AutoUpgradeCog(commands.Cog):
@@ -261,10 +338,90 @@ class AutoUpgradeCog(commands.Cog):
         # wait itself, so cog_unload can say the prompt is dead before it is.
         self._pending: dict[int, _PendingApproval] = {}
         self._announce_task: asyncio.Task[None] | None = None
+        self._poll_task: asyncio.Task[None] | None = None
+        # The upstream commit the last successful poll acted on. None until the
+        # first poll, which only sets the baseline: a restart must not replay
+        # merges that were already handled before it.
+        self._seen_upstream: str | None = None
 
     async def cog_load(self) -> None:
-        """Report a restart this cog started in the previous process, once ready."""
+        """Report a restart this cog started in the previous process, once ready.
+
+        Also start polling upstream when no webhook can reach this bot.
+        """
         self._announce_task = asyncio.create_task(self._announce_when_ready())
+        interval = self.poll_interval()
+        if interval:
+            logger.info(
+                "Auto-upgrade: checking %s/%s for new commits every %ds",
+                self.config.git_remote,
+                self.config.git_branch,
+                interval,
+            )
+            self._poll_task = asyncio.create_task(self._poll_loop(interval))
+        elif _is_headless(self.bot):
+            logger.warning(
+                "Auto-upgrade: running without Discord, so the %r webhook can never "
+                "arrive and %s. Updates must be applied by hand.",
+                self.config.trigger_prefix,
+                f"polling is turned off (poll_seconds=0 or {POLL_SECONDS_ENV}=0)"
+                if self.config.git_checkout
+                else "polling needs git_checkout=True",
+            )
+
+    def poll_interval(self) -> int:
+        """Seconds between upstream checks; 0 when this Cog does not poll."""
+        if not self.config.git_checkout:
+            return 0
+        if self.config.poll_seconds is not None:
+            return _clamp_poll_seconds(self.config.poll_seconds)
+        if not _is_headless(self.bot):
+            return 0
+        return _env_poll_seconds()
+
+    async def _poll_loop(self, interval: int) -> None:
+        while True:
+            try:
+                await self.poll_once()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Auto-upgrade: upstream check failed")
+            await asyncio.sleep(interval)
+
+    async def poll_once(self) -> str | None:
+        """Fetch upstream; if it moved since the last check, run the checkout pipeline.
+
+        Returns the pipeline's outcome, or None when nothing was done (no new
+        commit, another upgrade running, or a git step failed — retried next time).
+        """
+        if self._lock.locked():
+            return None
+        upstream = f"{self.config.git_remote}/{self.config.git_branch}"
+        async with self._lock:
+            fetched = await self._git_lines(
+                "fetch", "--quiet", self.config.git_remote, self.config.git_branch
+            )
+            if fetched is None:
+                return None
+            head = await self._git_lines("rev-parse", upstream)
+            if not head or head[0] == self._seen_upstream:
+                return None
+            sha = head[0]
+            outcome = await self._update_checkout(_LogStatus())
+            if outcome is None:
+                return None
+            previous, self._seen_upstream = self._seen_upstream, sha
+        logger.info("Auto-upgrade: %s is now %s — %s", upstream, sha[:12], outcome)
+        if previous is not None:
+            subjects = await self._git_lines(
+                "log", f"--max-count={_MAX_SUBJECTS}", "--format=%s", f"{previous}..{sha}"
+            )
+            self.bot.dispatch(
+                UPSTREAM_ADVANCED_EVENT,
+                UpstreamAdvance(old_sha=previous, new_sha=sha, subjects=tuple(subjects or ())),
+            )
+        return outcome
 
     async def _announce_when_ready(self) -> None:
         await self.bot.wait_until_ready()
@@ -290,6 +447,10 @@ class AutoUpgradeCog(commands.Cog):
             logger.warning("Could not read the pending restart notice", exc_info=True)
             return
         text = self._restarted_text()
+        if _is_headless(self.bot):
+            # The thread is a Discord one and this process has no Discord login.
+            logger.info("%s (the notice for thread %d is not posted)", text, thread_id)
+            return
         try:
             channel = self.bot.get_channel(thread_id) or await self.bot.fetch_channel(thread_id)
             await channel.send(text)  # type: ignore[union-attr]
@@ -325,6 +486,8 @@ class AutoUpgradeCog(commands.Cog):
         """
         if self._announce_task is not None:
             self._announce_task.cancel()
+        if self._poll_task is not None:
+            self._poll_task.cancel()
         pending, self._pending = list(self._pending.values()), {}
         for entry in pending:
             message_actions.clear(*entry.offered)
@@ -531,7 +694,7 @@ class AutoUpgradeCog(commands.Cog):
         await _mark_outcome(thread, OUTCOME_DONE)
         await _close_if_allowed(thread.id, outcome)
 
-    async def _update_checkout(self, thread: discord.Thread) -> str | None:
+    async def _update_checkout(self, thread: discord.Thread | _LogStatus) -> str | None:
         """The message to post, or None when a git step failed (already reported)."""
         remote, branch = self.config.git_remote, self.config.git_branch
         upstream = f"{remote}/{branch}"
@@ -548,7 +711,7 @@ class AutoUpgradeCog(commands.Cog):
         return self._reserve_quiet_restart(needed, len(changed))
 
     async def _fast_forward(
-        self, thread: discord.Thread, upstream: str, changed: list[str]
+        self, thread: discord.Thread | _LogStatus, upstream: str, changed: list[str]
     ) -> str | None:
         branch = await self._git_lines("branch", "--show-current")
         local = await self._git_lines("status", "--porcelain", "--untracked-files=no")
@@ -878,7 +1041,7 @@ class AutoUpgradeCog(commands.Cog):
 
     async def _run_step(
         self,
-        thread: discord.Thread,
+        thread: discord.Thread | _LogStatus,
         step_name: str,
         command: list[str],
     ) -> bool:
