@@ -38,6 +38,7 @@ const I18N = {
     activity: (n) => `⚙ Activity (${n})`, details: "Details",
     activity_hint: "Show or hide tool calls, status lines and automatic prompts",
     notify_on: "🔔 Notifications on", notify_off: "🔕 Notifications off",
+    notify_finished_on: "✔️ Also on finished turns", notify_finished_off: "➖ Not on finished turns",
     jump: "↓ Latest", jump_new: (n) => `↓ ${n} new`, no_messages: "No messages yet.",
     slots: (r, m, w) => `Running ${r} / limit ${m ?? "∞"}` + (w ? ` · ${w} queued` : ""),
     priority: "Priority", due: "Due", snooze: "Snooze", project: "Project", parent: "Under", tags: "Tags", tags_ph: "tag, tag",
@@ -92,6 +93,7 @@ const I18N = {
     activity: (n) => `⚙ 内部の動き（${n}）`, details: "詳細",
     activity_hint: "ツール実行・状態表示・自動プロンプトの表示／非表示",
     notify_on: "🔔 通知オン", notify_off: "🔕 通知オフ",
+    notify_finished_on: "✔️ 完了でも鳴らす", notify_finished_off: "➖ 完了では鳴らさない",
     jump: "↓ 最新へ", jump_new: (n) => `↓ 新着 ${n}件`, no_messages: "まだメッセージはありません",
     slots: (r, m, w) => `実行中 ${r} / 上限 ${m ?? "∞"}` + (w ? `・待ち ${w}` : ""),
     priority: "優先度", due: "期限", snooze: "スヌーズ", project: "案件", parent: "親", tags: "タグ", tags_ph: "タグ, タグ",
@@ -298,7 +300,11 @@ async function refresh() {
     window.ConsoleFocus.setGuide(data.guide || null);
     window.ConsoleSecretary.onBoard(data.secretary || null);
     window.ConsoleGoals.onBoard();
-    if (!state.defaultsLoaded) { state.defaultsLoaded = true; window.ConsoleBackend.loadDefaults(); }
+    if (!state.defaultsLoaded) {
+      state.defaultsLoaded = true;
+      window.ConsoleBackend.loadDefaults();
+      if (window.ConsolePush) window.ConsolePush.load();
+    }
     if (state.open && !state.byId.has(state.open)) state.open = null;
     // Whatever is on screen is being read.
     if (state.open && !document.hidden) markSeen(state.open);
@@ -585,6 +591,13 @@ function renderNav() {
     window.ConsoleNotify ? h("button", { class: "nav-notify" + (window.ConsoleNotify.isOn() ? " on" : ""),
       onclick: () => window.ConsoleNotify.toggle() },
       h("span", { text: window.ConsoleNotify.isOn() ? T.notify_on : T.notify_off })) : null,
+    window.ConsoleNotify && window.ConsoleNotify.isOn() ? h("button", {
+      class: "nav-notify" + (window.ConsoleNotify.finishedOn() ? " on" : ""),
+      title: LANG === "ja" ? "ふつうのターン完了でも鳴らすか（判断が要るものは常に鳴ります）"
+        : "Whether an ordinary finished turn also rings (what needs you always rings)",
+      onclick: () => window.ConsoleNotify.toggleFinished() },
+      h("span", { text: window.ConsoleNotify.finishedOn() ? T.notify_finished_on : T.notify_finished_off })) : null,
+    window.ConsolePush ? window.ConsolePush.nav() : null,
     h("button", { class: "nav-auth", onclick: () => window.ConsoleAuth.showDevices() },
       h("span", { text: `🔑 ${window.ConsoleAuth.label}` })),
   ].filter(Boolean));

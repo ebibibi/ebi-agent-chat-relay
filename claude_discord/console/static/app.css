@@ -153,6 +153,8 @@ button.slash-now:hover { border-color: var(--accent); }
 .row.fresh .title::before { background:var(--ai); }
 .nav .nav-notify { color: var(--dim); margin-top: 4px; }
 .nav .nav-notify.on { color: var(--text); }
+.nav .nav-push { color: var(--dim); }
+.nav .nav-push.on { color: var(--text); }
 .toast.clickable { cursor: pointer; border-color: var(--me); }
 .row .st { font-size: 15px; line-height: 20px; text-align: center; }
 .row .main { min-width: 0; }

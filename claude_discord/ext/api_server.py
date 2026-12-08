@@ -558,6 +558,10 @@ class ApiServer:
         from .night_api import NightApi
 
         NightApi(self).register(self.app.router)
+        # An agent's explicit alert to the person's devices (#1812)
+        from .push_api import PushApi
+
+        PushApi(self).register(self.app.router)
 
     def _build_external_app(self) -> web.Application:
         """Build the app served on the externally reachable listener.
