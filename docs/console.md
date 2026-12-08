@@ -635,6 +635,63 @@ cloudflared tunnel route dns relay-console console.example.com
 Passkeys alone are enough to put the console on the internet. You can add Cloudflare Access in
 front as well (below).
 
+### Optional: push notifications to your phone (Web Push)
+
+With the Console closed, a phone hears nothing from the in-page chime. Web Push fills that gap
+for the moments that need you, and only those:
+
+- a new decision request (a card);
+- a thread entering ❓ waiting, 👀 review, 📋 action or ⚠️ error;
+- an agent's explicit alert (`POST /api/threads/{id}/push`, below).
+
+An ordinary finished turn is **not** pushed. Inside your quiet hours
+([night-and-morning.md](night-and-morning.md)) only your urgent conditions and alerts sent with
+`"urgent": true` are pushed. A message carries the thread's title and its state; tapping it opens
+the thread. It is off unless the deployment has a VAPID key, and then still opt-in per device.
+Which frontends you run (`CCDB_FRONTENDS`) and Discord's own mentions are unaffected.
+
+**1. Give the relay a VAPID key** (once per deployment; keep the file out of any repository):
+
+```bash
+uv run python -m claude_discord.console.push keygen ~/.config/ccdb/vapid.pem
+# .env
+CCDB_VAPID_PRIVATE_KEY_FILE=~/.config/ccdb/vapid.pem
+CCDB_VAPID_SUBJECT=https://console.example.com   # or mailto:you@example.com
+```
+
+Restart the relay. The log says `Ebi AI Console: Web Push on`. Apple rejects a subject it
+cannot read as a real contact (`mailto:…@localhost`), so set `CCDB_VAPID_SUBJECT` to the
+Console's own HTTPS address or a real mailbox. Replacing the key invalidates every subscribed
+device; each turns push on again.
+
+**2. Turn it on, on each device.** Open the Console over HTTPS (see above) and tap
+**📱 Push to this device** in the menu. The browser asks for permission once; a test
+notification arrives at once. Tap it again to stop.
+
+- **Android (Chrome, Edge, Firefox):** works from the browser tab. For the most reliable delivery,
+  also *Add to Home screen* and allow notifications for the app in Android's settings.
+- **iPhone / iPad (iOS 16.4 or later):** Safari only delivers Web Push to a home-screen app.
+  Open the Console in Safari → Share → **Add to Home Screen**, open it from the new icon, then tap
+  **📱 Push to this device**. The switch in a plain Safari tab explains this instead of
+  subscribing. Allow notifications for the app under Settings → Notifications.
+- **Desktop browsers** work too; while the Console is open, the in-page toast and the push
+  replace each other (same tag) rather than doubling up.
+
+Next to it, **✔️ Also on finished turns** chooses whether an ordinary finished turn still chimes
+in an open Console (on by default, as before). What needs you always chimes.
+
+**An agent's alert.** Board changes are pushed by themselves; this is for the rare moment an agent
+knows something matters more than its status shows:
+
+```bash
+curl -s -X POST "$CCDB_API_URL/api/threads/$THREAD_ID/push" -H "Content-Type: application/json" \
+  -d '{"text": "Production deploy failed", "urgent": true}'
+```
+
+`text` is at most 120 characters (it is shown on the lock screen: no secrets). `urgent: true`
+rings through quiet hours. One alert per thread per 30 seconds. Without Web Push configured the
+call answers 503.
+
 ### Optional: sign in with Google, Entra ID or any OpenID Connect provider
 
 The console can send you to your identity provider and back, with no Cloudflare in front.

@@ -75,6 +75,7 @@ from .guide import build_guide
 from .html_brief import html_brief_template
 from .logsafe import q as _q
 from .messages import KIND_ACTIVITY, serialize_message, with_kind
+from .night import NightSettings
 from .night_desk import NightDesk
 from .night_routes import NightRoutes
 from .night_shift import NightShift
@@ -85,6 +86,8 @@ from .passkey_store import PasskeyStore
 from .passkeys import PasskeyService
 from .places import PlaceError, PlaceRepository
 from .places import clean_name as clean_place
+from .push import PushNotifier, PushSubscriptions, load_vapid
+from .push_routes import PushRoutes
 from .ratelimit import RateLimiter
 from .request_files import DISCORD_CACHE_SECONDS, DISCORD_SCAN, attachment_files, files_for
 from .restart_routes import RestartRoutes, restart_state
@@ -464,6 +467,8 @@ class ConsoleServer:
         self.night_shift = self._build_night_shift(state_repo)
         if self.night_desk is not None:
             self.night_desk.night_shift = self.night_shift
+        #: Web Push to subscribed devices (#1812); None without a VAPID key or a state table.
+        self.push = self._build_push(state_repo)
         self.app = self._build_app()
 
     def _background(self, coro: Any) -> None:
@@ -482,6 +487,8 @@ class ConsoleServer:
         r = app.router
         r.add_get("/", self.index)
         r.add_get("/static/{name}", self.static)
+        # The service worker lives at the root so its scope covers the whole Console (#1812).
+        r.add_get("/sw.js", self.service_worker)
         r.add_get(f"{API_PREFIX}/me", self.me)
         r.add_get(f"{API_PREFIX}/board", self.board)
         search_routes = SearchRoutes(self)
@@ -549,6 +556,7 @@ class ConsoleServer:
             f"{API_PREFIX}/items/{{item_id}}/decisions/{{request_id}}/defer", self.defer_request
         )
         NightRoutes(self, IDENTITY).register(r, API_PREFIX)
+        PushRoutes(self, IDENTITY).register(r, API_PREFIX)
         r.add_get(f"{API_PREFIX}/html-brief", self.html_brief)
         r.add_get(f"{API_PREFIX}/secretary/stats", secretary_routes.stats)
         r.add_post(f"{API_PREFIX}/pages/{{slug}}", page_routes.define)
@@ -638,6 +646,8 @@ class ConsoleServer:
         self._start_decision_defaults()
         if self.night_shift is not None:
             self.night_shift.start()
+        if self.push is not None:
+            self.push.start()
 
     async def _decision_policy(self) -> DefaultPolicy | None:
         """The owner's approved scopes: the scope file and the Console switches (#1759)."""
@@ -754,6 +764,30 @@ class ConsoleServer:
             limit=limit,
         )
 
+    def _build_push(self, repo: ConsoleStateRepository | None) -> PushNotifier | None:
+        config = load_vapid()
+        if repo is None or config is None:
+            return None
+        desk = self.night_desk
+
+        async def requests() -> list[dict[str, Any]]:
+            decisions = getattr(self.api, "decision_repo", None)
+            if decisions is None:
+                return []
+            return [r.as_dict() for r in await decisions.list_open()]
+
+        async def quiet() -> NightSettings | None:
+            return await desk.night_settings() if desk is not None else None
+
+        logger.info("Ebi AI Console: Web Push on")
+        return PushNotifier(
+            PushSubscriptions(repo),
+            config,
+            board=self._board_items,
+            requests=requests,
+            quiet=quiet,
+        )
+
     async def _situation_dict(self, thread_id: int) -> dict[str, Any] | None:
         repo = self.api.situation_repo
         if repo is None:
@@ -762,6 +796,8 @@ class ConsoleServer:
         return written.as_dict() if written else None
 
     async def stop(self) -> None:
+        if self.push is not None:
+            await self.push.stop()
         if self.night_shift is not None:
             await self.night_shift.stop()
         if self._defaulter is not None:
@@ -873,6 +909,12 @@ class ConsoleServer:
 
     async def static(self, request: web.Request) -> web.StreamResponse:
         return self._file(request, request.match_info["name"])
+
+    async def service_worker(self, request: web.Request) -> web.StreamResponse:
+        response = self._file(request, "sw.js")
+        # A browser checks its worker for updates; it must never keep a stale one.
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
     def _file(self, request: web.Request, name: str) -> web.StreamResponse:
         """A shell file. The page names each asset with its content version, so a browser

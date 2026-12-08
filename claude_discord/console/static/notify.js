@@ -3,10 +3,15 @@
 // the tab is in the background, the title and a desktop notification say so.
 // Loaded before app.js; app.js calls ConsoleNotify.onBoard() after every board refresh.
 // Inside the person's quiet hours (night.js) only their urgent conditions announce.
+// A finished turn rings unless the person turned that off; Web Push (push.js) never sends one.
 "use strict";
 
 window.ConsoleNotify = (() => {
   const KEY = "notify";
+  // Whether an ordinary finished turn rings too (#1812). On unless the person turned it off;
+  // what comes to the human (❓ 👀 📋 ⚠️) always rings.
+  const FINISHED_KEY = "notify_finished";
+  let finished = localStorage.getItem(FINISHED_KEY) !== "0";
   const INBOX = "me";
   let enabled = localStorage.getItem(KEY) !== "0";
   let seen = null; // id -> { bucket, status, running } from the previous board
@@ -54,8 +59,8 @@ window.ConsoleNotify = (() => {
       const prev = seen.get(item.id);
       const toInbox = item.bucket === INBOX &&
         (!prev || prev.bucket !== INBOX || prev.status !== item.status);
-      const finished = prev && prev.running && !item.running;
-      if (toInbox || finished) out.push(item);
+      const ended = finished && prev && prev.running && !item.running;
+      if (toInbox || ended) out.push(item);
     }
     // What needs the human leads the toast.
     return out.sort((a, b) => (b.bucket === INBOX) - (a.bucket === INBOX));
@@ -121,6 +126,13 @@ window.ConsoleNotify = (() => {
     renderNav();
   }
 
+  function toggleFinished() {
+    finished = !finished;
+    localStorage.setItem(FINISHED_KEY, finished ? "1" : "0");
+    renderNav();
+  }
+
   const isOn = () => enabled;
-  return { onBoard, toggle, isOn };
+  const finishedOn = () => finished;
+  return { onBoard, toggle, isOn, toggleFinished, finishedOn };
 })();

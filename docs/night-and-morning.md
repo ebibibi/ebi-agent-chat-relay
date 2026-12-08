@@ -65,3 +65,6 @@ whose status is in `urgent_statuses` (`error`, `waiting`, `action`, `review`) or
 contains one of `urgent_keywords`. Everything still shows on the board. A field left out keeps
 its value; `null` clears it. `morning_at` and `morning_place` only record when and where the
 brief is delivered. Default: no window. Discord's own notifications follow Discord's settings.
+Web Push to a phone ([console.md](console.md#optional-push-notifications-to-your-phone-web-push))
+follows the same window: inside it only these urgent conditions, and agent alerts sent with
+`"urgent": true`, are pushed.
