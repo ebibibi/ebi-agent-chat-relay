@@ -117,7 +117,7 @@ def _parse_pool(backend: str, table: Mapping[str, Any], where: str) -> PoolConfi
         raise AccountPoolConfigError(f"{where}: switch_at must be in (0, 1], got {switch_at}")
 
     windows = table.get(
-        "windows", ["gemini", "partner"] if backend == "antigravity" else ["five_hour", "seven_day"]
+        "windows", ["gemini-weekly"] if backend == "antigravity" else ["five_hour", "seven_day"]
     )
     if (
         not isinstance(windows, list)

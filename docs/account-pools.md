@@ -11,8 +11,7 @@ several logins a Claude Code, Codex or Antigravity turn runs as.
   that picks among them.
 
 Choosing a profile means setting one environment variable on the child process.
-For Antigravity quota visibility, the relay reads that profile’s local OAuth token
-and sends it to Google; it does not copy tokens between profiles.
+For Antigravity quota visibility, the relay runs `agy usage --json` in each profile.
 
 Without a pool file nothing changes: one implicit login per backend, exactly as
 before.
@@ -264,7 +263,7 @@ access to the real HOME's files. Then add, for example:
 ```toml
 [pools.antigravity]
 strategy = "priority"
-windows = ["gemini", "partner"]
+windows = ["gemini-weekly"]
 
 [[pools.antigravity.profiles]]
 name = "agy-personal" # relay's HOME
@@ -274,10 +273,9 @@ name = "agy-work"
 home = "/home/me/.agy-profiles/work"
 ```
 
-Before selection the relay probes each profile's Google model quota, at most
-once a minute; expired tokens are refreshed via `agy models` in that profile's
-HOME. `gemini` and `partner` are the default windows; select only those relevant
-to your models if a limit should not switch the whole profile. A failed probe
+Before selection the relay runs `agy usage --json` in each profile HOME, at most
+once a minute. The default window is `gemini-weekly`; configure `windows` with
+bucket IDs from the CLI output if other windows should trigger a switch. A failed probe
 leaves the last recorded data in place; unknown usage is treated as available.
 The CLI does not emit quota events, and Antigravity-specific 429 wording has
 not been verified, so an in-turn rejection may not cause an immediate retry.
@@ -286,5 +284,4 @@ When profiles change, the relay copies the conversation SQLite database and its
 `brain/<id>/` directory. If copying fails, it keeps the original profile and
 session: Antigravity history cannot currently be converted into a text handoff.
 A missing conversation ID causes agy to fail rather than silently start over.
-Copy/resume was tested with two HOME directories using the same account;
-continuity across different accounts has not yet been verified.
+Copy/resume was tested across two HOME directories logged in to different accounts.

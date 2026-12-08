@@ -21,7 +21,7 @@ SID = "ec8eb879-174f-443c-83fd-51f63b962aae"
 def test_profile_validation_and_runner_home(tmp_path):
     data = {"pools": {"antigravity": {"profiles": [{"name": "a", "home": str(tmp_path)}]}}}
     pool = parse_pools(data)["antigravity"]
-    assert pool.windows == ("gemini", "partner")
+    assert pool.windows == ("gemini-weekly",)
     runner = AntigravityRunner()
     runner.account = AccountBinding("antigravity", "a", {"HOME": str(tmp_path)})
     assert runner._build_env()["HOME"] == str(tmp_path)
@@ -58,7 +58,7 @@ async def test_probe_drives_selection_and_failed_copy_preserves_pin(tmp_path, mo
     pool = PoolConfig(
         "antigravity",
         (ProfileSpec("a", str(a)), ProfileSpec("b", str(b))),
-        windows=("gemini", "partner"),
+        windows=("gemini-weekly",),
     )
     db = str(tmp_path / "relay.db")
     router = AccountRouter(
@@ -68,15 +68,25 @@ async def test_probe_drives_selection_and_failed_copy_preserves_pin(tmp_path, mo
 
     async def fetch(command, *, home):
         return {
-            "models": {
-                "model": {
-                    "modelProvider": "MODEL_PROVIDER_GOOGLE",
-                    "quotaInfo": {
-                        "remainingFraction": 0.01 if home == a else 0.9,
-                        "resetTime": reset,
-                    },
-                }
-            }
+            "status": "SUCCESS",
+            "command": {
+                "name": "usage",
+                "data": {
+                    "groups": [
+                        {
+                            "name": "Gemini Models",
+                            "buckets": [
+                                {
+                                    "id": "gemini-weekly",
+                                    "window": "weekly",
+                                    "remaining_fraction": 0.01 if home == a else 0.9,
+                                    "reset_time": reset,
+                                }
+                            ],
+                        }
+                    ]
+                },
+            },
         }
 
     probe = AsyncMock(side_effect=fetch)
