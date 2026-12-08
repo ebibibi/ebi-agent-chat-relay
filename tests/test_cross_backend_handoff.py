@@ -186,3 +186,57 @@ def test_build_handoff_prompt_marks_history_and_current_message() -> None:
     assert "old answer" in prompt
     assert prompt.endswith("Current user message:\nnew question")
     assert "do not repeat completed work" in prompt
+
+
+def test_antigravity_acp_handoff_reads_text_only(tmp_path: Path, monkeypatch) -> None:
+    executable = tmp_path / "agy"
+    executable.write_text("""#!/usr/bin/env python3
+import json, sys
+
+def send(value):
+    print(json.dumps(value), flush=True)
+
+def update(kind, text):
+    send({"method": "session/update", "params": {"update": {
+        "sessionUpdate": kind, "content": {"type": "text", "text": text}}}})
+
+assert json.loads(input())["method"] == "initialize"
+send({"id": 1, "result": {}})
+request = json.loads(input())
+assert request["method"] == "session/load"
+assert request["params"]["sessionId"] == "aaaaaaaa-1111"
+update("user_message_chunk", "old question")
+update("agent_thought_chunk", "secret")
+update("tool_call", "tool output")
+update("agent_message_chunk", "old ")
+update("agent_message_chunk", "answer")
+update("user_message_chunk", "unanswered")
+send({"id": 2, "result": {}})
+""")
+    executable.chmod(0o755)
+    monkeypatch.setenv("CCDB_AGY_COMMAND", str(executable))
+
+    assert ConversationHistoryReader().read("antigravity", "aaaaaaaa-1111") == (
+        "User:\nold question\n\nAssistant:\nold answer"
+    )
+
+
+def test_antigravity_missing_command_returns_no_history(monkeypatch) -> None:
+    monkeypatch.setenv("CCDB_AGY_COMMAND", "/nonexistent/agy")
+    assert ConversationHistoryReader().read("antigravity", "aaaaaaaa-1111") == ""
+
+
+async def test_antigravity_handoff_is_used_for_each_target() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from claude_discord.cross_backend_handoff import carry_history_across_backends
+
+    reader = Mock()
+    reader.read.return_value = "User:\nquestion\n\nAssistant:\nanswer"
+    record = SimpleNamespace(backend="antigravity", session_id="aaaaaaaa-1111")
+    for target in ("claude", "codex"):
+        prompt = await carry_history_across_backends(reader, record, target, "continue")
+        assert "question" in prompt and "answer" in prompt
+        assert prompt.endswith("Current user message:\ncontinue")
+    assert reader.read.call_count == 2
