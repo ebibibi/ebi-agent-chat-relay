@@ -102,10 +102,11 @@ def _read_token(path: Path, now: float) -> str | None:
     return access
 
 
-async def _refresh_with_cli(command: str) -> None:
+async def _refresh_with_cli(command: str, *, home: Path | None = None) -> None:
     proc = await asyncio.create_subprocess_exec(
         command,
         "models",
+        env={**os.environ, "HOME": str(home)} if home is not None else None,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.DEVNULL,
@@ -118,12 +119,19 @@ async def _refresh_with_cli(command: str) -> None:
         raise
 
 
-async def fetch_antigravity_quota(command: str, *, path: Path | None = None) -> dict | None:
+async def fetch_antigravity_quota(
+    command: str, *, path: Path | None = None, home: Path | None = None
+) -> dict | None:
     """The ``fetchAvailableModels`` answer, or ``None`` when it cannot be read."""
-    path = path or token_file()
+    path = path or (
+        home / ".gemini/antigravity-cli/antigravity-oauth-token" if home else token_file()
+    )
     access = _read_token(path, time.time())
     if access is None:
-        await _refresh_with_cli(command)
+        if home is None:
+            await _refresh_with_cli(command)
+        else:
+            await _refresh_with_cli(command, home=home)
         access = _read_token(path, time.time())
     if access is None:
         logger.warning("console: no usable Antigravity token at %s", path)

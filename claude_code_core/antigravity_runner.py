@@ -9,10 +9,8 @@ Measured against agy 1.3.5 rather than read off documentation:
   (``{"event": "user", "message": {"content": ...}}``). Plain piped text is
   not read, and putting the prompt in argv would expose it to flag parsing and
   to the per-argument size limit.
-* ``--conversation <id>`` resumes. An id agy does not know is *not* an error:
-  it warns on stderr and starts a new conversation, whose id arrives in the
-  ``init`` event — so ccdb stores whatever ``init`` reports and needs no
-  resume-recovery path.
+* ``--conversation <id>`` resumes a conversation stored in the selected HOME.
+  An unknown id fails with a non-zero exit status.
 * ``result.usage`` is the **conversation's** running total. A resumed turn
   reports every earlier turn again, so per-turn usage is rebuilt from the
   ``agent_response`` steps of this run.
@@ -306,6 +304,7 @@ class AntigravityRunner:
         self.api_secret = api_secret
         self.thread_id = thread_id
         self.images = images
+        self.account = None
         self._process: asyncio.subprocess.Process | None = None
         self._interrupt_requested = False
 
@@ -399,6 +398,7 @@ class AntigravityRunner:
             images=self.images,
             effort=self.effort if effort is _UNSET else effort,  # type: ignore[arg-type]
         )
+        cloned.account = self.account
         return carry_execution_mode(self, cloned)
 
     async def interrupt(self) -> None:
@@ -482,6 +482,8 @@ class AntigravityRunner:
     def _build_env(self) -> dict[str, str]:
         """Build environment variables for the subprocess."""
         env = {k: v for k, v in os.environ.items() if k not in self._STRIPPED_ENV_KEYS}
+        if self.account is not None:
+            env.update(self.account.env)
         if self.api_port is not None:
             env["CCDB_API_URL"] = f"http://127.0.0.1:{self.api_port}"
         if self.api_secret is not None:

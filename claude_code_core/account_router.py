@@ -17,7 +17,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -103,6 +103,8 @@ class AccountRouter:
         # Read-select-write of the pool cursor must not interleave, or two
         # threads starting together would both take the same round-robin slot.
         self._select_lock = asyncio.Lock()
+        self._agy_usage_lock = asyncio.Lock()
+        self._agy_usage_refreshed = float("-inf")
 
     def pool_for(self, backend: str) -> PoolConfig | None:
         return self.pools.get(backend)
@@ -188,6 +190,14 @@ class AccountRouter:
                 copied = await asyncio.to_thread(
                     copy_transcript, backend, session_id, source_home, target_home
                 )
+                if not copied and backend == "antigravity":
+                    # agy history has no text reader; preserve the original session and pin.
+                    name = pinned or self.ambient_profile(backend) or RELAY_DEFAULT_LABEL
+                    return TurnPlan(
+                        binding=AccountBinding(backend, name, {"HOME": str(source_home)}),
+                        selection=replace(selection, profile=name, reason="transcript unavailable"),
+                        session_id=session_id,
+                    )
                 if not copied:
                     resume_id = None
                     needs_handoff = True

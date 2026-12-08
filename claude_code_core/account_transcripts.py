@@ -23,6 +23,7 @@ import logging
 import os
 import re
 import shutil
+import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -64,6 +65,8 @@ def ambient_home(backend: str, env: Mapping[str, str] | None = None) -> Path:
     if backend == "codex":
         configured = source.get("CODEX_HOME")
         return Path(configured).expanduser() if configured else Path.home() / ".codex"
+    if backend == "antigravity":
+        return Path(source.get("HOME") or str(Path.home())).expanduser()
     raise ValueError(f"Unsupported backend for account pools: {backend!r}")
 
 
@@ -76,6 +79,9 @@ def find_transcript(backend: str, home: Path, session_id: str) -> Path | None:
         if not projects.is_dir():
             return None
         return next(projects.glob(f"*/{session_id}.jsonl"), None)
+    if backend == "antigravity":
+        path = home / ".gemini" / "antigravity-cli" / "conversations" / f"{session_id}.db"
+        return path if path.is_file() else None
     sessions = home / "sessions"
     if not sessions.is_dir():
         return None
@@ -98,13 +104,28 @@ def copy_transcript(backend: str, session_id: str, source: Path, target: Path) -
     destination = target / relative
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(found, destination)
+        if backend == "antigravity":
+            with (
+                sqlite3.connect(f"{found.as_uri()}?mode=ro", uri=True) as src,
+                sqlite3.connect(destination) as dst,
+            ):
+                src.backup(dst)
+        else:
+            shutil.copy2(found, destination)
+        if backend == "antigravity":
+            sidecar = source / ".gemini" / "antigravity-cli" / "brain" / session_id
+            if sidecar.is_dir():
+                shutil.copytree(
+                    sidecar,
+                    target / ".gemini" / "antigravity-cli" / "brain" / session_id,
+                    dirs_exist_ok=True,
+                )
         if backend == "claude":
             # Sub-agent transcripts and spilled tool results sit beside the file.
             sidecar = found.with_suffix("")
             if sidecar.is_dir():
                 shutil.copytree(sidecar, destination.with_suffix(""), dirs_exist_ok=True)
-    except OSError:
+    except (OSError, sqlite3.Error):
         logger.warning(
             "Could not copy %s transcript %s to %s", backend, session_id, target, exc_info=True
         )

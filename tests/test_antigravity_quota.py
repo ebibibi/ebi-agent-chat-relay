@@ -127,3 +127,13 @@ async def test_an_expired_token_is_refreshed_through_the_cli(tmp_path: Path) -> 
 async def test_no_token_even_after_refresh_gives_none(tmp_path: Path) -> None:
     with patch.object(antigravity_quota, "_refresh_with_cli", AsyncMock()):
         assert await antigravity_quota.fetch_antigravity_quota("agy", path=tmp_path / "x") is None
+
+
+async def test_profile_refresh_uses_selected_home(tmp_path: Path) -> None:
+    proc = MagicMock()
+    proc.wait = AsyncMock()
+    with patch.object(
+        antigravity_quota.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
+    ) as spawn:
+        await antigravity_quota._refresh_with_cli("agy", home=tmp_path)
+    assert spawn.call_args.kwargs["env"]["HOME"] == str(tmp_path)

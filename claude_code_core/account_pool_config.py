@@ -23,7 +23,7 @@ from .account_pool import ASSIGN_MODES, STRATEGIES, PoolConfig, ProfileSpec
 ENV_VAR = "CCDB_ACCOUNT_POOLS_FILE"
 
 #: Key that holds a profile's directory, per backend.
-HOME_KEY: Mapping[str, str] = {"claude": "config_dir", "codex": "codex_home"}
+HOME_KEY: Mapping[str, str] = {"claude": "config_dir", "codex": "codex_home", "antigravity": "home"}
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$")
 _POOL_KEYS = frozenset(
@@ -116,7 +116,9 @@ def _parse_pool(backend: str, table: Mapping[str, Any], where: str) -> PoolConfi
     if not 0.0 < float(switch_at) <= 1.0:
         raise AccountPoolConfigError(f"{where}: switch_at must be in (0, 1], got {switch_at}")
 
-    windows = table.get("windows", ["five_hour", "seven_day"])
+    windows = table.get(
+        "windows", ["gemini", "partner"] if backend == "antigravity" else ["five_hour", "seven_day"]
+    )
     if (
         not isinstance(windows, list)
         or not windows

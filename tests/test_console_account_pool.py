@@ -37,7 +37,7 @@ def _plan(profile: str, *, moved_from: str | None = None) -> TurnPlan:
         binding=AccountBinding(
             backend="codex", profile=profile, env={"CODEX_HOME": f"/h/{profile}"}
         ),
-        selection=SimpleNamespace(all_exhausted=False),  # type: ignore[arg-type]
+        selection=SimpleNamespace(all_exhausted=False, reason="selected"),  # type: ignore[arg-type]
         session_id=None,
         moved_from=moved_from,
     )
