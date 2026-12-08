@@ -37,7 +37,17 @@
 .gd-row { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; width: 100%; padding: 10px 14px;
   background: none; border: 0; color: inherit; text-align: left; cursor: pointer; border-radius: 12px; font: inherit; }
 .gd-row:hover { background: var(--raise); }
-.gd-card.open > .gd-row { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.gd-card.open > .gd-row-line .gd-row { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* The row and, at its right, one tap to the goal's task box. */
+.gd-row-line { display: flex; align-items: center; min-width: 0; }
+.gd-row-line > .gd-row { flex: 1 1 auto; min-width: 0; }
+.gd-quick { flex: none; margin-right: 10px; font-size: 12.5px; padding: 3px 10px; white-space: nowrap; }
+.gd-quick.on { border-color: var(--accent); color: var(--accent); }
+/* Writing a goal, right on the dashboard. */
+.gd-add { margin: -4px 0 14px; }
+.gd-add-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.gd-add-count { font-size: 12.5px; }
+.gd-add .goal-form { max-width: 640px; }
 .gd-caret { color: var(--dim); width: 14px; flex: none; }
 .gd-num { font-size: 18px; flex: none; }
 .gd-head { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -103,6 +113,8 @@
   .gd-rate { min-width: 0; flex: 1 1 140px; }
   .gd-rate-value { font-size: 24px; }
   .gd-row { padding: 9px 10px; }
+  .gd-row-line { align-items: flex-start; }
+  .gd-quick { margin: 8px 8px 0 0; padding: 3px 8px; }
   .gd-head { flex-basis: calc(100% - 60px); }
   .gd-title { font-size: 15px; }
   .gd-next { flex-direction: column; }

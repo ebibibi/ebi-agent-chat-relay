@@ -37,6 +37,9 @@ window.ConsoleGoalsDash = (() => {
       kids_hint: "Conversations started from this one", no_threads: "No conversation works toward this goal yet.",
       no_open: "Nothing open right now.", show_done: (n) => `✅ Show ${n} finished`, hide_done: (n) => `✅ Hide ${n} finished`,
       obsidian: "📝 In the goals note", open_note: "Open the note ↗",
+      add_goal: "＋ Write a goal", add_close: "Close the form", active_count: (n, m) => (m ? `${n} of ${m} active` : `${n} active`),
+      add_hint: "Add a goal to the goals note, right here",
+      quick: "＋ Task", quick_hint: "Write a task for this goal, or have the AI start on it now",
     },
     ja: {
       rate: "目標に紐づいた仕事の率", days: (n) => `直近${n}日`, none_yet: "まだ仕事なし",
@@ -60,6 +63,9 @@ window.ConsoleGoalsDash = (() => {
       kids_hint: "このスレッドから始まったスレッドの数", no_threads: "この目標に紐づくスレッドはまだありません。",
       no_open: "いま開いているスレッドはありません。", show_done: (n) => `✅ 完了 ${n}件を表示`, hide_done: (n) => `✅ 完了 ${n}件を隠す`,
       obsidian: "📝 目標ノート（Obsidian）", open_note: "ノートを開く ↗",
+      add_goal: "＋ 目標を書く", add_close: "書くのをやめる", active_count: (n, m) => (m ? `進行中 ${n} / 上限 ${m}` : `進行中 ${n}`),
+      add_hint: "目標ノートに目標を1つ足します（この画面のまま）",
+      quick: "＋ タスク", quick_hint: "この目標のタスクを書く・いますぐAIに始めてもらう",
     },
   };
   const L = () => STR[document.documentElement.lang === "ja" ? "ja" : "en"];
@@ -67,6 +73,8 @@ window.ConsoleGoalsDash = (() => {
   // goal id -> {section, row, detail, threads, acts, info, sigs}
   const cards = new Map();
   let topNode = null;
+  let addNode = null;
+  let addSig = "";
 
   function hide() {
     const el = box();
@@ -102,6 +110,31 @@ window.ConsoleGoalsDash = (() => {
         note ? h("div", { class: "dim gd-source" }, `${l.source} `, h("a", { href: `#note/${encodeURI(note)}`, text: note })) : null));
   }
 
+  // -- writing a goal, right on the dashboard ------------------------------------------
+  // The form is goals.js's own (the same op "add" and limit check as in the tree); only the
+  // place differs. It is replaced only when it opens or closes, never while being typed in.
+  function addBar(add) {
+    const l = L();
+    return h("div", { class: "gd-add" },
+      h("div", { class: "gd-add-head" },
+        h("button", { type: "button", class: "btn gd-add-goal" + (add.open ? " ghost" : " primary"), title: l.add_hint,
+          "aria-expanded": add.open ? "true" : "false", onclick: () => add.toggle(), text: add.open ? l.add_close : l.add_goal }),
+        h("span", { class: "dim gd-add-count", text: l.active_count(add.active ?? 0, add.limit) })),
+      add.open ? add.form() : null);
+  }
+
+  function placeAdd(el, add) {
+    if (!add) { if (addNode) addNode.remove(); addNode = null; return; }
+    const sig = JSON.stringify([document.documentElement.lang, add.open, add.active, add.limit]);
+    const kept = addNode && addNode.isConnected;
+    const typing = kept && addNode.contains(document.activeElement) && document.activeElement.matches("textarea, input, select");
+    if (kept && (sig === addSig || (add.open && typing))) return;
+    const next = addBar(add);
+    if (kept) addNode.replaceWith(next); else topNode.after(next);
+    addNode = next;
+    addSig = sig;
+  }
+
   // -- one goal: the row ---------------------------------------------------------------
   // Every active goal is one line, so the whole list fits the first screen: the outcome it aims
   // at first and large, then how much of the person's time it got, then what comes next. A tap
@@ -128,6 +161,25 @@ window.ConsoleGoalsDash = (() => {
     return h("span", { class: "gd-next" },
       goal.focus ? h("span", { class: "gd-focus", title: `${l.focus}: ${goal.focus}`, text: `${l.focus_short}: ${goal.focus}` }) : null,
       step ? h("span", { class: "gd-step", title: `${step.name}: ${step.text}`, text: `▶ ${l.next}: ${step.text}` }) : null);
+  }
+
+  // The row and, beside it, one tap to the goal's task box (goaltasks.js): the box opens inside
+  // the goal, where it always is, so it is never drawn twice.
+  function quickTask(goal) {
+    if (!openGoals.has(goal.id)) {
+      openGoals.add(goal.id);
+      localStorage.setItem("goalsDashOpen", JSON.stringify([...openGoals]));
+    }
+    window.ConsoleGoalTasks.start(goal.id);
+  }
+
+  function rowLine(goal, isOpen, basis) {
+    const l = L();
+    const composing = window.ConsoleGoalTasks.isOpen(goal);
+    return h("div", { class: "gd-row-line" }, row(goal, isOpen, basis),
+      h("button", { type: "button", class: "btn gd-quick" + (composing ? " on" : ""), title: l.quick_hint,
+        "aria-label": `${l.quick_hint}: ${goal.title}`, "aria-pressed": composing ? "true" : "false",
+        onclick: () => quickTask(goal), text: l.quick }));
   }
 
   function row(goal, isOpen, basis) {
@@ -296,6 +348,7 @@ window.ConsoleGoalsDash = (() => {
     const fresh = top(data, actions);
     if (topNode && topNode.isConnected) topNode.replaceWith(fresh); else el.prepend(fresh);
     topNode = fresh;
+    placeAdd(el, actions.add);
     let grid = el.querySelector(":scope > .gd-grid");
     if (!grid) { grid = h("div", { class: "gd-grid" }); el.append(grid); }
     // Goals the person is putting time into now (a "いまの注力" line) come first, starred.
@@ -312,9 +365,9 @@ window.ConsoleGoalsDash = (() => {
       }
       const isOpen = openGoals.has(goal.id);
       const rowSig = JSON.stringify([lang, isOpen, goal.number, goal.title, goal.due, goal.progress, goal.metrics,
-        goal.focus, goal.next_step, data.basis]);
+        goal.focus, goal.next_step, data.basis, window.ConsoleGoalTasks.isOpen(goal)]);
       if (rowSig !== c.sigs.row || !c.row) {
-        const next = row(goal, isOpen, data.basis);
+        const next = rowLine(goal, isOpen, data.basis);
         if (c.row) c.row.replaceWith(next); else c.section.prepend(next);
         c.row = next;
         c.sigs.row = rowSig;
