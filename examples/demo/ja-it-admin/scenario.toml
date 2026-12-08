@@ -188,12 +188,15 @@ due = "+3"
 project = "検証ラボ"
 place = "事務所"
 
+# Tagged video-idea, so ＃ タグ shows 🎬 動画撮影ネタ. Triage adds the same tag with a working title
+# and talking points when a conversation would make a video (docs/console.md "Video ideas").
 [[items]]
 title = "社内勉強会の告知文を作って（テーマ: パスキー）"
 note = "日時は {{date:+7}} 12:15〜12:45。Teams の全社チャネルに貼る想定。堅すぎない感じで。"
 priority = 2
 due = "+2"
 project = "社内勉強会"
+tags = ["video-idea"]
 
 # Secretary mode: start this one, then switch the menu's 表示モード to 秘書. The agent asks with a
 # decision request, so its card shows up under 🔴 今決めること: what to decide, the two choices with

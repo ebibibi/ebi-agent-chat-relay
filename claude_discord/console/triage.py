@@ -14,6 +14,11 @@ An item is triaged again only when it has new activity.
 
 ``focus_score`` turns the result into one ranking, "what should I do now",
 for the console's Focus view.
+
+The same call also says whether the conversation would make a video the person
+could record (``video``), with a working title and talking points. A yes shows
+as the ``video-idea`` tag; a person who removes that tag pins it off, so the
+model never puts it back.
 """
 
 from __future__ import annotations
@@ -92,15 +97,24 @@ _ADDED_COLUMNS = (
     ("pinned_place", "INTEGER NOT NULL DEFAULT 0"),
     ("minutes", "INTEGER"),
     ("needs_human", "INTEGER"),
+    ("video_idea", "INTEGER"),
+    ("video_title", "TEXT"),
+    ("video_points", "TEXT"),
+    ("pinned_video", "INTEGER NOT NULL DEFAULT 0"),
 )
 #: Part of every basis: a new prompt re-triages everything once.
-PROMPT_VERSION = "5"
+PROMPT_VERSION = "6"
 #: The longest estimate kept; anything beyond a working day is "deep" either way.
 MAX_MINUTES = 480
 #: Effort buckets by the human's minutes before the turn goes back to the agent:
 #: ⚡ quick (a yes/no, a choice), ⏱ short (read and check something), 🧘 deep (the rest).
 QUICK_MINUTES = 3
 SHORT_MINUTES = 20
+#: The tag a video idea carries, whether the model or a person set it.
+VIDEO_TAG = "video-idea"
+MAX_VIDEO_TITLE_CHARS = 80
+MAX_VIDEO_POINT_CHARS = 100
+MAX_VIDEO_POINTS = 4
 
 _PROMPT = """\
 You triage a person's work queue. Read one item and judge these separate things:
@@ -119,7 +133,8 @@ Conversation, oldest first (the person and their AI agent):
 Answer with one JSON object and nothing else:
 {{"priority": 0-3, "due": "YYYY-MM-DD" | "YYYY-MM-DDTHH:MM" | null, "reason": "…", "next": "…",
  "ready": true | false, "ready_at": "YYYY-MM-DDTHH:MM" | null, "waiting_for": "…",
- "place": "…" | null, "minutes": 1-480, "needs_human": true | false}}
+ "place": "…" | null, "minutes": 1-480, "needs_human": true | false,
+ "video": true | false, "video_title": "…", "video_points": ["…", "…"]}}
 
 priority: 0 = must happen today, blocks others, a customer or a hard deadline is waiting;
 1 = this week, or someone is waiting; 2 = normal; 3 = low, someday, or just information.
@@ -154,7 +169,14 @@ agent — reading what they must read, deciding, checking or doing it, and writi
 check a result or try something; 30 or more when "next" is real work: testing on a machine,
 reviewing a long deliverable, a meeting, a call or a manual task outside the chat.
 Estimate the person's time, not the agent's, and not the time spent waiting.
-Write reason, next, waiting_for and place in the conversation's language.
+video: true when this could be a video for the person's public tech channel: a change,
+retirement or outage of a product viewers use; a fact newly found by testing; an operation
+worth demonstrating. false for chores and small talk, and always false when the substance is
+confidential: a specific employer's or customer's work, internal systems, prices, or anything
+personal, family or health. When in doubt, false.
+video_title: if video, a working title (<= 40 chars), else "". video_points: if video, 2-4
+points to say (<= 50 chars each) from the conversation, in order, else [].
+Write reason, next, waiting_for, place and video texts in the conversation's language.
 """
 
 _WORKSPACE_PROMPT = """
@@ -194,6 +216,10 @@ class TriageResult:
     workspace_path: str | None = None
     workspace_confidence: float = 0.0
     needs_human: bool | None = None
+    #: Whether the conversation would make a video, with a working title and talking points.
+    video: bool | None = None
+    video_title: str = ""
+    video_points: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -216,6 +242,11 @@ class Triage:
     pinned_place: bool = False
     minutes: int | None = None
     needs_human: bool | None = None
+    video_idea: bool | None = None
+    video_title: str | None = None
+    video_points: tuple[str, ...] = ()
+    #: A person removed the video tag: the model's "yes" no longer shows.
+    pinned_video: bool = False
 
 
 class TriageRepository:
@@ -243,18 +274,28 @@ class TriageRepository:
             rows = await db.execute_fetchall("SELECT * FROM ai_triage")
         return {r["item_id"]: _to_triage(r) for r in rows}
 
+    async def get(self, item_id: str) -> Triage | None:
+        async with pooled_connect(self._db_path) as db:
+            db.row_factory = aiosqlite.Row
+            rows = list(
+                await db.execute_fetchall("SELECT * FROM ai_triage WHERE item_id = ?", (item_id,))
+            )
+        return _to_triage(rows[0]) if rows else None
+
     async def save(self, item_id: str, result: TriageResult, *, basis: str, model: str) -> None:
         async with pooled_connect(self._db_path) as db:
             await db.execute(
                 "INSERT INTO ai_triage (item_id, priority, due_at, reason, next_step, ready,"
-                " ready_at, waiting_for, place, minutes, needs_human, basis, model, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                " ready_at, waiting_for, place, minutes, needs_human, video_idea, video_title,"
+                " video_points, basis, model, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                 " ON CONFLICT(item_id) DO UPDATE SET priority = excluded.priority,"
                 " due_at = excluded.due_at, reason = excluded.reason,"
                 " next_step = excluded.next_step, ready = excluded.ready,"
                 " ready_at = excluded.ready_at, waiting_for = excluded.waiting_for,"
                 " place = excluded.place, minutes = excluded.minutes,"
-                " needs_human = excluded.needs_human,"
+                " needs_human = excluded.needs_human, video_idea = excluded.video_idea,"
+                " video_title = excluded.video_title, video_points = excluded.video_points,"
                 " basis = excluded.basis, model = excluded.model, updated_at = excluded.updated_at",
                 (
                     item_id,
@@ -268,6 +309,11 @@ class TriageRepository:
                     result.place,
                     result.minutes,
                     None if result.needs_human is None else int(result.needs_human),
+                    None if result.video is None else int(result.video),
+                    result.video_title or None,
+                    json.dumps(list(result.video_points), ensure_ascii=False)
+                    if result.video_points
+                    else None,
                     basis,
                     model,
                     _now(),
@@ -276,19 +322,26 @@ class TriageRepository:
             await db.commit()
 
     async def pin(
-        self, item_id: str, *, priority: bool = False, due: bool = False, place: bool = False
+        self,
+        item_id: str,
+        *,
+        priority: bool = False,
+        due: bool = False,
+        place: bool = False,
+        video: bool = False,
     ) -> None:
         """A human set these fields: the model's guess no longer applies to them."""
-        if not priority and not due and not place:
+        if not priority and not due and not place and not video:
             return
         async with pooled_connect(self._db_path) as db:
             await db.execute(
-                "INSERT INTO ai_triage (item_id, pinned_priority, pinned_due, pinned_place)"
-                " VALUES (?, ?, ?, ?) ON CONFLICT(item_id) DO UPDATE SET"
+                "INSERT INTO ai_triage (item_id, pinned_priority, pinned_due, pinned_place,"
+                " pinned_video) VALUES (?, ?, ?, ?, ?) ON CONFLICT(item_id) DO UPDATE SET"
                 " pinned_priority = MAX(pinned_priority, excluded.pinned_priority),"
                 " pinned_due = MAX(pinned_due, excluded.pinned_due),"
-                " pinned_place = MAX(pinned_place, excluded.pinned_place)",
-                (item_id, int(priority), int(due), int(place)),
+                " pinned_place = MAX(pinned_place, excluded.pinned_place),"
+                " pinned_video = MAX(pinned_video, excluded.pinned_video)",
+                (item_id, int(priority), int(due), int(place), int(video)),
             )
             await db.commit()
 
@@ -311,7 +364,22 @@ def _to_triage(row: aiosqlite.Row) -> Triage:
         pinned_place=bool(row["pinned_place"]),
         minutes=row["minutes"],
         needs_human=None if row["needs_human"] is None else bool(row["needs_human"]),
+        video_idea=None if row["video_idea"] is None else bool(row["video_idea"]),
+        video_title=row["video_title"],
+        video_points=_load_points(row["video_points"]),
+        pinned_video=bool(row["pinned_video"]),
     )
+
+
+def _load_points(raw: str | None) -> tuple[str, ...]:
+    """The stored JSON list; a damaged value reads as no points rather than breaking the board."""
+    if not raw:
+        return ()
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return ()
+    return tuple(str(p) for p in data if isinstance(p, str)) if isinstance(data, list) else ()
 
 
 # -- the model -------------------------------------------------------------
@@ -408,7 +476,25 @@ def parse_reply(raw: str, *, now: datetime) -> TriageResult | None:
         workspace_path=_workspace_answer(data.get("workspace")),
         workspace_confidence=_confidence(data.get("workspace_confidence")),
         needs_human=data.get("needs_human") if type(data.get("needs_human")) is bool else None,
+        **_video(data),
     )
+
+
+def _video(data: dict[str, Any]) -> dict[str, Any]:
+    """The video answer: a yes without a title is not something to record from."""
+    said = data.get("video")
+    if type(said) is not bool:
+        return {"video": None, "video_title": "", "video_points": ()}
+    title = " ".join(str(data.get("video_title") or "").split())[:MAX_VIDEO_TITLE_CHARS]
+    raw = data.get("video_points")
+    points = tuple(
+        " ".join(p.split())[:MAX_VIDEO_POINT_CHARS]
+        for p in (raw if isinstance(raw, list) else [])
+        if isinstance(p, str) and p.strip()
+    )[:MAX_VIDEO_POINTS]
+    if not said or not title:
+        return {"video": False, "video_title": "", "video_points": ()}
+    return {"video": True, "video_title": title, "video_points": points}
 
 
 def _minutes(value: Any) -> int | None:
@@ -551,6 +637,7 @@ def apply_triage(
                 new["overdue"] = (
                     due is not None and due < now and item.get("status") not in _SKIP_STATUSES
                 )
+        _apply_video(new, item, row)
         human = human_readiness(item)
         current = row is not None and row.basis == _basis(item)
         # Continuing conversations are not tasks. Unknown/stale guesses cannot invent one;
@@ -579,6 +666,25 @@ def apply_triage(
         new["actionable"] = ready if new["focus"] is not None else None
         out.append(new)
     return collapse_series(out)
+
+
+def _apply_video(new: dict[str, Any], item: dict[str, Any], row: Triage | None) -> None:
+    """Show the model's "worth a video" as the video tag, with its notes for recording.
+
+    A tag a person set always shows; the model's yes shows unless a person removed
+    the tag (``pinned_video``). The notes come along whoever set the tag.
+    """
+    own = VIDEO_TAG in (item.get("tags") or [])
+    by_ai = bool(row and row.video_idea and not row.pinned_video and not own)
+    if by_ai:
+        new["tags"] = sorted({*(item.get("tags") or []), VIDEO_TAG})
+        new["tags_by_ai"] = [VIDEO_TAG]
+    if (own or by_ai) and row is not None and row.video_idea and row.video_title:
+        new["video_idea"] = {
+            "title": row.video_title,
+            "points": list(row.video_points),
+            "tag_by": "ai" if by_ai else "you",
+        }
 
 
 def _series_key(item: dict[str, Any]) -> str | None:

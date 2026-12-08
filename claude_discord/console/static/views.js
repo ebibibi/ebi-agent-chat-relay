@@ -30,7 +30,10 @@ window.ConsoleViews = (() => {
   // person sorts work, so they stay out of the menu; the filter box still selects on them.
   const SYSTEM_TAG = /^(auto-closed(:|$)|goal:)/;
   // Tags an integration sets, named for a person rather than by their machine key.
-  const TAG_LABELS = { "teams-exporter": { ja: "Teams 返信の下書き", en: "Teams reply drafts" } };
+  const TAG_LABELS = {
+    "teams-exporter": { ja: "Teams 返信の下書き", en: "Teams reply drafts" },
+    "video-idea": { ja: "🎬 動画撮影ネタ", en: "🎬 Video ideas" },
+  };
   const label = (tag) => TAG_LABELS[tag]?.[ja() ? "ja" : "en"] || `#${tag}`;
   // Tags already on the board become views without writes or per-device setup. Encode the
   // whole tag so slashes and non-ASCII labels round-trip through #view/item deep links.

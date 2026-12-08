@@ -304,6 +304,34 @@ Each triage is one model call, billed like any other `claude -p` call on that ma
 On Windows a Claude CLI installed by npm (`claude.cmd`) is started as `node` + its script, never
 through `cmd.exe`; a wrapper that cannot be resolved that way leaves triage idle and logs why.
 
+### Video ideas
+
+The same call also answers one more question: would this conversation make a video for the
+person's own tech channel? Yes means a change, retirement or outage of a product viewers use, a
+fact newly found by testing, or an operation worth demonstrating. The prompt rules out anything
+whose substance is confidential (a specific employer's or customer's work, internal systems,
+prices, anything personal, family or health) and says "when in doubt, no". With a yes the model
+writes a working title and two to four talking points taken from the conversation; a yes without
+a title counts as no. There is no extra model call; the prompt change re-triages each open item
+once, a few per minute, as any prompt change does.
+
+A yes shows as the `video-idea` tag, which the menu lists under ＃ Tags as **🎬 動画撮影ネタ**
+(🎬 Video ideas in English). Opening it lists each idea with its working title and numbered
+points under the row, so the list reads as a shot list; tapping a row opens the source thread.
+The detail drawer shows the same notes under "🎬 Recording notes" from any list.
+
+The tag follows the same rule as every other guess:
+
+- A tag you add yourself (`video-idea` in the drawer's tags) always shows; the model's notes
+  come with it when it has any.
+- The model's tag is dashed on the row. Remove it in the drawer and it is pinned off: the model
+  never puts it back on that item, even after new activity.
+- Like the rest of triage it runs on open items with new activity, so a thread finished before
+  it was ever triaged carries no guess.
+
+The board reports the tag in `tags`, `tags_by_ai: ["video-idea"]` when the model set it, and
+`video_idea: {title, points, tag_by: "ai" | "you"}` when there are notes.
+
 ## Reading a thread
 
 Messages are rendered as Markdown (Discord flavour: headings, lists, tables, code blocks, quotes,
@@ -1055,7 +1083,8 @@ The sidebar automatically lists the tags of open items under **＃ Tags**, below
 views, with their open item count. Tags the Console writes for its own bookkeeping
 (`auto-closed`, `auto-closed:<reason>`, `goal:<id>`) are left out of the menu, as is a tag whose
 items are all finished; the filter box still selects on them. A tag an integration sets is shown
-by name instead of its key (`teams-exporter` reads "Teams reply drafts"). Clicking a tag opens matching items across lists, using the same filtering and
+by name instead of its key (`teams-exporter` reads "Teams reply drafts", `video-idea` reads
+"🎬 Video ideas", see [Video ideas](#video-ideas)). Clicking a tag opens matching items across lists, using the same filtering and
 finished-item policy as saved views. No saved rule or setup is needed. These views update with
 each board refresh and survive reloads via `/#tag:<URL-encoded tag>`. They cannot be renamed or
 deleted as saved views; editing the items' tags updates the menu. If an active tag disappears
