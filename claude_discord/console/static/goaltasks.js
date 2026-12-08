@@ -223,5 +223,12 @@ window.ConsoleGoalTasks = (() => {
   const signature = (goal) => JSON.stringify([goal.tasks, goal.stalled, goal.progress?.level, isOpen(goal),
     document.documentElement.lang]);
 
-  return { block, composer, list, nextMove, signature, use, isOpen, strings: L };
+  // Open a goal's box from outside its card (the dashboard row): the box itself still lives in
+  // block(), so it is never drawn twice; a box open for another goal drops its draft.
+  function start(goalId) {
+    if (composing !== goalId) close();
+    open(goalId);
+  }
+
+  return { block, composer, list, nextMove, signature, use, isOpen, start, strings: L };
 })();

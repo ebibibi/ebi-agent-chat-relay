@@ -408,6 +408,13 @@ window.ConsoleGoals = (() => {
       deliverables(project.deliverables));
   }
 
+  // The same form on the dashboard (goalsdash.js), so a goal is written where goals are read.
+  const startAdd = () => { closeEdit(); editing = "new"; openForm("form:new"); render(); };
+  function addOnDashboard() {
+    return { open: editing === "new", active: data.active, limit: data.limit, form: () => form(null),
+      toggle: () => { if (editing === "new") { closeEdit(); render(); } else startAdd(); } };
+  }
+
   function header() {
     const l = L();
     const note = data.note.path;
@@ -417,7 +424,7 @@ window.ConsoleGoals = (() => {
         h("span", { class: "dim", text: ` · ${l.active(data.active, data.limit)}` })),
       h("div", { class: "goal-bar-buttons" },
         h("button", { type: "button", class: "btn goal-to-dash", text: l.to_dashboard, onclick: () => { mode = "dashboard"; render(); } }),
-        h("button", { type: "button", class: "btn primary goal-add", text: l.add, onclick: () => { closeEdit(); editing = "new"; openForm("form:new"); render(); } }),
+        h("button", { type: "button", class: "btn primary goal-add", text: l.add, onclick: startAdd }),
         h("button", { type: "button", class: "btn ghost", text: showPaused ? l.hide_paused : l.show_paused,
           onclick: () => { showPaused = !showPaused; localStorage.setItem("goalsShowPaused", showPaused ? "1" : "0"); render(); } })),
       yours(),
@@ -628,7 +635,7 @@ window.ConsoleGoals = (() => {
     if (!data) return [{ node: h("li", { class: "goal-setup dim", text: l.loading }) }];
     if (!data.available) return [{ node: setupCard() }];
     if (mode === "dashboard") {
-      window.ConsoleGoalsDash.paint(data, { showTree, showUnlinked });
+      window.ConsoleGoalsDash.paint(data, { showTree, showUnlinked, add: addOnDashboard() });
       return [];
     }
     const out = [{ node: header() }];
