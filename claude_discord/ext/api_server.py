@@ -785,19 +785,18 @@ class ApiServer:
             return web.json_response({"error": "message is required"}, status=400)
 
         channel_id = data.get("channel_id") or self.default_channel_id
-        if not channel_id:
+        headless = getattr(self.bot, "headless", False) is True
+        if not channel_id and not headless:
             return web.json_response({"error": "No channel specified"}, status=400)
 
-        if (sent := await self._notify_located(channel_id, message)) is not None:
-            return sent
-        if (sent := await self._notify_console(channel_id, message)) is not None:
-            return sent
+        if channel_id:
+            if (sent := await self._notify_located(channel_id, message)) is not None:
+                return sent
+            if (sent := await self._notify_console(channel_id, message)) is not None:
+                return sent
 
-        # 404/403 mean "this conversation is gone": a sender that keeps one
-        # dedicated conversation recreates it, while a 500 (relay trouble) must
-        # not make it open a duplicate (#1861).
-        if getattr(self.bot, "headless", False) is True:
-            return web.json_response({"error": "Conversation not found"}, status=404)
+        if headless or not channel_id:
+            return await self._notify_without_discord(data, channel_id, message)
 
         import discord as _discord
 
@@ -856,6 +855,66 @@ class ApiServer:
             result["thread_id"] = str(thread.id)  # type: ignore[union-attr]
             result["thread_name"] = thread.name  # type: ignore[union-attr]
         return web.json_response(result)
+
+    async def _notify_without_discord(
+        self, data: dict[str, Any], channel_id: object, message: str
+    ) -> web.Response:
+        """Deliver a notice a deployment without Discord has no channel for (#1868).
+
+        - ``thread_name`` opens its own conversation, as it opens a thread on Discord.
+        - A key the relay knew as a conversation (Discord thread, Console, Teams)
+          that is gone answers 404: a sender that keeps one dedicated
+          conversation recreates it (#1861).
+        - No target, or an address that was never a conversation (a Discord
+          channel id from a job's settings), goes to the standing
+          Notifications conversation instead of being dropped.
+        """
+        from ..core_events import open_event_surface
+        from ..standing_conversations import NOTIFICATIONS, standing_surface
+
+        text = _DISCORD_MENTION.sub("", message).strip() or message
+        title = data.get("title")
+        thread_name = _normalize_thread_name(data.get("thread_name"))
+        if thread_name:
+            surface = await open_event_surface(self.bot, thread_name)
+            if surface is None:
+                return web.json_response(
+                    {"error": "No frontend can open a conversation"}, status=503
+                )
+            await surface.send_text(text)
+            return web.json_response(
+                {
+                    "status": "sent",
+                    "frontend": surface.frontend,
+                    "thread_id": str(surface.thread_key),
+                    "thread_name": thread_name,
+                }
+            )
+        if channel_id and await self._was_a_conversation(channel_id):
+            return web.json_response({"error": "Conversation not found"}, status=404)
+        surface = await standing_surface(self.bot, NOTIFICATIONS)
+        if surface is None:
+            return web.json_response({"error": "Conversation not found"}, status=404)
+        await surface.send_text(f"**{title}**\n\n{text}" if title else text)
+        logger.info("notify: no reachable target (%s); posted to Notifications", channel_id)
+        return web.json_response(
+            {
+                "status": "sent",
+                "frontend": surface.frontend,
+                "thread_id": str(surface.thread_key),
+                "rerouted": True,
+            }
+        )
+
+    async def _was_a_conversation(self, channel_id: object) -> bool:
+        """Whether the ledger knows *channel_id* as a conversation on any frontend."""
+        ledger = getattr(self.components, "frontend_threads", None)
+        if ledger is None:
+            return False
+        try:
+            return await ledger.resolve(int(channel_id)) is not None  # type: ignore[call-overload]
+        except (TypeError, ValueError):
+            return False
 
     async def _notify_located(self, channel_id: object, message: str) -> web.Response | None:
         """Post *message* into a non-Console conversation the router knows (Teams, #1846).
@@ -4244,11 +4303,13 @@ class ApiServer:
         """
         import discord
 
-        if (
-            getattr(self.bot, "headless", False) is True
-            or self._lounge_mirror_disabled
-            or not self.lounge_channel_id
-        ):
+        if self._lounge_mirror_disabled or not self.lounge_channel_id:
+            return
+        if getattr(self.bot, "headless", False) is True:
+            # No Discord channel to echo into: the standing lounge conversation (#1868).
+            from ..standing_conversations import lounge_line, mirror_lounge
+
+            await mirror_lounge(self.bot, lounge_line(label, message, posted_at))
             return
         try:
             channel = self.bot.get_channel(self.lounge_channel_id)

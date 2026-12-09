@@ -18,8 +18,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 46 | 44 | 37 |
-| ❌ gap | 2 | 4 | 10 |
+| ✅ works | 46 | 44 | 39 |
+| ❌ gap | 2 | 4 | 8 |
 | ➖ n/a | 0 | 0 | 1 |
 
 **Discord only** (3): Branch the conversation into a new one, Import CLI sessions and change sync settings, Resume a previous CLI session in a new conversation.
@@ -58,15 +58,13 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Mark the outcome (candidate, waiting, review, action) 🧪 | ✅ | ✅ | ✅ |
 | Complete and archive a conversation 🧪 | ✅ | ✅ | ✅ |
 | Receive upgrades after a merge (`/upgrade`) 🧪 | ✅ | ✅ | ✅ |
-| React to an external event (docs-sync, docs-translate) 🧪 | ✅ | ✅ | ❌ [#1868](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1868) |
-| Investigate alerts and job failures 🧪 | ✅ | ✅ | ❌ [#1868](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1868) |
+| React to an external event (docs-sync, docs-translate) 🧪 | ✅ | ✅ | ✅ |
+| Investigate alerts and job failures 🧪 | ✅ | ✅ | ✅ |
 | Warn when two sessions edit the same file 🧪 | ✅ | ✅ | ✅ |
 | Post project links when a conversation starts | ✅ | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Answer a decision request card | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Review a deck of visual checks | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 
-- **React to an external event (docs-sync, docs-translate)** on Teams: Trigger runs open on the router's primary frontend, which is Discord whenever Teams is enabled.
-- **Investigate alerts and job failures** on Teams: Investigations open on the router's primary frontend, which is Discord whenever Teams is enabled.
 - **Post project links when a conversation starts** on Teams: A Teams conversation has no title to match a project against, so no conversation.started event is raised for it.
 - **Answer a decision request card** on Discord: Cards are shown and answered in the Console only; Discord shows the marker.
 - **Answer a decision request card** on Teams: Cards are shown and answered in the Console only.
@@ -91,12 +89,12 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Set a completion condition for the agent (`/goal`) | ✅ | ✅ | ✅ |
 | Reset the agent session (`/clear`) | ✅ | ✅ | ✅ |
 | Go back to an earlier point (`/rewind`) | ✅ | ✅ | ✅ |
-| Branch the conversation into a new one (`/fork`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1868](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1868) |
+| Branch the conversation into a new one (`/fork`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1870](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1870) |
 | Choose where the agent runs (execution environment) (`/sandbox`) | ✅ | ✅ | ✅ |
 | Manage the local model runtime (Ollama) (`/model install`, `/ollama status`, `/ollama list`, `/ollama ps`, `/ollama show`, `/ollama pull`, `/ollama rm`, `/ollama use`) | ✅ | ✅ | ✅ |
 | Show or change the allowed tools (`/tools-show`, `/tools-set`, `/tools-reset`) | ✅ | ✅ | ✅ |
-| Import CLI sessions and change sync settings (`/sync-sessions`, `/sync-settings`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1868](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1868) |
-| Resume a previous CLI session in a new conversation (`/resume`, `/resume-info`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1868](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1868) |
+| Import CLI sessions and change sync settings (`/sync-sessions`, `/sync-settings`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1870](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1870) |
+| Resume a previous CLI session in a new conversation (`/resume`, `/resume-info`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1870](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1870) |
 | List and clean up session worktrees (`/worktree-list`, `/worktree-cleanup`) | ✅ | ✅ | ✅ |
 
 - **Compact the conversation** on Teams: Typed /compact reaches Claude's CLI as a built-in; Codex compaction runs through the Console's app-server path only.

@@ -190,6 +190,9 @@ async def main() -> None:
         owner_id=owner_id,
         headless=headless,
     )
+    # Where trigger runs and investigations open (a Teams channel id, say);
+    # unset keeps the primary frontend's main channel (#1868).
+    bot.event_parent_id = os.getenv("CCDB_EVENT_PARENT_ID", "").strip() or None  # type: ignore[attr-defined]
 
     # Optional API server
     api_server = None
