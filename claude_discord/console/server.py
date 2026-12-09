@@ -2699,6 +2699,7 @@ async def _build_session_host(
         files_dir=Path(conversations.db_path).parent / "console_files",
     )
     router = getattr(components, "frontend", None)
+    await _carry_discord_conversations(bot, conversations)
     if getattr(bot, "headless", False) is True and hasattr(router, "replace_primary"):
         # No Discord login: the console is where new conversations open,
         # scheduled tasks included.
@@ -2728,6 +2729,46 @@ async def _build_session_host(
         # Waits, relays and markers reach console conversations through the router (#1846).
         router.attach_host(frontend.name, host)
     return host
+
+
+async def _carry_discord_conversations(bot: Any, conversations: ConversationRepository) -> None:
+    """Adopt Discord conversations without Discord; hand them back when it returns.
+
+    Without a Discord login nothing else can resolve a thread that started on
+    Discord, so the Console takes it over under the same key (and, while the bot
+    token is still configured, copies its name and latest messages in the
+    background). With Discord enabled again the adopted ones return to Discord.
+    Best-effort: a failure is logged and never stops the Console.
+    """
+    from . import discord_adoption
+
+    db_path = conversations.db_path
+    try:
+        if getattr(bot, "headless", False) is not True:
+            await discord_adoption.release(db_path)
+            return
+        await discord_adoption.adopt(db_path, conversations)
+    except Exception:
+        logger.exception("Ebi AI Console: Discord conversations could not be carried over")
+        return
+    token = (os.getenv("DISCORD_BOT_TOKEN") or "").strip()
+    limit = discord_adoption.history_limit()
+    if not token:
+        logger.info("Ebi AI Console: no DISCORD_BOT_TOKEN; adopted threads keep placeholder names")
+        return
+    task = asyncio.create_task(discord_adoption.run_copy(db_path, token, limit))
+    _BACKGROUND.add(task)
+    task.add_done_callback(_copy_finished)
+
+
+#: Strong references to background tasks: the loop keeps only weak ones.
+_BACKGROUND: set[asyncio.Task[Any]] = set()
+
+
+def _copy_finished(task: asyncio.Task[Any]) -> None:
+    _BACKGROUND.discard(task)
+    if not task.cancelled() and task.exception() is not None:
+        logger.error("Ebi AI Console: copying Discord history failed", exc_info=task.exception())
 
 
 def _event_bus(bot: Any) -> Any:

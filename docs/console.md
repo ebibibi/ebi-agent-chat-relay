@@ -887,10 +887,29 @@ Merges still reach the deployment: an auto-upgrade from a git checkout checks
 Console conversation, and triggers such as docs-sync run from `POST /api/events` or on
 each merge. See [Core events](core-events.md).
 
-Existing Discord histories are not migrated. Unknown Discord IDs fail without a
-Discord fetch, and old pending Discord resumes are left untouched until expiry.
+Conversations that started on Discord are carried over (#1877). At startup the
+Console *adopts* every Discord thread someone may still need — one with a session,
+a work item, a parent or child link, an active wait, a pending resume or a decision
+card — as a Console conversation under the **same key**. The board lists it, its
+history shows, replies and `/api/threads/{id}/message` continue its session
+(`--resume`), markers, cards and the situation panel work, waits and pending resumes
+are delivered to it, and children keep their parent link. Threads known only to
+the old ledger (long archived) are left alone and still fail without a Discord fetch.
+
+While `DISCORD_BOT_TOKEN` is still set, the relay reads each adopted thread's name
+and its latest `CCDB_DISCORD_ADOPT_HISTORY` messages (default 100, at most 100, `0`
+copies none) through Discord's REST API in the background: read-only, no gateway
+login, open work first, a few requests a second. Status embeds and system notices
+are not copied. Without a token a conversation is adopted under its work item title
+(or `Discord thread <id>`) with no earlier messages. Progress is kept in the
+`discord_adoption` table, so a restart continues where the copy stopped, and a name
+the Console changed meanwhile (a marker) is not overwritten.
+
 Switch back with `ccdb start --mode discord` and valid Discord credentials; leaving
 both the flag and `CCDB_FRONTENDS` unset preserves the original Discord default.
+Starting with Discord again hands the adopted conversations back to Discord. What
+was written in the Console meanwhile stays stored (and reappears if Discord is
+switched off again) but is not posted to the Discord thread.
 Startup refuses a configuration without Discord that nobody could reach (no Console
 ports and no Teams). Authentication and loopback binding remain unchanged.
 
