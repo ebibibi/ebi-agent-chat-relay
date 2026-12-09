@@ -862,6 +862,11 @@ turn starts. Attachments and seed messages remain in the conversation even with
 `GET /api/threads/{thread_id}/messages`, and relays use the native session host.
 Pending Console turns resume after restart without waiting for a Discord ready event.
 
+Merges still reach the deployment: an auto-upgrade from a git checkout checks
+`origin/main` itself every `CCDB_UPGRADE_POLL_SECONDS` (default 300) and reports in a
+Console conversation, and triggers such as docs-sync run from `POST /api/events` or on
+each merge. See [Core events](core-events.md).
+
 Existing Discord histories are not migrated. Unknown Discord IDs fail without a
 Discord fetch, and old pending Discord resumes are left untouched until expiry.
 Switch back with `ccdb start --mode discord` and valid Discord credentials; leaving

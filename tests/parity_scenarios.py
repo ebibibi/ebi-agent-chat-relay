@@ -9,16 +9,22 @@ The ``scenario`` key of a matrix row names one of these.
 from __future__ import annotations
 
 import contextlib
+import subprocess
 from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 import claude_discord.cogs.scheduler as scheduler_module
+import claude_discord.cogs.webhook_trigger as webhook_trigger_module
+from claude_discord.cogs.auto_upgrade import AutoUpgradeCog, UpgradeConfig
 from claude_discord.cogs.scheduler import SchedulerCog
 from claude_discord.cogs.wait_watcher import WaitWatcherCog
+from claude_discord.cogs.webhook_trigger import WebhookTrigger, WebhookTriggerCog
+from claude_discord.core_events import event_bus
 from claude_discord.database.notification_repo import NotificationRepository
 from claude_discord.database.task_repo import TaskRepository
 from claude_discord.database.wait_repo import WaitRepository
@@ -157,9 +163,73 @@ async def api_notify(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
     assert any("parity notice" in text for text in seen), f"not in the conversation: {seen}"
 
 
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def _commit(repo: Path, path: str, text: str) -> None:
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text(text)
+    _git(repo, "add", path)
+    _git(repo, "commit", "-q", "-m", f"docs: {path}")
+
+
+async def auto_upgrade(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A merge lands upstream; the deployment applies it with no Discord message."""
+    root = Path(rig.db_path).parent / "upgrade"
+    upstream, checkout = root / "upstream", root / "checkout"
+    upstream.mkdir(parents=True)
+    _git(upstream, "init", "-q", "-b", "main")
+    _git(upstream, "config", "user.email", "t@example.com")
+    _git(upstream, "config", "user.name", "t")
+    _commit(upstream, "README.md", "v1\n")
+    _git(root, "clone", "-q", str(upstream), str(checkout))
+    cog = AutoUpgradeCog(
+        rig.bot,
+        UpgradeConfig(package_name="pkg", working_dir=str(checkout), git_checkout=True),
+    )
+    await cog.check_upstream()  # the baseline a restart starts from
+
+    _commit(upstream, "docs/new.md", "merged\n")
+    outcome = await cog.check_upstream()
+
+    assert outcome is not None, "the upstream check did not run the upgrade"
+    assert _git(checkout, "rev-parse", "HEAD") == _git(upstream, "rev-parse", "HEAD"), (
+        f"the merge was not applied: {outcome}"
+    )
+
+
+async def external_trigger(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``POST /api/events`` fires a configured trigger; its run opens on this frontend."""
+    monkeypatch.setattr(webhook_trigger_module, "run_claude_with_config", rig.record_run)
+    monkeypatch.setattr(
+        webhook_trigger_module, "build_headless_runner", AsyncMock(return_value=MagicMock())
+    )
+    cog = WebhookTriggerCog(
+        rig.bot, MagicMock(), triggers={"🔄 docs-sync": WebhookTrigger(prompt="sync the docs")}
+    )
+    await cog.cog_load()
+    async with _control_plane(rig) as (client, _):
+        response = await client.post(
+            "/api/events", json={"kind": "trigger", "name": "🔄 docs-sync"}
+        )
+        body = await response.text()
+    assert response.status == 202, f"/api/events refused the trigger: {response.status} {body}"
+    await event_bus(rig.bot).drain()
+
+    assert rig.turns, "the trigger opened no conversation"
+    turn = rig.turns[-1]
+    assert turn.frontend == rig.name, f"the trigger ran on {turn.frontend}"
+    assert turn.prompt.startswith("sync the docs")
+
+
 SCENARIOS: dict[str, Scenario] = {
     "reply_resume": reply_resume,
     "wait_resume": wait_resume,
     "scheduled_task": scheduled_task,
     "api_notify": api_notify,
+    "auto_upgrade": auto_upgrade,
+    "external_trigger": external_trigger,
 }

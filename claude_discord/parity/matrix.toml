@@ -205,20 +205,22 @@ teams = { status = "gap", issue = 1846, reason = "Completion marks go through th
 id = "auto-upgrade"
 title = "Receive upgrades after a merge"
 area = "automation"
+scenario = "auto_upgrade"
 cogs = ["AutoUpgradeCog"]
 discord_commands = ["upgrade"]
 discord = { status = "yes", via = "post-merge webhook message; /upgrade" }
-console = { status = "gap", issue = 1844, reason = "The upgrade starts from a Discord webhook message; without Discord nothing triggers it." }
-teams = { status = "gap", issue = 1844, reason = "The upgrade starts from a Discord webhook message; without Discord nothing triggers it." }
+console = { status = "yes", via = "the relay checks origin/main itself (CCDB_UPGRADE_POLL_SECONDS); POST /api/events upgrade.requested" }
+teams = { status = "yes", via = "the same upstream check; the report opens on the primary frontend" }
 
 [[capability]]
 id = "external-trigger"
 title = "React to an external event (docs-sync, docs-translate)"
 area = "automation"
+scenario = "external_trigger"
 cogs = ["WebhookTriggerCog"]
-discord = { status = "yes", via = "webhook message in a channel" }
-console = { status = "gap", issue = 1844, reason = "WebhookTriggerCog listens to Discord messages only." }
-teams = { status = "gap", issue = 1844, reason = "WebhookTriggerCog listens to Discord messages only." }
+discord = { status = "yes", via = "webhook message in a channel; POST /api/events" }
+console = { status = "yes", via = "POST /api/events kind trigger; every merge (upstream_trigger)" }
+teams = { status = "gap", issue = 1846, reason = "Trigger runs open on the router's primary frontend, which is Discord whenever Teams is enabled." }
 
 [[capability]]
 id = "alert-triage"

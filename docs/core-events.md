@@ -1,0 +1,81 @@
+# Core events
+
+Work that starts from something happening (a merge, a request to apply an upgrade, a
+named trigger such as docs-sync) is a **core event**, not a Discord message
+([ADR-0040](adr/0040-make-every-feature-work-the-same-on-every-frontend.md), #1844).
+A Discord webhook message is one way to raise an event. The control plane and the
+relay's own checks are others, so a deployment without Discord keeps its automation.
+
+When a handler needs to show its work, it opens a conversation on the deployment's
+primary frontend through the `FrontendRouter`: a Discord thread when Discord is
+enabled, a Console conversation when it is not.
+
+## Events the relay handles
+
+| Kind | Name | Handled by | Raised by |
+|---|---|---|---|
+| `upgrade.requested` | (any) | `AutoUpgradeCog` | post-merge webhook message, `/upgrade`, `POST /api/events` |
+| `upstream.advanced` | `origin/main` | `WebhookTriggerCog` with `upstream_trigger` | the auto-upgrade's own check of the upstream branch |
+| `trigger` | the trigger's prefix, e.g. `🔄 docs-sync` | `WebhookTriggerCog` | webhook message, `POST /api/events`, `upstream.advanced` |
+
+`GET /api/events` lists the kinds this deployment handles and who handles them.
+
+## Raising an event
+
+```sh
+curl -s -X POST "$CCDB_API_URL/api/events" -H "Content-Type: application/json" \
+  -d '{"kind": "trigger", "name": "🔄 docs-sync", "text": "v5.5.0 was released"}'
+```
+
+- `kind` (required): a dotted lower-case name.
+- `name`: selects one configured handler within the kind (a trigger's prefix).
+- `text`: what happened. A trigger appends it to its server-side prompt as context; it
+  never replaces the prompt.
+- `data`: a JSON object with details.
+
+The answer is `202 {"status": "accepted", "handlers": n}` once handlers have started,
+or `404` when nothing in this deployment takes the event: a sender never mistakes a
+dropped event for an accepted one. The route is on the loopback control plane only
+and uses its authentication (`api_secret`), like every other control-plane route.
+
+## Upgrades without Discord
+
+An auto-upgrade configured with `git_checkout=True` checks `origin/main` itself when the
+relay runs without Discord (`CCDB_FRONTENDS` has no `discord`):
+
+- every `CCDB_UPGRADE_POLL_SECONDS` seconds (default `300`, minimum `30`, `0` turns it
+  off); `UpgradeConfig.poll_seconds` overrides it, and a positive value turns the check
+  on in a Discord deployment too;
+- the first check after startup only records the baseline, so a restart never replays
+  merges that were already handled;
+- each later range opens a conversation titled with the trigger prefix, runs the
+  same checkout pipeline as the webhook (fast-forward when no Python changed,
+  otherwise reserve a quiet restart) and posts the outcome there; the restart notice
+  after the restart is posted into the same conversation;
+- the range is then published as `upstream.advanced`, with the commit subjects.
+
+A failed upgrade is reported in its conversation and not retried on every check; the
+next merge or an `upgrade.requested` event tries again. A package upgrade that needs
+approval (`upgrade_approval` / `restart_approval`) still needs Discord to approve it
+(commands on every frontend come with #1845); without Discord it says so and stops.
+
+In a Discord deployment nothing changes: the webhook runs the upgrade, no check runs,
+and no `upstream.advanced` event is published, so a docs-sync trigger fed by the
+webhook does not fire twice.
+
+## Triggers on every merge
+
+`WebhookTriggerCog(..., upstream_trigger="🔄 docs-sync")` fires that trigger for each
+`upstream.advanced` event, with the merged range appended to its prompt. Ranges made only
+of commits whose subject starts with one of `upstream_skip_prefixes` (default:
+`[docs-sync]` and `chore: bump version`) do not fire it, so a trigger does not re-run on
+its own merge. Unlike the post-merge workflow, it does not look for an already open
+docs-sync pull request.
+
+## Still Discord-only
+
+Tracked in the [parity matrix](parity.md): alert and job-failure watchers, scheduled
+notifications and the context links posted when a conversation starts move to core
+events next (#1844). A trigger's conversation opens on the primary frontend, which is
+Discord whenever Discord is enabled, so a Teams user reaches it once conversations are
+routed per person (#1846).

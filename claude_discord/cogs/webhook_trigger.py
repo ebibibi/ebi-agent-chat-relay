@@ -3,6 +3,13 @@
 Generic pattern for triggering Claude Code runs via Discord webhooks.
 Useful for CI/CD pipelines (e.g. GitHub Actions → Discord → Claude Code).
 
+A trigger is a core event (ADR-0040): ``trigger`` with the prefix as its name.
+The Discord webhook message is one way to raise it; ``POST /api/events`` is
+another, and ``upstream_trigger`` fires on the ``upstream.advanced`` event the
+auto-upgrade's own check of the upstream branch publishes. Runs raised without
+a Discord message open a conversation on the deployment's primary frontend (the
+Ebi AI Console when Discord is off).
+
 Security design:
 - Only processes messages with a webhook_id (ignores regular users and bots)
 - Optional webhook_id allowlist for stricter access control
@@ -14,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -26,6 +34,15 @@ from ..cogs._run_helper import run_claude_with_config
 from ..cogs.headless_backend import build_headless_runner
 from ..cogs.run_config import RunConfig
 from ..concurrency import SessionRegistry
+from ..core_events import (
+    KIND_TRIGGER as EVENT_TRIGGER,
+)
+from ..core_events import (
+    KIND_UPSTREAM_ADVANCED,
+    CoreEvent,
+    event_bus,
+    open_event_surface,
+)
 from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
 
 if TYPE_CHECKING:
@@ -35,6 +52,10 @@ if TYPE_CHECKING:
     from ..backend_settings import BackendSettings
 
 logger = logging.getLogger(__name__)
+
+#: Commit subjects that are not new work for an upstream trigger: its own
+#: output and release bookkeeping.
+DEFAULT_UPSTREAM_SKIP_PREFIXES: tuple[str, ...] = ("[docs-sync]", "chore: bump version")
 
 
 @dataclass(frozen=True)
@@ -71,6 +92,11 @@ class WebhookTriggerCog(commands.Cog):
             If None, all webhooks are accepted.
         channel_ids: Optional set of channel IDs to listen in.
             If None, listens in all channels.
+        upstream_trigger: Prefix of the trigger to fire when the upstream branch
+            gains commits (the ``upstream.advanced`` core event). None (default)
+            ignores that event.
+        upstream_skip_prefixes: Commit subject prefixes that are not new work;
+            a range made only of them does not fire ``upstream_trigger``.
     """
 
     def __init__(
@@ -83,7 +109,11 @@ class WebhookTriggerCog(commands.Cog):
         registry: SessionRegistry | None = None,
         backend_factory: BackendFactory | None = None,
         backend_settings: BackendSettings | None = None,
+        upstream_trigger: str | None = None,
+        upstream_skip_prefixes: tuple[str, ...] = DEFAULT_UPSTREAM_SKIP_PREFIXES,
     ) -> None:
+        if upstream_trigger is not None and upstream_trigger not in triggers:
+            raise ValueError(f"upstream_trigger {upstream_trigger!r} is not one of the triggers")
         self.bot = bot
         self.runner = runner
         self.triggers = triggers
@@ -94,6 +124,34 @@ class WebhookTriggerCog(commands.Cog):
         self._backend_settings = backend_settings
         self._locks: dict[str, asyncio.Lock] = {prefix: asyncio.Lock() for prefix in triggers}
         self._active_count: int = 0
+        self._upstream_trigger = upstream_trigger
+        self._upstream_skip_prefixes = upstream_skip_prefixes
+        self._unsubscribe: list[Callable[[], None]] = []
+
+    async def cog_load(self) -> None:
+        """Take ``trigger`` (and, when configured, ``upstream.advanced``) core events."""
+        bus = event_bus(self.bot)
+        self._unsubscribe.append(
+            bus.subscribe(
+                EVENT_TRIGGER,
+                self.handle_trigger_event,
+                owner="WebhookTriggerCog",
+                accepts=lambda event: event.name in self.triggers,
+            )
+        )
+        if self._upstream_trigger is not None:
+            self._unsubscribe.append(
+                bus.subscribe(
+                    KIND_UPSTREAM_ADVANCED,
+                    self.handle_upstream_advanced,
+                    owner=f"WebhookTriggerCog ({self._upstream_trigger})",
+                )
+            )
+
+    async def cog_unload(self) -> None:
+        for unsubscribe in self._unsubscribe:
+            unsubscribe()
+        self._unsubscribe.clear()
 
     @property
     def active_count(self) -> int:
@@ -133,14 +191,99 @@ class WebhookTriggerCog(commands.Cog):
             matched_prefix,
             message.webhook_id,
         )
+        # The webhook is one way to raise the core event; handled in place so the
+        # thread opens under the message and the reaction lands on it.
+        await self.handle_trigger_event(
+            CoreEvent(kind=EVENT_TRIGGER, name=matched_prefix, source="discord", origin=message)
+        )
 
-        lock = self._locks[matched_prefix]
-        if lock.locked():
-            await message.reply(f"⏳ `{matched_prefix}` is already running. Skipping.")
+    async def handle_trigger_event(self, event: CoreEvent) -> None:
+        """Run the trigger ``event.name``: the ``trigger`` core event.
+
+        ``event.text`` is appended to the server-side prompt as context (the
+        sender selects a trigger and may describe what happened; it never
+        replaces the prompt).
+        """
+        trigger = self.triggers.get(event.name)
+        if trigger is None:
+            logger.warning("WebhookTriggerCog: no trigger %r", event.name)
             return
-
+        origin = event.origin if isinstance(event.origin, discord.Message) else None
+        lock = self._locks[event.name]
+        if lock.locked():
+            if origin is not None:
+                await origin.reply(f"⏳ `{event.name}` is already running. Skipping.")
+            else:
+                logger.info("WebhookTriggerCog: %r is already running; skipped", event.name)
+            return
         async with lock:
-            await self._execute_trigger(message, matched_prefix, matched_trigger)
+            if origin is not None:
+                await self._execute_trigger(origin, event.name, trigger)
+            else:
+                await self._execute_on_surface(event.name, trigger, _context(event))
+
+    async def handle_upstream_advanced(self, event: CoreEvent) -> None:
+        """Fire ``upstream_trigger`` for new upstream commits that are not its own."""
+        prefix = self._upstream_trigger
+        if prefix is None:
+            return
+        subjects = [str(s) for s in event.data.get("subjects", ())]
+        skip = self._upstream_skip_prefixes
+        work = [s for s in subjects if not (skip and s.startswith(skip))]
+        if not work:
+            logger.info("Upstream moved with only skipped commits; %r not fired", prefix)
+            return
+        listed = "\n".join(f"- {s}" for s in work)
+        text = (
+            f"Range: `{event.data.get('old_sha')}..{event.data.get('new_sha')}`. "
+            f"Analyse this range rather than only the last commit.\n{listed}"
+        )
+        await self.handle_trigger_event(
+            CoreEvent(kind=EVENT_TRIGGER, name=prefix, text=text, source=event.source)
+        )
+
+    async def _execute_on_surface(self, prefix: str, trigger: WebhookTrigger, context: str) -> None:
+        """Run *trigger* in a new conversation on the primary frontend."""
+        surface = await open_event_surface(self.bot, prefix)
+        if surface is None:
+            logger.warning("WebhookTriggerCog: %r not run: no conversation could be opened", prefix)
+            return
+        thread_key = int(surface.thread_key)
+        logger.info("WebhookTriggerCog: running %r in conversation %s", prefix, thread_key)
+        runner = await self._build_runner(thread_key, trigger)
+        self._active_count += 1
+        try:
+            session_id = await run_claude_with_config(
+                RunConfig(
+                    surface=surface,
+                    runner=runner,
+                    repo=None,
+                    prompt=trigger.prompt + context,
+                    session_id=None,
+                    status=None,
+                    registry=self._registry,
+                    backend_settings=self._backend_settings,
+                )
+            )
+        finally:
+            self._active_count -= 1
+        if session_id:
+            await _close_if_allowed(thread_key, prefix)
+        else:
+            logger.warning("WebhookTriggerCog: the %r run ended without a session", prefix)
+
+    async def _build_runner(self, thread_id: int, trigger: WebhookTrigger) -> SessionBackend:
+        return await build_headless_runner(
+            self.runner,
+            factory=self._backend_factory,
+            settings=self._backend_settings,
+            thread_id=thread_id,
+            working_dir=trigger.working_dir,
+            timeout_seconds=trigger.timeout,
+            allowed_tools=trigger.allowed_tools,
+            permission_mode=trigger.permission_mode,
+            dangerously_skip_permissions=trigger.dangerously_skip_permissions,
+        )
 
     async def _execute_trigger(
         self,
@@ -154,17 +297,7 @@ class WebhookTriggerCog(commands.Cog):
             auto_archive_duration=THREAD_AUTO_ARCHIVE_MINUTES,
         )
 
-        runner = await build_headless_runner(
-            self.runner,
-            factory=self._backend_factory,
-            settings=self._backend_settings,
-            thread_id=thread.id,
-            working_dir=trigger.working_dir,
-            timeout_seconds=trigger.timeout,
-            allowed_tools=trigger.allowed_tools,
-            permission_mode=trigger.permission_mode,
-            dangerously_skip_permissions=trigger.dangerously_skip_permissions,
-        )
+        runner = await self._build_runner(thread.id, trigger)
 
         self._active_count += 1
         try:
@@ -194,6 +327,14 @@ class WebhookTriggerCog(commands.Cog):
                 logger.debug("Discord session closed before completion reaction", exc_info=True)
         finally:
             self._active_count -= 1
+
+
+def _context(event: CoreEvent) -> str:
+    """What the sender said happened, appended to the server-side prompt."""
+    text = event.text.strip()
+    if not text:
+        return ""
+    return f"\n\n## What triggered this run ({event.source})\n\n{text[:8000]}\n"
 
 
 async def _close_if_allowed(thread_id: int, prefix: str) -> None:

@@ -144,6 +144,9 @@ _SLOT_ACTIONS = ("prioritize", "defer", "pause")
 _DEFAULT_SESSION_LIMIT = 20
 # How long a mark request waits for the rename before answering "queued".
 _MARK_WAIT_SECONDS = 5.0
+#: Bounds on what POST /api/events accepts (a trigger name; an alert's text).
+_MAX_EVENT_NAME = 200
+_MAX_EVENT_TEXT = 20_000
 _MAX_SESSION_LIMIT = 100
 _DEFAULT_THREAD_MESSAGE_LIMIT = 30
 _MAX_THREAD_MESSAGE_LIMIT = 100
@@ -461,6 +464,8 @@ class ApiServer:
         self.app.router.add_get("/api/health", self.health)
         self.app.router.add_get("/obsidian", self.open_obsidian)
         self.app.router.add_post("/api/notify", self.notify)
+        self.app.router.add_post("/api/events", self.post_event)
+        self.app.router.add_get("/api/events", self.list_event_kinds)
         self.app.router.add_post("/api/schedule", self.schedule)
         self.app.router.add_get("/api/scheduled", self.list_scheduled)
         self.app.router.add_delete("/api/scheduled/{id}", self.cancel_scheduled)
@@ -862,6 +867,63 @@ class ApiServer:
         await conversations.append(thread_key, author=AGENT_AUTHOR, is_bot=True, content=text)
         logger.info("notify: posted to console conversation %d", thread_key)
         return web.json_response({"status": "sent", "frontend": "console"})
+
+    async def post_event(self, request: web.Request) -> web.Response:
+        """POST /api/events — raise a core event (ADR-0040).
+
+        Body: ``{"kind": "trigger", "name": "🔄 docs-sync", "text": "...",
+        "data": {...}}``. ``kind`` is required; the rest depends on the kind.
+        Answers 202 with the handlers that took it, or 404 when nobody handles
+        it, so a sender never mistakes "dropped" for "accepted".
+        """
+        from ..core_events import CoreEvent, event_bus, valid_kind
+
+        try:
+            data = await request.json()
+        except json.JSONDecodeError:
+            return web.json_response({"error": "Invalid JSON"}, status=400)
+        if not isinstance(data, dict):
+            return web.json_response({"error": "body must be a JSON object"}, status=400)
+        kind = data.get("kind")
+        if not valid_kind(kind):
+            return web.json_response(
+                {"error": "kind must be a dotted lower-case name such as upgrade.requested"},
+                status=400,
+            )
+        name, text, details = data.get("name", ""), data.get("text", ""), data.get("data", {})
+        if not isinstance(name, str) or len(name) > _MAX_EVENT_NAME:
+            return web.json_response(
+                {"error": f"name must be a string of at most {_MAX_EVENT_NAME} characters"},
+                status=400,
+            )
+        if not isinstance(text, str) or len(text) > _MAX_EVENT_TEXT:
+            return web.json_response(
+                {"error": f"text must be a string of at most {_MAX_EVENT_TEXT} characters"},
+                status=400,
+            )
+        if not isinstance(details, dict):
+            return web.json_response({"error": "data must be a JSON object"}, status=400)
+        bus = event_bus(self.bot)
+        event = CoreEvent(kind=str(kind), name=name, text=text, data=details, source="api")
+        taken = bus.publish(event)
+        if not taken:
+            return web.json_response(
+                {
+                    "error": f"no handler takes {kind!r}"
+                    + (f" named {name!r}" if name else "")
+                    + " in this deployment",
+                    "handled": sorted(bus.kinds()),
+                },
+                status=404,
+            )
+        return web.json_response({"status": "accepted", "handlers": taken}, status=202)
+
+    async def list_event_kinds(self, request: web.Request) -> web.Response:
+        """GET /api/events — the core events this deployment handles, and by whom."""
+        from ..core_events import event_bus
+
+        kinds = event_bus(self.bot).kinds()
+        return web.json_response({"kinds": {k: list(v) for k, v in kinds.items()}})
 
     async def schedule(self, request: web.Request) -> web.Response:
         """POST /api/schedule — schedule a notification for later."""

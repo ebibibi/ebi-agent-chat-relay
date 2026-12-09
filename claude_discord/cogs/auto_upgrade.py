@@ -3,6 +3,15 @@
 Generic pattern for auto-upgrading a pip/uv package when a webhook fires.
 Typical use: upstream library pushes a new release → CI sends webhook → bot upgrades itself.
 
+The upgrade is a core event (ADR-0040): ``upgrade.requested`` on the
+:mod:`claude_discord.core_events` bus. The Discord webhook message is one way to
+raise it; ``POST /api/events`` is another, and a deployment running from a git
+checkout also checks the upstream branch itself (:attr:`UpgradeConfig.poll_seconds`;
+on by default when the bot runs without Discord). A new upstream range is then
+published as ``upstream.advanced`` so other handlers (docs-sync) react to merges
+without a webhook either. Progress goes to a conversation on the primary
+frontend, so the Ebi AI Console shows it when Discord is off.
+
 Security design:
 - Only processes messages with a webhook_id
 - Optional webhook_id allowlist
@@ -15,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError
@@ -25,6 +35,13 @@ from discord import app_commands
 from discord.ext import commands
 
 from ..auto_close import KIND_UPGRADE, Closure, close_system_thread
+from ..core_events import (
+    KIND_UPGRADE_REQUESTED,
+    KIND_UPSTREAM_ADVANCED,
+    CoreEvent,
+    event_bus,
+    open_event_surface,
+)
 from ..deploy_policy import restart_paths
 from ..message_actions import STYLE_SUCCESS, MessageAction, message_actions
 from ..protocols import DrainAware
@@ -71,6 +88,68 @@ async def _close_if_allowed(thread_id: int, outcome: str) -> None:
         thread_id,
         Closure(kind=KIND_UPGRADE, reason="the upgrade finished", summary=outcome[:300]),
     )
+
+
+#: Seconds between upstream checks when polling is on and nothing overrides it.
+DEFAULT_POLL_SECONDS = 300
+#: The shortest interval accepted, so a typo cannot hammer the git remote.
+_MIN_POLL_SECONDS = 30
+#: Environment override of the polling interval; ``0`` turns polling off.
+POLL_SECONDS_ENV = "CCDB_UPGRADE_POLL_SECONDS"
+#: Most commit subjects carried by one ``upstream.advanced`` event.
+_MAX_SUBJECTS = 50
+
+
+class _LogProgress:
+    """Stands in for the upgrade thread when there is no conversation to post to."""
+
+    id = 0
+
+    async def send(self, content: str) -> None:
+        logger.info("Auto-upgrade: %s", content)
+
+
+class _SurfaceProgress:
+    """Posts upgrade progress into a conversation on any frontend."""
+
+    def __init__(self, surface: object) -> None:
+        self._surface = surface
+        self.id = int(getattr(surface, "thread_key", 0))
+
+    async def send(self, content: str) -> None:
+        await self._surface.send_text(content)  # type: ignore[attr-defined]
+
+
+#: Where upgrade progress goes: a Discord thread, any frontend's conversation, or the log.
+_Sink = discord.Thread | _SurfaceProgress | _LogProgress
+
+
+def _env_poll_seconds() -> int:
+    """The interval from :data:`POLL_SECONDS_ENV`, or the default; 0 means off."""
+    raw = os.getenv(POLL_SECONDS_ENV, "").strip()
+    if not raw:
+        return DEFAULT_POLL_SECONDS
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning(
+            "%s=%r is not an integer; polling every %ds",
+            POLL_SECONDS_ENV,
+            raw,
+            DEFAULT_POLL_SECONDS,
+        )
+        return DEFAULT_POLL_SECONDS
+    return _clamp_poll_seconds(value)
+
+
+def _clamp_poll_seconds(value: int) -> int:
+    if value <= 0:
+        return 0
+    return max(value, _MIN_POLL_SECONDS)
+
+
+def _is_headless(bot: object) -> bool:
+    return getattr(bot, "headless", False) is True
 
 
 #: Settings key holding the thread that asked for the restart now under way. The
@@ -218,6 +297,13 @@ class UpgradeConfig:
     (:mod:`claude_discord.restart_reservation`), whose startup script pulls it."""
     git_remote: str = "origin"
     git_branch: str = "main"
+    poll_seconds: int | None = None
+    """How often the core checks ``git_remote/git_branch`` for new commits (git_checkout only).
+
+    ``None`` (default): only when the bot runs without Discord, where no webhook
+    can arrive, every :data:`POLL_SECONDS_ENV` seconds (default
+    :data:`DEFAULT_POLL_SECONDS`). ``0``: never. A positive value: always, at
+    that interval (at least 30s), alongside the webhook."""
 
 
 class AutoUpgradeCog(commands.Cog):
@@ -261,10 +347,137 @@ class AutoUpgradeCog(commands.Cog):
         # wait itself, so cog_unload can say the prompt is dead before it is.
         self._pending: dict[int, _PendingApproval] = {}
         self._announce_task: asyncio.Task[None] | None = None
+        self._poll_task: asyncio.Task[None] | None = None
+        self._unsubscribe: Callable[[], None] | None = None
+        # The upstream commit the last successful check acted on. None until the
+        # first check, which only sets the baseline: a restart must not replay
+        # merges that were already handled before it.
+        self._seen_upstream: str | None = None
 
     async def cog_load(self) -> None:
-        """Report a restart this cog started in the previous process, once ready."""
+        """Report a restart this cog started in the previous process, once ready.
+
+        Also take ``upgrade.requested`` core events, and check upstream on a
+        timer when no webhook can reach this bot.
+        """
         self._announce_task = asyncio.create_task(self._announce_when_ready())
+        self._unsubscribe = event_bus(self.bot).subscribe(
+            KIND_UPGRADE_REQUESTED, self.handle_upgrade_request, owner="AutoUpgradeCog"
+        )
+        interval = self.poll_interval()
+        if interval:
+            logger.info(
+                "Auto-upgrade: checking %s/%s for new commits every %ds",
+                self.config.git_remote,
+                self.config.git_branch,
+                interval,
+            )
+            self._poll_task = asyncio.create_task(self._poll_loop(interval))
+        elif _is_headless(self.bot):
+            logger.warning(
+                "Auto-upgrade: running without Discord and %s, so only POST /api/events "
+                "(kind %s) can start an upgrade.",
+                f"{POLL_SECONDS_ENV}=0 or poll_seconds=0"
+                if self.config.git_checkout
+                else "not from a git checkout (git_checkout=False)",
+                KIND_UPGRADE_REQUESTED,
+            )
+
+    def poll_interval(self) -> int:
+        """Seconds between upstream checks; 0 when this Cog does not check."""
+        if not self.config.git_checkout:
+            return 0
+        if self.config.poll_seconds is not None:
+            return _clamp_poll_seconds(self.config.poll_seconds)
+        if not _is_headless(self.bot):
+            return 0
+        return _env_poll_seconds()
+
+    async def _poll_loop(self, interval: int) -> None:
+        await self.bot.wait_until_ready()
+        while True:
+            try:
+                await self.check_upstream()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Auto-upgrade: upstream check failed")
+            await asyncio.sleep(interval)
+
+    async def check_upstream(self) -> str | None:
+        """Fetch upstream; if it moved since the last check, apply it.
+
+        The core's own source of the upgrade event. The first check after
+        startup only records the baseline (and quietly applies anything the
+        checkout is behind by). Each later range opens a conversation on the
+        primary frontend, runs the checkout pipeline there, and is published as
+        ``upstream.advanced``. Returns the outcome, or None when nothing was
+        done (no new commit, another upgrade running, a git step failed: the
+        next check retries).
+        """
+        if self._lock.locked():
+            return None
+        remote, branch = self.config.git_remote, self.config.git_branch
+        upstream = f"{remote}/{branch}"
+        async with self._lock:
+            if await self._git_lines("fetch", "--quiet", remote, branch) is None:
+                return None
+            head = await self._git_lines("rev-parse", upstream)
+            if not head or head[0] == self._seen_upstream:
+                return None
+            sha, previous = head[0], self._seen_upstream
+            if previous is None:
+                outcome = await self._update_checkout(_LogProgress())
+                if outcome is None:
+                    return None  # only the log heard; retry on the next check
+            else:
+                # A failure here was reported in a conversation; retrying every
+                # interval would open one per check. The next merge, or an
+                # upgrade.requested event, tries again.
+                outcome = await self._run_checkout_pipeline(await self._open_progress(), None)
+            self._seen_upstream = sha
+        logger.info("Auto-upgrade: %s is now %s: %s", upstream, sha[:12], outcome)
+        if previous is not None:
+            subjects = await self._git_lines(
+                "log", f"--max-count={_MAX_SUBJECTS}", "--format=%s", f"{previous}..{sha}"
+            )
+            event_bus(self.bot).publish(
+                CoreEvent(
+                    kind=KIND_UPSTREAM_ADVANCED,
+                    name=upstream,
+                    data={"old_sha": previous, "new_sha": sha, "subjects": list(subjects or ())},
+                    source="upstream-check",
+                )
+            )
+        return outcome
+
+    async def handle_upgrade_request(self, event: CoreEvent) -> None:
+        """Apply upstream now: the ``upgrade.requested`` core event.
+
+        A Discord webhook message (``event.origin``) keeps its old behaviour:
+        the thread opens under it and it gets the ✅/❌ reaction. Any other
+        source gets a conversation on the primary frontend.
+        """
+        origin = event.origin if isinstance(event.origin, discord.Message) else None
+        if self._lock.locked():
+            if origin is not None:
+                await origin.reply("⏳ Upgrade is already running. Skipping.")
+            else:
+                logger.info("Auto-upgrade already running; %s request skipped", event.source)
+            return
+        async with self._lock:
+            if origin is not None:
+                await self._run_upgrade(origin)
+                return
+            progress = await self._open_progress()
+            if self.config.git_checkout:
+                await self._run_checkout_pipeline(progress, None)
+            else:
+                await self._run_pipeline(progress, None)
+
+    async def _open_progress(self) -> _SurfaceProgress | _LogProgress:
+        surface = await open_event_surface(self.bot, self.config.trigger_prefix)
+        return _LogProgress() if surface is None else _SurfaceProgress(surface)
 
     async def _announce_when_ready(self) -> None:
         await self.bot.wait_until_ready()
@@ -290,6 +503,9 @@ class AutoUpgradeCog(commands.Cog):
             logger.warning("Could not read the pending restart notice", exc_info=True)
             return
         text = self._restarted_text()
+        if _is_headless(self.bot):
+            await self._announce_on_surface(thread_id, text)
+            return
         try:
             channel = self.bot.get_channel(thread_id) or await self.bot.fetch_channel(thread_id)
             await channel.send(text)  # type: ignore[union-attr]
@@ -299,6 +515,22 @@ class AutoUpgradeCog(commands.Cog):
         logger.info("Restart notice posted to thread %d", thread_id)
         await _close_if_allowed(thread_id, text)
 
+    async def _announce_on_surface(self, thread_id: int, text: str) -> None:
+        """Post the restart notice through the router (no Discord login here)."""
+        router = getattr(self.bot, "frontend_router", None)
+        surface = None
+        if router is not None:
+            try:
+                surface = await router.resolve_surface(thread_id)
+            except Exception:
+                logger.debug("Could not resolve conversation %d", thread_id, exc_info=True)
+        if surface is None:
+            logger.info("%s (conversation %d is not reachable)", text, thread_id)
+            return
+        await surface.send_text(text)
+        logger.info("Restart notice posted to conversation %d", thread_id)
+        await _close_if_allowed(thread_id, text)
+
     def _restarted_text(self) -> str:
         name = self.config.package_name
         try:
@@ -306,7 +538,7 @@ class AutoUpgradeCog(commands.Cog):
         except PackageNotFoundError:
             return "✅ Restarted."
 
-    async def _remember_restart(self, thread: discord.Thread) -> None:
+    async def _remember_restart(self, thread: _Sink) -> None:
         settings = getattr(self.bot, "settings_repo", None)
         if settings is None:
             return
@@ -325,6 +557,11 @@ class AutoUpgradeCog(commands.Cog):
         """
         if self._announce_task is not None:
             self._announce_task.cancel()
+        if self._poll_task is not None:
+            self._poll_task.cancel()
+        if self._unsubscribe is not None:
+            self._unsubscribe()
+            self._unsubscribe = None
         pending, self._pending = list(self._pending.values()), {}
         for entry in pending:
             message_actions.clear(*entry.offered)
@@ -361,13 +598,16 @@ class AutoUpgradeCog(commands.Cog):
             return
 
         logger.info("Auto-upgrade trigger received: %r", self.config.trigger_prefix)
-
-        if self._lock.locked():
-            await message.reply("⏳ Upgrade is already running. Skipping.")
-            return
-
-        async with self._lock:
-            await self._run_upgrade(message)
+        # The webhook is one way to raise the core event; handled in place so the
+        # thread opens under the message and the reaction lands on it.
+        await self.handle_upgrade_request(
+            CoreEvent(
+                kind=KIND_UPGRADE_REQUESTED,
+                name=self.config.trigger_prefix,
+                source="discord",
+                origin=message,
+            )
+        )
 
     @app_commands.command(name="upgrade", description="Manually trigger a package upgrade")
     async def upgrade_command(self, interaction: discord.Interaction) -> None:
@@ -426,7 +666,7 @@ class AutoUpgradeCog(commands.Cog):
 
     async def _run_pipeline(
         self,
-        thread: discord.Thread,
+        thread: _Sink,
         status_target: discord.Message | None,
     ) -> None:
         """Core upgrade pipeline: approve → upgrade → sync → restart.
@@ -439,9 +679,19 @@ class AutoUpgradeCog(commands.Cog):
         if self.config.git_checkout:
             await self._run_checkout_pipeline(thread, status_target)
             return
+        if (self.config.upgrade_approval or self.config.restart_approval) and not isinstance(
+            thread, discord.Thread
+        ):
+            # Approval is a Discord reaction or button today; without one the
+            # pipeline would wait forever (#1845 brings commands to every frontend).
+            await thread.send(
+                "⏸️ This upgrade needs approval, which can only be given in Discord. "
+                "Run `/upgrade` there, or turn off upgrade_approval/restart_approval."
+            )
+            return
         try:
             # Step 0: Optional upgrade approval before any subprocess runs
-            if self.config.upgrade_approval:
+            if self.config.upgrade_approval and isinstance(thread, discord.Thread):
                 await self._wait_for_approval(
                     status_target,
                     thread,
@@ -476,7 +726,7 @@ class AutoUpgradeCog(commands.Cog):
 
             # Step 3: Optional restart
             if self.config.restart_command:
-                if self.config.restart_approval:
+                if self.config.restart_approval and isinstance(thread, discord.Thread):
                     await self._wait_for_approval(status_target, thread)
                 # Snapshot active sessions BEFORE drain so we can resume them after restart.
                 active_thread_ids = self._collect_active_thread_ids()
@@ -504,34 +754,39 @@ class AutoUpgradeCog(commands.Cog):
 
     async def _run_checkout_pipeline(
         self,
-        thread: discord.Thread,
+        thread: _Sink,
         status_target: discord.Message | None,
-    ) -> None:
-        """Fetch the checkout; apply restart-free changes now, reserve a quiet restart otherwise."""
+    ) -> str | None:
+        """Fetch the checkout; apply restart-free changes now, reserve a quiet restart otherwise.
+
+        Returns the outcome posted, or None when the pipeline failed (reported).
+        """
         try:
             outcome = await self._update_checkout(thread)
         except discord.NotFound:
             logger.info("Upgrade thread %d no longer exists; aborting pipeline", thread.id)
-            return
+            return None
         except TimeoutError:
             await self._report_failure(thread, status_target, "❌ Step timed out.")
-            return
+            return None
         except Exception:
             logger.exception("Auto-upgrade error")
             await self._report_failure(
                 thread, status_target, "❌ Upgrade failed with an unexpected error."
             )
-            return
+            return None
         if outcome is None:
             await self._report_failure(thread, status_target, "❌ Could not update the checkout.")
-            return
+            return None
         await thread.send(outcome)
         if status_target is not None:
             await status_target.add_reaction("✅")
         await _mark_outcome(thread, OUTCOME_DONE)
-        await _close_if_allowed(thread.id, outcome)
+        if not isinstance(thread, _LogProgress):
+            await _close_if_allowed(thread.id, outcome)
+        return outcome
 
-    async def _update_checkout(self, thread: discord.Thread) -> str | None:
+    async def _update_checkout(self, thread: _Sink) -> str | None:
         """The message to post, or None when a git step failed (already reported)."""
         remote, branch = self.config.git_remote, self.config.git_branch
         upstream = f"{remote}/{branch}"
@@ -547,9 +802,7 @@ class AutoUpgradeCog(commands.Cog):
             return await self._fast_forward(thread, upstream, changed)
         return self._reserve_quiet_restart(needed, len(changed))
 
-    async def _fast_forward(
-        self, thread: discord.Thread, upstream: str, changed: list[str]
-    ) -> str | None:
+    async def _fast_forward(self, thread: _Sink, upstream: str, changed: list[str]) -> str | None:
         branch = await self._git_lines("branch", "--show-current")
         local = await self._git_lines("status", "--porcelain", "--untracked-files=no")
         if branch != [self.config.git_branch] or local:
@@ -603,7 +856,7 @@ class AutoUpgradeCog(commands.Cog):
 
     async def _report_failure(
         self,
-        thread: discord.Thread,
+        thread: _Sink,
         status_target: discord.Message | None,
         text: str,
     ) -> None:
@@ -635,7 +888,7 @@ class AutoUpgradeCog(commands.Cog):
     async def _mark_sessions_for_resume(
         self,
         thread_ids: frozenset[int],
-        status_thread: discord.Thread,
+        status_thread: _Sink,
     ) -> None:
         """Mark *thread_ids* in the pending-resumes table.
 
@@ -698,7 +951,7 @@ class AutoUpgradeCog(commands.Cog):
             if isinstance(cog, DrainAware) and cog is not self
         )
 
-    async def _drain(self, thread: discord.Thread) -> None:
+    async def _drain(self, thread: _Sink) -> None:
         """Wait until drain_check returns True or drain_timeout elapses.
 
         If an explicit drain_check was provided, uses that.
@@ -856,7 +1109,7 @@ class AutoUpgradeCog(commands.Cog):
     async def _restart(
         self,
         status_target: discord.Message | None,
-        thread: discord.Thread,
+        thread: _Sink,
     ) -> None:
         """Execute the restart command (fire-and-forget).
 
@@ -878,7 +1131,7 @@ class AutoUpgradeCog(commands.Cog):
 
     async def _run_step(
         self,
-        thread: discord.Thread,
+        thread: _Sink,
         step_name: str,
         command: list[str],
     ) -> bool:
