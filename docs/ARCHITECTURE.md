@@ -40,6 +40,10 @@ Discord remains the primary frontend for creating scheduled conversations and ex
 administration command surface. Teams inbound activities reach the same session runner through the
 private `ActivityPuller`. The public receiver can neither authenticate as the bot nor run an agent.
 
+This primacy is being removed: [ADR-0040](adr/0040-make-every-feature-work-the-same-on-every-frontend.md)
+makes every feature work the same on every frontend, with triggers, commands and notifications
+moving into the core and a parity matrix enforced in CI (#1838).
+
 ## Frontend contract
 
 `claude_code_core.frontend` defines two protocols:
