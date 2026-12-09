@@ -507,3 +507,47 @@ async def test_done_closes_the_items_open_cards(env, tmp_path) -> None:
     done = await env.client.post(f"/console/api/items/{item_id}/done", json={}, headers=WRITE)
     assert done.status == 200
     assert [r.id for r in await decisions.list_open()] == [other.id]
+
+
+async def test_an_answer_tells_the_agent_its_card_closed(env, tmp_path) -> None:
+    """A partial answer must not leave the agent believing the card still stands (#1871)."""
+    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
+    env.console.api.decision_repo = decisions
+    item_id = await _start(env)
+    key = int(item_id[1:])
+    spec = parse_request(_good(key="dc"), kind="waiting")
+    stored = await decisions.put(key, spec, origin="mark", source_thread_id=key)
+
+    await env.client.post(
+        f"/console/api/items/{item_id}/reply",
+        json={"text": "やるけど、先に別件", "request_id": stored.id},
+        headers=WRITE,
+    )
+    await _settle(env.host)
+    told = env.runs[-1].prompt
+    assert "[CARD CLOSED]" in told
+    assert spec.title in told
+    assert "`dc`" in told
+
+    # A reply that answers no card carries no such note.
+    await env.client.post(
+        f"/console/api/items/{item_id}/reply", json={"text": "ところで"}, headers=WRITE
+    )
+    await _settle(env.host)
+    assert "[CARD CLOSED]" not in env.runs[-1].prompt
+
+
+async def test_a_card_of_another_thread_adds_no_note(env, tmp_path) -> None:
+    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
+    env.console.api.decision_repo = decisions
+    item_id = await _start(env)
+    spec = parse_request(_good(), kind="waiting")
+    other = await decisions.put(999, spec, origin="mark", source_thread_id=999)
+
+    await env.client.post(
+        f"/console/api/items/{item_id}/reply",
+        json={"text": "A", "request_id": other.id},
+        headers=WRITE,
+    )
+    await _settle(env.host)
+    assert "[CARD CLOSED]" not in env.runs[-1].prompt

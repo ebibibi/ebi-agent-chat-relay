@@ -62,6 +62,7 @@ async def test_a_mark_with_a_request_keeps_it(setup) -> None:
     assert body["thread_name"].startswith(DEFAULT_WAITING_MARKER)
     (stored,) = await decisions.list_open()
     assert body["request_id"] == stored.id
+    assert "warning" not in body
     assert (stored.kind, stored.origin, stored.thread_id) == ("waiting", "mark", THREAD)
 
 
@@ -83,7 +84,10 @@ async def test_a_bare_mark_still_works_and_leaves_the_cards_open(setup) -> None:
     bot.get_channel.return_value = _thread(f"{DEFAULT_WAITING_MARKER} Fix the build")
     resp = await client.post(f"/api/threads/{THREAD}/action")
     assert resp.status == 200
-    assert "request_id" not in await resp.json()
+    body = await resp.json()
+    assert "request_id" not in body
+    # The agent learns that this mark made no card (#1871).
+    assert "no card was created" in body["warning"]
     # A bare mark is about something else (#1434): both cards stay.
     assert sorted(r.key for r in await decisions.list_open()) == ["", "second"]
 

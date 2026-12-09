@@ -193,6 +193,29 @@ def has_request(body: Any) -> bool:
     return isinstance(body, Mapping) and any(name in body for name in (*CARD_FIELDS, "detail"))
 
 
+#: Returned with a mark that carried no request: the thread is marked, no card exists (#1871).
+NO_CARD_WARNING = (
+    "No decision request in the body, so no card was created: the thread is only marked."
+    " To show the person a card, send the request (title, context, options, deadline,"
+    " detail) as the JSON body of this same call. Do not tell the person a card was sent."
+)
+
+
+def card_closed_note(title: str, key: str) -> str:
+    """What the agent is told when the person answers a card: that card is now closed (#1871).
+
+    An answer can settle only part of what the card asked; the agent must then send a new
+    card, since the answered one is gone from the person's panel.
+    """
+    named = f"「{title}」" + (f" (key `{key}`)" if key else "")
+    return (
+        f"[CARD CLOSED] The person's message below answers your card {named}."
+        " Answering closed that card: it is no longer shown to the person."
+        " If anything the card asked is still open after this answer, send a new card"
+        " for what remains (same key is fine). Never say the card is still open."
+    )
+
+
 def refusal(error: DecisionRequestError) -> dict[str, Any]:
     """The 400 body: what is wrong, and the whole format to rewrite against."""
     return {

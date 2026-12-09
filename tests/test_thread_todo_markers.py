@@ -111,7 +111,9 @@ async def test_endpoints(api_client: TestClient, bot: MagicMock, path: str, mark
     resp = await api_client.post(f"/api/threads/42/{path}")
 
     assert resp.status == 200
-    assert await resp.json() == {"status": "marked", "thread_name": f"{marker} Fix"}
+    body = await resp.json()
+    assert body.pop("warning")  # a bare mark makes no card (#1871)
+    assert body == {"status": "marked", "thread_name": f"{marker} Fix"}
 
 
 async def test_prompt_explains_all_three() -> None:

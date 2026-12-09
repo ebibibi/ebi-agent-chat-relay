@@ -171,6 +171,17 @@ class DecisionRequestRepository:
             )
         return _row(rows[0]) if rows else None
 
+    async def find(self, request_id: int) -> DecisionRequest | None:
+        """The request with *request_id*, open or closed, or None."""
+        async with pooled_connect(self._db_path) as db:
+            db.row_factory = aiosqlite.Row
+            rows = list(
+                await db.execute_fetchall(
+                    "SELECT * FROM decision_requests WHERE id = ?", (int(request_id),)
+                )
+            )
+        return _row(rows[0]) if rows else None
+
     async def bundle(self, into_id: int, request_ids: list[int]) -> int:
         """Close the open *request_ids* as covered by request *into_id* (#1493).
 

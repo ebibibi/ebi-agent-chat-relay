@@ -41,6 +41,7 @@ from claude_code_core.transcript_search import default_transcripts_root
 from ..automation_ai import AutomationAIPolicy, entry_ai, valid_job_id
 from ..automation_routes import ControlPlaneRoutes
 from ..backend_settings import ALL_BACKENDS
+from ..decision_request import NO_CARD_WARNING
 from ..discord_ui.file_sender import send_file_blobs
 from ..lounge import length_hint
 from ..relay import MODE_INTERRUPT, MODE_QUEUE, VALID_MODES, RelayGuard, build_relay_prompt
@@ -61,7 +62,7 @@ from ..thread_status import request_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
 from . import ingest_manifest, review_api, teams_reply, teams_sync
 from .attention_api import handle_attention
-from .decision_api import read_mark_request, remember_mark
+from .decision_api import OUTCOME_KINDS, read_mark_request, remember_mark
 from .entra_auth import EntraTokenVerifier, looks_like_jwt
 from .git_push_api import handle_git_push
 from .pages_api import (
@@ -2350,6 +2351,10 @@ class ApiServer:
             if stored is not None:
                 body = json.loads(cast(bytes, response.body))
                 body["request_id"] = stored.id
+                return web.json_response(body, status=response.status)
+            if spec is None and outcome in OUTCOME_KINDS:
+                body = json.loads(cast(bytes, response.body))
+                body["warning"] = NO_CARD_WARNING
                 return web.json_response(body, status=response.status)
         return response
 
