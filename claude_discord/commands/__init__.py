@@ -40,6 +40,13 @@ from .registry import (
     CommandSpec,
     parse,
 )
+from .resume import (
+    fork_command,
+    resume_command,
+    resume_info_command,
+    sync_sessions_command,
+    sync_settings_command,
+)
 from .settings import (
     SETTING_COMMANDS,
     engine_status_command,
@@ -185,6 +192,50 @@ def _specs(registry: CommandRegistry) -> list[CommandSpec]:
             discord_commands=("skill",),
             privileged=True,
             needs_conversation=True,
+        ),
+        # --- Sessions (#1870) ----------------------------------------------------
+        CommandSpec(
+            "fork",
+            "Branch this conversation into a new one (this one is unchanged)",
+            fork_command,
+            capability="fork",
+            discord_commands=("fork",),
+            needs_conversation=True,
+        ),
+        CommandSpec(
+            "resume",
+            "List recent sessions, or continue one in a new conversation",
+            resume_command,
+            capability="resume-session",
+            usage="[session id|words]",
+            discord_commands=("resume",),
+            # Lists and reopens any conversation's session, not just the caller's.
+            privileged=True,
+        ),
+        CommandSpec(
+            "resume-info",
+            "Show the CLI command that continues this conversation's session",
+            resume_info_command,
+            capability="resume-session",
+            discord_commands=("resume-info",),
+            needs_conversation=True,
+        ),
+        CommandSpec(
+            "sync-sessions",
+            "Import CLI sessions as conversations here",
+            sync_sessions_command,
+            capability="session-sync",
+            discord_commands=("sync-sessions",),
+            privileged=True,
+        ),
+        CommandSpec(
+            "sync-settings",
+            "Show or change what /sync-sessions imports",
+            sync_settings_command,
+            capability="session-sync",
+            usage="[since_hours=N] [min_results=N] [thread_style=channel|message]",
+            discord_commands=("sync-settings",),
+            privileged=True,
         ),
         # --- Operator ----------------------------------------------------------
         CommandSpec(

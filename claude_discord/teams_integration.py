@@ -23,6 +23,7 @@ from .cogs._run_helper import run_claude_with_config
 from .cogs.run_config import RunConfig
 from .commands import TEAMS, CommandContext, CommandRegistry, default_registry
 from .connection_choice import apply_connection
+from .conversation_reach import ResumeSession
 from .cross_backend_handoff import ConversationHistoryReader, carry_history_across_backends
 from .execution_settings import apply_thread_execution_mode
 
@@ -208,6 +209,8 @@ class TeamsSessionHost:
         self._locks: dict[int, asyncio.Lock] = {}
         # Strong references to injected turns: the loop keeps only weak ones.
         self._tasks: set[asyncio.Task[Any]] = set()
+        # Conversations whose next turn branches the session they resume (/fork).
+        self._forks: set[int] = set()
         # The shared command registry (#1845): a message that names one of its
         # commands is answered here instead of going to the agent.
         self._commands = commands if commands is not None else default_registry()
@@ -288,6 +291,8 @@ class TeamsSessionHost:
             session_id = record.session_id
             if record.working_dir:
                 runner.working_dir = record.working_dir
+            if thread_key in self._forks and hasattr(runner, "fork_session"):
+                runner.fork_session = True
         else:
             # A new backend cannot resume the old session natively; carry its
             # text so the conversation continues instead of starting blank.
@@ -295,6 +300,8 @@ class TeamsSessionHost:
                 self._conversation_history, record, backend, prompt
             )
 
+        # Only the first turn branches; the next ones continue the branch it made.
+        self._forks.discard(thread_key)
         effort = await self._settings.current_effort(backend, thread_key)
         if effort is not None and hasattr(runner, "effort"):
             runner.effort = effort
@@ -398,6 +405,48 @@ class TeamsSessionHost:
         if auto_start:
             self._background(key, surface, prompt)
         return key, name
+
+    async def open_session(
+        self,
+        *,
+        near: int | None,
+        title: str,
+        prompt: str,
+        resume: ResumeSession,
+        ai: Any = None,
+        auto_start: bool = True,
+    ) -> tuple[int, str]:
+        """Open a conversation that resumes an existing session (``/fork``, ``/resume``, #1870).
+
+        It opens as a new reply chain in the channel of *near*, the
+        conversation the command was typed in. A personal chat has no channel
+        to open one in, so it raises LookupError there.
+        """
+        entry = await self._ledger.resolve(near) if near is not None else None
+        parent_id = getattr(entry, "parent_external_id", None)
+        if not parent_id:
+            raise LookupError(
+                "A new conversation can only be opened from a Teams channel, not a personal chat."
+            )
+        surface = await self._frontend.create_surface(parent_id=parent_id, title=title)
+        key = int(surface.thread_key)
+        await self._session_repo.save(
+            thread_id=key,
+            session_id=resume.session_id,
+            working_dir=resume.working_dir,
+            origin=resume.origin,
+            summary=resume.summary,
+            backend=resume.backend,
+        )
+        if self._labels is not None:
+            await self._labels.set(key, title)
+        await self._pin_child_ai(key, ai, None)
+        if resume.fork:
+            self._forks.add(key)
+        await surface.send_text(f"**{title}**\n\n{prompt}")
+        if auto_start:
+            self._background(key, surface, prompt)
+        return key, title
 
     async def _pin_child_ai(self, key: int, ai: Any, parent_thread_id: int | None) -> None:
         if ai is None and parent_thread_id is not None and hasattr(self._settings, "for_children"):
@@ -517,6 +566,8 @@ class _TeamsServices:
 
     def __init__(self, host: TeamsSessionHost) -> None:
         self.session_repo = host._session_repo
+        #: Opens conversations that resume a session (/fork, /resume, /sync-sessions).
+        self.session_host = host
         self.backend_settings = host._settings
         self.settings_repo = getattr(host._settings, "repo", None)
         self.usage_repo = host._usage_repo

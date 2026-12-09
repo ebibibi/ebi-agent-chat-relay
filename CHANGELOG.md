@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Operator commands in the registry (#1845): `/tools`, `/worktrees`, `/queue`, `/search` (Teams)
   and `/ollama list|ps|show|pull|rm|use` work on the Console and Teams. They are privileged there,
   including `/tools` and `/worktrees`, whose Discord versions never checked `allowed_user_ids`.
+- `/fork`, `/resume`, `/resume-info`, `/sync-sessions` and `/sync-settings` on the Console and Teams
+  (#1870, ADR-0040). Their session hosts gain `open_session`, which opens a conversation that resumes
+  an existing session (branching it for `/fork`); on Teams it opens in the channel the command was
+  typed in. `/resume` takes a session id, a prefix or words instead of Discord's select menu.
+  `/resume`, `/sync-sessions` and `/sync-settings` are privileged there.
 
 ### Changed
 

@@ -1935,6 +1935,8 @@ class ConsoleServer:
                 "skill_loader": self._skill_loader(),
                 "worktree_manager": getattr(self.api.bot, "worktree_manager", None),
                 "session_registry": getattr(self.api.bot, "session_registry", None),
+                # Opens conversations that resume a session (/fork, /resume, #1870).
+                "session_host": self.sessions,
                 "post": self._poster(key),
             },
         )

@@ -28,6 +28,8 @@ __all__ = [
     "DELIVERY_QUEUED",
     "Located",
     "MarkResult",
+    "ResumeSession",
+    "SessionOpener",
     "TurnHost",
     "frontend_router",
     "locate_conversation",
@@ -60,6 +62,56 @@ class TurnHost(Protocol):
 
     async def set_outcome(self, thread_key: int, outcome: str | None) -> MarkResult:
         """Show *outcome* (❓ 👀 📋 🏁 ✅; ``None`` clears it) where people see it."""
+        ...
+
+
+@dataclass(frozen=True)
+class ResumeSession:
+    """An existing agent session a new conversation continues (#1870).
+
+    ``/fork`` sets *fork* so the first turn branches the session
+    (``--fork-session``) and the original conversation is left as it was;
+    ``/resume`` and ``/sync-sessions`` continue the session itself.
+    """
+
+    session_id: str
+    #: The frontend or source the session is recorded under (``console``, ``cli`` ...).
+    origin: str
+    fork: bool = False
+    working_dir: str | None = None
+    #: The CLI that minted *session_id*; None when it is not known.
+    backend: str | None = None
+    summary: str | None = None
+
+
+@runtime_checkable
+class SessionOpener(Protocol):
+    """A session host that opens a conversation resuming an existing session (#1870).
+
+    The Console and Teams hosts implement it; Discord keeps
+    ``ClaudeChatCog.spawn_session``, which does the same in a new thread.
+    """
+
+    async def open_session(
+        self,
+        *,
+        near: int | None,
+        title: str,
+        prompt: str,
+        resume: ResumeSession,
+        ai: Any = None,
+        auto_start: bool = True,
+    ) -> tuple[int, str]:
+        """Open a conversation that resumes *resume* and return its key and name.
+
+        *near* is the conversation the request came from: a frontend whose new
+        conversations need a place (a Teams channel) opens it beside that one.
+        With *auto_start* the first turn runs *prompt*; without it *prompt* is
+        only shown and the session continues when someone replies.
+        *ai* (a :class:`~claude_discord.turn_ai.TurnAI`) is stored as the new
+        conversation's own settings before its first turn.
+        Raises LookupError when the conversation cannot be opened here.
+        """
         ...
 
 

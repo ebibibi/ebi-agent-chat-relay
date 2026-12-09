@@ -34,6 +34,7 @@ from ..backend_settings import session_is_resumable
 from ..cogs._run_helper import run_claude_with_config
 from ..cogs.run_config import RunConfig
 from ..connection_choice import apply_connection
+from ..conversation_reach import ResumeSession
 from ..cross_backend_handoff import ConversationHistoryReader, carry_history_across_backends
 from ..execution_settings import apply_thread_execution_mode, thread_execution_mode
 from ..thread_marker import (
@@ -107,6 +108,8 @@ class ConsoleSessionHost:
         self._locks: dict[int, asyncio.Lock] = {}
         # Strong references: the loop keeps only weak ones to running tasks.
         self._tasks: set[asyncio.Task[Any]] = set()
+        # Conversations whose next turn branches the session they resume (/fork).
+        self._forks: set[int] = set()
 
     async def owns(self, thread_key: int) -> bool:
         return await self.frontend.owns(thread_key)
@@ -189,6 +192,50 @@ class ConsoleSessionHost:
         if auto_start:
             self._spawn(surface, prompt, result_sink=result_sink)
         return key
+
+    async def open_session(
+        self,
+        *,
+        near: int | None,
+        title: str,
+        prompt: str,
+        resume: ResumeSession,
+        ai: TurnAI | None = None,
+        auto_start: bool = True,
+    ) -> tuple[int, str]:
+        """Open a conversation that resumes an existing session (``/fork``, ``/resume``, #1870).
+
+        The session is recorded for the new conversation before its first turn,
+        so that turn resumes it; a fork branches it on that turn and leaves the
+        conversation it came from unchanged. *near* is not needed here: every
+        Console conversation lives in the same list.
+        """
+        import uuid
+
+        surface = await self.frontend.open(external_id="session:" + uuid.uuid4().hex, title=title)
+        key = surface.thread_key
+        await self._session_repo.save(
+            thread_id=key,
+            session_id=resume.session_id,
+            working_dir=resume.working_dir,
+            origin=resume.origin,
+            summary=resume.summary,
+            backend=resume.backend,
+        )
+        if ai is not None:
+            await self._settings.pin_thread(key, ai.backend, ai.model, ai.effort, ai.connection)
+        if resume.fork:
+            self._forks.add(key)
+        self._announce_started(key, title)
+        await self.frontend.repo.append(
+            key,
+            author="agent session" if auto_start else AGENT_AUTHOR,
+            is_bot=not auto_start,
+            content=prompt,
+        )
+        if auto_start:
+            self._spawn(surface, prompt)
+        return key, title
 
     async def start(
         self,
@@ -467,6 +514,8 @@ class ConsoleSessionHost:
             session_id = record.session_id
             if record.working_dir:
                 runner.working_dir = record.working_dir
+            if thread_key in self._forks and hasattr(runner, "fork_session"):
+                runner.fork_session = True
         else:
             # A new backend cannot resume the old session natively; carry its
             # text so the conversation continues instead of starting blank.
@@ -479,6 +528,8 @@ class ConsoleSessionHost:
                     reader = history_reader_at(home)
             prompt = await carry_history_across_backends(reader, record, backend, prompt)
 
+        # Only the first turn branches; the next ones continue the branch it made.
+        self._forks.discard(thread_key)
         effort = (
             ai.effort
             if ai is not None and ai.effort
