@@ -111,3 +111,15 @@ async def test_timeout_kills_child():
         await antigravity_quota.fetch_antigravity_quota("agy")
     proc.kill.assert_called_once()
     proc.wait.assert_awaited_once()
+
+
+def test_probe_env_drops_relay_secrets(tmp_path, monkeypatch):
+    from claude_code_core.child_env import STRIPPED_ENV_KEYS
+
+    secret = sorted(STRIPPED_ENV_KEYS)[0]
+    monkeypatch.setenv(secret, "relay-only")
+    monkeypatch.setenv("PATH", "/usr/bin")
+    env = antigravity_quota._probe_env(tmp_path)
+    assert secret not in env
+    assert env["HOME"] == str(tmp_path)
+    assert env["PATH"] == "/usr/bin"

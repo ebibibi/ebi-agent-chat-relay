@@ -19,6 +19,7 @@ A → B → A resumes on A with the turns it took on B.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import re
@@ -105,9 +106,10 @@ def copy_transcript(backend: str, session_id: str, source: Path, target: Path) -
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
         if backend == "antigravity":
+            # ``with connect()`` only commits; ``closing`` releases the handles.
             with (
-                sqlite3.connect(f"{found.as_uri()}?mode=ro", uri=True) as src,
-                sqlite3.connect(destination) as dst,
+                contextlib.closing(sqlite3.connect(f"{found.as_uri()}?mode=ro", uri=True)) as src,
+                contextlib.closing(sqlite3.connect(destination)) as dst,
             ):
                 src.backup(dst)
         else:

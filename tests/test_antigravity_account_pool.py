@@ -13,7 +13,8 @@ from claude_code_core.account_router import AccountRouter
 from claude_code_core.account_transcripts import copy_transcript
 from claude_code_core.antigravity_runner import AntigravityRunner
 from claude_code_core.session_repo import UsageStatsRepository
-from claude_discord.account_turns import plan_account_turn
+from claude_code_core.types import RateLimitInfo
+from claude_discord.account_turns import plan_account_turn, plan_notice
 
 SID = "ec8eb879-174f-443c-83fd-51f63b962aae"
 
@@ -96,6 +97,11 @@ async def test_probe_drives_selection_and_failed_copy_preserves_pin(tmp_path, mo
     )
     assert plan.profile == "b"
     assert probe.await_count == 2
+    # The conversation exists on "a" but cannot be copied: stay on "a".
+    conversation = a / ".gemini/antigravity-cli/conversations" / f"{SID}.db"
+    conversation.parent.mkdir(parents=True)
+    conversation.touch()
+    monkeypatch.setattr("claude_code_core.account_router.copy_transcript", lambda *args: False)
     await router._repo.set_pin(2, "antigravity", "a", str(a))
     plan, sid, prompt = await plan_account_turn(
         router, backend="antigravity", thread_id=2, session_id=SID, prompt="hi"
@@ -104,3 +110,52 @@ async def test_probe_drives_selection_and_failed_copy_preserves_pin(tmp_path, mo
     assert plan.binding.env["HOME"] == str(a)
     assert await router._repo.get_pin(2) == ("antigravity", "a")
     assert probe.await_count == 2
+
+
+async def test_missing_conversation_starts_fresh_on_new_profile(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    pool = PoolConfig(
+        "antigravity",
+        (ProfileSpec("a", str(a)), ProfileSpec("b", str(b))),
+        windows=("gemini-weekly",),
+    )
+    db = str(tmp_path / "relay.db")
+    router = AccountRouter(
+        {"antigravity": pool}, AccountPoolRepository(db), UsageStatsRepository(db)
+    )
+    await router._repo.set_pin(3, "antigravity", "a", str(a))
+    await router.record_usage(
+        "a",
+        [RateLimitInfo("gemini-weekly", "rejected", 1.0, int(time.time()) + 3600)],
+        backend="antigravity",
+    )
+    # No conversation database under "a": nothing to copy, and agy would fail
+    # on the unknown id, so the thread moves and starts a new conversation.
+    plan = await router.plan_turn(backend="antigravity", thread_id=3, session_id=SID)
+    assert plan.profile == "b"
+    assert plan.session_id is None
+    assert not plan.needs_handoff
+    assert await router._repo.get_pin(3) == ("antigravity", "b")
+    assert "starting a new one" in plan_notice(plan)
+
+
+async def test_refresh_usage_runs_once_per_interval(tmp_path):
+    pool = PoolConfig(
+        "antigravity",
+        (ProfileSpec("a", str(tmp_path / "a")), ProfileSpec("b", str(tmp_path / "b"))),
+        windows=("gemini-weekly",),
+    )
+    db = str(tmp_path / "relay.db")
+    router = AccountRouter(
+        {"antigravity": pool}, AccountPoolRepository(db), UsageStatsRepository(db)
+    )
+    probe = AsyncMock()
+    await router.refresh_usage("antigravity", probe, interval=60)
+    await router.refresh_usage("antigravity", probe, interval=60)
+    assert sorted(c.args[0] for c in probe.await_args_list) == ["a", "b"]
+    await router.refresh_usage("antigravity", probe, interval=0)
+    assert probe.await_count == 4
+    await router.refresh_usage("codex", probe)
+    assert probe.await_count == 4

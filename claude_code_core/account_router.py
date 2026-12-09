@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -31,7 +31,7 @@ from .account_pool import (
     select_profile,
     unavailable_until,
 )
-from .account_transcripts import ambient_home, copy_transcript
+from .account_transcripts import ambient_home, copy_transcript, find_transcript
 
 if TYPE_CHECKING:
     from .account_pool_repo import AccountPoolRepository
@@ -103,8 +103,9 @@ class AccountRouter:
         # Read-select-write of the pool cursor must not interleave, or two
         # threads starting together would both take the same round-robin slot.
         self._select_lock = asyncio.Lock()
-        self._agy_usage_lock = asyncio.Lock()
-        self._agy_usage_refreshed = float("-inf")
+        # Usage probes run before selection, at most once per interval per backend.
+        self._refresh_locks: dict[str, asyncio.Lock] = {}
+        self._refreshed_at: dict[str, float] = {}
 
     def pool_for(self, backend: str) -> PoolConfig | None:
         return self.pools.get(backend)
@@ -190,7 +191,11 @@ class AccountRouter:
                 copied = await asyncio.to_thread(
                     copy_transcript, backend, session_id, source_home, target_home
                 )
-                if not copied and backend == "antigravity":
+                missing = not copied and find_transcript(backend, source_home, session_id) is None
+                if not copied and backend == "antigravity" and missing:
+                    # Nothing to carry over, and agy fails on an unknown id: start fresh.
+                    resume_id = None
+                elif not copied and backend == "antigravity":
                     # agy history has no text reader; preserve the original session and pin.
                     name = pinned or self.ambient_profile(backend) or RELAY_DEFAULT_LABEL
                     return TurnPlan(
@@ -198,7 +203,7 @@ class AccountRouter:
                         selection=replace(selection, profile=name, reason="transcript unavailable"),
                         session_id=session_id,
                     )
-                if not copied:
+                elif not copied:
                     resume_id = None
                     needs_handoff = True
             else:
@@ -263,6 +268,28 @@ class AccountRouter:
         return Failover(
             turn.binding.profile, until, next_profile=peek.profile, retry=pool.retry_on_exhaustion
         )
+
+    async def refresh_usage(
+        self,
+        backend: str,
+        probe: Callable[[str], Awaitable[None]],
+        *,
+        interval: float = 60.0,
+    ) -> None:
+        """Run *probe* for every profile of *backend*'s pool, at most once per *interval*.
+
+        Concurrent callers wait for the refresh in progress instead of probing again.
+        """
+        pool = self.pools.get(backend)
+        if pool is None:
+            return
+        lock = self._refresh_locks.setdefault(backend, asyncio.Lock())
+        async with lock:
+            last = self._refreshed_at.get(backend, float("-inf"))
+            if time.monotonic() - last < interval:
+                return
+            await asyncio.gather(*(probe(name) for name in pool.names))
+            self._refreshed_at[backend] = time.monotonic()
 
     async def record_usage(
         self, profile: str, windows: list[RateLimitInfo], *, backend: str = "claude"

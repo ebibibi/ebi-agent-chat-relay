@@ -10,7 +10,8 @@ several logins a Claude Code, Codex or Antigravity turn runs as.
 - A **pool** is the ordered list of profiles for one backend, plus the strategy
   that picks among them.
 
-Choosing a profile means setting one environment variable on the child process.
+The relay never reads, copies or stores tokens. Choosing a profile means setting
+one environment variable on the child process.
 For Antigravity quota visibility, the relay runs `agy usage --json` in each profile.
 
 Without a pool file nothing changes: one implicit login per backend, exactly as

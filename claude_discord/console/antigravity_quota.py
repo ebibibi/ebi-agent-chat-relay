@@ -9,9 +9,11 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from claude_code_core.child_env import STRIPPED_ENV_KEYS
 from claude_code_core.types import RateLimitInfo
 
-REQUEST_TIMEOUT_SECONDS = 30.0
+#: Probes run before a pooled turn is planned, so a hung CLI must not hold it long.
+REQUEST_TIMEOUT_SECONDS = 10.0
 
 
 def antigravity_windows(data: dict | None) -> list[RateLimitInfo]:
@@ -55,13 +57,21 @@ def antigravity_windows(data: dict | None) -> list[RateLimitInfo]:
     return windows
 
 
+def _probe_env(home: Path | None) -> dict[str, str]:
+    """The relay's environment without its own secrets, in the selected HOME."""
+    env = {k: v for k, v in os.environ.items() if k not in STRIPPED_ENV_KEYS}
+    if home is not None:
+        env["HOME"] = str(home)
+    return env
+
+
 async def fetch_antigravity_quota(command: str, *, home: Path | None = None) -> dict | None:
     """Read usage in the selected HOME; return None on an unsuccessful probe."""
     proc = await asyncio.create_subprocess_exec(
         command,
         "usage",
         "--json",
-        env={**os.environ, "HOME": str(home)} if home is not None else None,
+        env=_probe_env(home),
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,

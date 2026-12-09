@@ -94,11 +94,13 @@ def plan_notice(plan: TurnPlan | None) -> str | None:
         )
     if plan.moved_from is None:
         return None
-    how = (
-        "fresh session seeded with the conversation text"
-        if plan.needs_handoff
-        else "session transcript copied, resuming"
-    )
+    if plan.needs_handoff:
+        how = "fresh session seeded with the conversation text"
+    elif plan.session_id is None:
+        how = "previous conversation not found, starting a new one"
+    else:
+        how = "session transcript copied, resuming"
+
     return f"-# 🔀 Account `{plan.moved_from}` → `{plan.profile}` ({how})."
 
 
@@ -188,26 +190,19 @@ async def refresh_antigravity_pool(router: AccountRouter) -> None:
     """Refresh each login before selection, at most once per minute per router."""
     from .console.antigravity_quota import antigravity_windows, fetch_antigravity_quota
 
-    async with router._agy_usage_lock:
-        if time.monotonic() - router._agy_usage_refreshed < 60:
-            return
-        pool = router.pool_for("antigravity")
-        assert pool is not None
+    async def probe(name: str) -> None:
+        try:
+            data = await fetch_antigravity_quota(
+                os.getenv("CCDB_AGY_COMMAND") or "agy",
+                home=router.home_of("antigravity", name),
+            )
+            windows = antigravity_windows(data)
+            if windows:
+                await router.record_usage(name, windows, backend="antigravity")
+        except Exception:
+            logger.warning("Antigravity usage probe failed for profile %s", name, exc_info=True)
 
-        async def probe(name: str) -> None:
-            try:
-                data = await fetch_antigravity_quota(
-                    os.getenv("CCDB_AGY_COMMAND") or "agy",
-                    home=router.home_of("antigravity", name),
-                )
-                windows = antigravity_windows(data)
-                if windows:
-                    await router.record_usage(name, windows, backend="antigravity")
-            except Exception:
-                logger.warning("Antigravity usage probe failed for profile %s", name, exc_info=True)
-
-        await asyncio.gather(*(probe(name) for name in pool.names))
-        router._agy_usage_refreshed = time.monotonic()
+    await router.refresh_usage("antigravity", probe)
 
 
 def usage_lines(statuses: list[ProfileStatus], *, now: float | None = None) -> list[str]:
