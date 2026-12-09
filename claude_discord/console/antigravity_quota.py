@@ -6,6 +6,7 @@ import asyncio
 import json
 import math
 import os
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
@@ -79,7 +80,9 @@ async def fetch_antigravity_quota(command: str, *, home: Path | None = None) -> 
     try:
         stdout, _ = await asyncio.wait_for(proc.communicate(), REQUEST_TIMEOUT_SECONDS)
     except (TimeoutError, asyncio.CancelledError):
-        proc.kill()
+        # The child can exit before cleanup gets to signal it.
+        with suppress(ProcessLookupError):
+            proc.kill()
         await proc.wait()
         raise
     if proc.returncode != 0:
