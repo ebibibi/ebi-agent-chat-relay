@@ -6,6 +6,10 @@ When a new Discord thread matches a configured project, the Cog posts
 a compact embed with the relevant links.
 
 Zero-config: if no config file exists, the Cog does nothing.
+
+On Discord it runs on the thread-create event. A conversation opened on another
+frontend (the Ebi AI Console) is announced as the ``conversation.started`` core
+event (ADR-0040) and gets the same links as Markdown.
 """
 
 from __future__ import annotations
@@ -14,11 +18,14 @@ import contextlib
 import json
 import logging
 import os
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import discord
 from discord.ext import commands
+
+from ..core_events import KIND_CONVERSATION_STARTED, CoreEvent, event_bus
 
 if TYPE_CHECKING:
     pass
@@ -130,6 +137,21 @@ def build_context_embed(links: list[dict[str, str]]) -> discord.Embed:
     )
 
 
+def build_context_markdown(links: list[dict[str, str]]) -> str:
+    """The same links as Markdown, for frontends without embeds and link buttons."""
+    lines = ["\U0001f4ce **Context Links**"]
+    for link in links:
+        url = link.get("_resolved", "")
+        label = link.get("label", "Link")
+        if url.startswith(("http://", "https://")):
+            lines.append(f"- [{label}]({url})")
+        elif "obsidian" in link:
+            lines.append(f"- {label} — `{link['obsidian']}`")
+        else:
+            lines.append(f"- {label} — `{url}`")
+    return "\n".join(lines)
+
+
 def build_link_view(links: list[dict[str, str]]) -> discord.ui.View | None:
     """Build a ``discord.ui.View`` with link buttons for HTTPS URLs.
 
@@ -162,6 +184,39 @@ class ContextLinksCog(commands.Cog):
         self._channel_ids = channel_ids
         self._config = load_config(config_path or "")
         self._public_api_url = public_api_url or os.getenv("CCDB_PUBLIC_API_URL")
+        self._unsubscribe: Callable[[], None] | None = None
+
+    async def cog_load(self) -> None:
+        if self._config is None:
+            return
+        self._unsubscribe = event_bus(self.bot).subscribe(
+            KIND_CONVERSATION_STARTED,
+            self.handle_conversation_started,
+            owner="ContextLinksCog",
+            accepts=lambda event: event.data.get("frontend") != "discord",
+        )
+
+    async def cog_unload(self) -> None:
+        if self._unsubscribe is not None:
+            self._unsubscribe()
+            self._unsubscribe = None
+
+    async def handle_conversation_started(self, event: CoreEvent) -> None:
+        """Post the matching project's links into a conversation on any frontend."""
+        if self._config is None:
+            return
+        links = match_project(event.name, self._config, public_api_url=self._public_api_url)
+        if links is None:
+            return
+        router = getattr(self.bot, "frontend_router", None)
+        key = event.data.get("thread_key")
+        if router is None or not isinstance(key, int):
+            return
+        surface = await router.resolve_surface(key)
+        if surface is None:
+            return
+        logger.info("Context links matched for conversation %r: %d link(s)", event.name, len(links))
+        await surface.send_text(build_context_markdown(links))
 
     @commands.Cog.listener()
     async def on_thread_create(self, thread: discord.Thread) -> None:

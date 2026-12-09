@@ -155,10 +155,11 @@ teams = { status = "gap", issue = 1846, reason = "/api/tasks stores channel_id a
 id = "scheduled-notification"
 title = "Scheduled notification (/api/schedule)"
 area = "automation"
+scenario = "scheduled_notification"
 cogs = ["NotificationDispatchCog"]
-discord = { status = "yes" }
-console = { status = "gap", issue = 1844, reason = "NotificationDispatchCog posts to a Discord channel id through bot.get_channel." }
-teams = { status = "gap", issue = 1844, reason = "NotificationDispatchCog posts to a Discord channel id through bot.get_channel." }
+discord = { status = "yes", via = "embed in the channel or thread" }
+console = { status = "yes", via = "message in the conversation; without Discord a row with no target opens its own conversation" }
+teams = { status = "yes", via = "message in the conversation" }
 
 [[capability]]
 id = "api-notify"
@@ -226,9 +227,11 @@ teams = { status = "gap", issue = 1846, reason = "Trigger runs open on the route
 id = "alert-triage"
 title = "Investigate alerts and job failures"
 area = "automation"
-discord = { status = "yes", via = "channel watchers (examples/ebibot alert_responder, job_failure_triage)" }
-console = { status = "gap", issue = 1844, reason = "The watchers start from messages arriving in a Discord channel." }
-teams = { status = "gap", issue = 1844, reason = "The watchers start from messages arriving in a Discord channel." }
+scenario = "alert_triage"
+cogs = ["EventInvestigationCog"]
+discord = { status = "yes", via = "channel watchers (examples/ebibot alert_responder, job_failure_triage); POST /api/events" }
+console = { status = "yes", via = "POST /api/events kind alert or job.failed" }
+teams = { status = "gap", issue = 1846, reason = "Investigations open on the router's primary frontend, which is Discord whenever Teams is enabled." }
 
 [[capability]]
 id = "collision-notice"
@@ -245,8 +248,8 @@ title = "Post project links when a conversation starts"
 area = "automation"
 cogs = ["ContextLinksCog"]
 discord = { status = "yes", via = "on_thread_create" }
-console = { status = "gap", issue = 1844, reason = "Runs on Discord's thread-create event only." }
-teams = { status = "gap", issue = 1844, reason = "Runs on Discord's thread-create event only." }
+console = { status = "yes", via = "conversation.started core event; links as Markdown" }
+teams = { status = "gap", issue = 1838, reason = "A Teams conversation has no title to match a project against, so no conversation.started event is raised for it." }
 
 [[capability]]
 id = "decision-requests"

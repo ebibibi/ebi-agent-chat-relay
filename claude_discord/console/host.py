@@ -82,8 +82,12 @@ class ConsoleSessionHost:
         conversation_history: ConversationHistoryReader | None = None,
         account_router: AccountRouter | None = None,
         attention_recorder: AttentionRecorder | None = None,
+        events: Any = None,
     ) -> None:
         self.frontend = frontend
+        # The core event bus: a new conversation is announced on it
+        # (``conversation.started``) the way Discord announces a new thread.
+        self._events = events
         # Human-activity metering (docs/attention.md). Only turns a caller marks
         # ``metered`` — what a person typed — are recorded.
         self._attention_recorder = attention_recorder
@@ -164,6 +168,7 @@ class ConsoleSessionHost:
             title=mark_spawned_thread_name(title, parent_thread_id=parent_thread_id),
         )
         key = surface.thread_key
+        self._announce_started(key, title)
         if child_ai is not None:
             await self._settings.pin_thread(
                 key, child_ai.backend, child_ai.model, child_ai.effort, child_ai.connection
@@ -202,8 +207,27 @@ class ConsoleSessionHost:
         *metered* marks *prompt* as typed by a person (see ``_meter``).
         """
         surface = await self.frontend.open(external_id=external_id, title=title)
+        self._announce_started(surface.thread_key, title)
         await self._submit(surface, prompt, author, brief=brief, metered=metered)
         return surface.thread_key
+
+    def _announce_started(self, key: int, title: str) -> None:
+        """Publish ``conversation.started`` (context links and other handlers)."""
+        if self._events is None:
+            return
+        from ..core_events import KIND_CONVERSATION_STARTED, CoreEvent
+
+        try:
+            self._events.publish(
+                CoreEvent(
+                    kind=KIND_CONVERSATION_STARTED,
+                    name=title,
+                    data={"thread_key": int(key), "frontend": "console"},
+                    source="console",
+                )
+            )
+        except Exception:
+            logger.warning("Could not announce conversation %s", key, exc_info=True)
 
     async def reply(
         self,

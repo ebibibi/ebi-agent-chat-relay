@@ -1,6 +1,6 @@
 """tests/test_alert_responder.py
 
-Unit tests for AlertResponderCog.
+Unit tests for AlertResponderCog (a Discord watcher that raises ``alert`` events).
 
 All configuration is sourced from environment variables; this test module sets
 ALERT_MONITOR_CHANNEL_ID before importing the Cog so module-level constants
@@ -15,15 +15,17 @@ import os
 # ALERT_CHANNEL_ID and _ALERT_PATTERN are resolved at import time.
 os.environ.setdefault("ALERT_MONITOR_CHANNEL_ID", "111111111111111111")
 
-from unittest.mock import AsyncMock, MagicMock, patch  # noqa: E402
+from unittest.mock import AsyncMock, MagicMock  # noqa: E402
 
 import discord  # noqa: E402
-import pytest  # noqa: E402
 
+from claude_discord.core_events import KIND_ALERT  # noqa: E402
 from examples.ebibot.cogs.alert_responder import (  # noqa: E402
     _ALERT_PATTERN,
     ALERT_CHANNEL_ID,
+    ALERT_INVESTIGATION,
     AlertResponderCog,
+    setup,
 )
 
 # Sanity-check: the env var we set above must have been picked up.
@@ -79,173 +81,55 @@ def _make_message(
     return msg
 
 
-def _make_bot(is_bot_author: bool = False) -> MagicMock:
+def _make_cog() -> tuple[AlertResponderCog, MagicMock]:
     bot = MagicMock(spec=discord.ext.commands.Bot)
     bot.user = MagicMock()
-    bot.user.bot = is_bot_author
-    return bot
+    investigations = MagicMock()
+    investigations.handle = AsyncMock()
+    return AlertResponderCog(bot, investigations), investigations
 
 
-def _make_cog(bot: MagicMock | None = None) -> AlertResponderCog:
-    if bot is None:
-        bot = _make_bot()
-    runner = MagicMock()
-    runner.clone = MagicMock(return_value=MagicMock())
-    components = MagicMock()
-    cog = AlertResponderCog(bot, runner, components)
-    bot_user = MagicMock()
-    cog.bot.user = bot_user
-    return cog
-
-
-# ---------------------------------------------------------------------------
-# on_message — skip conditions
-# ---------------------------------------------------------------------------
-
-
-class TestOnMessageSkip:
-    @pytest.mark.asyncio
+class TestWatcher:
     async def test_ignores_bot_own_message(self) -> None:
-        """Bot's own messages are ignored."""
-        cog = _make_cog()
-        msg = _make_message("⚠️ test")
-        msg.author = cog.bot.user  # same object → identity check passes
+        cog, investigations = _make_cog()
+        msg = _make_message("⚠️ alert")
+        msg.author = cog.bot.user
+        await cog.on_message(msg)
+        investigations.handle.assert_not_awaited()
 
-        with patch.object(cog, "_start_investigation") as mock_inv:
-            await cog.on_message(msg)
-
-        mock_inv.assert_not_called()
-
-    @pytest.mark.asyncio
     async def test_ignores_wrong_channel(self) -> None:
-        """Messages in other channels are ignored."""
-        cog = _make_cog()
-        msg = _make_message("⚠️ test", channel_id=999999)
+        cog, investigations = _make_cog()
+        await cog.on_message(_make_message("⚠️ alert", channel_id=1))
+        investigations.handle.assert_not_awaited()
 
-        with patch.object(cog, "_start_investigation") as mock_inv:
-            await cog.on_message(msg)
-
-        mock_inv.assert_not_called()
-
-    @pytest.mark.asyncio
     async def test_ignores_non_alert_message(self) -> None:
-        """Messages without the alert pattern are ignored."""
-        cog = _make_cog()
-        msg = _make_message("✅ posted: https://bsky.app/...")
+        cog, investigations = _make_cog()
+        await cog.on_message(_make_message("all good"))
+        investigations.handle.assert_not_awaited()
 
-        with patch.object(cog, "_start_investigation") as mock_inv:
-            await cog.on_message(msg)
-
-        mock_inv.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_ignores_duplicate_message(self) -> None:
-        """A message already being investigated is not queued again."""
-        cog = _make_cog()
-        msg = _make_message("⚠️ test")
-        cog._investigating.add(msg.id)
-
-        with patch.object(cog, "_start_investigation") as mock_inv:
-            await cog.on_message(msg)
-
-        mock_inv.assert_not_called()
+    async def test_alert_is_raised_as_a_core_event_handled_in_place(self) -> None:
+        cog, investigations = _make_cog()
+        msg = _make_message("[BlueSky] ⚠️ ch5: Gemini failed")
+        await cog.on_message(msg)
+        (event,) = investigations.handle.await_args.args
+        assert event.kind == KIND_ALERT
+        assert event.text == "[BlueSky] ⚠️ ch5: Gemini failed"
+        assert event.origin is msg
+        assert event.source == "discord"
 
 
-# ---------------------------------------------------------------------------
-# on_message — detection conditions
-# ---------------------------------------------------------------------------
+class TestInvestigationConfig:
+    def test_prompt_takes_the_alert_text(self) -> None:
+        assert "{text}" in ALERT_INVESTIGATION.prompt
+        assert "{alert_text}" not in ALERT_INVESTIGATION.prompt
+        assert ALERT_INVESTIGATION.kind == KIND_ALERT
 
 
-class TestOnMessageDetect:
-    @pytest.mark.asyncio
-    async def test_triggers_investigation_for_alert(self) -> None:
-        """A matching message triggers investigation."""
-        cog = _make_cog()
-        msg = _make_message("[Service] ⚠️ Gemini timed out")
-
-        with patch.object(cog, "_start_investigation", new_callable=AsyncMock) as mock_inv:
-            await cog.on_message(msg)
-
-        mock_inv.assert_awaited_once_with(msg)
-
-    @pytest.mark.asyncio
-    async def test_removes_message_from_investigating_after_completion(self) -> None:
-        """Message ID is removed from _investigating after the investigation finishes."""
-        cog = _make_cog()
-        msg = _make_message("⚠️ test")
-
-        with patch.object(cog, "_start_investigation", new_callable=AsyncMock):
-            await cog.on_message(msg)
-
-        assert msg.id not in cog._investigating
-
-    @pytest.mark.asyncio
-    async def test_removes_message_from_investigating_on_error(self) -> None:
-        """Message ID is cleaned up even if investigation raises an exception."""
-        cog = _make_cog()
-        msg = _make_message("⚠️ test")
-
-        with patch.object(
-            cog,
-            "_start_investigation",
-            new_callable=AsyncMock,
-            side_effect=RuntimeError("test error"),
-        ):
-            await cog.on_message(msg)  # exception is swallowed
-
-        assert msg.id not in cog._investigating
-
-
-# ---------------------------------------------------------------------------
-# _start_investigation — thread creation
-# ---------------------------------------------------------------------------
-
-
-class TestStartInvestigation:
-    @pytest.mark.asyncio
-    async def test_creates_thread_on_alert_message(self) -> None:
-        """A thread is created on the alert message."""
-        cog = _make_cog()
-        msg = _make_message("[Service] ⚠️ connection timeout")
-
-        with patch(
-            "examples.ebibot.cogs.alert_responder.run_claude_with_config", new_callable=AsyncMock
-        ):
-            await cog._start_investigation(msg)
-
-        msg.create_thread.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_skips_when_runner_is_none(self) -> None:
-        """No thread is created when runner is None."""
-        cog = _make_cog()
-        cog.runner = None
-        msg = _make_message("⚠️ test")
-
-        with patch(
-            "examples.ebibot.cogs.alert_responder.run_claude_with_config", new_callable=AsyncMock
-        ) as mock_run:
-            await cog._start_investigation(msg)
-
-        mock_run.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_alert_text_included_in_prompt(self) -> None:
-        """The alert message content is embedded in the prompt."""
-        cog = _make_cog()
-        alert_text = "[Service] ⚠️ connection refused"
-        msg = _make_message(alert_text)
-
-        captured_config = None
-
-        async def capture(config):  # type: ignore[no-untyped-def]
-            nonlocal captured_config
-            captured_config = config
-
-        with patch(
-            "examples.ebibot.cogs.alert_responder.run_claude_with_config", side_effect=capture
-        ):
-            await cog._start_investigation(msg)
-
-        assert captured_config is not None
-        assert alert_text in captured_config.prompt
+class TestSetup:
+    async def test_registers_the_core_handler_and_the_watcher(self) -> None:
+        bot = MagicMock(spec=discord.ext.commands.Bot)
+        bot.get_cog = MagicMock(return_value=None)
+        bot.add_cog = AsyncMock()
+        await setup(bot, MagicMock(), MagicMock())
+        added = [call.args[0].__class__.__name__ for call in bot.add_cog.await_args_list]
+        assert added == ["EventInvestigationCog", "AlertResponderCog"]

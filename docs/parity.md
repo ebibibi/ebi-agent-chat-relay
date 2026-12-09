@@ -18,11 +18,11 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 45 | 30 | 7 |
-| ❌ gap | 3 | 18 | 40 |
+| ✅ works | 45 | 33 | 8 |
+| ❌ gap | 3 | 15 | 39 |
 | ➖ n/a | 0 | 0 | 1 |
 
-**Discord only** (17): Scheduled notification (/api/schedule), Investigate alerts and job failures, Warn when two sessions edit the same file, Post project links when a conversation starts, Ask an external model one anonymized question, Estimate time spent on threads, Toggle the Codex usage line after each turn, Set a completion condition for the agent, Reset the agent session, Go back to an earlier point, Branch the conversation into a new one, Choose where the agent runs (execution environment), Manage the local model runtime (Ollama), Show or change the allowed tools, Import CLI sessions and change sync settings, Resume a previous CLI session in a new conversation, List and clean up session worktrees.
+**Discord only** (14): Warn when two sessions edit the same file, Ask an external model one anonymized question, Estimate time spent on threads, Toggle the Codex usage line after each turn, Set a completion condition for the agent, Reset the agent session, Go back to an earlier point, Branch the conversation into a new one, Choose where the agent runs (execution environment), Manage the local model runtime (Ollama), Show or change the allowed tools, Import CLI sessions and change sync settings, Resume a previous CLI session in a new conversation, List and clean up session worktrees.
 
 ## Conversation
 
@@ -56,7 +56,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 |---|---|---|---|
 | Wait for an external job and resume the conversation 🧪 | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
 | Scheduled task opens a conversation 🧪 | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
-| Scheduled notification (/api/schedule) | ✅ | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) |
+| Scheduled notification (/api/schedule) 🧪 | ✅ | ✅ | ✅ |
 | Immediate notification (/api/notify) 🧪 | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
 | Message another conversation (/api/threads/{id}/message) | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
 | Start a child conversation (/api/spawn) | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
@@ -64,28 +64,24 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Complete and archive a conversation | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
 | Receive upgrades after a merge (`/upgrade`) 🧪 | ✅ | ✅ | ✅ |
 | React to an external event (docs-sync, docs-translate) 🧪 | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
-| Investigate alerts and job failures | ✅ | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) |
+| Investigate alerts and job failures 🧪 | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
 | Warn when two sessions edit the same file | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
-| Post project links when a conversation starts | ✅ | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) |
+| Post project links when a conversation starts | ✅ | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Answer a decision request card | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Review a deck of visual checks | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 
 - **Wait for an external job and resume the conversation** on Teams: WaitWatcherCog resumes a Console or a Discord thread only; a Teams key is looked up as a Discord thread, found missing, and the resume is dropped.
 - **Scheduled task opens a conversation** on Teams: /api/tasks stores channel_id as an integer, and new conversations open on the router's primary frontend, which is Discord whenever Teams is enabled.
-- **Scheduled notification (/api/schedule)** on Console: NotificationDispatchCog posts to a Discord channel id through bot.get_channel.
-- **Scheduled notification (/api/schedule)** on Teams: NotificationDispatchCog posts to a Discord channel id through bot.get_channel.
 - **Immediate notification (/api/notify)** on Teams: /api/notify handles a Console conversation, otherwise a Discord channel id; a Teams key is not found.
 - **Message another conversation (/api/threads/{id}/message)** on Teams: _dispatch_relay delivers to a Console conversation, otherwise looks the key up as a Discord thread.
 - **Start a child conversation (/api/spawn)** on Teams: /api/spawn creates a Console conversation or a Discord thread; it cannot open a Teams conversation.
 - **Mark the outcome (candidate, waiting, review, action)** on Teams: _apply_thread_outcome looks a non-Console key up as a Discord thread and answers 404.
 - **Complete and archive a conversation** on Teams: Completion marks go through the same Console-or-Discord lookup as outcome markers.
 - **React to an external event (docs-sync, docs-translate)** on Teams: Trigger runs open on the router's primary frontend, which is Discord whenever Teams is enabled.
-- **Investigate alerts and job failures** on Console: The watchers start from messages arriving in a Discord channel.
-- **Investigate alerts and job failures** on Teams: The watchers start from messages arriving in a Discord channel.
+- **Investigate alerts and job failures** on Teams: Investigations open on the router's primary frontend, which is Discord whenever Teams is enabled.
 - **Warn when two sessions edit the same file** on Console: The lounge line reaches every session, but the in-conversation warning is sent with bot.get_channel.
 - **Warn when two sessions edit the same file** on Teams: The lounge line reaches every session, but the in-conversation warning is sent with bot.get_channel.
-- **Post project links when a conversation starts** on Console: Runs on Discord's thread-create event only.
-- **Post project links when a conversation starts** on Teams: Runs on Discord's thread-create event only.
+- **Post project links when a conversation starts** on Teams: A Teams conversation has no title to match a project against, so no conversation.started event is raised for it.
 - **Answer a decision request card** on Discord: Cards are shown and answered in the Console only; Discord shows the marker.
 - **Answer a decision request card** on Teams: Cards are shown and answered in the Console only.
 - **Review a deck of visual checks** on Discord: Decks are answered in the Console only.

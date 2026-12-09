@@ -2632,10 +2632,17 @@ async def _build_session_host(
         worktree_manager=getattr(bot, "worktree_manager", None),
         account_router=getattr(bot, "account_router", None),
         attention_recorder=_attention_recorder(api_server),
+        events=_event_bus(bot),
     )
     # The wait watcher resumes a conversation after CI; it finds this one here.
     bot.console_sessions = host  # type: ignore[attr-defined]
     return host
+
+
+def _event_bus(bot: Any) -> Any:
+    from ..core_events import event_bus
+
+    return event_bus(bot)
 
 
 async def _restore_slot_limit(api_server: ApiServer) -> None:

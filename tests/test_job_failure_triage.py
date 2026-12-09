@@ -13,15 +13,17 @@ import os
 # Set required env vars before the module under test is imported.
 os.environ.setdefault("JOB_TRIAGE_CHANNEL_ID", "222222222222222222")
 
-from unittest.mock import AsyncMock, MagicMock, patch  # noqa: E402
+from unittest.mock import AsyncMock, MagicMock  # noqa: E402
 
 import discord  # noqa: E402
-import pytest  # noqa: E402
 
+from claude_discord.core_events import KIND_JOB_FAILED  # noqa: E402
 from examples.ebibot.cogs.job_failure_triage import (  # noqa: E402
+    JOB_FAILURE_INVESTIGATION,
     JOB_TRIAGE_CHANNEL_ID,
     JobFailureTriageCog,
     _extract_failure_info,
+    failure_event_data,
 )
 
 _TEST_CHANNEL_ID: int = JOB_TRIAGE_CHANNEL_ID  # type: ignore[assignment]
@@ -108,21 +110,6 @@ def _make_message(
     return msg
 
 
-def _make_bot() -> MagicMock:
-    bot = MagicMock(spec=discord.ext.commands.Bot)
-    bot.user = MagicMock()
-    return bot
-
-
-def _make_cog(bot: MagicMock | None = None) -> JobFailureTriageCog:
-    if bot is None:
-        bot = _make_bot()
-    runner = MagicMock()
-    runner.clone = MagicMock(return_value=MagicMock())
-    components = MagicMock()
-    return JobFailureTriageCog(bot, runner, components)
-
-
 # ---------------------------------------------------------------------------
 # _extract_failure_info tests
 # ---------------------------------------------------------------------------
@@ -170,228 +157,69 @@ class TestExtractFailureInfo:
 
 
 # ---------------------------------------------------------------------------
-# on_message — skip conditions
+# The watcher raises job.failed core events
 # ---------------------------------------------------------------------------
 
 
-class TestOnMessageSkip:
-    @pytest.mark.asyncio
-    async def test_ignores_bot_own_message(self) -> None:
-        cog = _make_cog()
-        msg = _make_message(embeds=[_make_failure_embed()])
-        msg.author = cog.bot.user
+def _make_cog() -> tuple[JobFailureTriageCog, MagicMock]:
+    bot = MagicMock(spec=discord.ext.commands.Bot)
+    bot.user = MagicMock()
+    investigations = MagicMock()
+    investigations.handle = AsyncMock()
+    return JobFailureTriageCog(bot, investigations), investigations
 
-        with patch.object(cog, "_start_triage") as mock_triage:
-            await cog.on_message(msg)
 
-        mock_triage.assert_not_called()
-
-    @pytest.mark.asyncio
+class TestWatcher:
     async def test_ignores_wrong_channel(self) -> None:
-        cog = _make_cog()
-        msg = _make_message(embeds=[_make_failure_embed()], channel_id=999999)
+        cog, investigations = _make_cog()
+        await cog.on_message(_make_message([_make_failure_embed()], channel_id=1))
+        investigations.handle.assert_not_awaited()
 
-        with patch.object(cog, "_start_triage") as mock_triage:
-            await cog.on_message(msg)
-
-        mock_triage.assert_not_called()
-
-    @pytest.mark.asyncio
     async def test_ignores_message_without_embeds(self) -> None:
-        cog = _make_cog()
-        msg = _make_message(embeds=[])
+        cog, investigations = _make_cog()
+        await cog.on_message(_make_message([]))
+        investigations.handle.assert_not_awaited()
 
-        with patch.object(cog, "_start_triage") as mock_triage:
-            await cog.on_message(msg)
-
-        mock_triage.assert_not_called()
-
-    @pytest.mark.asyncio
     async def test_ignores_success_embed(self) -> None:
-        cog = _make_cog()
-        msg = _make_message(embeds=[_make_success_embed()])
+        cog, investigations = _make_cog()
+        await cog.on_message(_make_message([_make_success_embed()]))
+        investigations.handle.assert_not_awaited()
 
-        with patch.object(cog, "_start_triage") as mock_triage:
-            await cog.on_message(msg)
-
-        mock_triage.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_ignores_duplicate_message(self) -> None:
-        cog = _make_cog()
-        msg = _make_message(embeds=[_make_failure_embed()])
-        cog._triaging.add(msg.id)
-
-        with patch.object(cog, "_start_triage") as mock_triage:
-            await cog.on_message(msg)
-
-        mock_triage.assert_not_called()
-
-    @pytest.mark.asyncio
     async def test_ignores_non_webhook_message(self) -> None:
-        """Non-webhook messages (e.g. regular user messages) are ignored."""
-        cog = _make_cog()
-        msg = _make_message(embeds=[_make_failure_embed()], webhook_id=None)
+        cog, investigations = _make_cog()
+        await cog.on_message(_make_message([_make_failure_embed()], webhook_id=None))
+        investigations.handle.assert_not_awaited()
 
-        with patch.object(cog, "_start_triage") as mock_triage:
-            await cog.on_message(msg)
+    async def test_failure_is_raised_as_a_core_event(self) -> None:
+        cog, investigations = _make_cog()
+        msg = _make_message([_make_failure_embed()])
+        await cog.on_message(msg)
+        (event,) = investigations.handle.await_args.args
+        assert event.kind == KIND_JOB_FAILED
+        assert event.name == "bluesky_youtube_post"
+        assert event.data["job_id"] == "bluesky_youtube_post"
+        assert event.data["emoji"] == "🚨"
+        assert event.origin is msg
 
-        mock_triage.assert_not_called()
-
-
-# ---------------------------------------------------------------------------
-# on_message — detection
-# ---------------------------------------------------------------------------
-
-
-class TestOnMessageDetect:
-    @pytest.mark.asyncio
-    async def test_triggers_triage_for_failure(self) -> None:
-        cog = _make_cog()
-        msg = _make_message(embeds=[_make_failure_embed()])
-
-        with patch.object(cog, "_start_triage", new_callable=AsyncMock) as mock_triage:
-            await cog.on_message(msg)
-
-        mock_triage.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_triggers_triage_for_timeout(self) -> None:
-        cog = _make_cog()
-        msg = _make_message(embeds=[_make_timeout_embed()])
-
-        with patch.object(cog, "_start_triage", new_callable=AsyncMock) as mock_triage:
-            await cog.on_message(msg)
-
-        mock_triage.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_removes_from_triaging_after_completion(self) -> None:
-        cog = _make_cog()
-        msg = _make_message(embeds=[_make_failure_embed()])
-
-        with patch.object(cog, "_start_triage", new_callable=AsyncMock):
-            await cog.on_message(msg)
-
-        assert msg.id not in cog._triaging
-
-    @pytest.mark.asyncio
-    async def test_removes_from_triaging_on_error(self) -> None:
-        cog = _make_cog()
-        msg = _make_message(embeds=[_make_failure_embed()])
-
-        with patch.object(
-            cog, "_start_triage", new_callable=AsyncMock, side_effect=RuntimeError("boom")
-        ):
-            await cog.on_message(msg)
-
-        assert msg.id not in cog._triaging
+    async def test_timeout_gets_its_own_emoji(self) -> None:
+        cog, investigations = _make_cog()
+        await cog.on_message(_make_message([_make_timeout_embed()]))
+        (event,) = investigations.handle.await_args.args
+        assert event.data["emoji"] == "⏰"
 
 
-# ---------------------------------------------------------------------------
-# _start_triage — thread creation and Claude invocation
-# ---------------------------------------------------------------------------
+class TestInvestigationConfig:
+    def test_prompt_names_the_job_fields(self) -> None:
+        for key in ("{job_name}", "{job_id}", "{error}", "{schedule}"):
+            assert key in JOB_FAILURE_INVESTIGATION.prompt
+        assert JOB_FAILURE_INVESTIGATION.kind == KIND_JOB_FAILED
 
-
-class TestStartTriage:
-    @pytest.mark.asyncio
-    async def test_creates_thread_on_failure_message(self) -> None:
-        cog = _make_cog()
-        embed = _make_failure_embed()
-        msg = _make_message(embeds=[embed])
-
-        with patch(
-            "examples.ebibot.cogs.job_failure_triage.run_claude_with_config",
-            new_callable=AsyncMock,
-        ):
-            await cog._start_triage(msg, _extract_failure_info(embed))
-
-        msg.create_thread.assert_awaited_once()
-        # Thread name should contain the job name
-        call_kwargs = msg.create_thread.call_args
-        assert "bluesky_youtube_post" in call_kwargs.kwargs.get(
-            "name", call_kwargs.args[0] if call_kwargs.args else ""
-        )
-
-    @pytest.mark.asyncio
-    async def test_skips_when_runner_is_none(self) -> None:
-        cog = _make_cog()
-        cog.runner = None
-        embed = _make_failure_embed()
-        msg = _make_message(embeds=[embed])
-
-        with patch(
-            "examples.ebibot.cogs.job_failure_triage.run_claude_with_config",
-            new_callable=AsyncMock,
-        ) as mock_run:
-            await cog._start_triage(msg, _extract_failure_info(embed))
-
-        mock_run.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_prompt_includes_job_details(self) -> None:
-        cog = _make_cog()
-        embed = _make_failure_embed(
-            job_id="bluesky_youtube_post",
-            error="```\nHTTP 429: rate limit\n```",
-        )
-        msg = _make_message(embeds=[embed])
-
-        captured_config = None
-
-        async def capture(config):  # type: ignore[no-untyped-def]
-            nonlocal captured_config
-            captured_config = config
-
-        with patch(
-            "examples.ebibot.cogs.job_failure_triage.run_claude_with_config",
-            side_effect=capture,
-        ):
-            await cog._start_triage(msg, _extract_failure_info(embed))
-
-        assert captured_config is not None
-        assert "bluesky_youtube_post" in captured_config.prompt
-        assert "429" in captured_config.prompt
-
-    @pytest.mark.asyncio
-    async def test_uses_current_backend_from_components(self) -> None:
-        cog = _make_cog()
-        codex_runner = MagicMock()
-        cog.components.backend_factory = MagicMock()
-        cog.components.backend_factory.build.return_value = codex_runner
-        cog.components.backend_settings = MagicMock()
-        cog.components.backend_settings.current_backend = AsyncMock(return_value="codex")
-        cog.components.backend_settings.current_model = AsyncMock(return_value=None)
-        cog.components.backend_settings.current_effort = AsyncMock(return_value=None)
-        embed = _make_failure_embed()
-        msg = _make_message(embeds=[embed])
-        msg.create_thread.return_value.id = 1357
-
-        with patch(
-            "examples.ebibot.cogs.job_failure_triage.run_claude_with_config",
-            new_callable=AsyncMock,
-        ) as mock_run:
-            await cog._start_triage(msg, _extract_failure_info(embed))
-
-        cog.runner.clone.assert_not_called()
-        cog.components.backend_factory.build.assert_called_once_with(
-            backend="codex", model=None, thread_id=1357
-        )
-        run_config = mock_run.call_args[0][0]
-        assert run_config.runner is codex_runner
-        assert run_config.backend_settings is cog.components.backend_settings
-
-    @pytest.mark.asyncio
-    async def test_skips_non_text_channel(self) -> None:
-        cog = _make_cog()
-        embed = _make_failure_embed()
-        msg = _make_message(embeds=[embed])
-        msg.channel = MagicMock(spec=discord.DMChannel)  # Not a TextChannel
-
-        with patch(
-            "examples.ebibot.cogs.job_failure_triage.run_claude_with_config",
-            new_callable=AsyncMock,
-        ) as mock_run:
-            await cog._start_triage(msg, _extract_failure_info(embed))
-
-        mock_run.assert_not_awaited()
+    def test_event_data_adds_the_emoji(self) -> None:
+        info = {
+            "title": "Job Timeout",
+            "job_name": "j",
+            "job_id": "j",
+            "error": "e",
+            "schedule": "s",
+        }
+        assert failure_event_data(info)["emoji"] == "⏰"

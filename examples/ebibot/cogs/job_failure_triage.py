@@ -1,12 +1,14 @@
 """job_failure_triage.py — auto-investigate scheduler job failures (custom Cog)
 
-Watches a Discord channel for scheduler webhook messages containing failure
-or timeout embeds. When detected, creates a thread and launches a Claude Code
-session to investigate the root cause and attempt a fix.
+Handles the ``job.failed`` core event (ADR-0040): an agent investigates the
+root cause and attempts a fix in a conversation. A Discord channel watcher
+raises the event for scheduler webhook messages containing failure or timeout
+embeds; ``POST /api/events`` raises it without Discord.
 
 Configuration (environment variables):
-    JOB_TRIAGE_CHANNEL_ID  (required) Channel ID to monitor for job failure embeds.
-                           If not set the Cog is silently disabled.
+    JOB_TRIAGE_CHANNEL_ID  Channel ID to monitor for job failure embeds. Without
+                           it no channel is watched; failures still arrive via
+                           POST /api/events.
     DISCORD_OWNER_ID       (optional) User ID to @-mention in the thread.
 
 Detection criteria:
@@ -25,14 +27,12 @@ import re
 import discord
 from discord.ext import commands
 
-from claude_discord.cogs._run_helper import run_claude_with_config
-from claude_discord.cogs.headless_backend import (
-    backend_factory_from_components,
-    backend_settings_from_components,
-    build_headless_runner,
+from claude_discord.cogs.event_investigation import (
+    EventInvestigationCog,
+    Investigation,
+    register_investigation,
 )
-from claude_discord.cogs.run_config import RunConfig
-from claude_discord.thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
+from claude_discord.core_events import KIND_JOB_FAILED, CoreEvent
 
 logger = logging.getLogger(__name__)
 
@@ -111,122 +111,75 @@ def _extract_failure_info(embed: discord.Embed) -> dict[str, str] | None:
 # Cog
 # ---------------------------------------------------------------------------
 
+JOB_FAILURE_INVESTIGATION = Investigation(
+    kind=KIND_JOB_FAILED,
+    title="{emoji} Triage: {job_name}",
+    prompt=_INVESTIGATION_PROMPT,
+    notice="{emoji} **{job_name}** の失敗を検知。 AI が調査を開始します...",
+    discord_mention=(
+        f"<@{os.environ['DISCORD_OWNER_ID']}> " if os.environ.get("DISCORD_OWNER_ID") else ""
+    ),
+    defaults={"emoji": "🚨", "title": "Job Failed"},
+)
+
+
+def failure_event_data(failure_info: dict[str, str]) -> dict[str, str]:
+    """The ``job.failed`` event data for a parsed scheduler embed."""
+    emoji = "🚨" if failure_info["title"] == "Job Failed" else "⏰"
+    return {**failure_info, "emoji": emoji}
+
 
 class JobFailureTriageCog(commands.Cog):
-    """Watches for scheduler job failure embeds and auto-investigates them."""
+    """Watches for scheduler failure embeds and raises each as a ``job.failed`` event."""
 
-    def __init__(self, bot: commands.Bot, runner: object, components: object) -> None:
+    def __init__(self, bot: commands.Bot, investigations: EventInvestigationCog) -> None:
         self.bot = bot
-        self.runner = runner
-        self.components = components
-        self._triaging: set[int] = set()
+        self.investigations = investigations
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:
         """Check each incoming message for job failure embeds."""
         if message.author == self.bot.user:
             return
-
         if JOB_TRIAGE_CHANNEL_ID is None or message.channel.id != JOB_TRIAGE_CHANNEL_ID:
             return
-
         # Only process webhook messages (scheduler sends via webhook)
-        if not message.webhook_id:
+        if not message.webhook_id or not message.embeds:
             return
-
-        if not message.embeds:
-            return
-
-        # Check the first embed for failure/timeout
         failure_info = _extract_failure_info(message.embeds[0])
         if failure_info is None:
             return
-
-        if message.id in self._triaging:
-            return
-
-        self._triaging.add(message.id)
-        try:
-            await self._start_triage(message, failure_info)
-        except Exception:
-            logger.exception(
-                "JobFailureTriageCog: unexpected error during triage (message_id=%d)",
-                message.id,
-            )
-        finally:
-            self._triaging.discard(message.id)
-
-    async def _start_triage(
-        self, alert_message: discord.Message, failure_info: dict[str, str]
-    ) -> None:
-        """Create a thread and run Claude Code to investigate the failure."""
-        if not isinstance(alert_message.channel, discord.TextChannel):
-            logger.warning("JobFailureTriageCog: channel is not a TextChannel — skipping")
-            return
-
-        if self.runner is None:
-            logger.warning("JobFailureTriageCog: runner is None — cannot start Claude")
-            return
-
-        job_name = failure_info["job_name"]
-        title_emoji = "🚨" if failure_info["title"] == "Job Failed" else "⏰"
-
-        logger.info(
-            "JobFailureTriageCog: %s detected for %s (message=%d) — starting triage",
-            failure_info["title"],
-            job_name,
-            alert_message.id,
-        )
-
-        thread = await alert_message.create_thread(
-            name=f"{title_emoji} Triage: {job_name}"[:100],
-            auto_archive_duration=THREAD_AUTO_ARCHIVE_MINUTES,
-        )
-
-        owner_id = os.environ.get("DISCORD_OWNER_ID", "")
-        mention = f"<@{owner_id}> " if owner_id else ""
-        await thread.send(
-            f"{mention}{title_emoji} **{job_name}** の失敗を検知。 AI が調査を開始します..."
-        )
-
-        prompt = _INVESTIGATION_PROMPT.format(**failure_info)
-
-        session_repo = getattr(self.components, "session_repo", None)
-        registry = getattr(self.bot, "session_registry", None)
-        lounge_repo = getattr(self.components, "lounge_repo", None)
-
-        backend_settings = backend_settings_from_components(self.components)
-        cloned_runner = await build_headless_runner(
-            self.runner,
-            factory=backend_factory_from_components(self.components),
-            settings=backend_settings,
-            thread_id=thread.id,
-        )
-
-        await run_claude_with_config(
-            RunConfig(
-                thread=thread,
-                runner=cloned_runner,
-                prompt=prompt,
-                session_id=None,
-                repo=session_repo,
-                registry=registry,
-                lounge_repo=lounge_repo,
-                backend_settings=backend_settings,
+        # Handled in place so the thread opens under the failure message.
+        await self.investigations.handle(
+            CoreEvent(
+                kind=KIND_JOB_FAILED,
+                name=failure_info["job_name"],
+                data=failure_event_data(failure_info),
+                source="discord",
+                origin=message,
             )
         )
 
 
 async def setup(bot: commands.Bot, runner: object, components: object) -> None:
-    """Entry point called by the custom Cog loader."""
+    """Entry point called by the custom Cog loader.
+
+    The ``job.failed`` core event is handled with or without Discord (``POST
+    /api/events`` with ``{"kind": "job.failed", "name": "<job>", "data": {"job_id":
+    ..., "error": ..., "schedule": ...}}``); the channel watcher is one more way to
+    raise it.
+    """
+    investigations = await register_investigation(
+        bot, runner, components, JOB_FAILURE_INVESTIGATION
+    )
     if JOB_TRIAGE_CHANNEL_ID is None:
-        logger.warning(
-            "JobFailureTriageCog: JOB_TRIAGE_CHANNEL_ID is not set — Cog disabled. "
-            "Set the environment variable to enable job failure auto-triage."
+        logger.info(
+            "JobFailureTriageCog: JOB_TRIAGE_CHANNEL_ID is not set — no channel is watched; "
+            "failures arrive through POST /api/events only."
         )
         return
 
-    await bot.add_cog(JobFailureTriageCog(bot, runner, components))
+    await bot.add_cog(JobFailureTriageCog(bot, investigations))
     logger.info(
         "JobFailureTriageCog loaded — monitoring channel %d for job failure embeds",
         JOB_TRIAGE_CHANNEL_ID,

@@ -17,6 +17,9 @@ enabled, a Console conversation when it is not.
 | `upgrade.requested` | (any) | `AutoUpgradeCog` | post-merge webhook message, `/upgrade`, `POST /api/events` |
 | `upstream.advanced` | `origin/main` | `WebhookTriggerCog` with `upstream_trigger` | the auto-upgrade's own check of the upstream branch |
 | `trigger` | the trigger's prefix, e.g. `🔄 docs-sync` | `WebhookTriggerCog` | webhook message, `POST /api/events`, `upstream.advanced` |
+| `alert` | (any) | `EventInvestigationCog` | a channel watcher, `POST /api/events` |
+| `job.failed` | the job's name | `EventInvestigationCog` | a channel watcher, `POST /api/events` |
+| `conversation.started` | the conversation's title | `ContextLinksCog` | the Ebi AI Console when a conversation opens (Discord uses its own thread-create event) |
 
 `GET /api/events` lists the kinds this deployment handles and who handles them.
 
@@ -72,10 +75,45 @@ of commits whose subject starts with one of `upstream_skip_prefixes` (default:
 its own merge. Unlike the post-merge workflow, it does not look for an already open
 docs-sync pull request.
 
+## Alerts and failed jobs
+
+`EventInvestigationCog` starts an agent run for each configured kind. An
+`Investigation` (kind, title, prompt, opening notice) is server-side; the event only fills
+in `{text}`, `{name}` and the keys of `data`, and missing values read `unknown`. Values are
+inserted once and never read as a template. The same event is not investigated twice at
+the same time. A consumer adds kinds with `register_investigation(bot, runner, components,
+Investigation(...))`; the ebibot examples register `alert` and `job.failed` and keep
+their Discord channel watchers as one more way to raise them:
+
+```sh
+curl -s -X POST "$CCDB_API_URL/api/events" -H "Content-Type: application/json" \
+  -d '{"kind": "job.failed", "name": "nightly_backup",
+       "data": {"job_id": "nightly_backup", "error": "exit 1", "schedule": "0 3 * * *"}}'
+```
+
+A run raised from a Discord message opens its thread under that message, as the
+watchers always did. A run raised any other way opens a conversation on the primary frontend.
+
+## Scheduled notifications
+
+`POST /api/schedule` delivers to the conversation its `channel_id` names, on any
+frontend: a Console or Teams conversation gets a message, while a Discord channel or
+thread gets the embed it always did. Without Discord, a notification with no target
+(or one whose old Discord channel no longer resolves) opens its own conversation on the
+primary frontend instead of failing. In a Discord deployment a notification without a
+target still fails, as before.
+
+## Context links
+
+When the Console opens a conversation (a new one, or a child from `/api/spawn`), it
+publishes `conversation.started`. `ContextLinksCog` matches the title against its
+configuration and posts the links as Markdown. Discord keeps using its thread-create event.
+
 ## Still Discord-only
 
-Tracked in the [parity matrix](parity.md): alert and job-failure watchers, scheduled
-notifications and the context links posted when a conversation starts move to core
-events next (#1844). A trigger's conversation opens on the primary frontend, which is
-Discord whenever Discord is enabled, so a Teams user reaches it once conversations are
-routed per person (#1846).
+Tracked in the [parity matrix](parity.md). Triggers, investigations and new
+conversations open on the primary frontend, which is Discord whenever Discord is
+enabled, so a Teams user reaches them once conversations are routed per person
+(#1846). A Teams conversation has no title, so no `conversation.started` is raised for it.
+Senders that today post to a Discord webhook (a scheduler reporting failed jobs, a monitor
+posting alerts) must call `POST /api/events` to reach a deployment without Discord.
