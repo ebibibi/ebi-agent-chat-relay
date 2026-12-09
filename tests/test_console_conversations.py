@@ -355,6 +355,30 @@ async def test_notify_still_goes_to_discord_for_other_ids(tmp_path) -> None:
     bot.get_channel.assert_called_once_with(999)
 
 
+async def test_notify_unknown_target_is_404_without_discord(tmp_path) -> None:
+    """A sender recreates its conversation on 404; a headless relay has no Discord ids (#1861)."""
+    api, _conversations, bot = await _notify_api(tmp_path)
+    bot.headless = True
+    async with TestClient(TestServer(api.app)) as client:
+        response = await client.post("/api/notify", json={"channel_id": 999, "message": "hi"})
+    assert response.status == 404
+    bot.get_channel.assert_not_called()
+
+
+async def test_notify_maps_discord_not_found_and_forbidden(tmp_path) -> None:
+    import discord
+
+    api, _conversations, bot = await _notify_api(tmp_path)
+    gone = MagicMock(status=404, reason="Not Found")
+    denied = MagicMock(status=403, reason="Forbidden")
+    body = {"channel_id": 999, "message": "hi"}
+    async with TestClient(TestServer(api.app)) as client:
+        bot.fetch_channel = AsyncMock(side_effect=discord.NotFound(gone, "Unknown Channel"))
+        assert (await client.post("/api/notify", json=body)).status == 404
+        bot.fetch_channel = AsyncMock(side_effect=discord.Forbidden(denied, "Missing Access"))
+        assert (await client.post("/api/notify", json=body)).status == 403
+
+
 async def test_a_wait_resumes_a_console_conversation(env) -> None:
     from claude_discord.cogs.wait_watcher import WaitWatcherCog
 

@@ -791,10 +791,22 @@ class ApiServer:
         if (sent := await self._notify_console(channel_id, message)) is not None:
             return sent
 
+        # 404/403 mean "this conversation is gone": a sender that keeps one
+        # dedicated conversation recreates it, while a 500 (relay trouble) must
+        # not make it open a duplicate (#1861).
+        if getattr(self.bot, "headless", False) is True:
+            return web.json_response({"error": "Conversation not found"}, status=404)
+
+        import discord as _discord
+
         raw_channel = self.bot.get_channel(channel_id)
         if not raw_channel:
             try:
                 raw_channel = await self.bot.fetch_channel(channel_id)
+            except _discord.NotFound as e:
+                return web.json_response({"error": str(e)}, status=404)
+            except _discord.Forbidden as e:
+                return web.json_response({"error": str(e)}, status=403)
             except Exception as e:
                 return web.json_response({"error": str(e)}, status=500)
 
