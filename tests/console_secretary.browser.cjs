@@ -31,7 +31,8 @@ const secretary = {
       {label: 'A Merge', effect: 'Ships today; can be rolled back', recommended: true},
       {label: 'B Wait', effect: 'Ships Monday with the next batch', recommended: false}], {reasons: ['priority']}),
     card(12, 't2', 'action', 'Approve the customer form in the portal', [
-      {label: 'Done', effect: 'The agent sends the form', recommended: false}]),
+      {label: 'Done', effect: 'The agent sends the form', recommended: false}],
+      {reasons: ['auth', 'due', 'leverage', 'action'], rank: {due_at: '2026-12-10T09:00:00Z', ai_minutes: 120}}),
     card(13, 't1', 'waiting', 'Third question', [
       {label: 'Yes', effect: 'Go', recommended: true}, {label: 'No', effect: 'Stop', recommended: false}]),
     card(14, 't1', 'waiting', 'Fourth question', [
@@ -109,6 +110,11 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   assert.match(first, /何の話：The relay ships a release/);
   assert.match(first, /A Merge.*おすすめ/s);
   assert.match(first, /期限：Today 18:00/);
+  // Why the card ranks here (ADR-0041): a sign-in wait, its due date, the agent time it unblocks.
+  const second = await cards.nth(1).locator('.sec-meta').innerText();
+  assert.match(second, /🔑 認証待ち/);
+  assert.match(second, /期限 12\/10/);
+  assert.match(second, /解除後 AI 約2時間/);
   assert.match(await page.locator('.sec-unexplained').innerText(), /Old thread/);
   assert.match(await page.locator('.sec-working').innerText(), /Docs sync/);
   assert.match(await page.locator('.sec-done').innerText(), /Weekly digest/);

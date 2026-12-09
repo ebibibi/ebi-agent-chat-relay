@@ -47,6 +47,13 @@ LABELS: dict[str, dict[str, str]] = {
         "recommended": "推奨",
         "night": "🌙 夜番が任せたもの",
         "window": "{since} 以降",
+        "auth": "🔑 認証待ち",
+        "overdue": "期限超過 {due}",
+        "due_soon": "期限 {due}",
+        "due": "期限 {due}",
+        "leverage": "解除後 AI 約{span}",
+        "hours": "{n}時間",
+        "minutes": "{n}分",
     },
     "en": {
         "title": "☀️ Morning brief",
@@ -58,6 +65,13 @@ LABELS: dict[str, dict[str, str]] = {
         "candidate": "completion candidate",
         "recommended": "recommended",
         "night": "🌙 Handed over by the night shift",
+        "auth": "🔑 sign-in wait",
+        "overdue": "overdue since {due}",
+        "due_soon": "due {due}",
+        "due": "due {due}",
+        "leverage": "unblocks ~{span} of agent work",
+        "hours": "{n}h",
+        "minutes": "{n} min",
         "window": "since {since}",
     },
 }
@@ -164,6 +178,8 @@ async def build_morning_brief(
                 "kind": c.get("kind"),
                 "recommended": _recommended(c.get("card") or {}),
                 "deadline": (c.get("card") or {}).get("deadline"),
+                "reasons": list(c.get("reasons") or []),
+                "rank": dict(c.get("rank") or {}),
                 "link": _link(c["id"], base_url),
             }
             for c in cards[:TOP_DECISIONS]
@@ -223,6 +239,30 @@ async def _continuing(
     }
 
 
+#: Reasons the morning brief words; the rest (status, priority) the title already implies.
+_RANKING_REASONS = ("auth", "overdue", "due_soon", "due", "leverage")
+
+
+def _span(minutes: int, t: Mapping[str, str]) -> str:
+    if minutes >= 60:
+        return t["hours"].format(n=round(minutes / 60))
+    return t["minutes"].format(n=minutes)
+
+
+def _why(decision: Mapping[str, Any], t: Mapping[str, str]) -> str:
+    """Why a decision ranks where it does, in one short phrase list (ADR-0041)."""
+    rank = decision.get("rank") or {}
+    due = _parse(rank.get("due_at"))
+    when = due.astimezone().strftime("%m/%d %H:%M") if due else ""
+    minutes = rank.get("ai_minutes") or 0
+    words = []
+    for code in decision.get("reasons") or []:
+        if code not in _RANKING_REASONS:
+            continue
+        words.append(t[code].format(due=when, span=_span(int(minutes), t)))
+    return "・".join(words) if t is LABELS["ja"] else ", ".join(words)
+
+
 def render_markdown(brief: Mapping[str, Any], lang: str = "ja") -> str:
     """The brief as one message, ready to post."""
     t = LABELS.get(lang, LABELS["en"])
@@ -249,6 +289,7 @@ def render_markdown(brief: Mapping[str, Any], lang: str = "ja") -> str:
         "decide",
         [
             f"- [{d['title']}]({d['link']})"
+            + (f"（{why}）" if (why := _why(d, t)) else "")
             + (f" — {t['recommended']}: {d['recommended']}" if d.get("recommended") else "")
             for d in brief["decide"]
         ],

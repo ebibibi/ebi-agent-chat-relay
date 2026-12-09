@@ -50,7 +50,7 @@ from aiohttp import web
 from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from ..decision_request import material_state
-from .guide import reasons
+from .guide import DUE_SOON, reasons
 
 if TYPE_CHECKING:
     from .server import ConsoleServer
@@ -91,6 +91,70 @@ def _order(item: Mapping[str, Any]) -> tuple[Any, ...]:
     )
 
 
+#: Agent time an answer unblocks from which a card counts as high leverage.
+LEVERAGE_MINUTES = 60
+
+# Ranking tiers (ADR-0041): what the person finishes fastest for the most agent work first.
+_TIER_AUTH = 0  # a sign-in wait: seconds for the person, then an agent resumes at once
+_TIER_DUE = 1  # overdue or due within DUE_SOON
+_TIER_LEVERAGE = 2  # an answer unblocks at least LEVERAGE_MINUTES of agent work
+_TIER_REST = 3  # Focus's order, as before
+
+
+def _rank(
+    request: Mapping[str, Any], item: Mapping[str, Any], *, now: datetime
+) -> tuple[tuple[Any, ...], dict[str, Any]]:
+    """The sort key of a standing request and the facts behind it, shown on the card.
+
+    A request without ``due_at`` or ``unblocks`` keeps Focus's order (the last tier), so
+    requests written before ADR-0041 rank as they did.
+    """
+    card = request.get("card") or {}
+    unblocks = card.get("unblocks") if isinstance(card.get("unblocks"), Mapping) else {}
+    auth = unblocks.get("kind") == "auth"
+    minutes = unblocks.get("ai_minutes")
+    minutes = minutes if isinstance(minutes, int) and not isinstance(minutes, bool) else None
+    due = _parse(card.get("due_at")) or _parse(item.get("due_at"))
+    overdue = bool(item.get("overdue")) or (due is not None and due < now)
+    due_soon = not overdue and due is not None and due - now < DUE_SOON
+    leverage = (minutes or 0) >= LEVERAGE_MINUTES
+    due_key = due.timestamp() if due is not None else float("inf")
+    if auth:
+        key: tuple[Any, ...] = (_TIER_AUTH, due_key, -(minutes or 0))
+    elif overdue or due_soon:
+        key = (_TIER_DUE, due_key, -(minutes or 0))
+    elif leverage:
+        key = (_TIER_LEVERAGE, -(minutes or 0), due_key)
+    else:
+        key = (_TIER_REST,)
+    facts = {
+        "auth": auth,
+        "due_at": due.isoformat() if due is not None else None,
+        "overdue": overdue,
+        "due_soon": due_soon,
+        "ai_minutes": minutes,
+        "leverage": leverage,
+    }
+    return (*key, _order(item), request["id"]), facts
+
+
+def _card_reasons(item: Mapping[str, Any], facts: Mapping[str, Any], *, now: datetime) -> list[str]:
+    """Why the card ranks where it does, most compelling first (codes the client words)."""
+    out = ["auth"] if facts["auth"] else []
+    if facts["overdue"]:
+        out.append("overdue")
+    elif facts["due_soon"]:
+        out.append("due_soon")
+    elif facts["due_at"]:
+        out.append("due")
+    if facts["leverage"]:
+        out.append("leverage")
+    out.extend(
+        r for r in reasons(item, now=now) if r not in out and r not in {"overdue", "due_soon"}
+    )
+    return out
+
+
 def _title(item: Mapping[str, Any]) -> str:
     return item.get("title") or item.get("thread_name") or ""
 
@@ -107,7 +171,13 @@ def _stands(request: Mapping[str, Any], item: Mapping[str, Any] | None) -> bool:
     return status not in _FINISHED_STATUSES
 
 
-def _card(request: Mapping[str, Any], item: Mapping[str, Any], *, now: datetime) -> dict[str, Any]:
+def _card(
+    request: Mapping[str, Any],
+    item: Mapping[str, Any],
+    facts: Mapping[str, Any],
+    *,
+    now: datetime,
+) -> dict[str, Any]:
     return {
         "request_id": request["id"],
         "deferred_at": request.get("deferred_at"),
@@ -123,7 +193,8 @@ def _card(request: Mapping[str, Any], item: Mapping[str, Any], *, now: datetime)
             (request.get("detail") or {}).get("materials"), request.get("files") or []
         ),
         "since": request.get("created_at"),
-        "reasons": reasons(item, now=now),
+        "reasons": _card_reasons(item, facts, now=now),
+        "rank": {"due_at": facts["due_at"], "ai_minutes": facts["ai_minutes"]},
         "place": item.get("place"),
         "parent_id": item.get("parent_id"),
     }
@@ -181,8 +252,10 @@ def build_secretary(
         for r in requests
         if _stands(r, by_thread.get(str(r.get("thread_id"))))
     ]
-    standing.sort(key=lambda pair: (_order(pair[1]), pair[0]["id"]))
-    cards = [_card(r, i, now=now) for r, i in standing]
+    ranked = sorted(
+        ((r, i, *_rank(r, i, now=now)) for r, i in standing), key=lambda entry: entry[2]
+    )
+    cards = [_card(r, i, facts, now=now) for r, i, _, facts in ranked]
     deferred = [c for c in cards if c["deferred_at"]]
     decide = [c for c in cards if not c["deferred_at"] and c["kind"] != "review"]
     review = [c for c in cards if not c["deferred_at"] and c["kind"] == "review"]

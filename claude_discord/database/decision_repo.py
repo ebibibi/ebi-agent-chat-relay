@@ -44,6 +44,9 @@ class DecisionRequest:
     deferred_at: str | None = None
     #: ``{"after": ISO 8601, "scope": key}`` when the card may proceed unanswered (#1478).
     if_no_answer: dict[str, str] | None = None
+    #: Machine-readable deadline and what an answer unblocks, for the ranking (ADR-0041).
+    due_at: str | None = None
+    unblocks: dict[str, Any] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -60,6 +63,8 @@ class DecisionRequest:
                 "options": self.options,
                 "deadline": self.deadline,
                 **({"if_no_answer": self.if_no_answer} if self.if_no_answer else {}),
+                **({"due_at": self.due_at} if self.due_at else {}),
+                **({"unblocks": self.unblocks} if self.unblocks else {}),
             },
             "detail": self.detail,
             "created_at": self.created_at,
@@ -90,6 +95,8 @@ def _row(row: aiosqlite.Row) -> DecisionRequest:
         if_no_answer=card.get("if_no_answer")
         if isinstance(card.get("if_no_answer"), dict)
         else None,
+        due_at=card.get("due_at") if isinstance(card.get("due_at"), str) else None,
+        unblocks=card.get("unblocks") if isinstance(card.get("unblocks"), dict) else None,
     )
 
 

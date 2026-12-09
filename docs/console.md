@@ -178,9 +178,14 @@ Deadline: before the deletion on 11/17
 [A Delete as is] [B Export first] [✏️ Another answer]   More ▾
 ```
 
-- **🔴 Decide now** — cards for questions (❓) and steps only you can do (📋), ranked like
-  Focus with your own threads before delegated ones; the first three show, the rest are one
-  click away. A button sends the choice to the thread that asked, restating the question
+- **🔴 Decide now** — cards for questions (❓) and steps only you can do (📋), ranked by
+  urgency and leverage ([ADR-0041](adr/0041-rank-secretary-cards-by-urgency-and-leverage.md)):
+  sign-in waits first (a request with `"unblocks": {"kind": "auth"}`), then overdue or due
+  within 24 hours (`"due_at"`, else the work item's deadline), then answers that unblock at
+  least an hour of agent work (`"unblocks": {"ai_minutes": 60+}`), then like Focus with your
+  own threads before delegated ones. Each card shows why it is there ("🔑 sign-in wait",
+  "due 12/10", "unblocks ~2h of agent work"), and the morning brief prints the same reasons.
+  The first three show, the rest are one click away. A button sends the choice to the thread that asked, restating the question
   (`「<title>」への回答: <label> — <effect>`), through the same reply endpoint as the detail pane.
   **✏️ Another answer** sends words of your own the same way. **More ▾** unfolds the full
   request: what it is about, what is happening and why now, what to decide, the choices and

@@ -36,7 +36,8 @@ window.ConsoleSecretary = (() => {
       show_more: (n) => `Show ${n} more`, answer: (q, a) => `Answer to "${q}": ${a}`,
       none_working: "No agent is working right now.", none_done: "Nothing finished yet today.",
       list_more: (n) => `and ${n} more`,
-      reasons: { overdue: "overdue", due_soon: "due within 24h", priority: "high priority" },
+      reasons: { auth: "🔑 sign-in wait", overdue: "overdue", due_soon: "due within 24h", priority: "high priority",
+        due: (r) => r.due_at ? `due ${day(r.due_at)}` : "", leverage: (r) => r.ai_minutes ? `unblocks ~${span(r.ai_minutes, "en")} of agent work` : "" },
       kind: { waiting: "❓ question", action: "📋 only you can do it", review: "👀 to review" },
       status: { waiting: "❓ asked you", action: "📋 only you can do it", review: "👀 to review", error: "⚠️ failed" },
       detail_parts: [["about", "What this is about"], ["now", "What is happening, and why now"],
@@ -61,7 +62,8 @@ window.ConsoleSecretary = (() => {
       show_more: (n) => `ほか ${n} 件を表示`, answer: (q, a) => `「${q}」への回答: ${a}`,
       none_working: "いまAIが進めている作業はありません。", none_done: "今日はまだ終わったものがありません。",
       list_more: (n) => `ほか ${n} 件`,
-      reasons: { overdue: "期限超過", due_soon: "24時間以内に期限", priority: "優先度が高い" },
+      reasons: { auth: "🔑 認証待ち", overdue: "期限超過", due_soon: "24時間以内に期限", priority: "優先度が高い",
+        due: (r) => r.due_at ? `期限 ${day(r.due_at)}` : "", leverage: (r) => r.ai_minutes ? `解除後 AI 約${span(r.ai_minutes, "ja")}` : "" },
       kind: { waiting: "❓ 質問", action: "📋 本人しかできない作業", review: "👀 確認" },
       status: { waiting: "❓ AIが質問中", action: "📋 本人しかできない作業", review: "👀 確認待ち", error: "⚠️ 失敗" },
       detail_parts: [["about", "1. これは何の話か"], ["now", "2. いま何が起きていて、なぜ今聞くのか"],
@@ -282,12 +284,31 @@ window.ConsoleSecretary = (() => {
     } catch (err) { button.disabled = false; toast(err.message); }
   }
 
+  // Why the card ranks here (ADR-0041): a code, or a function of the card's rank facts.
+  function day(iso) {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? "" : `${d.getMonth() + 1}/${d.getDate()}`;
+  }
+  function span(minutes, lang) {
+    if (minutes >= 60) return lang === "ja" ? `${Math.round(minutes / 60)}時間` : `${Math.round(minutes / 60)}h`;
+    return lang === "ja" ? `${minutes}分` : `${minutes} min`;
+  }
+  function reasonTags(card, s) {
+    return (card.reasons || [])
+      .map((code) => {
+        const word = s.reasons[code];
+        return typeof word === "function" ? word(card.rank || {}) : word;
+      })
+      .filter(Boolean)
+      .map((text) => h("span", { class: "tag hot", text }));
+  }
+
   function decisionCard(card) {
     const s = S();
     const c = card.card;
     const head = h("div", { class: "sec-meta" },
       h("span", { class: "tag", text: s.kind[card.kind] || card.kind }),
-      ...card.reasons.map((r) => s.reasons[r]).filter(Boolean).map((r) => h("span", { class: "tag hot", text: r })),
+      ...reasonTags(card, s),
       card.since ? h("span", { class: "dim", text: s.since(rel(card.since)) }) : null,
       card.place ? h("span", { class: "tag place", text: `📍 ${card.place}` }) : null,
       h("button", { type: "button", class: "guide-link sec-thread", title: s.open, onclick: () => openItem(card.id),
