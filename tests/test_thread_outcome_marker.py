@@ -207,7 +207,9 @@ async def test_waiting_endpoint_replaces_done(api_client: TestClient, bot: Magic
     resp = await api_client.post("/api/threads/42/waiting")
 
     assert resp.status == 200
-    assert await resp.json() == {"status": "marked", "thread_name": f"{WAIT} Fix"}
+    body = await resp.json()
+    assert body.pop("warning")  # a bare mark makes no card (#1871)
+    assert body == {"status": "marked", "thread_name": f"{WAIT} Fix"}
     thread.edit.assert_awaited_once_with(name=f"{WAIT} Fix")
 
 
@@ -240,7 +242,9 @@ async def test_rate_limited_mark_answers_queued_and_lands_later(
     resp = await api_client.post("/api/threads/42/waiting")
 
     assert resp.status == 202
-    assert await resp.json() == {"status": "queued", "thread_name": f"{WAIT} Fix"}
+    body = await resp.json()
+    assert body.pop("warning")  # a bare mark makes no card (#1871)
+    assert body == {"status": "queued", "thread_name": f"{WAIT} Fix"}
     slow.release.set()
     await request_thread_outcome(slow.thread, OUTCOME_WAITING)
     assert slow.thread.name == f"{WAIT} Fix"

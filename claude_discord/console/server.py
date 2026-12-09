@@ -39,6 +39,7 @@ from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
 from ..commands import CONSOLE, CommandContext, CommandRegistry, default_registry
 from ..database.pages_repo import PageRepository
 from ..decision_default import DefaultPolicy, resolve_policy
+from ..decision_request import card_closed_note
 from ..human_activity import note_human_activity
 from ..message_actions import message_actions
 from ..teams_exporter import source_tags
@@ -1762,11 +1763,33 @@ class ConsoleServer:
             metered=True,
             ai=ai,
             retitle_text=retitle_text,
+            note=await self._card_closed_note(item_id, body.get("request_id")),
         )
         if response.status < 300:
             await self._close_requests(item_id, body.get("request_id"))
             await self._answer_covered(item_id, body.get("request_id"), text)
         return response
+
+    async def _card_closed_note(self, item_id: str, request_id: Any) -> str | None:
+        """Tell the agent that the card this reply answers is now closed (#1871).
+
+        The answer reaches the agent as ordinary text, so without this an agent whose
+        card was only partly answered says the card "still stands" while it is gone.
+        """
+        repo = getattr(self.api, "decision_repo", None)
+        thread_id = _thread_of(item_id)
+        if repo is None or thread_id is None:
+            return None
+        if not isinstance(request_id, int) or isinstance(request_id, bool):
+            return None
+        try:
+            card = await repo.find(request_id)
+        except Exception:
+            logger.exception("console: card %s unreadable for the closed note", request_id)
+            return None
+        if card is None or card.thread_id != thread_id:
+            return None
+        return card_closed_note(card.title, card.key)
 
     async def _answer_covered(self, item_id: str, request_id: Any, text: str) -> None:
         """Give the answer to a combined card to every child question it covers (#1493).
@@ -1811,16 +1834,19 @@ class ConsoleServer:
         metered: bool,
         ai: TurnAI | None = None,
         retitle_text: str | None = None,
+        note: str | None = None,
     ) -> web.Response:
         """Queue *text* as the human's next message in the item's conversation.
 
         *metered*: a person typed *text*, so it counts toward their attention
         (docs/attention.md). Canned prompts a button sends pass ``False``.
+        *note*: told to the agent beside *text*, never posted in the thread.
         """
         try:
             brief = await self._workspace_brief(item_id)
         except WorkspaceError as exc:
             return _error(str(exc), 400)
+        brief = "\n\n".join(p for p in (note, brief) if p) or None
         busy = _error("the conversation is being compacted; send again in a moment", 409)
         key = await self._conversation_key(item_id)
         if key is not None:

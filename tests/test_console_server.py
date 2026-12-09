@@ -430,7 +430,7 @@ async def test_reply_preserves_raw_human_text_for_retitle_after_transformations(
     assert args[0] == "t123"
     assert args[1].startswith(agent_text)
     assert "/uploads/report.txt" in args[1]
-    assert kwargs == {"metered": True, "ai": None, "retitle_text": raw_text}
+    assert kwargs == {"metered": True, "ai": None, "retitle_text": raw_text, "note": None}
     if delivery_status < 300:
         close_requests.assert_awaited_once_with("t123", 17)
     else:
