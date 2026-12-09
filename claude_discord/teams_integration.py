@@ -7,6 +7,7 @@ and passes the message to the same session runner Discord uses.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping
@@ -71,6 +72,10 @@ class FrontendRouter:
     def __init__(self, primary: SessionFrontend) -> None:
         self._primary = primary
         self._frontends: dict[str, SessionFrontend] = {primary.name: primary}
+        # The session host of each frontend that keeps its own ledger of
+        # conversations (Console, Teams): what runs a turn that no person
+        # typed — a wait result, a relayed message, a spawned child (#1846).
+        self._hosts: dict[str, Any] = {}
 
     def add(self, frontend: SessionFrontend) -> None:
         if frontend.name in self._frontends:
@@ -93,7 +98,54 @@ class FrontendRouter:
         return None
 
     async def create_surface(self, *, parent_id: str, title: str) -> ConversationSurface:
-        return await self._primary.create_surface(parent_id=parent_id, title=title)
+        """Open a conversation on the frontend *parent_id* belongs to.
+
+        A parent another frontend recognises as its own (a Teams channel id)
+        opens there; anything else opens on the primary, as before.
+        """
+        owner = self.frontend_for_parent(parent_id)
+        frontend = self._frontends[owner] if owner is not None else self._primary
+        return await frontend.create_surface(parent_id=parent_id, title=title)
+
+    def frontend_for_parent(self, parent_id: object) -> str | None:
+        """The non-primary frontend whose own channel id *parent_id* is, or None."""
+        if not isinstance(parent_id, str) or not parent_id:
+            return None
+        for name, frontend in self._frontends.items():
+            if frontend is self._primary:
+                continue
+            claims = getattr(frontend, "claims_parent", None)
+            if claims is not None and claims(parent_id):
+                return name
+        return None
+
+    def attach_host(self, frontend_name: str, host: Any) -> None:
+        """Let *host* run turns, marks and children for *frontend_name*'s conversations."""
+        if frontend_name not in self._frontends:
+            raise ValueError(f"frontend {frontend_name!r} is not registered")
+        self._hosts[frontend_name] = host
+
+    def host(self, frontend_name: str) -> Any:
+        """The session host attached for *frontend_name*, or None."""
+        return self._hosts.get(frontend_name)
+
+    async def locate(self, thread_key: ThreadKey) -> Any:
+        """The :class:`~claude_discord.conversation_reach.Located` conversation, or None.
+
+        Only frontends with an attached host are asked: they answer from their
+        own ledger, while asking Discord costs an API call per unknown key and
+        is left to the caller's Discord path.
+        """
+        from .conversation_reach import Located
+
+        for name, host in self._hosts.items():
+            frontend = self._frontends.get(name)
+            if frontend is None:
+                continue
+            surface = await frontend.resolve_surface(thread_key)
+            if surface is not None:
+                return Located(frontend=name, surface=surface, host=host)
+        return None
 
     @property
     def primary(self) -> str:
@@ -107,6 +159,7 @@ class FrontendRouter:
         or create anything without a login, so it must not stay in the chain.
         """
         self._frontends.pop(self._primary.name, None)
+        self._hosts.pop(self._primary.name, None)
         self._frontends[frontend.name] = frontend
         self._primary = frontend
 
@@ -134,8 +187,15 @@ class TeamsSessionHost:
         commands: CommandRegistry | None = None,
         allowed_user_ids: frozenset[str] | None = None,
         operator_restricted: bool = False,
+        labels: Any = None,
     ) -> None:
         self._app_id = app_id
+        # Where this host keeps the name and outcome marker of a conversation
+        # Teams gives no title (ConversationLabelRepository); None keeps none.
+        self._labels = labels
+        self._locks: dict[int, asyncio.Lock] = {}
+        # Strong references to injected turns: the loop keeps only weak ones.
+        self._tasks: set[asyncio.Task[Any]] = set()
         # The shared command registry (#1845): a message that names one of its
         # commands is answered here instead of going to the agent.
         self._commands = commands if commands is not None else default_registry()
@@ -195,6 +255,16 @@ class TeamsSessionHost:
                 return
             prompt = reply.prompt
 
+        # A person answered: whatever the marker asked for is no longer pending.
+        await self._clear_outcome(thread_key)
+        async with self._lock(thread_key):
+            await self._run_turn(thread_key, surface, prompt)
+
+    def _lock(self, thread_key: int) -> asyncio.Lock:
+        """One turn at a time per conversation, whether a person or a wait started it."""
+        return self._locks.setdefault(thread_key, asyncio.Lock())
+
+    async def _run_turn(self, thread_key: int, surface: ConversationSurface, prompt: str) -> None:
         record = await self._session_repo.get(thread_key)
         backend = await self._settings.current_backend(thread_key)
         model = await self._settings.current_model(backend, thread_key)
@@ -236,6 +306,137 @@ class TeamsSessionHost:
                 session_origin="teams",
             )
         )
+
+    # -- turns that no person typed (#1846) ------------------------------------
+
+    async def inject(self, thread_key: int, prompt: str, *, author: str, interrupt: bool) -> str:
+        """Run *prompt* as a turn here: a wait result, another session's message.
+
+        Returns at once; the turn runs in the background behind any turn
+        already running in the conversation. Teams has no Stop for a turn
+        started elsewhere yet, so *interrupt* queues like a normal delivery.
+        Raises LookupError when *thread_key* is not a Teams conversation.
+        """
+        from .conversation_reach import DELIVERY_QUEUED
+
+        surface = await self._frontend.resolve_surface(thread_key)
+        if surface is None:
+            raise LookupError(f"unknown Teams conversation {thread_key}")
+        logger.info(
+            "Teams conversation %d: turn from %s (interrupt=%s)", thread_key, author, interrupt
+        )
+        self._background(thread_key, surface, prompt)
+        return DELIVERY_QUEUED
+
+    async def set_outcome(self, thread_key: int, outcome: str | None) -> Any:
+        """Keep *outcome* in this conversation's label and say it in the conversation.
+
+        A Teams reply chain has no title to prefix, so the marker a Discord
+        title would show is posted as one line instead — the only place the
+        person reading the conversation looks.
+        """
+        from .conversation_reach import MarkResult
+        from .thread_marker import set_outcome_thread_name
+
+        surface = await self._frontend.resolve_surface(thread_key)
+        if surface is None:
+            raise LookupError(f"unknown Teams conversation {thread_key}")
+        current = await self._label(thread_key)
+        marked = set_outcome_thread_name(current, outcome)
+        if marked == current:
+            return MarkResult(name=current, changed=False)
+        if self._labels is not None:
+            await self._labels.set(thread_key, marked)
+        if outcome is not None:
+            await surface.send_text(_outcome_line(marked, outcome))
+        return MarkResult(name=marked, changed=True)
+
+    async def spawn(
+        self,
+        *,
+        parent_id: str,
+        prompt: str,
+        title: str,
+        auto_start: bool = True,
+        attachments: list[tuple[str, bytes]] | None = None,
+        parent_thread_id: int | None = None,
+        ai: Any = None,
+    ) -> tuple[int, str]:
+        """Open a new conversation under the Teams channel *parent_id* and start it.
+
+        The child keeps *ai* as its own settings; without one it inherits the
+        parent's child preferences, as a Console or Discord child does.
+        Returns the new conversation's key and the name it is shown under.
+        """
+        from claude_code_core.frontend import OutboundFile
+
+        from .thread_marker import mark_spawned_thread_name
+
+        name = mark_spawned_thread_name(title, parent_thread_id=parent_thread_id)
+        surface = await self._frontend.create_surface(parent_id=parent_id, title=name)
+        key = int(surface.thread_key)
+        if self._labels is not None:
+            await self._labels.set(key, name)
+        await self._pin_child_ai(key, ai, parent_thread_id)
+        await surface.send_text(prompt)
+        if attachments:
+            await surface.deliver_files(
+                [OutboundFile(display_name=n, blob=data) for n, data in attachments]
+            )
+        if auto_start:
+            self._background(key, surface, prompt)
+        return key, name
+
+    async def _pin_child_ai(self, key: int, ai: Any, parent_thread_id: int | None) -> None:
+        if ai is None and parent_thread_id is not None and hasattr(self._settings, "for_children"):
+            preferences = self._settings.for_children()
+            backend = await preferences.current_backend(parent_thread_id)
+            model = await preferences.current_model(backend, parent_thread_id)
+            effort = await preferences.current_effort(backend, parent_thread_id)
+            await self._settings.pin_thread(key, backend, model, effort, None)
+            return
+        if ai is not None:
+            await self._settings.pin_thread(
+                key, ai.backend, ai.model, ai.effort, getattr(ai, "connection", None)
+            )
+
+    def _background(self, thread_key: int, surface: ConversationSurface, prompt: str) -> None:
+        async def run() -> None:
+            async with self._lock(thread_key):
+                await self._run_turn(thread_key, surface, prompt)
+
+        task = asyncio.create_task(run(), name=f"ccdb-teams-turn-{thread_key}")
+        self._tasks.add(task)
+        task.add_done_callback(self._finished)
+
+    def _finished(self, task: asyncio.Task[Any]) -> None:
+        self._tasks.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            logger.error("A Teams turn failed", exc_info=task.exception())
+
+    async def drain(self) -> None:
+        """Wait for every turn started in the background (tests, shutdown)."""
+        while self._tasks:
+            await asyncio.gather(*tuple(self._tasks), return_exceptions=True)
+
+    async def _label(self, thread_key: int) -> str:
+        stored = await self._labels.get(thread_key) if self._labels is not None else None
+        return stored or _DEFAULT_LABEL
+
+    async def _clear_outcome(self, thread_key: int) -> None:
+        if self._labels is None:
+            return
+        try:
+            current = await self._labels.get(thread_key)
+            if current is None:
+                return
+            from .thread_marker import set_outcome_thread_name
+
+            cleared = set_outcome_thread_name(current, None)
+            if cleared != current:
+                await self._labels.set(thread_key, cleared)
+        except Exception:
+            logger.warning("Could not clear the marker of Teams conversation %d", thread_key)
 
     def is_authorized(self, user_id: str) -> bool:
         """Whether *user_id* may run privileged commands (``/backend``, ``/sandbox`` …).
@@ -279,6 +480,24 @@ class TeamsSessionHost:
         data = action.get("data") if isinstance(action, dict) else None
         if not self._frontend.interactions.resolve(activity.conversation_id, data):
             logger.info("A relayed Teams card action did not match a live prompt")
+
+
+_DEFAULT_LABEL = "Teams conversation"
+
+#: What each outcome asks of the person, said in the conversation itself.
+_OUTCOME_LINES = {
+    "candidate": "This work looks finished and is ready to close.",
+    "done": "Closed.",
+    "waiting": "Waiting for your reply.",
+    "review": "Ready for you to look over.",
+    "action": "Waiting for you to do something outside this chat.",
+    "error": "The last turn ended in an error.",
+}
+
+
+def _outcome_line(marked: str, outcome: str) -> str:
+    marker = marked.split(" ", 1)[0]
+    return f"{marker} {_OUTCOME_LINES.get(outcome, outcome)}"
 
 
 class _TeamsServices:
@@ -336,8 +555,17 @@ def teams_activity(activity: InboundActivity, *, parent_id: str | None, text: st
 class TeamsRuntime:
     """Resources whose lifetime matches the normal bot process."""
 
-    def __init__(self, *, frontend: TeamsFrontend, puller: ActivityPuller, session: ClientSession):
+    def __init__(
+        self,
+        *,
+        frontend: TeamsFrontend,
+        puller: ActivityPuller,
+        session: ClientSession,
+        host: TeamsSessionHost | None = None,
+    ):
         self.frontend = frontend
+        #: Runs turns no person typed (waits, relays, spawns); attached to the router.
+        self.host = host
         self._puller = puller
         self._session = session
         self._running = False
@@ -375,6 +603,8 @@ async def build_teams_runtime(
     from claude_teams.relay import ActivityPuller
     from claude_teams.relay.storage_queue import StorageQueue, aiohttp_request
     from claude_teams.token import OutboundTokenProvider
+
+    from .database.conversation_label_repo import ConversationLabelRepository
 
     config = TeamsConfig.from_env(env)
     if config.app_password is None:
@@ -416,6 +646,7 @@ async def build_teams_runtime(
             commands=getattr(components, "command_registry", None),
             allowed_user_ids=parse_teams_user_ids(env.get("CCDB_TEAMS_ALLOWED_USER_IDS", "")),
             operator_restricted=operator_restricted,
+            labels=ConversationLabelRepository(components.frontend_threads.db_path),
         )
         queue = StorageQueue(queue_url, aiohttp_request(session))
         puller = ActivityPuller(queue, host.handle, on_service_url=frontend.remember)
@@ -423,7 +654,7 @@ async def build_teams_runtime(
         # dispatch is added here once its relay-specific acknowledgement contract
         # can be represented without pretending the private host owns the HTTP reply.
         _ = bytes_putter(session)
-        return TeamsRuntime(frontend=frontend, puller=puller, session=session)
+        return TeamsRuntime(frontend=frontend, puller=puller, session=session, host=host)
     except Exception:
         with contextlib.suppress(Exception):
             await session.close()

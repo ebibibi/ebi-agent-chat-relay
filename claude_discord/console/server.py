@@ -2696,6 +2696,9 @@ async def _build_session_host(
     )
     # The wait watcher resumes a conversation after CI; it finds this one here.
     bot.console_sessions = host  # type: ignore[attr-defined]
+    if router is not None and hasattr(router, "attach_host"):
+        # Waits, relays and markers reach console conversations through the router (#1846).
+        router.attach_host(frontend.name, host)
     return host
 
 

@@ -788,6 +788,8 @@ class ApiServer:
         if not channel_id:
             return web.json_response({"error": "No channel specified"}, status=400)
 
+        if (sent := await self._notify_located(channel_id, message)) is not None:
+            return sent
         if (sent := await self._notify_console(channel_id, message)) is not None:
             return sent
 
@@ -854,6 +856,28 @@ class ApiServer:
             result["thread_id"] = str(thread.id)  # type: ignore[union-attr]
             result["thread_name"] = thread.name  # type: ignore[union-attr]
         return web.json_response(result)
+
+    async def _notify_located(self, channel_id: object, message: str) -> web.Response | None:
+        """Post *message* into a non-Console conversation the router knows (Teams, #1846).
+
+        The Console keeps its own path below (it stores the line without a
+        surface round trip); every other ledger-keeping frontend shows it
+        through its surface. Returns None when no such frontend owns the key.
+        """
+        from ..conversation_reach import locate_conversation
+
+        located = await locate_conversation(self.bot, channel_id)
+        if located is None or located.frontend == "console" or located.surface is None:
+            return None
+        # A Discord mention means nothing elsewhere; it would show as raw markup.
+        text = _DISCORD_MENTION.sub("", message).strip() or message
+        try:
+            await located.surface.send_text(text)
+        except Exception as exc:
+            logger.exception("notify: posting to %s conversation failed", located.frontend)
+            return web.json_response({"error": str(exc)}, status=502)
+        logger.info("notify: posted to %s conversation %s", located.frontend, channel_id)
+        return web.json_response({"status": "sent", "frontend": located.frontend})
 
     async def _notify_console(self, channel_id: object, message: str) -> web.Response | None:
         """Post *message* into an Ebi AI Console conversation, if that is the target.
@@ -1076,12 +1100,25 @@ class ApiServer:
         if model is not None and backend is None:
             return web.json_response({"error": _MODEL_WITHOUT_BACKEND_ERROR}, status=400)
 
+        # Checked outside the insert's try: a bad parent is the caller's 400, not a
+        # "name already exists" 409. A Teams channel id stays a string (#1846).
+        channel_id = self._task_parent(data["channel_id"])
+        if channel_id is None:
+            return web.json_response(
+                {"error": "channel_id must be a channel id (a number, or a Teams channel id)"},
+                status=400,
+            )
+        try:
+            interval_seconds = int(data["interval_seconds"])
+        except (TypeError, ValueError):
+            return web.json_response({"error": "interval_seconds must be an integer"}, status=400)
+
         try:
             task_id = await self.task_repo.create(  # type: ignore[union-attr]
                 name=str(data["name"]),
                 prompt=str(data["prompt"]),
-                interval_seconds=int(data["interval_seconds"]),
-                channel_id=int(data["channel_id"]),
+                interval_seconds=interval_seconds,
+                channel_id=channel_id,
                 working_dir=data.get("working_dir"),
                 run_immediately=bool(data.get("run_immediately", True)),
                 anchor_hour=anchor_hour,
@@ -1098,6 +1135,18 @@ class ApiServer:
 
         logger.info("Task registered via API: id=%d, name=%s", task_id, _sanitize_log(data["name"]))
         return web.json_response({"status": "created", "id": task_id}, status=201)
+
+    def _task_parent(self, raw: object) -> int | str | None:
+        """A scheduled task's parent: a numeric channel id, or another frontend's own id."""
+        from ..conversation_reach import frontend_router
+
+        router = frontend_router(self.bot)
+        if router is not None and router.frontend_for_parent(raw) is not None:
+            return str(raw)
+        try:
+            return int(raw)  # type: ignore[call-overload]
+        except (TypeError, ValueError):
+            return None
 
     async def list_tasks(self, request: web.Request) -> web.Response:
         """GET /api/tasks — list all registered tasks."""
@@ -1464,14 +1513,20 @@ class ApiServer:
         if prompt is None:
             prompt = build_relay_prompt(text=text, from_thread=from_thread, hop=hop)
 
-        # An Ebi AI Console conversation shares the thread-key space but has no
+        # A Console or Teams conversation shares the thread-key space but has no
         # Discord channel behind it: looking one up would fail with "Unknown Channel".
-        from ..console.host import ConsoleSessionHost
+        from ..conversation_reach import locate_conversation
 
-        console = getattr(self.bot, "console_sessions", None)
-        if isinstance(console, ConsoleSessionHost) and await console.owns(thread_id):
-            return await self._relay_to_console(
-                console, thread_id, prompt, from_thread=from_thread, mode=mode, hop=hop
+        located = await locate_conversation(self.bot, thread_id)
+        if located is not None and located.host is not None:
+            return await self._relay_to_host(
+                located.host,
+                located.frontend,
+                thread_id,
+                prompt,
+                from_thread=from_thread,
+                mode=mode,
+                hop=hop,
             )
 
         if getattr(self.bot, "headless", False) is True:
@@ -1523,9 +1578,10 @@ class ApiServer:
             status=202,
         )
 
-    async def _relay_to_console(
+    async def _relay_to_host(
         self,
-        console: Any,
+        host: Any,
+        frontend: str,
         thread_id: int,
         prompt: str,
         *,
@@ -1533,32 +1589,34 @@ class ApiServer:
         mode: str,
         hop: int,
     ) -> web.Response:
-        """Deliver a relay into a Console conversation and report what actually happened.
+        """Deliver a relay through the owning frontend's host and report what happened.
 
         Unlike the Discord path this is awaited: recording the message and queuing
         the turn is quick, so a failure reaches the sender as an error status
         instead of disappearing into a background task after a 202.
         """
         try:
-            delivery = await console.relay(
+            delivery = await host.inject(
                 thread_id,
                 prompt,
-                f"thread {from_thread}",
+                author=f"thread {from_thread}",
                 interrupt=mode == MODE_INTERRUPT,
             )
         except LookupError:
             return web.json_response(
-                {"error": f"Console conversation {thread_id} not found"}, status=404
+                {"error": f"{frontend.capitalize()} conversation {thread_id} not found"},
+                status=404,
             )
         except Exception as exc:
-            logger.exception("Relay to console conversation %s failed", thread_id)
+            logger.exception("Relay to %s conversation %s failed", frontend, thread_id)
             return web.json_response(
-                {"error": f"Message not delivered to console conversation {thread_id}: {exc}"},
+                {"error": f"Message not delivered to {frontend} conversation {thread_id}: {exc}"},
                 status=500,
             )
         logger.info(
-            "Relayed message: thread %s → console conversation %s (mode=%s, hop=%s)",
+            "Relayed message: thread %s → %s conversation %s (mode=%s, hop=%s)",
             from_thread,
+            frontend,
             thread_id,
             mode,
             hop,
@@ -1569,7 +1627,7 @@ class ApiServer:
                 "thread_id": thread_id,
                 "mode": mode,
                 "hop": hop,
-                "frontend": "console",
+                "frontend": frontend,
                 "delivery": delivery,
             },
             status=202,
@@ -2351,6 +2409,19 @@ class ApiServer:
             logger.info("console conversation %d marked %s", thread_id, outcome)
             return web.json_response({"status": "marked", "thread_name": marked})
 
+        from ..conversation_reach import locate_conversation
+
+        located = await locate_conversation(self.bot, thread_id)
+        if located is not None and located.host is not None:
+            try:
+                result = await located.host.set_outcome(thread_id, outcome)
+            except Exception as exc:
+                logger.exception("Marking %s conversation %d failed", located.frontend, thread_id)
+                return web.json_response({"error": str(exc)}, status=502)
+            logger.info("%s conversation %d marked %s", located.frontend, thread_id, outcome)
+            status = "marked" if result.changed else "unchanged"
+            return web.json_response({"status": status, "thread_name": result.name})
+
         import discord as _discord
 
         channel = self.bot.get_channel(thread_id)
@@ -2507,6 +2578,33 @@ class ApiServer:
             entry = await policy.entry_for(job_id)
             ai = entry_ai(entry) if entry is not None else None
 
+        # A parent another frontend calls its own (a Teams channel) opens the child there.
+        from ..conversation_reach import frontend_router
+
+        router = frontend_router(self.bot)
+        owner = router.frontend_for_parent(data.get("channel_id")) if router is not None else None
+        if router is not None and owner is not None:
+            response = await self._spawn_on_frontend(
+                router.host(owner),
+                owner,
+                parent_id=str(data["channel_id"]),
+                prompt=prompt,
+                title=thread_name or prompt[:100],
+                auto_start=auto_start,
+                attachments=decoded_attachments,
+                parent_thread_id=parent_thread_id,
+                ai=ai,
+            )
+            if response.status == 201 and parent_thread_id is not None:
+                body = json.loads(response.text or "{}")
+                response = await self._apply_notify_opt_in(
+                    response, int(body["thread_id"]), notify_parent
+                )
+            if policy is not None and response.status == 201:
+                body = json.loads(response.text or "{}")
+                await self._record_job_run(policy, job_id, int(body["thread_id"]), ai)
+            return response
+
         if getattr(self.bot, "headless", False) is True:
             response = await self._spawn_console(
                 prompt=prompt,
@@ -2601,6 +2699,60 @@ class ApiServer:
             return await self._apply_notify_opt_in(
                 web.json_response(body, status=201), thread.id, notify_parent
             )
+        return web.json_response(body, status=201)
+
+    async def _spawn_on_frontend(
+        self,
+        host: Any,
+        frontend: str,
+        *,
+        parent_id: str,
+        prompt: str,
+        title: str,
+        auto_start: bool,
+        attachments: list[tuple[str, bytes]],
+        parent_thread_id: int | None,
+        ai: Any,
+    ) -> web.Response:
+        """Open a child conversation on *frontend* (Teams) through its session host (#1846)."""
+        if host is None or not hasattr(host, "spawn"):
+            return web.json_response(
+                {"error": f"{frontend} cannot start conversations from the API here"}, status=503
+            )
+        try:
+            key, name = await host.spawn(
+                parent_id=parent_id,
+                prompt=prompt,
+                title=title,
+                auto_start=auto_start,
+                attachments=attachments or None,
+                parent_thread_id=parent_thread_id,
+                ai=ai,
+            )
+        except LookupError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except Exception as exc:
+            logger.error("spawn on %s failed: %s", frontend, exc, exc_info=True)
+            return web.json_response({"error": str(exc)}, status=500)
+        body: dict[str, str] = {
+            "status": "spawned",
+            "thread_id": str(key),
+            "thread_name": name,
+            "frontend": frontend,
+        }
+        if parent_thread_id is not None:
+            body["parent_thread_id"] = str(parent_thread_id)
+            body["family"] = family_code(parent_thread_id)
+            if self.lineage_repo is not None:
+                try:
+                    await self.lineage_repo.record(
+                        key, parent_thread_id, family_code(parent_thread_id)
+                    )
+                except Exception:
+                    logger.exception(
+                        "Could not record spawn lineage for %s conversation %s", frontend, key
+                    )
+        logger.info("Spawned a new session in %s conversation %s (%s)", frontend, key, name)
         return web.json_response(body, status=201)
 
     async def _apply_notify_opt_in(

@@ -196,13 +196,13 @@ class WaitWatcherCog(commands.Cog):
     async def _deliver_to_discord(self, thread_id: int, prompt: str) -> bool:
         import discord
 
-        # A Ebi AI Console conversation has no Discord thread; looking one up
-        # would 404 and drop the resume as "deleted".
-        from ..console.host import ConsoleSessionHost
+        # A Console or Teams conversation has no Discord thread; looking one up
+        # would 404 and drop the resume as "deleted". The router knows whose it is.
+        from ..conversation_reach import locate_conversation
 
-        console = getattr(self.bot, "console_sessions", None)
-        if isinstance(console, ConsoleSessionHost) and await console.owns(thread_id):
-            await console.reply(thread_id, prompt, "wait")
+        located = await locate_conversation(self.bot, thread_id)
+        if located is not None and located.host is not None:
+            await located.host.inject(thread_id, prompt, author="wait", interrupt=False)
             return True
         cog = self.bot.cogs.get("ClaudeChatCog")
         if cog is None:

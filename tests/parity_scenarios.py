@@ -267,6 +267,96 @@ async def scheduled_notification(rig: ParityRig, monkeypatch: pytest.MonkeyPatch
     assert any("parity reminder" in text for text in seen), f"not in the conversation: {seen}"
 
 
+async def relay_message(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Another session messages a conversation; it runs a turn with that message."""
+    key = await rig.open_conversation("parity: relay")
+    await rig.sessions.save(key, "parity-session-3", backend="claude", origin=rig.name)
+    async with _control_plane(rig) as (client, _):
+        response = await client.post(
+            f"/api/threads/{key}/message",
+            json={"text": "parity relay hello", "from_thread": 424242, "mode": "queue"},
+        )
+        body = await response.text()
+        assert response.status == 202, f"the relay was refused: {response.status} {body}"
+        await rig.drain()
+
+    turn = _only_turn(rig, key)
+    assert "parity relay hello" in turn.prompt
+    assert turn.session_id == "parity-session-3", "the relayed turn did not resume the session"
+
+
+async def spawn_child(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``POST /api/spawn`` under this frontend's parent opens a child here and starts it."""
+    parent = await rig.open_conversation("parity: parent")
+    async with _control_plane(rig) as (client, _):
+        response = await client.post(
+            "/api/spawn",
+            json={
+                "prompt": "parity child task",
+                "thread_name": "parity child",
+                "channel_id": rig.parent_id,
+                "parent_thread_id": parent,
+            },
+        )
+        body = await response.text()
+        assert response.status == 201, f"/api/spawn failed: {response.status} {body}"
+        child = int((await response.json())["thread_id"])
+        await rig.drain()
+
+    assert await rig.frontend.resolve_surface(child) is not None, (
+        f"the child {child} is not a conversation on {rig.name}"
+    )
+    turn = _only_turn(rig, child)
+    assert turn.frontend == rig.name, f"the child ran on {turn.frontend}"
+    assert "parity child task" in turn.prompt
+
+
+async def _shown(rig: ParityRig, key: int) -> str:
+    """Everything a person sees of the conversation: its name and its messages."""
+    return "\n".join([(await rig.title(key)) or "", *await rig.visible_text(key)])
+
+
+async def outcome_markers(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``/waiting`` and ``/candidate`` show ❓ and 🏁 where the person looks."""
+    key = await rig.open_conversation("parity: markers")
+    async with _control_plane(rig) as (client, _):
+        for path, marker in (("waiting", "\u2753"), ("candidate", "\U0001f3c1")):
+            response = await client.post(f"/api/threads/{key}/{path}")
+            body = await response.text()
+            assert response.status in (200, 202), f"/{path} failed: {response.status} {body}"
+            shown = await _shown(rig, key)
+            assert marker in shown, f"/{path} left no {marker} in the conversation: {shown!r}"
+
+
+async def complete_archive(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``/complete`` on the user's request closes the conversation with ✅."""
+    key = await rig.open_conversation("parity: complete")
+    async with _control_plane(rig) as (client, _):
+        response = await client.post(
+            f"/api/threads/{key}/complete",
+            json={"from_thread": key, "user_request": "please close this thread"},
+        )
+        body = await response.text()
+    assert response.status in (200, 202), f"/complete failed: {response.status} {body}"
+    shown = await _shown(rig, key)
+    assert "\u2705" in shown, f"no ✅ where the person looks: {shown!r}"
+
+
+async def collision_notice(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two conversations edit the same file; each is warned where its person reads it."""
+    from claude_discord.cogs.collision_watch import CollisionWatchCog
+    from claude_discord.collision import Collision
+
+    first = await rig.open_conversation("parity: edits a")
+    second = await rig.open_conversation("parity: edits b")
+    cog = CollisionWatchCog(rig.bot, tracker=None, registry=None)
+    await cog._announce(Collision(threads=(first, second), shared_paths=("/work/shared.py",)))
+
+    for key in (first, second):
+        seen = await rig.visible_text(key)
+        assert any("shared.py" in text for text in seen), f"{key} was not warned: {seen}"
+
+
 SCENARIOS: dict[str, Scenario] = {
     "reply_resume": reply_resume,
     "wait_resume": wait_resume,
@@ -276,4 +366,9 @@ SCENARIOS: dict[str, Scenario] = {
     "external_trigger": external_trigger,
     "alert_triage": alert_triage,
     "scheduled_notification": scheduled_notification,
+    "relay_message": relay_message,
+    "spawn_child": spawn_child,
+    "outcome_markers": outcome_markers,
+    "complete_archive": complete_archive,
+    "collision_notice": collision_notice,
 }

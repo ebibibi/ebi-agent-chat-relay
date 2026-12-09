@@ -114,12 +114,19 @@ class CollisionWatchCog(commands.Cog):
                 logger.exception("Failed to post collision notice to the lounge")
             await self._mirror_to_lounge_channel(build_lounge_notice(collision))
 
+        from ..conversation_reach import locate_conversation
+
         for thread_id in collision.threads:
-            channel = self.bot.get_channel(thread_id)
-            if not isinstance(channel, discord.Thread):
-                continue
+            notice = build_collision_notice(collision, for_thread=thread_id)
             try:
-                await channel.send(build_collision_notice(collision, for_thread=thread_id))
+                # A Console or Teams conversation is warned where it lives (#1846).
+                located = await locate_conversation(self.bot, thread_id)
+                if located is not None and located.surface is not None:
+                    await located.surface.send_text(notice)
+                    continue
+                channel = self.bot.get_channel(thread_id)
+                if isinstance(channel, discord.Thread):
+                    await channel.send(notice)
             except Exception:
                 logger.exception("Failed to warn thread %s about a collision", thread_id)
 

@@ -97,6 +97,16 @@ class TeamsFrontend:
     async def close(self) -> None:
         """Nothing to disconnect, for the same reason."""
 
+    def claims_parent(self, parent_id: str) -> bool:
+        """Whether *parent_id* is a Teams address (``19:…@thread.tacv2``, ``a:…``).
+
+        Teams ids always carry a ``type:`` prefix; Discord and Console ids are
+        plain numbers. The router opens a new conversation here only when the
+        caller names a Teams parent, so a Discord default never moves.
+        """
+        head, sep, rest = parent_id.partition(":")
+        return bool(sep and head and rest) and not parent_id.strip().isdigit()
+
     def remember(self, conversation_id: str, service_url: str) -> None:
         """Record where a conversation is served from.
 

@@ -34,6 +34,7 @@ from claude_discord.cogs.claude_chat import ClaudeChatCog
 from claude_discord.console.conversations import ConversationRepository
 from claude_discord.console.host import ConsoleSessionHost
 from claude_discord.console.surface import ConsoleFrontend
+from claude_discord.database.conversation_label_repo import ConversationLabelRepository
 from claude_discord.database.frontend_thread_repo import FrontendThreadRepository
 from claude_discord.database.models import init_db
 from claude_discord.frontend import DiscordFrontend
@@ -69,6 +70,8 @@ def _backend_settings() -> MagicMock:
     settings.current_backend = AsyncMock(return_value="claude")
     settings.current_model = AsyncMock(return_value=None)
     settings.current_effort = AsyncMock(return_value=None)
+    settings.pin_thread = AsyncMock()
+    settings.for_children = MagicMock(return_value=settings)
     settings.repo = None
     return settings
 
@@ -117,6 +120,10 @@ class ParityRig(abc.ABC):
     async def visible_text(self, thread_key: int) -> list[str]:
         """What a person reading the conversation sees, one entry per message."""
 
+    @abc.abstractmethod
+    async def title(self, thread_key: int) -> str | None:
+        """The name the conversation is listed under, where the frontend has one."""
+
     async def drain(self) -> None:  # noqa: B027 - most rigs run turns inline
         """Wait for turns started in the background."""
 
@@ -159,6 +166,14 @@ class _DiscordBot:
         thread.owner_id = BOT_USER_ID
         self.posted[thread.id] = []
         thread.send = AsyncMock(side_effect=self._recorder(thread.id))
+
+        async def edit(**fields: Any) -> MagicMock:
+            if "name" in fields:
+                thread.name = fields["name"]
+            return thread
+
+        thread.edit = AsyncMock(side_effect=edit)
+        thread.add_user = AsyncMock()
         self.channels[thread.id] = thread
         return thread
 
@@ -202,6 +217,8 @@ class DiscordRig(ParityRig):
         self.chat._schedule_clear_done_marker = lambda thread: None  # type: ignore[method-assign]
         self.chat._schedule_retitle = lambda thread, text: None  # type: ignore[method-assign]
         self.bot.cogs["ClaudeChatCog"] = self.chat
+        self._inflight = 0
+        self.chat.deliver_relayed_message = self._track(self.chat.deliver_relayed_message)  # type: ignore[method-assign]
 
     async def _run_claude(
         self, user_message: Any, thread: Any, prompt: str, session_id: str | None, **_: Any
@@ -220,6 +237,28 @@ class DiscordRig(ParityRig):
 
     async def visible_text(self, thread_key: int) -> list[str]:
         return list(self.bot.posted.get(thread_key, []))
+
+    def _track(self, method: Any) -> Any:
+        async def tracked(*args: Any, **kwargs: Any) -> Any:
+            self._inflight += 1
+            try:
+                return await method(*args, **kwargs)
+            finally:
+                self._inflight -= 1
+
+        return tracked
+
+    async def drain(self) -> None:
+        # The API starts a Discord relay with a bare create_task: let it start, then wait.
+        await asyncio.sleep(0)
+        for _ in range(500):
+            if not self._inflight:
+                return
+            await asyncio.sleep(0.01)
+
+    async def title(self, thread_key: int) -> str | None:
+        thread = self.bot.channels.get(thread_key)
+        return None if thread is None else str(thread.name)
 
 
 # ---------------------------------------------------------------------------
@@ -255,6 +294,7 @@ class ConsoleRig(ParityRig):
         )
         self.router = FrontendRouter(DiscordFrontend(self.bot))  # type: ignore[arg-type]
         self.router.replace_primary(self.frontend)
+        self.router.attach_host(self.frontend.name, self.host)  # as console/server.py does
         self.bot.frontend_router = self.router
 
     async def setup(self) -> None:
@@ -266,6 +306,10 @@ class ConsoleRig(ParityRig):
 
     async def visible_text(self, thread_key: int) -> list[str]:
         return [m.content for m in await self.console_conversations.history(thread_key, 200)]
+
+    async def title(self, thread_key: int) -> str | None:
+        conversation = await self.console_conversations.get(thread_key)
+        return None if conversation is None else conversation.name
 
     async def drain(self) -> None:
         while self.host._tasks:
@@ -316,6 +360,7 @@ class TeamsRig(ParityRig):
             ),
             backend_settings=_backend_settings(),
             run_session=self.record_run,
+            labels=ConversationLabelRepository(db_path),
         )
         # Teams runs beside Discord: the chat cog is loaded, the Discord thread is not there.
         chat = MagicMock()
@@ -330,6 +375,7 @@ class TeamsRig(ParityRig):
         )
         self.router = FrontendRouter(DiscordFrontend(self.bot))  # type: ignore[arg-type]
         self.router.add(self.frontend)
+        self.router.attach_host(self.frontend.name, self.host)  # as main.py does
         self.bot.frontend_router = self.router
 
     async def reply(self, thread_key: int, text: str) -> None:
@@ -364,6 +410,12 @@ class TeamsRig(ParityRig):
             for conversation, body in self.connector.sent
             if conversation == entry.external_id
         ]
+
+    async def title(self, thread_key: int) -> str | None:
+        return None  # a Teams reply chain has no name; marks are said in the conversation
+
+    async def drain(self) -> None:
+        await self.host.drain()
 
 
 # ---------------------------------------------------------------------------
