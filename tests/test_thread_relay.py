@@ -427,6 +427,12 @@ def _console_host(*, owns: bool = True) -> MagicMock:
     host = MagicMock(spec=ConsoleSessionHost)
     host.owns = AsyncMock(return_value=owns)
     host.relay = AsyncMock(return_value="queued")
+
+    async def inject(key: int, prompt: str, *, author: str, interrupt: bool) -> str:
+        # ConsoleSessionHost.inject is relay() under the TurnHost name (#1846).
+        return await host.relay(key, prompt, author, interrupt=interrupt)
+
+    host.inject = AsyncMock(side_effect=inject)
     return host
 
 

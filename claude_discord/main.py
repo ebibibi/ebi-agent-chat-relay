@@ -271,6 +271,9 @@ async def main() -> None:
                     operator_restricted=allowed_user_ids is not None,
                 )
                 components.frontend.add(teams_runtime.frontend)
+                if teams_runtime.host is not None:
+                    # Waits, relays, markers and spawns reach Teams through the router (#1846).
+                    components.frontend.attach_host(teams_runtime.frontend.name, teams_runtime.host)
                 await teams_runtime.start()
                 logger.info("Teams activity puller started beside Discord")
 

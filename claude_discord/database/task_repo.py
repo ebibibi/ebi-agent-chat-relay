@@ -182,7 +182,7 @@ class TaskRepository:
         name: str,
         prompt: str,
         interval_seconds: int,
-        channel_id: int,
+        channel_id: int | str,
         *,
         working_dir: str | None = None,
         run_immediately: bool = True,

@@ -18,7 +18,8 @@
 # docs/parity.md is generated from this file: python -m claude_discord.parity --write
 #
 # Stage issues gaps point at: #1844 triggers as core events, #1845 one command
-# registry, #1846 reach conversations through the FrontendRouter only.
+# registry, #1846 reach conversations through the FrontendRouter only, #1868
+# open resumed/forked conversations and automation runs on any frontend.
 
 # --- Conversation -----------------------------------------------------------
 
@@ -147,7 +148,7 @@ scenario = "wait_resume"
 cogs = ["WaitWatcherCog"]
 discord = { status = "yes" }
 console = { status = "yes" }
-teams = { status = "gap", issue = 1846, reason = "WaitWatcherCog resumes a Console or a Discord thread only; a Teams key is looked up as a Discord thread, found missing, and the resume is dropped." }
+teams = { status = "yes", via = "the router hands the result to the Teams session host" }
 
 [[capability]]
 id = "scheduled-task"
@@ -157,7 +158,7 @@ scenario = "scheduled_task"
 cogs = ["SchedulerCog"]
 discord = { status = "yes" }
 console = { status = "yes" }
-teams = { status = "gap", issue = 1846, reason = "/api/tasks stores channel_id as an integer, and new conversations open on the router's primary frontend, which is Discord whenever Teams is enabled." }
+teams = { status = "yes", via = "channel_id names the Teams channel; the router opens the conversation there" }
 
 [[capability]]
 id = "scheduled-notification"
@@ -176,39 +177,43 @@ area = "automation"
 scenario = "api_notify"
 discord = { status = "yes" }
 console = { status = "yes" }
-teams = { status = "gap", issue = 1846, reason = "/api/notify handles a Console conversation, otherwise a Discord channel id; a Teams key is not found." }
+teams = { status = "yes", via = "message in the conversation" }
 
 [[capability]]
 id = "relay-message"
 title = "Message another conversation (/api/threads/{id}/message)"
 area = "automation"
+scenario = "relay_message"
 discord = { status = "yes" }
 console = { status = "yes" }
-teams = { status = "gap", issue = 1846, reason = "_dispatch_relay delivers to a Console conversation, otherwise looks the key up as a Discord thread." }
+teams = { status = "yes", via = "turn in the conversation (interrupt queues: no remote Stop yet)" }
 
 [[capability]]
 id = "spawn-child"
 title = "Start a child conversation (/api/spawn)"
 area = "automation"
+scenario = "spawn_child"
 discord = { status = "yes" }
 console = { status = "yes" }
-teams = { status = "gap", issue = 1846, reason = "/api/spawn creates a Console conversation or a Discord thread; it cannot open a Teams conversation." }
+teams = { status = "yes", via = "/api/spawn with a Teams channel id as channel_id" }
 
 [[capability]]
 id = "outcome-markers"
 title = "Mark the outcome (candidate, waiting, review, action)"
 area = "automation"
+scenario = "outcome_markers"
 discord = { status = "yes", via = "thread title prefix" }
 console = { status = "yes", via = "conversation marker" }
-teams = { status = "gap", issue = 1846, reason = "_apply_thread_outcome looks a non-Console key up as a Discord thread and answers 404." }
+teams = { status = "yes", via = "one line in the conversation; the label keeps the marker" }
 
 [[capability]]
 id = "complete-archive"
 title = "Complete and archive a conversation"
 area = "automation"
+scenario = "complete_archive"
 discord = { status = "yes", via = "done marker; the thread is archived" }
 console = { status = "yes", via = "Done button" }
-teams = { status = "gap", issue = 1846, reason = "Completion marks go through the same Console-or-Discord lookup as outcome markers." }
+teams = { status = "yes", via = "/complete; a ✅ line in the conversation" }
 
 [[capability]]
 id = "auto-upgrade"
@@ -229,7 +234,7 @@ scenario = "external_trigger"
 cogs = ["WebhookTriggerCog"]
 discord = { status = "yes", via = "webhook message in a channel; POST /api/events" }
 console = { status = "yes", via = "POST /api/events kind trigger; every merge (upstream_trigger)" }
-teams = { status = "gap", issue = 1846, reason = "Trigger runs open on the router's primary frontend, which is Discord whenever Teams is enabled." }
+teams = { status = "gap", issue = 1868, reason = "Trigger runs open on the router's primary frontend, which is Discord whenever Teams is enabled." }
 
 [[capability]]
 id = "alert-triage"
@@ -239,16 +244,17 @@ scenario = "alert_triage"
 cogs = ["EventInvestigationCog"]
 discord = { status = "yes", via = "channel watchers (examples/ebibot alert_responder, job_failure_triage); POST /api/events" }
 console = { status = "yes", via = "POST /api/events kind alert or job.failed" }
-teams = { status = "gap", issue = 1846, reason = "Investigations open on the router's primary frontend, which is Discord whenever Teams is enabled." }
+teams = { status = "gap", issue = 1868, reason = "Investigations open on the router's primary frontend, which is Discord whenever Teams is enabled." }
 
 [[capability]]
 id = "collision-notice"
 title = "Warn when two sessions edit the same file"
 area = "automation"
+scenario = "collision_notice"
 cogs = ["CollisionWatchCog"]
 discord = { status = "yes", via = "lounge line and a message in each thread" }
-console = { status = "gap", issue = 1846, reason = "The lounge line reaches every session, but the in-conversation warning is sent with bot.get_channel." }
-teams = { status = "gap", issue = 1846, reason = "The lounge line reaches every session, but the in-conversation warning is sent with bot.get_channel." }
+console = { status = "yes", via = "lounge line and a message in each conversation" }
+teams = { status = "yes", via = "lounge line and a message in each conversation" }
 
 [[capability]]
 id = "context-links"
@@ -437,7 +443,7 @@ area = "command"
 discord_commands = ["fork"]
 discord = { status = "yes", via = "/fork" }
 console = { status = "gap", issue = 1845, reason = "Forking needs a new conversation that resumes the same session with fork_session; only ClaudeChatCog.spawn_session does that." }
-teams = { status = "gap", issue = 1846, reason = "The relay cannot open a new Teams conversation; new conversations open on the primary frontend." }
+teams = { status = "gap", issue = 1868, reason = "Forking opens a new conversation through ClaudeChatCog.spawn_session, which creates Discord threads only." }
 
 [[capability]]
 id = "sandbox"
@@ -482,7 +488,7 @@ area = "command"
 discord_commands = ["sync-sessions", "sync-settings"]
 discord = { status = "yes", via = "/sync-sessions, /sync-settings" }
 console = { status = "gap", issue = 1845, reason = "Imported CLI sessions become Discord threads; the import has no frontend-neutral target yet." }
-teams = { status = "gap", issue = 1846, reason = "Imported CLI sessions become Discord threads; the relay cannot open Teams conversations." }
+teams = { status = "gap", issue = 1868, reason = "Imported CLI sessions become Discord threads; the import has no frontend-neutral target yet." }
 
 [[capability]]
 id = "resume-session"
@@ -491,7 +497,7 @@ area = "command"
 discord_commands = ["resume", "resume-info"]
 discord = { status = "yes", via = "/resume, /resume-info" }
 console = { status = "gap", issue = 1845, reason = "Resuming opens a new Discord thread with the old session; no Console equivalent yet." }
-teams = { status = "gap", issue = 1846, reason = "The relay cannot open a new Teams conversation." }
+teams = { status = "gap", issue = 1868, reason = "Resuming opens a new Discord thread with the old session; no Teams equivalent yet." }
 
 [[capability]]
 id = "worktrees"

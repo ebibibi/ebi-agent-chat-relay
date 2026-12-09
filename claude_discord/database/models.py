@@ -130,6 +130,14 @@ CREATE TABLE IF NOT EXISTS frontend_threads (
 
 CREATE INDEX IF NOT EXISTS idx_frontend_threads_frontend ON frontend_threads(frontend);
 
+-- The name ccdb shows for a conversation whose platform has no title of its own
+-- (a Teams reply chain), so outcome markers have somewhere to live (#1846).
+CREATE TABLE IF NOT EXISTS conversation_labels (
+    thread_key INTEGER PRIMARY KEY,
+    label TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 -- Which thread spawned which. Written at spawn time (before any session row
 -- exists, so an auto_start=false thread is not an orphan) and read back to
 -- answer "what did I start?" without parsing thread titles.

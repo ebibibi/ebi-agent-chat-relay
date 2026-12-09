@@ -238,6 +238,26 @@ session ledger, AI Lounge, claims and collision detection see one keyspace
 across both platforms — a Discord session and a Teams session can notice they
 are editing the same file.
 
+## Reaching a Teams conversation from the control plane
+
+Everything an agent or a job does to a conversation it did not start from a
+message goes through `FrontendRouter` (`claude_discord/conversation_reach.py`,
+#1846): the router asks each frontend that keeps its own ledger — the Console
+and Teams — whether the key is theirs, and hands the work to that frontend's
+session host. Discord is only the fallback for a key nobody claims.
+
+| What | On Teams |
+|---|---|
+| A wait finishes (`/api/waits`) | The result runs as a turn in the conversation, resuming its session. |
+| `/api/notify` with a conversation key | The message is posted in the conversation. |
+| `/api/threads/{id}/message` (relay) | Runs as a turn. `interrupt` queues like `queue`: Teams has no remote Stop yet. |
+| `/waiting`, `/review`, `/action`, `/candidate`, `/complete` | A reply chain has no title, so the marker is posted as one line (`❓ Waiting for your reply.`) and kept in `conversation_labels`. A person's next message clears it. |
+| `/api/spawn` with a Teams channel id as `channel_id` | Opens a new reply chain under that channel and starts the child there; lineage and `notify_parent` work as on the other frontends. |
+| `/api/tasks` with a Teams channel id as `channel_id` | Each run opens its conversation in that channel. |
+
+A parent id is a Teams one when it carries a `type:` prefix (`19:…`, `a:…`);
+numeric ids keep opening on the primary frontend.
+
 ## Security notes
 
 - Tokens are verified against the Bot Connector's published keys, with the

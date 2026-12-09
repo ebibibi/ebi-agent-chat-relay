@@ -285,6 +285,20 @@ class ConsoleSessionHost:
         await self.reply(thread_key, prompt, author)
         return "interrupted" if stopped else "queued"
 
+    async def inject(self, thread_key: int, prompt: str, *, author: str, interrupt: bool) -> str:
+        """Run a turn no person typed (a wait result, a relayed message); see :meth:`relay`."""
+        return await self.relay(thread_key, prompt, author, interrupt=interrupt)
+
+    async def set_outcome(self, thread_key: int, outcome: str | None) -> Any:
+        """Show *outcome* on the conversation's name (``None`` clears it)."""
+        from ..conversation_reach import MarkResult
+
+        before = await self.frontend.repo.get(thread_key)
+        if before is None:
+            raise LookupError(f"unknown console conversation {thread_key}")
+        marked = await apply_outcome(self.frontend.repo, thread_key, outcome)
+        return MarkResult(name=marked, changed=marked != before.name)
+
     async def resume_queued(self, thread_key: int, prompt: str) -> None:
         """Run a turn that was queued when the bot restarted.
 

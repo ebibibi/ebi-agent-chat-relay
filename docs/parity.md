@@ -18,11 +18,11 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 46 | 43 | 29 |
-| ❌ gap | 2 | 5 | 18 |
+| ✅ works | 46 | 44 | 37 |
+| ❌ gap | 2 | 4 | 10 |
 | ➖ n/a | 0 | 0 | 1 |
 
-**Discord only** (4): Warn when two sessions edit the same file, Branch the conversation into a new one, Import CLI sessions and change sync settings, Resume a previous CLI session in a new conversation.
+**Discord only** (3): Branch the conversation into a new one, Import CLI sessions and change sync settings, Resume a previous CLI session in a new conversation.
 
 ## Conversation
 
@@ -49,33 +49,24 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | Capability | Discord | Console | Teams |
 |---|---|---|---|
-| Wait for an external job and resume the conversation 🧪 | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
-| Scheduled task opens a conversation 🧪 | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
+| Wait for an external job and resume the conversation 🧪 | ✅ | ✅ | ✅ |
+| Scheduled task opens a conversation 🧪 | ✅ | ✅ | ✅ |
 | Scheduled notification (/api/schedule) 🧪 | ✅ | ✅ | ✅ |
-| Immediate notification (/api/notify) 🧪 | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
-| Message another conversation (/api/threads/{id}/message) | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
-| Start a child conversation (/api/spawn) | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
-| Mark the outcome (candidate, waiting, review, action) | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
-| Complete and archive a conversation | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
+| Immediate notification (/api/notify) 🧪 | ✅ | ✅ | ✅ |
+| Message another conversation (/api/threads/{id}/message) 🧪 | ✅ | ✅ | ✅ |
+| Start a child conversation (/api/spawn) 🧪 | ✅ | ✅ | ✅ |
+| Mark the outcome (candidate, waiting, review, action) 🧪 | ✅ | ✅ | ✅ |
+| Complete and archive a conversation 🧪 | ✅ | ✅ | ✅ |
 | Receive upgrades after a merge (`/upgrade`) 🧪 | ✅ | ✅ | ✅ |
-| React to an external event (docs-sync, docs-translate) 🧪 | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
-| Investigate alerts and job failures 🧪 | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
-| Warn when two sessions edit the same file | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
+| React to an external event (docs-sync, docs-translate) 🧪 | ✅ | ✅ | ❌ [#1868](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1868) |
+| Investigate alerts and job failures 🧪 | ✅ | ✅ | ❌ [#1868](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1868) |
+| Warn when two sessions edit the same file 🧪 | ✅ | ✅ | ✅ |
 | Post project links when a conversation starts | ✅ | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Answer a decision request card | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Review a deck of visual checks | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 
-- **Wait for an external job and resume the conversation** on Teams: WaitWatcherCog resumes a Console or a Discord thread only; a Teams key is looked up as a Discord thread, found missing, and the resume is dropped.
-- **Scheduled task opens a conversation** on Teams: /api/tasks stores channel_id as an integer, and new conversations open on the router's primary frontend, which is Discord whenever Teams is enabled.
-- **Immediate notification (/api/notify)** on Teams: /api/notify handles a Console conversation, otherwise a Discord channel id; a Teams key is not found.
-- **Message another conversation (/api/threads/{id}/message)** on Teams: _dispatch_relay delivers to a Console conversation, otherwise looks the key up as a Discord thread.
-- **Start a child conversation (/api/spawn)** on Teams: /api/spawn creates a Console conversation or a Discord thread; it cannot open a Teams conversation.
-- **Mark the outcome (candidate, waiting, review, action)** on Teams: _apply_thread_outcome looks a non-Console key up as a Discord thread and answers 404.
-- **Complete and archive a conversation** on Teams: Completion marks go through the same Console-or-Discord lookup as outcome markers.
 - **React to an external event (docs-sync, docs-translate)** on Teams: Trigger runs open on the router's primary frontend, which is Discord whenever Teams is enabled.
 - **Investigate alerts and job failures** on Teams: Investigations open on the router's primary frontend, which is Discord whenever Teams is enabled.
-- **Warn when two sessions edit the same file** on Console: The lounge line reaches every session, but the in-conversation warning is sent with bot.get_channel.
-- **Warn when two sessions edit the same file** on Teams: The lounge line reaches every session, but the in-conversation warning is sent with bot.get_channel.
 - **Post project links when a conversation starts** on Teams: A Teams conversation has no title to match a project against, so no conversation.started event is raised for it.
 - **Answer a decision request card** on Discord: Cards are shown and answered in the Console only; Discord shows the marker.
 - **Answer a decision request card** on Teams: Cards are shown and answered in the Console only.
@@ -100,18 +91,18 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Set a completion condition for the agent (`/goal`) | ✅ | ✅ | ✅ |
 | Reset the agent session (`/clear`) | ✅ | ✅ | ✅ |
 | Go back to an earlier point (`/rewind`) | ✅ | ✅ | ✅ |
-| Branch the conversation into a new one (`/fork`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
+| Branch the conversation into a new one (`/fork`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1868](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1868) |
 | Choose where the agent runs (execution environment) (`/sandbox`) | ✅ | ✅ | ✅ |
 | Manage the local model runtime (Ollama) (`/model install`, `/ollama status`, `/ollama list`, `/ollama ps`, `/ollama show`, `/ollama pull`, `/ollama rm`, `/ollama use`) | ✅ | ✅ | ✅ |
 | Show or change the allowed tools (`/tools-show`, `/tools-set`, `/tools-reset`) | ✅ | ✅ | ✅ |
-| Import CLI sessions and change sync settings (`/sync-sessions`, `/sync-settings`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
-| Resume a previous CLI session in a new conversation (`/resume`, `/resume-info`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
+| Import CLI sessions and change sync settings (`/sync-sessions`, `/sync-settings`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1868](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1868) |
+| Resume a previous CLI session in a new conversation (`/resume`, `/resume-info`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1868](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1868) |
 | List and clean up session worktrees (`/worktree-list`, `/worktree-cleanup`) | ✅ | ✅ | ✅ |
 
 - **Compact the conversation** on Teams: Typed /compact reaches Claude's CLI as a built-in; Codex compaction runs through the Console's app-server path only.
 - **Branch the conversation into a new one** on Console: Forking needs a new conversation that resumes the same session with fork_session; only ClaudeChatCog.spawn_session does that.
-- **Branch the conversation into a new one** on Teams: The relay cannot open a new Teams conversation; new conversations open on the primary frontend.
+- **Branch the conversation into a new one** on Teams: Forking opens a new conversation through ClaudeChatCog.spawn_session, which creates Discord threads only.
 - **Import CLI sessions and change sync settings** on Console: Imported CLI sessions become Discord threads; the import has no frontend-neutral target yet.
-- **Import CLI sessions and change sync settings** on Teams: Imported CLI sessions become Discord threads; the relay cannot open Teams conversations.
+- **Import CLI sessions and change sync settings** on Teams: Imported CLI sessions become Discord threads; the import has no frontend-neutral target yet.
 - **Resume a previous CLI session in a new conversation** on Console: Resuming opens a new Discord thread with the old session; no Console equivalent yet.
-- **Resume a previous CLI session in a new conversation** on Teams: The relay cannot open a new Teams conversation.
+- **Resume a previous CLI session in a new conversation** on Teams: Resuming opens a new Discord thread with the old session; no Teams equivalent yet.
