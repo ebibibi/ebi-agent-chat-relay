@@ -84,11 +84,11 @@ test('The Console opens on the goals dashboard', {timeout: 60000}, async (t) => 
   await page.locator('.gd-card').first().waitFor();
   assert.equal(await page.evaluate(() => state.view), 'goals');
 
-  // The menu: goals, focus and the secretary lead; no display-mode switch; language at the bottom.
+  // The menu: goals, the secretary, then focus lead (#1826); no display-mode switch; language at the bottom.
   const nav = await page.locator('#nav-views > button').allInnerTexts();
   assert.match(nav[0], /目標/);
-  assert.match(nav[1], /今やること/);
-  assert.match(nav[2], /秘書/);
+  assert.match(nav[1], /秘書/);
+  assert.match(nav[2], /今やること/);
   assert.equal(await page.locator('.mode-switch').count(), 0);
   assert.ok(await page.evaluate(() => document.getElementById('nav-views').compareDocumentPosition(
     document.querySelector('.language-picker')) & Node.DOCUMENT_POSITION_FOLLOWING));
