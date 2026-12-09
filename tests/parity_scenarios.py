@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import subprocess
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -18,9 +19,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
+import claude_discord.cogs.event_investigation as event_investigation_module
 import claude_discord.cogs.scheduler as scheduler_module
 import claude_discord.cogs.webhook_trigger as webhook_trigger_module
 from claude_discord.cogs.auto_upgrade import AutoUpgradeCog, UpgradeConfig
+from claude_discord.cogs.event_investigation import EventInvestigationCog, Investigation
+from claude_discord.cogs.notification_dispatch import NotificationDispatchCog
 from claude_discord.cogs.scheduler import SchedulerCog
 from claude_discord.cogs.wait_watcher import WaitWatcherCog
 from claude_discord.cogs.webhook_trigger import WebhookTrigger, WebhookTriggerCog
@@ -225,6 +229,44 @@ async def external_trigger(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> N
     assert turn.prompt.startswith("sync the docs")
 
 
+async def alert_triage(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An alert sent to ``POST /api/events`` starts an investigation on this frontend."""
+    monkeypatch.setattr(event_investigation_module, "run_claude_with_config", rig.record_run)
+    monkeypatch.setattr(
+        event_investigation_module, "build_headless_runner", AsyncMock(return_value=MagicMock())
+    )
+    cog = EventInvestigationCog(rig.bot, runner=MagicMock())
+    cog.register(Investigation(kind="alert", title="🔍 {text}", prompt="Investigate: {text}"))
+    async with _control_plane(rig) as (client, _):
+        response = await client.post("/api/events", json={"kind": "alert", "text": "disk full"})
+        body = await response.text()
+    assert response.status == 202, f"/api/events refused the alert: {response.status} {body}"
+    await event_bus(rig.bot).drain()
+
+    assert rig.turns, "the alert opened no conversation"
+    turn = rig.turns[-1]
+    assert turn.frontend == rig.name, f"the investigation ran on {turn.frontend}"
+    assert turn.prompt == "Investigate: disk full"
+
+
+async def scheduled_notification(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``POST /api/schedule`` for a conversation shows the reminder in it when due."""
+    key = await rig.open_conversation("parity: reminder")
+    due = (datetime.now() - timedelta(minutes=1)).isoformat(timespec="seconds")
+    async with _control_plane(rig) as (client, _):
+        response = await client.post(
+            "/api/schedule",
+            json={"channel_id": key, "message": "parity reminder", "scheduled_at": due},
+        )
+        body = await response.text()
+    assert response.status == 200, f"/api/schedule failed: {response.status} {body}"
+    repo = NotificationRepository(rig.db_path)
+    await NotificationDispatchCog(rig.bot, repo=repo).dispatch_due()
+
+    seen = await rig.visible_text(key)
+    assert any("parity reminder" in text for text in seen), f"not in the conversation: {seen}"
+
+
 SCENARIOS: dict[str, Scenario] = {
     "reply_resume": reply_resume,
     "wait_resume": wait_resume,
@@ -232,4 +274,6 @@ SCENARIOS: dict[str, Scenario] = {
     "api_notify": api_notify,
     "auto_upgrade": auto_upgrade,
     "external_trigger": external_trigger,
+    "alert_triage": alert_triage,
+    "scheduled_notification": scheduled_notification,
 }

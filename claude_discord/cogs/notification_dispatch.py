@@ -10,6 +10,12 @@ through — never with a path of its own.  A scheduled notification that is
 accepted but never delivered is indistinguishable from a delivered one at the
 API surface (it is listed by ``GET /api/scheduled`` either way), so the only
 safe design is one where a second database cannot come into existence.
+
+Delivery follows the conversation, not Discord (ADR-0040, #1844): a row whose
+``channel_id`` is a conversation on another frontend (the Ebi AI Console, Teams)
+is posted there through the ``FrontendRouter``; a Discord channel gets the embed
+it always did; and a deployment without Discord posts a row with no reachable
+target into a new conversation on its primary frontend instead of dropping it.
 """
 
 from __future__ import annotations
@@ -20,6 +26,8 @@ from typing import TYPE_CHECKING, Any
 
 import discord
 from discord.ext import commands, tasks
+
+from ..core_events import open_event_surface
 
 if TYPE_CHECKING:
     from ..database.notification_repo import NotificationRepository
@@ -111,13 +119,10 @@ class NotificationDispatchCog(commands.Cog):
                 )
                 return
 
-            channel = await self._resolve_channel(notification.get("channel_id"))
-            if channel is None:
+            if not await self._send(notification):
                 logger.warning("No channel for notification %d", notification_id)
                 await self.repo.mark_failed(notification_id, "No channel ID")
                 return
-
-            await channel.send(embed=self._build_embed(notification))
             await self.repo.mark_sent(notification_id)
             logger.info("Notification sent: id=%d", notification_id)
         except Exception as exc:
@@ -139,6 +144,60 @@ class NotificationDispatchCog(commands.Cog):
                 "Unparseable scheduled_at %r — skipping the staleness check", scheduled_at
             )
             return None
+
+    async def _send(self, notification: dict[str, Any]) -> bool:
+        """Post *notification* where its conversation lives. False: nowhere to post."""
+        target = notification.get("channel_id") or self.default_channel_id
+        if target:
+            surface = await self._other_frontend_surface(target)
+            if surface is not None:
+                await surface.send_text(self._render_text(notification))
+                return True
+            if not self._headless:
+                channel = await self._resolve_channel(target)
+                if channel is None:
+                    return False
+                await channel.send(embed=self._build_embed(notification))
+                return True
+        elif not self._headless:
+            return False
+        # No Discord here: a reminder nobody can be shown is lost, so it opens
+        # its own conversation on the primary frontend.
+        surface = await open_event_surface(self.bot, self._title(notification))
+        if surface is None:
+            return False
+        await surface.send_text(self._render_text(notification))
+        return True
+
+    @property
+    def _headless(self) -> bool:
+        return getattr(self.bot, "headless", False) is True
+
+    async def _other_frontend_surface(self, target: object) -> Any:
+        """The conversation *target* names on a frontend other than Discord, if any."""
+        router = getattr(self.bot, "frontend_router", None)
+        if router is None:
+            return None
+        try:
+            key = int(target)  # type: ignore[call-overload]
+        except (TypeError, ValueError):
+            return None
+        try:
+            surface = await router.resolve_surface(key)
+        except Exception:
+            logger.debug("Could not resolve conversation %s", target, exc_info=True)
+            return None
+        if surface is None or getattr(surface, "frontend", "discord") == "discord":
+            return None
+        return surface
+
+    @staticmethod
+    def _title(notification: dict[str, Any]) -> str:
+        return str(notification.get("title") or "⏰ Reminder")
+
+    @classmethod
+    def _render_text(cls, notification: dict[str, Any]) -> str:
+        return f"**{cls._title(notification)}**\n\n{notification['message']}"
 
     async def _resolve_channel(self, channel_id: object) -> Any:
         target = channel_id or self.default_channel_id

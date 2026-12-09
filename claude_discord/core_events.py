@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "KIND_ALERT",
+    "KIND_CONVERSATION_STARTED",
     "KIND_JOB_FAILED",
     "KIND_TRIGGER",
     "KIND_UPGRADE_REQUESTED",
@@ -59,6 +60,10 @@ KIND_TRIGGER = "trigger"
 KIND_ALERT = "alert"
 #: A scheduled job failed; ``data`` carries what is known about it.
 KIND_JOB_FAILED = "job.failed"
+#: A conversation was opened on a frontend other than Discord (Discord has its
+#: own thread-create event). ``name`` is its title; ``data`` has ``thread_key``
+#: and ``frontend``.
+KIND_CONVERSATION_STARTED = "conversation.started"
 
 _KIND_PATTERN = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
 _MAX_KIND = 64
@@ -150,7 +155,9 @@ class CoreEventBus:
 
     def kinds(self) -> dict[str, tuple[str, ...]]:
         """Every kind somebody handles, with who handles it."""
-        return {kind: self.subscribers(kind) for kind in sorted(self._handlers) if kind}
+        return {
+            kind: owners for kind in sorted(self._handlers) if (owners := self.subscribers(kind))
+        }
 
     def publish(self, event: CoreEvent) -> int:
         """Start every handler that takes *event*; return how many there were.

@@ -270,6 +270,7 @@ claude_discord/          # Installable Python package
     prompt_builder.py    # build_prompt_and_images() — pure function
     webhook_trigger.py   # Webhook → Claude Code task execution (CI/CD)
     auto_upgrade.py      # Webhook → package upgrade + drain-aware restart
+    event_investigation.py # Core events alert/job.failed → an agent investigates (ADR-0040)
     ollama_command.py    # /ollama status|list|ps|show|pull|rm|use — the local runtime
     scheduler.py         # Scheduled task executor (SQLite-backed, master loop)
     event_processor.py   # EventProcessor — state machine for stream-json events
