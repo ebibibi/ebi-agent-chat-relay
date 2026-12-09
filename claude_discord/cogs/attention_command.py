@@ -7,7 +7,7 @@ and the threads that took the most of it. See docs/attention.md for the model.
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import discord
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["AttentionCog", "format_attention_summary", "format_minutes"]
+__all__ = ["AttentionCog", "attention_summary", "format_attention_summary", "format_minutes"]
 
 WEEK_DAYS = 7
 TOP_THREADS = 5
@@ -65,6 +65,22 @@ def format_attention_summary(
     return "\n".join(lines)
 
 
+async def attention_summary(
+    repo: HumanActivityRepository, params: AttentionParams, author_id: str
+) -> str:
+    """Today, the last week and its top threads for *author_id*. Shared by every frontend."""
+    tz = params.tz
+    today = datetime.now(tz).date() if tz else datetime.now().astimezone().date()
+    week_start = today - timedelta(days=WEEK_DAYS - 1)
+    common = {"author_id": author_id, "end": today}
+    today_report = await load_report(repo, params, start=today, group_by=GROUP_BY_DAY, **common)
+    week_days = await load_report(repo, params, start=week_start, group_by=GROUP_BY_DAY, **common)
+    week_threads = await load_report(
+        repo, params, start=week_start, group_by=GROUP_BY_THREAD, **common
+    )
+    return format_attention_summary(today_report, week_days, week_threads)
+
+
 class AttentionCog(commands.Cog):
     """Expose the attention estimate as an ephemeral slash command."""
 
@@ -79,24 +95,8 @@ class AttentionCog(commands.Cog):
         self.repo = repo
         self.params = params or AttentionParams()
 
-    def _today(self) -> date:
-        tz = self.params.tz
-        return datetime.now(tz).date() if tz else datetime.now().astimezone().date()
-
     async def build_summary(self, author_id: str) -> str:
-        today = self._today()
-        week_start = today - timedelta(days=WEEK_DAYS - 1)
-        common = {"author_id": author_id, "end": today}
-        today_report = await load_report(
-            self.repo, self.params, start=today, group_by=GROUP_BY_DAY, **common
-        )
-        week_days = await load_report(
-            self.repo, self.params, start=week_start, group_by=GROUP_BY_DAY, **common
-        )
-        week_threads = await load_report(
-            self.repo, self.params, start=week_start, group_by=GROUP_BY_THREAD, **common
-        )
-        return format_attention_summary(today_report, week_days, week_threads)
+        return await attention_summary(self.repo, self.params, author_id)
 
     @app_commands.command(
         name="attention",

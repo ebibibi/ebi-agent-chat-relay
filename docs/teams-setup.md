@@ -203,10 +203,24 @@ organization's Teams admin process. Install it first in a personal chat, then in
 In channels, mention the bot on the first message. The resource-specific consent in the manifest
 allows the installed app to receive subsequent channel messages according to the tenant's policy.
 
-The generated package includes the command-list scaffold used by the standalone Teams surface.
-The normal private queue integration in v4 does not yet dispatch those text commands: slash-looking
-text is passed to the selected agent like any other prompt. Configure `CCDB_BACKEND` on the private
-host (or use the Discord global administration command when both frontends run together).
+The generated package's command menu lists `help`, `model`, `sessions` and `stop`. The private host
+answers those and every other command in the shared registry (`claude_discord/commands`, the same
+list the Console and Discord use): `/backend`, `/effort`, `/connection`, `/sandbox`, `/clear`,
+`/rewind`, `/goal`, `/context`, `/skill`, `/ask` and more. `/help` in a conversation lists what this
+deployment offers. Only a registered name is a command; any other slash-looking text, such as a
+path, still goes to the agent.
+
+Commands that change how the agent runs (`/backend`, `/model`, `/effort`, `/connection`,
+`/sandbox`, `/engine-status`, `/skill`, `/ask`) and `/sessions` (it lists every conversation) are **privileged**. List who may run them:
+
+```bash
+# Teams user ids (29:...) or Entra object ids, comma-separated.
+CCDB_TEAMS_ALLOWED_USER_IDS=00000000-0000-0000-0000-000000000000
+```
+
+Without it, Teams follows the Discord allowlist: when `DISCORD_OWNER_ID` restricts Discord, Teams
+refuses privileged commands; when Discord is open to everyone, so is Teams. Teams never grants
+what Discord withholds.
 
 ## 8. Validate in three stages
 
@@ -249,7 +263,7 @@ detailed threat model, delivery semantics, operational trade-offs, and measured 
 | Reply fails after an activity was consumed | Verify the Entra client secret and tenant ID; rotate expired credentials; confirm the activity's `serviceUrl` was retained |
 | Channel messages only work with @mention | Confirm the app is installed in that team and the owner granted `ChannelMessage.Read.Group` consent |
 | A card press appears successful after the prompt expired | Expected relay trade-off: the public receiver acknowledges the invoke before the private prompt registry sees it; the private host still rejects the stale action |
-| A generated command-menu entry becomes an agent prompt | Expected v4 limitation of the normal queue path; configure `CCDB_BACKEND` on the private host |
+| `/backend` (or another privileged command) answers "You don't have permission" | Add the sender's Teams or Entra object id to `CCDB_TEAMS_ALLOWED_USER_IDS` on the private host |
 | Agent-created files are not delivered through the relay | Expected v4 limitation: the Teams surface has personal-chat file consent, but the private queue path does not yet bridge its invoke; channel delivery is also unsupported |
 | Discord works but Teams does not start | The default is Discord-only; set `CCDB_FRONTENDS=discord,teams` and restart through the deployment's safe drain procedure |
 

@@ -20,6 +20,7 @@ from claude_code_core.frontend import ConversationSurface, SessionFrontend, Thre
 from .backend_settings import session_is_resumable
 from .cogs._run_helper import run_claude_with_config
 from .cogs.run_config import RunConfig
+from .commands import TEAMS, CommandContext, CommandRegistry, default_registry
 from .connection_choice import apply_connection
 from .cross_backend_handoff import ConversationHistoryReader, carry_history_across_backends
 from .execution_settings import apply_thread_execution_mode
@@ -39,6 +40,7 @@ __all__ = [
     "TeamsSessionHost",
     "build_teams_runtime",
     "parse_frontends",
+    "parse_teams_user_ids",
     "teams_activity",
 ]
 
@@ -129,8 +131,16 @@ class TeamsSessionHost:
         worktree_manager: Any = None,
         attention_recorder: AttentionRecorder | None = None,
         conversation_history: ConversationHistoryReader | None = None,
+        commands: CommandRegistry | None = None,
+        allowed_user_ids: frozenset[str] | None = None,
+        operator_restricted: bool = False,
     ) -> None:
         self._app_id = app_id
+        # The shared command registry (#1845): a message that names one of its
+        # commands is answered here instead of going to the agent.
+        self._commands = commands if commands is not None else default_registry()
+        self._allowed_user_ids = allowed_user_ids
+        self._operator_restricted = operator_restricted
         self._conversation_history = conversation_history or ConversationHistoryReader()
         self._attention_recorder = attention_recorder
         self._frontend = frontend
@@ -171,6 +181,19 @@ class TeamsSessionHost:
         if surface is None:
             raise LookupError(f"Teams conversation {activity.conversation_id!r} cannot be resolved")
         await self._record_attention(activity, parent_id=parent_id, text=prompt)
+
+        found = self._commands.match(prompt, TEAMS)
+        if found is not None:
+            spec, args = found
+            reply = await self._commands.run(
+                spec, self._command_context(thread_key, activity), args
+            )
+            logger.info("Teams command /%s answered (ok=%s)", spec.name, reply.ok)
+            if reply.text:
+                await surface.send_text(reply.text)
+            if reply.prompt is None:
+                return
+            prompt = reply.prompt
 
         record = await self._session_repo.get(thread_key)
         backend = await self._settings.current_backend(thread_key)
@@ -214,6 +237,29 @@ class TeamsSessionHost:
             )
         )
 
+    def is_authorized(self, user_id: str) -> bool:
+        """Whether *user_id* may run privileged commands (``/backend``, ``/sandbox`` …).
+
+        ``CCDB_TEAMS_ALLOWED_USER_IDS`` names them. Without it, Teams follows the
+        deployment: open when Discord is open (no ``allowed_user_ids``), closed
+        when Discord is restricted — Teams never grants what Discord withholds.
+        """
+        if self._allowed_user_ids is not None:
+            return bool(user_id) and user_id in self._allowed_user_ids
+        return not self._operator_restricted
+
+    def _command_context(self, thread_key: int, activity: InboundActivity) -> CommandContext:
+        aad = activity.raw.get("from")
+        aad_id = aad.get("aadObjectId") if isinstance(aad, dict) else None
+        ids = [i for i in (activity.from_id, aad_id) if isinstance(i, str) and i]
+        return CommandContext(
+            frontend=TEAMS,
+            thread_key=thread_key,
+            authorized=any(self.is_authorized(i) for i in ids),
+            services=_TeamsServices(self),
+            actor_id=activity.from_id,
+        )
+
     async def _record_attention(
         self, activity: InboundActivity, *, parent_id: str | None, text: str
     ) -> None:
@@ -230,6 +276,25 @@ class TeamsSessionHost:
         data = action.get("data") if isinstance(action, dict) else None
         if not self._frontend.interactions.resolve(activity.conversation_id, data):
             logger.info("A relayed Teams card action did not match a live prompt")
+
+
+class _TeamsServices:
+    """What a command may reach from a Teams conversation: the host's own stores."""
+
+    def __init__(self, host: TeamsSessionHost) -> None:
+        self.session_repo = host._session_repo
+        self.backend_settings = host._settings
+        self.settings_repo = getattr(host._settings, "repo", None)
+        self.usage_repo = host._usage_repo
+        recorder = host._attention_recorder
+        self.attention_repo = getattr(recorder, "repo", None)
+        self.attention_params = getattr(getattr(recorder, "config", None), "params", None)
+
+
+def parse_teams_user_ids(value: str) -> frozenset[str] | None:
+    """``CCDB_TEAMS_ALLOWED_USER_IDS``: comma-separated Teams or Entra object ids."""
+    ids = frozenset(part.strip() for part in value.split(",") if part.strip())
+    return ids or None
 
 
 def teams_activity(activity: InboundActivity, *, parent_id: str | None, text: str) -> HumanActivity:
@@ -293,6 +358,7 @@ async def build_teams_runtime(
     backend_factory: Any,
     registry: Any = None,
     worktree_manager: Any = None,
+    operator_restricted: bool = False,
 ) -> TeamsRuntime:
     """Assemble the private-side Teams transport from existing components."""
     from aiohttp import ClientSession
@@ -342,6 +408,9 @@ async def build_teams_runtime(
             registry=registry,
             worktree_manager=worktree_manager,
             attention_recorder=getattr(components, "attention_recorder", None),
+            commands=getattr(components, "command_registry", None),
+            allowed_user_ids=parse_teams_user_ids(env.get("CCDB_TEAMS_ALLOWED_USER_IDS", "")),
+            operator_restricted=operator_restricted,
         )
         queue = StorageQueue(queue_url, aiohttp_request(session))
         puller = ActivityPuller(queue, host.handle, on_service_url=frontend.remember)

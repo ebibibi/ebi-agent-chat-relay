@@ -36,6 +36,7 @@ from claude_code_core.attention_repo import AttentionRecorder
 
 from ..account_turns import session_home
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
+from ..commands import CONSOLE, CommandContext, CommandRegistry, default_registry
 from ..database.pages_repo import PageRepository
 from ..decision_default import DefaultPolicy, resolve_policy
 from ..human_activity import note_human_activity
@@ -402,6 +403,7 @@ class ConsoleServer:
         self.account_router = account_router
         #: Lists skills per backend for slash-command autocomplete; None reads the disk.
         self._skills = skills
+        self._registry: CommandRegistry | None = None
         #: Runs ``/compact`` on a Codex session; injected so tests spawn nothing.
         self._codex_compact = codex_compactor or compact_codex_session
         #: Threads being compacted; a reply waits instead of racing the rewrite.
@@ -1883,7 +1885,36 @@ class ConsoleServer:
         if err:
             return err
         assert key is not None
-        return web.json_response(await catalog(settings, key, self._skill_loader()))
+        return web.json_response(await self._catalog(settings, key, request[IDENTITY]))
+
+    def _command_registry(self) -> CommandRegistry:
+        registry = getattr(getattr(self.api, "components", None), "command_registry", None)
+        if isinstance(registry, CommandRegistry):
+            return registry
+        if self._registry is None:
+            self._registry = default_registry()
+        return self._registry
+
+    def _command_context(self, key: int | None, who: str) -> CommandContext:
+        """The Console's identity is authenticated by the front door: it is the operator."""
+        recorder = getattr(getattr(self.api, "components", None), "attention_recorder", None)
+        author = getattr(getattr(recorder, "config", None), "console_author", None)
+        return CommandContext(
+            frontend=CONSOLE,
+            thread_key=key,
+            authorized=True,
+            services=getattr(self.api, "components", None),
+            actor_id=author if isinstance(author, str) and author else who,
+            extras={"skill_loader": self._skill_loader()},
+        )
+
+    async def _catalog(self, settings: Any, key: int, who: str) -> dict[str, Any]:
+        ctx = self._command_context(key, who)
+        listed = [
+            {"name": spec.name, "description": spec.description, "usage": spec.usage}
+            for spec in self._command_registry().for_frontend(CONSOLE, ctx)
+        ]
+        return await catalog(settings, key, self._skill_loader(), commands=listed)
 
     async def child_preferences(self, request: web.Request) -> web.Response:
         """Select the AI for future children, globally or for one manager."""
@@ -1950,9 +1981,10 @@ class ConsoleServer:
     async def run_command(self, request: web.Request) -> web.Response:
         """Run a slash command typed into the reply box.
 
-        ``backend``/``model``/``effort`` change this conversation's settings and
-        answer at once; any other name is a skill of the current backend and is
-        sent to the agent as the next message.
+        A name in the shared command registry (``/backend``, ``/clear``,
+        ``/rewind`` …) is answered by it; a command that becomes a turn
+        (``/goal``) is delivered as the next message. Any other name is a skill
+        of the current backend and is sent to the agent as the next message.
         """
         body, err = await self._json(request)
         if err:
@@ -1970,18 +2002,24 @@ class ConsoleServer:
         if len(arg) > MAX_REPLY_CHARS:
             return _error(f"arguments must be at most {MAX_REPLY_CHARS} characters", 400)
         who = request[IDENTITY]
-        if name in {n for n, _ in CONTROL_COMMANDS}:
-            try:
-                result = await run_command(settings, key, name, arg)
-            except CommandError as exc:
-                return _error(str(exc), 400)
+        registry = self._command_registry()
+        spec = registry.get(name)
+        if spec is not None and spec.offered_on(CONSOLE):
+            reply = await registry.run(spec, self._command_context(key, who), arg.strip())
             logger.info(
                 "console: %s ran /%s %s on %s", _q(who), _q(name), _q(arg.strip()[:60]), _q(item_id)
             )
+            if not reply.ok:
+                return _error(reply.text, 400)
+            if reply.prompt is not None:
+                sent = await self._deliver(item_id, reply.prompt, who, metered=True)
+                if sent.status >= 400:
+                    return sent
             return web.json_response(
                 {
-                    "message": result.message,
-                    "catalog": await catalog(settings, key, self._skill_loader()),
+                    "message": reply.text,
+                    "sent": reply.prompt is not None,
+                    "catalog": await self._catalog(settings, key, who),
                 }
             )
         backend = await settings.current_backend(key)
