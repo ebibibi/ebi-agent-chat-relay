@@ -16,7 +16,9 @@ import re
 from pathlib import Path
 from typing import Any
 
+from claude_code_core.child_env import cli_environment
 from claude_code_core.codex_transcript import codex_message_from_line
+from claude_code_core.execution import ExecutionRefusedError, prepare_launch
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +37,7 @@ class ConversationHistoryReader:
         *,
         claude_sessions_root: str | Path | None = None,
         codex_home: str | Path | None = None,
+        agy_command: str | None = None,
         max_messages: int = _DEFAULT_MAX_MESSAGES,
         max_message_chars: int = _DEFAULT_MAX_MESSAGE_CHARS,
         max_transcript_chars: int = _DEFAULT_MAX_TRANSCRIPT_CHARS,
@@ -43,6 +46,8 @@ class ConversationHistoryReader:
         codex_root = codex_home or os.getenv("CODEX_HOME")
         self._claude_sessions_root = Path(claude_root or Path.home() / ".claude" / "projects")
         self._codex_home = Path(codex_root or Path.home() / ".codex")
+        # Resolved like BackendFactory, so CCDB_COMMAND / agy_command= setups keep history.
+        self._agy_command = agy_command or os.getenv("CCDB_AGY_COMMAND") or "agy"
         self._max_messages = max(1, max_messages)
         self._max_message_chars = max(1, max_message_chars)
         self._max_transcript_chars = max(1, max_transcript_chars)
@@ -139,9 +144,23 @@ class ConversationHistoryReader:
         """Load the native session through agy's ACP, without parsing its private database."""
 
         async def load() -> list[tuple[str, str]]:
+            # Launch like a normal turn: relay credentials stripped, agent user and
+            # execution environment applied (the saved session lives in that home).
+            try:
+                launch = await prepare_launch(
+                    backend="antigravity",
+                    requested_mode=None,
+                    argv=[self._agy_command, "acp"],
+                    env=cli_environment(),
+                    cwd=os.getcwd(),
+                )
+            except ExecutionRefusedError:
+                logger.warning("Antigravity history load refused", exc_info=True)
+                return []
             process = await asyncio.create_subprocess_exec(
-                os.getenv("CCDB_AGY_COMMAND") or "agy",
-                "acp",
+                *launch.argv,
+                cwd=launch.cwd,
+                env=launch.env,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
@@ -169,7 +188,7 @@ class ConversationHistoryReader:
                                 "session/load",
                                 {
                                     "sessionId": session_id,
-                                    "cwd": os.getcwd(),
+                                    "cwd": launch.cwd,
                                     "mcpServers": [],
                                 },
                             )

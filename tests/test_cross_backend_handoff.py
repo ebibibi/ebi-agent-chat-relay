@@ -188,10 +188,13 @@ def test_build_handoff_prompt_marks_history_and_current_message() -> None:
     assert "do not repeat completed work" in prompt
 
 
-def test_antigravity_acp_handoff_reads_text_only(tmp_path: Path, monkeypatch) -> None:
+def _write_stub_agy(tmp_path: Path) -> Path:
     executable = tmp_path / "agy"
     executable.write_text("""#!/usr/bin/env python3
-import json, sys
+import json, os, sys
+
+# Relay credentials must not reach the ACP process.
+assert "DISCORD_BOT_TOKEN" not in os.environ
 
 def send(value):
     print(json.dumps(value), flush=True)
@@ -214,9 +217,32 @@ update("user_message_chunk", "unanswered")
 send({"id": 2, "result": {}})
 """)
     executable.chmod(0o755)
-    monkeypatch.setenv("CCDB_AGY_COMMAND", str(executable))
+    return executable
+
+
+def test_antigravity_acp_handoff_reads_text_only(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("CCDB_AGY_COMMAND", str(_write_stub_agy(tmp_path)))
 
     assert ConversationHistoryReader().read("antigravity", "aaaaaaaa-1111") == (
+        "User:\nold question\n\nAssistant:\nold answer"
+    )
+
+
+def test_antigravity_handoff_does_not_pass_relay_token(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("CCDB_AGY_COMMAND", str(_write_stub_agy(tmp_path)))
+    monkeypatch.setenv("DISCORD_BOT_TOKEN", "relay-secret")
+
+    # The stub exits before answering when it sees the token, so history would be empty.
+    assert ConversationHistoryReader().read("antigravity", "aaaaaaaa-1111") == (
+        "User:\nold question\n\nAssistant:\nold answer"
+    )
+
+
+def test_antigravity_handoff_uses_given_command(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("CCDB_AGY_COMMAND", raising=False)
+    reader = ConversationHistoryReader(agy_command=str(_write_stub_agy(tmp_path)))
+
+    assert reader.read("antigravity", "aaaaaaaa-1111") == (
         "User:\nold question\n\nAssistant:\nold answer"
     )
 
