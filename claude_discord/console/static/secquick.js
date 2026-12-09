@@ -1,0 +1,259 @@
+// One-tap cards on the secretary home (#1828): the things that need the person but carry no
+// decision request, each turned into a card the person answers with one tap.
+//   🏁 Completion candidates — "✓ Complete" / "Keep going" (with an optional note)
+//   📭 Waiting without a request, ⏸ Stopped threads — "▶ Continue" / "✓ Complete" / "Later"
+//      and a free-text instruction
+//   🎯 Goal tasks nobody started — "▶ Have AI start it" (the goals dashboard's /workspace/run)
+// Which items get a card is decided by the server without a model (secretary.py, ADR-0024).
+// The card quotes the first lines of the agent's last message verbatim — never a summary —
+// read for the cards on screen only. Every button calls an endpoint the Console already has:
+// the reply, the finish (finish.js), the item PATCH for snoozing, and /workspace/run.
+// Loaded before secretary.js, which calls blocks() from its rows().
+"use strict";
+
+window.ConsoleSecretaryQuick = (() => {
+  const STRINGS = {
+    en: {
+      candidates: "🏁 Finished? Confirm", unexplained: "📭 Waiting on you, without a request",
+      idle: "⏸ Stopped — what next?", goals: "🎯 Goal tasks nobody has started",
+      unexplained_note: "The agent did not write what it needs. Its last words are below.",
+      idle_note: "The agent ended its turn without saying whose move it is.",
+      complete: "✓ Complete", keep: "Keep going", keep_ph: "Optional: what is still missing…",
+      cont: "▶ Continue", later: "⏸ Later", own: "✏️ Other instruction", own_ph: "Tell the agent what to do…",
+      send: "Send", start: "▶ Have AI start it", open: "Open the thread",
+      continue_text: "Please continue.", keep_text: (note) => `Not finished yet. ${note || "Please continue."}`,
+      later_done: "Snoozed until tomorrow 9:00", started: "Started — an agent is on it",
+      sent: "Sent — the agent carries on", loading: "Loading the last message…", no_text: "(no text in the last message)",
+      show_more: (n) => `Show ${n} more`, goal: (t) => `Goal: ${t}`, last: "Last message:",
+      status: { waiting: "❓ asked you", action: "📋 only you can do it", review: "👀 to review", error: "⚠️ failed" },
+    },
+    ja: {
+      candidates: "🏁 終わった？確認だけ", unexplained: "📭 説明のない依頼",
+      idle: "⏸ 止まっているスレッド — 次はどうする？", goals: "🎯 まだ誰も始めていない目標のタスク",
+      unexplained_note: "AIが判断依頼書を書いていません。最後の発言の冒頭を載せています。",
+      idle_note: "AIが「誰の番か」を言わずに止まりました。",
+      complete: "✓ 完了にする", keep: "まだ続ける", keep_ph: "一言添えるなら（足りないこと）…",
+      cont: "▶ 続けて", later: "⏸ 後回し", own: "✏️ 別の指示", own_ph: "AIへの指示を書く…",
+      send: "送る", start: "▶ AIに始めさせる", open: "元のスレッドを開く",
+      continue_text: "続けてください。", keep_text: (note) => `まだ完了ではありません。${note || "続けてください。"}`,
+      later_done: "明日 9:00 まで後回しにしました", started: "AIが始めました",
+      sent: "送りました — AIが続きを進めます", loading: "最後の発言を読み込み中…", no_text: "（最後の発言に本文がありません）",
+      show_more: (n) => `ほか ${n} 件を表示`, goal: (t) => `目標：${t}`, last: "最後の発言：",
+      status: { waiting: "❓ AIが質問中", action: "📋 本人しかできない作業", review: "👀 確認待ち", error: "⚠️ 失敗" },
+    },
+  };
+  const S = () => STRINGS[document.documentElement.lang === "ja" ? "ja" : "en"];
+  const FIRST = 3;
+  const EXCERPT_LINES = 5;
+  const EXCERPT_CHARS = 400;
+  const GOALS_TTL_MS = 120000;
+
+  const showAll = new Set();
+  const writing = new Set();
+  const drafts = {};
+  // Cards already answered here, until the board moves the item: key -> what was done.
+  const done = new Map();
+  const busy = new Set();
+
+  // -- the agent's last words, verbatim ---------------------------------------------------
+  const excerpts = new Map(); // `${id}|${since}` -> text | null (none) | undefined (loading)
+  function cut(text) {
+    const lines = String(text || "").split("\n").map((l) => l.trimEnd()).filter((l) => l.trim());
+    let out = lines.slice(0, EXCERPT_LINES).join("\n");
+    if (out.length > EXCERPT_CHARS) out = `${out.slice(0, EXCERPT_CHARS)}…`;
+    else if (lines.length > EXCERPT_LINES) out += "\n…";
+    return out;
+  }
+  function lastAgentText(messages) {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m.kind !== "agent") continue;
+      const text = m.content || (m.embeds || []).map((e) => [e.title, e.description].filter(Boolean).join("\n")).join("\n");
+      if (text && text.trim()) return text;
+    }
+    return null;
+  }
+  async function loadExcerpt(entry) {
+    const key = `${entry.id}|${entry.since || ""}`;
+    if (excerpts.has(key)) return;
+    excerpts.set(key, undefined);
+    try {
+      const got = await api(`/items/${encodeURIComponent(entry.id)}/messages?limit=6`);
+      const text = lastAgentText(got.messages || []);
+      excerpts.set(key, text ? cut(text) : null);
+    } catch (err) {
+      console.warn("secretary: last message not read", err);
+      excerpts.set(key, null);
+    }
+    render();
+  }
+  function excerptBlock(entry) {
+    const s = S();
+    const key = `${entry.id}|${entry.since || ""}`;
+    if (!excerpts.has(key)) loadExcerpt(entry);
+    const text = excerpts.get(key);
+    return h("div", { class: "sq-excerpt" }, h("span", { class: "dim", text: s.last }),
+      h("div", { class: "sq-quote" + (text ? "" : " dim"), text: text === undefined ? s.loading : text || s.no_text }));
+  }
+
+  // -- the buttons: existing endpoints only -----------------------------------------------
+  async function act(key, label, work, button) {
+    if (busy.has(key)) return;
+    busy.add(key);
+    if (button) button.disabled = true;
+    try {
+      const message = await work();
+      done.set(key, label);
+      writing.delete(key);
+      delete drafts[key];
+      if (message) toast(message);
+      render();
+      await refresh();
+    } catch (err) {
+      toast(err.message);
+      if (button) button.disabled = false;
+    } finally { busy.delete(key); }
+  }
+  const reply = (entry, text) => api(`/items/${encodeURIComponent(entry.id)}/reply`, { method: "POST", body: { text } })
+    .then(() => S().sent);
+  const finish = (entry) => window.ConsoleFinish.finish(entry.id);
+  function tomorrowNine() {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 9, 0);
+  }
+  const later = (entry) => api(`/items/${encodeURIComponent(entry.id)}`, { method: "PATCH",
+    body: { snoozed_until: tomorrowNine().toISOString() } }).then(() => S().later_done);
+
+  function textForm(key, placeholder, submit) {
+    const s = S();
+    const input = h("textarea", { class: "sec-reply sq-reply", rows: "3", maxlength: "4000", placeholder, "aria-label": placeholder,
+      oninput: (e) => { drafts[key] = e.target.value; } });
+    input.value = drafts[key] || "";
+    const send = h("button", { type: "submit", class: "btn primary", text: s.send });
+    const form = h("form", { class: "sec-form", onsubmit: (e) => { e.preventDefault(); submit(input.value.trim(), send); } }, input, send);
+    input.addEventListener("keydown", (e) => { if (isSendKey(e)) { e.preventDefault(); form.requestSubmit(); } });
+    return form;
+  }
+  function toggle(key, label) {
+    return h("button", { type: "button", class: "chip", "aria-expanded": writing.has(key) ? "true" : "false",
+      onclick: () => { if (writing.has(key)) writing.delete(key); else writing.add(key); render(); }, text: label });
+  }
+
+  // -- one card ---------------------------------------------------------------------------
+  function shell(kind, key, entry, ...children) {
+    const s = S();
+    const head = h("div", { class: "sec-meta" },
+      entry.status ? h("span", { class: "tag", text: s.status[entry.status] || entry.status }) : null,
+      entry.since ? h("span", { class: "dim", text: rel(entry.since) }) : null,
+      entry.id ? h("button", { type: "button", class: "guide-link sec-thread", title: s.open, onclick: () => openItem(entry.id),
+        text: `↗ ${s.open}` }) : null);
+    const finished = done.get(key);
+    return h("li", { class: `sec-card sq-card sq-${kind}` + (finished ? " sent" : ""), "data-keep": key, "data-item-id": entry.id || "" },
+      head, ...(finished ? [h("div", { class: "sec-sent", text: `✅ ${finished}` })] : children));
+  }
+
+  function candidateCard(entry) {
+    const s = S();
+    const key = `candidate:${entry.id}`;
+    return shell("candidate", key, entry,
+      h("h3", { class: "sec-title", text: `🏁 ${entry.title || entry.id}` }), excerptBlock(entry),
+      h("div", { class: "sec-buttons" },
+        h("button", { type: "button", class: "btn primary sq-complete", text: s.complete,
+          onclick: (e) => act(key, s.complete, () => finish(entry), e.currentTarget) }),
+        toggle(key, s.keep)),
+      writing.has(key) ? textForm(key, s.keep_ph, (note, b) => act(key, s.keep, () => reply(entry, s.keep_text(note)), b)) : null);
+  }
+
+  function stoppedCard(kind, entry) {
+    const s = S();
+    const key = `${kind}:${entry.id}`;
+    return shell(kind, key, entry,
+      h("h3", { class: "sec-title", text: entry.title || entry.id }), excerptBlock(entry),
+      h("div", { class: "sec-buttons" },
+        h("button", { type: "button", class: "btn primary sq-continue", text: s.cont,
+          onclick: (e) => act(key, s.cont, () => reply(entry, s.continue_text), e.currentTarget) }),
+        h("button", { type: "button", class: "btn sq-complete", text: s.complete,
+          onclick: (e) => act(key, s.complete, () => finish(entry), e.currentTarget) }),
+        h("button", { type: "button", class: "btn sq-later", text: s.later,
+          onclick: (e) => act(key, s.later, () => later(entry), e.currentTarget) }),
+        toggle(key, s.own)),
+      writing.has(key) ? textForm(key, s.own_ph, (text, b) => { if (text) act(key, s.own, () => reply(entry, text), b); }) : null);
+  }
+
+  // -- goal tasks: the goals dashboard's data and its "run" endpoint ----------------------
+  let goals = null;
+  let goalsAt = 0;
+  let goalsLoading = false;
+  async function loadGoals() {
+    if (goalsLoading || Date.now() - goalsAt < GOALS_TTL_MS) return;
+    goalsLoading = true;
+    try {
+      goals = (await api("/goals")).goals || [];
+    } catch (err) {
+      console.warn("secretary: goals not read", err);
+      goals = [];
+    } finally { goalsLoading = false; goalsAt = Date.now(); }
+    render();
+  }
+  function goalTasks() {
+    const out = [];
+    for (const goal of goals || []) {
+      if (goal.state !== "active") continue;
+      for (const task of goal.tasks?.list || []) if (!task.thread) out.push({ goal, task });
+    }
+    return out;
+  }
+  function goalCard({ goal, task }) {
+    const s = S();
+    const key = `goal:${task.path}:${task.line}`;
+    return shell("goal", key, {},
+      h("h3", { class: "sec-title", text: `🎯 ${task.text}` }),
+      h("div", { class: "sec-context dim", text: [s.goal(goal.title), task.name].filter(Boolean).join(" · ") }),
+      h("div", { class: "sec-buttons" },
+        h("button", { type: "button", class: "btn primary sq-start", text: s.start,
+          onclick: (e) => act(key, s.start, async () => {
+            await api("/workspace/run", { method: "POST",
+              body: { path: task.path, line: task.line, revision: task.revision, goal: goal.id } });
+            goalsAt = 0;
+            loadGoals();
+            return s.started;
+          }, e.currentTarget) })));
+  }
+
+  // -- the blocks -------------------------------------------------------------------------
+  function cardBlock(kind, heading, entries, more, draw, note) {
+    if (!entries.length) return null;
+    const s = S();
+    const shown = showAll.has(kind) ? entries : entries.slice(0, FIRST);
+    const hidden = entries.length - shown.length + (more || 0);
+    return h("li", { class: `sec-block sec-${kind} sq-block sq-block-${kind}` }, h("div", { class: "sec-head", text: heading }),
+      note ? h("div", { class: "dim sec-note", text: note }) : null,
+      h("ul", { class: "sec-cards" }, ...shown.map(draw)),
+      hidden ? h("button", { type: "button", class: "guide-link sq-more", onclick: () => { showAll.add(kind); render(); },
+        text: s.show_more(hidden) }) : null);
+  }
+
+  // The blocks secretary.js draws: candidates first (one tap closes them), then the waits and
+  // the stops, then goal work nobody has begun.
+  function blocks(sum) {
+    const s = S();
+    loadGoals();
+    // A card the person acted on stays as "sent" until the board moves the item on.
+    const live = new Set([...(sum.candidates || []), ...(sum.unexplained || []), ...(sum.idle || [])].map((e) => e.id));
+    for (const key of [...done.keys()]) {
+      const id = key.split(":")[1];
+      if (!key.startsWith("goal:") && !live.has(id)) done.delete(key);
+    }
+    return [
+      cardBlock("candidates", s.candidates, sum.candidates || [], sum.candidates_more, candidateCard),
+      cardBlock("unexplained", s.unexplained, sum.unexplained || [], sum.unexplained_more,
+        (e) => stoppedCard("unexplained", e), s.unexplained_note),
+      cardBlock("idle", s.idle, sum.idle || [], sum.idle_more, (e) => stoppedCard("idle", e), s.idle_note),
+      cardBlock("goals", s.goals, goalTasks(), 0, goalCard),
+    ].filter(Boolean);
+  }
+
+  const candidateIds = (sum) => new Set((sum.candidates || []).map((e) => e.id));
+
+  return { blocks, candidateIds, cut, lastAgentText, strings: () => S() };
+})();
