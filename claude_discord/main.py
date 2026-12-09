@@ -268,6 +268,7 @@ async def main() -> None:
                     backend_factory=factory,
                     registry=getattr(bot, "session_registry", None),
                     worktree_manager=getattr(bot, "worktree_manager", None),
+                    operator_restricted=allowed_user_ids is not None,
                 )
                 components.frontend.add(teams_runtime.frontend)
                 await teams_runtime.start()

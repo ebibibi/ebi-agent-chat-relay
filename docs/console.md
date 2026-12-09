@@ -59,6 +59,13 @@ The status chips above every list narrow it to the statuses you pick — ❓ you
 review, 📋 your task, 🏁 completion candidates, and so on; several at once match with OR, "All"
 clears them. Each chip counts what the current list holds, and the choice is remembered per browser.
 
+Typing **/** in the reply box lists the commands of the shared registry (`claude_discord/commands`,
+the same list Teams answers and Discord's slash commands mirror): `/backend`, `/model`,
+`/effort`, `/connection`, `/sandbox`, `/stop`, `/clear`, `/rewind` (then `/rewind N`), `/goal`,
+`/ask`, `/attention`, `/engine-status`, `/sessions`, `/usage` and `/help`, then the current
+backend's built-ins and skills. A command that answers with a list shows it under the reply box
+until dismissed; `/goal` is sent to the agent as the next turn. See `docs/parity.md`.
+
 For Codex, type **/compact** and press **Enter** to run native compaction. A partial name
 still completes with Enter or Tab; Shift+Enter still inserts a newline. The progress message
 stays beside the reply box until the operation finishes or reports an error, and a failed

@@ -92,44 +92,53 @@ class SandboxCommandCog(commands.Cog):
         """Return (reply, ephemeral). Separated from Discord for testing."""
         if not self._is_authorized(user_id):
             return "You don't have permission to use this command.", True
-        config = self._settings.config()
-        if config.error:
-            return f"⚠️ {config.error}", True
-        if mode is not None and mode != RESET and config.mode_errors.get(mode):
-            return f"⚠️ {config.mode_errors[mode]}", True
+        return await sandbox_reply(self._settings, thread_id, mode)
 
-        if mode is None:
-            lines = [f"🧱 **Deployment default**: `{config.default_mode}`"]
-            if thread_id is not None:
-                current = await self._settings.effective_mode(thread_id)
-                stored = await self._settings.stored_mode(thread_id)
-                tag = " (thread choice)" if stored is not None and stored == current else ""
-                lines.append(f"🧵 **This thread**: `{current}`{tag}")
-                if stored is not None and stored != current:
-                    lines.append(
-                        f"-# `{stored}` was chosen here but is no longer allowed; "
-                        "the default applies."
-                    )
-            lines.append("**Allowed here:**")
-            lines.append(describe_modes(self._settings))
-            return "\n".join(lines), True
 
-        if thread_id is None:
-            return "`/sandbox` chooses an environment per thread; run it inside a thread.", True
+async def sandbox_reply(
+    settings: ExecutionSettings, thread_id: int | None, mode: str | None
+) -> tuple[str, bool]:
+    """Show or choose the execution environment. Shared by every frontend (#1845).
 
-        if mode == RESET:
-            await self._settings.clear_thread_mode(thread_id)
-            return (
-                f"🧱 This thread now uses the deployment default `{config.default_mode}` "
-                "from the next turn.",
-                False,
-            )
+    Returns (reply, ephemeral). The caller has already checked authorization.
+    """
+    config = settings.config()
+    if config.error:
+        return f"⚠️ {config.error}", True
+    if mode is not None and mode != RESET and config.mode_errors.get(mode):
+        return f"⚠️ {config.mode_errors[mode]}", True
 
-        try:
-            await self._settings.set_thread_mode(thread_id, mode)
-        except ExecutionModeNotAllowedError as exc:
-            return f"🚫 {exc}. The operator controls which environments are allowed.", True
+    if mode is None:
+        lines = [f"🧱 **Deployment default**: `{config.default_mode}`"]
+        if thread_id is not None:
+            current = await settings.effective_mode(thread_id)
+            stored = await settings.stored_mode(thread_id)
+            tag = " (thread choice)" if stored is not None and stored == current else ""
+            lines.append(f"🧵 **This thread**: `{current}`{tag}")
+            if stored is not None and stored != current:
+                lines.append(
+                    f"-# `{stored}` was chosen here but is no longer allowed; the default applies."
+                )
+        lines.append("**Allowed here:**")
+        lines.append(describe_modes(settings))
+        return "\n".join(lines), True
+
+    if thread_id is None:
+        return "`/sandbox` chooses an environment per thread; run it inside a thread.", True
+
+    if mode == RESET:
+        await settings.clear_thread_mode(thread_id)
         return (
-            f"🧱 Execution environment set to `{mode}` for this thread from the next turn.",
+            f"🧱 This thread now uses the deployment default `{config.default_mode}` "
+            "from the next turn.",
             False,
         )
+
+    try:
+        await settings.set_thread_mode(thread_id, mode)
+    except ExecutionModeNotAllowedError as exc:
+        return f"🚫 {exc}. The operator controls which environments are allowed.", True
+    return (
+        f"🧱 Execution environment set to `{mode}` for this thread from the next turn.",
+        False,
+    )

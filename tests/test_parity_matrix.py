@@ -20,7 +20,7 @@ from discord.ext import commands
 
 import claude_discord.cogs as cogs_package
 from claude_code_core.frontend import SurfaceCapabilities
-from claude_discord.console.commands import CONTROL_COMMANDS
+from claude_discord.commands import CONSOLE, DISCORD, TEAMS, default_registry
 from claude_discord.console.surface import CONSOLE_CAPABILITIES
 from claude_discord.discord_ui.chunker import DISCORD_CAPABILITIES
 from claude_discord.parity import (
@@ -36,6 +36,7 @@ from claude_teams.capabilities import TEAMS_CAPABILITIES
 from claude_teams.commands import DEFAULT_COMMANDS
 
 ROWS = load_matrix()
+REGISTRY = default_registry()
 
 SHIPPED_CAPABILITIES: dict[str, SurfaceCapabilities] = {
     "discord": DISCORD_CAPABILITIES,
@@ -62,6 +63,8 @@ def _slash_commands() -> set[str]:
                 names.update(c.qualified_name for c in command.walk_commands())
             else:
                 names.add(command.name)
+    # RegistryCommandCog generates these from the shared registry at load time.
+    names.update(spec.name for spec in REGISTRY.for_frontend(DISCORD))
     return names
 
 
@@ -80,13 +83,37 @@ class TestCompleteness:
         stale = _named("discord_commands") - _slash_commands()
         assert not stale, f"rows name slash commands that no longer exist: {sorted(stale)}"
 
-    def test_every_console_control_command_has_a_row(self) -> None:
-        existing = {name for name, _ in CONTROL_COMMANDS}
+    def test_every_console_command_has_a_row(self) -> None:
+        existing = {spec.name for spec in REGISTRY.for_frontend(CONSOLE)}
         assert existing == _named("console_commands")
 
     def test_every_teams_text_command_has_a_row(self) -> None:
-        existing = {name for name, _ in DEFAULT_COMMANDS}
+        existing = {spec.name for spec in REGISTRY.for_frontend(TEAMS)}
         assert existing == _named("teams_commands")
+
+    def test_the_teams_menu_advertises_only_answered_commands(self) -> None:
+        advertised = {name for name, _ in DEFAULT_COMMANDS}
+        assert advertised <= {spec.name for spec in REGISTRY.for_frontend(TEAMS)}
+
+
+class TestRegistry:
+    """The registry and the matrix agree (#1845): a command offered is a ``yes``."""
+
+    ROW_IDS = {row.id: row for row in ROWS}
+
+    @pytest.mark.parametrize("spec", list(REGISTRY), ids=lambda s: s.name)
+    def test_each_command_names_its_row(self, spec: object) -> None:
+        assert spec.capability in self.ROW_IDS, spec  # type: ignore[attr-defined]
+
+    @pytest.mark.parametrize(
+        ("name", "frontend"),
+        [(s.name, f) for s in REGISTRY for f in (DISCORD, CONSOLE, TEAMS) if s.offered_on(f)],
+    )
+    def test_an_offered_command_is_yes_on_that_frontend(self, name: str, frontend: str) -> None:
+        spec = REGISTRY.get(name)
+        assert spec is not None
+        cell = self.ROW_IDS[spec.capability].cell(frontend)
+        assert cell.status == "yes", f"/{name} is offered on {frontend} but the row says {cell}"
 
     def test_every_cog_has_a_row(self) -> None:
         existing = set(_cog_classes())

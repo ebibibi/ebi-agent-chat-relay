@@ -6,8 +6,10 @@
 #   { status = "n/a", capability_field = "<SurfaceCapabilities field>", reason = "..." }
 #
 # Rules enforced by tests/test_parity_matrix.py:
-#   * every Discord slash command, Console control command, Teams text command
-#     and claude_discord Cog is named by some row (a new one without a row fails CI);
+#   * every Discord slash command, every command the shared registry
+#     (claude_discord/commands, #1845) offers on the Console or Teams, and every
+#     claude_discord Cog is named by some row (a new one without a row fails CI);
+#     a command the registry offers on a frontend must be "yes" there;
 #   * a row with `scenario` is run on every frontend by tests/test_parity_scenarios.py,
 #     and the cell must agree with the result: "yes" must pass, "gap" must fail
 #     (a gap that starts passing fails too, so a closed gap gets recorded here);
@@ -44,9 +46,10 @@ title = "Stop the running turn"
 area = "conversation"
 discord_commands = ["stop"]
 teams_commands = ["stop"]
+console_commands = ["stop"]
 discord = { status = "yes", via = "/stop or the Stop button" }
-console = { status = "yes", via = "Stop button" }
-teams = { status = "yes", via = "Stop on the session card (the advertised `stop` text command is not answered, see #1845)" }
+console = { status = "yes", via = "Stop button or /stop" }
+teams = { status = "yes", via = "/stop or Stop on the session card" }
 
 [[capability]]
 id = "switch-backend"
@@ -55,9 +58,10 @@ area = "conversation"
 cogs = ["BackendCommandCog"]
 discord_commands = ["backend"]
 console_commands = ["backend"]
+teams_commands = ["backend"]
 discord = { status = "yes", via = "/backend" }
 console = { status = "yes", via = "/backend control command" }
-teams = { status = "gap", issue = 1845, reason = "No backend command exists for Teams." }
+teams = { status = "yes", via = "/backend (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "switch-model"
@@ -68,7 +72,7 @@ console_commands = ["model"]
 teams_commands = ["model"]
 discord = { status = "yes", via = "/model show, /model set" }
 console = { status = "yes", via = "/model control command" }
-teams = { status = "gap", issue = 1845, reason = "The Teams manifest advertises `model`, but TeamsSessionHost does not answer it; the text goes to the agent." }
+teams = { status = "yes", via = "/model (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "switch-effort"
@@ -76,18 +80,22 @@ title = "Set the reasoning effort"
 area = "conversation"
 discord_commands = ["effort"]
 console_commands = ["effort"]
+teams_commands = ["effort"]
 discord = { status = "yes", via = "/effort" }
 console = { status = "yes", via = "/effort control command" }
-teams = { status = "gap", issue = 1845, reason = "No effort command exists for Teams." }
+teams = { status = "yes", via = "/effort (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "switch-connection"
 title = "Choose the subscription or provider (connection)"
 area = "conversation"
 console_commands = ["connection"]
-discord = { status = "gap", issue = 1845, reason = "Only the Console has a connection command; Discord has no slash command for it." }
+cogs = ["RegistryCommandCog"]
+discord_commands = ["connection"]
+teams_commands = ["connection"]
+discord = { status = "yes", via = "/connection (generated from the command registry)" }
 console = { status = "yes", via = "/connection control command" }
-teams = { status = "gap", issue = 1845, reason = "No connection command exists for Teams." }
+teams = { status = "yes", via = "/connection (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "tool-approval"
@@ -275,9 +283,10 @@ title = "Show what the bot can do"
 area = "command"
 discord_commands = ["help"]
 teams_commands = ["help"]
+console_commands = ["help"]
 discord = { status = "yes", via = "/help" }
-console = { status = "yes", via = "guide" }
-teams = { status = "gap", issue = 1845, reason = "The Teams manifest advertises `help`, but TeamsSessionHost does not answer it." }
+console = { status = "yes", via = "/help or the guide" }
+teams = { status = "yes", via = "/help" }
 
 [[capability]]
 id = "sessions"
@@ -285,9 +294,10 @@ title = "List running and known sessions"
 area = "command"
 discord_commands = ["sessions"]
 teams_commands = ["sessions"]
+console_commands = ["sessions"]
 discord = { status = "yes", via = "/sessions" }
-console = { status = "yes", via = "board" }
-teams = { status = "gap", issue = 1845, reason = "The Teams manifest advertises `sessions`, but TeamsSessionHost does not answer it." }
+console = { status = "yes", via = "board or /sessions" }
+teams = { status = "yes", via = "/sessions (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "search"
@@ -303,9 +313,11 @@ id = "usage"
 title = "Show rate-limit usage"
 area = "command"
 discord_commands = ["usage"]
+console_commands = ["usage"]
+teams_commands = ["usage"]
 discord = { status = "yes", via = "/usage" }
-console = { status = "yes", via = "usage page" }
-teams = { status = "gap", issue = 1845, reason = "No usage command exists for Teams." }
+console = { status = "yes", via = "usage page or /usage" }
+teams = { status = "yes", via = "/usage" }
 
 [[capability]]
 id = "queue"
@@ -323,9 +335,10 @@ title = "Run a skill"
 area = "command"
 cogs = ["SkillCommandCog"]
 discord_commands = ["skill"]
+teams_commands = ["skill"]
 discord = { status = "yes", via = "/skill" }
 console = { status = "yes", via = "/ completion of skills" }
-teams = { status = "gap", issue = 1845, reason = "No skill command exists for Teams." }
+teams = { status = "yes", via = "/skill <name> [args] (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "compact"
@@ -341,9 +354,10 @@ id = "context"
 title = "Show context window usage"
 area = "command"
 discord_commands = ["context"]
+teams_commands = ["context"]
 discord = { status = "yes", via = "/context" }
 console = { status = "yes", via = "/context (CLI built-in)" }
-teams = { status = "gap", issue = 1845, reason = "No context command exists for Teams." }
+teams = { status = "yes", via = "/context" }
 
 [[capability]]
 id = "ask"
@@ -351,9 +365,11 @@ title = "Ask an external model one anonymized question"
 area = "command"
 cogs = ["AskCommandCog"]
 discord_commands = ["ask"]
+console_commands = ["ask"]
+teams_commands = ["ask"]
 discord = { status = "yes", via = "/ask" }
-console = { status = "gap", issue = 1845, reason = "Discord slash command only." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+console = { status = "yes", via = "/ask" }
+teams = { status = "yes", via = "/ask (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "attention"
@@ -361,45 +377,55 @@ title = "Estimate time spent on threads"
 area = "command"
 cogs = ["AttentionCog"]
 discord_commands = ["attention"]
+console_commands = ["attention"]
+teams_commands = ["attention"]
 discord = { status = "yes", via = "/attention" }
-console = { status = "gap", issue = 1845, reason = "The Console records attention but has no view of the estimate." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+console = { status = "yes", via = "/attention" }
+teams = { status = "yes", via = "/attention" }
 
 [[capability]]
 id = "engine-status"
 title = "Toggle the Codex usage line after each turn"
 area = "command"
 discord_commands = ["engine-status"]
+console_commands = ["engine-status"]
+teams_commands = ["engine-status"]
 discord = { status = "yes", via = "/engine-status" }
-console = { status = "gap", issue = 1845, reason = "The usage page shows Codex limits but cannot toggle the per-turn line." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+console = { status = "yes", via = "/engine-status" }
+teams = { status = "yes", via = "/engine-status (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "goal"
 title = "Set a completion condition for the agent"
 area = "command"
 discord_commands = ["goal"]
+console_commands = ["goal"]
+teams_commands = ["goal"]
 discord = { status = "yes", via = "/goal" }
-console = { status = "gap", issue = 1845, reason = "Discord slash command only (Console goals are a different, workspace-level feature)." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+console = { status = "yes", via = "/goal (the Claude CLI's own goal, not workspace goals)" }
+teams = { status = "yes", via = "/goal" }
 
 [[capability]]
 id = "clear"
 title = "Reset the agent session"
 area = "command"
 discord_commands = ["clear"]
+console_commands = ["clear"]
+teams_commands = ["clear"]
 discord = { status = "yes", via = "/clear" }
-console = { status = "gap", issue = 1845, reason = "Discord slash command only." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+console = { status = "yes", via = "/clear" }
+teams = { status = "yes", via = "/clear" }
 
 [[capability]]
 id = "rewind"
 title = "Go back to an earlier point"
 area = "command"
 discord_commands = ["rewind"]
+console_commands = ["rewind"]
+teams_commands = ["rewind"]
 discord = { status = "yes", via = "/rewind" }
-console = { status = "gap", issue = 1845, reason = "Discord slash command only." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+console = { status = "yes", via = "/rewind, then /rewind N" }
+teams = { status = "yes", via = "/rewind, then /rewind N" }
 
 [[capability]]
 id = "fork"
@@ -416,9 +442,11 @@ title = "Choose where the agent runs (execution environment)"
 area = "command"
 cogs = ["SandboxCommandCog"]
 discord_commands = ["sandbox"]
+console_commands = ["sandbox"]
+teams_commands = ["sandbox"]
 discord = { status = "yes", via = "/sandbox" }
-console = { status = "gap", issue = 1845, reason = "Discord slash command only." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+console = { status = "yes", via = "/sandbox" }
+teams = { status = "yes", via = "/sandbox (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "ollama"

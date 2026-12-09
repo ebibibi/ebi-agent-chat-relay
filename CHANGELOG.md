@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- One command registry for every frontend (#1845, ADR-0040): `claude_discord/commands` defines each
+  command once (name, arguments, who may run it, handler). The Console's `/` list and the Teams text
+  commands come from it, so `/clear`, `/rewind`, `/goal`, `/sandbox`, `/ask`, `/attention`,
+  `/engine-status`, `/backend`, `/effort`, `/connection` and more now work outside Discord, and
+  Teams answers the `help`, `model`, `sessions` and `stop` its manifest advertises. A command with no
+  Discord Cog is generated as a slash command (`/connection`). Privileged Teams commands follow
+  `CCDB_TEAMS_ALLOWED_USER_IDS`, or Discord's allowlist when it is unset.
+
 ### Changed
 
 - The secretary home and the morning brief rank decision cards by urgency and leverage

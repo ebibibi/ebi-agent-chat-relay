@@ -18,11 +18,11 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 45 | 33 | 8 |
-| ❌ gap | 3 | 15 | 39 |
+| ✅ works | 46 | 40 | 24 |
+| ❌ gap | 2 | 8 | 23 |
 | ➖ n/a | 0 | 0 | 1 |
 
-**Discord only** (14): Warn when two sessions edit the same file, Ask an external model one anonymized question, Estimate time spent on threads, Toggle the Codex usage line after each turn, Set a completion condition for the agent, Reset the agent session, Go back to an earlier point, Branch the conversation into a new one, Choose where the agent runs (execution environment), Manage the local model runtime (Ollama), Show or change the allowed tools, Import CLI sessions and change sync settings, Resume a previous CLI session in a new conversation, List and clean up session worktrees.
+**Discord only** (7): Warn when two sessions edit the same file, Branch the conversation into a new one, Manage the local model runtime (Ollama), Show or change the allowed tools, Import CLI sessions and change sync settings, Resume a previous CLI session in a new conversation, List and clean up session worktrees.
 
 ## Conversation
 
@@ -31,21 +31,16 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Start a conversation | ✅ | ✅ | ✅ |
 | Reply and continue the same session 🧪 | ✅ | ✅ | ✅ |
 | Stop the running turn (`/stop`) | ✅ | ✅ | ✅ |
-| Switch the AI backend (`/backend`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Show or switch the model (`/model show`, `/model set`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Set the reasoning effort (`/effort`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Choose the subscription or provider (connection) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
+| Switch the AI backend (`/backend`) | ✅ | ✅ | ✅ |
+| Show or switch the model (`/model show`, `/model set`) | ✅ | ✅ | ✅ |
+| Set the reasoning effort (`/effort`) | ✅ | ✅ | ✅ |
+| Choose the subscription or provider (connection) (`/connection`) | ✅ | ✅ | ✅ |
 | Approve or deny a tool the agent asks for | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ |
 | Answer a question the agent asks | ✅ | ✅ | ✅ |
 | Send files to the agent | ✅ | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Receive files from the agent | ✅ | ✅ | ✅ |
 | Title the conversation | ✅ | ✅ | ➖ |
 
-- **Switch the AI backend** on Teams: No backend command exists for Teams.
-- **Show or switch the model** on Teams: The Teams manifest advertises `model`, but TeamsSessionHost does not answer it; the text goes to the agent.
-- **Set the reasoning effort** on Teams: No effort command exists for Teams.
-- **Choose the subscription or provider (connection)** on Discord: Only the Console has a connection command; Discord has no slash command for it.
-- **Choose the subscription or provider (connection)** on Teams: No connection command exists for Teams.
 - **Approve or deny a tool the agent asks for** on Console: ConsoleSurface.prompt_choice has no live buttons and returns None at once, so the prompt takes its default.
 - **Send files to the agent** on Teams: TeamsSessionHost passes only the message text; attached files are counted for attention but never reach the agent.
 - **Title the conversation** on Teams (n/a, `supports_thread_rename`): Teams reply chains have no name; the session card is retitled instead.
@@ -91,52 +86,33 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | Capability | Discord | Console | Teams |
 |---|---|---|---|
-| Show what the bot can do (`/help`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| List running and known sessions (`/sessions`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
+| Show what the bot can do (`/help`) | ✅ | ✅ | ✅ |
+| List running and known sessions (`/sessions`) | ✅ | ✅ | ✅ |
 | Find a past conversation (`/search`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Show rate-limit usage (`/usage`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
+| Show rate-limit usage (`/usage`) | ✅ | ✅ | ✅ |
 | Manage the session slot queue (`/queue`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Run a skill (`/skill`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
+| Run a skill (`/skill`) | ✅ | ✅ | ✅ |
 | Compact the conversation (`/compact`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Show context window usage (`/context`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Ask an external model one anonymized question (`/ask`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Estimate time spent on threads (`/attention`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Toggle the Codex usage line after each turn (`/engine-status`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Set a completion condition for the agent (`/goal`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Reset the agent session (`/clear`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Go back to an earlier point (`/rewind`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
+| Show context window usage (`/context`) | ✅ | ✅ | ✅ |
+| Ask an external model one anonymized question (`/ask`) | ✅ | ✅ | ✅ |
+| Estimate time spent on threads (`/attention`) | ✅ | ✅ | ✅ |
+| Toggle the Codex usage line after each turn (`/engine-status`) | ✅ | ✅ | ✅ |
+| Set a completion condition for the agent (`/goal`) | ✅ | ✅ | ✅ |
+| Reset the agent session (`/clear`) | ✅ | ✅ | ✅ |
+| Go back to an earlier point (`/rewind`) | ✅ | ✅ | ✅ |
 | Branch the conversation into a new one (`/fork`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Choose where the agent runs (execution environment) (`/sandbox`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
+| Choose where the agent runs (execution environment) (`/sandbox`) | ✅ | ✅ | ✅ |
 | Manage the local model runtime (Ollama) (`/model install`, `/ollama status`, `/ollama list`, `/ollama ps`, `/ollama show`, `/ollama pull`, `/ollama rm`, `/ollama use`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
 | Show or change the allowed tools (`/tools-show`, `/tools-set`, `/tools-reset`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
 | Import CLI sessions and change sync settings (`/sync-sessions`, `/sync-settings`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
 | Resume a previous CLI session in a new conversation (`/resume`, `/resume-info`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
 | List and clean up session worktrees (`/worktree-list`, `/worktree-cleanup`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
 
-- **Show what the bot can do** on Teams: The Teams manifest advertises `help`, but TeamsSessionHost does not answer it.
-- **List running and known sessions** on Teams: The Teams manifest advertises `sessions`, but TeamsSessionHost does not answer it.
 - **Find a past conversation** on Teams: No search command exists for Teams.
-- **Show rate-limit usage** on Teams: No usage command exists for Teams.
 - **Manage the session slot queue** on Teams: No queue command exists for Teams.
-- **Run a skill** on Teams: No skill command exists for Teams.
 - **Compact the conversation** on Teams: Typed text reaches Claude's CLI as a built-in, but Codex compaction is not handled.
-- **Show context window usage** on Teams: No context command exists for Teams.
-- **Ask an external model one anonymized question** on Console: Discord slash command only.
-- **Ask an external model one anonymized question** on Teams: Discord slash command only.
-- **Estimate time spent on threads** on Console: The Console records attention but has no view of the estimate.
-- **Estimate time spent on threads** on Teams: Discord slash command only.
-- **Toggle the Codex usage line after each turn** on Console: The usage page shows Codex limits but cannot toggle the per-turn line.
-- **Toggle the Codex usage line after each turn** on Teams: Discord slash command only.
-- **Set a completion condition for the agent** on Console: Discord slash command only (Console goals are a different, workspace-level feature).
-- **Set a completion condition for the agent** on Teams: Discord slash command only.
-- **Reset the agent session** on Console: Discord slash command only.
-- **Reset the agent session** on Teams: Discord slash command only.
-- **Go back to an earlier point** on Console: Discord slash command only.
-- **Go back to an earlier point** on Teams: Discord slash command only.
 - **Branch the conversation into a new one** on Console: Discord slash command only.
 - **Branch the conversation into a new one** on Teams: Discord slash command only.
-- **Choose where the agent runs (execution environment)** on Console: Discord slash command only.
-- **Choose where the agent runs (execution environment)** on Teams: Discord slash command only.
 - **Manage the local model runtime (Ollama)** on Console: Discord slash commands only.
 - **Manage the local model runtime (Ollama)** on Teams: Discord slash commands only.
 - **Show or change the allowed tools** on Console: Discord slash commands only.

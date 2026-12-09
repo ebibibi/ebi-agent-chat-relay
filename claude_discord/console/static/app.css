@@ -530,6 +530,9 @@ button.family-link:hover { color: var(--accent); border-color: var(--accent); }
 .view-bar .view-unknown { color: var(--p1); font-size: 12px; }
 
 .compact-status { color: var(--ai); font-size: 12px; padding-top: 4px; }
+.slash-output { position: relative; margin-top: 6px; padding: 8px 28px 8px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; max-height: 40vh; overflow: auto; }
+.slash-output-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.slash-output-x { position: absolute; top: 4px; right: 4px; border: 0; background: none; cursor: pointer; }
 
 /* Always visible touch/keyboard controls; do not rely on hover or dragging. */
 /* One row (#1348): a 2x2 grid made every pinned row taller than the rest. */
@@ -547,7 +550,7 @@ button.family-link:hover { color: var(--accent); border-color: var(--accent); }
 .nav .restart-btn { padding: 2px 8px; font-size: 12px; }
 
 /* The night shift's answer under the capture box (#1511). */
-.night-panel { margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line, #ccc); border-radius: 8px; }
+.night-panel { margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .night-panel .night-head { display: flex; justify-content: space-between; align-items: center; }
 .night-panel .night-list { margin: 6px 0; padding-left: 18px; }
 .night-panel .night-item.cancelled, .night-panel .night-item.skipped { opacity: .55; }

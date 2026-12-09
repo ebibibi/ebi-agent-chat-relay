@@ -35,7 +35,7 @@ def test_teams_setup_guide_covers_the_complete_relay_path() -> None:
         "CCDB_TEAMS_QUEUE_URL",
         "python -m claude_teams manifest",
         "python -m claude_teams relay",
-        "does not yet dispatch those text commands",
+        "CCDB_TEAMS_ALLOWED_USER_IDS",
         "Troubleshooting",
     ):
         assert concept in guide

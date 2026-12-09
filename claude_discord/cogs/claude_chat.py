@@ -129,6 +129,7 @@ _HELP_CATEGORY: dict[str, str | None] = {
     "sandbox": "🤖 Model",  # where the agent runs (execution environment)
     "ask": "🤖 Model",  # one anonymized question to an external model
     "effort": "⚡ Effort",
+    "connection": "🤖 Model",  # generated from the shared command registry
     "tools-show": "🔧 Advanced",
     "tools-set": "🔧 Advanced",
     "tools-reset": "🔧 Advanced",

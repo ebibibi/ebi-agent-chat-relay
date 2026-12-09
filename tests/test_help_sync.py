@@ -59,6 +59,10 @@ def _collect_app_command_names() -> set[str]:
                 if name is not None:
                     names.add(name)
 
+    # Commands the shared registry generates for Discord (RegistryCommandCog).
+    from claude_discord.commands import DISCORD, default_registry
+
+    names.update(spec.name for spec in default_registry().for_frontend(DISCORD))
     return names
 
 

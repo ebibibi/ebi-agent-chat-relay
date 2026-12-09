@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
     from .backend_factory import BackendFactory
     from .backend_settings import BackendSettings
+    from .commands import CommandRegistry
     from .database.ask_repo import PendingAskRepository
     from .database.claims_repo import ClaimRepository
     from .database.decision_repo import DecisionRequestRepository
@@ -97,6 +98,10 @@ class BridgeComponents:
     attention_repo: HumanActivityRepository | None = None
     attention_recorder: AttentionRecorder | None = None
     attention_params: AttentionParams | None = None
+    #: The commands every frontend shares (``claude_discord.commands``, #1845):
+    #: the Console's ``/`` list, the Teams text commands and the generated
+    #: Discord commands all read this one registry.
+    command_registry: CommandRegistry | None = None
 
     def apply_to_api_server(self, api_server: ApiServer) -> None:
         """Wire all optional repos to an ApiServer instance.
@@ -256,6 +261,7 @@ async def setup_bridge(
     from .cogs.session_manage import SessionManageCog
     from .cogs.session_queue import SessionQueueCog
     from .cogs.skill_command import SkillCommandCog
+    from .commands import default_registry
     from .cross_backend_handoff import ConversationHistoryReader
     from .database.inbox_repo import ThreadInboxRepository
     from .database.task_repo import TaskRepository
@@ -684,7 +690,22 @@ async def setup_bridge(
         attention_repo=stores.attention,
         attention_recorder=attention_recorder,
         attention_params=attention_config.params,
+        command_registry=default_registry(),
     )
+
+    # --- RegistryCommandCog: Discord commands generated from the shared registry ---
+    from .cogs.registry_commands import RegistryCommandCog
+
+    assert components.command_registry is not None
+    await bot.add_cog(
+        RegistryCommandCog(
+            bot,
+            registry=components.command_registry,
+            services=components,
+            allowed_user_ids=allowed_user_ids,
+        )
+    )
+    logger.info("Registered RegistryCommandCog")
 
     # Auto-wire repos to ApiServer and set runner.api_port if provided
     if api_server is not None:

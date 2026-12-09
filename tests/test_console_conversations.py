@@ -48,6 +48,9 @@ class FakeSessions:
     async def get(self, key: int) -> SimpleNamespace | None:
         return self.records.get(key)
 
+    async def delete(self, key: int) -> bool:
+        return self.records.pop(key, None) is not None
+
     async def update_context_stats(self, thread_id, context_window, context_used):
         self.records[thread_id].context_window = context_window
         self.records[thread_id].context_used = context_used
@@ -670,7 +673,11 @@ async def test_slash_command_catalog_follows_the_backend(env) -> None:
         await env.client.get(f"/console/api/items/{item_id}/commands", headers=AUTH)
     ).json()
     assert got["backend"] == "claude"
-    assert [c["name"] for c in got["commands"]] == ["backend", "model", "effort", "connection"]
+    # The list comes from the shared command registry (#1845): the four settings
+    # and the conversation commands Discord used to have alone.
+    names = [c["name"] for c in got["commands"]]
+    assert {"backend", "model", "effort", "connection"} <= set(names)
+    assert {"clear", "rewind", "goal", "sandbox", "stop", "help"} <= set(names)
     assert [c["name"] for c in got["builtins"]] == ["compact", "context", "cost"]
     assert got["efforts"] == ["low", "medium", "high", "xhigh", "max"]
     assert [s["name"] for s in got["skills"]] == ["kb-save"]
@@ -1187,3 +1194,43 @@ async def test_the_transcript_answers_unchanged_when_the_client_has_it(env) -> N
 
     stale = await (await env.client.get(f"{url}?since=other", headers=AUTH)).json()
     assert "unchanged" not in stale and stale["messages"] == first["messages"]
+
+
+async def test_registry_commands_run_from_the_reply_box(env) -> None:
+    """/help, /goal and /clear come from the shared registry (#1845), not Discord alone."""
+    settings = FakeSettings()
+    env.console.api.components.backend_settings = settings
+    sessions = FakeSessions()
+    env.console.api.components.session_repo = sessions
+    env.console._skills = lambda backend: []
+    item_id = await _start(env)
+    key = int(item_id[1:])
+
+    shown = await env.client.post(
+        f"/console/api/items/{item_id}/command", json={"name": "help"}, headers=WRITE
+    )
+    assert shown.status == 200
+    assert "/rewind" in (await shown.json())["message"]
+
+    refused = await env.client.post(
+        f"/console/api/items/{item_id}/command", json={"name": "goal", "arg": "x"}, headers=WRITE
+    )
+    assert refused.status == 400  # no agent session yet
+
+    sessions.records[key] = SimpleNamespace(session_id="s1", backend="claude", working_dir=None)
+    goal = await env.client.post(
+        f"/console/api/items/{item_id}/command",
+        json={"name": "goal", "arg": "all tests pass"},
+        headers=WRITE,
+    )
+    assert goal.status == 200
+    assert (await goal.json())["sent"] is True
+    await _settle(env.host)
+    assert env.runs[-1].prompt == "/goal all tests pass"
+
+    sessions.records[key] = SimpleNamespace(session_id="s1", backend="claude", working_dir=None)
+    cleared = await env.client.post(
+        f"/console/api/items/{item_id}/command", json={"name": "clear"}, headers=WRITE
+    )
+    assert cleared.status == 200
+    assert key not in sessions.records

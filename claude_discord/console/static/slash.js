@@ -1,4 +1,5 @@
-// Slash commands in the reply box: "/" opens a list of commands and the current backend's
+// Slash commands in the reply box: "/" opens a list of commands (from the relay's shared
+// command registry, the same one Teams and Discord use) and the current backend's
 // built-ins and skills; after "/backend ", "/model " or "/effort " it lists the values valid right now.
 // ↑↓ move, Tab or Enter completes, Esc closes. Sending a "/command" runs it instead of
 // replying. Loaded before app.js, which calls attach() for each reply box.
@@ -50,10 +51,10 @@ window.ConsoleSlash = (() => {
     const q = (spaced ? rest || "" : name).toLowerCase();
     if (!spaced) {
       const all = [
-        ...[...c.commands, ...(c.builtins || [])].map((x) => ({ insert: `/${x.name} `, label: `/${x.name}`, hint: (x.name === "compact" && x.handled ? T.compact_enter_hint + " · " : "") + (T.slash_desc[x.name] || x.description) })),
+        ...[...c.commands, ...(c.builtins || [])].map((x) => ({ insert: `/${x.name} `, label: `/${x.name}` + (x.usage ? ` ${x.usage}` : ""), hint: (x.name === "compact" && x.handled ? T.compact_enter_hint + " · " : "") + (T.slash_desc[x.name] || x.description) })),
         ...c.skills.map((s) => ({ insert: `/${s.name} `, label: `/${s.name}`, hint: s.description || "" })),
       ];
-      return rank(all, q, (o) => o.label.slice(1));
+      return rank(all, q, (o) => o.insert.slice(1).trim());
     }
     const source = ARG_SOURCES[name];
     if (!source) return [];
@@ -166,9 +167,25 @@ window.ConsoleSlash = (() => {
       catalogs.set(id, res.catalog);
       if (id === itemId) drawMeta();
     }
-    toast(name === "compact" ? `✅ ${T.compact_done}` : res && res.message ? `✅ ${res.message}` : T.sent);
+    const message = res && res.message ? res.message : "";
+    if (name === "compact") toast(`✅ ${T.compact_done}`);
+    else if (message.includes("\n")) showOutput(id, message);
+    else toast(message ? `✅ ${message}` : T.sent);
     close();
     return true;
+  }
+
+  // A command that answers with a list (/help, /rewind, /sessions, /ask) is shown under
+  // the reply box until dismissed: a toast would cut it off and vanish.
+  function showOutput(id, text) {
+    const form = id === itemId ? box?.form : null;
+    const host = form?.querySelector(".reply-main");
+    if (!host) { toast(text.split("\n")[0]); return; }
+    host.querySelector(".slash-output")?.remove();
+    host.append(h("div", { class: "slash-output", role: "status" },
+      h("button", { class: "slash-output-x", type: "button", text: "✕", title: T.dismiss,
+        "aria-label": T.dismiss, onclick: (e) => e.currentTarget.parentElement.remove() }),
+      h("div", { class: "slash-output-text", text })));
   }
 
   return { attach, run, refresh: (id) => load(id, true) };

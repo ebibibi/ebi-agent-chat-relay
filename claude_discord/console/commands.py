@@ -36,6 +36,9 @@ from ..model_catalog import (
 
 logger = logging.getLogger(__name__)
 
+#: The four settings the AI picker, the defaults page and the child preferences
+#: change. The reply box's ``/`` list is wider: it comes from the shared command
+#: registry (``claude_discord.commands``), which also answers these four.
 CONTROL_COMMANDS: tuple[tuple[str, str], ...] = (
     ("backend", "Switch the AI backend for this conversation"),
     ("model", "Choose the model for the current backend"),
@@ -109,8 +112,13 @@ async def catalog(
     thread_key: int | None,
     skills: SkillLoader,
     models: Callable[[str], Awaitable[list[dict[str, str]]]] = model_choices,
+    commands: Sequence[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """What the reply box can autocomplete for this conversation, right now."""
+    """What the reply box can autocomplete for this conversation, right now.
+
+    *commands* is the registry's list for the Console; without it, the four
+    settings (the pages that change only settings pass nothing).
+    """
     backend = await settings.current_backend(thread_key)
     options, connection = await _connections(settings, backend, thread_key)
     return {
@@ -119,7 +127,9 @@ async def catalog(
         "effort": await settings.current_effort(backend, thread_key),
         "connection": connection.as_dict() if connection is not None else None,
         "connections": [c.as_dict() for c in options],
-        "commands": [{"name": n, "description": d} for n, d in CONTROL_COMMANDS],
+        "commands": list(commands)
+        if commands is not None
+        else [{"name": n, "description": d} for n, d in CONTROL_COMMANDS],
         "builtins": builtins_for(backend),
         "backends": list(ALL_BACKENDS),
         "models": await _models_for(backend, connection, models),
