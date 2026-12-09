@@ -132,6 +132,8 @@ class _DiscordBot:
     def __init__(self) -> None:
         self.user = SimpleNamespace(id=BOT_USER_ID)
         self.headless = False
+        self.channel_id = DISCORD_CHANNEL_ID
+        self.frontend_router: Any = None
         self.console_sessions = None
         self.cogs: dict[str, Any] = {}
         self.channels: dict[int, Any] = {}
@@ -193,6 +195,7 @@ class DiscordRig(ParityRig):
         self.bot = _DiscordBot()
         self.frontend = DiscordFrontend(self.bot)  # type: ignore[arg-type]
         self.router = FrontendRouter(self.frontend)
+        self.bot.frontend_router = self.router
         self.chat = ClaudeChatCog(bot=self.bot, repo=self.sessions, runner=MagicMock())  # type: ignore[arg-type]
         # Everything after the decision to run a turn is Discord rendering and the CLI.
         self.chat._run_claude = self._run_claude  # type: ignore[method-assign]
@@ -252,6 +255,7 @@ class ConsoleRig(ParityRig):
         )
         self.router = FrontendRouter(DiscordFrontend(self.bot))  # type: ignore[arg-type]
         self.router.replace_primary(self.frontend)
+        self.bot.frontend_router = self.router
 
     async def setup(self) -> None:
         await self.console_conversations.init_db()
@@ -326,6 +330,7 @@ class TeamsRig(ParityRig):
         )
         self.router = FrontendRouter(DiscordFrontend(self.bot))  # type: ignore[arg-type]
         self.router.add(self.frontend)
+        self.bot.frontend_router = self.router
 
     async def reply(self, thread_key: int, text: str) -> None:
         entry = self.ledger.rows[thread_key]

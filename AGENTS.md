@@ -124,6 +124,10 @@ uv run python -m claude_discord.main
    - それ以外 → 再起動を予約する。予約は **人の最後の操作から `CCDB_RESTART_QUIET_SECONDS`（既定15分）経つまで何も止めない**。人が使っている間は再起動しない。複数の予約は1回にまとまる
 3. 再起動時に `scripts/pre-start.sh` が pull + `uv sync` する
 
+Discord なしの構成（`CCDB_FRONTENDS` に `discord` が無い）では webhook が届かないので、`AutoUpgradeCog` が
+`origin/main` を自分で確認する（`CCDB_UPGRADE_POLL_SECONDS`、既定300秒）。手順と結果は Console の会話に出る。
+アップグレードもトリガーも中核のイベントで、`POST /api/events` からも起こせる（`docs/core-events.md`、ADR-0040）。
+
 自分で予約してよいのは、自動アップグレードが届かない変更を反映させたいときだけ。そのときも同じ静かな時間のルールに従う。
 `"urgent": true`（静かな時間を待たない）はセキュリティ修正と Bot が壊れているときだけ。理由を `reason` に書く。
 Console の「🔄 更新待ち」から人が「今すぐ再起動」「1時間後に」を選べる。状態は `GET /api/restart`（`phase`・`quiet_at`・`events`）。
@@ -251,6 +255,7 @@ claude_discord/          # Installable Python package
   cog_loader.py          # Dynamic custom Cog loader (CUSTOM_COGS_DIR / --cogs-dir)
   bot.py                 # Discord Bot class
   protocols.py           # Shared protocols (DrainAware)
+  core_events.py         # Core events (ADR-0040): the bus triggers/upgrades are raised on
   frontend.py            # DiscordFrontend — resolve/create a conversation by key
   stores.py              # build_session_stores() — every repo, no frontend
   concurrency.py         # Worktree instructions + active session registry

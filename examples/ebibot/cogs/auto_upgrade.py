@@ -2,6 +2,9 @@
 
 Flow:
 1. Merge to ccdb main -> GitHub Actions -> Discord webhook "ebibot-upgrade"
+   (without Discord: the bot checks origin/main itself every
+   CCDB_UPGRADE_POLL_SECONDS, default 300; ``POST /api/events`` with
+   ``{"kind": "upgrade.requested"}`` starts one at once)
 2. AutoUpgradeCog fetches the bot's own git checkout and reads the changed files
 3. No Python changed (Console static files, docs, tests): fast-forward now, no restart
 4. Otherwise: reserve a restart that waits until nobody has used the bot for

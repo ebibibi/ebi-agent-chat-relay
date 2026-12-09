@@ -399,6 +399,9 @@ async def setup_bridge(
     # The frontend seam. Built once and handed to everything that needs to
     # reach a conversation, so a Cog never has to call bot.get_channel itself.
     frontend = FrontendRouter(DiscordFrontend(bot, ledger=stores.frontend_threads))
+    # Core-event handlers (auto-upgrade, triggers) open their conversations
+    # through the router, on whichever frontend is primary (ADR-0040).
+    bot.frontend_router = frontend  # type: ignore[attr-defined]
     session_repo = stores.sessions
     settings_repo = stores.settings
     ask_repo = stores.asks

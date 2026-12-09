@@ -18,11 +18,11 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 45 | 28 | 6 |
-| ❌ gap | 3 | 20 | 41 |
+| ✅ works | 45 | 30 | 7 |
+| ❌ gap | 3 | 18 | 40 |
 | ➖ n/a | 0 | 0 | 1 |
 
-**Discord only** (19): Scheduled notification (/api/schedule), Receive upgrades after a merge, React to an external event (docs-sync, docs-translate), Investigate alerts and job failures, Warn when two sessions edit the same file, Post project links when a conversation starts, Ask an external model one anonymized question, Estimate time spent on threads, Toggle the Codex usage line after each turn, Set a completion condition for the agent, Reset the agent session, Go back to an earlier point, Branch the conversation into a new one, Choose where the agent runs (execution environment), Manage the local model runtime (Ollama), Show or change the allowed tools, Import CLI sessions and change sync settings, Resume a previous CLI session in a new conversation, List and clean up session worktrees.
+**Discord only** (17): Scheduled notification (/api/schedule), Investigate alerts and job failures, Warn when two sessions edit the same file, Post project links when a conversation starts, Ask an external model one anonymized question, Estimate time spent on threads, Toggle the Codex usage line after each turn, Set a completion condition for the agent, Reset the agent session, Go back to an earlier point, Branch the conversation into a new one, Choose where the agent runs (execution environment), Manage the local model runtime (Ollama), Show or change the allowed tools, Import CLI sessions and change sync settings, Resume a previous CLI session in a new conversation, List and clean up session worktrees.
 
 ## Conversation
 
@@ -62,8 +62,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Start a child conversation (/api/spawn) | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
 | Mark the outcome (candidate, waiting, review, action) | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
 | Complete and archive a conversation | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
-| Receive upgrades after a merge (`/upgrade`) | ✅ | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) |
-| React to an external event (docs-sync, docs-translate) | ✅ | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) |
+| Receive upgrades after a merge (`/upgrade`) 🧪 | ✅ | ✅ | ✅ |
+| React to an external event (docs-sync, docs-translate) 🧪 | ✅ | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
 | Investigate alerts and job failures | ✅ | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) |
 | Warn when two sessions edit the same file | ✅ | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
 | Post project links when a conversation starts | ✅ | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) | ❌ [#1844](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1844) |
@@ -79,10 +79,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 - **Start a child conversation (/api/spawn)** on Teams: /api/spawn creates a Console conversation or a Discord thread; it cannot open a Teams conversation.
 - **Mark the outcome (candidate, waiting, review, action)** on Teams: _apply_thread_outcome looks a non-Console key up as a Discord thread and answers 404.
 - **Complete and archive a conversation** on Teams: Completion marks go through the same Console-or-Discord lookup as outcome markers.
-- **Receive upgrades after a merge** on Console: The upgrade starts from a Discord webhook message; without Discord nothing triggers it.
-- **Receive upgrades after a merge** on Teams: The upgrade starts from a Discord webhook message; without Discord nothing triggers it.
-- **React to an external event (docs-sync, docs-translate)** on Console: WebhookTriggerCog listens to Discord messages only.
-- **React to an external event (docs-sync, docs-translate)** on Teams: WebhookTriggerCog listens to Discord messages only.
+- **React to an external event (docs-sync, docs-translate)** on Teams: Trigger runs open on the router's primary frontend, which is Discord whenever Teams is enabled.
 - **Investigate alerts and job failures** on Console: The watchers start from messages arriving in a Discord channel.
 - **Investigate alerts and job failures** on Teams: The watchers start from messages arriving in a Discord channel.
 - **Warn when two sessions edit the same file** on Console: The lounge line reaches every session, but the in-conversation warning is sent with bot.get_channel.

@@ -4,6 +4,11 @@ Two modes:
 - "docs-sync" (normal push): English docs sync + Japanese translation only
 - "docs-sync-translate" (release): Full multi-language translation
 
+Both are core events (ADR-0040): the post-merge Discord webhook raises them, so
+does ``POST /api/events`` (``{"kind": "trigger", "name": "🔄 docs-sync"}``), and
+"docs-sync" also fires on every merge the auto-upgrade's own upstream check
+sees (``upstream_trigger``), which is what keeps it running without Discord.
+
 This file is prompt/config-only.  Execution logic lives in ccdb's WebhookTriggerCog.
 
 Usage:
@@ -197,5 +202,6 @@ async def setup(bot: object, runner: object, components: object) -> None:
         channel_ids=channel_ids or None,
         backend_factory=backend_factory_from_components(components),
         backend_settings=backend_settings_from_components(components),
+        upstream_trigger="\U0001f504 docs-sync",
     )
     await bot.add_cog(cog)  # type: ignore[union-attr]
