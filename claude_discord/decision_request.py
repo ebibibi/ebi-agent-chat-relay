@@ -41,8 +41,14 @@ DETAIL_FIELDS = (
     "deadline",  # the deadline and what happens without a decision
 )
 CARD_FIELDS = ("title", "context", "options", "deadline")
-_FIELDS = frozenset({*CARD_FIELDS, "detail", "key", "if_no_answer"})
+_FIELDS = frozenset({*CARD_FIELDS, "detail", "key", "if_no_answer", "due_at", "unblocks"})
 _IF_NO_ANSWER_FIELDS = frozenset({"after", "scope"})
+_UNBLOCKS_FIELDS = frozenset({"kind", "ai_minutes"})
+#: ``auth``: a sign-in, MFA, device code, OAuth consent or token renewal — seconds for the
+#: person, after which an agent resumes at once (ADR-0041). ``other``: anything else.
+UNBLOCKS_KINDS = ("auth", "other")
+#: A week: an estimate beyond this is not an estimate.
+MAX_AI_MINUTES = 7 * 24 * 60
 _OPTION_FIELDS = frozenset({"label", "effect", "recommended"})
 
 # Card limits, in characters. Six lines: the title, the context, up to three choices and the
@@ -137,6 +143,20 @@ class IfNoAnswer:
 
 
 @dataclass(frozen=True)
+class Unblocks:
+    """What an answer sets free: a sign-in wait or not, and the agent time it unblocks."""
+
+    kind: str = "other"
+    ai_minutes: int | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"kind": self.kind}
+        if self.ai_minutes is not None:
+            out["ai_minutes"] = self.ai_minutes
+        return out
+
+
+@dataclass(frozen=True)
 class DecisionRequestSpec:
     """A validated request, not yet stored."""
 
@@ -148,6 +168,9 @@ class DecisionRequestSpec:
     deadline: str
     detail: dict[str, str]
     if_no_answer: IfNoAnswer | None = None
+    #: When the matter is due, machine-readable; ``deadline`` stays the human line (ADR-0041).
+    due_at: datetime | None = None
+    unblocks: Unblocks | None = None
 
     def card(self) -> dict[str, Any]:
         card: dict[str, Any] = {
@@ -158,6 +181,10 @@ class DecisionRequestSpec:
         }
         if self.if_no_answer is not None:
             card["if_no_answer"] = self.if_no_answer.as_dict()
+        if self.due_at is not None:
+            card["due_at"] = self.due_at.isoformat()
+        if self.unblocks is not None:
+            card["unblocks"] = self.unblocks.as_dict()
         return card
 
 
@@ -199,6 +226,8 @@ def parse_request(
     options = _options(body.get("options"), kind, problems)
     detail = _detail(body.get("detail"), problems)
     if_no_answer = _if_no_answer(body.get("if_no_answer"), kind, options, scopes, problems)
+    due_at = _due_at(body.get("due_at"), problems)
+    unblocks = _unblocks(body.get("unblocks"), problems)
     key = body.get("key", "")
     if not isinstance(key, str) or (key and not _KEY.match(key)):
         problems.append("key must be 1-40 letters, digits or _.:- (or left out)")
@@ -228,7 +257,46 @@ def parse_request(
         deadline=deadline,
         detail=detail,
         if_no_answer=if_no_answer,
+        due_at=due_at,
+        unblocks=unblocks,
     )
+
+
+def _due_at(value: Any, problems: list[str]) -> datetime | None:
+    if value is None:
+        return None
+    moment = _aware(value)
+    if moment is None:
+        problems.append(
+            "due_at must be an ISO 8601 time with an offset, e.g. 2026-12-10T18:00:00+09:00 "
+            "(or left out)"
+        )
+    return moment
+
+
+def _unblocks(value: Any, problems: list[str]) -> Unblocks | None:
+    if value is None:
+        return None
+    shape = '{"kind": "auth" or "other", "ai_minutes": whole minutes}'
+    if not isinstance(value, Mapping):
+        problems.append(f"unblocks must be {shape}")
+        return None
+    unknown = sorted(set(value) - _UNBLOCKS_FIELDS)
+    if unknown:
+        problems.append(f"unblocks has unknown field {unknown[0]!r}; it is {shape}")
+    kind = value.get("kind", "other")
+    if kind not in UNBLOCKS_KINDS:
+        problems.append(f"unblocks.kind must be one of {', '.join(UNBLOCKS_KINDS)}")
+        kind = "other"
+    minutes = value.get("ai_minutes")
+    if minutes is not None and (
+        isinstance(minutes, bool)
+        or not isinstance(minutes, int)
+        or not 0 <= minutes <= MAX_AI_MINUTES
+    ):
+        problems.append(f"unblocks.ai_minutes must be whole minutes from 0 to {MAX_AI_MINUTES}")
+        minutes = None
+    return Unblocks(kind=kind, ai_minutes=minutes)
 
 
 def _if_no_answer(
@@ -438,5 +506,12 @@ def _guide_base() -> str:
         "already shows in the parent's panel, and the answer goes to the child. "
         "An open card does not stop you: keep doing the work in this thread that is "
         "independent of the answer, and end your turn only when nothing is left that the "
-        "answer does not decide."
+        "answer does not decide.\n"
+        "Ranking: the secretary home puts first what the user can finish fastest for the "
+        "most agent work after it. When the card is a sign-in wait (sign-in, MFA, device "
+        'code, OAuth consent, token renewal), add `"unblocks": {"kind": "auth"}`; otherwise, '
+        'when an answer lets you work on for long, add `"unblocks": {"kind": "other", '
+        '"ai_minutes": <your estimate>}` (also allowed with auth). When there is a real '
+        'deadline, add `"due_at": "<ISO 8601 time with offset>"` beside the `"deadline"` line. '
+        "Leave them out rather than guess."
     )
