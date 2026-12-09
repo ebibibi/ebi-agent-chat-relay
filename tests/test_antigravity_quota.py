@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -110,6 +111,26 @@ async def test_timeout_kills_child():
     ):
         await antigravity_quota.fetch_antigravity_quota("agy")
     proc.kill.assert_called_once()
+    proc.wait.assert_awaited_once()
+
+
+@pytest.mark.parametrize("error_type", [TimeoutError, asyncio.CancelledError])
+async def test_cleanup_preserves_error_when_child_already_exited(
+    error_type: type[BaseException],
+) -> None:
+    error = error_type("probe interrupted")
+    proc = MagicMock()
+    proc.communicate = AsyncMock(side_effect=error)
+    proc.kill.side_effect = ProcessLookupError
+    proc.wait = AsyncMock(return_value=0)
+    with (
+        patch.object(
+            antigravity_quota.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
+        ),
+        pytest.raises(error_type) as raised,
+    ):
+        await antigravity_quota.fetch_antigravity_quota("agy")
+    assert raised.value is error
     proc.wait.assert_awaited_once()
 
 
