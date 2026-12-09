@@ -1905,8 +1905,30 @@ class ConsoleServer:
             authorized=True,
             services=getattr(self.api, "components", None),
             actor_id=author if isinstance(author, str) and author else who,
-            extras={"skill_loader": self._skill_loader()},
+            extras={
+                "skill_loader": self._skill_loader(),
+                "worktree_manager": getattr(self.api.bot, "worktree_manager", None),
+                "session_registry": getattr(self.api.bot, "session_registry", None),
+                "post": self._poster(key),
+            },
         )
+
+    def _poster(self, key: int | None) -> Any:
+        """Post a late answer (a finished download) into the conversation *key*."""
+        if key is None:
+            return None
+
+        async def post(text: str) -> None:
+            router = getattr(getattr(self.api, "components", None), "frontend", None)
+            surface = await router.resolve_surface(key) if router is not None else None
+            if surface is None and self.sessions is not None:
+                surface = await self.sessions.frontend.resolve_surface(key)
+            if surface is None:
+                logger.warning("console: no conversation %s to post a command result to", key)
+                return
+            await surface.send_text(text)
+
+        return post
 
     async def _catalog(self, settings: Any, key: int, who: str) -> dict[str, Any]:
         ctx = self._command_context(key, who)

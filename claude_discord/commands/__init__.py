@@ -22,6 +22,13 @@ from .info import (
     skill_command,
     usage_command,
 )
+from .operations import (
+    ollama_command,
+    queue_command,
+    search_command,
+    tools_command,
+    worktrees_command,
+)
 from .registry import (
     CONSOLE,
     DISCORD,
@@ -54,7 +61,6 @@ __all__ = [
     "parse",
 ]
 
-_BOTH = frozenset({CONSOLE, TEAMS})
 _TEAMS = frozenset({TEAMS})
 
 
@@ -179,6 +185,63 @@ def _specs(registry: CommandRegistry) -> list[CommandSpec]:
             discord_commands=("skill",),
             privileged=True,
             needs_conversation=True,
+        ),
+        # --- Operator ----------------------------------------------------------
+        CommandSpec(
+            "tools",
+            "Show, restrict or reset the tools the agent may use",
+            tools_command,
+            capability="allowed-tools",
+            usage="[show|set <tool,…>|reset]",
+            discord_commands=("tools-show", "tools-set", "tools-reset"),
+            privileged=True,
+        ),
+        CommandSpec(
+            "worktrees",
+            "List session worktrees, or remove the clean orphaned ones",
+            worktrees_command,
+            capability="worktrees",
+            usage="[list|cleanup [dry-run]]",
+            discord_commands=("worktree-list", "worktree-cleanup"),
+            privileged=True,
+        ),
+        CommandSpec(
+            "queue",
+            "Show the session slot queue, or run a conversation next, later or pause it",
+            queue_command,
+            capability="queue",
+            usage="[next|later|pause [key]]",
+            discord_commands=("queue",),
+            privileged=True,
+        ),
+        CommandSpec(
+            "search",
+            "Find a past conversation by keyword",
+            search_command,
+            capability="search",
+            usage="<words> [--body]",
+            # The Console has its own search box.
+            frontends=_TEAMS,
+            discord_commands=("search",),
+            privileged=True,
+        ),
+        CommandSpec(
+            "ollama",
+            "Inspect and manage the local model runtime (Ollama)",
+            ollama_command,
+            capability="ollama",
+            usage="[list|ps|show|pull|rm|use] [model]",
+            discord_commands=(
+                "ollama status",
+                "ollama list",
+                "ollama ps",
+                "ollama show",
+                "ollama pull",
+                "ollama rm",
+                "ollama use",
+                "model install",
+            ),
+            privileged=True,
         ),
         # --- Information -----------------------------------------------------
         CommandSpec(

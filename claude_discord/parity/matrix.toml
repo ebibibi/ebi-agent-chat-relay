@@ -304,9 +304,10 @@ id = "search"
 title = "Find a past conversation"
 area = "command"
 discord_commands = ["search"]
+teams_commands = ["search"]
 discord = { status = "yes", via = "/search" }
 console = { status = "yes", via = "search" }
-teams = { status = "gap", issue = 1845, reason = "No search command exists for Teams." }
+teams = { status = "yes", via = "/search <words> [--body] (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "usage"
@@ -325,9 +326,11 @@ title = "Manage the session slot queue"
 area = "command"
 cogs = ["SessionQueueCog"]
 discord_commands = ["queue"]
+console_commands = ["queue"]
+teams_commands = ["queue"]
 discord = { status = "yes", via = "/queue" }
-console = { status = "yes", via = "queue and slot controls" }
-teams = { status = "gap", issue = 1845, reason = "No queue command exists for Teams." }
+console = { status = "yes", via = "queue and slot controls, or /queue" }
+teams = { status = "yes", via = "/queue, /queue next|later|pause (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "skill"
@@ -347,7 +350,7 @@ area = "command"
 discord_commands = ["compact"]
 discord = { status = "yes", via = "/compact" }
 console = { status = "yes", via = "/compact (CLI built-in; handled for Codex)" }
-teams = { status = "gap", issue = 1845, reason = "Typed text reaches Claude's CLI as a built-in, but Codex compaction is not handled." }
+teams = { status = "gap", issue = 1845, reason = "Typed /compact reaches Claude's CLI as a built-in; Codex compaction runs through the Console's app-server path only." }
 
 [[capability]]
 id = "context"
@@ -433,8 +436,8 @@ title = "Branch the conversation into a new one"
 area = "command"
 discord_commands = ["fork"]
 discord = { status = "yes", via = "/fork" }
-console = { status = "gap", issue = 1845, reason = "Discord slash command only." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+console = { status = "gap", issue = 1845, reason = "Forking needs a new conversation that resumes the same session with fork_session; only ClaudeChatCog.spawn_session does that." }
+teams = { status = "gap", issue = 1846, reason = "The relay cannot open a new Teams conversation; new conversations open on the primary frontend." }
 
 [[capability]]
 id = "sandbox"
@@ -454,9 +457,11 @@ title = "Manage the local model runtime (Ollama)"
 area = "command"
 cogs = ["OllamaCommandCog"]
 discord_commands = ["model install", "ollama status", "ollama list", "ollama ps", "ollama show", "ollama pull", "ollama rm", "ollama use"]
+console_commands = ["ollama"]
+teams_commands = ["ollama"]
 discord = { status = "yes", via = "/ollama, /model install" }
-console = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+console = { status = "yes", via = "/ollama list|ps|show|pull|rm|use" }
+teams = { status = "yes", via = "/ollama list|ps|show|pull|rm|use (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "allowed-tools"
@@ -464,9 +469,11 @@ title = "Show or change the allowed tools"
 area = "command"
 cogs = ["SessionManageCog"]
 discord_commands = ["tools-show", "tools-set", "tools-reset"]
+console_commands = ["tools"]
+teams_commands = ["tools"]
 discord = { status = "yes", via = "/tools-show, /tools-set, /tools-reset" }
-console = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+console = { status = "yes", via = "/tools show|set|reset" }
+teams = { status = "yes", via = "/tools show|set|reset (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
 id = "session-sync"
@@ -474,8 +481,8 @@ title = "Import CLI sessions and change sync settings"
 area = "command"
 discord_commands = ["sync-sessions", "sync-settings"]
 discord = { status = "yes", via = "/sync-sessions, /sync-settings" }
-console = { status = "gap", issue = 1845, reason = "Discord slash commands only; imported sessions become Discord threads." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+console = { status = "gap", issue = 1845, reason = "Imported CLI sessions become Discord threads; the import has no frontend-neutral target yet." }
+teams = { status = "gap", issue = 1846, reason = "Imported CLI sessions become Discord threads; the relay cannot open Teams conversations." }
 
 [[capability]]
 id = "resume-session"
@@ -483,14 +490,16 @@ title = "Resume a previous CLI session in a new conversation"
 area = "command"
 discord_commands = ["resume", "resume-info"]
 discord = { status = "yes", via = "/resume, /resume-info" }
-console = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+console = { status = "gap", issue = 1845, reason = "Resuming opens a new Discord thread with the old session; no Console equivalent yet." }
+teams = { status = "gap", issue = 1846, reason = "The relay cannot open a new Teams conversation." }
 
 [[capability]]
 id = "worktrees"
 title = "List and clean up session worktrees"
 area = "command"
 discord_commands = ["worktree-list", "worktree-cleanup"]
+console_commands = ["worktrees"]
+teams_commands = ["worktrees"]
 discord = { status = "yes", via = "/worktree-list, /worktree-cleanup" }
-console = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
-teams = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+console = { status = "yes", via = "/worktrees, /worktrees cleanup [dry-run]" }
+teams = { status = "yes", via = "/worktrees, /worktrees cleanup [dry-run] (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }

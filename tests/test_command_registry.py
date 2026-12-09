@@ -388,3 +388,157 @@ class TestGeneratedDiscordCommands:
         interaction.user.id = 1
         await cog.run(spec, interaction, "")
         assert "Connection for `codex`" in interaction.response.send_message.await_args.args[0]
+
+
+# --- Operator commands (stage 3b) ---------------------------------------------
+
+
+class _Settings:
+    def __init__(self) -> None:
+        self.values: dict[str, str] = {}
+
+    async def get(self, key: str) -> str | None:
+        return self.values.get(key)
+
+    async def set(self, key: str, value: str) -> None:
+        self.values[key] = value
+
+    async def delete(self, key: str) -> bool:
+        return self.values.pop(key, None) is not None
+
+
+class TestOperatorCommands:
+    async def test_tools_set_only_accepts_known_tools(self) -> None:
+        repo = _Settings()
+        registry = default_registry()
+        bad = await registry.dispatch("/tools set Bash,rm -rf", _ctx(settings_repo=repo))
+        assert bad is not None and not bad.ok and repo.values == {}
+
+        ok = await registry.dispatch("/tools set Bash, Read", _ctx(settings_repo=repo))
+        assert ok is not None and ok.ok and repo.values == {"allowed_tools": "Bash,Read"}
+        shown = await registry.dispatch("/tools", _ctx(settings_repo=repo))
+        assert shown is not None and "`Bash`" in shown.text
+
+        reset = await registry.dispatch("/tools reset", _ctx(settings_repo=repo))
+        assert reset is not None and reset.ok and repo.values == {}
+
+    async def test_tools_is_privileged_even_though_discord_never_checked(self) -> None:
+        reply = await default_registry().dispatch(
+            "/tools reset", _ctx(TEAMS, authorized=False, settings_repo=_Settings())
+        )
+        assert reply is not None and not reply.ok and "permission" in reply.text
+
+    async def test_worktrees_list_and_cleanup_skip_active_sessions(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import claude_discord.worktree as worktree
+
+        monkeypatch.setattr(worktree, "_is_clean", lambda _path: True)
+        wt = SimpleNamespace(thread_id=5, branch="session/5", path="/wt-5")
+        result = SimpleNamespace(removed=True, path="/wt-5", reason="")
+        manager = SimpleNamespace(
+            find_session_worktrees=lambda: [wt],
+            cleanup_orphaned=MagicMock(return_value=[result]),
+        )
+        active = SimpleNamespace(list_active=lambda: [SimpleNamespace(thread_id=9)])
+        ctx = _ctx()
+        ctx.extras.update(worktree_manager=manager, session_registry=active)
+        registry = default_registry()
+
+        listed = await registry.dispatch("/worktrees", ctx)
+        assert listed is not None and "`wt-5`" in listed.text
+        done = await registry.dispatch("/worktrees cleanup", ctx)
+        assert done is not None and "Removed 1" in done.text
+        manager.cleanup_orphaned.assert_called_once_with({9})
+
+    async def test_queue_without_a_limit_says_nothing_waits(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import claude_discord.session_slots as slots
+
+        monkeypatch.setattr(slots, "get_session_slots", lambda: None)
+        reply = await default_registry().dispatch("/queue", _ctx())
+        assert reply is not None and "nothing ever waits" in reply.text
+
+    async def test_search_lists_matches(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import claude_code_core.thread_search as thread_search
+
+        hit = SimpleNamespace(
+            thread_id=42, summary="Fix the CSP", last_used_at="2026-12-01", snippet=None
+        )
+        search = AsyncMock(return_value=[hit])
+        monkeypatch.setattr(thread_search, "run_thread_search", search)
+        reply = await default_registry().dispatch(
+            "/search csp --body", _ctx(TEAMS, session_repo=object())
+        )
+        assert reply is not None and "`42` Fix the CSP" in reply.text
+        assert search.await_args.kwargs["include_body"] is True
+        assert search.await_args.kwargs["query"] == "csp"
+
+
+class TestOllama:
+    def _model(self, name: str, tools: bool = True) -> SimpleNamespace:
+        return SimpleNamespace(
+            name=name,
+            size_gb=4.0,
+            parameter_size="8B",
+            supports_tools=tools,
+            capabilities=["completion", "tools"] if tools else ["completion"],
+        )
+
+    def _ctx(self, **extras: Any) -> CommandContext:
+        settings = SimpleNamespace(
+            current_model=AsyncMock(return_value="qwen3:8b"), set_model=AsyncMock()
+        )
+        ctx = _ctx(backend_settings=settings)
+        ctx.extras.update(local_config=SimpleNamespace(base_url="http://o/v1", model=None))
+        ctx.extras.update(extras)
+        return ctx
+
+    async def test_use_selects_an_installed_model_for_this_conversation(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import claude_code_core.ollama_client as client
+
+        monkeypatch.setattr(client, "list_models", AsyncMock(return_value=[self._model("a:1b")]))
+        ctx = self._ctx()
+        reply = await default_registry().dispatch("/ollama use a:1b", ctx)
+        assert reply is not None and reply.ok
+        ctx.services.backend_settings.set_model.assert_awaited_once_with(
+            "local", "a:1b", thread_id=7
+        )
+
+        missing = await default_registry().dispatch("/ollama use b:1b", ctx)
+        assert missing is not None and not missing.ok
+
+    async def test_rm_refuses_the_selected_model(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import claude_code_core.ollama_client as client
+
+        delete = AsyncMock()
+        monkeypatch.setattr(client, "delete_model", delete)
+        reply = await default_registry().dispatch("/ollama rm qwen3:8b", self._ctx())
+        assert reply is not None and not reply.ok
+        delete.assert_not_awaited()
+
+    async def test_a_bad_model_name_is_rejected_before_any_call(self) -> None:
+        reply = await default_registry().dispatch("/ollama show ../etc", self._ctx())
+        assert reply is not None and not reply.ok
+
+    async def test_pull_reports_back_in_the_conversation(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import asyncio
+
+        import claude_code_core.ollama_client as client
+
+        monkeypatch.setattr(client, "pull_model", AsyncMock())
+        posted: list[str] = []
+
+        async def post(text: str) -> None:
+            posted.append(text)
+
+        reply = await default_registry().dispatch("/ollama pull a:1b", self._ctx(post=post))
+        assert reply is not None and reply.ok and "Pulling" in reply.text
+        for _ in range(5):
+            await asyncio.sleep(0)
+        assert posted and posted[0].startswith("✅ Pulled `a:1b`")

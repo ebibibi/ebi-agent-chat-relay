@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Teams answers the `help`, `model`, `sessions` and `stop` its manifest advertises. A command with no
   Discord Cog is generated as a slash command (`/connection`). Privileged Teams commands follow
   `CCDB_TEAMS_ALLOWED_USER_IDS`, or Discord's allowlist when it is unset.
+- Operator commands in the registry (#1845): `/tools`, `/worktrees`, `/queue`, `/search` (Teams)
+  and `/ollama list|ps|show|pull|rm|use` work on the Console and Teams. They are privileged there,
+  including `/tools` and `/worktrees`, whose Discord versions never checked `allowed_user_ids`.
 
 ### Changed
 
