@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Frontend parity matrix and harness (#1841, ADR-0040). `claude_discord/parity/matrix.toml` records
+  for every capability whether it works on Discord, the Ebi AI Console and Teams, and
+  [docs/parity.md](docs/parity.md) is generated from it. CI fails when a slash command, Console or
+  Teams command or Cog has no row, and runs four scenarios (reply → resume, wait → resume, scheduled
+  task, `/api/notify`) on a test double of each frontend, failing when a result disagrees with the
+  matrix. Today's gaps are recorded, not closed: 19 capabilities work on Discord only.
+
 - Console: decision defaults can be switched on the secretary home (#1759). The folded
   "⏱️ When nobody answers a card in time" block turns the safe scopes (drafts, read-only
   checks) on and off with no file and no restart; it stays off for new installations. The
