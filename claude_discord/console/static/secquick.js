@@ -221,12 +221,23 @@ window.ConsoleSecretaryQuick = (() => {
   }
 
   // -- the blocks -------------------------------------------------------------------------
+  // Candidates can all be finished from the heading with bulk.js's own button (confirm, then
+  // complete one by one, skipping any with a working or waiting child). It covers every card
+  // the server sent, folded or not; its label counts exactly what it will complete.
+  function headAction(kind, entries) {
+    if (kind !== "candidates") return null;
+    return window.ConsoleBulk?.candidatesButton(entries.map((e) => e.id), "sq-all") || null;
+  }
+
   function cardBlock(kind, heading, entries, more, draw, note) {
     if (!entries.length) return null;
     const s = S();
     const shown = showAll.has(kind) ? entries : entries.slice(0, FIRST);
     const hidden = entries.length - shown.length + (more || 0);
-    return h("li", { class: `sec-block sec-${kind} sq-block sq-block-${kind}` }, h("div", { class: "sec-head", text: heading }),
+    const action = headAction(kind, entries);
+    const head = action ? h("div", { class: "sec-head sq-head-row" }, h("span", { text: heading }), action)
+      : h("div", { class: "sec-head", text: heading });
+    return h("li", { class: `sec-block sec-${kind} sq-block sq-block-${kind}` }, head,
       note ? h("div", { class: "dim sec-note", text: note }) : null,
       h("ul", { class: "sec-cards" }, ...shown.map(draw)),
       hidden ? h("button", { type: "button", class: "guide-link sq-more", onclick: () => { showAll.add(kind); render(); },
