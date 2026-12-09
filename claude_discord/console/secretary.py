@@ -110,7 +110,8 @@ def _rank(
     requests written before ADR-0041 rank as they did.
     """
     card = request.get("card") or {}
-    unblocks = card.get("unblocks") if isinstance(card.get("unblocks"), Mapping) else {}
+    raw = card.get("unblocks")
+    unblocks: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
     auth = unblocks.get("kind") == "auth"
     minutes = unblocks.get("ai_minutes")
     minutes = minutes if isinstance(minutes, int) and not isinstance(minutes, bool) else None
