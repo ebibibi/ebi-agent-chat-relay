@@ -480,3 +480,48 @@ class TestPiModelChoices:
             )
             == FALLBACK
         )
+
+
+# ── Antigravity ────────────────────────────────────────────────────────
+
+
+def test_parse_agy_models_skips_status_lines():
+    text = (
+        "Fetching available models...\n"
+        "gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\n"
+        "claude-sonnet-5-5\tClaude Sonnet 5.5\n"
+        "\n"
+    )
+    assert model_catalog.parse_agy_models(text) == [
+        ("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)"),
+        ("claude-sonnet-5-5", "Claude Sonnet 5.5"),
+    ]
+
+
+async def test_antigravity_model_choices_reads_cli(tmp_path):
+    model_catalog.reset_cache()
+    agy = tmp_path / "agy"
+    agy.write_text(
+        "#!/bin/sh\necho 'Fetching available models...'\nprintf 'gemini-9\\tGemini 9\\n'\n"
+    )
+    agy.chmod(0o755)
+    choices = await model_catalog.antigravity_model_choices(
+        fallback=[("old", "Old")], env={"CCDB_AGY_COMMAND": str(agy)}
+    )
+    assert choices == [("gemini-9", "Gemini 9")]
+    model_catalog.reset_cache()
+
+
+async def test_antigravity_model_choices_falls_back_when_signed_out(tmp_path):
+    model_catalog.reset_cache()
+    agy = tmp_path / "agy"
+    agy.write_text("#!/bin/sh\necho 'Please sign in'\nexit 1\n")
+    agy.chmod(0o755)
+    fallback = [("old", "Old")]
+    assert (
+        await model_catalog.antigravity_model_choices(
+            fallback=fallback, env={"CCDB_AGY_COMMAND": str(agy)}
+        )
+        == fallback
+    )
+    model_catalog.reset_cache()

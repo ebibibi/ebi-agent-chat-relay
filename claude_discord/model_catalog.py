@@ -15,7 +15,8 @@ request header — never logged.
 
 Codex and pi models are discovered too, but from the catalogs those CLIs
 already fetched for themselves on disk rather than from more vendor APIs — see
-the "Codex" and "pi" sections at the bottom of this module.
+the "Codex" and "pi" sections at the bottom of this module. Antigravity has no
+such file, so its section asks ``agy models``.
 
 Opt out with ``CCDB_MODEL_DISCOVERY=0``.
 """
@@ -74,8 +75,9 @@ _cache_lock: asyncio.Lock | None = None
 
 def reset_cache() -> None:
     """Drop the memoised lookup (tests, and anyone re-authenticating)."""
-    global _cache
+    global _cache, _agy_cache
     _cache = None
+    _agy_cache = None
 
 
 def _lock() -> asyncio.Lock:
@@ -423,4 +425,62 @@ def pi_model_choices(
         _read_json_or_none(agent_dir / PI_MODELS_STORE),
         _read_json_or_none(agent_dir / PI_MODELS_CUSTOM),
     )
+    return choices or fallback
+
+
+# ── Antigravity ────────────────────────────────────────────────────────
+#
+# agy keeps no model catalog on disk; ``agy models`` asks the account and prints
+# one ``<id>\t<label>`` line per model it can use. It is a short network call,
+# so the answer is cached like Claude's.
+
+AGY_MODELS_TIMEOUT_SECONDS = 30.0
+_agy_cache: tuple[list[tuple[str, str]] | None, float] | None = None
+
+
+def parse_agy_models(text: str) -> list[tuple[str, str]]:
+    """``agy models`` stdout -> ``[(id, label)]``; status lines are skipped."""
+    choices: list[tuple[str, str]] = []
+    for line in text.splitlines():
+        model_id, sep, label = line.partition("\t")
+        model_id = model_id.strip()
+        if sep and model_id and " " not in model_id:
+            choices.append((model_id, label.strip() or model_id))
+    return choices
+
+
+async def antigravity_model_choices(
+    *,
+    fallback: list[tuple[str, str]],
+    env: Mapping[str, str] | None = None,
+) -> list[tuple[str, str]]:
+    """Suggestions for the Antigravity ``/model`` autocomplete from ``agy models``."""
+    global _agy_cache
+    env = os.environ if env is None else env
+    if env.get("CCDB_MODEL_DISCOVERY", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return fallback
+    now = time.monotonic()
+    if _agy_cache is not None and now < _agy_cache[1]:
+        return _agy_cache[0] or fallback
+    command = env.get("CCDB_AGY_COMMAND") or "agy"
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            command,
+            "models",
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), AGY_MODELS_TIMEOUT_SECONDS)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise
+        choices = parse_agy_models(out.decode("utf-8", "replace")) if proc.returncode == 0 else []
+    except Exception as exc:  # missing CLI, signed out, timeout — all non-fatal
+        logger.warning("Antigravity model discovery failed, using static suggestions: %s", exc)
+        choices = []
+    ttl = CACHE_TTL_SECONDS if choices else FAILURE_TTL_SECONDS
+    _agy_cache = (choices or None, now + ttl)
     return choices or fallback

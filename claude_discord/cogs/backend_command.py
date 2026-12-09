@@ -21,7 +21,12 @@ from ..backend_settings import (
     CODEX_STATUS_MODES,
     BackendSettings,
 )
-from ..model_catalog import claude_model_choices, codex_model_choices, pi_model_choices
+from ..model_catalog import (
+    antigravity_model_choices,
+    claude_model_choices,
+    codex_model_choices,
+    pi_model_choices,
+)
 
 if TYPE_CHECKING:
     from ..backend_factory import BackendFactory
@@ -78,10 +83,11 @@ SUGGESTED_MODELS: dict[str, list[tuple[str, str]]] = {
         ("openai-codex/gpt-6-astra", "GPT-6-Astra"),
     ],
     # Suggestions only; `agy models` lists what the signed-in account can use.
+    # Fallback only — the live list comes from `agy models` (antigravity_model_choices).
     "antigravity": [
-        ("claude-opus-4-6-thinking", "Claude Opus 4.6 (Thinking)"),
-        ("claude-sonnet-4-6", "Claude Sonnet 4.6 (Thinking)"),
-        ("gemini-3.8-flash-high", "Gemini 3.8 Flash (High)"),
+        ("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)"),
+        ("gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (Medium)"),
+        ("gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)"),
     ],
 }
 
@@ -288,6 +294,8 @@ class BackendCommandCog(commands.Cog):
             suggestions = codex_model_choices(fallback=SUGGESTED_MODELS["codex"])
         elif backend == "pi":
             suggestions = pi_model_choices(fallback=SUGGESTED_MODELS["pi"])
+        elif backend == "antigravity":
+            suggestions = await antigravity_model_choices(fallback=SUGGESTED_MODELS["antigravity"])
         else:
             suggestions = SUGGESTED_MODELS.get(backend, [])
         current_lower = current.lower()
