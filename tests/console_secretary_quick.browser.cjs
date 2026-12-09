@@ -35,7 +35,7 @@ const goals = {goals: [{id: 'g12345678', title: 'Ship the AD check', state: 'act
   {path: 'P/ad', line: 12, text: 'Write the sales page', revision: 'r1', thread: null, name: 'ad'},
   {path: 'P/ad', line: 13, text: 'Already running', revision: 'r1', thread: 't9', name: 'ad'}]}}]};
 
-async function open(t) {
+async function open(t, {board = () => ({items, secretary}), onDone = () => {}, fail = new Set()} = {}) {
   const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
   t.after(() => browser.close());
   const page = await browser.newPage({viewport: {width: 1280, height: 1400}, locale: 'ja-JP'});
@@ -53,7 +53,7 @@ async function open(t) {
     }
     if (req.method() !== 'GET') calls.push({method: req.method(), path: p, body: req.postDataJSON()});
     let data = {};
-    if (p.endsWith('/board')) data = {items, slots: {}, places: [], views: [], secretary};
+    if (p.endsWith('/board')) data = {slots: {}, places: [], views: [], ...board()};
     else if (p.endsWith('/items/t1/messages')) data = {messages: [
       {kind: 'agent', content: 'older'}, {kind: 'activity', content: 'tool call'},
       {kind: 'agent', content: longText}, {kind: 'human', content: 'thanks'}]};
@@ -64,11 +64,12 @@ async function open(t) {
     else if (p.endsWith('/secretary/events')) return route.fulfill({status: 204, body: ''});
     else if (p.endsWith('/reply')) data = {status: 'delivered'};
     else if (p.endsWith('/workspace/run')) data = {item: {id: 'c1'}};
-    else if (p.endsWith('/done')) data = {item: {id: p.split('/')[4]}};
+    else if (p.endsWith('/done') && fail.has(p.split('/')[4])) return route.fulfill({status: 500, contentType: 'application/json', body: JSON.stringify({error: 'boom'})});
+    else if (p.endsWith('/done')) { onDone(p.split('/')[4]); data = {item: {id: p.split('/')[4]}}; }
     return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
   });
   await page.goto('http://console.test/#secretary');
-  await page.waitForFunction(() => state.items.length === 7);
+  await page.waitForFunction(() => state.items.length > 0);
   return {page, calls, errors};
 }
 
@@ -138,4 +139,63 @@ test('candidates, waits, stops and goal tasks are one-tap cards', {timeout: 3000
     {path: 'P/ad', line: 12, revision: 'r1', goal: 'g12345678'});
   assert.deepEqual(errors, []);
   console.log('Secretary one-tap cards: passed');
+});
+
+test('the candidates heading completes every candidate card at once, folded ones too', {timeout: 30000}, async (t) => {
+  // Four candidates (one folded under "show more"), one more the server only counted.
+  const ids = ['t1', 't7', 't8', 't9'];
+  const finished = new Set();
+  const extra = [row('t8', 'Changelog', 'candidate', 'candidate'), row('t9', 'Folded one', 'candidate', 'candidate')];
+  const board = () => {
+    const all = [...items, ...extra].map((i) => finished.has(i.id) ? {...i, status: 'done', bucket: 'done'} : i);
+    const left = ids.filter((id) => !finished.has(id));
+    return {items: all, secretary: {...secretary, done_today: [], candidates_more: left.length ? 1 : 0,
+      candidates: left.map((id) => ({id, title: all.find((i) => i.id === id).title, since: ago(30)}))}};
+  };
+  const {page, calls, errors} = await open(t, {board, onDone: (id) => finished.add(id)});
+  const block = page.locator('.sec-candidates');
+  assert.equal(await block.locator('.sq-card').count(), 3);
+  const all = block.locator('.sec-head').getByRole('button', {name: '🏁 完了候補をすべて完了（4件）'});
+  await all.waitFor();
+
+  // Cancelling the confirmation completes nothing.
+  page.once('dialog', (d) => d.dismiss());
+  await all.click();
+  assert.equal(calls.filter((c) => c.path.endsWith('/done')).length, 0);
+
+  let prompt = '';
+  page.once('dialog', (d) => { prompt = d.message(); d.accept(); });
+  await all.click();
+  await page.waitForFunction(() => !document.querySelector('.sec-candidates'));
+  assert.match(prompt, /完了候補 4件をすべて完了/);
+  assert.deepEqual(calls.filter((c) => c.path.endsWith('/done')).map((c) => c.path.split('/')[4]).sort(), ids);
+  assert.deepEqual(errors, []);
+  console.log('Secretary complete-all candidates: passed');
+});
+
+test('the complete-all button is in English on an English page', {timeout: 30000}, async (t) => {
+  const {page} = await open(t);
+  await page.evaluate(() => { document.documentElement.lang = 'en'; render(); });
+  await page.locator('.sec-candidates .sec-head').getByRole('button', {name: '🏁 Complete all candidates (2)'}).waitFor();
+});
+
+test('a failed candidate stays, and the retry is shown on the secretary page', {timeout: 30000}, async (t) => {
+  const finished = new Set();
+  const fail = new Set(['t7']);
+  const board = () => {
+    const all = items.map((i) => finished.has(i.id) ? {...i, status: 'done', bucket: 'done'} : i);
+    return {items: all, secretary: {...secretary, done_today: [],
+      candidates: secretary.candidates.filter((c) => !finished.has(c.id))}};
+  };
+  const {page} = await open(t, {board, onDone: (id) => finished.add(id), fail});
+  page.on('dialog', (d) => d.accept());
+  await page.locator('.sec-candidates .sec-head').getByRole('button', {name: '🏁 完了候補をすべて完了（2件）'}).click();
+  await page.locator('#bulk-errors li').waitFor();
+  assert.ok(await page.locator('#bulk-bar').isVisible());
+  assert.match(await page.locator('#bulk-errors').innerText(), /Release notes/);
+  assert.equal(await page.locator('.sec-candidates .sq-card').count(), 1);
+  fail.clear();
+  await page.locator('#bulk-finish').click();
+  await page.waitForFunction(() => !document.querySelector('.sec-candidates'));
+  assert.ok(!(await page.locator('#bulk-bar').isVisible()));
 });
