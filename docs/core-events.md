@@ -103,6 +103,11 @@ thread gets the embed it always did. Without Discord, a notification with no tar
 primary frontend instead of failing. In a Discord deployment a notification without a
 target still fails, as before.
 
+`POST /api/notify` posts into the conversation its `channel_id` names (Console or Discord)
+and answers `404` when that conversation does not exist (always for a non-Console id without
+Discord), `403` when Discord refuses access, and `500` for anything else. A sender that keeps
+one dedicated conversation recreates it on 404/403 only, so relay trouble never opens a duplicate.
+
 ## Context links
 
 When the Console opens a conversation (a new one, or a child from `/api/spawn`), it
