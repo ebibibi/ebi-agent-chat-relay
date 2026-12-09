@@ -27,7 +27,12 @@ from claude_code_core.connections import SUBSCRIPTION, Connection, connections_f
 
 from ..backend_settings import ALL_BACKENDS
 from ..cogs.backend_command import EFFORT_ORDER, SUGGESTED_MODELS, VALID_EFFORTS
-from ..model_catalog import claude_model_choices, codex_model_choices, pi_model_choices
+from ..model_catalog import (
+    antigravity_model_choices,
+    claude_model_choices,
+    codex_model_choices,
+    pi_model_choices,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +89,8 @@ async def model_choices(backend: str) -> list[dict[str, str]]:
             pairs = codex_model_choices(fallback=fallback)
         elif backend == "pi":
             pairs = pi_model_choices(fallback=fallback)
+        elif backend == "antigravity":
+            pairs = await antigravity_model_choices(fallback=fallback)
         else:
             pairs = fallback
     except Exception:
