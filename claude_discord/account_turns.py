@@ -42,6 +42,8 @@ async def plan_account_turn(
     """
     if router is None:
         return None, session_id, prompt
+    if backend == "antigravity" and router.pool_for(backend) is not None:
+        await refresh_antigravity_pool(router)
     plan = await router.plan_turn(backend=backend, thread_id=thread_id, session_id=session_id)
     if plan is None:
         return None, session_id, prompt
@@ -83,6 +85,8 @@ def plan_notice(plan: TurnPlan | None) -> str | None:
     """A subtle one-liner when the thread moved or every profile is exhausted."""
     if plan is None:
         return None
+    if plan.selection.reason == "transcript unavailable":
+        return f"-# ⚠️ Could not copy the conversation; staying on `{plan.profile}`."
     if plan.selection.all_exhausted:
         return (
             f"-# ⚠️ Every {plan.binding.backend} account is at its limit — "
@@ -90,11 +94,13 @@ def plan_notice(plan: TurnPlan | None) -> str | None:
         )
     if plan.moved_from is None:
         return None
-    how = (
-        "fresh session seeded with the conversation text"
-        if plan.needs_handoff
-        else "session transcript copied, resuming"
-    )
+    if plan.needs_handoff:
+        how = "fresh session seeded with the conversation text"
+    elif plan.session_id is None:
+        how = "previous conversation not found, starting a new one"
+    else:
+        how = "session transcript copied, resuming"
+
     return f"-# 🔀 Account `{plan.moved_from}` → `{plan.profile}` ({how})."
 
 
@@ -178,6 +184,25 @@ async def refresh_codex_usage(
             await router.record_usage(binding.profile, windows, backend=binding.backend)
     except Exception:
         logger.warning("Codex usage probe failed for profile %s", binding.profile, exc_info=True)
+
+
+async def refresh_antigravity_pool(router: AccountRouter) -> None:
+    """Refresh each login before selection, at most once per minute per router."""
+    from .console.antigravity_quota import antigravity_windows, fetch_antigravity_quota
+
+    async def probe(name: str) -> None:
+        try:
+            data = await fetch_antigravity_quota(
+                os.getenv("CCDB_AGY_COMMAND") or "agy",
+                home=router.home_of("antigravity", name),
+            )
+            windows = antigravity_windows(data)
+            if windows:
+                await router.record_usage(name, windows, backend="antigravity")
+        except Exception:
+            logger.warning("Antigravity usage probe failed for profile %s", name, exc_info=True)
+
+    await router.refresh_usage("antigravity", probe)
 
 
 def usage_lines(statuses: list[ProfileStatus], *, now: float | None = None) -> list[str]:

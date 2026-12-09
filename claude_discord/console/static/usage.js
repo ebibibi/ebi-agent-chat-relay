@@ -18,7 +18,7 @@
   const NAMES = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", pi: "pi", local: "Local", agui: "AG-UI" };
   const WINDOWS = new Proxy({}, {get: (_, key) => {
     const week = document.documentElement.lang === "ja" ? "週" : "7d";
-    return {five_hour:"5h",seven_day:week,seven_day_opus:`${week} Opus`,seven_day_sonnet:`${week} Sonnet`,gemini:"Gemini",partner:"Claude/GPT"}[key];
+    return {five_hour:"5h",seven_day:week,seven_day_opus:`${week} Opus`,seven_day_sonnet:`${week} Sonnet`,"gemini-weekly":`Gemini ${week}`}[key];
   }});
 
   const strip = document.getElementById("usage");

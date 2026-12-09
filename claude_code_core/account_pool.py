@@ -34,7 +34,11 @@ STRATEGIES = ("priority", "sticky", "round_robin", "most_headroom")
 ASSIGN_MODES = ("session", "turn")
 
 #: Environment variable each backend's CLI reads its configuration directory from.
-HOME_ENV_VAR: Mapping[str, str] = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}
+HOME_ENV_VAR: Mapping[str, str] = {
+    "claude": "CLAUDE_CONFIG_DIR",
+    "codex": "CODEX_HOME",
+    "antigravity": "HOME",
+}
 
 #: Windows that limit the whole login, not one model. A rejection in one of
 #: these exhausts the profile even when the operator did not list it in

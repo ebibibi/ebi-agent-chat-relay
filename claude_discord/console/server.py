@@ -2500,11 +2500,9 @@ def _agy_usage_command() -> str | None:
     Shown only where the CLI has signed in (its token file exists), so a host
     without Antigravity gets no empty row. ``CCDB_CONSOLE_AGY_USAGE=0`` hides it.
     """
-    from .antigravity_quota import token_file
-
     if (os.getenv("CCDB_CONSOLE_AGY_USAGE") or "").strip().lower() in {"0", "false", "no", "off"}:
         return None
-    if not token_file().is_file():
+    if not (Path.home() / ".gemini/antigravity-cli/antigravity-oauth-token").is_file():
         return None
     return (os.getenv("CCDB_AGY_COMMAND") or "").strip() or "agy"
 

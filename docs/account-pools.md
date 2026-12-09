@@ -3,7 +3,7 @@
 When one subscription login hits its usage limit, every thread on that backend
 stops until the window resets — even if you hold another login with headroom.
 An **account pool** lets the relay choose, per session or per turn, which of
-several logins a Claude Code or Codex turn runs as.
+several logins a Claude Code, Codex or Antigravity turn runs as.
 
 - A **profile** is a configuration directory you have already logged in with the
   vendor CLI: a `CLAUDE_CONFIG_DIR` for Claude Code, a `CODEX_HOME` for Codex.
@@ -12,6 +12,7 @@ several logins a Claude Code or Codex turn runs as.
 
 The relay never reads, copies or stores tokens. Choosing a profile means setting
 one environment variable on the child process.
+For Antigravity quota visibility, the relay runs `agy usage --json` in each profile.
 
 Without a pool file nothing changes: one implicit login per backend, exactly as
 before.
@@ -231,3 +232,57 @@ chosen profile's directory always wins over it for the turn itself.
   that lives in another profile.
 - The `default` profile's usage history is shown only when a pool profile is
   named `default`.
+
+## Antigravity profiles
+
+Antigravity stores its login and conversations under `$HOME/.gemini/antigravity-cli`.
+A profile's `home` is an entire HOME, not the `antigravity-cli` directory. To
+keep the usual shell, git, SSH and tool configuration, create a separate HOME
+whose entries link to the real HOME, except for the isolated CLI state:
+
+```bash
+real_home="$HOME"
+profile="$HOME/.agy-profiles/work"
+mkdir -p "$profile/.gemini/antigravity-cli"
+for entry in "$real_home"/.[!.]* "$real_home"/..?* "$real_home"/*; do
+  [ -e "$entry" ] || continue
+  [ "${entry##*/}" = .gemini ] && continue
+  [ "${entry##*/}" = .agy-profiles ] && continue
+  ln -s -n "$entry" "$profile/${entry##*/}"
+done
+for entry in "$real_home/.gemini"/* "$real_home/.gemini"/.[!.]* "$real_home/.gemini"/..?*; do
+  [ -e "$entry" ] || continue
+  [ "${entry##*/}" = antigravity-cli ] && continue
+  ln -s -n "$entry" "$profile/.gemini/${entry##*/}"
+done
+HOME="$profile" agy    # sign in to the other account
+```
+
+Use a new, empty directory and keep it private; links give the CLI and its tools
+access to the real HOME's files. Then add, for example:
+
+```toml
+[pools.antigravity]
+strategy = "priority"
+windows = ["gemini-weekly"]
+
+[[pools.antigravity.profiles]]
+name = "agy-personal" # relay's HOME
+
+[[pools.antigravity.profiles]]
+name = "agy-work"
+home = "/home/me/.agy-profiles/work"
+```
+
+Before selection the relay runs `agy usage --json` in each profile HOME, at most
+once a minute. The default window is `gemini-weekly`; configure `windows` with
+bucket IDs from the CLI output if other windows should trigger a switch. A failed probe
+leaves the last recorded data in place; unknown usage is treated as available.
+The CLI does not emit quota events, and Antigravity-specific 429 wording has
+not been verified, so an in-turn rejection may not cause an immediate retry.
+
+When profiles change, the relay copies the conversation SQLite database and its
+`brain/<id>/` directory. If copying fails, it keeps the original profile and
+session: Antigravity history cannot currently be converted into a text handoff.
+A missing conversation ID causes agy to fail rather than silently start over.
+Copy/resume was tested across two HOME directories logged in to different accounts.
