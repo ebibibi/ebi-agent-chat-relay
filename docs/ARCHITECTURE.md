@@ -71,6 +71,16 @@ surfaces through the primary frontend. `frontend_threads` maps Teams string conv
 the integer keyspace used by the existing session tables, while preserving the frontend origin so
 results cannot cross platforms.
 
+### Feature parity across frontends
+
+Which *capabilities* work on which frontend is recorded as data in
+`claude_discord/parity/matrix.toml` and rendered to [parity.md](parity.md) (ADR-0040). Every Discord
+slash command, Console control command, Teams text command and Cog must have a row, and rows with a
+scenario are run against a test double of each frontend (`tests/parity_rigs.py`,
+`tests/parity_scenarios.py`); the result must match the cell. A new feature that is missing on a
+frontend therefore has to be recorded as a gap with the issue that closes it, and a closed gap has to
+be marked as working.
+
 ## Teams transport boundary
 
 Teams requires inbound HTTPS; the agent host should not. The recommended transport is split:

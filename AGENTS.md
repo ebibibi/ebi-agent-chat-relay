@@ -229,6 +229,17 @@ See `.claude/skills/tdd/SKILL.md` for detailed patterns per module type.
 - Discord-dependent code (Cogs, StatusManager): use mocks, 30%+ coverage
 - **Never write implementation code without a corresponding test**
 
+### Frontend parity (ADR-0040)
+
+A feature is written once against the core and the `FrontendRouter`, not against discord.py types.
+When you add a capability (a slash command, a Cog, a control-plane feature), add its row to
+`claude_discord/parity/matrix.toml` with a cell for `discord`, `console` and `teams` (`yes`, `gap`
+with the issue that closes it, or `n/a` naming the `SurfaceCapabilities` field), then run
+`uv run python -m claude_discord.parity --write` to regenerate `docs/parity.md`.
+`tests/test_parity_matrix.py` fails on a missing row; `tests/test_parity_scenarios.py` runs rows
+that have a `scenario` on all three frontends (`tests/parity_rigs.py`) and fails when the result
+disagrees with the cell.
+
 ## Project Structure
 
 ```

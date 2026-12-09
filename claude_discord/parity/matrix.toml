@@ -1,0 +1,463 @@
+# Feature x frontend parity matrix (ADR-0040, #1838, stage 1: #1841).
+#
+# One [[capability]] per thing a person can do. Each frontend cell is one of:
+#   { status = "yes", via = "how it is operated there" }           (via is optional)
+#   { status = "gap", issue = <n>, reason = "one line: why it does not work" }
+#   { status = "n/a", capability_field = "<SurfaceCapabilities field>", reason = "..." }
+#
+# Rules enforced by tests/test_parity_matrix.py:
+#   * every Discord slash command, Console control command, Teams text command
+#     and claude_discord Cog is named by some row (a new one without a row fails CI);
+#   * a row with `scenario` is run on every frontend by tests/test_parity_scenarios.py,
+#     and the cell must agree with the result: "yes" must pass, "gap" must fail
+#     (a gap that starts passing fails too, so a closed gap gets recorded here);
+#   * an "n/a" names a SurfaceCapabilities field that frontend really declares False.
+#
+# docs/parity.md is generated from this file: python -m claude_discord.parity --write
+#
+# Stage issues gaps point at: #1844 triggers as core events, #1845 one command
+# registry, #1846 reach conversations through the FrontendRouter only.
+
+# --- Conversation -----------------------------------------------------------
+
+[[capability]]
+id = "start"
+title = "Start a conversation"
+area = "conversation"
+cogs = ["ClaudeChatCog"]
+discord = { status = "yes", via = "message in a watched channel or a mention" }
+console = { status = "yes", via = "New conversation" }
+teams = { status = "yes", via = "message that mentions the bot, or a personal chat" }
+
+[[capability]]
+id = "reply-resume"
+title = "Reply and continue the same session"
+area = "conversation"
+scenario = "reply_resume"
+discord = { status = "yes", via = "reply in the thread" }
+console = { status = "yes", via = "reply box" }
+teams = { status = "yes", via = "reply in the conversation" }
+
+[[capability]]
+id = "stop"
+title = "Stop the running turn"
+area = "conversation"
+discord_commands = ["stop"]
+teams_commands = ["stop"]
+discord = { status = "yes", via = "/stop or the Stop button" }
+console = { status = "yes", via = "Stop button" }
+teams = { status = "yes", via = "Stop on the session card (the advertised `stop` text command is not answered, see #1845)" }
+
+[[capability]]
+id = "switch-backend"
+title = "Switch the AI backend"
+area = "conversation"
+cogs = ["BackendCommandCog"]
+discord_commands = ["backend"]
+console_commands = ["backend"]
+discord = { status = "yes", via = "/backend" }
+console = { status = "yes", via = "/backend control command" }
+teams = { status = "gap", issue = 1845, reason = "No backend command exists for Teams." }
+
+[[capability]]
+id = "switch-model"
+title = "Show or switch the model"
+area = "conversation"
+discord_commands = ["model show", "model set"]
+console_commands = ["model"]
+teams_commands = ["model"]
+discord = { status = "yes", via = "/model show, /model set" }
+console = { status = "yes", via = "/model control command" }
+teams = { status = "gap", issue = 1845, reason = "The Teams manifest advertises `model`, but TeamsSessionHost does not answer it; the text goes to the agent." }
+
+[[capability]]
+id = "switch-effort"
+title = "Set the reasoning effort"
+area = "conversation"
+discord_commands = ["effort"]
+console_commands = ["effort"]
+discord = { status = "yes", via = "/effort" }
+console = { status = "yes", via = "/effort control command" }
+teams = { status = "gap", issue = 1845, reason = "No effort command exists for Teams." }
+
+[[capability]]
+id = "switch-connection"
+title = "Choose the subscription or provider (connection)"
+area = "conversation"
+console_commands = ["connection"]
+discord = { status = "gap", issue = 1845, reason = "Only the Console has a connection command; Discord has no slash command for it." }
+console = { status = "yes", via = "/connection control command" }
+teams = { status = "gap", issue = 1845, reason = "No connection command exists for Teams." }
+
+[[capability]]
+id = "tool-approval"
+title = "Approve or deny a tool the agent asks for"
+area = "conversation"
+discord = { status = "yes", via = "buttons" }
+console = { status = "gap", issue = 1838, reason = "ConsoleSurface.prompt_choice has no live buttons and returns None at once, so the prompt takes its default." }
+teams = { status = "yes", via = "Adaptive Card buttons" }
+
+[[capability]]
+id = "ask-user-question"
+title = "Answer a question the agent asks"
+area = "conversation"
+discord = { status = "yes", via = "buttons or a form" }
+console = { status = "yes", via = "the question is posted; the reply resumes the session with the answer" }
+teams = { status = "yes", via = "Adaptive Card" }
+
+[[capability]]
+id = "attachments-in"
+title = "Send files to the agent"
+area = "conversation"
+discord = { status = "yes", via = "attach to the message" }
+console = { status = "yes", via = "upload" }
+teams = { status = "gap", issue = 1838, reason = "TeamsSessionHost passes only the message text; attached files are counted for attention but never reach the agent." }
+
+[[capability]]
+id = "attachments-out"
+title = "Receive files from the agent"
+area = "conversation"
+discord = { status = "yes", via = "attachments" }
+console = { status = "yes", via = "download links" }
+teams = { status = "yes", via = "consent card in a personal chat; a channel gets the file names only" }
+
+[[capability]]
+id = "rename"
+title = "Title the conversation"
+area = "conversation"
+discord = { status = "yes", via = "thread name" }
+console = { status = "yes", via = "conversation name" }
+teams = { status = "n/a", capability_field = "supports_thread_rename", reason = "Teams reply chains have no name; the session card is retitled instead." }
+
+# --- Waits, schedules and notifications --------------------------------------
+
+[[capability]]
+id = "wait-resume"
+title = "Wait for an external job and resume the conversation"
+area = "automation"
+scenario = "wait_resume"
+cogs = ["WaitWatcherCog"]
+discord = { status = "yes" }
+console = { status = "yes" }
+teams = { status = "gap", issue = 1846, reason = "WaitWatcherCog resumes a Console or a Discord thread only; a Teams key is looked up as a Discord thread, found missing, and the resume is dropped." }
+
+[[capability]]
+id = "scheduled-task"
+title = "Scheduled task opens a conversation"
+area = "automation"
+scenario = "scheduled_task"
+cogs = ["SchedulerCog"]
+discord = { status = "yes" }
+console = { status = "yes" }
+teams = { status = "gap", issue = 1846, reason = "/api/tasks stores channel_id as an integer, and new conversations open on the router's primary frontend, which is Discord whenever Teams is enabled." }
+
+[[capability]]
+id = "scheduled-notification"
+title = "Scheduled notification (/api/schedule)"
+area = "automation"
+cogs = ["NotificationDispatchCog"]
+discord = { status = "yes" }
+console = { status = "gap", issue = 1844, reason = "NotificationDispatchCog posts to a Discord channel id through bot.get_channel." }
+teams = { status = "gap", issue = 1844, reason = "NotificationDispatchCog posts to a Discord channel id through bot.get_channel." }
+
+[[capability]]
+id = "api-notify"
+title = "Immediate notification (/api/notify)"
+area = "automation"
+scenario = "api_notify"
+discord = { status = "yes" }
+console = { status = "yes" }
+teams = { status = "gap", issue = 1846, reason = "/api/notify handles a Console conversation, otherwise a Discord channel id; a Teams key is not found." }
+
+[[capability]]
+id = "relay-message"
+title = "Message another conversation (/api/threads/{id}/message)"
+area = "automation"
+discord = { status = "yes" }
+console = { status = "yes" }
+teams = { status = "gap", issue = 1846, reason = "_dispatch_relay delivers to a Console conversation, otherwise looks the key up as a Discord thread." }
+
+[[capability]]
+id = "spawn-child"
+title = "Start a child conversation (/api/spawn)"
+area = "automation"
+discord = { status = "yes" }
+console = { status = "yes" }
+teams = { status = "gap", issue = 1846, reason = "/api/spawn creates a Console conversation or a Discord thread; it cannot open a Teams conversation." }
+
+[[capability]]
+id = "outcome-markers"
+title = "Mark the outcome (candidate, waiting, review, action)"
+area = "automation"
+discord = { status = "yes", via = "thread title prefix" }
+console = { status = "yes", via = "conversation marker" }
+teams = { status = "gap", issue = 1846, reason = "_apply_thread_outcome looks a non-Console key up as a Discord thread and answers 404." }
+
+[[capability]]
+id = "complete-archive"
+title = "Complete and archive a conversation"
+area = "automation"
+discord = { status = "yes", via = "done marker; the thread is archived" }
+console = { status = "yes", via = "Done button" }
+teams = { status = "gap", issue = 1846, reason = "Completion marks go through the same Console-or-Discord lookup as outcome markers." }
+
+[[capability]]
+id = "auto-upgrade"
+title = "Receive upgrades after a merge"
+area = "automation"
+cogs = ["AutoUpgradeCog"]
+discord_commands = ["upgrade"]
+discord = { status = "yes", via = "post-merge webhook message; /upgrade" }
+console = { status = "gap", issue = 1844, reason = "The upgrade starts from a Discord webhook message; without Discord nothing triggers it." }
+teams = { status = "gap", issue = 1844, reason = "The upgrade starts from a Discord webhook message; without Discord nothing triggers it." }
+
+[[capability]]
+id = "external-trigger"
+title = "React to an external event (docs-sync, docs-translate)"
+area = "automation"
+cogs = ["WebhookTriggerCog"]
+discord = { status = "yes", via = "webhook message in a channel" }
+console = { status = "gap", issue = 1844, reason = "WebhookTriggerCog listens to Discord messages only." }
+teams = { status = "gap", issue = 1844, reason = "WebhookTriggerCog listens to Discord messages only." }
+
+[[capability]]
+id = "alert-triage"
+title = "Investigate alerts and job failures"
+area = "automation"
+discord = { status = "yes", via = "channel watchers (examples/ebibot alert_responder, job_failure_triage)" }
+console = { status = "gap", issue = 1844, reason = "The watchers start from messages arriving in a Discord channel." }
+teams = { status = "gap", issue = 1844, reason = "The watchers start from messages arriving in a Discord channel." }
+
+[[capability]]
+id = "collision-notice"
+title = "Warn when two sessions edit the same file"
+area = "automation"
+cogs = ["CollisionWatchCog"]
+discord = { status = "yes", via = "lounge line and a message in each thread" }
+console = { status = "gap", issue = 1846, reason = "The lounge line reaches every session, but the in-conversation warning is sent with bot.get_channel." }
+teams = { status = "gap", issue = 1846, reason = "The lounge line reaches every session, but the in-conversation warning is sent with bot.get_channel." }
+
+[[capability]]
+id = "context-links"
+title = "Post project links when a conversation starts"
+area = "automation"
+cogs = ["ContextLinksCog"]
+discord = { status = "yes", via = "on_thread_create" }
+console = { status = "gap", issue = 1844, reason = "Runs on Discord's thread-create event only." }
+teams = { status = "gap", issue = 1844, reason = "Runs on Discord's thread-create event only." }
+
+[[capability]]
+id = "decision-requests"
+title = "Answer a decision request card"
+area = "automation"
+discord = { status = "gap", issue = 1838, reason = "Cards are shown and answered in the Console only; Discord shows the marker." }
+console = { status = "yes", via = "decision card" }
+teams = { status = "gap", issue = 1838, reason = "Cards are shown and answered in the Console only." }
+
+[[capability]]
+id = "review-decks"
+title = "Review a deck of visual checks"
+area = "automation"
+discord = { status = "gap", issue = 1838, reason = "Decks are answered in the Console only." }
+console = { status = "yes", via = "review deck" }
+teams = { status = "gap", issue = 1838, reason = "Decks are answered in the Console only." }
+
+# --- Commands -----------------------------------------------------------------
+
+[[capability]]
+id = "help"
+title = "Show what the bot can do"
+area = "command"
+discord_commands = ["help"]
+teams_commands = ["help"]
+discord = { status = "yes", via = "/help" }
+console = { status = "yes", via = "guide" }
+teams = { status = "gap", issue = 1845, reason = "The Teams manifest advertises `help`, but TeamsSessionHost does not answer it." }
+
+[[capability]]
+id = "sessions"
+title = "List running and known sessions"
+area = "command"
+discord_commands = ["sessions"]
+teams_commands = ["sessions"]
+discord = { status = "yes", via = "/sessions" }
+console = { status = "yes", via = "board" }
+teams = { status = "gap", issue = 1845, reason = "The Teams manifest advertises `sessions`, but TeamsSessionHost does not answer it." }
+
+[[capability]]
+id = "search"
+title = "Find a past conversation"
+area = "command"
+discord_commands = ["search"]
+discord = { status = "yes", via = "/search" }
+console = { status = "yes", via = "search" }
+teams = { status = "gap", issue = 1845, reason = "No search command exists for Teams." }
+
+[[capability]]
+id = "usage"
+title = "Show rate-limit usage"
+area = "command"
+discord_commands = ["usage"]
+discord = { status = "yes", via = "/usage" }
+console = { status = "yes", via = "usage page" }
+teams = { status = "gap", issue = 1845, reason = "No usage command exists for Teams." }
+
+[[capability]]
+id = "queue"
+title = "Manage the session slot queue"
+area = "command"
+cogs = ["SessionQueueCog"]
+discord_commands = ["queue"]
+discord = { status = "yes", via = "/queue" }
+console = { status = "yes", via = "queue and slot controls" }
+teams = { status = "gap", issue = 1845, reason = "No queue command exists for Teams." }
+
+[[capability]]
+id = "skill"
+title = "Run a skill"
+area = "command"
+cogs = ["SkillCommandCog"]
+discord_commands = ["skill"]
+discord = { status = "yes", via = "/skill" }
+console = { status = "yes", via = "/ completion of skills" }
+teams = { status = "gap", issue = 1845, reason = "No skill command exists for Teams." }
+
+[[capability]]
+id = "compact"
+title = "Compact the conversation"
+area = "command"
+discord_commands = ["compact"]
+discord = { status = "yes", via = "/compact" }
+console = { status = "yes", via = "/compact (CLI built-in; handled for Codex)" }
+teams = { status = "gap", issue = 1845, reason = "Typed text reaches Claude's CLI as a built-in, but Codex compaction is not handled." }
+
+[[capability]]
+id = "context"
+title = "Show context window usage"
+area = "command"
+discord_commands = ["context"]
+discord = { status = "yes", via = "/context" }
+console = { status = "yes", via = "/context (CLI built-in)" }
+teams = { status = "gap", issue = 1845, reason = "No context command exists for Teams." }
+
+[[capability]]
+id = "ask"
+title = "Ask an external model one anonymized question"
+area = "command"
+cogs = ["AskCommandCog"]
+discord_commands = ["ask"]
+discord = { status = "yes", via = "/ask" }
+console = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+
+[[capability]]
+id = "attention"
+title = "Estimate time spent on threads"
+area = "command"
+cogs = ["AttentionCog"]
+discord_commands = ["attention"]
+discord = { status = "yes", via = "/attention" }
+console = { status = "gap", issue = 1845, reason = "The Console records attention but has no view of the estimate." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+
+[[capability]]
+id = "engine-status"
+title = "Toggle the Codex usage line after each turn"
+area = "command"
+discord_commands = ["engine-status"]
+discord = { status = "yes", via = "/engine-status" }
+console = { status = "gap", issue = 1845, reason = "The usage page shows Codex limits but cannot toggle the per-turn line." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+
+[[capability]]
+id = "goal"
+title = "Set a completion condition for the agent"
+area = "command"
+discord_commands = ["goal"]
+discord = { status = "yes", via = "/goal" }
+console = { status = "gap", issue = 1845, reason = "Discord slash command only (Console goals are a different, workspace-level feature)." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+
+[[capability]]
+id = "clear"
+title = "Reset the agent session"
+area = "command"
+discord_commands = ["clear"]
+discord = { status = "yes", via = "/clear" }
+console = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+
+[[capability]]
+id = "rewind"
+title = "Go back to an earlier point"
+area = "command"
+discord_commands = ["rewind"]
+discord = { status = "yes", via = "/rewind" }
+console = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+
+[[capability]]
+id = "fork"
+title = "Branch the conversation into a new one"
+area = "command"
+discord_commands = ["fork"]
+discord = { status = "yes", via = "/fork" }
+console = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+
+[[capability]]
+id = "sandbox"
+title = "Choose where the agent runs (execution environment)"
+area = "command"
+cogs = ["SandboxCommandCog"]
+discord_commands = ["sandbox"]
+discord = { status = "yes", via = "/sandbox" }
+console = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash command only." }
+
+[[capability]]
+id = "ollama"
+title = "Manage the local model runtime (Ollama)"
+area = "command"
+cogs = ["OllamaCommandCog"]
+discord_commands = ["model install", "ollama status", "ollama list", "ollama ps", "ollama show", "ollama pull", "ollama rm", "ollama use"]
+discord = { status = "yes", via = "/ollama, /model install" }
+console = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+
+[[capability]]
+id = "allowed-tools"
+title = "Show or change the allowed tools"
+area = "command"
+cogs = ["SessionManageCog"]
+discord_commands = ["tools-show", "tools-set", "tools-reset"]
+discord = { status = "yes", via = "/tools-show, /tools-set, /tools-reset" }
+console = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+
+[[capability]]
+id = "session-sync"
+title = "Import CLI sessions and change sync settings"
+area = "command"
+discord_commands = ["sync-sessions", "sync-settings"]
+discord = { status = "yes", via = "/sync-sessions, /sync-settings" }
+console = { status = "gap", issue = 1845, reason = "Discord slash commands only; imported sessions become Discord threads." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+
+[[capability]]
+id = "resume-session"
+title = "Resume a previous CLI session in a new conversation"
+area = "command"
+discord_commands = ["resume", "resume-info"]
+discord = { status = "yes", via = "/resume, /resume-info" }
+console = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+
+[[capability]]
+id = "worktrees"
+title = "List and clean up session worktrees"
+area = "command"
+discord_commands = ["worktree-list", "worktree-cleanup"]
+discord = { status = "yes", via = "/worktree-list, /worktree-cleanup" }
+console = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
+teams = { status = "gap", issue = 1845, reason = "Discord slash commands only." }
