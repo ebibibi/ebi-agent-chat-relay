@@ -525,3 +525,20 @@ async def test_antigravity_model_choices_falls_back_when_signed_out(tmp_path):
         == fallback
     )
     model_catalog.reset_cache()
+
+
+async def test_antigravity_model_choices_runs_agy_once_for_concurrent_calls(tmp_path):
+    import asyncio
+
+    model_catalog.reset_cache()
+    calls = tmp_path / "calls"
+    agy = tmp_path / "agy"
+    agy.write_text(f"#!/bin/sh\necho x >> {calls}\nsleep 0.3\nprintf 'gemini-9\\tGemini 9\\n'\n")
+    agy.chmod(0o755)
+    env = {"CCDB_AGY_COMMAND": str(agy)}
+    results = await asyncio.gather(
+        *(model_catalog.antigravity_model_choices(fallback=[], env=env) for _ in range(5))
+    )
+    assert all(r == [("gemini-9", "Gemini 9")] for r in results)
+    assert calls.read_text().count("x") == 1
+    model_catalog.reset_cache()

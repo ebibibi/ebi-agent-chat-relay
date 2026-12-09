@@ -434,8 +434,21 @@ def pi_model_choices(
 # one ``<id>\t<label>`` line per model it can use. It is a short network call,
 # so the answer is cached like Claude's.
 
-AGY_MODELS_TIMEOUT_SECONDS = 30.0
+#: ``agy models`` takes about 3 s, so the first Discord autocomplete on a cold
+#: cache may miss its 3 s window; the lookup still finishes and fills the cache,
+#: and the lock below makes the keystrokes meanwhile wait for it instead of each
+#: starting another ``agy``.
+AGY_MODELS_TIMEOUT_SECONDS = 10.0
 _agy_cache: tuple[list[tuple[str, str]] | None, float] | None = None
+_agy_lock: asyncio.Lock | None = None
+
+
+def _agy_cache_lock() -> asyncio.Lock:
+    """One ``agy models`` at a time: every keystroke asks, only the first runs it."""
+    global _agy_lock
+    if _agy_lock is None:
+        _agy_lock = asyncio.Lock()
+    return _agy_lock
 
 
 def parse_agy_models(text: str) -> list[tuple[str, str]]:
@@ -449,6 +462,25 @@ def parse_agy_models(text: str) -> list[tuple[str, str]]:
     return choices
 
 
+async def _run_agy_models(command: str) -> list[tuple[str, str]]:
+    proc = await asyncio.create_subprocess_exec(
+        command,
+        "models",
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), AGY_MODELS_TIMEOUT_SECONDS)
+    except TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise
+    if proc.returncode != 0:
+        return []
+    return parse_agy_models(out.decode("utf-8", "replace"))
+
+
 async def antigravity_model_choices(
     *,
     fallback: list[tuple[str, str]],
@@ -459,28 +491,16 @@ async def antigravity_model_choices(
     env = os.environ if env is None else env
     if env.get("CCDB_MODEL_DISCOVERY", "1").strip().lower() in {"0", "false", "no", "off"}:
         return fallback
-    now = time.monotonic()
-    if _agy_cache is not None and now < _agy_cache[1]:
-        return _agy_cache[0] or fallback
-    command = env.get("CCDB_AGY_COMMAND") or "agy"
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            command,
-            "models",
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
+    async with _agy_cache_lock():
+        now = time.monotonic()
+        if _agy_cache is not None and now < _agy_cache[1]:
+            return _agy_cache[0] or fallback
+        command = env.get("CCDB_AGY_COMMAND") or "agy"
         try:
-            out, _ = await asyncio.wait_for(proc.communicate(), AGY_MODELS_TIMEOUT_SECONDS)
-        except TimeoutError:
-            proc.kill()
-            await proc.wait()
-            raise
-        choices = parse_agy_models(out.decode("utf-8", "replace")) if proc.returncode == 0 else []
-    except Exception as exc:  # missing CLI, signed out, timeout — all non-fatal
-        logger.warning("Antigravity model discovery failed, using static suggestions: %s", exc)
-        choices = []
-    ttl = CACHE_TTL_SECONDS if choices else FAILURE_TTL_SECONDS
-    _agy_cache = (choices or None, now + ttl)
-    return choices or fallback
+            choices = await _run_agy_models(command)
+        except Exception as exc:  # missing CLI, signed out, timeout — all non-fatal
+            logger.warning("Antigravity model discovery failed, using static suggestions: %s", exc)
+            choices = []
+        ttl = CACHE_TTL_SECONDS if choices else FAILURE_TTL_SECONDS
+        _agy_cache = (choices or None, now + ttl)
+        return choices or fallback

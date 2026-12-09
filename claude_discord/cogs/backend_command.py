@@ -82,9 +82,9 @@ SUGGESTED_MODELS: dict[str, list[tuple[str, str]]] = {
         ("anthropic/claude-opus-5", "Claude Opus 5"),
         ("openai-codex/gpt-6-astra", "GPT-6-Astra"),
     ],
-    # Suggestions only; `agy models` lists what the signed-in account can use.
     # Fallback only — the live list comes from `agy models` (antigravity_model_choices).
     "antigravity": [
+        ("gemini-4-hydrogen-xhigh", "Gemini 4 Hydrogen (XHigh)"),
         ("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)"),
         ("gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (Medium)"),
         ("gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)"),
