@@ -217,9 +217,14 @@ CCDB_AGY_COMMAND=/home/you/.local/bin/agy
 
 ```text
 /backend antigravity
-/model claude-opus-4-6-thinking   # ids from `agy models`; unset = agy's own default
+/model gemini-4-hydrogen-high     # ids from `agy models`; unset = agy's own default
 /effort high                      # low, medium, high, xhigh, max
 ```
+
+**Model suggestions.** The `/model` autocomplete and the Console picker run `agy models` (as
+`CCDB_AGY_COMMAND`) and offer what the signed-in account can use. The answer is cached for six
+hours (a failed listing for five minutes); when agy is missing, signed out or
+`CCDB_MODEL_DISCOVERY=0` is set, a short static list is offered instead.
 
 **Permissions.** agy's print mode cannot ask for approval, so a tool that needs it is
 auto-denied and the turn ends without doing the work. ccdb maps its own settings onto agy:

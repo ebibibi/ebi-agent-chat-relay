@@ -75,7 +75,9 @@ window.ConsoleBackend = (() => {
           if (out && window.consoleCliLogin) window.consoleCliLogin.show(c.backend);
         }, title);
       };
-      panel.replaceChildren(
+      // replaceChildren() renders a null argument as the text "null", so
+      // the conditional rows are filtered out rather than passed through.
+      panel.replaceChildren(...[
         h("div", { class: "bp-head" }, h("strong", { text: scope.title }),
           h("button", { class: "icon-btn", type: "button", "aria-label": "close", onclick: close, text: "×" })),
         h("div", { class: "bp-label", text: T.bp_backend }),
@@ -91,7 +93,8 @@ window.ConsoleBackend = (() => {
         (c.efforts || []).length ? h("div", { class: "bp-label", text: T.bp_effort }) : null,
         (c.efforts || []).length ? h("div", { class: "chips" }, c.efforts.map((e) =>
           chip(e === c.effort, e, () => e !== c.effort && choose("effort", e)))) : null,
-        h("p", { class: "dim bp-note", text: scope.note }));
+        h("p", { class: "dim bp-note", text: scope.note }),
+      ].filter(Boolean));
       place();
     };
     draw();

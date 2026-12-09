@@ -480,3 +480,111 @@ class TestPiModelChoices:
             )
             == FALLBACK
         )
+
+
+class TestAntigravityModelChoices:
+    """``agy models`` is the only source that knows what the account can use."""
+
+    LISTING = (
+        "gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\n"
+        "gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n"
+    )
+
+    @pytest.fixture(autouse=True)
+    def _clear_agy_cache(self) -> None:
+        model_catalog.reset_antigravity_cache()
+
+    def _stub(self, monkeypatch: pytest.MonkeyPatch, *outputs: object) -> list[str]:
+        """Replace the subprocess; each call returns (or raises) the next output."""
+        calls: list[str] = []
+        queue = list(outputs)
+
+        async def fake_run(command: str) -> str:
+            calls.append(command)
+            result = queue.pop(0) if len(queue) > 1 else queue[0]
+            if isinstance(result, BaseException):
+                raise result
+            return str(result)
+
+        monkeypatch.setattr(model_catalog, "_run_agy_models", fake_run)
+        return calls
+
+    def test_parses_tab_separated_listing_in_cli_order(self) -> None:
+        assert model_catalog.parse_agy_models(self.LISTING) == [
+            ("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)"),
+            ("gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)"),
+        ]
+
+    def test_skips_progress_text_blank_lines_and_duplicates(self) -> None:
+        output = "Fetching available models...\n\nbare-id\nbare-id\tAgain\n"
+        assert model_catalog.parse_agy_models(output) == [("bare-id", "bare-id")]
+
+    async def test_returns_the_listing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        calls = self._stub(monkeypatch, self.LISTING)
+        choices = await model_catalog.antigravity_model_choices(fallback=FALLBACK, env={})
+        assert [value for value, _ in choices] == [
+            "gemini-4-hydrogen-high",
+            "gemini-4-hydrogen-low",
+        ]
+        assert calls == ["agy"]
+
+    async def test_honours_the_configured_command(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        calls = self._stub(monkeypatch, self.LISTING)
+        await model_catalog.antigravity_model_choices(
+            fallback=FALLBACK, env={"CCDB_AGY_COMMAND": "/opt/agy/bin/agy"}
+        )
+        assert calls == ["/opt/agy/bin/agy"]
+
+    async def test_caches_the_listing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        calls = self._stub(monkeypatch, self.LISTING)
+        for _ in range(3):
+            await model_catalog.antigravity_model_choices(fallback=FALLBACK, env={})
+        assert len(calls) == 1
+
+    async def test_failure_falls_back_and_is_retried_after_the_short_ttl(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        clock = [1000.0]
+        monkeypatch.setattr(model_catalog.time, "monotonic", lambda: clock[0])
+        calls = self._stub(monkeypatch, FileNotFoundError("agy"), self.LISTING)
+
+        assert await model_catalog.antigravity_model_choices(fallback=FALLBACK, env={}) == FALLBACK
+        assert await model_catalog.antigravity_model_choices(fallback=FALLBACK, env={}) == FALLBACK
+        assert len(calls) == 1
+
+        clock[0] += model_catalog.FAILURE_TTL_SECONDS + 1
+        choices = await model_catalog.antigravity_model_choices(fallback=FALLBACK, env={})
+        assert choices[0][0] == "gemini-4-hydrogen-high"
+
+    async def test_empty_listing_falls_back(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self._stub(monkeypatch, "Fetching available models...\n")
+        assert await model_catalog.antigravity_model_choices(fallback=FALLBACK, env={}) == FALLBACK
+
+    async def test_discovery_can_be_disabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        calls = self._stub(monkeypatch, self.LISTING)
+        result = await model_catalog.antigravity_model_choices(
+            fallback=FALLBACK, env={"CCDB_MODEL_DISCOVERY": "0"}
+        )
+        assert result == FALLBACK
+        assert calls == []
+
+    async def test_runs_the_real_subprocess(self, tmp_path: Path) -> None:
+        """End to end against a stand-in executable: stdout parsed, stderr ignored."""
+        fake = tmp_path / "agy"
+        fake.write_text(
+            "#!/bin/sh\necho 'Fetching available models...' >&2\nprintf 'gemini-x\\tGemini X\\n'\n"
+        )
+        fake.chmod(0o755)
+        choices = await model_catalog.antigravity_model_choices(
+            fallback=FALLBACK, env={"CCDB_AGY_COMMAND": str(fake)}
+        )
+        assert choices == [("gemini-x", "Gemini X")]
+
+    async def test_non_zero_exit_falls_back(self, tmp_path: Path) -> None:
+        fake = tmp_path / "agy"
+        fake.write_text("#!/bin/sh\nprintf 'gemini-x\\tGemini X\\n'\nexit 1\n")
+        fake.chmod(0o755)
+        result = await model_catalog.antigravity_model_choices(
+            fallback=FALLBACK, env={"CCDB_AGY_COMMAND": str(fake)}
+        )
+        assert result == FALLBACK

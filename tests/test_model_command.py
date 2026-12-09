@@ -140,6 +140,25 @@ class TestModelAutocomplete:
 
         assert {c.value for c in choices} == {m for m, _ in SUGGESTED_MODELS["codex"]}
 
+    async def test_antigravity_backend_surfaces_agy_models(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """What `agy models` lists for the account replaces the static table (#1834)."""
+
+        async def _discovered(*, fallback: list[tuple[str, str]]) -> list[tuple[str, str]]:
+            return [("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)")]
+
+        monkeypatch.setattr(
+            "claude_discord.cogs.backend_command.antigravity_model_choices", _discovered
+        )
+        settings = await _settings()
+        await settings.set_backend("antigravity")
+        cog = _make_cog(settings)
+
+        choices = await cog._model_name_autocomplete(_channel_interaction(), "")
+
+        assert [c.value for c in choices] == ["gemini-4-hydrogen-high"]
+
     async def test_codex_backend_suggests_codex_models(self) -> None:
         settings = await _settings()
         await settings.set_backend("codex")
