@@ -186,3 +186,83 @@ def test_build_handoff_prompt_marks_history_and_current_message() -> None:
     assert "old answer" in prompt
     assert prompt.endswith("Current user message:\nnew question")
     assert "do not repeat completed work" in prompt
+
+
+def _write_stub_agy(tmp_path: Path) -> Path:
+    executable = tmp_path / "agy"
+    executable.write_text("""#!/usr/bin/env python3
+import json, os, sys
+
+# Relay credentials must not reach the ACP process.
+assert "DISCORD_BOT_TOKEN" not in os.environ
+
+def send(value):
+    print(json.dumps(value), flush=True)
+
+def update(kind, text):
+    send({"method": "session/update", "params": {"update": {
+        "sessionUpdate": kind, "content": {"type": "text", "text": text}}}})
+
+assert json.loads(input())["method"] == "initialize"
+send({"id": 1, "result": {}})
+request = json.loads(input())
+assert request["method"] == "session/load"
+assert request["params"]["sessionId"] == "aaaaaaaa-1111"
+update("user_message_chunk", "old question")
+update("agent_thought_chunk", "secret")
+update("tool_call", "tool output")
+update("agent_message_chunk", "old ")
+update("agent_message_chunk", "answer")
+update("user_message_chunk", "unanswered")
+send({"id": 2, "result": {}})
+""")
+    executable.chmod(0o755)
+    return executable
+
+
+def test_antigravity_acp_handoff_reads_text_only(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("CCDB_AGY_COMMAND", str(_write_stub_agy(tmp_path)))
+
+    assert ConversationHistoryReader().read("antigravity", "aaaaaaaa-1111") == (
+        "User:\nold question\n\nAssistant:\nold answer"
+    )
+
+
+def test_antigravity_handoff_does_not_pass_relay_token(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("CCDB_AGY_COMMAND", str(_write_stub_agy(tmp_path)))
+    monkeypatch.setenv("DISCORD_BOT_TOKEN", "relay-secret")
+
+    # The stub exits before answering when it sees the token, so history would be empty.
+    assert ConversationHistoryReader().read("antigravity", "aaaaaaaa-1111") == (
+        "User:\nold question\n\nAssistant:\nold answer"
+    )
+
+
+def test_antigravity_handoff_uses_given_command(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("CCDB_AGY_COMMAND", raising=False)
+    reader = ConversationHistoryReader(agy_command=str(_write_stub_agy(tmp_path)))
+
+    assert reader.read("antigravity", "aaaaaaaa-1111") == (
+        "User:\nold question\n\nAssistant:\nold answer"
+    )
+
+
+def test_antigravity_missing_command_returns_no_history(monkeypatch) -> None:
+    monkeypatch.setenv("CCDB_AGY_COMMAND", "/nonexistent/agy")
+    assert ConversationHistoryReader().read("antigravity", "aaaaaaaa-1111") == ""
+
+
+async def test_antigravity_handoff_is_used_for_each_target() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from claude_discord.cross_backend_handoff import carry_history_across_backends
+
+    reader = Mock()
+    reader.read.return_value = "User:\nquestion\n\nAssistant:\nanswer"
+    record = SimpleNamespace(backend="antigravity", session_id="aaaaaaaa-1111")
+    for target in ("claude", "codex"):
+        prompt = await carry_history_across_backends(reader, record, target, "continue")
+        assert "question" in prompt and "answer" in prompt
+        assert prompt.endswith("Current user message:\ncontinue")
+    assert reader.read.call_count == 2

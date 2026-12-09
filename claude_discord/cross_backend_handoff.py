@@ -1,4 +1,4 @@
-"""Read local CLI transcripts for a text-only cross-backend session handoff.
+"""Read CLI transcripts for a text-only cross-backend session handoff.
 
 Claude and Codex cannot resume each other's native session IDs.  Their local
 JSONL files are still sufficient to seed a replacement session with the human
@@ -16,7 +16,9 @@ import re
 from pathlib import Path
 from typing import Any
 
+from claude_code_core.child_env import cli_environment
 from claude_code_core.codex_transcript import codex_message_from_line
+from claude_code_core.execution import ExecutionRefusedError, prepare_launch
 
 logger = logging.getLogger(__name__)
 
@@ -28,13 +30,14 @@ _MAX_JSONL_LINE_CHARS = 2_000_000
 
 
 class ConversationHistoryReader:
-    """Extract a bounded user/assistant transcript from Claude or Codex JSONL."""
+    """Extract a bounded user/assistant transcript from a native session."""
 
     def __init__(
         self,
         *,
         claude_sessions_root: str | Path | None = None,
         codex_home: str | Path | None = None,
+        agy_command: str | None = None,
         max_messages: int = _DEFAULT_MAX_MESSAGES,
         max_message_chars: int = _DEFAULT_MAX_MESSAGE_CHARS,
         max_transcript_chars: int = _DEFAULT_MAX_TRANSCRIPT_CHARS,
@@ -43,6 +46,8 @@ class ConversationHistoryReader:
         codex_root = codex_home or os.getenv("CODEX_HOME")
         self._claude_sessions_root = Path(claude_root or Path.home() / ".claude" / "projects")
         self._codex_home = Path(codex_root or Path.home() / ".codex")
+        # Resolved like BackendFactory, so CCDB_COMMAND / agy_command= setups keep history.
+        self._agy_command = agy_command or os.getenv("CCDB_AGY_COMMAND") or "agy"
         self._max_messages = max(1, max_messages)
         self._max_message_chars = max(1, max_message_chars)
         self._max_transcript_chars = max(1, max_transcript_chars)
@@ -61,6 +66,8 @@ class ConversationHistoryReader:
             # ccdb-owned CODEX_HOME, not the user's ~/.codex.
             path = self._find_codex_session(session_id, local=backend == "local")
             messages = self._read_codex(path) if path is not None else []
+        elif backend == "antigravity":
+            messages = self._read_antigravity(session_id)
         else:
             logger.warning("Cannot read transcript for unknown backend %r", backend)
             return ""
@@ -133,6 +140,90 @@ class ConversationHistoryReader:
             logger.warning("Could not read Codex transcript for handoff", exc_info=True)
         return messages
 
+    def _read_antigravity(self, session_id: str) -> list[tuple[str, str]]:
+        """Load the native session through agy's ACP, without parsing its private database."""
+
+        async def load() -> list[tuple[str, str]]:
+            # Launch like a normal turn: relay credentials stripped, agent user and
+            # execution environment applied (the saved session lives in that home).
+            try:
+                launch = await prepare_launch(
+                    backend="antigravity",
+                    requested_mode=None,
+                    argv=[self._agy_command, "acp"],
+                    env=cli_environment(),
+                    cwd=os.getcwd(),
+                )
+            except ExecutionRefusedError:
+                logger.warning("Antigravity history load refused", exc_info=True)
+                return []
+            process = await asyncio.create_subprocess_exec(
+                *launch.argv,
+                cwd=launch.cwd,
+                env=launch.env,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+                limit=_MAX_JSONL_LINE_CHARS,
+            )
+            assert process.stdin is not None and process.stdout is not None
+            stdin, stdout = process.stdin, process.stdout
+            messages: list[tuple[str, str]] = []
+
+            async def send(request_id: int, method: str, params: dict[str, Any]) -> None:
+                request = {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
+                stdin.write((json.dumps(request) + "\n").encode())
+                await stdin.drain()
+
+            try:
+                async with asyncio.timeout(20):
+                    await send(1, "initialize", {"protocolVersion": 1, "clientCapabilities": {}})
+                    while line := await stdout.readline():
+                        event = json.loads(line)
+                        if event.get("id") == 1:
+                            if "error" in event:
+                                return []
+                            await send(
+                                2,
+                                "session/load",
+                                {
+                                    "sessionId": session_id,
+                                    "cwd": launch.cwd,
+                                    "mcpServers": [],
+                                },
+                            )
+                        elif event.get("id") == 2:
+                            return messages if "error" not in event else []
+                        elif event.get("method") == "session/update":
+                            update = event.get("params", {}).get("update", {})
+                            role = {
+                                "user_message_chunk": "User",
+                                "agent_message_chunk": "Assistant",
+                            }.get(update.get("sessionUpdate"))
+                            content = update.get("content", {})
+                            if role and isinstance(content, dict) and content.get("type") == "text":
+                                text = content.get("text")
+                                if isinstance(text, str) and text:
+                                    if messages and messages[-1][0] == role:
+                                        messages[-1] = (
+                                            role,
+                                            (messages[-1][1] + text)[: self._max_message_chars],
+                                        )
+                                    else:
+                                        messages.append((role, text[: self._max_message_chars]))
+                                        messages = messages[-self._max_messages :]
+            finally:
+                if process.returncode is None:
+                    process.kill()
+                await process.communicate()
+            return []
+
+        try:
+            return asyncio.run(load())
+        except (OSError, ValueError, TypeError, TimeoutError):
+            logger.warning("Could not read Antigravity transcript for handoff", exc_info=True)
+            return []
+
     def _format_bounded(self, messages: list[tuple[str, str]]) -> str:
         """Keep complete turns and distribute the character budget across them."""
         last_assistant = next(
@@ -204,7 +295,7 @@ async def carry_history_across_backends(
     transcript = await asyncio.to_thread(reader.read, record.backend, record.session_id)
     if not transcript:
         logger.warning(
-            "No file-backed transcript found for cross-backend handoff: backend=%s session=%s",
+            "No transcript found for cross-backend handoff: backend=%s session=%s",
             record.backend,
             record.session_id,
         )

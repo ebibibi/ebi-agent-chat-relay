@@ -240,6 +240,10 @@ ccdb refuses a turn that combines `CCDB_ALLOWED_TOOLS` with any mode in which ag
 on its own (skipped permissions, `acceptEdits`, `auto`) rather than silently exceed the list. With
 an allowlist, only permission mode `default` (auto-deny) or `plan` runs.
 
+When switching away from Antigravity, ccdb loads the previous session through agy ACP and
+passes bounded user and assistant text to the new backend. If the CLI or session cannot be
+loaded, the new backend starts without that transcript.
+
 **Limits.** The prompt is sent over stdin as one stream-json message, never in argv.
 `APPEND_SYSTEM_PROMPT` is not passed (agy has no flag for it), images are not forwarded,
 and only the `host` execution environment has been verified (agy keeps its sign-in under

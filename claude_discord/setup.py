@@ -469,6 +469,7 @@ async def setup_bridge(
         backend_settings=backend_settings,
         conversation_history=ConversationHistoryReader(
             claude_sessions_root=cli_sessions_path,
+            agy_command=backend_factory.agy_command if backend_factory is not None else None,
         ),
         max_concurrent=max_concurrent,
         allowed_user_ids=allowed_user_ids,
