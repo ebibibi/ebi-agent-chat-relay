@@ -11,7 +11,14 @@ module turns the board into the person's unit instead — decisions — built fr
   listed apart, by title only: v1 summarised them with a cheap model, and a summary of a
   thread's last message (a usage footer, a CI notice) explained nothing;
 * ``working`` — what agents are doing, one line each; no progress text;
-* ``done_today`` — finished today, including completion candidates to confirm.
+* ``done_today`` — finished today, including completion candidates to confirm;
+* ``candidates`` — completion candidates (🏁), one card each, newest first (#1828);
+* ``idle`` — threads whose agent stopped without a marker and without a request, most recent
+  first, within :data:`IDLE_DAYS` (#1828). A child's stop is its parent's to handle.
+
+``unexplained``, ``candidates`` and ``idle`` are drawn as one-tap cards (continue / complete /
+later); the last agent message they quote is read by the browser for the cards it shows, so
+the board stays a pure function. An item snoozed with "later" leaves all three until it wakes.
 
 A request shows while it stands: until it is answered on its card, replaced by the same key,
 closed by its agent or its thread is finished. It keeps showing while its thread is running: an
@@ -52,6 +59,10 @@ MAX_CARDS = 100
 MAX_UNEXPLAINED = 20
 MAX_WORKING = 20
 MAX_DONE = 20
+#: One-tap cards (candidates, stopped threads) sent per kind; the rest are counted.
+MAX_QUICK = 20
+#: A stopped thread older than this is no longer on the person's mind.
+IDLE_DAYS = 14
 
 #: The markers a request rides on.
 _MARKED_STATUSES = frozenset({"waiting", "review", "action"})
@@ -122,6 +133,15 @@ def _line(item: Mapping[str, Any]) -> dict[str, Any]:
     return {"id": item["id"], "title": _title(item), "since": item.get("last_activity_at")}
 
 
+def _quiet(item: Mapping[str, Any]) -> bool:
+    """Not running, not queued, not snoozed by the person's "later"."""
+    return not (item.get("running") or item.get("queued") or item.get("snoozed_until"))
+
+
+def _recent_first(items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(items, key=lambda i: i.get("last_activity_at") or "", reverse=True)
+
+
 def _local_day(value: str | None) -> date | None:
     moment = _parse(value)
     return moment.astimezone().date() if moment is not None else None
@@ -174,8 +194,21 @@ def build_secretary(
             if i.get("status") in _PERSON_STATUSES
             and i.get("focus") is not None
             and i["id"] not in explained
+            and not i.get("snoozed_until")
         ),
         key=_order,
+    )
+    candidates = _recent_first(i for i in items if i.get("status") == "candidate" and _quiet(i))
+    idle_since = now - timedelta(days=IDLE_DAYS)
+    idle = _recent_first(
+        i
+        for i in items
+        if i.get("status") == "idle"
+        and i.get("thread_id") is not None
+        and not i.get("parent_id")
+        and i["id"] not in explained
+        and _quiet(i)
+        and (_parse(i.get("last_activity_at")) or idle_since) > idle_since
     )
     working = sorted(
         (i for i in items if i.get("status") == "running" or i.get("running")),
@@ -209,6 +242,10 @@ def build_secretary(
         "done_today": [
             {**_line(i), "candidate": i.get("status") == "candidate"} for i in finished[:MAX_DONE]
         ],
+        "candidates": [_line(i) for i in candidates[:MAX_QUICK]],
+        "candidates_more": max(0, len(candidates) - MAX_QUICK),
+        "idle": [_line(i) for i in idle[:MAX_QUICK]],
+        "idle_more": max(0, len(idle) - MAX_QUICK),
         "calm": not decide and not review and not unexplained,
     }
 

@@ -6,7 +6,8 @@
 //      the choices, the deadline), one button per choice, the full request folded under
 //      "More". An answer goes to the asking thread through the same reply endpoint as the
 //      detail pane, restating the question, and closes the request.
-//   📭 Waiting without a request — listed by title only; nothing is summarised for them.
+//   🏁 Candidates · 📭 Waiting without a request · ⏸ Stopped threads · 🎯 Unstarted goal tasks —
+//      one-tap cards drawn by secquick.js (#1828); the agent's last words quoted, never summarised.
 //   🤖 Agents at work (one line each) · ✅ Finished today (🏁 can be confirmed)
 // The trial's metrics (which threads were opened, which answers came from a card) are posted
 // to /secretary/events as metadata only — never the text.
@@ -362,7 +363,11 @@ window.ConsoleSecretary = (() => {
     else out.push(h("li", { class: "sec-block sec-decide" }, h("div", { class: "sec-head", text: s.decide }),
       h("div", { class: "guide-calm", text: s.calm }), sum.calm ? h("div", { class: "dim", text: s.calm_more }) : null));
     if (sum.review.length) out.push(cardBlock("sec-review", s.review, sum.review, sum.review_more));
-    if (sum.unexplained.length) {
+    // Candidates, waits without a request, stopped threads and unstarted goal tasks: one-tap
+    // cards (secquick.js, #1828).
+    const quick = window.ConsoleSecretaryQuick;
+    if (quick) out.push(...quick.blocks(sum));
+    else if (sum.unexplained.length) {
       out.push(block("sec-unexplained", s.unexplained, sum.unexplained.map((e) => line(e,
         h("span", { class: "tag", text: s.status[e.status] || e.status }))), "", sum.unexplained_more, s.unexplained_note));
     }
@@ -372,7 +377,10 @@ window.ConsoleSecretary = (() => {
     const confirm = (entry) => entry.candidate ? h("button", { type: "button", class: "chip",
       onclick: () => window.ConsoleFinish.finish(entry.id), text: s.confirm }) : null;
     out.push(block("sec-working", s.working, sum.working.map((e) => line(e)), s.none_working, sum.working_more));
-    out.push(block("sec-done", s.done, sum.done_today.map((e) => line(e, confirm(e))), s.none_done, 0));
+    // A candidate with its own card above is not listed again here.
+    const carded = quick ? quick.candidateIds(sum) : new Set();
+    const doneToday = sum.done_today.filter((e) => !carded.has(e.id));
+    out.push(block("sec-done", s.done, doneToday.map((e) => line(e, confirm(e))), s.none_done, 0));
     // What proceeds when nobody answers (decisiondefaults.js): folded, last.
     const defaults = window.ConsoleDecisionDefaults?.block();
     if (defaults) out.push(defaults);

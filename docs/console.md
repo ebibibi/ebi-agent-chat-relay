@@ -196,10 +196,24 @@ Deadline: before the deletion on 11/17
   read-only. `GET/POST /console/api/defaults/decision-defaults` (`{"scope", "mode":
   "on"|"off"|"default"}`) behind the usual sign-in, CSRF header and rate limit. See
   [decision-defaults.md](decision-defaults.md).
-- **📭 Waiting without a request** — threads that wait on you (❓/👀/📋/⚠️) but whose agent
-  wrote no request, by title only. Nothing is summarised for them; open the thread.
-- **🤖 Agents at work** (one line each, no progress text) and **✅ Finished today**, where a
-  🏁 candidate can be confirmed with the usual ✅ writeback.
+- **One-tap cards** (#1828) for what needs you but carries no request. Each quotes the first
+  five lines of the agent's last message verbatim (read by the browser for the cards on
+  screen, never summarised); the first three of each kind show, the rest one click away:
+  - **🏁 Finished? Confirm** — completion candidates, newest first: **✓ Complete** (the
+    detail pane's finish, with the usual ✅ writeback) or **Keep going** with an optional note.
+  - **📭 Waiting without a request** — threads that wait on you (❓/👀/📋/⚠️) but whose agent
+    wrote no request.
+  - **⏸ Stopped** — top-level threads whose agent ended its turn without a marker, from the
+    last 14 days, most recent first (a child's stop is its parent's to handle).
+
+  The last two offer **▶ Continue** (replies "続けてください。"), **✓ Complete**, **⏸ Later**
+  (snoozes the item until 9:00 tomorrow; a snoozed item leaves these cards) and
+  **✏️ Other instruction**.
+  - **🎯 Goal tasks nobody has started** — open tasks of active goals with no thread on them
+    (`GET /goals`): **▶ Have AI start it** runs the task through the goals dashboard's own
+    `POST /workspace/run`.
+- **🤖 Agents at work** (one line each, no progress text) and **✅ Finished today** (a
+  candidate with its own card above is not listed again).
 - Each card names its thread (**↗ title**), one click away.
 
 **Where the requests come from.** An agent sends its request as the JSON body of the marker

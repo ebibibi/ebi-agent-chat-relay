@@ -114,3 +114,26 @@ short card with the full request folded under it — were approved.
 - Every agent's run context grows by one section that describes the format (about 2 KB).
 - Agents that do not send requests (older prompts, other relays) still show up, under
   "waiting without a request", so nothing that waits on the person disappears.
+
+## Revision (v3, 2026-12-09): one-tap cards for what carries no request
+
+### What was missing
+
+The home showed a card only when an agent wrote a decision request. Completion candidates,
+threads waiting without a request and threads whose agent simply stopped were plain lists with
+no buttons, so the person rated the home as having "too few cards" and still opened threads to
+say "continue" or "done".
+
+### Decision
+
+- **Three more kinds of card, chosen by the same pure function** (`build_secretary`):
+  `candidates` (🏁), `unexplained` (waiting without a request) and `idle` (a top-level thread
+  stopped without a marker in the last 14 days). Each list is capped, with a count of the rest.
+- **Still no summaries.** A card quotes the first lines of the agent's last message verbatim.
+  The browser reads it through the existing messages endpoint only for the cards on screen, so
+  the board stays a pure function and board polling makes no extra reads.
+- **Only existing endpoints act**: the reply (continue, an instruction, "not finished yet"),
+  the finish, the item PATCH that snoozes ("later"), and the goals dashboard's
+  `/workspace/run` for goal tasks nobody has started. Nothing new is sent anywhere and no
+  permission changes. A snoozed item leaves these cards until it wakes.
+- The decision cards and their rules are unchanged; these cards never claim to be decisions.

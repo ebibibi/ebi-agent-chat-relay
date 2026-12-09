@@ -10,7 +10,9 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.secretary import (
+    IDLE_DAYS,
     MAX_CARDS,
+    MAX_QUICK,
     SecretaryEventRepository,
     build_secretary,
 )
@@ -186,6 +188,93 @@ def test_agents_at_work_and_todays_finished_work_are_listed() -> None:
     assert {r["id"] for r in out["done_today"]} == {"t2", "t3"}
     assert next(r for r in out["done_today"] if r["id"] == "t3")["candidate"] is True
     assert out["calm"] is True
+
+
+def test_completion_candidates_become_cards_newest_first() -> None:
+    # #1828: a candidate is confirmed (or sent back) with one tap, not looked up in a list.
+    items = [
+        _item(
+            "t1",
+            status="candidate",
+            bucket="candidate",
+            focus=None,
+            last_activity_at=_ts(-timedelta(hours=3)),
+        ),
+        _item(
+            "t2",
+            status="candidate",
+            bucket="candidate",
+            focus=None,
+            last_activity_at=_ts(-timedelta(minutes=5)),
+            parent_id="t9",
+        ),
+        _item(
+            "t3",
+            status="candidate",
+            bucket="snoozed",
+            focus=None,
+            snoozed_until=_ts(timedelta(hours=5)),
+        ),
+        _item("t4", status="candidate", bucket="candidate", focus=None, archived=True),
+    ]
+    out = build_secretary(items, now=NOW)
+    assert [c["id"] for c in out["candidates"]] == ["t2", "t1"]
+    assert out["candidates"][0] == {
+        "id": "t2",
+        "title": "Item t2",
+        "since": _ts(-timedelta(minutes=5)),
+    }
+    assert out["candidates_more"] == 0
+
+
+def test_a_snoozed_wait_without_a_request_is_not_carded() -> None:
+    # "Later" on an unexplained card snoozes the item; it must then leave the home.
+    items = [_item("t1"), _item("t2", snoozed_until=_ts(timedelta(hours=20)))]
+    out = build_secretary(items, now=NOW)
+    assert [u["id"] for u in out["unexplained"]] == ["t1"]
+
+
+def test_stopped_threads_become_cards_recent_first() -> None:
+    # #1828: the agent ended its turn without a marker and nothing is finished.
+    items = [
+        _item("t1", status="idle", focus=None, last_activity_at=_ts(-timedelta(hours=5))),
+        _item("t2", status="idle", focus=None, last_activity_at=_ts(-timedelta(minutes=10))),
+        # Too old to still be on the person's mind.
+        _item(
+            "t3",
+            status="idle",
+            focus=None,
+            last_activity_at=_ts(-timedelta(days=IDLE_DAYS, hours=1)),
+        ),
+        # A child's stop is its parent's to handle.
+        _item("t4", status="idle", focus=None, parent_id="t1"),
+        _item("t5", status="idle", focus=None, snoozed_until=_ts(timedelta(hours=2))),
+        _item("t6", status="idle", focus=None, queued=True),
+        _item("t7", status="idle", focus=None, archived=True),
+        _item("c1", status="idle", focus=None, thread_id=None),  # a capture, not a thread
+    ]
+    out = build_secretary(items, now=NOW)
+    assert [c["id"] for c in out["idle"]] == ["t2", "t1"]
+    assert out["idle"][0] == {"id": "t2", "title": "Item t2", "since": _ts(-timedelta(minutes=10))}
+    assert out["idle_more"] == 0
+
+
+def test_a_stopped_thread_with_an_open_request_is_carded_once() -> None:
+    items = [_item("t1", status="idle", focus=None)]
+    out = build_secretary(items, [_request(1, rid=1)], now=NOW)
+    assert [c["id"] for c in out["decide"]] == ["t1"]
+    assert out["idle"] == []
+
+
+def test_one_tap_cards_are_capped() -> None:
+    total = MAX_QUICK + 4
+    items = [
+        _item(f"t{n}", status="idle", focus=None, last_activity_at=_ts(-timedelta(minutes=n)))
+        for n in range(1, total + 1)
+    ]
+    out = build_secretary(items, now=NOW)
+    assert len(out["idle"]) == MAX_QUICK
+    assert out["idle_more"] == 4
 
 
 def test_the_summary_is_the_same_twice() -> None:

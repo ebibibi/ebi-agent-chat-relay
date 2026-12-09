@@ -130,6 +130,13 @@ note = "「🧭 目標」の「1️⃣ 新入社員が初日から仕事を始�
 priority = 1
 project = "Console確認"
 
+# The secretary turns candidates, waits without a request, stopped threads and unstarted goal tasks into one-tap cards (#1828).
+[[items]]
+title = "秘書のカードだけで、完了・続行・後回しを指示する"
+note = "メニューの「🗂 秘書」を開く。「🏁 終わった？確認だけ」「📭 説明のない依頼」「⏸ 止まっているスレッド」「🎯 まだ誰も始めていない目標のタスク」がカードで並び、各カードにAIの最後の発言の冒頭が要約なしで載る。「✓ 完了にする」「▶ 続けて」「⏸ 後回し」「▶ AIに始めさせる」をそれぞれ1回押し、スレッドを開かずに進むことを確認する。"
+priority = 1
+project = "Console確認"
+
 # The goals dashboard leads with the outcome and counts the person's own time (ADR-0039).
 [[items]]
 title = "目標の数字と、自分が使った時間を見る"
