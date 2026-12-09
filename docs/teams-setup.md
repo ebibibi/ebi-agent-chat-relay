@@ -207,13 +207,16 @@ The generated package's command menu lists `help`, `model`, `sessions` and `stop
 answers those and every other command in the shared registry (`claude_discord/commands`, the same
 list the Console and Discord use): `/backend`, `/effort`, `/connection`, `/sandbox`, `/clear`,
 `/rewind`, `/goal`, `/context`, `/skill`, `/ask`, `/tools`, `/worktrees`, `/queue`, `/search`,
-`/ollama` and more. `/help` in a conversation lists what this
+`/ollama`, `/fork`, `/resume`, `/resume-info`, `/sync-sessions`, `/sync-settings` and more.
+`/fork`, `/resume` and `/sync-sessions` open the new conversation as a new reply chain in the
+channel they were typed in (not in a personal chat). `/help` in a conversation lists what this
 deployment offers. Only a registered name is a command; any other slash-looking text, such as a
 path, still goes to the agent.
 
 Commands that change how the agent runs (`/backend`, `/model`, `/effort`, `/connection`,
 `/sandbox`, `/engine-status`, `/skill`, `/ask`, `/tools`, `/ollama`), the operator commands
-(`/worktrees`, `/queue`) and the ones that read every conversation (`/sessions`, `/search`) are
+(`/worktrees`, `/queue`, `/sync-sessions`, `/sync-settings`) and the ones that read every
+conversation (`/sessions`, `/search`, `/resume`) are
 **privileged**. List who may run them:
 
 ```bash

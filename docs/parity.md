@@ -18,11 +18,11 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 46 | 44 | 39 |
-| ❌ gap | 2 | 4 | 8 |
+| ✅ works | 46 | 47 | 42 |
+| ❌ gap | 2 | 1 | 5 |
 | ➖ n/a | 0 | 0 | 1 |
 
-**Discord only** (3): Branch the conversation into a new one, Import CLI sessions and change sync settings, Resume a previous CLI session in a new conversation.
+**Discord only** (0): .
 
 ## Conversation
 
@@ -89,18 +89,12 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Set a completion condition for the agent (`/goal`) | ✅ | ✅ | ✅ |
 | Reset the agent session (`/clear`) | ✅ | ✅ | ✅ |
 | Go back to an earlier point (`/rewind`) | ✅ | ✅ | ✅ |
-| Branch the conversation into a new one (`/fork`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1870](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1870) |
+| Branch the conversation into a new one (`/fork`) | ✅ | ✅ | ✅ |
 | Choose where the agent runs (execution environment) (`/sandbox`) | ✅ | ✅ | ✅ |
 | Manage the local model runtime (Ollama) (`/model install`, `/ollama status`, `/ollama list`, `/ollama ps`, `/ollama show`, `/ollama pull`, `/ollama rm`, `/ollama use`) | ✅ | ✅ | ✅ |
 | Show or change the allowed tools (`/tools-show`, `/tools-set`, `/tools-reset`) | ✅ | ✅ | ✅ |
-| Import CLI sessions and change sync settings (`/sync-sessions`, `/sync-settings`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1870](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1870) |
-| Resume a previous CLI session in a new conversation (`/resume`, `/resume-info`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1870](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1870) |
+| Import CLI sessions and change sync settings (`/sync-sessions`, `/sync-settings`) | ✅ | ✅ | ✅ |
+| Resume a previous CLI session in a new conversation (`/resume`, `/resume-info`) | ✅ | ✅ | ✅ |
 | List and clean up session worktrees (`/worktree-list`, `/worktree-cleanup`) | ✅ | ✅ | ✅ |
 
 - **Compact the conversation** on Teams: Typed /compact reaches Claude's CLI as a built-in; Codex compaction runs through the Console's app-server path only.
-- **Branch the conversation into a new one** on Console: Forking needs a new conversation that resumes the same session with fork_session; only ClaudeChatCog.spawn_session does that.
-- **Branch the conversation into a new one** on Teams: Forking opens a new conversation through ClaudeChatCog.spawn_session, which creates Discord threads only.
-- **Import CLI sessions and change sync settings** on Console: Imported CLI sessions become Discord threads; the import has no frontend-neutral target yet.
-- **Import CLI sessions and change sync settings** on Teams: Imported CLI sessions become Discord threads; the import has no frontend-neutral target yet.
-- **Resume a previous CLI session in a new conversation** on Console: Resuming opens a new Discord thread with the old session; no Console equivalent yet.
-- **Resume a previous CLI session in a new conversation** on Teams: Resuming opens a new Discord thread with the old session; no Teams equivalent yet.

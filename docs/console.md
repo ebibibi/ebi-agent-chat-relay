@@ -63,9 +63,16 @@ Typing **/** in the reply box lists the commands of the shared registry (`claude
 the same list Teams answers and Discord's slash commands mirror): `/backend`, `/model`,
 `/effort`, `/connection`, `/sandbox`, `/stop`, `/clear`, `/rewind` (then `/rewind N`), `/goal`,
 `/ask`, `/attention`, `/engine-status`, `/sessions`, `/usage`, `/tools`, `/worktrees`, `/queue`,
-`/ollama` (a `pull` reports in the conversation when it ends) and `/help`, then the current
+`/ollama` (a `pull` reports in the conversation when it ends), `/fork`, `/resume`, `/resume-info`,
+`/sync-sessions`, `/sync-settings` and `/help`, then the current
 backend's built-ins and skills. A command that answers with a list shows it under the reply box
 until dismissed; `/goal` is sent to the agent as the next turn. See `docs/parity.md`.
+
+`/fork` opens a new conversation that branches this one's session (the first turn runs with
+`--fork-session`, on the same AI), and leaves this conversation as it was. `/resume` lists recent
+sessions; `/resume <session id, an 8-character prefix or words>` opens a new conversation that
+continues the one it finds. `/sync-sessions` opens a conversation for each CLI session ccdb does
+not know yet (`CLI_SESSIONS_PATH`, filtered by `/sync-settings`); it starts when you reply.
 
 For Codex, type **/compact** and press **Enter** to run native compaction. A partial name
 still completes with Enter or Tab; Shift+Enter still inserts a newline. The progress message

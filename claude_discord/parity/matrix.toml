@@ -441,9 +441,11 @@ id = "fork"
 title = "Branch the conversation into a new one"
 area = "command"
 discord_commands = ["fork"]
+console_commands = ["fork"]
+teams_commands = ["fork"]
 discord = { status = "yes", via = "/fork" }
-console = { status = "gap", issue = 1845, reason = "Forking needs a new conversation that resumes the same session with fork_session; only ClaudeChatCog.spawn_session does that." }
-teams = { status = "gap", issue = 1870, reason = "Forking opens a new conversation through ClaudeChatCog.spawn_session, which creates Discord threads only." }
+console = { status = "yes", via = "/fork" }
+teams = { status = "yes", via = "/fork (opens a new reply chain in the same channel)" }
 
 [[capability]]
 id = "sandbox"
@@ -486,18 +488,22 @@ id = "session-sync"
 title = "Import CLI sessions and change sync settings"
 area = "command"
 discord_commands = ["sync-sessions", "sync-settings"]
+console_commands = ["sync-sessions", "sync-settings"]
+teams_commands = ["sync-sessions", "sync-settings"]
 discord = { status = "yes", via = "/sync-sessions, /sync-settings" }
-console = { status = "gap", issue = 1845, reason = "Imported CLI sessions become Discord threads; the import has no frontend-neutral target yet." }
-teams = { status = "gap", issue = 1870, reason = "Imported CLI sessions become Discord threads; the import has no frontend-neutral target yet." }
+console = { status = "yes", via = "/sync-sessions, /sync-settings" }
+teams = { status = "yes", via = "/sync-sessions, /sync-settings (imports open in the same channel)" }
 
 [[capability]]
 id = "resume-session"
 title = "Resume a previous CLI session in a new conversation"
 area = "command"
 discord_commands = ["resume", "resume-info"]
+console_commands = ["resume", "resume-info"]
+teams_commands = ["resume", "resume-info"]
 discord = { status = "yes", via = "/resume, /resume-info" }
-console = { status = "gap", issue = 1845, reason = "Resuming opens a new Discord thread with the old session; no Console equivalent yet." }
-teams = { status = "gap", issue = 1870, reason = "Resuming opens a new Discord thread with the old session; no Teams equivalent yet." }
+console = { status = "yes", via = "/resume [session id|words], /resume-info" }
+teams = { status = "yes", via = "/resume [session id|words], /resume-info" }
 
 [[capability]]
 id = "worktrees"
