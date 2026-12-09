@@ -566,14 +566,15 @@ function renderNav() {
   counts.goals = window.ConsoleGoals.count();
   const nav = $("nav-views");
   nav.replaceChildren(...[
-    // Goals, Focus, then the secretary's decisions: the order a day is meant to go in.
-    ...VIEWS.filter((v) => !v.when || v.when()).flatMap((v) => [v.sep ? h("div", { class: "sep" }) : h("button", {
+    // Goals, the secretary's decisions, then Focus (#1826): decide first, then do.
+    ...VIEWS.filter((v) => !v.when || v.when()).flatMap((v) => [v.key === "focus" ? window.ConsoleSecretary.nav() : null,
+      v.sep ? h("div", { class: "sep" }) : h("button", {
       class: state.view === v.key ? "active" : "",
       "aria-current": state.view === v.key ? "page" : null,
       onclick: () => setView(v.key),
     }, h("span", { text: T[v.key] }), h("span", {
       class: "count" + (v.hot && counts[v.key] ? " hot" : ""), text: counts[v.key] || "",
-    })), v.key === "focus" ? window.ConsoleSecretary.nav() : null]),
+    }))]),
     // Pages next: places a person keeps; then their saved views; automatic tags last.
     window.ConsolePages.nav(),
     window.ConsoleViews.nav(),

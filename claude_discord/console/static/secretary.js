@@ -1,5 +1,5 @@
 // The secretary (ADR-0024): a screen built for decisions, not threads. Since ADR-0036 it is
-// always in the menu, after Goals and Focus; the classic / secretary display-mode switch is gone.
+// always in the menu, after Goals and before Focus (#1826); the classic / secretary display-mode switch is gone.
 // The server sends it with every board (secretary.py),
 // built without a model from the decision requests the asking agents wrote themselves:
 //   🔴 Decide now / 👀 To review — cards of at most six lines (what to decide, what it is about,
