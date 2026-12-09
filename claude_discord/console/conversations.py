@@ -201,7 +201,10 @@ class ConversationRepository:
         async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await db.execute_fetchall(
-                "SELECT * FROM console_messages WHERE thread_key = ? ORDER BY id DESC LIMIT ?",
+                # By time, then id: history copied from Discord (#adoption) is
+                # inserted after newer rows but belongs before them.
+                "SELECT * FROM console_messages WHERE thread_key = ?"
+                " ORDER BY created_at DESC, id DESC LIMIT ?",
                 (thread_key, limit),
             )
         return [_to_message(r) for r in reversed(list(rows))]

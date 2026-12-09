@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an existing session (branching it for `/fork`); on Teams it opens in the channel the command was
   typed in. `/resume` takes a session id, a prefix or words instead of Discord's select menu.
   `/resume`, `/sync-sessions` and `/sync-settings` are privileged there.
+- Conversations that started on Discord carry over to the Console when Discord is switched off
+  (#1877): at startup each one still in use is adopted as a Console conversation under the same key,
+  so the board, history, replies, relays, markers, cards, waits, resumes and child links keep
+  working. While `DISCORD_BOT_TOKEN` is set, its name and latest messages
+  (`CCDB_DISCORD_ADOPT_HISTORY`, default 100) are copied over Discord's REST API in the background.
+  Starting with Discord again hands them back.
 
 ### Changed
 
