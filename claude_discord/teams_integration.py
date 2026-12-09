@@ -186,7 +186,7 @@ class TeamsSessionHost:
         if found is not None:
             spec, args = found
             reply = await self._commands.run(
-                spec, self._command_context(thread_key, activity), args
+                spec, self._command_context(thread_key, activity, surface), args
             )
             logger.info("Teams command /%s answered (ok=%s)", spec.name, reply.ok)
             if reply.text:
@@ -248,7 +248,9 @@ class TeamsSessionHost:
             return bool(user_id) and user_id in self._allowed_user_ids
         return not self._operator_restricted
 
-    def _command_context(self, thread_key: int, activity: InboundActivity) -> CommandContext:
+    def _command_context(
+        self, thread_key: int, activity: InboundActivity, surface: ConversationSurface
+    ) -> CommandContext:
         aad = activity.raw.get("from")
         aad_id = aad.get("aadObjectId") if isinstance(aad, dict) else None
         ids = [i for i in (activity.from_id, aad_id) if isinstance(i, str) and i]
@@ -258,6 +260,7 @@ class TeamsSessionHost:
             authorized=any(self.is_authorized(i) for i in ids),
             services=_TeamsServices(self),
             actor_id=activity.from_id,
+            extras={"post": surface.send_text},
         )
 
     async def _record_attention(
@@ -289,6 +292,8 @@ class _TeamsServices:
         recorder = host._attention_recorder
         self.attention_repo = getattr(recorder, "repo", None)
         self.attention_params = getattr(getattr(recorder, "config", None), "params", None)
+        self.worktree_manager = host._worktree_manager
+        self.session_registry = host._registry
 
 
 def parse_teams_user_ids(value: str) -> frozenset[str] | None:

@@ -18,11 +18,11 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 46 | 40 | 24 |
-| ❌ gap | 2 | 8 | 23 |
+| ✅ works | 46 | 43 | 29 |
+| ❌ gap | 2 | 5 | 18 |
 | ➖ n/a | 0 | 0 | 1 |
 
-**Discord only** (7): Warn when two sessions edit the same file, Branch the conversation into a new one, Manage the local model runtime (Ollama), Show or change the allowed tools, Import CLI sessions and change sync settings, Resume a previous CLI session in a new conversation, List and clean up session worktrees.
+**Discord only** (4): Warn when two sessions edit the same file, Branch the conversation into a new one, Import CLI sessions and change sync settings, Resume a previous CLI session in a new conversation.
 
 ## Conversation
 
@@ -88,9 +88,9 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 |---|---|---|---|
 | Show what the bot can do (`/help`) | ✅ | ✅ | ✅ |
 | List running and known sessions (`/sessions`) | ✅ | ✅ | ✅ |
-| Find a past conversation (`/search`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
+| Find a past conversation (`/search`) | ✅ | ✅ | ✅ |
 | Show rate-limit usage (`/usage`) | ✅ | ✅ | ✅ |
-| Manage the session slot queue (`/queue`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
+| Manage the session slot queue (`/queue`) | ✅ | ✅ | ✅ |
 | Run a skill (`/skill`) | ✅ | ✅ | ✅ |
 | Compact the conversation (`/compact`) | ✅ | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
 | Show context window usage (`/context`) | ✅ | ✅ | ✅ |
@@ -100,26 +100,18 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Set a completion condition for the agent (`/goal`) | ✅ | ✅ | ✅ |
 | Reset the agent session (`/clear`) | ✅ | ✅ | ✅ |
 | Go back to an earlier point (`/rewind`) | ✅ | ✅ | ✅ |
-| Branch the conversation into a new one (`/fork`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
+| Branch the conversation into a new one (`/fork`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
 | Choose where the agent runs (execution environment) (`/sandbox`) | ✅ | ✅ | ✅ |
-| Manage the local model runtime (Ollama) (`/model install`, `/ollama status`, `/ollama list`, `/ollama ps`, `/ollama show`, `/ollama pull`, `/ollama rm`, `/ollama use`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Show or change the allowed tools (`/tools-show`, `/tools-set`, `/tools-reset`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Import CLI sessions and change sync settings (`/sync-sessions`, `/sync-settings`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| Resume a previous CLI session in a new conversation (`/resume`, `/resume-info`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
-| List and clean up session worktrees (`/worktree-list`, `/worktree-cleanup`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) |
+| Manage the local model runtime (Ollama) (`/model install`, `/ollama status`, `/ollama list`, `/ollama ps`, `/ollama show`, `/ollama pull`, `/ollama rm`, `/ollama use`) | ✅ | ✅ | ✅ |
+| Show or change the allowed tools (`/tools-show`, `/tools-set`, `/tools-reset`) | ✅ | ✅ | ✅ |
+| Import CLI sessions and change sync settings (`/sync-sessions`, `/sync-settings`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
+| Resume a previous CLI session in a new conversation (`/resume`, `/resume-info`) | ✅ | ❌ [#1845](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1845) | ❌ [#1846](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1846) |
+| List and clean up session worktrees (`/worktree-list`, `/worktree-cleanup`) | ✅ | ✅ | ✅ |
 
-- **Find a past conversation** on Teams: No search command exists for Teams.
-- **Manage the session slot queue** on Teams: No queue command exists for Teams.
-- **Compact the conversation** on Teams: Typed text reaches Claude's CLI as a built-in, but Codex compaction is not handled.
-- **Branch the conversation into a new one** on Console: Discord slash command only.
-- **Branch the conversation into a new one** on Teams: Discord slash command only.
-- **Manage the local model runtime (Ollama)** on Console: Discord slash commands only.
-- **Manage the local model runtime (Ollama)** on Teams: Discord slash commands only.
-- **Show or change the allowed tools** on Console: Discord slash commands only.
-- **Show or change the allowed tools** on Teams: Discord slash commands only.
-- **Import CLI sessions and change sync settings** on Console: Discord slash commands only; imported sessions become Discord threads.
-- **Import CLI sessions and change sync settings** on Teams: Discord slash commands only.
-- **Resume a previous CLI session in a new conversation** on Console: Discord slash commands only.
-- **Resume a previous CLI session in a new conversation** on Teams: Discord slash commands only.
-- **List and clean up session worktrees** on Console: Discord slash commands only.
-- **List and clean up session worktrees** on Teams: Discord slash commands only.
+- **Compact the conversation** on Teams: Typed /compact reaches Claude's CLI as a built-in; Codex compaction runs through the Console's app-server path only.
+- **Branch the conversation into a new one** on Console: Forking needs a new conversation that resumes the same session with fork_session; only ClaudeChatCog.spawn_session does that.
+- **Branch the conversation into a new one** on Teams: The relay cannot open a new Teams conversation; new conversations open on the primary frontend.
+- **Import CLI sessions and change sync settings** on Console: Imported CLI sessions become Discord threads; the import has no frontend-neutral target yet.
+- **Import CLI sessions and change sync settings** on Teams: Imported CLI sessions become Discord threads; the relay cannot open Teams conversations.
+- **Resume a previous CLI session in a new conversation** on Console: Resuming opens a new Discord thread with the old session; no Console equivalent yet.
+- **Resume a previous CLI session in a new conversation** on Teams: The relay cannot open a new Teams conversation.

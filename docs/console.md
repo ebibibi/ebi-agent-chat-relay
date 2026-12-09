@@ -62,7 +62,8 @@ clears them. Each chip counts what the current list holds, and the choice is rem
 Typing **/** in the reply box lists the commands of the shared registry (`claude_discord/commands`,
 the same list Teams answers and Discord's slash commands mirror): `/backend`, `/model`,
 `/effort`, `/connection`, `/sandbox`, `/stop`, `/clear`, `/rewind` (then `/rewind N`), `/goal`,
-`/ask`, `/attention`, `/engine-status`, `/sessions`, `/usage` and `/help`, then the current
+`/ask`, `/attention`, `/engine-status`, `/sessions`, `/usage`, `/tools`, `/worktrees`, `/queue`,
+`/ollama` (a `pull` reports in the conversation when it ends) and `/help`, then the current
 backend's built-ins and skills. A command that answers with a list shows it under the reply box
 until dismissed; `/goal` is sent to the agent as the next turn. See `docs/parity.md`.
 
