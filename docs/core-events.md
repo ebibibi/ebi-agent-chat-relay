@@ -92,7 +92,9 @@ curl -s -X POST "$CCDB_API_URL/api/events" -H "Content-Type: application/json" \
 ```
 
 A run raised from a Discord message opens its thread under that message, as the
-watchers always did. A run raised any other way opens a conversation on the primary frontend.
+watchers always did. A run raised any other way opens a conversation under
+`CCDB_EVENT_PARENT_ID` when the deployment sets one (a Teams channel id opens it in Teams),
+otherwise on the primary frontend. Trigger runs (`WebhookTriggerCog`) follow the same rule.
 
 ## Scheduled notifications
 
@@ -103,10 +105,23 @@ thread gets the embed it always did. Without Discord, a notification with no tar
 primary frontend instead of failing. In a Discord deployment a notification without a
 target still fails, as before.
 
-`POST /api/notify` posts into the conversation its `channel_id` names (Console or Discord)
-and answers `404` when that conversation does not exist (always for a non-Console id without
-Discord), `403` when Discord refuses access, and `500` for anything else. A sender that keeps
-one dedicated conversation recreates it on 404/403 only, so relay trouble never opens a duplicate.
+`POST /api/notify` posts into the conversation its `channel_id` names (Console, Teams or
+Discord). It answers `404` when a conversation the relay knew is gone, `403` when Discord
+refuses access, and `500` for anything else. A sender that keeps one dedicated conversation
+recreates it on 404/403 only, so relay trouble never opens a duplicate.
+
+Without Discord (`CCDB_FRONTENDS=console,teams`) nothing a sender addresses to Discord is
+dropped (#1868):
+
+| Request | Where it lands |
+|---|---|
+| no `channel_id`, or an id that was never a conversation (a Discord channel from a job's settings) | the standing **🔔 Notifications** conversation on the Console, reused for every such notice; the answer carries `"rerouted": true` |
+| `thread_name` | a new conversation with that title, as a thread on Discord |
+| a conversation the relay knew (in `frontend_threads`) that is gone | `404`, so the sender recreates it |
+
+The AI Lounge echo (`CCDB_LOUNGE_CHANNEL`, and collision-watch's line) goes to a standing
+**💬 AI Lounge** conversation on the Console instead of a Discord channel. A deployment with
+Discord keeps its channels exactly as before.
 
 ## Context links
 
@@ -116,9 +131,8 @@ configuration and posts the links as Markdown. Discord keeps using its thread-cr
 
 ## Still Discord-only
 
-Tracked in the [parity matrix](parity.md). Triggers, investigations and new
-conversations open on the primary frontend, which is Discord whenever Discord is
-enabled, so a Teams user reaches them once conversations are routed per person
-(#1846). A Teams conversation has no title, so no `conversation.started` is raised for it.
+Tracked in the [parity matrix](parity.md). `/fork`, `/resume` and `/sync-*` open Discord
+threads only (#1870). A Teams conversation has no title, so no `conversation.started` is
+raised for it.
 Senders that today post to a Discord webhook (a scheduler reporting failed jobs, a monitor
 posting alerts) must call `POST /api/events` to reach a deployment without Discord.

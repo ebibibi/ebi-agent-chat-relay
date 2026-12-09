@@ -211,7 +211,10 @@ def event_bus(host: object) -> CoreEventBus:
 
 
 async def open_event_surface(host: object, title: str) -> ConversationSurface | None:
-    """Open a conversation for an event's work on the primary frontend.
+    """Open a conversation for an event's work.
+
+    It opens under ``CCDB_EVENT_PARENT_ID`` when the deployment set one (the
+    router sends a Teams channel id to Teams), otherwise on the primary frontend.
 
     The parent is the bot's main channel on Discord; the Console and other
     frontends accept any parent. Returns None (after logging) when there is no
@@ -222,7 +225,9 @@ async def open_event_surface(host: object, title: str) -> ConversationSurface | 
     if router is None:
         logger.warning("No frontend router; %r runs without a conversation", title)
         return None
-    parent = getattr(host, "channel_id", None) or 0
+    # CCDB_EVENT_PARENT_ID names where automation conversations open (a Teams
+    # channel, say); without it, the bot's main channel as before (#1868).
+    parent = getattr(host, "event_parent_id", None) or getattr(host, "channel_id", None) or 0
     try:
         return await router.create_surface(parent_id=str(parent), title=title[:100])
     except Exception:

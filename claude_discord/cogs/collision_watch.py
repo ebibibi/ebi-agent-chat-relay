@@ -134,6 +134,12 @@ class CollisionWatchCog(commands.Cog):
         """Mirror the notice into the human-visible lounge channel, when configured."""
         if self._lounge_channel_id is None:
             return
+        if getattr(self.bot, "headless", False) is True:
+            # No Discord channel to echo into: the standing lounge conversation (#1868).
+            from ..standing_conversations import mirror_lounge
+
+            await mirror_lounge(self.bot, f"**[collision-watch]** {text}")
+            return
         channel = self.bot.get_channel(self._lounge_channel_id)
         # discord.py's channel union has no common send(); category and private
         # channels lack it, so probe at runtime and keep the handle untyped.

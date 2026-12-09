@@ -308,6 +308,13 @@ class ApiCompletionHost:
         if conversations is not None and await conversations.get(thread_id) is not None:
             await conversations.append(thread_id, author="ccdb", is_bot=True, content=text)
             return
+        from ..conversation_reach import locate_conversation
+
+        located = await locate_conversation(self._api.bot, thread_id)
+        if located is not None and located.surface is not None:
+            # A Teams conversation is noted where it lives, not looked up on Discord (#1868).
+            await located.surface.send_text(text)
+            return
         import discord
 
         bot = self._api.bot

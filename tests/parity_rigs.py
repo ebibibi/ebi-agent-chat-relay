@@ -377,6 +377,8 @@ class TeamsRig(ParityRig):
         self.router.add(self.frontend)
         self.router.attach_host(self.frontend.name, self.host)  # as main.py does
         self.bot.frontend_router = self.router
+        # A deployment that runs automation in Teams names the channel (CCDB_EVENT_PARENT_ID).
+        self.bot.event_parent_id = TEAMS_CHANNEL
 
     async def reply(self, thread_key: int, text: str) -> None:
         entry = self.ledger.rows[thread_key]

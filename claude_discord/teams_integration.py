@@ -107,6 +107,18 @@ class FrontendRouter:
         frontend = self._frontends[owner] if owner is not None else self._primary
         return await frontend.create_surface(parent_id=parent_id, title=title)
 
+    async def standing_surface(self, external_id: str, title: str) -> ConversationSurface | None:
+        """The primary frontend's long-lived conversation *external_id*, opened on first use.
+
+        Only a frontend that can reopen a conversation by its own id (the
+        Console's ``open``) has one; elsewhere this is None and the caller
+        keeps its old path (#1868).
+        """
+        opener = getattr(self._primary, "open", None)
+        if opener is None:
+            return None
+        return await opener(external_id=external_id, title=title)
+
     def frontend_for_parent(self, parent_id: object) -> str | None:
         """The non-primary frontend whose own channel id *parent_id* is, or None."""
         if not isinstance(parent_id, str) or not parent_id:
