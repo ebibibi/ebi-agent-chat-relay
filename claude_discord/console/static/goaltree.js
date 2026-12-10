@@ -36,6 +36,24 @@ window.ConsoleGoalTree = (() => {
       why: { frontmatter: "set on the folder", note: "from the goals note's projects line", folder: "follows its folder", heading: "heading in the goals note" },
       unknown: (v) => `⚠ goal: ${v} matches no goal`, pick: "Where should it go?", note: "📝",
       kind: { pillar: "🧭", context: "🗃️", project: "🗂️" }, paused: "⏸", done: "✅",
+      check: "🔍 Check", check_hint: "Find where the notes and the threads disagree, and have an AI fix what it can",
+      check_node_hint: "Check this part of the tree", check_running: "🔍 Checking →", check_running_hint: "A check is running here: open it",
+      check_list: "📋 Mismatches", check_list_hint: "List what the rules find (no AI)", whole: "the whole goal tree",
+      check_title: (w) => `🔍 Goal tree check: ${w}`,
+      check_confirm: (w, n) => `Start an AI check of ${w}? The rules found ${n} mismatch(es); the AI reads from there, fixes what is obvious and asks you about the rest.`,
+      check_started: "Check started", check_existing: "A check is already running here", check_fix: "🤖 Have an AI check and fix",
+      check_none: "The rules found no mismatch here.", check_close: "Close", check_more: (n) => `…and ${n} more`,
+      check_head: (w, n) => `${w}: ${n} mismatch(es)`,
+      found: {
+        task_open_thread_done: (f) => `☐ "${f.task}" is unchecked, but its thread is done`,
+        task_done_thread_open: (f) => `☑ "${f.task}" is checked, but its thread is still open`,
+        status_closed_threads_open: (f) => `status: ${f.status}, but ${f.thread_count} thread(s) are open`,
+        pillar_closed_threads_open: (f) => `the goal is ${f.state}, but ${f.thread_count} thread(s) still move under it`,
+        record_stale: (f) => `last updated ${f.updated}, but ${f.thread_count} thread(s) moved since`,
+        stale_binding: (f) => `${f.count} thread(s) point at a folder that no longer exists${f.guess ? ` (now ${f.guess}?)` : ""}`,
+        loose_node: () => "placed nowhere in the tree",
+        unknown_goal: (f) => `goal: ${f.setting} matches no goal`,
+      },
     },
     ja: {
       title: "🧭 目標の木", preview: "プレビュー", loading: "目標の木を読み込み中…",
@@ -58,6 +76,24 @@ window.ConsoleGoalTree = (() => {
       why: { frontmatter: "フォルダに設定", note: "目標ノートのプロジェクト行から", folder: "フォルダ上の親についていく", heading: "目標ノートの見出し" },
       unknown: (v) => `⚠ goal: ${v} に当たる目標がありません`, pick: "どこに置きますか？", note: "📝",
       kind: { pillar: "🧭", context: "🗃️", project: "🗂️" }, paused: "⏸", done: "✅",
+      check: "🔍 整合チェック", check_hint: "ノートの記述とスレッドの状態の食い違いを探し、AIに直せるものを直してもらう",
+      check_node_hint: "この枝だけ整合チェック", check_running: "🔍 チェック中 →", check_running_hint: "ここのチェックが動いています。開く",
+      check_list: "📋 食い違い一覧", check_list_hint: "ルールで見つかる食い違いを一覧する（AIは使わない）", whole: "目標の木全体",
+      check_title: (w) => `🔍 整合チェック: ${w}`,
+      check_confirm: (w, n) => `「${w}」の整合チェックをAIで始めますか？ルールで見つかった食い違いは${n}件です。AIはそこから読み、明らかなものは直し、判断が要るものはまとめて聞きます。`,
+      check_started: "整合チェックを始めました", check_existing: "ここのチェックはもう動いています", check_fix: "🤖 AIに確認して直してもらう",
+      check_none: "ここではルールで見つかる食い違いはありません。", check_close: "閉じる", check_more: (n) => `…ほか${n}件`,
+      check_head: (w, n) => `${w}: 食い違い ${n}件`,
+      found: {
+        task_open_thread_done: (f) => `☐「${f.task}」が未チェックのまま（スレッドは完了）`,
+        task_done_thread_open: (f) => `☑「${f.task}」はチェック済みなのにスレッドが開いている`,
+        status_closed_threads_open: (f) => `status: ${f.status} なのに開いているスレッド ${f.thread_count}件`,
+        pillar_closed_threads_open: (f) => `目標は ${f.state} なのに配下でスレッド ${f.thread_count}件が動いている`,
+        record_stale: (f) => `最終更新 ${f.updated} のあとにスレッド ${f.thread_count}件が動いている`,
+        stale_binding: (f) => `存在しないフォルダを指すスレッド ${f.count}件${f.guess ? `（いまは ${f.guess}？）` : ""}`,
+        loose_node: () => "木のどこにも入っていない",
+        unknown_goal: (f) => `goal: ${f.setting} に当たる目標がない`,
+      },
     },
   };
   const L = () => STR[document.documentElement.lang === "ja" ? "ja" : "en"];
@@ -201,6 +237,82 @@ window.ConsoleGoalTree = (() => {
     input.focus();
   }
 
+  // -- the consistency check (ADR-0043) ------------------------------------------------------
+  // 🔍 starts an AI check of the whole tree or one node's subtree; while one runs for that
+  // scope the button opens it instead. 📋 lists what the rules find, with no AI involved.
+  const scopeOf = (nodeId) => nodeId || "";
+  const whereOf = (nodeId) => {
+    const n = nodeId && data.nodes[nodeId];
+    return n ? `${n.number ? `${n.number} ` : ""}${n.title}` : L().whole;
+  };
+  const checkQuery = (nodeId) => (nodeId ? `?node=${encodeURIComponent(nodeId)}` : "");
+
+  function checkButton(nodeId, wide) {
+    const l = L();
+    const running = data.checks?.[scopeOf(nodeId)];
+    if (running) {
+      return h("button", { type: "button", class: "btn gtr-check run", title: l.check_running_hint,
+        text: wide ? l.check_running : "🔍⚡", onclick: () => openItem(running.id) });
+    }
+    return h("button", { type: "button", class: "btn " + (wide ? "" : "ghost ") + "gtr-check",
+      title: wide ? l.check_hint : l.check_node_hint, "aria-label": wide ? l.check : l.check_node_hint,
+      text: wide ? l.check : "🔍", onclick: (e) => startCheck(nodeId, e.currentTarget) });
+  }
+
+  async function startCheck(nodeId, button) {
+    const l = L();
+    const running = data.checks?.[scopeOf(nodeId)];
+    if (running) { openItem(running.id); return; }
+    if (button) button.disabled = true;
+    try {
+      const report = await api(`/goals/tree/check${checkQuery(nodeId)}`);
+      if (report.running) { openItem(report.running.id); return; }
+      const where = whereOf(nodeId);
+      if (!confirm(l.check_confirm(where, report.total))) return;
+      const answer = await api("/goals/tree/check", { method: "POST", body: { node: nodeId, title: l.check_title(where) } });
+      toast(answer.existing ? l.check_existing : l.check_started);
+      document.querySelector(".gtr-check-panel")?.remove();
+      await load(true);
+      if (answer.item?.id) openItem(answer.item.id);
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function showFindings(nodeId) {
+    const l = L();
+    const el = box();
+    el.querySelector(":scope > .gtr-check-panel")?.remove();
+    let report;
+    try { report = await api(`/goals/tree/check${checkQuery(nodeId)}`); } catch (err) { toast(err.message); return; }
+    const where = whereOf(nodeId);
+    const close = () => panel.remove();
+    const rows = (report.findings || []).map((f) => {
+      const say = l.found[f.kind];
+      const place = f.path || whereOf(f.node);
+      return h("li", { class: "gtr-finding", "data-kind": f.kind },
+        h("span", { class: "gtr-finding-at dim", text: place }),
+        h("span", { class: "gtr-finding-text", text: say ? say(f) : f.kind }),
+        ...(f.threads || []).map((t) => h("button", { type: "button", class: "gtr-chip gtr-finding-thread", title: t.title,
+          text: `${STATUS_ICON[t.status] || "·"} ${t.title}`, onclick: () => openItem(t.id) })));
+    });
+    const more = report.total - (report.findings || []).length;
+    const panel = h("section", { class: "gtr-card gtr-check-panel", role: "region", "aria-label": l.check_list },
+      h("div", { class: "gtr-main" },
+        h("strong", { text: l.check_head(where, report.total) }),
+        h("span", { class: "gtr-spacer" }),
+        report.running
+          ? h("button", { type: "button", class: "btn gtr-check run", text: l.check_running, onclick: () => openItem(report.running.id) })
+          : h("button", { type: "button", class: "btn primary gtr-check-fix", text: l.check_fix, onclick: (e) => startCheck(nodeId, e.currentTarget) }),
+        h("button", { type: "button", class: "btn ghost", text: l.check_close, onclick: close })),
+      rows.length ? h("ul", { class: "gtr-findings" }, ...rows) : h("p", { class: "dim gtr-empty", text: l.check_none }),
+      more > 0 ? h("p", { class: "dim gtr-empty", text: l.check_more(more) }) : null);
+    const head = el.querySelector(":scope > .gtr-top");
+    if (head) head.after(panel); else el.prepend(panel);
+  }
+
   // -- one line ---------------------------------------------------------------------------
   const noteHref = (node) => node.kind === "pillar"
     ? (data.note ? `#note/${encodeURI(data.note.path)}` : null)
@@ -259,6 +371,7 @@ window.ConsoleGoalTree = (() => {
         node.unknown ? h("span", { class: "gtr-chip warn", text: l.unknown(node.setting) }) : null,
         node.kind === "project" && !node.done_when ? h("span", { class: "gtr-chip dim", text: l.no_done_when }) : null,
         h("span", { class: "gtr-spacer" }),
+        checkButton(node.id, false),
         href ? h("a", { class: "gtr-note", href, title: href.slice(6), text: l.note }) : null,
         node.kind !== "pillar" ? h("button", { type: "button", class: "btn ghost gtr-menu", title: l.menu_hint, "aria-label": l.menu_hint,
           onclick: (e) => picker(node, e.currentTarget), text: "⋯" }) : null),
@@ -363,7 +476,12 @@ window.ConsoleGoalTree = (() => {
     if (data.unbound?.length) facts.push(l.unbound(data.unbound.length));
     return h("div", { class: "gtr-top" },
       h("div", { class: "gtr-heading" }, h("strong", { text: l.title }), h("span", { class: "gtr-badge", text: l.preview })),
-      facts.length ? h("div", { class: "dim gtr-facts", text: facts.join(" · ") }) : null);
+      facts.length ? h("div", { class: "dim gtr-facts", text: facts.join(" · ") }) : null,
+      h("span", { class: "gtr-spacer" }),
+      h("div", { class: "gtr-checks" },
+        h("button", { type: "button", class: "btn ghost gtr-list", title: l.check_list_hint, text: l.check_list,
+          onclick: () => showFindings(null) }),
+        checkButton(null, true)));
   }
 
   function addBar(add) {

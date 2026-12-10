@@ -229,7 +229,7 @@ async def test_starting_twice_at_once_is_refused(client, monkeypatch) -> None:
     item_id = (await created.json())["item"]["id"]
     gate = asyncio.Event()
 
-    async def slow(self, item_id, body, who):
+    async def slow(self, item_id, body, who, **_):
         await gate.wait()
         return srv.web.json_response({}, status=201)
 
@@ -249,7 +249,7 @@ async def test_capture_with_start_hands_the_item_to_an_agent(client, monkeypatch
 
     seen: list[str] = []
 
-    async def started(self, item_id, body, who):
+    async def started(self, item_id, body, who, **_):
         seen.append(item_id)
         return srv.web.json_response({"item": {"id": "t42", "thread_id": "42"}}, status=201)
 
@@ -278,7 +278,7 @@ async def test_a_failed_start_keeps_the_capture(client) -> None:
 async def test_capture_without_start_only_writes_it_down(client, monkeypatch) -> None:
     from claude_discord.console import server as srv
 
-    async def boom(self, item_id, body, who):
+    async def boom(self, item_id, body, who, **_):
         raise AssertionError("must not start")
 
     monkeypatch.setattr(srv.ConsoleServer, "_start_locked", boom)

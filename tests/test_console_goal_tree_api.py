@@ -306,3 +306,83 @@ async def test_an_unreadable_setting_reads_as_off():
     weird = MagicMock()
     weird.get = AsyncMock(return_value="maybe")
     assert await gtp.active(weird) is False
+
+
+# -- the consistency check (ADR-0043) ------------------------------------------------------------
+CHECK = f"{TREE}/check"
+
+
+async def test_the_check_lists_mismatches_and_starts_one_thread_per_scope(
+    env, notes, tmp_path, monkeypatch
+):
+    from tests.test_console_conversations import _settle
+
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    # A thread started from the open task "🤖 Ship it #auto" finished; the task is unchecked.
+    created = await env.client.post(
+        "/console/api/items",
+        headers=WRITE,
+        json={
+            "title": "🤖 Ship it #auto",
+            "note": "🤖 Ship it #auto",
+            "workspace_path": "Work/Client/Website",
+        },
+    )
+    done_id = (await created.json())["item"]["id"]
+    await env.console.work_repo.update(done_id, {"state": "done"})
+
+    listed = await env.client.get(CHECK, headers=AUTH, params={"node": "f:Work/Client/Website"})
+    assert listed.status == 200
+    report = await listed.json()
+    assert report["running"] is None
+    assert report["folders"] == ["Work/Client/Website"]
+    [found] = [f for f in report["findings"] if f["kind"] == "task_open_thread_done"]
+    assert found["task"] == "🤖 Ship it #auto" and found["threads"][0]["id"] == done_id
+    assert (await env.client.get(CHECK, headers=AUTH, params={"node": "f:nope"})).status == 404
+
+    started = await env.client.post(
+        CHECK, headers=WRITE, json={"node": "f:Work/Client/Website", "title": "🔍 Website"}
+    )
+    assert started.status == 201
+    item = (await started.json())["item"]
+    await _settle(env.host)
+    [run] = env.runs
+    assert run.prompt.startswith("🔍 Website\n\nCheck where the notes and the threads disagree")
+    assert "[GOAL TREE CHECK]" in run.prompt and "task_open_thread_done" in run.prompt
+    assert item["workspace_path"] == "Work/Client/Website"
+    assert item["workspace_reason"] == "goal-check"
+
+    # While it is open, a second tap answers the same thread instead of starting another.
+    again = await env.client.post(CHECK, headers=WRITE, json={"node": "f:Work/Client/Website"})
+    assert again.status == 200
+    answer = await again.json()
+    assert answer["existing"] is True and answer["item"]["id"] == item["id"]
+    assert len(env.runs) == 1
+    tree = await (await env.client.get(TREE, headers=AUTH)).json()
+    assert tree["checks"]["f:Work/Client/Website"]["id"] == item["id"]
+    # The check's own thread is not reported as a mismatch of the folder it runs in.
+    report = await (await env.client.get(CHECK, headers=AUTH)).json()
+    assert report["running"] is None  # the whole tree has no check yet
+    ids = {t["id"] for f in report["findings"] for t in f.get("threads", [])}
+    assert item["id"] not in ids
+
+    # Once it is done, the scope can be checked again; the whole tree is its own scope.
+    await env.console.work_repo.update(item["id"], {"state": "done"})
+    whole = await env.client.post(CHECK, headers=WRITE, json={"node": None, "title": "🔍 All"})
+    assert whole.status == 201
+    await _settle(env.host)
+    assert len(env.runs) == 2
+    assert (await whole.json())["item"]["workspace_path"] is None
+
+
+async def test_the_check_is_behind_the_preview_and_a_sign_in(env, notes, tmp_path, monkeypatch):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch, on=False)
+    assert (await env.client.get(CHECK, headers=AUTH)).status == 404
+    assert (await env.client.post(CHECK, headers=WRITE, json={})).status == 404
+    preview(monkeypatch)
+    assert (await env.client.get(CHECK)).status == 401
+    assert (await env.client.post(CHECK, headers=AUTH, json={})).status == 403
+    assert (await env.client.post(CHECK, headers=WRITE, json={"node": 5})).status == 404
+    assert env.runs == []
