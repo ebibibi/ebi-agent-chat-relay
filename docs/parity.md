@@ -18,7 +18,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 46 | 47 | 42 |
+| ✅ works | 47 | 48 | 43 |
 | ❌ gap | 2 | 1 | 5 |
 | ➖ n/a | 0 | 0 | 1 |
 
@@ -57,6 +57,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Start a child conversation (/api/spawn) 🧪 | ✅ | ✅ | ✅ |
 | Mark the outcome (candidate, waiting, review, action) 🧪 | ✅ | ✅ | ✅ |
 | Complete and archive a conversation 🧪 | ✅ | ✅ | ✅ |
+| Update the project notes after a conversation is completed (ADR-0043) | ✅ | ✅ | ✅ |
 | Receive upgrades after a merge (`/upgrade`) 🧪 | ✅ | ✅ | ✅ |
 | React to an external event (docs-sync, docs-translate) 🧪 | ✅ | ✅ | ✅ |
 | Investigate alerts and job failures 🧪 | ✅ | ✅ | ✅ |

@@ -64,6 +64,8 @@ from .commands import (
     run_command,
     skill_prompt,
 )
+from .completion_followup import CompletionFollowup, FollowupContext
+from .completion_followup_routes import CompletionFollowupRoutes
 from .console_state import ConsoleStateRepository
 from .conversations import ConversationRepository
 from .decision_cleanup import DecisionReviewer
@@ -100,6 +102,7 @@ from .search import SearchRoutes
 from .secretary import SecretaryEventRepository, SecretaryRoutes, apply_deferrals, build_secretary
 from .surface import apply_outcome
 from .switches import SwitchRoutes
+from .thread_notes import session_note_writes
 from .triage import INTERVAL_SECONDS as TRIAGE_INTERVAL_SECONDS
 from .triage import (
     VIDEO_TAG,
@@ -368,6 +371,10 @@ def _thread_of(item_id: str) -> int | None:
         return None
 
 
+#: Messages a follow-up that cannot fork reads from the end of the finished conversation.
+FOLLOWUP_TAIL = 8
+
+
 class ConsoleServer:
     """Owns the console listener. Reads ccdb state through ``api_server``."""
 
@@ -421,6 +428,8 @@ class ConsoleServer:
         self._written_back: dict[str, str] = {}
         self._records_task: asyncio.Task[None] | None = None
         self._defaulter: DecisionDefaulter | None = None
+        #: Post-completion note updates (ADR-0043); built on first use.
+        self._followup: CompletionFollowup | None = None
         self._vault: Vault | None = None
         self._note_index: NoteIndex | None = None
         self._workspace_index_cache: tuple[float, list[tuple[str, str]]] | None = None
@@ -545,6 +554,9 @@ class ConsoleServer:
         r.add_patch(f"{API_PREFIX}/places", self.place_rename)
         r.add_delete(f"{API_PREFIX}/places", self.place_delete)
         AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
+            r, API_PREFIX
+        )
+        CompletionFollowupRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
         DecisionDefaultsRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
@@ -1732,8 +1744,78 @@ class ConsoleServer:
             if thread is not None:
                 # Same marker the agent would set, so the chat sidebar agrees.
                 request_thread_outcome(thread, OUTCOME_DONE)
-        workspace = await self._workspace_finish(item, done=True) if mirror_workspace else None
+        workspace = None
+        if mirror_workspace:
+            followup = await self._start_followup(item)
+            # A follow-up updates the records with judgement; the string-matching mirror
+            # would race it on the same files. It still runs when no follow-up started.
+            if followup is not None and followup.get("status") == "started":
+                workspace = {"followup": followup}
+            else:
+                workspace = await self._workspace_finish(item, done=True)
+                if followup is not None and workspace is not None:
+                    workspace = {**workspace, "followup": followup}
         return item, workspace
+
+    async def _start_followup(self, item: WorkItem) -> dict[str, Any] | None:
+        """Start the post-completion note update (ADR-0043); never fails the Done."""
+        thread_id = _thread_of(item.id)
+        if thread_id is None or self.workspace.root is None:
+            return None
+        followup = self.completion_followup
+        if followup is None:
+            return None
+        try:
+            return await followup.start(thread_id, lambda: self._followup_context(item, thread_id))
+        except Exception:
+            logger.exception("console: completion follow-up for %s did not start", _q(item.id))
+            return None
+
+    @property
+    def completion_followup(self) -> CompletionFollowup | None:
+        settings = self._backend_settings()
+        if settings is None or self.sessions is None or self.api.session_repo is None:
+            return None
+        if self._followup is None:
+
+            async def close(key: int) -> None:
+                # mirror_workspace=False: closing a follow-up is not a person finishing work.
+                await self.complete_item(thread_item_id(key), mirror_workspace=False)
+
+            self._followup = CompletionFollowup(
+                settings=settings,
+                session_repo=self.api.session_repo,
+                host=self.sessions,
+                lineage_repo=self.api.lineage_repo,
+                complete=close,
+                session_home=self.session_home,
+            )
+        return self._followup
+
+    async def _followup_context(self, item: WorkItem, thread_id: int) -> FollowupContext:
+        """What a follow-up that cannot fork is told; cheap parts only (no git diffs)."""
+        board = next((i for i in await self._board_items() if i["id"] == item.id), {})
+        title = item.title or board.get("title") or board.get("thread_name") or item.note or ""
+        record = await self.api.session_repo.get(thread_id) if self.api.session_repo else None
+        notes: list[str] = []
+        if record is not None:
+            home = await self.session_home(thread_id, record.backend)
+            notes = await asyncio.to_thread(
+                session_note_writes, record.session_id, record.backend, home
+            )
+        tail: list[tuple[str, str]] = []
+        if self.conversations is not None and await self.conversations.get(thread_id):
+            history = await self.conversations.history(thread_id, FOLLOWUP_TAIL)
+            tail = [(m.author, m.content) for m in history if m.content]
+        return FollowupContext(
+            thread_id=thread_id,
+            title=str(title),
+            workspace_path=await self._workspace_path(item.id),
+            brief=await self._workspace_brief(item.id),
+            summary=record.summary if record is not None else None,
+            notes=tuple(notes),
+            tail=tuple(tail),
+        )
 
     async def reopen(self, request: web.Request) -> web.Response:
         item_id = request.match_info["item_id"]

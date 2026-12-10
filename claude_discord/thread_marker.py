@@ -312,11 +312,14 @@ def mark_parent_thread_name(
     tag = f"{effective}{family_code(thread_id)}"
     if tag in trimmed:
         return _fit(trimmed)
+    # Status markers (✅, ❓ …) stay in front: a finished parent that gains a child
+    # (a completion follow-up, ADR-0043) must still read as finished.
+    outcome, scheduled, trimmed = _split_status(trimmed)
     spawn_tag_end = _spawn_tag_end(trimmed)
     if spawn_tag_end:
         head, rest = trimmed[:spawn_tag_end], trimmed[spawn_tag_end:].strip()
-        return _fit(f"{head} {tag} {rest}")
-    return _fit(f"{tag} {trimmed}")
+        return _join_status(outcome, scheduled, f"{head} {tag} {rest}")
+    return _join_status(outcome, scheduled, f"{tag} {trimmed}")
 
 
 def _spawn_tag_end(name: str) -> int:

@@ -177,13 +177,7 @@ class ConsoleSessionHost:
                 key, child_ai.backend, child_ai.model, child_ai.effort, child_ai.connection
             )
         if parent_thread_id is not None:
-            if lineage_repo is not None:
-                await lineage_repo.record(key, parent_thread_id, family_code(parent_thread_id))
-            parent = await self.frontend.repo.get(parent_thread_id)
-            if parent is not None:
-                await self.frontend.repo.set_name(
-                    parent_thread_id, mark_parent_thread_name(parent.name, parent_thread_id)
-                )
+            await self._record_lineage(key, parent_thread_id, lineage_repo)
         await self.frontend.repo.append(key, author="agent session", is_bot=False, content=prompt)
         if attachments:
             await surface.deliver_files(
@@ -202,13 +196,17 @@ class ConsoleSessionHost:
         resume: ResumeSession,
         ai: TurnAI | None = None,
         auto_start: bool = True,
+        parent_thread_id: int | None = None,
+        lineage_repo: Any = None,
+        result_sink: ResultSink | None = None,
     ) -> tuple[int, str]:
         """Open a conversation that resumes an existing session (``/fork``, ``/resume``, #1870).
 
         The session is recorded for the new conversation before its first turn,
         so that turn resumes it; a fork branches it on that turn and leaves the
         conversation it came from unchanged. *near* is not needed here: every
-        Console conversation lives in the same list.
+        Console conversation lives in the same list. *parent_thread_id* files it
+        under that thread the way a spawned child is (completion follow-ups, ADR-0043).
         """
         import uuid
 
@@ -226,6 +224,8 @@ class ConsoleSessionHost:
             await self._settings.pin_thread(key, ai.backend, ai.model, ai.effort, ai.connection)
         if resume.fork:
             self._forks.add(key)
+        if parent_thread_id is not None:
+            await self._record_lineage(key, parent_thread_id, lineage_repo)
         self._announce_started(key, title)
         await self.frontend.repo.append(
             key,
@@ -234,8 +234,18 @@ class ConsoleSessionHost:
             content=prompt,
         )
         if auto_start:
-            self._spawn(surface, prompt)
+            self._spawn(surface, prompt, result_sink=result_sink)
         return key, title
+
+    async def _record_lineage(self, key: int, parent_thread_id: int, lineage_repo: Any) -> None:
+        """File *key* under its parent and tag a Console parent's title with its family."""
+        if lineage_repo is not None:
+            await lineage_repo.record(key, parent_thread_id, family_code(parent_thread_id))
+        parent = await self.frontend.repo.get(parent_thread_id)
+        if parent is not None:
+            await self.frontend.repo.set_name(
+                parent_thread_id, mark_parent_thread_name(parent.name, parent_thread_id)
+            )
 
     async def start(
         self,
