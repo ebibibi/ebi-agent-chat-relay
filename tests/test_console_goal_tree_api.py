@@ -308,7 +308,7 @@ async def test_an_unreadable_setting_reads_as_off():
     assert await gtp.active(weird) is False
 
 
-# -- the consistency check (ADR-0043) ------------------------------------------------------------
+# -- the consistency check (ADR-0044) ------------------------------------------------------------
 CHECK = f"{TREE}/check"
 
 

@@ -237,7 +237,7 @@ window.ConsoleGoalTree = (() => {
     input.focus();
   }
 
-  // -- the consistency check (ADR-0043) ------------------------------------------------------
+  // -- the consistency check (ADR-0044) ------------------------------------------------------
   // 🔍 starts an AI check of the whole tree or one node's subtree; while one runs for that
   // scope the button opens it instead. 📋 lists what the rules find, with no AI involved.
   const scopeOf = (nodeId) => nodeId || "";
