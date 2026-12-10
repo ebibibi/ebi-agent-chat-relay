@@ -616,7 +616,7 @@ function renderList() {
   // refresh does not rebuild what it shows (an open goal, a box being typed in).
   const dash = state.view === "goals" && window.ConsoleGoals.dashboardOn();
   document.querySelector(".list-pane").classList.toggle("goals-dash-view", dash);
-  if (!dash) window.ConsoleGoalsDash.hide();
+  if (!dash) { window.ConsoleGoalsDash.hide(); window.ConsoleGoalTree?.hide(); }
   const list = $("list");
   const top = list.scrollTop;
   const edge = list.getBoundingClientRect().top;

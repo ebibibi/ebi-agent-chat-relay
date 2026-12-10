@@ -635,9 +635,17 @@ window.ConsoleGoals = (() => {
     if (!data) return [{ node: h("li", { class: "goal-setup dim", text: l.loading }) }];
     if (!data.available) return [{ node: setupCard() }];
     if (mode === "dashboard") {
+      // ADR-0042 preview: the goal tree replaces the dashboard when the server says so.
+      if (data.tree_preview && window.ConsoleGoalTree) {
+        window.ConsoleGoalsDash.hide();
+        window.ConsoleGoalTree.paint({ add: addOnDashboard() }, data.note?.revision || null);
+        return [];
+      }
+      window.ConsoleGoalTree?.hide();
       window.ConsoleGoalsDash.paint(data, { showTree, showUnlinked, add: addOnDashboard() });
       return [];
     }
+    window.ConsoleGoalTree?.hide();
     const out = [{ node: header() }];
     const goals = data.goals.filter((g) => showPaused || g.state === "active");
     goals.forEach((goal) => {
