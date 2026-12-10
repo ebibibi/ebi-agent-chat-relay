@@ -141,3 +141,51 @@ async def test_placing_refuses_bad_input(env, notes, tmp_path, monkeypatch):
         response = await env.client.post(TREE, headers=WRITE, json=body)
         assert response.status == 400, body
     assert (notes / "02_Contexts/Work/Client/AGENTS.md").read_text(encoding="utf-8") == "# Client\n"
+
+
+async def test_threads_bound_to_a_gone_folder_are_listed_and_rebound(
+    env, notes, tmp_path, monkeypatch
+):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    ids = []
+    for title in ("One", "Two"):
+        created = await env.client.post("/console/api/items", headers=WRITE, json={"title": title})
+        item_id = (await created.json())["item"]["id"]
+        # The folder was moved in Obsidian after the thread was bound to it.
+        await env.console.work_repo.update(
+            item_id, {"workspace_path": "Old/Website", "workspace_source": "recorded"}
+        )
+        ids.append(item_id)
+    data = await (await env.client.get(TREE, headers=AUTH)).json()
+    assert data["stale_paths"] == [
+        {"path": "Old/Website", "count": 2, "guess": "Work/Client/Website"}
+    ]
+    assert data["stale"] == 2
+
+    refused = await env.client.post(
+        f"{TREE}/rebind", headers=WRITE, json={"from": "Work/Client", "to": "Work/Client/Website"}
+    )
+    assert refused.status == 400  # the source still exists
+    moved = await env.client.post(
+        f"{TREE}/rebind", headers=WRITE, json={"from": "Old/Website", "to": "Work/Client/Website"}
+    )
+    assert moved.status == 200
+    answer = await moved.json()
+    assert answer["count"] == 2
+    data = await (await env.client.get(TREE, headers=AUTH)).json()
+    assert data["stale_paths"] == []
+    assert sorted(data["nodes"]["f:Work/Client/Website"]["items"]) == sorted(ids)
+
+    undo = await env.client.post(
+        f"{TREE}/rebind", headers=WRITE, json={"restore": answer["restore"]}
+    )
+    assert undo.status == 200
+    data = await (await env.client.get(TREE, headers=AUTH)).json()
+    assert data["stale"] == 2
+    bad = await env.client.post(
+        f"{TREE}/rebind", headers=WRITE, json={"restore": [{"id": "nope", "path": "x"}]}
+    )
+    assert bad.status == 400
+    preview(monkeypatch, on=False)
+    assert (await env.client.post(f"{TREE}/rebind", headers=WRITE, json={})).status == 404

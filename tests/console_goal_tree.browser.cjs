@@ -13,7 +13,8 @@ const node = (id, extra) => ({id, children: [], items: [], counts: counts(), why
 function tree() {
   return {
     available: true, sig: 's1', note: {path: '02_Contexts/目標.md', revision: 'n1', modified: 0},
-    roots: ['p:work', 'p:health'], loose: ['f:Music'], unbound: ['t9'], stale: 1, out: 0,
+    roots: ['p:work', 'p:health'], loose: ['f:Music'], unbound: ['t9'], stale: 3, out: 0,
+    stale_paths: [{path: 'Old/Site', count: 3, guess: 'Clients/Site'}],
     pillars: [{id: 'work', title: '仕事', number: '1️⃣', depth: 0, state: 'active'},
       {id: 'health', title: '健康', number: '2️⃣', depth: 0, state: 'active'}],
     nodes: {
@@ -60,6 +61,13 @@ async function open(browser, viewport, {preview = true, conflict = false} = {}) 
       return route.fulfill({body: fs.readFileSync(path.join(root, file)), contentType:
         file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
     }
+    if (p.endsWith('/goals/tree/rebind')) {
+      const body = JSON.parse(route.request().postData());
+      posts.push(body);
+      if (body.from) current = {...current, sig: `${current.sig}+`, stale: 0, stale_paths: []};
+      return route.fulfill({contentType: 'application/json', body: JSON.stringify({count: 3,
+        restore: [{id: 't7', path: 'Old/Site'}]})});
+    }
     if (p.endsWith('/goals/tree') && route.request().method() === 'POST') {
       const body = JSON.parse(route.request().postData());
       posts.push(body);
@@ -91,7 +99,7 @@ test('The goal tree shows the top nodes and the level under them', {timeout: 600
   await page.locator('.gtr-card').first().waitFor();
   assert.equal(await page.locator('#goals-dash').isVisible(), false, 'the dashboard gives way to the tree');
   assert.match(await page.locator('.gtr-top').innerText(), /目標の木/);
-  assert.match(await page.locator('.gtr-facts').innerText(), /紐づかないスレッド 1件 · うち 1件は存在しないフォルダ/);
+  assert.match(await page.locator('.gtr-facts').innerText(), /紐づかないスレッド 1件/);
 
   // Two levels: the pillar and its children; the grandchild waits behind a tap.
   const work = page.locator('.gtr-card[data-node="p:work"]');
@@ -112,7 +120,8 @@ test('The goal tree shows the top nodes and the level under them', {timeout: 600
   assert.deepEqual(await work.locator('.gtr-thread-title').allInnerTexts(), ['Quote for the site']);
   // A pillar's focus is its next line; the not-placed folders are folded.
   assert.match(await page.locator('.gtr-card[data-node="p:health"]').innerText(), /次: 毎朝体重を記録/);
-  assert.match(await page.locator('.gtr-section').first().innerText(), /どこにも入っていない（1）/);
+  assert.match(await page.locator('.gtr-section').nth(0).innerText(), /存在しないフォルダを指すスレッド（3件）/);
+  assert.match(await page.locator('.gtr-section').nth(1).innerText(), /どこにも入っていない（1）/);
   await page.screenshot({path: shot('goal-tree.png')});
 
   // ⋯ → under another pillar writes the key and offers undo.
@@ -134,11 +143,21 @@ test('The goal tree shows the top nodes and the level under them', {timeout: 600
   assert.equal(posts[2].value, 'none');
 
   // A not-placed folder goes in with one tap.
-  await page.locator('.gtr-section-head').first().click();
+  await page.locator('.gtr-section-head', {hasText: 'どこにも'}).click();
   await page.locator('.gtr-loose .gtr-put').click();
   await page.locator('.gtr-pop .ws-bind-option', {hasText: 'いちばん上'}).click();
   await page.waitForFunction(() => document.querySelectorAll('.toast.undo').length >= 1);
   assert.deepEqual(posts[3], {path: 'Music', value: 'top', revision: 'r-music'});
+
+  // Threads bound to a folder that moved are rebound with one tap, and undone.
+  await page.locator('.gtr-section-head', {hasText: '存在しない'}).click();
+  await page.screenshot({path: shot('goal-tree-stale.png')});
+  await page.locator('.gtr-stale .gtr-put').click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast.undo')].some((t) => t.textContent.includes('付け替えました')));
+  assert.deepEqual(posts[4], {from: 'Old/Site', to: 'Clients/Site'});
+  await page.locator('.toast.undo', {hasText: '付け替えました'}).locator('.btn').click();
+  await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('元に戻しました'));
+  assert.deepEqual(posts[5], {restore: [{id: 't7', path: 'Old/Site'}]});
 });
 
 test('A conflict reloads instead of overwriting', {timeout: 60000}, async (t) => {

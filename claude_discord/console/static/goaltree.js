@@ -18,7 +18,11 @@ window.ConsoleGoalTree = (() => {
     en: {
       title: "🧭 Goal tree", preview: "Preview", loading: "Loading the goal tree…",
       loose: (n) => `Not placed yet (${n})`, loose_hint: "Folders with no parent in the tree. Put each under a goal with one tap.",
-      unbound: (n) => `${n} open threads are bound to no folder`, stale: (n) => `${n} of them point at a folder that no longer exists`,
+      unbound: (n) => `${n} open threads are bound to no folder`,
+      stale: (n) => `Threads pointing at folders that no longer exist (${n})`,
+      stale_hint: "The folder was moved or renamed. Rebind its threads to where it lives now.",
+      rebind_to: (p) => `→ ${p}`, rebind_pick: "Choose a folder ▾", rebound: (n, p) => `Rebound ${n} threads to ${p}`,
+      folder_pick: "Which folder?",
       out: (n) => `Taken out (${n})`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "running", yours_hint: "waiting on you",
       next: "Next:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `next milestone: ${n}`,
       done_when: "Done when:", no_done_when: "🎯 done-when not written", open: "Open", close: "Close",
@@ -36,7 +40,11 @@ window.ConsoleGoalTree = (() => {
     ja: {
       title: "🧭 目標の木", preview: "プレビュー", loading: "目標の木を読み込み中…",
       loose: (n) => `どこにも入っていない（${n}）`, loose_hint: "木の中に親がないフォルダです。1タップで目標の下に入れられます。",
-      unbound: (n) => `どのフォルダにも紐づかないスレッド ${n}件`, stale: (n) => `うち ${n}件は存在しないフォルダを指しています`,
+      unbound: (n) => `どのフォルダにも紐づかないスレッド ${n}件`,
+      stale: (n) => `存在しないフォルダを指すスレッド（${n}件）`,
+      stale_hint: "フォルダが移動・改名されています。いまの場所へ付け替えてください。",
+      rebind_to: (p) => `→ ${p} に付け替える`, rebind_pick: "別のフォルダを選ぶ ▾", rebound: (n, p) => `${n}件を ${p} に付け替えました`,
+      folder_pick: "どのフォルダ？",
       out: (n) => `外したもの（${n}）`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "実行中", yours_hint: "あなた待ち",
       next: "次:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `次のマイルストーン: ${n}`,
       done_when: "完了条件:", no_done_when: "🎯 完了条件が未定義", open: "開く", close: "閉じる",
@@ -119,6 +127,26 @@ window.ConsoleGoalTree = (() => {
     });
   }
 
+  async function rebind(from, to) {
+    const l = L();
+    let answer;
+    try {
+      answer = await api("/goals/tree/rebind", { method: "POST", body: { from, to } });
+    } catch (err) {
+      toast(err.message);
+      await load(true);
+      return;
+    }
+    await load(true);
+    undoToast(l.rebound(answer.count, to), async () => {
+      try {
+        await api("/goals/tree/rebind", { method: "POST", body: { restore: answer.restore } });
+        toast(l.undone);
+      } catch (err) { toast(err.message); }
+      await load(true);
+    });
+  }
+
   function undoToast(text, undo) {
     const l = L();
     const t = h("div", { class: "toast undo", role: "status" },
@@ -150,7 +178,11 @@ window.ConsoleGoalTree = (() => {
         return null;
       } });
     }
-    const input = h("input", { type: "search", class: "ws-bind-search", placeholder: l.pick, "aria-label": l.pick });
+    popup(anchor, l.pick, l.menu_hint, options);
+  }
+
+  function popup(anchor, label, title, options) {
+    const input = h("input", { type: "search", class: "ws-bind-search", placeholder: label, "aria-label": label });
     const list = h("div", { class: "ws-bind-list", role: "listbox" });
     const close = () => { pop.remove(); document.removeEventListener("mousedown", outside, true); };
     const fill = () => {
@@ -161,7 +193,7 @@ window.ConsoleGoalTree = (() => {
     };
     input.addEventListener("input", fill);
     input.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
-    const pop = h("div", { class: "ws-bind-pop goal-pop gtr-pop", role: "dialog", "aria-label": l.menu_hint }, input, list);
+    const pop = h("div", { class: "ws-bind-pop goal-pop gtr-pop", role: "dialog", "aria-label": title }, input, list);
     const outside = (e) => { if (!pop.contains(e.target) && e.target !== anchor) close(); };
     document.addEventListener("mousedown", outside, true);
     anchor.after(pop);
@@ -299,11 +331,34 @@ window.ConsoleGoalTree = (() => {
       ...rows);
   }
 
+  function staleSection() {
+    const list = data.stale_paths || [];
+    if (!list.length) return null;
+    const l = L();
+    const isOpen = sections.has("stale");
+    const folders = Object.values(data.nodes).filter((n) => n.kind !== "pillar").map((n) => n.path).sort();
+    const rows = !isOpen ? [] : list.map((s) => h("div", { class: "gtr-line gtr-loose gtr-stale" },
+      h("div", { class: "gtr-main" },
+        h("span", { class: "gtr-title" }, `🗂️ ${s.path}`),
+        h("span", { class: "gtr-chip", text: `🧵 ${s.count}` }),
+        h("span", { class: "gtr-spacer" }),
+        s.guess ? h("button", { type: "button", class: "btn gtr-put", text: l.rebind_to(s.guess), onclick: () => rebind(s.path, s.guess) }) : null,
+        h("button", { type: "button", class: "btn ghost", text: l.rebind_pick, onclick: (e) => {
+          document.querySelector(".ws-bind-pop")?.remove();
+          popup(e.currentTarget, l.folder_pick, l.folder_pick, folders.map((p) => ({ label: p, run: () => rebind(s.path, p) })));
+        } }))));
+    return h("section", { class: "gtr-card gtr-section" },
+      h("button", { type: "button", class: "gtr-section-head", "aria-expanded": isOpen ? "true" : "false", title: l.stale_hint,
+        onclick: () => flip(sections, "goalTreeSections", "stale") },
+        h("span", { class: "gtr-caret", text: isOpen ? "▾" : "▸" }), l.stale(data.stale)),
+      isOpen ? h("p", { class: "dim gtr-empty", text: l.stale_hint }) : null,
+      ...rows);
+  }
+
   function header() {
     const l = L();
     const facts = [];
     if (data.unbound?.length) facts.push(l.unbound(data.unbound.length));
-    if (data.stale) facts.push(l.stale(data.stale));
     return h("div", { class: "gtr-top" },
       h("div", { class: "gtr-heading" }, h("strong", { text: l.title }), h("span", { class: "gtr-badge", text: l.preview })),
       facts.length ? h("div", { class: "dim gtr-facts", text: facts.join(" · ") }) : null);
@@ -370,6 +425,7 @@ window.ConsoleGoalTree = (() => {
     const loose = data.loose.map((id) => nodes[id]).filter(Boolean);
     const out = Object.values(nodes).filter((n) => n.kind !== "pillar" && n.setting === "none");
     return [
+      staleSection(),
       section("loose", l.loose(loose.length), l.loose_hint, loose),
       ...active.map(card),
       ...rest.map(card),

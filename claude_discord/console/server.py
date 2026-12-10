@@ -523,6 +523,7 @@ class ConsoleServer:
         tree_routes = GoalTreeRoutes(self)
         r.add_get(f"{API_PREFIX}/goals/tree", tree_routes.read)
         r.add_post(f"{API_PREFIX}/goals/tree", tree_routes.place)
+        r.add_post(f"{API_PREFIX}/goals/tree/rebind", tree_routes.rebind)
         r.add_get(f"{API_PREFIX}/usage", self.usage_read)
         CliLoginRoutes(self.cli_login, lambda request: request[IDENTITY]).register(r, API_PREFIX)
         r.add_get(f"{API_PREFIX}/defaults", self.defaults_read)
