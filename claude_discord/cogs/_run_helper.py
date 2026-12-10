@@ -198,6 +198,9 @@ def _build_done_marker_section(config: RunConfig) -> str | None:
         "stays listed until the user confirms it done (the user decides; see the exception "
         "below). Do NOT mark it when you are asking "
         "a question, waiting for a pipeline or a decision, or leaving work pending. "
+        "Before marking, reread your final reply: if it still asks the user to do "
+        "something (publish, send, delete, sign in, approve) or offers more work, send "
+        "that as a card on the matching marker below instead of 🏁. "
         "If the user replies later, the marker is removed automatically.\n"
         f"{_auto_complete_hint()}"
         'Exception — the user explicitly asks you to close a thread ("mark the finished '

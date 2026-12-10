@@ -171,6 +171,9 @@ class DecisionRequestSpec:
     #: When the matter is due, machine-readable; ``deadline`` stays the human line (ADR-0041).
     due_at: datetime | None = None
     unblocks: Unblocks | None = None
+    #: What the relay repaired before accepting it (#1909), returned to the agent as
+    #: ``warnings``; never stored.
+    repairs: tuple[str, ...] = ()
 
     def card(self) -> dict[str, Any]:
         card: dict[str, Any] = {
@@ -220,18 +223,65 @@ def refusal(error: DecisionRequestError) -> dict[str, Any]:
     """The 400 body: what is wrong, and the whole format to rewrite against."""
     return {
         "error": "The decision request was refused; rewrite it and send it again",
+        "hint": "Fix each problem listed and send the same call again: everything not "
+        "listed is fine as it is",
         "problems": error.problems,
+        "reasons": reason_codes(error.problems),
         "format": FORMAT,
     }
 
 
+#: The field a problem message starts with, e.g. ``options[1].effect is ...``.
+_PROBLEM_FIELD = re.compile(
+    r"^(detail\.\w+|options\[\d+\]\.\w+|unblocks\.\w+|if_no_answer\.\w+"
+    r"|options|title|context|deadline|detail|key|due_at|unblocks|if_no_answer)\b"
+)
+
+
+def reason_codes(problems: list[str]) -> list[str]:
+    """A short code for each problem, for the relay's log: never the agent's own text.
+
+    Built from the relay's own messages, so a code names a field and what went wrong
+    (``context:too_long``), nothing the request said.
+    """
+    return [_reason_code(problem) for problem in problems]
+
+
+def _reason_code(problem: str) -> str:
+    if problem.startswith("The card is"):
+        return "card:too_long"
+    if problem.startswith("A review must carry"):
+        return "review:no_material"
+    if problem.startswith("Unknown field"):
+        return "unknown_field"
+    if problem.startswith(("Mark exactly one", "At most one")):
+        return "options:recommended"
+    match = _PROBLEM_FIELD.match(problem)
+    if match is None:
+        return "other"
+    field = re.sub(r"\[\d+\]", "", match.group(1))
+    if "required" in problem:
+        return f"{field}:missing"
+    if "characters" in problem or " is over " in problem:
+        return f"{field}:too_long"
+    if "one line" in problem:
+        return f"{field}:multiline"
+    return f"{field}:invalid"
+
+
 def parse_request(
-    body: Any, *, kind: str, scopes: Mapping[str, str] | None = None
+    body: Any,
+    *,
+    kind: str,
+    scopes: Mapping[str, str] | None = None,
+    files: list[Any] | tuple[Any, ...] = (),
 ) -> DecisionRequestSpec:
     """Validate *body* as a request of *kind*, or raise with every problem found.
 
     *scopes* are the kinds of work the owner approved to proceed unanswered
     (:mod:`claude_discord.decision_default`); ``None`` means that feature is off.
+    *files* are what the thread delivered or queued for delivery: a review may point at
+    them, since the card shows the thread's files (#1909).
     """
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
@@ -255,19 +305,15 @@ def parse_request(
     if not isinstance(key, str) or (key and not _KEY.match(key)):
         problems.append("key must be 1-40 letters, digits or _.:- (or left out)")
         key = ""
-    card_chars = len(title) + len(context) + len(deadline)
-    card_chars += sum(len(o.label) + len(o.effect) for o in options)
-    if card_chars > MAX_CARD_CHARS:
-        problems.append(
-            f"The card is {card_chars} characters; keep it within {MAX_CARD_CHARS} and move "
-            "the rest into detail"
-        )
-    if kind == "review" and material_state(detail.get("materials")) == MATERIAL_NONE:
+    _check_card_total(title, context, deadline, options, problems)
+    if kind == "review" and material_state(detail.get("materials"), files) == MATERIAL_NONE:
         problems.append(
             "A review must carry the thing to review: put the draft text, the diff or the "
             f"numbers themselves in detail.materials (at least {MIN_INLINE_MATERIAL} "
-            "characters), or a link to it. A pointer such as 'see the attached file' leaves "
-            "the person nothing to look at"
+            "characters), or a link to it. If it is a file, append its absolute path to "
+            "this thread's attachment marker file before this call: the card then shows "
+            "it. A pointer such as 'see the attached file' alone leaves the person nothing "
+            "to look at"
         )
     if problems:
         raise DecisionRequestError(problems)
@@ -282,6 +328,33 @@ def parse_request(
         if_no_answer=if_no_answer,
         due_at=due_at,
         unblocks=unblocks,
+    )
+
+
+def card_parts(
+    title: str, context: str, deadline: str, options: list[Option] | tuple[Option, ...]
+) -> list[tuple[str, int]]:
+    """Each line of the card and its length, in the order the card shows them."""
+    parts = [("title", len(title)), ("context", len(context))]
+    for index, option in enumerate(options):
+        parts.append((f"options[{index}].label", len(option.label)))
+        parts.append((f"options[{index}].effect", len(option.effect)))
+    parts.append(("deadline", len(deadline)))
+    return parts
+
+
+def _check_card_total(
+    title: str, context: str, deadline: str, options: list[Option], problems: list[str]
+) -> None:
+    parts = card_parts(title, context, deadline, options)
+    total = sum(n for _, n in parts)
+    if total <= MAX_CARD_CHARS:
+        return
+    by_part = ", ".join(f"{name} {n}" for name, n in parts)
+    problems.append(
+        f"The card is {total} characters; cut at least {total - MAX_CARD_CHARS} to keep it "
+        f"within {MAX_CARD_CHARS}. By part: {by_part}. Shorten the longest lines and move "
+        "the rest into detail"
     )
 
 
@@ -389,7 +462,10 @@ def _text(value: Any, name: str, low: int, high: int, problems: list[str]) -> st
     if len(text) < low:
         problems.append(f"{name} is required (at least {low} characters)")
     elif len(text) > high:
-        problems.append(f"{name} is {len(text)} characters; keep it within {high}")
+        problems.append(
+            f"{name} is {len(text)} characters; cut {len(text) - high} (keep it within {high}) "
+            "and move the rest into detail"
+        )
     return text
 
 
@@ -499,6 +575,9 @@ def _guide_base() -> str:
         "alone, without opening the thread or "
         "anything else. Write in the user's language, plainly: no internal shorthand, no IDs "
         "or names without saying what they are.\n"
+        "A proposal or a check is a question too: when your reply ends with an offer or a "
+        'request ("shall I also …?", "tell me if this is wrong", "say so if you want '
+        'X"), send it as a ❓ card instead of leaving it in prose, where no one sees it.\n'
         f"Card (at most six lines, {MAX_CARD_CHARS} characters in total):\n"
         '- `"title"`: what to decide, one sentence\n'
         '- `"context"`: what this is about, from zero, in one or two sentences; say whether '
@@ -514,8 +593,10 @@ def _guide_base() -> str:
         "Write the JSON to a file and send it as the body of the marker call: "
         '`curl -s -X POST "$CCDB_API_URL/api/threads/$DISCORD_THREAD_ID/<marker>" '
         '-H "Content-Type: application/json" --data-binary @request.json`. '
-        "A request that misses a part, runs long or offers nothing to choose is refused "
-        "(400) with every problem listed: rewrite it and send it again. "
+        "The relay repairs small slips itself (a line a little too long, a line break) and "
+        'lists them in `"warnings"`; a request that misses a part, runs far too long or '
+        "offers nothing to choose is refused (400) with every problem listed and how to fix "
+        "it: fix those and send it again. "
         'Two open questions in one thread need distinct `"key"` values. '
         "The user's answer to a card arrives as a reply in the thread the card belongs to, "
         "and that card closes by itself; so does a card you send again with the same key, and "

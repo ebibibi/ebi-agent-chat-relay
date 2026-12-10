@@ -157,3 +157,67 @@ async def test_a_request_written_into_asks_is_pointed_at_the_markers(tmp_path) -
         assert "/waiting" in (await resp.json())["error"]
         # Plain strings keep working for the agents that still write them.
         assert (await client.put(url, json={"asks": ["older plain ask"]})).status == 200
+
+
+# -- repairs, queued files and refusal logs (#1909) ---------------------------
+
+
+async def test_a_slightly_long_request_is_repaired_and_the_agent_told(setup) -> None:
+    client, decisions, _ = setup
+    resp = await client.post(f"/api/threads/{THREAD}/waiting", json=_good(context="あ" * 150))
+    assert resp.status == 200
+    body = await resp.json()
+    assert len(body["warnings"]) == 1 and "context" in body["warnings"][0]
+    (stored,) = await decisions.list_open()
+    assert len(stored.context) == 140
+    # The full text went nowhere else: the agent's detail is kept as sent.
+    assert stored.detail["about"] == _good()["detail"]["about"]
+
+
+async def test_a_refusal_is_logged_with_codes_and_never_the_text(setup, caplog) -> None:
+    client, _, _ = setup
+    caplog.set_level("INFO", logger="claude_discord.ext.decision_api")
+    secret = "社外秘の案件名"
+    resp = await client.post(
+        f"/api/threads/{THREAD}/waiting", json=_good(title="", context=secret * 40)
+    )
+    assert resp.status == 400
+    body = await resp.json()
+    assert "title:missing" in body["reasons"] and body["hint"]
+    (line,) = [r.getMessage() for r in caplog.records if "refused" in r.getMessage()]
+    assert f"thread={THREAD}" in line and "title:missing" in line and "context:too_long" in line
+    assert secret not in line
+
+
+async def test_a_review_of_a_queued_file_is_accepted(tmp_path) -> None:
+    fd, path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    await init_db(path)
+    notifications = NotificationRepository(path)
+    await notifications.init_db()
+    bot = MagicMock()
+    bot.cogs = {}
+    bot.get_channel.return_value = _thread("Draft the slides")
+    sessions = MagicMock()
+    sessions.get = AsyncMock(return_value=MagicMock(working_dir=str(tmp_path)))
+    decisions = DecisionRequestRepository(path)
+    api = ApiServer(
+        repo=notifications,
+        bot=bot,
+        default_channel_id=1,
+        host="127.0.0.1",
+        port=0,
+        decision_repo=decisions,
+        session_repo=sessions,
+    )
+    review = _good()
+    review["detail"]["materials"] = "添付のスライドを見てください"
+    async with TestClient(TestServer(api.app)) as client:
+        refused = await client.post(f"/api/threads/{THREAD}/review", json=review)
+        assert refused.status == 400
+        assert "review:no_material" in (await refused.json())["reasons"]
+        (tmp_path / f".ccdb-attachments-{THREAD}").write_text("/tmp/out/deck.pdf\n")
+        accepted = await client.post(f"/api/threads/{THREAD}/review", json=review)
+        assert accepted.status == 200
+    assert len(await decisions.list_open()) == 1
+    os.unlink(path)

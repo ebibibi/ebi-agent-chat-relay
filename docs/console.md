@@ -245,8 +245,16 @@ and the bar in their run context. The Console checks the format with
 deterministic rules (`claude_discord/decision_request.py`; no model): the card's four parts,
 one line each, at most three choices (two or more for a question, exactly one recommended), at
 most 300 characters, and all seven parts of the detail. A request that fails is refused with
-400 and every problem listed (`problems`), plus the format (`format`), so the agent rewrites
-it in the same turn. A bare marker call still marks the thread as before; it shows no card.
+400 and every problem listed (`problems`, each saying how to fix it), short reason codes
+(`reasons`, also written to the relay log with the thread ID and never the request's text) and the
+format (`format`), so the agent rewrites it in the same turn. Before the check the relay repairs
+what it can without changing what the card says (`claude_discord/decision_repair.py`, #1909): a
+line break in a one-line field, a line at most a quarter over its limit (cut with `…`), a card at
+most 60 characters over its total (cut from its longest context or effect lines), detail parts
+that copy the card (`ask`, `about`, `choices`, `recommendation`, `deadline`), and a single choice
+on a card with `if_no_answer`. Each repair comes back in `warnings`. A review may point at a file
+the thread queued in its attachment marker or already delivered: the card shows it. A bare
+marker call still marks the thread as before; it shows no card.
 
 **When a card goes away** (#1438). A request is stored in `decision_requests`, one open request
 per thread and `key`; a newer one with the same key replaces it. A request closes when the person

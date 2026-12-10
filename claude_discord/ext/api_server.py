@@ -62,7 +62,13 @@ from ..thread_status import request_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
 from . import ingest_manifest, review_api, teams_reply, teams_sync
 from .attention_api import handle_attention
-from .decision_api import OUTCOME_KINDS, read_mark_request, remember_mark
+from .decision_api import (
+    CANDIDATE_CHECK,
+    OUTCOME_KINDS,
+    queued_files,
+    read_mark_request,
+    remember_mark,
+)
 from .entra_auth import EntraTokenVerifier, looks_like_jwt
 from .git_push_api import handle_git_push
 from .pages_api import (
@@ -2399,23 +2405,51 @@ class ApiServer:
         # Checked before the mark: a refused request must not leave a bare marker behind.
         settings_owner = self._backend_settings()
         spec, refused = await read_mark_request(
-            request, outcome, getattr(settings_owner, "repo", None)
+            request,
+            outcome,
+            getattr(settings_owner, "repo", None),
+            thread_id=thread_id,
+            files=await self._review_files(thread_id) if outcome == OUTCOME_REVIEW else (),
         )
         if refused is not None:
             return refused
         response = await self._apply_thread_outcome(thread_id, outcome)
-        if response.status in (200, 202):
-            await self._report_to_parent(thread_id, outcome, response)
-            stored = await remember_mark(self.decision_repo, thread_id, outcome, spec)
-            if stored is not None:
-                body = json.loads(cast(bytes, response.body))
-                body["request_id"] = stored.id
-                return web.json_response(body, status=response.status)
-            if spec is None and outcome in OUTCOME_KINDS:
-                body = json.loads(cast(bytes, response.body))
-                body["warning"] = NO_CARD_WARNING
-                return web.json_response(body, status=response.status)
-        return response
+        if response.status not in (200, 202):
+            return response
+        await self._report_to_parent(thread_id, outcome, response)
+        stored = await remember_mark(self.decision_repo, thread_id, outcome, spec)
+        extra: dict[str, Any] = {}
+        if stored is not None:
+            extra["request_id"] = stored.id
+            if spec is not None and spec.repairs:
+                extra["warnings"] = list(spec.repairs)
+        elif spec is None and outcome in OUTCOME_KINDS:
+            extra["warning"] = NO_CARD_WARNING
+        if outcome == OUTCOME_CANDIDATE:
+            extra["check"] = CANDIDATE_CHECK
+        if not extra:
+            return response
+        body = json.loads(cast(bytes, response.body))
+        return web.json_response({**body, **extra}, status=response.status)
+
+    async def _review_files(self, thread_id: int) -> list[str]:
+        """Files a review card of *thread_id* will show: queued now or delivered already."""
+        from ..console.request_files import files_for
+
+        names: list[str] = []
+        if self.session_repo is not None:
+            try:
+                record = await self.session_repo.get(thread_id)
+            except Exception:
+                logger.exception("session of thread %d could not be read", thread_id)
+                record = None
+            names += queued_files(record.working_dir if record else None, thread_id)
+        try:
+            delivered = await files_for(self.console_conversations, thread_id)
+        except Exception:
+            logger.exception("delivered files of thread %d could not be read", thread_id)
+            delivered = []
+        return names + [f["name"] for f in delivered]
 
     def _parent_notifier(self) -> ParentNotifier | None:
         if self.lineage_repo is None:

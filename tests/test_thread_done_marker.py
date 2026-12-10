@@ -148,7 +148,10 @@ async def test_endpoint_marks_a_completion_candidate_not_done(
 
     assert resp.status == 200
     body = await resp.json()
+    check = body.pop("check")
     assert body == {"status": "marked", "thread_name": f"{CANDIDATE} Fix the build"}
+    # The relay cannot read the final reply; it reminds the agent to card what is left (#1909).
+    assert "/action" in check and "reread your final reply" in check
     thread.edit.assert_awaited_once_with(name=f"{CANDIDATE} Fix the build")
 
 
@@ -253,6 +256,8 @@ async def test_prompt_explains_the_candidate_endpoint() -> None:
     assert "user_request" in context
     assert "Never use it on your own judgment" in context
     assert "/api/threads/$DISCORD_THREAD_ID/done" not in context
+    # Work left for the user is a card, not prose under a 🏁 (#1909).
+    assert "reread your final reply" in context
 
 
 async def test_prompt_omits_it_without_the_api() -> None:
