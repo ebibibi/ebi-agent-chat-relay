@@ -1300,12 +1300,13 @@ async function capture(text) {
     $("capture-pin").checked = false;
     const started = Boolean(data.item.thread_id);
     await refresh();
-    // Show where it landed: Running once an agent has it, otherwise To do.
-    if (started) { if (state.view !== "ai" && state.view !== "tree") setView("ai"); }
-    else if (state.view !== "todo" && state.view !== "tree") setView("todo");
-    state.selected = data.item.id;
-    renderList();
-    revealSelection();
+    // Stay on the view the user is on; the toast says where it went. Select it only when it
+    // is in this list, so capturing never moves the first column or the selection elsewhere.
+    if (visibleRows().some((r) => r.item?.id === data.item.id)) {
+      state.selected = data.item.id;
+      renderList();
+      revealSelection();
+    }
     toast(data.start_error || (started ? T.started : T.captured));
     return true;
   } catch (err) { toast(err.message); return accepted; }
