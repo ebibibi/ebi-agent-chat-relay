@@ -259,6 +259,7 @@ window.ConsoleNotes = (() => {
           try { await navigator.clipboard.writeText(path); toast(l.copied); } catch (err) { toast(err.message); }
         } }),
         current && current.path === path && !editing ? h("button", { type: "button", class: "btn note-edit-btn", text: l.edit, onclick: edit }) : null,
+        current && current.path === path && window.ConsoleNoteAsk ? window.ConsoleNoteAsk.button({ ask }) : null,
         h("button", { type: "button", class: "btn", text: l.close, onclick: close })),
       h("article", { class: "note-body md", tabindex: "-1" }, ...content)));
     panel.hidden = false;
@@ -284,6 +285,30 @@ window.ConsoleNotes = (() => {
   }
   const cache = (note) => { current = { ...current, ...note }; };
 
+  // Asking the AI about the open note (noteask.js). With unsaved edits the person saves
+  // first: the agent reads the file, so it must see what is on screen. An editor without
+  // changes is simply closed and the request box opens over the note.
+  let askAfterShow = false;
+  function ask() {
+    if (editing) {
+      if (editing.dirty && editing.dirty()) { toast(window.ConsoleNoteAsk.saveFirst()); return; }
+      askAfterShow = true;
+      editing.cancel();
+      return;
+    }
+    window.ConsoleNoteAsk.compose();
+  }
+  // The note changed on disk: show it again where the person was reading.
+  async function reload() {
+    if (!current) return;
+    const scroller = panel && panel.querySelector(".note-body");
+    const top = scroller ? scroller.scrollTop : 0;
+    await show(current.path);
+    const again = panel && panel.querySelector(".note-body");
+    if (again) again.scrollTop = top;
+  }
+  const askContext = { ask, reload, editing: () => Boolean(editing) };
+
   async function show(path, known) {
     if (editing && editing.dirty && editing.dirty() && !confirm(ja() ? "保存していない変更があります。破棄しますか？" : "Discard unsaved changes?")) return;
     editing = null;
@@ -299,6 +324,10 @@ window.ConsoleNotes = (() => {
       const back = h("div", { class: "note-backlinks" }, h("h3", { text: L().backlinks }), h("p", { class: "dim", text: L().loading }));
       frame(note.path, body, back);
       panel.querySelector(".note-body").focus();
+      if (window.ConsoleNoteAsk) {
+        window.ConsoleNoteAsk.attach(note, panel.querySelector(".note-body"), askContext);
+        if (askAfterShow) { askAfterShow = false; window.ConsoleNoteAsk.compose(); }
+      }
       fillEmbeds(body);
       fillBacklinks(note.path, back);
     } catch {
@@ -411,20 +440,27 @@ window.ConsoleNotes = (() => {
     editing = null;
     if (panel) panel.hidden = true;
     current = null;
+    if (window.ConsoleNoteAsk) window.ConsoleNoteAsk.stop();
     const here = typeof state === "object" && state.view ? `#${state.view}${state.open ? "/" + state.open : ""}` : returnHash;
     history.replaceState(null, "", here || "#focus");
   }
   function route() {
     const path = decodeHash();
     if (path) show(path);
-    else if (panel && !panel.hidden) { panel.hidden = true; current = null; }
+    else if (panel && !panel.hidden) {
+      panel.hidden = true;
+      current = null;
+      if (window.ConsoleNoteAsk) window.ConsoleNoteAsk.stop();
+    }
   }
   window.addEventListener("hashchange", route);
   // Escape closes the viewer wherever focus is, unless a dialog above it handles it first.
   // Capture phase: the list's own Escape (close the thread) must not also fire.
   window.addEventListener("keydown", (e) => {
     // While editing, Escape belongs to the editor (closing a completion list, a search panel).
-    if (e.key === "Escape" && panel && !panel.hidden && !document.querySelector(".nsearch, .note-edit")) {
+    // A request being written to the AI is not thrown away by Escape either.
+    if (e.key === "Escape" && panel && !panel.hidden && !document.querySelector(".nsearch, .note-edit")
+        && !(e.target instanceof Element && e.target.closest(".note-ask-compose"))) {
       e.preventDefault();
       e.stopPropagation();
       close();

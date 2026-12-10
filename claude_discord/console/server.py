@@ -82,6 +82,7 @@ from .night import NightSettings
 from .night_desk import NightDesk
 from .night_routes import NightRoutes
 from .night_shift import NightShift
+from .note_ask import NoteAskRoutes
 from .oidc import OidcClient, OidcConfig, provider_name
 from .pages import PageRoutes
 from .parent_mode_routes import ParentModeRoutes
@@ -505,6 +506,9 @@ class ConsoleServer:
         r.add_get(f"{API_PREFIX}/workspace/context", workspace_routes.context)
         r.add_get(f"{API_PREFIX}/workspace/note", workspace_routes.note)
         r.add_put(f"{API_PREFIX}/workspace/note", workspace_routes.save_note)
+        note_ask = NoteAskRoutes(self)
+        r.add_post(f"{API_PREFIX}/workspace/note/ask", note_ask.ask)
+        r.add_get(f"{API_PREFIX}/workspace/note/threads", note_ask.threads)
         r.add_get(f"{API_PREFIX}/workspace/file", workspace_routes.file)
         r.add_get(f"{API_PREFIX}/workspace/backlinks", workspace_routes.backlinks)
         r.add_get(f"{API_PREFIX}/workspace/notes", workspace_routes.notes)
@@ -2206,18 +2210,24 @@ class ConsoleServer:
             return err
         return await self._start_guarded(request.match_info["item_id"], body, request[IDENTITY])
 
-    async def _start_guarded(self, item_id: str, body: dict[str, Any], who: str) -> web.Response:
+    async def _start_guarded(
+        self, item_id: str, body: dict[str, Any], who: str, *, note: str | None = None
+    ) -> web.Response:
+        """Start a captured item's conversation. *note*: told to the agent beside the
+        Workspace brief, never posted as the human's words (e.g. the note it is about)."""
         # A double click must not open two conversations for one item.
         lock = self._start_locks.setdefault(item_id, asyncio.Lock())
         if lock.locked():
             return _error("this item is already being started", 409)
         async with lock:
             try:
-                return await self._start_locked(item_id, body, who)
+                return await self._start_locked(item_id, body, who, note=note)
             finally:
                 self._start_locks.pop(item_id, None)
 
-    async def _start_locked(self, item_id: str, body: dict[str, Any], who: str) -> web.Response:
+    async def _start_locked(
+        self, item_id: str, body: dict[str, Any], who: str, *, note: str | None = None
+    ) -> web.Response:
         item = await self.work_repo.get(item_id)
         if item is None or item.thread_id is not None:
             return _error("only a captured item without a thread can be started", 400)
@@ -2229,6 +2239,7 @@ class ConsoleServer:
             brief = await self._workspace_brief(item_id)
         except WorkspaceError as exc:
             return _error(str(exc), 400)
+        brief = "\n\n".join(p for p in (note, brief) if p) or None
         prompt, err = await self._attach_long_text(prompt)
         if err:
             return err
