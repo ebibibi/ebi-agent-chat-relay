@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Review deck images open full screen (#1903): a card image was squeezed to the card width and the
+  swipe gesture blocked pinch zoom, so small text in a screenshot could not be read. A tap now opens
+  the image fitted to the screen; a second tap shows it at twice the fitted size (at least actual
+  size), −/+ and Ctrl+wheel step the scale, the view scrolls both ways, and ✕ or Escape returns to the
+  same card without answering it.
 - Console layout for FullHD (#1884): below 2400px the list keeps a bounded width (440–540px) and the
   open thread gets the rest, so at 1920 / 1536 CSS px (FullHD at 100% / 125%) the conversation beside
   the situation panel grows from 442 / 353px to 674 / 508px. The menu folds away with « and comes back

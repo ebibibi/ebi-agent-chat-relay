@@ -67,6 +67,31 @@ const posts = [];
     await page.waitForFunction(() => document.querySelector('.review-image').complete);
     if (shots && viewport.width < 640) await page.screenshot({path: `${shots}/1-card.png`});
 
+    // The image is small inside the card, and the card swipes, so a tap opens it full screen:
+    // fit first, then actual size or bigger, scrollable; Escape returns to the same card.
+    await page.locator('.review-image').click();
+    await page.locator('.review-zoom').waitFor();
+    await page.waitForFunction(() => document.querySelector('.review-zoom-img')?.complete);
+    assert.ok(await page.locator('.review-zoom-stage.is-fit').count(), 'opens fitted to the screen');
+    const natural = await page.evaluate(() => document.querySelector('.review-zoom-img').naturalWidth);
+    await page.locator('.review-zoom-in').click(); await page.locator('.review-zoom-in').click();
+    await page.locator('.review-zoom-in').click(); await page.locator('.review-zoom-in').click();
+    const zoomed = await page.evaluate(() => {
+      const stage = document.querySelector('.review-zoom-stage');
+      return {width: document.querySelector('.review-zoom-img').getBoundingClientRect().width,
+        scrolls: stage.scrollWidth > stage.clientWidth, fit: stage.classList.contains('is-fit')};
+    });
+    assert.equal(zoomed.fit, false);
+    assert.ok(zoomed.scrolls, 'a zoomed image scrolls inside the viewer');
+    assert.ok(zoomed.width > viewport.width || zoomed.width >= natural * 0.99, `zoomed to ${zoomed.width}px`);
+    if (shots && viewport.width < 640) await page.screenshot({path: `${shots}/1b-zoomed.png`});
+    await page.locator('.review-zoom-fit').click();
+    assert.ok(await page.locator('.review-zoom-stage.is-fit').count(), 'the fit button goes back');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.review-zoom').count(), 0);
+    assert.equal(await page.locator('.review-card-title').textContent(), 'ヘッダー', 'closing the viewer keeps the card and its answer');
+    assert.equal(await page.evaluate(() => location.hash), `#review/${deck.id}`);
+
     // Card 1: swipe right (mouse drag on a computer, the same pointer events on a phone).
     const box = await page.locator('.review-card').boundingBox();
     const y = box.y + 60;

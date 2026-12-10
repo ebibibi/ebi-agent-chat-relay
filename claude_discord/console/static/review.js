@@ -26,6 +26,7 @@ window.ConsoleReview = (() => {
     sent: "送りました。スレッドのAIが続きを始めます。", loading: "読み込み中…",
     missing: "このレビューは見つかりません", closed: (s) => `このレビューは${s === "submitted" ? "送信済み" : "終了"}です`,
     counts: (c) => `承認 ${c.approve} ・ 差し戻し ${c.reject} ・ 指示 ${c.instruct} ・ 未確認 ${c.unreviewed}`,
+    zoom_open: "タップで拡大", zoom_fit: "画面に合わせる", zoom_in: "拡大", zoom_out: "縮小",
     image_failed: "画像を読み込めませんでした", keys: "← 差し戻し ・ → 承認 ・ ↑ 指示 ・ Z 戻す",
     back_to_cards: "カードに戻る", nothing: "まだ何も答えていません",
   } : {
@@ -38,6 +39,7 @@ window.ConsoleReview = (() => {
     sent: "Sent. The thread's AI continues from it.", loading: "Loading…",
     missing: "This review was not found", closed: (s) => `This review is ${s}`,
     counts: (c) => `Approved ${c.approve} · Sent back ${c.reject} · Instructions ${c.instruct} · Not reviewed ${c.unreviewed}`,
+    zoom_open: "Tap to enlarge", zoom_fit: "Fit to screen", zoom_in: "Zoom in", zoom_out: "Zoom out",
     image_failed: "The image could not be loaded", keys: "← send back · → approve · ↑ instruct · Z undo",
     back_to_cards: "Back to the cards", nothing: "Nothing answered yet",
   };
@@ -53,6 +55,8 @@ window.ConsoleReview = (() => {
   let sending = false;
   let returnHash = "";
   let libs = null;
+  let zoom = null; // the full-screen image viewer, while open
+  let dragged = false; // the last pointer gesture on a card moved it (a swipe, not a tap)
 
   // -- menu -----------------------------------------------------------------------------------
   function onBoard(list) { decks = Array.isArray(list) ? list : []; }
@@ -157,6 +161,7 @@ window.ConsoleReview = (() => {
 
   function draw(notice) {
     if (!panel) return;
+    zoom = null; // redrawing the panel removes an open viewer with it
     const body = h("div", { class: "review-body" });
     if (!deck) body.append(h("p", { class: "review-note", text: L().loading }));
     else if (deck.missing) body.append(h("p", { class: "review-note", text: L().missing }));
@@ -183,8 +188,13 @@ window.ConsoleReview = (() => {
   }
 
   function imageView(c) {
-    const img = h("img", { class: "review-image", alt: c.title });
+    const img = h("img", { class: "review-image", alt: c.title, title: L().zoom_open, role: "button", tabindex: "0" });
     img.referrerPolicy = "no-referrer";
+    // The card swipes, so it cannot also pinch: a tap opens the image full screen instead.
+    img.addEventListener("click", () => { if (!dragged && img.src) openZoom(img.src, c.title); });
+    img.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && img.src) { e.preventDefault(); e.stopPropagation(); openZoom(img.src, c.title); }
+    });
     const failed = () => img.replaceWith(h("p", { class: "review-note", text: L().image_failed }));
     img.addEventListener("error", failed, { once: true });
     if (STORED.test(c.image)) {
@@ -201,6 +211,64 @@ window.ConsoleReview = (() => {
     } else if (/^https:\/\//.test(c.image)) img.src = c.image;
     else failed();
     return img;
+  }
+
+  // -- full-screen image viewer ---------------------------------------------------------------
+  // Fit to the screen first; tap toggles actual size, the buttons and the wheel step the scale,
+  // and the box scrolls both ways (touch-action lets a finger pan and pinch here).
+  function openZoom(src, title) {
+    closeZoom();
+    let scale = 0; // 0 = fit to the screen
+    const img = h("img", { class: "review-zoom-img", alt: title });
+    img.src = src;
+    const stage = h("div", { class: "review-zoom-stage" }, img);
+    const fit = () => Math.min(1, stage.clientWidth / (img.naturalWidth || 1), stage.clientHeight / (img.naturalHeight || 1));
+    const apply = (next, cx, cy) => {
+      const before = scale || fit();
+      scale = next;
+      const now = scale || fit();
+      stage.classList.toggle("is-fit", !scale);
+      img.style.width = scale ? `${Math.round(img.naturalWidth * scale)}px` : "";
+      if (scale && cx !== undefined) { // keep the point under the finger in place
+        const r = stage.getBoundingClientRect();
+        const x = (stage.scrollLeft + cx - r.left) * (now / before), y = (stage.scrollTop + cy - r.top) * (now / before);
+        stage.scrollLeft = x - (cx - r.left); stage.scrollTop = y - (cy - r.top);
+      }
+    };
+    const step = (factor, cx, cy) => apply(Math.max(0.1, Math.min(8, (scale || fit()) * factor)), cx, cy);
+    let moved = null;
+    stage.addEventListener("pointerdown", (e) => { moved = { x: e.clientX, y: e.clientY }; });
+    stage.addEventListener("click", (e) => {
+      if (moved && Math.hypot(e.clientX - moved.x, e.clientY - moved.y) > 8) return; // a pan, not a tap
+      if (e.target !== img) return;
+      apply(scale ? 0 : Math.max(1, fit() * 2), e.clientX, e.clientY);
+    });
+    stage.addEventListener("wheel", (e) => {
+      if (!e.ctrlKey && !e.metaKey && scale) return; // plain wheel scrolls a zoomed image
+      e.preventDefault(); step(e.deltaY < 0 ? 1.25 : 0.8, e.clientX, e.clientY);
+    }, { passive: false });
+    const btn = (cls, text, label, onclick) => h("button", { type: "button", class: `btn ${cls}`, text, "aria-label": label, onclick });
+    zoom = h("div", { class: "review-zoom", role: "dialog", "aria-modal": "true", "aria-label": title, tabindex: "-1" },
+      stage,
+      h("div", { class: "review-zoom-bar" },
+        btn("review-zoom-out", "−", L().zoom_out, () => step(0.8)),
+        btn("review-zoom-fit", "⤢", L().zoom_fit, () => apply(0)),
+        btn("review-zoom-in", "+", L().zoom_in, () => step(1.25)),
+        btn("review-zoom-close", "✕", L().close, closeZoom)));
+    zoom.addEventListener("keydown", (e) => {
+      const keys = { Escape: closeZoom, "+": () => step(1.25), "=": () => step(1.25), "-": () => step(0.8), 0: () => apply(0) };
+      const act = keys[e.key];
+      e.stopPropagation(); // the card's keys (approve, send back) stay off while looking
+      if (act) { e.preventDefault(); act(); }
+    });
+    img.addEventListener("load", () => apply(scale), { once: true });
+    (panel || document.body).append(zoom);
+    zoom.focus({ preventScroll: true });
+  }
+  function closeZoom() {
+    if (!zoom) return;
+    zoom.remove(); zoom = null;
+    panel?.focus({ preventScroll: true });
   }
 
   function loadScript(src) {
@@ -314,11 +382,13 @@ window.ConsoleReview = (() => {
     el.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || e.target.closest("a, button, iframe, textarea")) return;
       start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      dragged = false;
     });
     el.addEventListener("pointermove", (e) => {
       if (!start || e.pointerId !== start.id) return;
       const dx = e.clientX - start.x;
       if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - start.y)) return;
+      dragged = true;
       if (!el.hasPointerCapture(e.pointerId)) el.setPointerCapture(e.pointerId);
       el.style.transform = `translateX(${dx}px) rotate(${dx / 24}deg)`;
       el.classList.toggle("going-ok", dx > SWIPE_PX);
@@ -381,6 +451,7 @@ window.ConsoleReview = (() => {
     draw();
   }
   function hidePanel() {
+    closeZoom();
     if (panel) panel.hidden = true;
     document.body.classList.remove("review-open");
     deck = null;
