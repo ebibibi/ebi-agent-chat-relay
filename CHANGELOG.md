@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Console layout for FullHD (#1884): below 2400px the list keeps a bounded width (440–540px) and the
+  open thread gets the rest, so at 1920 / 1536 CSS px (FullHD at 100% / 125%) the conversation beside
+  the situation panel grows from 442 / 353px to 674 / 508px. The menu folds away with « and comes back
+  with ☰ (remembered per browser), the situation panel takes 42% instead of half and turns into a tab
+  below 720px, and the idle "select several" hint is hidden on windows up to 960px tall. 4K and widths
+  dragged with the column handles are unchanged.
+- The line being read in a child thread no longer shifts by a pixel when a sibling's report above it
+  grows or shrinks (#1884): the family list's lines are whole pixels tall, so scrolling can undo the change exactly.
 - One command registry for every frontend (#1845, ADR-0040): `claude_discord/commands` defines each
   command once (name, arguments, who may run it, handler). The Console's `/` list and the Teams text
   commands come from it, so `/clear`, `/rewind`, `/goal`, `/sandbox`, `/ask`, `/attention`,

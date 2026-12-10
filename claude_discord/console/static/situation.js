@@ -9,7 +9,7 @@
 "use strict";
 window.ConsoleSituation = (() => {
   const REFRESH_MS = 8_000;
-  const SPLIT_MIN_PX = 640; // below this the panel becomes a tab beside the conversation
+  const SPLIT_MIN_PX = 720; // below this the panel becomes a tab beside the conversation
   const STALE_MS = 15 * 60_000;
   const HIDDEN_KEY = "situationHidden";
   const STRINGS = {

@@ -16,7 +16,7 @@ const message = (id, n) => ({ id: `${id}-${n}`, kind: n % 2 ? 'agent' : 'human',
   created_at: '2026-11-09T10:00:00Z',
   content: n % 5 === 1 ? `報告 ${n}\n\n[shot.png](${FILE})\n\n` + '本文の行です。'.repeat(30) : `メッセージ ${n} ` + 'あいうえお'.repeat(40) });
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 1920, 1536, 390]) {
   test(`the text being read stays still across polls at width ${width}`, async (t) => {
     const browser = await chromium.launch({ headless: true,
       executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox'] });
