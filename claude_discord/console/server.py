@@ -428,7 +428,7 @@ class ConsoleServer:
         self._written_back: dict[str, str] = {}
         self._records_task: asyncio.Task[None] | None = None
         self._defaulter: DecisionDefaulter | None = None
-        #: Post-completion note updates (ADR-0043); built on first use.
+        #: Post-completion note updates (ADR-0044); built on first use.
         self._followup: CompletionFollowup | None = None
         self._vault: Vault | None = None
         self._note_index: NoteIndex | None = None
@@ -1758,7 +1758,7 @@ class ConsoleServer:
         return item, workspace
 
     async def _start_followup(self, item: WorkItem) -> dict[str, Any] | None:
-        """Start the post-completion note update (ADR-0043); never fails the Done."""
+        """Start the post-completion note update (ADR-0044); never fails the Done."""
         thread_id = _thread_of(item.id)
         if thread_id is None or self.workspace.root is None:
             return None

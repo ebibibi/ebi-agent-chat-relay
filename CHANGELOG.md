@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the image fitted to the screen; a second tap shows it at twice the fitted size (at least actual
   size), −/+ and Ctrl+wheel step the scale, the view scrolls both ways, and ✕ or Escape returns to the
   same card without answering it.
-- Notes after Done (ADR-0043): when a thread is marked done (Done button, `/api/threads/{id}/complete`,
+- Notes after Done (ADR-0044): when a thread is marked done (Done button, `/api/threads/{id}/complete`,
   evidence-based auto-completion), a follow-up conversation filed under it brings the Workspace notes
   in line with what happened — status.md next actions and `最終更新:`, a log.md entry, the overview or
   goal note where now wrong, the daily note — then closes itself. It forks the finished session on the

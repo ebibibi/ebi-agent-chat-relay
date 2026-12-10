@@ -313,7 +313,7 @@ def mark_parent_thread_name(
     if tag in trimmed:
         return _fit(trimmed)
     # Status markers (✅, ❓ …) stay in front: a finished parent that gains a child
-    # (a completion follow-up, ADR-0043) must still read as finished.
+    # (a completion follow-up, ADR-0044) must still read as finished.
     outcome, scheduled, trimmed = _split_status(trimmed)
     spawn_tag_end = _spawn_tag_end(trimmed)
     if spawn_tag_end:

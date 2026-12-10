@@ -1,4 +1,4 @@
-// Post-completion note update (ADR-0043): when a thread is marked done, a follow-up conversation
+// Post-completion note update (ADR-0044): when a thread is marked done, a follow-up conversation
 // (a fork of it when possible) brings the Workspace notes in line with what happened, then
 // closes itself. The nav line shows whether it is on; its panel switches it and, optionally,
 // pins the AI it runs on (default: the finished thread's own AI, which keeps the prompt cache).

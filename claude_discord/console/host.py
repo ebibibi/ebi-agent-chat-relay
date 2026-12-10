@@ -206,7 +206,7 @@ class ConsoleSessionHost:
         so that turn resumes it; a fork branches it on that turn and leaves the
         conversation it came from unchanged. *near* is not needed here: every
         Console conversation lives in the same list. *parent_thread_id* files it
-        under that thread the way a spawned child is (completion follow-ups, ADR-0043).
+        under that thread the way a spawned child is (completion follow-ups, ADR-0044).
         """
         import uuid
 

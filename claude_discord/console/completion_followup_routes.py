@@ -1,4 +1,4 @@
-"""Console routes for the post-completion note update (ADR-0043).
+"""Console routes for the post-completion note update (ADR-0044).
 
 ``GET /api/defaults/completion-followup[?backend=<name>]``
     ``{"enabled", "forced", "store", "ai": null|{"backend","model","effort"}, "backends",

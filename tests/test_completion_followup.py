@@ -1,4 +1,4 @@
-"""Post-completion note update: a follow-up conversation after Done (ADR-0043)."""
+"""Post-completion note update: a follow-up conversation after Done (ADR-0044)."""
 
 from __future__ import annotations
 

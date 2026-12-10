@@ -1,6 +1,6 @@
 ---
 type: adr
-id: ADR-0043
+id: ADR-0044
 title: Update the Workspace notes in a forked follow-up conversation when a thread is marked done
 decision: When a person (Done button, /api/threads/{id}/complete) or evidence-based auto-completion marks a thread done, the Console starts one follow-up conversation filed under it. It forks the finished session (--fork-session) on the same backend, model and effort when it can, and otherwise starts fresh with the summary, the notes the thread wrote, its last messages and the Workspace binding. It edits only Workspace notes, closes itself after a successful turn, never triggers another follow-up, and runs at most once per stretch of activity. While it runs, the string-matching Done mirror is skipped. Off by default (Console setting or CCDB_COMPLETION_FOLLOWUP); the follow-up's AI can be pinned in the Console.
 status: accepted
@@ -11,7 +11,7 @@ scope: repository
 extends: ADR-0042
 ---
 
-# ADR-0043: Update the Workspace notes in a forked follow-up conversation when a thread is marked done
+# ADR-0044: Update the Workspace notes in a forked follow-up conversation when a thread is marked done
 
 ## Context
 

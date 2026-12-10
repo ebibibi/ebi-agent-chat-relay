@@ -1,4 +1,4 @@
-"""Bring the notes up to date after a person finishes a thread (ADR-0043).
+"""Bring the notes up to date after a person finishes a thread (ADR-0044).
 
 When a thread is marked done — the Console's Done button, ``/api/threads/{id}/complete`` or an
 evidence-based automatic completion — a *follow-up* conversation starts beside it. It carries the
