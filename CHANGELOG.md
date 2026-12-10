@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Decision requests are easier to send (#1909): about a quarter were refused, most by a few
+  characters. The relay now repairs small slips (a line a little over its limit, a card a little
+  over 300 characters, line breaks, detail parts that copy the card) and returns them in
+  `warnings`; a review may point at a file queued in the attachment marker. Refusals say per
+  field how much to cut and carry `reasons` codes, which are also logged (never the text). The
+  agent guide asks for proposals and checks as ❓ cards, and `/candidate` returns a `check`
+  reminding the agent to card work left for the person instead of leaving it under 🏁.
+
 - Review deck images open full screen (#1903): a card image was squeezed to the card width and the
   swipe gesture blocked pinch zoom, so small text in a screenshot could not be read. A tap now opens
   the image fitted to the screen; a second tap shows it at twice the fitted size (at least actual
