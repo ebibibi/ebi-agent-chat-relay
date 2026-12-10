@@ -204,6 +204,10 @@ class WaitWatcherCog(commands.Cog):
         if located is not None and located.host is not None:
             await located.host.inject(thread_id, prompt, author="wait", interrupt=False)
             return True
+        # Startup adoption may not have registered the conversation yet. A
+        # headless bot never logs into Discord; retry once a host can find it.
+        if getattr(self.bot, "headless", False) is True:
+            return False
         cog = self.bot.cogs.get("ClaudeChatCog")
         if cog is None:
             return False
