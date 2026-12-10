@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -180,6 +180,65 @@ async def test_failed_delivery_is_retried_not_lost(repo: WaitRepository) -> None
     loaded = await repo.get(wait.id)
     assert loaded is not None and loaded.status == "done"
     assert len(deliver.calls) == 2
+
+
+@pytest.mark.parametrize("frontend", ["console", "teams"])
+async def test_headless_wait_retries_until_a_frontend_owns_it(
+    repo: WaitRepository, monkeypatch, caplog, frontend: str
+) -> None:
+    """#1883: startup adoption must not fall back to an uninitialised Discord client."""
+    from claude_discord.bot import ClaudeDiscordBot
+    from claude_discord.conversation_reach import Located
+
+    wait = await _register(repo)
+    bot = ClaudeDiscordBot(channel_id=0, headless=True)
+    bot.fetch_channel = AsyncMock(side_effect=AssertionError("Discord is disabled"))
+    # The chat Cog is installed even in headless deployments.
+    monkeypatch.setattr(type(bot), "cogs", property(lambda self: {"ClaudeChatCog": MagicMock()}))
+    locate = AsyncMock(return_value=None)
+    monkeypatch.setattr("claude_discord.conversation_reach.locate_conversation", locate)
+    clock = FakeClock(1060.0)
+    cog = WaitWatcherCog(bot, repo, probe=FakeProbe(ProbeResult(0, "green")), clock=clock)
+
+    await cog.tick()
+    await cog.drain()
+    bot.fetch_channel.assert_not_awaited()
+    assert not [record for record in caplog.records if record.levelname == "ERROR"]
+    loaded = await repo.get(wait.id)
+    assert loaded is not None
+    assert (loaded.status, loaded.delivery_failures) == ("active", 1)
+
+    host = MagicMock(inject=AsyncMock())
+    locate.return_value = Located(frontend=frontend, surface=None, host=host)
+    clock.now = loaded.next_check_at
+    await cog.tick()
+    await cog.drain()
+    loaded = await repo.get(wait.id)
+    assert loaded is not None and loaded.status == "done"
+    host.inject.assert_awaited_once()
+    assert host.inject.call_args.args[0] == wait.thread_id
+    assert host.inject.call_args.kwargs == {"author": "wait", "interrupt": False}
+    bot.fetch_channel.assert_not_awaited()
+
+
+async def test_discord_wait_still_fetches_and_resumes(repo: WaitRepository, monkeypatch) -> None:
+    import discord
+
+    monkeypatch.setattr(
+        "claude_discord.conversation_reach.locate_conversation", AsyncMock(return_value=None)
+    )
+    chat = MagicMock(deliver_relayed_message=AsyncMock())
+    thread = MagicMock(spec=discord.Thread)
+    bot = MagicMock(
+        headless=False,
+        cogs={"ClaudeChatCog": chat},
+        get_channel=MagicMock(return_value=None),
+        fetch_channel=AsyncMock(return_value=thread),
+    )
+    cog = WaitWatcherCog(bot, repo)
+    assert await cog._deliver_to_discord(42, "ready") is True
+    bot.fetch_channel.assert_awaited_once_with(42)
+    chat.deliver_relayed_message.assert_awaited_once_with(thread, "ready", interrupt=False)
 
 
 async def test_delivery_that_raises_is_retried(repo: WaitRepository) -> None:
