@@ -1,0 +1,58 @@
+/* The goal tree (goaltree.js, ADR-0042 preview): top nodes as cards, the level under them always shown. */
+.gtr-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: 12px; }
+.gtr-heading { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.gtr-badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); }
+.gtr-facts { font-size: 12px; }
+.gtr-add { margin-bottom: 12px; }
+
+.gtr-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 10px; margin-bottom: 12px; }
+.gtr-card.inactive { opacity: .6; }
+.gtr-section { background: transparent; border-style: dashed; }
+.gtr-section-head { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 600; padding: 4px 0; }
+.gtr-section-head:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+.gtr-empty { margin: 6px 0 0 4px; font-size: 13px; }
+
+.gtr-line { padding: 5px 0; border-top: 1px solid var(--line); }
+.gtr-line.gtr-head { border-top: 0; padding-top: 2px; }
+.gtr-line.depth-1 { padding-left: 10px; }
+.gtr-line.depth-2 { padding-left: 30px; }
+.gtr-line.depth-3 { padding-left: 50px; }
+.gtr-line.depth-4 { padding-left: 70px; }
+.gtr-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.gtr-title { all: unset; font-weight: 500; overflow-wrap: anywhere; }
+button.gtr-title { cursor: pointer; }
+button.gtr-title:hover { color: var(--accent); }
+button.gtr-title:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+.gtr-title.head { font-size: 15px; font-weight: 700; }
+.gtr-caret { display: inline-block; width: 1em; color: var(--dim); }
+.gtr-spacer { flex: 1 1 auto; }
+.gtr-chip { font-size: 12px; padding: 0 7px; border-radius: 999px; background: var(--raise); border: 1px solid var(--line); line-height: 20px; white-space: nowrap; }
+button.gtr-chip { cursor: pointer; color: inherit; font: inherit; font-size: 12px; }
+.gtr-chip.on { border-color: var(--accent); }
+.gtr-chip.run { color: var(--ai); }
+.gtr-chip.you { color: var(--me); }
+.gtr-chip.warn { color: var(--err); }
+.gtr-ms { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--dim); }
+.gtr-bar { display: inline-block; width: 54px; height: 6px; background: var(--raise); border-radius: 3px; overflow: hidden; }
+.gtr-bar i { display: block; height: 100%; background: var(--ai); }
+.gtr-next, .gtr-done { font-size: 12px; margin: 2px 0 0 1.4em; overflow-wrap: anywhere; }
+.gtr-note { text-decoration: none; font-size: 13px; opacity: .7; }
+.gtr-note:hover { opacity: 1; }
+.gtr-menu { padding: 0 8px; min-width: 32px; }
+.gtr-pop .gtr-danger { color: var(--err); }
+
+.gtr-threads-list { list-style: none; margin: 2px 0 4px; padding: 0 0 0 24px; }
+.gtr-threads-list.depth-2 { padding-left: 44px; }
+.gtr-threads-list.depth-3, .gtr-threads-list.depth-4 { padding-left: 64px; }
+.gtr-thread-go { all: unset; cursor: pointer; display: flex; gap: 6px; align-items: baseline; width: 100%; padding: 2px 0; font-size: 13px; }
+.gtr-thread-go:hover .gtr-thread-title { color: var(--accent); }
+.gtr-thread-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gtr-thread.done { opacity: .6; }
+.gtr-thread.you .gtr-thread-st { color: var(--me); }
+.gtr-thread-at { font-size: 11px; }
+
+@media (max-width: 720px) {
+  .gtr-card { padding: 6px 8px 8px; }
+  .gtr-line.depth-2 { padding-left: 20px; }
+  .gtr-line.depth-3, .gtr-line.depth-4 { padding-left: 30px; }
+}

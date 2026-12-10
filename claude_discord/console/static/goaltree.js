@@ -1,0 +1,450 @@
+// The goal tree (ADR-0042, preview behind CCDB_CONSOLE_GOAL_TREE): the Workspace folder tree
+// with the goals note's pillars on top. Every top node is a card that always shows the level
+// right under it (a sub-pillar, a context or a project, all alike); deeper levels open on tap.
+// Each line says what moves now (running, waiting on you), the next step and milestones.
+//
+// A folder's place is one frontmatter key in its own file (goal: top | <pillar id> | none).
+// The ⋯ menu writes it through POST /goals/tree with the file's revision; every change offers
+// "undo" (the previous value, sent back the same way). A 409 means the file changed in
+// Obsidian meanwhile: the tree reloads and nothing is overwritten.
+//
+// goals.js calls paint() instead of the dashboard when GET /goals says tree_preview.
+// Loaded before goals.js and app.js; draws into its own box (#goals-tree).
+"use strict";
+
+window.ConsoleGoalTree = (() => {
+  const RELOAD_MS = 15000;
+  const STR = {
+    en: {
+      title: "🧭 Goal tree", preview: "Preview", loading: "Loading the goal tree…",
+      loose: (n) => `Not placed yet (${n})`, loose_hint: "Folders with no parent in the tree. Put each under a goal with one tap.",
+      unbound: (n) => `${n} open threads are bound to no folder`,
+      stale: (n) => `Threads pointing at folders that no longer exist (${n})`,
+      stale_hint: "The folder was moved or renamed. Rebind its threads to where it lives now.",
+      rebind_to: (p) => `→ ${p}`, rebind_pick: "Choose a folder ▾", rebound: (n, p) => `Rebound ${n} threads to ${p}`,
+      folder_pick: "Which folder?",
+      out: (n) => `Taken out (${n})`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "running", yours_hint: "waiting on you",
+      next: "Next:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `next milestone: ${n}`,
+      done_when: "Done when:", no_done_when: "🎯 done-when not written", open: "Open", close: "Close",
+      threads: (n) => `🧵 ${n}`, threads_hint: "Conversations placed here", none: "Nothing here yet.",
+      menu: "Move", menu_hint: "Choose where this goes in the tree", put: "🎯 Put under a goal ▾",
+      top: "⬆ At the top", under: (t) => `🧭 Under ${t}`, back: (t) => `↩ Back to its folder parent${t ? ` (${t})` : ""}`,
+      remove: (n) => `✕ Take out of the tree${n ? ` (with ${n} below)` : ""}`, restore: "↩ Back into the tree",
+      confirm_remove: (t, n) => `Take "${t}" out of the goal tree${n ? ` together with ${n} folder(s) below it` : ""}? (One tap undoes it.)`,
+      saved: (t) => `Moved: ${t}`, removed: (t) => `Taken out: ${t}`, undo: "↩ Undo", undone: "Undone",
+      conflict: "The folder's file changed in the meantime; reloaded. Try again.",
+      why: { frontmatter: "set on the folder", note: "from the goals note's projects line", folder: "follows its folder", heading: "heading in the goals note" },
+      unknown: (v) => `⚠ goal: ${v} matches no goal`, pick: "Where should it go?", note: "📝",
+      kind: { pillar: "🧭", context: "🗃️", project: "🗂️" }, paused: "⏸", done: "✅",
+    },
+    ja: {
+      title: "🧭 目標の木", preview: "プレビュー", loading: "目標の木を読み込み中…",
+      loose: (n) => `どこにも入っていない（${n}）`, loose_hint: "木の中に親がないフォルダです。1タップで目標の下に入れられます。",
+      unbound: (n) => `どのフォルダにも紐づかないスレッド ${n}件`,
+      stale: (n) => `存在しないフォルダを指すスレッド（${n}件）`,
+      stale_hint: "フォルダが移動・改名されています。いまの場所へ付け替えてください。",
+      rebind_to: (p) => `→ ${p} に付け替える`, rebind_pick: "別のフォルダを選ぶ ▾", rebound: (n, p) => `${n}件を ${p} に付け替えました`,
+      folder_pick: "どのフォルダ？",
+      out: (n) => `外したもの（${n}）`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "実行中", yours_hint: "あなた待ち",
+      next: "次:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `次のマイルストーン: ${n}`,
+      done_when: "完了条件:", no_done_when: "🎯 完了条件が未定義", open: "開く", close: "閉じる",
+      threads: (n) => `🧵 ${n}`, threads_hint: "ここに入っているスレッド", none: "まだ何もありません。",
+      menu: "移す", menu_hint: "木のどこに置くかを選ぶ", put: "🎯 目標の木に入れる ▾",
+      top: "⬆ いちばん上に置く", under: (t) => `🧭 「${t}」の下へ`, back: (t) => `↩ フォルダ上の親に戻す${t ? `（${t}）` : ""}`,
+      remove: (n) => `✕ 目標の木から外す${n ? `（配下 ${n}件ごと）` : ""}`, restore: "↩ 木に戻す",
+      confirm_remove: (t, n) => `「${t}」を目標の木から外しますか？${n ? `配下のフォルダ ${n}件も一緒に外れます。` : ""}（あとで1タップで戻せます）`,
+      saved: (t) => `移しました: ${t}`, removed: (t) => `外しました: ${t}`, undo: "↩ 元に戻す", undone: "元に戻しました",
+      conflict: "フォルダのファイルが別の場所で更新されたので読み直しました。もう一度操作してください。",
+      why: { frontmatter: "フォルダに設定", note: "目標ノートのプロジェクト行から", folder: "フォルダ上の親についていく", heading: "目標ノートの見出し" },
+      unknown: (v) => `⚠ goal: ${v} に当たる目標がありません`, pick: "どこに置きますか？", note: "📝",
+      kind: { pillar: "🧭", context: "🗃️", project: "🗂️" }, paused: "⏸", done: "✅",
+    },
+  };
+  const L = () => STR[document.documentElement.lang === "ja" ? "ja" : "en"];
+  const box = () => document.getElementById("goals-tree");
+
+  let data = null;
+  let loadedAt = 0;
+  let loading = null;
+  let actions = null;
+  let paintedSig = "";
+  let addNode = null;
+  let addSig = "";
+
+  // Which nodes are opened (deeper than the always-shown level) and which show their threads.
+  const stored = (name) => {
+    try { return new Set(JSON.parse(localStorage.getItem(name) || "[]")); } catch { return new Set(); }
+  };
+  const opened = stored("goalTreeOpen");
+  const threadsShown = stored("goalTreeThreads");
+  const sections = stored("goalTreeSections");
+  function flip(set, name, key) {
+    if (set.has(key)) set.delete(key); else set.add(key);
+    localStorage.setItem(name, JSON.stringify([...set]));
+    draw(true);
+  }
+
+  async function load(force = false) {
+    if (loading) return loading;
+    if (!force && data && Date.now() - loadedAt < RELOAD_MS) return null;
+    loading = (async () => {
+      const since = data && data.sig ? `?since=${encodeURIComponent(data.sig)}` : "";
+      try {
+        const got = await api(`/goals/tree${since}`);
+        if (!(got && got.unchanged && data && data.sig === got.sig)) data = got;
+      } catch (err) {
+        data = { available: false, reason: "error", error: err.message };
+      } finally {
+        loadedAt = Date.now();
+        loading = null;
+      }
+      draw();
+    })();
+    return loading;
+  }
+
+  function hide() {
+    const el = box();
+    if (el) el.hidden = true;
+  }
+
+  // -- writing ----------------------------------------------------------------------------
+  async function place(node, value, { quiet = false } = {}) {
+    const l = L();
+    let answer;
+    try {
+      answer = await api("/goals/tree", { method: "POST", body: { path: node.path, value, revision: node.revision } });
+    } catch (err) {
+      toast(err.status === 409 ? l.conflict : err.message);
+      await load(true);
+      return;
+    }
+    await load(true);
+    if (quiet) { toast(l.undone); return; }
+    undoToast(value === "none" ? l.removed(node.title) : l.saved(node.title), async () => {
+      const again = { ...node, revision: answer.revision };
+      await place(again, answer.previous, { quiet: true });
+    });
+  }
+
+  async function rebind(from, to) {
+    const l = L();
+    let answer;
+    try {
+      answer = await api("/goals/tree/rebind", { method: "POST", body: { from, to } });
+    } catch (err) {
+      toast(err.message);
+      await load(true);
+      return;
+    }
+    await load(true);
+    undoToast(l.rebound(answer.count, to), async () => {
+      try {
+        await api("/goals/tree/rebind", { method: "POST", body: { restore: answer.restore } });
+        toast(l.undone);
+      } catch (err) { toast(err.message); }
+      await load(true);
+    });
+  }
+
+  function undoToast(text, undo) {
+    const l = L();
+    const t = h("div", { class: "toast undo", role: "status" },
+      h("span", { text }),
+      h("button", { class: "btn", type: "button", text: l.undo, onclick: async () => { t.remove(); await undo(); } }));
+    showToast(t);
+    setTimeout(() => t.remove(), 10000);
+  }
+
+  // The ⋯ menu: the top, every pillar, back to the folder parent, or out of the tree.
+  function picker(node, anchor) {
+    document.querySelector(".ws-bind-pop")?.remove();
+    const l = L();
+    const nodes = data.nodes;
+    const options = [];
+    if (node.setting !== "top") options.push({ label: l.top, run: () => place(node, "top") });
+    for (const p of data.pillars) {
+      if (p.state !== "active" || node.setting === p.id) continue;
+      const indent = "　".repeat(p.depth || 0);
+      options.push({ label: indent + l.under(`${p.number ? `${p.number} ` : ""}${p.title}`), run: () => place(node, p.id) });
+    }
+    if (node.setting) {
+      const fallback = node.default && nodes[node.default] ? nodes[node.default].title : "";
+      options.push({ label: l.back(fallback), run: () => place(node, null) });
+    }
+    if (node.setting !== "none") {
+      options.push({ label: l.remove(node.follow), danger: true, run: () => {
+        if (confirm(l.confirm_remove(node.title, node.follow))) return place(node, "none");
+        return null;
+      } });
+    }
+    popup(anchor, l.pick, l.menu_hint, options);
+  }
+
+  function popup(anchor, label, title, options) {
+    const input = h("input", { type: "search", class: "ws-bind-search", placeholder: label, "aria-label": label });
+    const list = h("div", { class: "ws-bind-list", role: "listbox" });
+    const close = () => { pop.remove(); document.removeEventListener("mousedown", outside, true); };
+    const fill = () => {
+      const q = input.value.trim().toLowerCase();
+      list.replaceChildren(...options.filter((o) => !q || o.label.toLowerCase().includes(q)).map((o) =>
+        h("button", { type: "button", role: "option", class: "ws-bind-option" + (o.danger ? " gtr-danger" : ""),
+          onclick: async () => { close(); await o.run(); }, text: o.label })));
+    };
+    input.addEventListener("input", fill);
+    input.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+    const pop = h("div", { class: "ws-bind-pop goal-pop gtr-pop", role: "dialog", "aria-label": title }, input, list);
+    const outside = (e) => { if (!pop.contains(e.target) && e.target !== anchor) close(); };
+    document.addEventListener("mousedown", outside, true);
+    anchor.after(pop);
+    fill();
+    input.focus();
+  }
+
+  // -- one line ---------------------------------------------------------------------------
+  const noteHref = (node) => node.kind === "pillar"
+    ? (data.note ? `#note/${encodeURI(data.note.path)}` : null)
+    : `#note/${encodeURI(node.file || `02_Contexts/${node.path}/AGENTS.md`)}`;
+
+  function live(node) {
+    const l = L();
+    const c = node.counts || {};
+    return [
+      c.running ? h("span", { class: "gtr-chip run", title: l.running_hint, text: l.running(c.running) }) : null,
+      c.yours ? h("span", { class: "gtr-chip you", title: l.yours_hint, text: l.yours(c.yours) }) : null,
+    ];
+  }
+
+  function milestones(node) {
+    const m = node.milestones;
+    if (!m || !m.total) return null;
+    const l = L();
+    const pct = Math.round((m.done / m.total) * 100);
+    return h("span", { class: "gtr-ms", title: m.next ? l.ms_next(m.next.name) : "" },
+      h("span", { class: "gtr-bar", role: "img", "aria-label": `${m.done}/${m.total}` }, h("i", { style: { width: `${pct}%` } })),
+      h("span", { text: l.ms(m.done, m.total) }));
+  }
+
+  function nextLine(node) {
+    const l = L();
+    const text = node.next || node.focus || (node.milestones?.next ? l.ms_next(node.milestones.next.name) : null);
+    if (!text) return null;
+    return h("div", { class: "gtr-next dim", text: `${l.next} ${text}` });
+  }
+
+  function line(node, depth, { head = false } = {}) {
+    const l = L();
+    const kids = node.children.length;
+    const items = node.items.length;
+    const canOpen = !head && kids > 0;
+    const isOpen = opened.has(node.id);
+    const title = `${node.number ? `${node.number} ` : ""}${node.title}`;
+    const mark = node.state === "paused" ? l.paused : node.state === "done" ? l.done : "";
+    const why = l.why[node.why] || "";
+    const titleNode = canOpen
+      ? h("button", { type: "button", class: "gtr-title", "aria-expanded": isOpen ? "true" : "false",
+          title: isOpen ? l.close : l.open, onclick: () => flip(opened, "goalTreeOpen", node.id) },
+          h("span", { class: "gtr-caret", text: isOpen ? "▾" : "▸" }), `${l.kind[node.kind] || ""} ${mark}${title}`)
+      : h("span", { class: "gtr-title" + (head ? " head" : "") }, `${l.kind[node.kind] || ""} ${mark}${title}`);
+    const href = noteHref(node);
+    return h("div", { class: `gtr-line depth-${Math.min(depth, 4)}` + (head ? " gtr-head" : ""), "data-node": node.id, title: why },
+      h("div", { class: "gtr-main" },
+        titleNode,
+        ...live(node),
+        milestones(node),
+        items ? h("button", { type: "button", class: "gtr-chip gtr-threads" + (threadsShown.has(node.id) ? " on" : ""),
+          title: l.threads_hint, onclick: () => flip(threadsShown, "goalTreeThreads", node.id), text: l.threads(items) }) : null,
+        node.unknown ? h("span", { class: "gtr-chip warn", text: l.unknown(node.setting) }) : null,
+        node.kind === "project" && !node.done_when ? h("span", { class: "gtr-chip dim", text: l.no_done_when }) : null,
+        h("span", { class: "gtr-spacer" }),
+        href ? h("a", { class: "gtr-note", href, title: href.slice(6), text: l.note }) : null,
+        node.kind !== "pillar" ? h("button", { type: "button", class: "btn ghost gtr-menu", title: l.menu_hint, "aria-label": l.menu_hint,
+          onclick: (e) => picker(node, e.currentTarget), text: "⋯" }) : null),
+      head && node.done_when ? h("div", { class: "gtr-done dim", text: `${l.done_when} ${node.done_when}` }) : null,
+      nextLine(node));
+  }
+
+  // Threads placed on one node: parents only (a child thread is reached from its parent).
+  const isRunning = (i) => i.running || i.status === "running";
+  const rank = (i) => (i.bucket === "me" ? 0 : isRunning(i) ? 1 : i.bucket === "done" ? 3 : 2);
+  function threads(node, depth) {
+    const byId = state.byId;
+    const members = new Set(node.items);
+    const list = node.items.map((id) => byId.get(id)).filter((i) => i && !(i.parent_id && members.has(i.parent_id)))
+      .sort((a, b) => rank(a) - rank(b) || (b.last_activity_at || "").localeCompare(a.last_activity_at || ""));
+    if (!list.length) return null;
+    return h("ul", { class: `gtr-threads-list depth-${Math.min(depth, 4)}` }, ...list.map((item) =>
+      h("li", { class: "gtr-thread" + (isRunning(item) ? " run" : item.bucket === "me" ? " you" : "") + (item.bucket === "done" ? " done" : "") },
+        h("button", { type: "button", class: "gtr-thread-go", onclick: () => openItem(item.id) },
+          h("span", { class: "gtr-thread-st", text: STATUS_ICON[item.status] || "·" }),
+          h("span", { class: "gtr-thread-title", text: item.title || item.id }),
+          h("span", { class: "dim gtr-thread-at", text: item.last_activity_at ? rel(item.last_activity_at) : "" })))));
+  }
+
+  // A node's children, and theirs when opened. The first level under a card is always shown.
+  function placed(node, depth, out) {
+    if (!threadsShown.has(node.id)) return;
+    const list = threads(node, depth);
+    if (list) out.push(list);
+  }
+
+  function branch(node, depth, out) {
+    for (const id of node.children) {
+      const child = data.nodes[id];
+      if (!child) continue;
+      out.push(line(child, depth));
+      placed(child, depth + 1, out);
+      if (opened.has(id)) branch(child, depth + 1, out);
+    }
+  }
+
+  function card(node) {
+    const out = [line(node, 0, { head: true })];
+    placed(node, 1, out);
+    branch(node, 1, out);
+    if (!node.children.length && !node.items.length) out.push(h("p", { class: "dim gtr-empty", text: L().none }));
+    return h("section", { class: "gtr-card" + (node.state && node.state !== "active" ? " inactive" : ""), "data-node": node.id }, ...out);
+  }
+
+  function section(key, label, hint, nodes) {
+    if (!nodes.length) return null;
+    const l = L();
+    const isOpen = sections.has(key);
+    const rows = [];
+    if (isOpen) {
+      for (const node of nodes) {
+        rows.push(h("div", { class: "gtr-line gtr-loose", "data-node": node.id },
+          h("div", { class: "gtr-main" },
+            h("span", { class: "gtr-title" }, `${l.kind[node.kind] || ""} ${node.path || node.title}`),
+            ...live(node),
+            node.unknown ? h("span", { class: "gtr-chip warn", text: l.unknown(node.setting) }) : null,
+            h("span", { class: "gtr-spacer" }),
+            key === "out"
+              ? h("button", { type: "button", class: "btn ghost", text: l.restore, onclick: () => place(node, null) })
+              : h("button", { type: "button", class: "btn gtr-put", text: l.put, onclick: (e) => picker(node, e.currentTarget) }))));
+      }
+    }
+    return h("section", { class: "gtr-card gtr-section" },
+      h("button", { type: "button", class: "gtr-section-head", "aria-expanded": isOpen ? "true" : "false", title: hint || "",
+        onclick: () => flip(sections, "goalTreeSections", key) },
+        h("span", { class: "gtr-caret", text: isOpen ? "▾" : "▸" }), label),
+      ...rows);
+  }
+
+  function staleSection() {
+    const list = data.stale_paths || [];
+    if (!list.length) return null;
+    const l = L();
+    const isOpen = sections.has("stale");
+    const folders = Object.values(data.nodes).filter((n) => n.kind !== "pillar").map((n) => n.path).sort();
+    const rows = !isOpen ? [] : list.map((s) => h("div", { class: "gtr-line gtr-loose gtr-stale" },
+      h("div", { class: "gtr-main" },
+        h("span", { class: "gtr-title" }, `🗂️ ${s.path}`),
+        h("span", { class: "gtr-chip", text: `🧵 ${s.count}` }),
+        h("span", { class: "gtr-spacer" }),
+        s.guess ? h("button", { type: "button", class: "btn gtr-put", text: l.rebind_to(s.guess), onclick: () => rebind(s.path, s.guess) }) : null,
+        h("button", { type: "button", class: "btn ghost", text: l.rebind_pick, onclick: (e) => {
+          document.querySelector(".ws-bind-pop")?.remove();
+          popup(e.currentTarget, l.folder_pick, l.folder_pick, folders.map((p) => ({ label: p, run: () => rebind(s.path, p) })));
+        } }))));
+    return h("section", { class: "gtr-card gtr-section" },
+      h("button", { type: "button", class: "gtr-section-head", "aria-expanded": isOpen ? "true" : "false", title: l.stale_hint,
+        onclick: () => flip(sections, "goalTreeSections", "stale") },
+        h("span", { class: "gtr-caret", text: isOpen ? "▾" : "▸" }), l.stale(data.stale)),
+      isOpen ? h("p", { class: "dim gtr-empty", text: l.stale_hint }) : null,
+      ...rows);
+  }
+
+  function header() {
+    const l = L();
+    const facts = [];
+    if (data.unbound?.length) facts.push(l.unbound(data.unbound.length));
+    return h("div", { class: "gtr-top" },
+      h("div", { class: "gtr-heading" }, h("strong", { text: l.title }), h("span", { class: "gtr-badge", text: l.preview })),
+      facts.length ? h("div", { class: "dim gtr-facts", text: facts.join(" · ") }) : null);
+  }
+
+  function addBar(add) {
+    const dash = window.ConsoleGoalsDash?.strings?.() || {};
+    return h("div", { class: "gd-add gtr-add" },
+      h("div", { class: "gd-add-head" },
+        h("button", { type: "button", class: "btn gd-add-goal" + (add.open ? " ghost" : " primary"), title: dash.add_hint || "",
+          "aria-expanded": add.open ? "true" : "false", onclick: () => add.toggle(), text: add.open ? dash.add_close : dash.add_goal })),
+      add.open ? add.form() : null);
+  }
+
+  // -- drawing ----------------------------------------------------------------------------
+  // The whole body is rebuilt only when what it shows changed; the pillar form being typed
+  // in is a separate node and stays.
+  function draw(force = false) {
+    const el = box();
+    if (!el || el.hidden) return;
+    if (!data) {
+      el.replaceChildren(h("p", { class: "dim gtr-loading", text: L().loading }));
+      paintedSig = "";
+      addNode = null;
+      return;
+    }
+    el.querySelector(":scope > .gtr-loading")?.remove();
+    const sig = JSON.stringify([document.documentElement.lang, data.sig || data, [...opened], [...threadsShown],
+      [...sections], state.items.length]);
+    let head = el.querySelector(":scope > .gtr-top");
+    let body = el.querySelector(":scope > .gtr-body");
+    if (force || sig !== paintedSig || !body || !head) {
+      const nextHead = data.available ? header() : h("div", { class: "gtr-top" });
+      const next = h("div", { class: "gtr-body" }, ...render());
+      if (head) head.replaceWith(nextHead); else el.prepend(nextHead);
+      if (body) body.replaceWith(next); else el.append(next);
+      head = nextHead;
+      body = next;
+      paintedSig = sig;
+    }
+    placeAdd(el, body);
+  }
+
+  function placeAdd(el, body) {
+    const add = actions?.add;
+    if (!add || !data || !data.available) { if (addNode) addNode.remove(); addNode = null; return; }
+    const sig = JSON.stringify([document.documentElement.lang, add.open]);
+    const kept = addNode && addNode.isConnected;
+    const typing = kept && addNode.contains(document.activeElement) && document.activeElement.matches("textarea, input, select");
+    if (kept && (sig === addSig || (add.open && typing))) return;
+    const next = addBar(add);
+    if (kept) addNode.replaceWith(next); else el.insertBefore(next, body);
+    addNode = next;
+    addSig = sig;
+  }
+
+  function render() {
+    const l = L();
+    if (!data.available) return [h("p", { class: "dim", text: data.error || data.reason || "" })];
+    const nodes = data.nodes;
+    const roots = data.roots.map((id) => nodes[id]).filter(Boolean);
+    const active = roots.filter((n) => !n.state || n.state === "active");
+    const rest = roots.filter((n) => n.state && n.state !== "active");
+    const loose = data.loose.map((id) => nodes[id]).filter(Boolean);
+    const out = Object.values(nodes).filter((n) => n.kind !== "pillar" && n.setting === "none");
+    return [
+      staleSection(),
+      section("loose", l.loose(loose.length), l.loose_hint, loose),
+      ...active.map(card),
+      ...rest.map(card),
+      section("out", l.out(out.length), "", out),
+    ].filter(Boolean);
+  }
+
+  // goalsSig: the goals note's signature; a pillar added or renamed there reloads the tree.
+  let goalsSig = null;
+  function paint(goalActions, sig = null) {
+    actions = goalActions;
+    const el = box();
+    if (!el) return;
+    el.hidden = false;
+    const changed = goalsSig !== null && sig !== goalsSig;
+    goalsSig = sig;
+    load(changed);
+    draw();
+  }
+
+  return { paint, hide, load };
+})();

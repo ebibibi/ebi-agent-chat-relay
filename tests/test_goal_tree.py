@@ -225,3 +225,55 @@ def test_busy_children_come_first_and_pillars_keep_note_order():
     items = [item("t1", "A/b", bucket="me")]
     tree = gt.build([], folders, items, now=NOW)
     assert tree["nodes"]["f:A"]["children"] == ["f:A/b", "f:A/a"]
+
+
+# -- stale bindings ---------------------------------------------------------------------------
+def test_stale_paths_are_counted_with_a_guess():
+    known = {"Co", "Co/Products", "Co/Products/Study", "Hobby", "Hobby/Music", "A", "B/Study2"}
+    items = [
+        item("t1", "Old/Study"),
+        item("t2", "Old/Study"),
+        item("t3", "Hobby/Music/session-78"),  # still inside an entry: not stale
+        item("t4", "Hobby/Gone"),  # its context still exists: it hangs there
+        item("t5", "Nowhere/x"),
+        item("t6", None),
+    ]
+    known.add("Co/Products/Study")
+    known.discard("Co/Products/Study")
+    known.add("New/Study")
+    out = gt.stale_paths(items, known)
+    assert out == [
+        {"path": "Old/Study", "count": 2, "guess": "New/Study"},
+        {"path": "Nowhere/x", "count": 1, "guess": None},
+    ]
+
+
+def test_a_rebound_sub_path_keeps_its_place_when_it_exists():
+    known = {"New", "New/sub"}
+    assert gt.moved("Old/sub", "Old", "New", known) == "New/sub"
+    assert gt.moved("Old/gone", "Old", "New", known) == "New"
+    assert gt.moved("Old", "Old", "New", known) == "New"
+
+
+@pytest.mark.parametrize("bad", ["", "/abs", "a/../b", "a//b", "a/./b", "a\\b", 3])
+def test_safe_path_refuses_what_is_not_a_folder_path(bad):
+    with pytest.raises(gt.TreeError):
+        gt.safe_path(bad)
+
+
+def test_a_note_link_agreeing_with_the_folders_keeps_the_folder_parent():
+    pillars = gt.parse_pillars(NOTE)
+    pillars[0]["linked"] = ["Co", "Co/inside", "Other/elsewhere"]
+    pillars[3]["linked"] = ["Co/products"]  # Products: another pillar
+    folders = [
+        folder("Co"),
+        folder("Co/inside", "project"),
+        folder("Co/products"),
+        folder("Other"),
+        folder("Other/elsewhere", "project"),
+    ]
+    nodes = gt.build(pillars, folders, [], now=NOW)["nodes"]
+    assert nodes["f:Co"]["parent"] == "p:work"
+    assert nodes["f:Co/inside"]["parent"] == "f:Co"
+    assert nodes["f:Co/products"]["parent"] == f"p:{gl.goal_id('Products')}"
+    assert nodes["f:Other/elsewhere"]["parent"] == "p:work"

@@ -224,6 +224,18 @@ def _parents(
         for path in pillar.get("linked") or ():
             if path in known:
                 by_note.setdefault(path, _pid(pillar["id"]))
+    # A note link only matters where it disagrees with the folders: a folder whose ancestor is
+    # already under the same pillar (by its key or the note) stays under that ancestor.
+    settings = {f["path"]: f.get("setting") for f in folders}
+    for path in list(by_note):
+        up = folder_parent(path, known)
+        while up is not None:
+            pillar = ids.get(settings.get(up) or "") or by_note.get(up)
+            if settings.get(up) or up in by_note:
+                if pillar == by_note[path]:
+                    del by_note[path]
+                break
+            up = folder_parent(up, known)
     any_top = bool(pillars) or any(f.get("setting") == TOP for f in folders)
     parent: dict[str, str | None] = {}
     why: dict[str, str] = {}
@@ -455,3 +467,52 @@ def _followers(node_id: str, nodes: dict[str, dict[str, Any]], parent: dict) -> 
             count += 1
         stack.extend(nodes[child]["children"])
     return count
+
+
+# -- bindings to folders that no longer exist --------------------------------------------------
+def under(path: str, base: str) -> bool:
+    """Whether *path* is *base* or sits inside it."""
+    return path == base or path.startswith(base + "/")
+
+
+def safe_path(value: Any) -> str:
+    """A Workspace-relative folder path a thread may be bound to (never absolute, no ``..``)."""
+    if not isinstance(value, str) or not value or len(value) > 1000:
+        raise TreeError("path must be a Workspace folder")
+    if "\\" in value or "\0" in value or value.startswith("/"):
+        raise TreeError("path must be a Workspace folder")
+    parts = PurePosixPath(value).parts
+    if any(p in ("", ".", "..") for p in parts) or PurePosixPath(value).as_posix() != value:
+        raise TreeError("path must be a Workspace folder")
+    return value
+
+
+def stale_paths(items: list[dict[str, Any]], known: set[str]) -> list[dict[str, Any]]:
+    """Bound paths no Workspace entry holds any more, most threads first, each with a guess.
+
+    The guess is the one entry with the same folder name (a folder moved elsewhere), else
+    None. A path with an existing entry above it is not stale: the thread hangs there.
+    """
+    counts: dict[str, int] = {}
+    for item in items:
+        path = item.get("workspace_path")
+        if path and entry_of(path, known) is None:
+            counts[path] = counts.get(path, 0) + 1
+    by_name: dict[str, list[str]] = {}
+    for path in known:
+        by_name.setdefault(path.rsplit("/", 1)[-1], []).append(path)
+    out = []
+    for path, count in counts.items():
+        same = by_name.get(path.rsplit("/", 1)[-1], [])
+        guess = same[0] if len(same) == 1 else None
+        out.append({"path": path, "count": count, "guess": guess})
+    out.sort(key=lambda s: (-s["count"], s["path"]))
+    return out
+
+
+def moved(path: str, old: str, new: str, known: set[str]) -> str:
+    """Where a binding under *old* goes when *old* is rebound to *new*: the same sub-path under
+    *new* when that folder exists, else *new* itself."""
+    rest = path[len(old) :]
+    candidate = new + rest
+    return candidate if rest and candidate in known else new

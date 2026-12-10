@@ -26,6 +26,7 @@ from . import goal_tree as gt
 from . import goals as gl
 from .unchanged import signed_response
 from .vault import VaultConflictError, VaultError
+from .work_repo import WorkItemError
 from .workspace import WorkspaceError
 
 if TYPE_CHECKING:
@@ -35,6 +36,8 @@ logger = logging.getLogger(__name__)
 
 #: Bytes read from a folder's file to find its key (frontmatter sits at the top).
 MAX_FILE_BYTES = 2_000_000
+#: Most bindings one rebind (or its undo) may touch.
+MAX_REBIND = 5000
 
 
 def _error(message: str, status: int, **extra: Any) -> web.Response:
@@ -120,6 +123,10 @@ class GoalTreeRoutes:
                     pillar, resolve, note["path"], projects
                 ) + gl.resolve_contexts(pillar, resolve, note["path"], kinds)
         tree = gt.build(pillars, folders, bound, now=datetime.now(UTC))
+        # Bindings to folders that are gone, read before bind_items re-guesses them.
+        known = {f["path"] for f in folders}
+        tree["stale_paths"] = gt.stale_paths(items, known)
+        tree["stale"] = sum(s["count"] for s in tree["stale_paths"])
         tree["note"] = (
             {k: note[k] for k in ("path", "revision", "modified")} if note is not None else None
         )
@@ -193,3 +200,66 @@ class GoalTreeRoutes:
             return _error("Could not save the folder's file", 500)
         # Deliberately no log.md line: the change is the key alone (ADR-0042).
         return web.json_response(result)
+
+    # -- bindings to folders that are gone ---------------------------------------------------
+    async def rebind(self, request: web.Request) -> web.Response:
+        """Move every thread bound to a folder that no longer exists to one that does.
+
+        ``{"from": <gone path>, "to": <entry>}`` answers ``{"count", "restore"}``;
+        ``{"restore": [{"id", "path"}, …]}`` (that list, sent back) undoes it exactly.
+        The binding's source is kept: the folder moved, nobody decided anew.
+        """
+        if not gt.enabled():
+            raise web.HTTPNotFound()
+        body, err = await self.server._json(request)
+        if err is not None:
+            return err
+        if self.server.workspace.root is None:
+            return _error("Ebi Workspace is not configured", 400)
+        snapshot = await asyncio.to_thread(self.server.workspace.snapshot)
+        known = {e["path"] for e in snapshot["entries"]}
+        overlays = {item.id: item for item in await self.server.work_repo.list_all()}
+        try:
+            plan = self._rebind_plan(body, known, overlays)
+        except gt.TreeError as exc:
+            return _error(str(exc), 400)
+        restore = []
+        for item_id, path in plan:
+            before = overlays[item_id].workspace_path
+            try:
+                await self.server.work_repo.update(item_id, {"workspace_path": path})
+            except WorkItemError as exc:
+                logger.warning("console: binding of %s not moved: %s", item_id, exc)
+                continue
+            restore.append({"id": item_id, "path": before})
+        return web.json_response({"count": len(restore), "restore": restore})
+
+    @staticmethod
+    def _rebind_plan(
+        body: dict[str, Any], known: set[str], overlays: dict[str, Any]
+    ) -> list[tuple[str, str]]:
+        """``(item id, new path)`` for each binding the request moves; raises TreeError."""
+        if "restore" in body:
+            entries = body["restore"]
+            if not isinstance(entries, list) or len(entries) > MAX_REBIND:
+                raise gt.TreeError("restore must be a list")
+            plan = []
+            for entry in entries:
+                if not isinstance(entry, dict) or entry.get("id") not in overlays:
+                    raise gt.TreeError("restore names an unknown thread")
+                plan.append((str(entry["id"]), gt.safe_path(entry.get("path"))))
+            return plan
+        old = gt.safe_path(body.get("from"))
+        new = gt.safe_path(body.get("to"))
+        if gt.entry_of(old, known) is not None:
+            raise gt.TreeError("from is still a Workspace folder")
+        if new not in known:
+            raise gt.TreeError("to must be a Workspace folder")
+        plan = [
+            (item.id, gt.moved(item.workspace_path, old, new, known))
+            for item in overlays.values()
+            if item.workspace_path and gt.under(item.workspace_path, old)
+        ]
+        if len(plan) > MAX_REBIND:
+            raise gt.TreeError("Too many threads to move at once")
+        return plan

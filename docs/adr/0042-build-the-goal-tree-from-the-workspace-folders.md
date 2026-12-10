@@ -55,7 +55,10 @@ two disagree.
   Contexts write it in `AGENTS.md`, projects in `status.md` — the file that makes the folder an
   entry. An unknown id is shown as such and the node waits in "not placed".
 - **The old projects line is still read.** A folder a pillar links on its projects line (ADR-0034
-  wikilinks and paths) has that pillar as parent unless its own frontmatter says otherwise.
+  wikilinks and paths) has that pillar as parent unless its own frontmatter says otherwise. A
+  link that agrees with the folders is ignored: when the nearest ancestor that has a place of
+  its own (a key or a link) is already under the same pillar, the folder stays under its folder
+  parent, so a note listing both a context and a project inside it still draws them nested.
   Nothing is migrated automatically; a person may write the keys (the owner's data was
   migrated by hand, with the note's lines kept for the old view).
 - **What is at the top.** Pillars without a parent heading, and folders with `goal: top`. A
