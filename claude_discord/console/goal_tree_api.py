@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 from aiohttp import web
 
 from . import goal_tree as gt
+from . import goal_tree_check as gc
 from . import goal_tree_preview as preview
 from . import goals as gl
 from .unchanged import signed_response
@@ -68,7 +69,10 @@ def key_file(kind: str) -> str:
 
 class GoalTreeRoutes:
     def __init__(self, server: ConsoleServer) -> None:
+        from .goal_tree_check_api import GoalTreeCheckRoutes
+
         self.server = server
+        self.check = GoalTreeCheckRoutes(server, self)
 
     def _settings_repo(self) -> Any:
         return getattr(self.server._backend_settings(), "repo", None)
@@ -125,6 +129,7 @@ class GoalTreeRoutes:
                 gl.done_criteria(overview.decode("utf-8", errors="replace")) if overview else None
             )
             folder["milestones"] = gl.milestones(text) if text else None
+            folder["record"] = gc.record_meta(text)
             folder["next"] = next(
                 (str(t["text"])[:200] for t in entry.get("tasks") or () if not t.get("done")),
                 None,
@@ -142,10 +147,18 @@ class GoalTreeRoutes:
         return gt.parse_pillars(note["text"]), note
 
     def _compose(self, items: list[dict[str, Any]]) -> dict[str, Any]:
+        return self.compose_for_check(items)[0]
+
+    def compose_for_check(
+        self, items: list[dict[str, Any]]
+    ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any], list[dict[str, Any]]]:
+        """The tree (as GET answers it), the Workspace entries, each project's ``status:`` and
+        stated date, and the board items with their bindings (done ones included)."""
         workspace = self.server.workspace
         entries = workspace.snapshot()["entries"]
         bound = workspace.bind_items(items, entries)
         folders = [self._folder(e) for e in entries]
+        meta = {f["path"]: f["record"] for f in folders if f.get("record")}
         pillars, note = self._pillars()
         if note is not None:
             kinds = {e["path"]: str(e.get("kind")) for e in entries}
@@ -167,7 +180,7 @@ class GoalTreeRoutes:
         tree["note"] = (
             {k: note[k] for k in ("path", "revision", "modified")} if note is not None else None
         )
-        return {"available": True, **tree}
+        return {"available": True, **tree}, entries, meta, bound
 
     async def read(self, request: web.Request) -> web.Response:
         if not await self.active():
@@ -180,6 +193,8 @@ class GoalTreeRoutes:
         except (WorkspaceError, OSError, UnicodeError):
             logger.exception("console: goal tree unreadable")
             return _error("Could not read the goal tree", 500)
+        # The checks still open per scope ("" = the whole tree): the button becomes a link.
+        data["checks"] = await self.check.running(items)
         return signed_response(data, since=request.rel_url.query.get("since"))
 
     # -- writing ----------------------------------------------------------------------------

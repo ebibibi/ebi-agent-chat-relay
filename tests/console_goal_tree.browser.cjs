@@ -61,6 +61,22 @@ async function open(browser, viewport, {preview = true, conflict = false} = {}) 
       return route.fulfill({body: fs.readFileSync(path.join(root, file)), contentType:
         file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
     }
+    if (p.endsWith('/goals/tree/check')) {
+      if (route.request().method() === 'POST') {
+        const body = JSON.parse(route.request().postData());
+        posts.push(body);
+        const scope = body.node || '';
+        current = {...current, sig: `${current.sig}+`, checks: {...(current.checks || {}), [scope]: {id: 't8', title: body.title}}};
+        return route.fulfill({status: 201, contentType: 'application/json', body: JSON.stringify({item: {id: 't8', title: body.title}})});
+      }
+      const node = new URL(route.request().url()).searchParams.get('node');
+      return route.fulfill({contentType: 'application/json', body: JSON.stringify({available: true, node, total: 2,
+        running: (current.checks || {})[node || ''] || null, counts: {}, truncated: false, findings: [
+          {kind: 'task_open_thread_done', node: 'f:Clients/Site', path: 'Clients/Site', task: '見積もりを送る', line: 3,
+            thread_count: 1, threads: [{id: 't2', title: 'Client call notes', status: 'done'}]},
+          {kind: 'stale_binding', path: 'Old/Site', count: 3, guess: 'Clients/Site'},
+        ]})});
+    }
     if (p.endsWith('/goals/tree/rebind')) {
       const body = JSON.parse(route.request().postData());
       posts.push(body);
@@ -188,4 +204,43 @@ test('On a phone the cards stay readable', {timeout: 60000}, async (t) => {
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(width <= 390, `no sideways scroll (${width})`);
   await page.screenshot({path: shot('goal-tree-phone.png')});
+});
+
+test('The consistency check lists mismatches and starts one AI check per scope', {timeout: 60000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  const {page, posts} = await open(browser, {width: 1440, height: 1000});
+  await page.locator('.gtr-card').first().waitFor();
+  // The rules' list needs no AI: it opens under the heading.
+  await page.locator('.gtr-top .gtr-list').click();
+  const panel = page.locator('.gtr-check-panel');
+  await panel.waitFor();
+  assert.match(await panel.innerText(), /目標の木全体: 食い違い 2件/);
+  assert.match(await panel.innerText(), /☐「見積もりを送る」が未チェックのまま（スレッドは完了）/);
+  assert.match(await panel.innerText(), /存在しないフォルダを指すスレッド 3件（いまは Clients\/Site？）/);
+  await page.screenshot({path: shot('goal-tree-check-list.png')});
+  await panel.locator('.btn', {hasText: '閉じる'}).click();
+  assert.equal(await panel.count(), 0);
+
+  // 🔍 on one node asks first, then starts a check of that subtree only.
+  page.once('dialog', (d) => { assert.match(d.message(), /「1️⃣ 仕事」の整合チェック.*2件/); d.accept(); });
+  await page.locator('.gtr-line[data-node="p:work"] .gtr-check').click();
+  await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('整合チェックを始めました'));
+  assert.deepEqual(posts[0], {node: 'p:work', title: '🔍 整合チェック: 1️⃣ 仕事'});
+  // While it runs, the node's button opens it instead of starting another.
+  const running = page.locator('.gtr-line[data-node="p:work"] .gtr-check.run');
+  await running.waitFor();
+  assert.equal(await running.innerText(), '🔍⚡');
+  await running.click();
+  assert.equal(posts.length, 1);
+  // The whole tree is its own scope.
+  page.once('dialog', (d) => d.accept());
+  await page.locator('.gtr-top .gtr-check').click();
+  await page.locator('.gtr-top .gtr-check.run').waitFor();
+  assert.deepEqual(posts[1], {node: null, title: '🔍 整合チェック: 目標の木全体'});
+  // Declining the question starts nothing.
+  page.once('dialog', (d) => d.dismiss());
+  await page.locator('.gtr-line[data-node="p:health"] .gtr-check').click();
+  await page.waitForTimeout(300);
+  assert.equal(posts.length, 2);
 });

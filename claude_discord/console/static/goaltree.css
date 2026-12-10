@@ -59,3 +59,17 @@ button.gtr-chip { cursor: pointer; color: inherit; font: inherit; font-size: 12p
   .gtr-line.depth-2 { padding-left: 20px; }
   .gtr-line.depth-3, .gtr-line.depth-4 { padding-left: 30px; }
 }
+
+/* The consistency check (ADR-0043): 🔍 per line and for the whole tree, 📋 the rule findings. */
+.gtr-top .gtr-spacer { flex: 1 1 auto; }
+.gtr-checks { display: flex; gap: 6px; flex-wrap: wrap; }
+.gtr-check { padding: 0 8px; min-width: 32px; }
+.gtr-line .gtr-check { font-size: 13px; opacity: .7; }
+.gtr-line .gtr-check:hover, .gtr-check.run { opacity: 1; }
+.gtr-check.run { color: var(--ai); border-color: var(--ai); }
+.gtr-check-panel { border-color: var(--accent); }
+.gtr-findings { list-style: none; margin: 6px 0 0; padding: 0; }
+.gtr-finding { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.gtr-finding-at { font-size: 12px; overflow-wrap: anywhere; }
+.gtr-finding-text { flex: 1 1 16em; min-width: 0; overflow-wrap: anywhere; }
+.gtr-finding-thread { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

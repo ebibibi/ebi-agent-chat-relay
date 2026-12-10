@@ -1,0 +1,274 @@
+"""Goal tree consistency check routes (``/console/api/goals/tree/check``, ADR-0043).
+
+Behind the same preview switch as the tree (404 when it is off). The server owns auth and CSRF.
+
+``GET ?node=<id>`` answers the mismatches :mod:`goal_tree_check` finds for the whole tree (no
+``node``) or one subtree, with the check thread already running for that scope, if any. No
+model is involved: a person can look at the list without starting anything.
+
+``POST {"node": <id> | null, "title": <thread title>}`` starts a check: a normal board thread
+whose agent gets the findings and the instructions as a brief beside its title. While a check
+for the same scope is still open (anything but done), the answer is that thread instead
+(``"existing": true``), so a second tap never starts a second check.
+
+Which thread checks which scope is kept in ``goal_checks`` in the work-item database, created
+on first use, so a deployment gets it without any wiring.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from typing import TYPE_CHECKING, Any
+
+from aiohttp import web
+
+from claude_code_core.sqlite_pool import connect as pooled_connect
+
+from . import goal_tree_check as gc
+from .goal_tasks import goal_tag
+from .work_repo import WorkItemError
+from .workspace import WorkspaceError
+
+if TYPE_CHECKING:
+    from .goal_tree_api import GoalTreeRoutes
+    from .server import ConsoleServer
+
+logger = logging.getLogger(__name__)
+
+#: Scope key of the whole tree.
+WHOLE = ""
+#: Workspace binding reason of a check thread.
+REASON = "goal-check"
+#: Longest thread title a client may send.
+MAX_TITLE = 100
+#: Most bytes of findings JSON handed to the agent (the prompt travels on a command line).
+MAX_BRIEF_JSON = 30_000
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS goal_checks (
+    scope TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    PRIMARY KEY (scope, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_goal_checks_scope ON goal_checks(scope, created_at);
+"""
+
+
+class GoalChecks:
+    """Which work items (threads) were started to check which scope of the goal tree."""
+
+    def __init__(self, db_path: str) -> None:
+        self._db_path = db_path
+        self._ready = False
+
+    async def _ensure(self, db: Any) -> None:
+        if not self._ready:
+            await db.executescript(_SCHEMA)
+            self._ready = True
+
+    async def link(self, scope: str, item_id: str) -> None:
+        async with pooled_connect(self._db_path) as db:
+            await self._ensure(db)
+            await db.execute(
+                "INSERT OR REPLACE INTO goal_checks (scope, item_id, created_at) VALUES (?, ?, ?)",
+                (scope, item_id, time.time()),
+            )
+            await db.commit()
+
+    async def all(self) -> list[tuple[str, str]]:
+        """``(scope, item id)`` of every check, newest first."""
+        async with pooled_connect(self._db_path) as db:
+            await self._ensure(db)
+            rows = await db.execute_fetchall(
+                "SELECT scope, item_id FROM goal_checks ORDER BY created_at DESC"
+            )
+        return [(row[0], row[1]) for row in rows]
+
+
+def open_checks(
+    links: list[tuple[str, str]], board: list[dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """scope → the newest check thread of that scope that is not done yet (any open one
+    keeps a second check from starting)."""
+    by_id = {i["id"]: i for i in board}
+    out: dict[str, dict[str, Any]] = {}
+    for scope, item_id in links:  # newest first
+        if scope in out:
+            continue
+        item = by_id.get(item_id)
+        if item is not None and item.get("bucket") != "done" and not item.get("archived"):
+            out[scope] = {
+                "id": item["id"],
+                "title": item.get("title") or item["id"],
+                "status": item.get("status"),
+                "thread_id": item.get("thread_id"),
+            }
+    return out
+
+
+def fit(report: dict[str, Any], limit: int = MAX_BRIEF_JSON) -> str:
+    """The report as JSON for the agent, findings dropped from the end until it fits."""
+    data = {k: report[k] for k in ("node", "title", "counts", "total", "findings", "truncated")}
+    while True:
+        text = json.dumps(data, ensure_ascii=False, indent=1)
+        if len(text.encode()) <= limit or not data["findings"]:
+            return text
+        keep = max(len(data["findings"]) * 3 // 4, 0)
+        data = {**data, "findings": data["findings"][:keep], "truncated": True}
+
+
+class GoalTreeCheckRoutes:
+    def __init__(self, server: ConsoleServer, tree: GoalTreeRoutes) -> None:
+        self.server = server
+        self.tree = tree
+        self._checks: GoalChecks | None = None
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    @property
+    def checks(self) -> GoalChecks:
+        if self._checks is None:
+            self._checks = GoalChecks(self.server.work_repo._db_path)
+        return self._checks
+
+    async def running(self, board: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        """scope → the open check thread; empty when the table cannot be read."""
+        try:
+            links = await self.checks.all()
+        except Exception:
+            logger.exception("console: goal checks unreadable")
+            return {}
+        return open_checks(links, board)
+
+    def _report(
+        self, items: list[dict[str, Any]], node: str | None, exclude: set[str]
+    ) -> dict[str, Any]:
+        tree, entries, meta, bound = self.tree.compose_for_check(items)
+        report = gc.find(tree, entries, meta, bound, node=node, exclude=exclude)
+        if node is not None:
+            current = tree["nodes"][node]
+            report["kind"] = current["kind"]
+            report["path"] = current.get("path")
+            report["pillar"] = current.get("pillar")
+        return report
+
+    async def _gather(self, node: str | None) -> tuple[dict[str, Any], dict[str, Any]]:
+        board = await self.server._board_items()
+        running = await self.running(board)
+        try:
+            exclude = {item_id for _, item_id in await self.checks.all()}
+        except Exception:
+            exclude = set()
+        report = await asyncio.to_thread(self._report, board, node, exclude)
+        return report, running
+
+    @staticmethod
+    def _node(value: Any) -> str | None:
+        if value in (None, ""):
+            return None
+        if not isinstance(value, str) or len(value) > 1100:
+            raise gc.CheckError("Unknown node")
+        return value
+
+    async def read(self, request: web.Request) -> web.Response:
+        if not await self.tree.active():
+            raise web.HTTPNotFound()
+        if self.server.workspace.root is None:
+            return web.json_response({"available": False, "reason": "workspace"})
+        try:
+            node = self._node(request.rel_url.query.get("node"))
+            report, running = await self._gather(node)
+        except gc.CheckError as exc:
+            return web.json_response({"error": str(exc)}, status=404)
+        except (WorkspaceError, OSError, UnicodeError):
+            logger.exception("console: goal tree check unreadable")
+            return web.json_response({"error": "Could not read the goal tree"}, status=500)
+        return web.json_response(
+            {"available": True, **report, "running": running.get(node or WHOLE)}
+        )
+
+    async def start(self, request: web.Request) -> web.Response:
+        if not await self.tree.active():
+            raise web.HTTPNotFound()
+        from .server import IDENTITY  # the server imports this module
+
+        body, err = await self.server._json(request)
+        if err is not None:
+            return err
+        if self.server.workspace.root is None:
+            return web.json_response({"error": "Ebi Workspace is not configured"}, status=400)
+        try:
+            node = self._node(body.get("node"))
+        except gc.CheckError as exc:
+            return web.json_response({"error": str(exc)}, status=404)
+        scope = node or WHOLE
+        lock = self._locks.setdefault(scope, asyncio.Lock())
+        if lock.locked():
+            return web.json_response({"error": "this check is already being started"}, status=409)
+        async with lock:
+            try:
+                return await self._start_locked(scope, node, body, request[IDENTITY])
+            finally:
+                self._locks.pop(scope, None)
+
+    async def _start_locked(
+        self, scope: str, node: str | None, body: dict[str, Any], who: str
+    ) -> web.Response:
+        try:
+            report, running = await self._gather(node)
+        except gc.CheckError as exc:
+            return web.json_response({"error": str(exc)}, status=404)
+        except (WorkspaceError, OSError, UnicodeError):
+            logger.exception("console: goal tree check unreadable")
+            return web.json_response({"error": "Could not read the goal tree"}, status=500)
+        if scope in running:
+            return web.json_response({"item": running[scope], "existing": True})
+        title = " ".join(str(body.get("title") or "").split())[:MAX_TITLE]
+        if not title:
+            title = f"🔍 Goal tree check: {report['title'] or 'whole tree'}"[:MAX_TITLE]
+        fields: dict[str, Any] = {
+            "title": title,
+            "note": _note(report),
+        }
+        if report.get("path"):
+            # The check belongs where it looks: the person chose that folder.
+            fields |= {
+                "workspace_path": report["path"],
+                "workspace_source": "pinned",
+                "workspace_reason": REASON,
+            }
+        elif report.get("pillar"):
+            fields["tags"] = goal_tag(report["pillar"])
+        try:
+            item = await self.server.work_repo.create_capture(fields)
+        except WorkItemError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        brief = gc.brief(report, str(self.server.vault.root), fit(report))
+        response = await self.server._start_guarded(item.id, {}, who, note=brief)
+        if response.status == 201:
+            started = _payload(response).get("item") or {}
+            if started.get("id"):
+                await self.checks.link(scope, started["id"])
+        return response
+
+
+def _note(report: dict[str, Any]) -> str:
+    """The first message's own words: what is checked and how much the rules found."""
+    where = report["title"] or "the whole goal tree"
+    found = ", ".join(f"{k} {n}" for k, n in report["counts"].items() if n) or "none"
+    return f"Check where the notes and the threads disagree in {where}. Rule findings: {found}."
+
+
+def _payload(response: web.Response) -> dict[str, Any]:
+    try:
+        data = json.loads(response.text or "{}")
+    except ValueError:
+        logger.warning("console: a started goal check answered without JSON")
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+__all__ = ["GoalChecks", "GoalTreeCheckRoutes", "fit", "open_checks"]
