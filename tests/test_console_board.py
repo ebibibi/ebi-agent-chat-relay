@@ -42,7 +42,7 @@ def overlay(item_id: str, **fields) -> WorkItem:
     return WorkItem(**base)
 
 
-def board(threads=(), overlays=(), lineage=None, running=frozenset()):
+def board(threads=(), overlays=(), lineage=None, running=frozenset(), waiting=frozenset()):
     return {
         i["id"]: i
         for i in build_board(
@@ -50,6 +50,7 @@ def board(threads=(), overlays=(), lineage=None, running=frozenset()):
             overlays=overlays,
             lineage=lineage or {},
             running=set(running),
+            waiting=set(waiting),
             now=NOW,
         )
     }
@@ -76,6 +77,18 @@ def test_status_comes_from_the_thread_marker(name, status, bucket) -> None:
 def test_a_running_turn_beats_any_marker() -> None:
     item = board(threads=[ThreadSnapshot(1, "❓ asked earlier")], running={1})["t1"]
     assert (item["status"], item["bucket"]) == ("running", BUCKET_AI)
+
+
+def test_an_unmarked_thread_with_an_active_wait_is_the_ais_ball() -> None:
+    # The agent registered a wait (CI, deploy) and ended its turn: it did not stop.
+    items = board(
+        threads=[ThreadSnapshot(1, "Merging after CI"), ThreadSnapshot(2, "❓ which tenant?")],
+        waiting={1, 2},
+    )
+    assert (items["t1"]["status"], items["t1"]["bucket"]) == ("idle", BUCKET_AI)
+    assert items["t1"]["awaiting_job"] is True
+    # A question still puts the ball on the human, wait or not.
+    assert items["t2"]["bucket"] == BUCKET_ME
 
 
 def test_the_humans_done_beats_the_marker() -> None:

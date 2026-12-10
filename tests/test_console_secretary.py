@@ -259,6 +259,16 @@ def test_stopped_threads_become_cards_recent_first() -> None:
     assert out["idle_more"] == 0
 
 
+def test_a_thread_waiting_on_a_registered_job_is_not_stopped() -> None:
+    # The relay resumes it with the job's result; there is no next move to pick.
+    items = [
+        _item("t1", status="idle", focus=None, awaiting_job=True),
+        _item("t2", status="idle", focus=None),
+    ]
+    out = build_secretary(items, now=NOW)
+    assert [c["id"] for c in out["idle"]] == ["t2"]
+
+
 def test_a_stopped_thread_with_an_open_request_is_carded_once() -> None:
     items = [_item("t1", status="idle", focus=None)]
     out = build_secretary(items, [_request(1, rid=1)], now=NOW)

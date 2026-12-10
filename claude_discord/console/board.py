@@ -165,8 +165,17 @@ def break_cycles(parents: dict[str, str | None]) -> dict[str, str | None]:
     return result
 
 
-def derive_bucket(status: str, *, snoozed: bool) -> str:
+def derive_bucket(status: str, *, snoozed: bool, awaiting_job: bool = False) -> str:
+    """Which list *status* belongs in.
+
+    *awaiting_job*: the thread registered a wait (CI, a deploy) and ended its
+    turn; the relay wakes it with the result. An unmarked thread in that state
+    did say whose move it is (the job's, then the agent's), so it is the AI's
+    ball rather than a thread that stopped.
+    """
     if status == STATUS_RUNNING:
+        return BUCKET_AI
+    if status == STATUS_IDLE and awaiting_job:
         return BUCKET_AI
     if status in (STATUS_DONE, STATUS_SOMEDAY):
         return BUCKET_DONE
@@ -188,6 +197,7 @@ def build_board(
     lineage: dict[int, int],
     running: set[int],
     sessions: dict[int, SessionInfo] | None = None,
+    waiting: set[int] | None = None,
     now: datetime | None = None,
 ) -> list[dict[str, Any]]:
     """Merge every source into one flat list of items, sorted for triage.
@@ -198,6 +208,7 @@ def build_board(
         lineage: child thread id → parent thread id, from ``thread_lineage``.
         running: Threads with a turn in flight.
         sessions: Per-thread session details, when known.
+        waiting: Threads with an active registered wait (CI, deploy, ...).
         now: Injected for tests.
 
     The list is flat; ``parent_id`` makes it a tree. A parent that is not on
@@ -206,6 +217,7 @@ def build_board(
     """
     now = now or datetime.now(UTC)
     sessions = sessions or {}
+    waiting = waiting or set()
     by_id = {o.id: o for o in overlays}
     snapshots = {t.thread_id: t for t in threads}
     items: list[dict[str, Any]] = []
@@ -225,6 +237,7 @@ def build_board(
                 overlay=overlay,
                 parent_id=parent,
                 running=thread_id in running,
+                awaiting_job=thread_id in waiting,
                 created_at=snap.created_at,
                 last_activity_at=snap.last_activity_at,
                 url=snap.url,
@@ -246,6 +259,7 @@ def build_board(
                 overlay=overlay,
                 parent_id=overlay.parent_id,
                 running=False,
+                awaiting_job=False,
                 created_at=overlay.created_at,
                 last_activity_at=overlay.updated_at,
                 url=None,
@@ -273,6 +287,7 @@ def _item(
     overlay: WorkItem | None,
     parent_id: str | None,
     running: bool,
+    awaiting_job: bool,
     created_at: str | None,
     last_activity_at: str | None,
     url: str | None,
@@ -297,7 +312,8 @@ def _item(
         "title": title,
         "thread_name": thread_name,
         "status": status,
-        "bucket": derive_bucket(status, snoozed=snoozed),
+        "bucket": derive_bucket(status, snoozed=snoozed, awaiting_job=awaiting_job),
+        "awaiting_job": awaiting_job,
         "priority": overlay.priority if overlay else DEFAULT_PRIORITY,
         "due_at": due_at,
         "overdue": due is not None and due < now and status not in (STATUS_DONE, STATUS_SOMEDAY),

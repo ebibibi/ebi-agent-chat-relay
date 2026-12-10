@@ -278,6 +278,7 @@ def build_secretary(
         i
         for i in items
         if i.get("status") == "idle"
+        and not i.get("awaiting_job")
         and i.get("thread_id") is not None
         and not i.get("parent_id")
         and i["id"] not in explained
