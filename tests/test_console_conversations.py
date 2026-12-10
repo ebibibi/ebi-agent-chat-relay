@@ -1234,3 +1234,24 @@ async def test_registry_commands_run_from_the_reply_box(env) -> None:
     )
     assert cleared.status == 200
     assert key not in sessions.records
+
+
+async def test_the_ai_lounge_is_a_standing_item_not_an_idle_thread(env) -> None:
+    """The lounge echo never ends a turn; it must not read as "stopped" (#1896)."""
+    from claude_discord.standing_conversations import LOUNGE, standing_external_id
+
+    surface = await env.host.frontend.open(
+        external_id=standing_external_id(LOUNGE), title="💬 AI Lounge"
+    )
+    await surface.send_text("**[someone]** working on X *(20:37)*")
+    item_id = await _start(env)
+
+    board = await (await env.client.get("/console/api/board", headers=AUTH)).json()
+    by_id = {i["id"]: i for i in board["items"]}
+    lounge = by_id[f"t{surface.thread_key}"]
+    assert (lounge["status"], lounge["bucket"], lounge["standing"]) == (
+        "standing",
+        "standing",
+        "lounge",
+    )
+    assert by_id[item_id]["standing"] is None

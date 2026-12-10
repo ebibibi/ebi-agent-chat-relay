@@ -70,7 +70,7 @@ WORKSPACE_CONFIDENCE = 0.7
 
 #: Statuses that are not work to triage.
 #: A completion candidate waits only for the human to confirm it, so it is not ranked either.
-_SKIP_STATUSES = frozenset({"done", "candidate", "someday", "running"})
+_SKIP_STATUSES = frozenset({"done", "candidate", "someday", "running", "standing"})
 #: Statuses where the next move is the human's.
 _HUMAN_STATUSES = frozenset({"waiting", "review", "action", "error"})
 

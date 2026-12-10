@@ -41,6 +41,9 @@ STATUS_DONE = "done"  # ✅ finished — only a human's verdict gives this
 STATUS_SOMEDAY = "someday"  # parked by the human
 STATUS_TODO = "todo"  # a capture: written down, not handed to an agent
 STATUS_IDLE = "idle"  # the agent stopped without saying whose move it is
+#: A standing conversation (the AI Lounge, Notifications): a feed, not a piece of
+#: work, so it has no turn to end and no move to be anyone's (#1896).
+STATUS_STANDING = "standing"
 
 # Which list the item belongs in. The console's views are these buckets.
 BUCKET_ME = "me"  # the ball is on the human
@@ -50,6 +53,7 @@ BUCKET_IDLE = "idle"
 BUCKET_SNOOZED = "snoozed"
 BUCKET_CANDIDATE = "candidate"  # the agent proposes closing it; still listed
 BUCKET_DONE = "done"
+BUCKET_STANDING = "standing"  # kept off every work list; the console pins it on top
 
 # A title marker is the agent's word, never the human's verdict, so no marker
 # alone yields Done: a finished item would vanish from every list on an
@@ -77,6 +81,8 @@ class ThreadSnapshot:
     created_at: str | None = None
     last_activity_at: str | None = None
     url: str | None = None
+    #: The purpose of a standing conversation ("lounge", "notifications"); None otherwise.
+    standing: str | None = None
 
 
 @dataclass(frozen=True)
@@ -244,6 +250,7 @@ def build_board(
                 archived=snap.archived,
                 session=sessions.get(thread_id),
                 now=now,
+                standing=snap.standing,
             )
         )
 
@@ -294,14 +301,21 @@ def _item(
     archived: bool,
     session: SessionInfo | None,
     now: datetime,
+    standing: str | None = None,
 ) -> dict[str, Any]:
-    status = derive_status(
-        thread_name=thread_name,
-        running=running,
-        overlay=overlay,
-        last_activity_at=last_activity_at,
+    # A standing conversation is a feed: lounge echoes are not turns, and a
+    # human's Done or snooze must not hide the feed itself.
+    status = (
+        STATUS_STANDING
+        if standing
+        else derive_status(
+            thread_name=thread_name,
+            running=running,
+            overlay=overlay,
+            last_activity_at=last_activity_at,
+        )
     )
-    snoozed_until = overlay.snoozed_until if overlay else None
+    snoozed_until = overlay.snoozed_until if overlay and not standing else None
     snooze_end = _parse(snoozed_until)
     snoozed = snooze_end is not None and snooze_end > now
     due_at = overlay.due_at if overlay else None
@@ -312,8 +326,13 @@ def _item(
         "title": title,
         "thread_name": thread_name,
         "status": status,
-        "bucket": derive_bucket(status, snoozed=snoozed, awaiting_job=awaiting_job),
+        "bucket": (
+            BUCKET_STANDING
+            if standing
+            else derive_bucket(status, snoozed=snoozed, awaiting_job=awaiting_job)
+        ),
         "awaiting_job": awaiting_job,
+        "standing": standing,
         "priority": overlay.priority if overlay else DEFAULT_PRIORITY,
         "due_at": due_at,
         "overdue": due is not None and due < now and status not in (STATUS_DONE, STATUS_SOMEDAY),

@@ -13,6 +13,7 @@ from claude_discord.console.board import (
     BUCKET_IDLE,
     BUCKET_ME,
     BUCKET_SNOOZED,
+    BUCKET_STANDING,
     BUCKET_TODO,
     ThreadSnapshot,
     build_board,
@@ -278,3 +279,26 @@ def test_trim_done_survives_a_parent_cycle() -> None:
     items = [_row("a", "done", OLD, parent="b"), _row("b", "done", OLD, parent="a")]
     items.append(_row("c", "me", FRESH, parent="a"))
     assert {i["id"] for i in trim_done(items, now=TRIM_NOW)} == {"a", "b", "c"}
+
+
+def test_a_standing_conversation_is_never_idle() -> None:
+    """The AI Lounge has no turn to end, so it must not ask "whose move?" (#1896)."""
+    item = board(threads=[ThreadSnapshot(7, "💬 AI Lounge", standing="lounge")])["t7"]
+    assert (item["status"], item["bucket"], item["standing"]) == (
+        "standing",
+        BUCKET_STANDING,
+        "lounge",
+    )
+
+
+def test_a_standing_conversation_ignores_running_and_done() -> None:
+    items = board(
+        threads=[ThreadSnapshot(7, "💬 AI Lounge", standing="lounge")],
+        overlays=[overlay("t7", state="done")],
+        running={7},
+    )
+    assert items["t7"]["bucket"] == BUCKET_STANDING
+
+
+def test_an_ordinary_thread_is_not_standing() -> None:
+    assert board(threads=[ThreadSnapshot(1, "Still talking")])["t1"]["standing"] is None
