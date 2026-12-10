@@ -350,6 +350,8 @@ async def test_the_check_lists_mismatches_and_starts_one_thread_per_scope(
     [run] = env.runs
     assert run.prompt.startswith("🔍 Website\n\nCheck where the notes and the threads disagree")
     assert "[GOAL TREE CHECK]" in run.prompt and "task_open_thread_done" in run.prompt
+    # Like the completion follow-up: notes only, the vault's own sync saves them.
+    assert "no commits or pushes" in run.prompt
     assert item["workspace_path"] == "Work/Client/Website"
     assert item["workspace_reason"] == "goal-check"
 
