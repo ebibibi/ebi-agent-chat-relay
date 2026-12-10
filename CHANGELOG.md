@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the image fitted to the screen; a second tap shows it at twice the fitted size (at least actual
   size), −/+ and Ctrl+wheel step the scale, the view scrolls both ways, and ✕ or Escape returns to the
   same card without answering it.
+- Notes after Done (ADR-0044): when a thread is marked done (Done button, `/api/threads/{id}/complete`,
+  evidence-based auto-completion), a follow-up conversation filed under it brings the Workspace notes
+  in line with what happened — status.md next actions and `最終更新:`, a log.md entry, the overview or
+  goal note where now wrong, the daily note — then closes itself. It forks the finished session on the
+  same backend, model and effort when it can (Claude Code), and otherwise starts fresh with the summary,
+  the notes the thread wrote and its last messages. Never loops, runs once per stretch of activity, and
+  replaces the string-matching Done mirror while it runs. Off by default: "📝 Notes after Done" in the
+  Console menu (with an optional pinned AI) or `CCDB_COMPLETION_FOLLOWUP=1`.
 - Console layout for FullHD (#1884): below 2400px the list keeps a bounded width (440–540px) and the
   open thread gets the rest, so at 1920 / 1536 CSS px (FullHD at 100% / 125%) the conversation beside
   the situation panel grows from 442 / 353px to 674 / 508px. The menu folds away with « and comes back
@@ -56,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Tagging a finished thread as a parent no longer knocks its ✅ off the front of its title.
 - `/effort`, the Console and per-turn AI settings accept `xhigh` for the Claude backend
   (#1779): low/medium/high/xhigh/max. The default is unchanged.
 - The system prompt stays the same on every turn of a conversation (#1778). Claude Code records

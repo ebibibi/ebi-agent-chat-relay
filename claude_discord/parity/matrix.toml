@@ -216,6 +216,14 @@ console = { status = "yes", via = "Done button" }
 teams = { status = "yes", via = "/complete; a ✅ line in the conversation" }
 
 [[capability]]
+id = "completion-followup"
+title = "Update the project notes after a conversation is completed (ADR-0044)"
+area = "automation"
+discord = { status = "yes", via = "Done in the Console or /api/threads/{id}/complete; the follow-up opens in the Console" }
+console = { status = "yes", via = "Done button; the follow-up is a child conversation that closes itself" }
+teams = { status = "yes", via = "Done in the Console or /api/threads/{id}/complete; the follow-up opens in the Console" }
+
+[[capability]]
 id = "auto-upgrade"
 title = "Receive upgrades after a merge"
 area = "automation"
