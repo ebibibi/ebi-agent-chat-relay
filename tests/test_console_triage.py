@@ -194,6 +194,14 @@ async def test_a_pass_is_capped_and_newest_first(repo) -> None:
     assert picked == ["t4", "t3"]
 
 
+def test_a_standing_conversation_is_neither_triaged_nor_ranked(tmp_path) -> None:
+    """The AI Lounge is a feed; asking a model whose move it is wastes a call (#1896)."""
+    lounge = _item("t9", status="standing", bucket="standing")
+    triager = Triager(MagicMock(), ask=MagicMock(), read_messages=MagicMock(), per_pass=5)
+    assert triager.due([lounge], {}) == []
+    assert focus_score(lounge, now=NOW) is None
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="uses a POSIX shell script")
 async def test_the_model_runs_without_tools_hooks_or_relay_credentials(
     tmp_path, monkeypatch

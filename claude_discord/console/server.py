@@ -2562,15 +2562,28 @@ class ConsoleServer:
         except Exception:
             logger.exception("console: could not read conversations")
             return []
+        standing = await self._standing_keys()
         return [
             ThreadSnapshot(
                 thread_id=c.thread_key,
                 name=c.name,
                 created_at=c.created_at,
                 last_activity_at=c.last_activity_at,
+                standing=standing.get(c.thread_key),
             )
             for c in conversations
         ]
+
+    async def _standing_keys(self) -> dict[int, str]:
+        """Which conversations are standing ones (the AI Lounge, Notifications), by key."""
+        lookup = getattr(getattr(self.sessions, "frontend", None), "standing_keys", None)
+        if lookup is None:
+            return {}
+        try:
+            return await lookup()
+        except Exception:
+            logger.exception("console: could not read the standing conversations")
+            return {}
 
     def _watched_channel_ids(self) -> set[int]:
         ids: set[int] = set()

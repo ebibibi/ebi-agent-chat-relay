@@ -156,6 +156,7 @@ button.slash-now:hover { border-color: var(--accent); }
 .row.fresh { background: transparent; }
 .row.fresh.sel { background: var(--raise); }
 /* Pinned: what the human is working on now. Loud on purpose. */
+.group.standing-group { color: var(--muted, inherit); font-size: 13px; text-transform: none; }
 .group.pinned-group { color: var(--p1); font-size: 13px; letter-spacing: .02em; text-transform: none;
   border-top: 2px solid var(--p1); background: color-mix(in srgb, var(--p1) 10%, transparent); padding-top: 8px; }
 .row.pinned { background: color-mix(in srgb, var(--p1) 12%, transparent); border-left: 4px solid var(--p1); }

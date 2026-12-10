@@ -19,17 +19,33 @@ from claude_code_core.frontend import ConversationSurface
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["LOUNGE", "NOTIFICATIONS", "lounge_line", "mirror_lounge", "standing_surface"]
+__all__ = [
+    "LOUNGE",
+    "NOTIFICATIONS",
+    "PURPOSES",
+    "lounge_line",
+    "mirror_lounge",
+    "standing_external_id",
+    "standing_surface",
+]
 
 #: The conversation notifications without a reachable target go to.
 NOTIFICATIONS = "notifications"
 #: The human-facing echo of the AI Lounge.
 LOUNGE = "lounge"
 
+#: Every standing purpose. The Console keeps these off its work lists (#1896).
+PURPOSES = (LOUNGE, NOTIFICATIONS)
+
 _TITLES = {
     NOTIFICATIONS: "\U0001f514 Notifications",  # 🔔
     LOUNGE: "\U0001f4ac AI Lounge",  # 💬
 }
+
+
+def standing_external_id(purpose: str) -> str:
+    """The frontend's own id for the standing conversation of *purpose*."""
+    return f"standing:{purpose}"
 
 
 async def standing_surface(host: object, purpose: str) -> ConversationSurface | None:
@@ -40,7 +56,7 @@ async def standing_surface(host: object, purpose: str) -> ConversationSurface | 
     if not isinstance(router, FrontendRouter):
         return None
     try:
-        return await router.standing_surface(f"standing:{purpose}", _TITLES[purpose])
+        return await router.standing_surface(standing_external_id(purpose), _TITLES[purpose])
     except Exception:
         logger.warning("Could not open the %s conversation", purpose, exc_info=True)
         return None

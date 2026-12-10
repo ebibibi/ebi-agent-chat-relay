@@ -401,6 +401,17 @@ class ConsoleFrontend:
         await self.repo.create(key, title)
         return self._surface(key, external_id)
 
+    async def standing_keys(self) -> dict[ThreadKey, str]:
+        """Key → purpose of every standing conversation opened so far (#1896)."""
+        from ..standing_conversations import PURPOSES, standing_external_id
+
+        keys: dict[ThreadKey, str] = {}
+        for purpose in PURPOSES:
+            key = await self._ledger.key_for(CONSOLE_FRONTEND, standing_external_id(purpose))
+            if key is not None:
+                keys[key] = purpose
+        return keys
+
     async def resolve_surface(self, thread_key: ThreadKey) -> ConsoleSurface | None:
         record = await self._ledger.resolve(thread_key)
         if record is None or record.frontend != CONSOLE_FRONTEND:

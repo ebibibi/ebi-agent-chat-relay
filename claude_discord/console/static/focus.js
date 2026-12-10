@@ -175,7 +175,7 @@ window.ConsoleFocus = (() => {
     localStorage.setItem(REST_KEY, JSON.stringify(restOpen));
     render();
   }
-  const isOpen = (i) => i.bucket !== "done";
+  const isOpen = (i) => i.bucket !== "done" && i.bucket !== "standing";
   const HUMAN_MARKS = ["error", "action", "review", "waiting"];
   const humanMark = (i) => { const n = HUMAN_MARKS.indexOf(i.status); return n < 0 ? HUMAN_MARKS.length : n; };
   const byRecent = (a, b) => (b.last_activity_at || b.created_at || "").localeCompare(a.last_activity_at || a.created_at || "");
