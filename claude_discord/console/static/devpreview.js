@@ -1,0 +1,124 @@
+// Development preview (#1895, ADR-0042): features a person may opt into before they are done.
+// One menu entry opens a panel that says plainly the features are in development and meant for
+// people interested in that, and lets a person turn each one on or off. The choice is stored on
+// the server (the settings table), so it applies at once, without a restart; an operator's
+// environment variable can force a feature on, and the panel then says so.
+// Loaded before app.js; app.js calls nav() while drawing the menu.
+"use strict";
+
+window.ConsoleDevPreview = (() => {
+  const PATH = "/preview/goal-tree";
+  const STRINGS = {
+    en: {
+      heading: "🧪 Development preview", badge: "In development", close: "Close", on: "On", off: "Off",
+      warn: "These features are still being built. How they work and look may change without notice. They are meant for people interested in development; we do not recommend them for everyday use.",
+      label: "🧭 Goal tree",
+      desc: "Shows the 🧭 Goals screen as a tree built from your Workspace folders, with the pillars of your goals note on top.",
+      writes: "While it is on, the tree's actions (put in, move, remove) write one goal: line in the frontmatter of the folder's note (AGENTS.md or status.md). Turning the preview off leaves those lines in place; nothing else reads them, so they are harmless.",
+      forced: "The server turns this on (CCDB_CONSOLE_GOAL_TREE), so it cannot be switched off here.",
+      nostore: "This deployment has no settings store, so it cannot be switched here.",
+      saved: (v) => `Goal tree preview: ${v ? "on" : "off"}`,
+    },
+    ja: {
+      heading: "🧪 開発プレビュー", badge: "開発中", close: "閉じる", on: "オン", off: "オフ",
+      warn: "開発中の機能です。仕様と見た目は予告なく変わります。開発に興味がある人向けで、ふだん使いにはおすすめしません。",
+      label: "🧭 目標の木",
+      desc: "「🧭 目標」の画面を、Workspace のフォルダの木をそのまま使った目標の木で見せます（目標ノートの柱がいちばん上）。",
+      writes: "オンの間、木の操作（入れる・移す・外す）は、そのフォルダのノート（AGENTS.md / status.md）の frontmatter に goal: の1行を書きます。オフに戻しても書いた goal: は残りますが、ほかの画面は読まないので害はありません。",
+      forced: "サーバーの設定（CCDB_CONSOLE_GOAL_TREE）で常にオンです。ここでは切り替えられません。",
+      nostore: "この環境には設定の保存先がないため、ここでは切り替えられません。",
+      saved: (v) => `目標の木のプレビューを${v ? "オン" : "オフ"}にしました`,
+    },
+  };
+  const S = () => STRINGS[document.documentElement.lang === "ja" ? "ja" : "en"];
+
+  let status = null;
+  let loading = null;
+  let panel = null;
+  let busy = false;
+
+  const valid = (s) => s && typeof s.enabled === "boolean" && typeof s.forced === "boolean" ? s : null;
+
+  async function load() {
+    if (loading) return loading;
+    loading = (async () => {
+      const before = status;
+      try { status = valid(await api(PATH)); } catch { /* keep what we had */ }
+      finally { loading = null; }
+      if (!before && status && typeof renderNav === "function") renderNav();
+    })();
+    return loading;
+  }
+
+  function nav() {
+    if (!status) { load(); return null; }
+    return h("div", { class: "nav-devpreview" },
+      h("button", { type: "button", class: "nav-page nav-devpreview-btn", onclick: show },
+        h("span", { text: S().heading }),
+        h("span", { class: "dp-badge", text: status.enabled ? S().on : S().badge })));
+  }
+
+  function ensurePanel() {
+    if (panel) return;
+    panel = h("section", { id: "devpreview-panel", class: "workspace-panel page-panel", role: "dialog", "aria-modal": "true", tabindex: "-1" });
+    panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); hide(); } });
+    panel.addEventListener("click", (e) => { if (e.target === panel) hide(); });
+    document.body.append(panel);
+  }
+
+  async function show() {
+    ensurePanel();
+    panel.hidden = false;
+    panel.setAttribute("aria-label", S().heading);
+    $("nav").classList.remove("open");
+    draw();
+    panel.focus();
+    await load();
+    draw();
+  }
+
+  function hide() { if (panel) panel.hidden = true; }
+
+  async function flip() {
+    if (busy || !status || status.forced || !status.store) return;
+    busy = true;
+    draw();
+    const wanted = !status.enabled;
+    try {
+      status = valid(await api(PATH, { method: "POST", body: { enabled: wanted } })) || status;
+      toast(S().saved(status.enabled));
+      // The goals screen asks the server again, which now answers with (or without) the tree.
+      if (window.ConsoleGoals) { await window.ConsoleGoals.load(true); if (typeof render === "function") render(); }
+      if (typeof renderNav === "function") renderNav();
+    } catch (err) { toast(err.message); }
+    finally { busy = false; draw(); }
+  }
+
+  function draw() {
+    if (!panel || panel.hidden) return;
+    const s = S();
+    const on = !!status?.enabled;
+    const locked = !status || status.forced || !status.store;
+    const note = status?.forced ? s.forced : status && !status.store ? s.nostore : null;
+    panel.replaceChildren(h("div", { class: "ws-shell page-shell switch-shell dp-shell" },
+      h("div", { class: "ws-head" },
+        h("h1", { text: s.heading }),
+        h("button", { type: "button", class: "btn", text: s.close, onclick: hide })),
+      h("div", { class: "switch-groups" },
+        h("div", { class: "dp-warn", role: "note" },
+          h("span", { class: "dp-badge", text: s.badge }), h("span", { text: s.warn })),
+        h("ul", { class: "switch-list" }, h("li", { class: "switch-row dp-row" },
+          h("div", { class: "switch-text" },
+            h("label", { class: "switch-label", for: "dp-goal-tree", text: s.label }),
+            h("div", { class: "switch-desc dim", text: s.desc }),
+            h("div", { class: "switch-desc dp-writes", text: s.writes }),
+            note ? h("div", { class: "switch-meta dp-note", text: note }) : null),
+          h("button", {
+            id: "dp-goal-tree", type: "button", role: "switch", class: "switch-toggle" + (on ? " on" : ""),
+            "aria-checked": on ? "true" : "false", disabled: busy || locked, onclick: flip,
+          }, h("span", { class: "switch-knob" }), h("span", { class: "switch-state", text: on ? s.on : s.off })))))));
+    if (!panel.contains(document.activeElement)) panel.focus();
+  }
+
+  return { nav, show, hide, load };
+})();

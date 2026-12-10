@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
+
+from claude_code_core import sqlite_pool
 from claude_discord.console import goal_tree as gt
+from claude_discord.console import goal_tree_preview as gtp
 from tests.test_console_conversations import AUTH, WRITE
 from tests.test_console_conversations import env as conversation_env
 from tests.test_console_goals_api import setup
@@ -12,6 +16,13 @@ env = conversation_env
 notes = workspace_notes
 
 TREE = "/console/api/goals/tree"
+
+
+@pytest.fixture(autouse=True)
+async def _close_pooled_connections():
+    # Settings reads go through the shared SQLite pool; close it with this test's loop.
+    yield
+    await sqlite_pool.close_all()
 
 
 def preview(monkeypatch, on: bool = True) -> None:
@@ -207,3 +218,91 @@ async def test_a_gone_folder_under_a_living_context_is_still_stale(
         json={"from": "Work/Client/Old site", "to": "Work/Client/Website"},
     )
     assert moved.status == 200 and (await moved.json())["count"] == 1
+
+
+# -- the development preview setting (#1895) ------------------------------------------------
+
+PREVIEW = "/console/api/preview/goal-tree"
+
+
+async def _settings(env, tmp_path):
+    from types import SimpleNamespace
+
+    from claude_discord.database.settings_repo import SettingsRepository
+
+    repo = SettingsRepository(str(tmp_path / "sessions.db"))
+    env.console.api.components.backend_settings = SimpleNamespace(repo=repo)
+    return repo
+
+
+async def test_a_person_turns_the_preview_on_and_off_without_a_restart(
+    env, notes, tmp_path, monkeypatch
+):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch, on=False)
+    repo = await _settings(env, tmp_path)
+    state = await (await env.client.get(PREVIEW, headers=AUTH)).json()
+    assert state == {"enabled": False, "forced": False, "chosen": None, "store": True}
+    assert (await env.client.get(TREE, headers=AUTH)).status == 404
+
+    on = await env.client.post(PREVIEW, headers=WRITE, json={"enabled": True})
+    assert on.status == 200
+    assert (await on.json())["enabled"] is True
+    assert await repo.get(gtp.SETTING_KEY) == "on"
+    assert (await env.client.get(TREE, headers=AUTH)).status == 200
+    data = await (await env.client.get("/console/api/goals", headers=AUTH)).json()
+    assert data["tree_preview"] is True
+
+    off = await env.client.post(PREVIEW, headers=WRITE, json={"enabled": False})
+    assert (await off.json()) == {"enabled": False, "forced": False, "chosen": False, "store": True}
+    assert (await env.client.get(TREE, headers=AUTH)).status == 404
+    data = await (await env.client.get("/console/api/goals", headers=AUTH)).json()
+    assert "tree_preview" not in data
+
+
+async def test_the_operator_variable_forces_the_preview_on(env, notes, tmp_path, monkeypatch):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    await _settings(env, tmp_path)
+    await env.client.post(PREVIEW, headers=WRITE, json={"enabled": False})
+    state = await (await env.client.get(PREVIEW, headers=AUTH)).json()
+    assert state["enabled"] is True and state["forced"] is True and state["chosen"] is False
+    assert (await env.client.get(TREE, headers=AUTH)).status == 200
+
+
+async def test_the_preview_setting_needs_a_sign_in_and_a_clean_body(
+    env, notes, tmp_path, monkeypatch
+):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch, on=False)
+    repo = await _settings(env, tmp_path)
+    assert (await env.client.get(PREVIEW)).status == 401
+    assert (await env.client.post(PREVIEW, headers=AUTH, json={"enabled": True})).status == 403
+    for body in ({}, {"enabled": "yes"}, {"enabled": 1}, ["enabled"]):
+        assert (await env.client.post(PREVIEW, headers=WRITE, json=body)).status == 400
+    bad = await env.client.post(PREVIEW, headers=WRITE, data=b"{not json")
+    assert bad.status == 400
+    assert await repo.get(gtp.SETTING_KEY) is None
+
+
+async def test_without_a_settings_store_the_preview_stays_off(env, notes, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch, on=False)
+    env.console.api.components.backend_settings = SimpleNamespace(repo=None)
+    state = await (await env.client.get(PREVIEW, headers=AUTH)).json()
+    assert state == {"enabled": False, "forced": False, "chosen": None, "store": False}
+    assert (await env.client.post(PREVIEW, headers=WRITE, json={"enabled": True})).status == 503
+    assert (await env.client.get(TREE, headers=AUTH)).status == 404
+
+
+async def test_an_unreadable_setting_reads_as_off():
+    from unittest.mock import AsyncMock, MagicMock
+
+    broken = MagicMock()
+    broken.get = AsyncMock(side_effect=RuntimeError("db locked"))
+    assert await gtp.active(broken) is False
+    weird = MagicMock()
+    weird.get = AsyncMock(return_value="maybe")
+    assert await gtp.active(weird) is False
