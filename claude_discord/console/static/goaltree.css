@@ -12,7 +12,7 @@
 .gtr-section-head:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
 .gtr-empty { margin: 6px 0 0 4px; font-size: 13px; }
 
-.gtr-line { padding: 5px 0; border-top: 1px solid var(--line); }
+.gtr-line { padding: 5px 0; border-top: 1px solid var(--line); position: relative; }
 .gtr-line.gtr-head { border-top: 0; padding-top: 2px; }
 .gtr-line.depth-1 { padding-left: 10px; }
 .gtr-line.depth-2 { padding-left: 30px; }
@@ -36,10 +36,13 @@ button.gtr-chip { cursor: pointer; color: inherit; font: inherit; font-size: 12p
 .gtr-bar { display: inline-block; width: 54px; height: 6px; background: var(--raise); border-radius: 3px; overflow: hidden; }
 .gtr-bar i { display: block; height: 100%; background: var(--ai); }
 .gtr-next, .gtr-done { font-size: 12px; margin: 2px 0 0 1.4em; overflow-wrap: anywhere; }
+.gtr-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gtr-note { text-decoration: none; font-size: 13px; opacity: .7; }
 .gtr-note:hover { opacity: 1; }
 .gtr-menu { padding: 0 8px; min-width: 32px; }
 .gtr-pop .gtr-danger { color: var(--err); }
+/* The menu opens under its ⋯ / 🎯 button, at the line's right edge. */
+.ws-bind-pop.gtr-pop { left: auto; right: 0; }
 
 .gtr-threads-list { list-style: none; margin: 2px 0 4px; padding: 0 0 0 24px; }
 .gtr-threads-list.depth-2 { padding-left: 44px; }

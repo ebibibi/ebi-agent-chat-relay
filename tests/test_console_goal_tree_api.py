@@ -189,3 +189,21 @@ async def test_threads_bound_to_a_gone_folder_are_listed_and_rebound(
     assert bad.status == 400
     preview(monkeypatch, on=False)
     assert (await env.client.post(f"{TREE}/rebind", headers=WRITE, json={})).status == 404
+
+
+async def test_a_gone_folder_under_a_living_context_is_still_stale(
+    env, notes, tmp_path, monkeypatch
+):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    created = await env.client.post("/console/api/items", headers=WRITE, json={"title": "Old"})
+    item_id = (await created.json())["item"]["id"]
+    await env.console.work_repo.update(item_id, {"workspace_path": "Work/Client/Old site"})
+    data = await (await env.client.get(TREE, headers=AUTH)).json()
+    assert data["stale_paths"] == [{"path": "Work/Client/Old site", "count": 1, "guess": None}]
+    moved = await env.client.post(
+        f"{TREE}/rebind",
+        headers=WRITE,
+        json={"from": "Work/Client/Old site", "to": "Work/Client/Website"},
+    )
+    assert moved.status == 200 and (await moved.json())["count"] == 1

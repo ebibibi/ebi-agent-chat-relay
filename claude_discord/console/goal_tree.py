@@ -490,13 +490,14 @@ def safe_path(value: Any) -> str:
 def stale_paths(items: list[dict[str, Any]], known: set[str]) -> list[dict[str, Any]]:
     """Bound paths no Workspace entry holds any more, most threads first, each with a guess.
 
-    The guess is the one entry with the same folder name (a folder moved elsewhere), else
-    None. A path with an existing entry above it is not stale: the thread hangs there.
+    A binding names an entry; when that folder is gone the thread falls back to the nearest
+    entry above it (often the old parent context), which is not where it belonged. The guess
+    is the one entry with the same folder name (a folder moved elsewhere), else None.
     """
     counts: dict[str, int] = {}
     for item in items:
         path = item.get("workspace_path")
-        if path and entry_of(path, known) is None:
+        if path and path not in known:
             counts[path] = counts.get(path, 0) + 1
     by_name: dict[str, list[str]] = {}
     for path in known:
