@@ -371,6 +371,8 @@ def brief(report: dict[str, Any], vault_root: str, data_json: str) -> str:
         "   Read a file again right before you write it; change only the lines concerned.",
         "2. Do not finish, close or message other threads, and do not change a project's status,",
         "   a pillar, or a folder's goal: key on your own judgement.",
+        "   Write only the Markdown notes: no commits or pushes, pull requests, issues or posts.",
+        "   The vault is saved by its own sync, the same as for every other agent that edits it.",
         "3. Gather everything that needs the person into ONE decision request (one card with",
         "   the choices), not one per finding.",
         "4. End with a short report in the person's language: the notes you changed (path and",

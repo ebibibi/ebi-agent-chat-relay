@@ -42,6 +42,8 @@ gives a different list every run.
    with the note viewer's "ask the AI"). The agent may fix records (check off a task, bring
    現在地 / 最終更新 / log.md up to date); it must not finish or message other threads or change a
    status, a pillar or a goal key by itself; what needs the person goes into one decision request.
+   It writes only the notes: no commits, pushes, pull requests or posts — the vault is saved by
+   its own sync, as for the completion follow-up and every other agent that edits it.
 4. **Where the check thread lives**: a folder check is pinned to that folder (reason
    `goal-check`), a pillar check is tagged with that goal, a whole-tree check is unbound. It is an
    ordinary board thread.
