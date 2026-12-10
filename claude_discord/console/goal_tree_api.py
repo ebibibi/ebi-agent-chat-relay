@@ -251,7 +251,7 @@ class GoalTreeRoutes:
             return plan
         old = gt.safe_path(body.get("from"))
         new = gt.safe_path(body.get("to"))
-        if gt.entry_of(old, known) is not None:
+        if old in known:
             raise gt.TreeError("from is still a Workspace folder")
         if new not in known:
             raise gt.TreeError("to must be a Workspace folder")

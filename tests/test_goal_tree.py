@@ -233,8 +233,8 @@ def test_stale_paths_are_counted_with_a_guess():
     items = [
         item("t1", "Old/Study"),
         item("t2", "Old/Study"),
-        item("t3", "Hobby/Music/session-78"),  # still inside an entry: not stale
-        item("t4", "Hobby/Gone"),  # its context still exists: it hangs there
+        item("t3", "Hobby/Music"),
+        item("t4", "Hobby/Gone"),  # its context still exists, but the folder itself is gone
         item("t5", "Nowhere/x"),
         item("t6", None),
     ]
@@ -244,6 +244,7 @@ def test_stale_paths_are_counted_with_a_guess():
     out = gt.stale_paths(items, known)
     assert out == [
         {"path": "Old/Study", "count": 2, "guess": "New/Study"},
+        {"path": "Hobby/Gone", "count": 1, "guess": None},
         {"path": "Nowhere/x", "count": 1, "guess": None},
     ]
 
