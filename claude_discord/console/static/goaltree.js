@@ -229,7 +229,9 @@ window.ConsoleGoalTree = (() => {
     const l = L();
     const text = node.next || node.focus || (node.milestones?.next ? l.ms_next(node.milestones.next.name) : null);
     if (!text) return null;
-    return h("div", { class: "gtr-next dim", text: `${l.next} ${text}` });
+    // Next actions are Markdown lines: drop the markup, keep one line, the rest on hover.
+    const clean = String(text).replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2").replace(/\*\*|`/g, "").trim();
+    return h("div", { class: "gtr-next dim", title: clean, text: `${l.next} ${clean}` });
   }
 
   function line(node, depth, { head = false } = {}) {
