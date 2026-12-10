@@ -99,7 +99,7 @@ window.ConsoleFocus = (() => {
   let guide = null;
   const setGuide = (next) => { guide = next; };
   const link = (id, label, cls) => h("button", { type: "button", class: "guide-link" + (cls ? " " + cls : ""),
-    onclick: () => openItem(id), text: label });
+    onclick: () => openItem(id, { keepScroll: true }), text: label });
 
   function nextMove(g, byId) {
     // Re-check the latest board: a candidate may have acquired a parent.

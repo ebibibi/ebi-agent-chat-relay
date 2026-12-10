@@ -23,7 +23,8 @@ async function open(t, board, locale = 'ja-JP', url = 'http://console.test/') {
     else if (p.endsWith('/messages')) data = {messages:[]};
     return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
   });
-  await page.goto(url);
+  // The Console now starts on Goals; a #focus link opens Focus directly.
+  await page.goto(url.includes('#') ? url : `${url}#focus`);
   return page;
 }
 
@@ -103,4 +104,27 @@ test('a stale guide cannot recommend a now-settled or untriaged conversation', {
   await page.locator('.guide-card').waitFor();
   assert.equal(await page.locator('.guide-next').count(),0);
   assert.equal(await page.locator('.guide-calm').count(),1);
+});
+
+test('opening the next move keeps the list where it is, so the guide stays in view', {timeout:20000}, async t => {
+  // Many pinned rows push the suggested thread far below the guide card.
+  const pins = Array.from({length:40}, (_, n) => item(`p${n}`, {pinned_at:'2026-11-18T00:00:00Z', pin_position:n}));
+  const items = [...pins, item('z', {title:'Do this next', focus:10})];
+  const guide = {next:[{id:'z',title:'Do this next',reasons:['asked']}],
+    batches:[{root_id:'z',title:'Batch',items:['z']}],drift:null,calm:false,
+    counts:{me:41,running:0,waiting:0,candidate:0}};
+  const page = await open(t,{items,slots:{},places:[],guide});
+  await page.locator('.guide-card').waitFor();
+  assert.ok(await page.locator('#list').evaluate(l => l.scrollHeight > l.clientHeight + 200), 'the list must scroll');
+  assert.equal(await page.locator('#list').evaluate(l => l.scrollTop), 0);
+  for (const target of ['.guide-next', '.guide-section .guide-link']) {
+    await page.evaluate(() => { state.open = null; state.selected = null; });
+    await page.locator(target).click();
+    await page.waitForFunction(() => state.open === 'z');
+    assert.equal(await page.locator('#list').evaluate(l => l.scrollTop), 0, target);
+    assert.ok(await page.locator('.guide-card').isVisible());
+  }
+  // Keyboard navigation still brings the selection into view.
+  await page.evaluate(() => { state.selected = 'z'; renderList(); revealSelection(); });
+  assert.ok(await page.locator('#list').evaluate(l => l.scrollTop) > 0);
 });

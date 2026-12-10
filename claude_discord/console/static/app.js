@@ -1162,7 +1162,10 @@ function toggleCollapse(id) {
   localStorage.setItem("collapsed", JSON.stringify([...state.collapsed]));
   renderList();
 }
-async function openItem(id) {
+// keepScroll: opened from something that stays at the top of the list (the Focus guide
+// card), so the list must not jump down to the thread's row; the next suggestion is
+// right where the human left it once this thread is handled.
+async function openItem(id, { keepScroll = false } = {}) {
   // Trial metric (secretary.js): a thread opened, counted once per opening.
   if (state.open !== id) window.ConsoleSecretary.logOpen(id);
   if (state.open !== id) state.directReply = null;
@@ -1173,7 +1176,7 @@ async function openItem(id) {
   markSeen(id);
   state.messagesFor = null;
   render();
-  revealSelection();
+  if (!keepScroll) revealSelection();
   let item = state.byId.get(id);
   if (!item && state.boardAllDone === false) {
     // Linked but not on the polled board: an old finished item. Fetch all, then look again.

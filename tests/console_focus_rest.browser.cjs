@@ -26,7 +26,7 @@ async function open(t, board, {width = 1280, init = () => {}} = {}) {
     else if (p.endsWith('/messages')) data = {messages: []};
     return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
   });
-  await page.goto('http://console.test/');
+  await page.goto('http://console.test/#focus'); // the Console starts on Goals
   await page.locator('#list .place-bar').first().waitFor();
   return page;
 }
