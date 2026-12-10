@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from aiohttp import web
 
 from .goal_tasks import goal_tag
+from .note_ask import entry_for
 from .thread_notes import changed_notes
 from .vault import VaultConflictError, VaultError, wikilinks
 from .workspace import WorkspaceConflictError, WorkspaceError
@@ -85,22 +86,14 @@ class WorkspaceRoutes:
 
     def _log_edit(self, rel: str) -> None:
         """Record an edit in the log of the Workspace entry the note sits in, if any."""
-        parts = rel.split("/")
-        if len(parts) < 3 or parts[0] != "02_Contexts":
+        entry = entry_for(self.server.workspace, rel)
+        if entry is None:
             return
-        workspace = self.server.workspace
-        for end in range(len(parts) - 1, 1, -1):
-            entry = "/".join(parts[1:end])
-            try:
-                workspace.entry(entry)
-            except (WorkspaceError, OSError, UnicodeError):
-                continue
-            try:
-                workspace._record(entry, f"ノート編集: {parts[-1]}")
-            except (WorkspaceError, OSError, UnicodeError) as exc:
-                # The note itself is saved; a missing log line must not fail the save.
-                logger.warning("console: note edit not logged for %s: %s", entry, exc)
-            return
+        try:
+            self.server.workspace._record(entry, f"ノート編集: {rel.split('/')[-1]}")
+        except (WorkspaceError, OSError, UnicodeError) as exc:
+            # The note itself is saved; a missing log line must not fail the save.
+            logger.warning("console: note edit not logged for %s: %s", entry, exc)
 
     async def thread_notes(self, request: web.Request) -> web.Response:
         """Vault notes the item's session wrote, with diffs since the thread started."""

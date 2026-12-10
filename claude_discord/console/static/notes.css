@@ -34,6 +34,22 @@
 .note-embed-title { display:block; font-size:12px; margin-bottom:4px; }
 .note-backlinks { margin-top:2.5em; padding-top:.6em; border-top:1px solid var(--line); font-size:13px; }
 .note-backlinks h3 { font-size:13px; opacity:.8; }
+/* Asking the AI about the open note (noteask.js) */
+.note-ask { display:flex; flex-direction:column; gap:8px; margin-bottom:12px; }
+.note-ask:empty { display:none; }
+.note-ask-head { font-size:12px; font-weight:600; margin-bottom:4px; }
+.note-ask-threads ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; }
+.note-ask-threads li { display:flex; align-items:center; gap:6px; font-size:13px; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); }
+.note-ask-threads li.running { border-color:var(--accent); }
+.note-ask-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.note-ask-run { color:var(--accent); font-size:12px; white-space:nowrap; }
+.note-ask-threads .btn.small { padding:2px 8px; font-size:12px; white-space:nowrap; }
+.note-ask-compose { border:1px solid var(--accent); border-radius:8px; padding:10px; background:var(--panel); }
+.note-ask-text { width:100%; box-sizing:border-box; min-height:5.5em; resize:vertical; padding:8px; font:inherit; font-size:15px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; }
+.note-ask-bar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+.note-ask-bar label { flex:1; min-width:12em; font-size:12px; }
+.note-ask-target { max-width:100%; padding:4px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; }
+.note-ask-banner { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:6px 10px; border-radius:6px; background:var(--raise); border-left:3px solid var(--accent); font-size:13px; }
 @media(max-width:640px) {
   .note-viewer { padding:0; }
   .note-shell { height:100dvh; border-radius:0; }

@@ -130,6 +130,13 @@ note = "「🧭 目標」の「1️⃣ 新入社員が初日から仕事を始�
 priority = 1
 project = "Console確認"
 
+# The note viewer hands the open note to an agent and reloads it when the agent writes it (#1901).
+[[items]]
+title = "開いているノートのまま AI に更新を頼む"
+note = "このスレッドの M365運用/overview.md を開き、ヘッダーの「🤖 AIに頼む」を押す。「来月から入社手続きに Teams の初期設定も入れる」と書いて Ctrl+Enter で送ると新しいスレッドが始まり、ノートの上に「🤖 このノートで動いたスレッド」として実行中で出る。AI がノートを書き換えると、開いたままの画面が自動で読み直されることを確認する。「追加で頼む」で同じスレッドに続けて頼めること、編集中で未保存のときは「先に保存してから」と出ることも確認する。スマホ幅でも入力欄が使えることを確認する。"
+priority = 1
+project = "Console確認"
+
 # The secretary turns candidates, waits without a request, stopped threads and unstarted goal tasks into one-tap cards (#1828).
 [[items]]
 title = "秘書のカードだけで、完了・続行・後回しを指示する"

@@ -1621,6 +1621,37 @@ Obsidian reads it) and `![[name.png]]` by the server's link resolution, both ser
 `/workspace/file`; the reading view resolves `![alt](path)` the same way. Syntax colours are a dark
 palette on the Console's variables — CodeMirror's default style is made for a white page.
 
+**Asking the AI about a note.** **🤖 Ask AI** in the viewer opens a request box over the note
+(multi-line; `Ctrl+Enter` / ⌘Enter or **Send**; Escape inside it does not close the viewer). The
+person writes what happened or how the note should change, and `POST /console/api/workspace/note/ask`
+(`path`, `revision` — the one on screen —, `text` up to 4,000 characters) starts a new thread:
+
+- the person's words are the thread's first message (titled `📝 <note>: <first line>`);
+- beside them, never as their words, the agent gets a `[NOTE CONTEXT]` brief: the vault-relative
+  path and file of the note, the revision the person was looking at (and the current one if it has
+  changed since), and the instruction to bring this note up to date, to touch other notes only when
+  the request needs it, and to read the note again right before writing because someone may be
+  editing it;
+- the thread is pinned to the closest Workspace entry holding the note (project, then context) with
+  `workspace_source: "pinned"`, `workspace_reason: "note"`, so it also gets the usual
+  `[EBI WORKSPACE CONTEXT]`. A note outside every entry starts an unbound thread.
+
+Which threads a note started is kept in the `note_threads` table (work-item database, created on
+first use). The viewer lists them above the note — running first, at most five — with **↗ Open**
+(`#focus/<id>`) and **Ask more**, which sends a follow-up into that thread (`item` in the same
+request; only a thread this note started is accepted) instead of starting a new one. The box's
+**Send to** menu offers the same choice.
+
+While the note is open, the viewer polls `GET /console/api/workspace/note/threads?path=…`
+(`revision`, `threads`) every 5 seconds while one of its threads runs or for two minutes after a
+request, every 30 seconds otherwise, and not while the tab is hidden. When the revision changes —
+the agent wrote the note — the viewer reloads it in place, keeping the scroll position. While the
+person is editing, or has typed into the request box, it only says the note changed (a banner with
+**Reload**, or a toast over the editor); saving over it then shows the usual 409 diff.
+
+Asking with unsaved edits is refused with "save first": the agent reads the file, so it must see
+what is on screen. An editor without changes is closed and the request box opens.
+
 **Notes a thread changed.** Under a conversation, **📝 Notes this thread changed** (folded, read
 when opened) lists the vault notes its session wrote — found in the session transcript like the
 ✍️ binding, widened to any note under a numbered top-level vault folder — each with a diff from
@@ -1640,6 +1671,9 @@ Authenticated API routes:
 - `POST /console/api/workspace/tasks` — add a task (`path`, `revision`, `text`).
 - `PATCH /console/api/workspace/tasks` — edit a task (`path`, `revision`, `line`, `text`/`done`).
 - `POST /console/api/workspace/run` — start the current open task (`path`, `revision`, `line`).
+- `POST /console/api/workspace/note/ask` — ask the AI about a vault note (`path`, `revision`,
+  `text`; `item`: continue a thread the note started).
+- `GET /console/api/workspace/note/threads?path=…` — the note's revision and the threads it started.
 
 Mutations use the same authentication and CSRF checks as other Console actions. Workspace
 paths are relative to `02_Contexts`; arbitrary files and traversal are refused. A stale
