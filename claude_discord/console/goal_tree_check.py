@@ -1,4 +1,4 @@
-"""Where the notes and the threads disagree, for the goal tree or one subtree (ADR-0044).
+"""Where the notes and the threads disagree, for the goal tree or one subtree (ADR-0043).
 
 A person reads the goal tree (ADR-0042) and finds that the Workspace notes say one thing while
 the threads do another: a thread finished long ago but its task is still unchecked, a project

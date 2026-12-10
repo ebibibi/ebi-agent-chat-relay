@@ -1,4 +1,4 @@
-"""Goal tree consistency check routes (``/console/api/goals/tree/check``, ADR-0044).
+"""Goal tree consistency check routes (``/console/api/goals/tree/check``, ADR-0043).
 
 Behind the same preview switch as the tree (404 when it is off). The server owns auth and CSRF.
 

@@ -1,4 +1,4 @@
-"""Finding where the notes and the threads disagree (ADR-0044): pure, no files, no model."""
+"""Finding where the notes and the threads disagree (ADR-0043): pure, no files, no model."""
 
 from __future__ import annotations
 

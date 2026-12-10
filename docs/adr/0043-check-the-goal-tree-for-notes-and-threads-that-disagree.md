@@ -1,6 +1,6 @@
 ---
 type: adr
-id: ADR-0044
+id: ADR-0043
 title: Check the goal tree for notes and threads that disagree - rules find, an agent fixes, one check per scope
 decision: The relay finds, without a model, the mismatches between the Workspace notes and the threads that a rule can decide (a done thread with its task unchecked, a checked task with its thread open, a closed project or pillar with work still open, a record older than the threads bound to it, bindings to folders that are gone, folders placed nowhere, goal keys naming no pillar). GET /goals/tree/check lists them for the whole tree or one subtree. POST starts a normal board thread whose agent gets the findings as a brief, fixes what is obvious and gathers the rest into one decision request. At most one open check per scope; while it runs the button opens it. Behind the goal tree preview switch.
 status: accepted
@@ -11,7 +11,7 @@ scope: repository
 extends: ADR-0042
 ---
 
-# ADR-0044: Check the goal tree for notes and threads that disagree
+# ADR-0043: Check the goal tree for notes and threads that disagree
 
 ## Context
 
