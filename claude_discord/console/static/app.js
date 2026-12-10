@@ -580,6 +580,7 @@ function renderNav() {
     window.ConsoleViews.nav(),
     window.ConsoleViews.tagNav(),
     window.ConsoleSwitches.nav(),
+    window.ConsoleDevPreview ? window.ConsoleDevPreview.nav() : null,
     window.ConsoleReview.nav(),
     window.ConsoleSlots.nav(),
     window.ConsoleSlots.restartBanner(),

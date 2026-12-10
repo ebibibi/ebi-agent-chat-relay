@@ -2,7 +2,7 @@
 type: adr
 id: ADR-0042
 title: Build the goal tree from the Workspace folder tree, change a parent with one frontmatter key, and ship it behind a preview switch
-decision: The Workspace folder tree (contexts, sub-contexts and projects, any depth) is the goal tree by default. Every node has exactly one parent; without anything written it is the folder parent. One frontmatter key on the folder's own file (AGENTS.md for a context, status.md for a project) changes it - goal top, goal <pillar id>, goal none (with everything that follows it). Pillars are the headings of the goals note, nested by heading depth, and carry an explicit "ID" line. The notes' projects lines are still read; frontmatter wins. The Console writes only that one line, revision-checked, with undo. The whole view sits behind CCDB_CONSOLE_GOAL_TREE, off by default; with it off nothing changes.
+decision: The Workspace folder tree (contexts, sub-contexts and projects, any depth) is the goal tree by default. Every node has exactly one parent; without anything written it is the folder parent. One frontmatter key on the folder's own file (AGENTS.md for a context, status.md for a project) changes it - goal top, goal <pillar id>, goal none (with everything that follows it). Pillars are the headings of the goals note, nested by heading depth, and carry an explicit "ID" line. The notes' projects lines are still read; frontmatter wins. The Console writes only that one line, revision-checked, with undo. The whole view sits behind CCDB_CONSOLE_GOAL_TREE or a person's choice in the Console's development preview panel, off by default; with it off nothing changes.
 status: accepted
 date: 2026-12-10
 decided_by: human
@@ -87,6 +87,19 @@ two disagree.
   selects code paths of the relay itself, not a choice a script owns, and because a Console
   switch would show a half-built feature in every deployment's switch panel. The README and the
   release notes describe it when it is released.
+- **A person may opt in (added with #1895).** The Console's "🧪 Development preview" panel turns
+  the preview on or off for the deployment, at once and without a restart. The choice is one key
+  in the settings table (`console.preview.goal_tree`); missing, unreadable or anything but `on`
+  reads as off, and `CCDB_CONSOLE_GOAL_TREE=1` still forces it on (the panel then says so and
+  cannot turn it off). It is a Console setting of its own, like the decision defaults of #1759,
+  and not an ADR-0038 switch, for three reasons: an ADR-0038 group is data a script owns and the
+  relay must not know what it means, while this switch selects the relay's own code paths; an
+  ADR-0038 switch can be flipped by anything that reaches the REST API, while this one changes
+  what the signed-in Console may write; and the panel has to mark the feature as unfinished (a
+  badge, a coloured frame, "meant for people interested in development"), which the plain-text
+  switch list deliberately cannot. The panel also says that the tree's actions write a `goal:`
+  line into the folder's note, and that turning the preview off leaves those lines in place
+  (nothing else reads them).
 
 ## Relation to earlier ADRs
 

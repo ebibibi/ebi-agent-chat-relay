@@ -519,8 +519,11 @@ class ConsoleServer:
         r.add_get(f"{API_PREFIX}/goals", goal_routes.read)
         r.add_post(f"{API_PREFIX}/goals", goal_routes.change)
         r.add_put(f"{API_PREFIX}/goals/config", goal_routes.config)
-        # ADR-0042 preview: both answer 404 unless CCDB_CONSOLE_GOAL_TREE is on.
+        # ADR-0042 preview: these answer 404 unless the preview is on (the operator's
+        # CCDB_CONSOLE_GOAL_TREE or a person's choice in the development preview panel).
         tree_routes = GoalTreeRoutes(self)
+        r.add_get(f"{API_PREFIX}/preview/goal-tree", tree_routes.preview_read)
+        r.add_post(f"{API_PREFIX}/preview/goal-tree", tree_routes.preview_change)
         r.add_get(f"{API_PREFIX}/goals/tree", tree_routes.read)
         r.add_post(f"{API_PREFIX}/goals/tree", tree_routes.place)
         r.add_post(f"{API_PREFIX}/goals/tree/rebind", tree_routes.rebind)

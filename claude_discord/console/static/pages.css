@@ -98,3 +98,11 @@
 .switch-toggle.on .switch-knob { background:#fff; }
 .switch-toggle:disabled { opacity:.6; cursor:progress; }
 .switch-state { font-weight:600; min-width:2.5em; text-align:center; }
+
+/* Development preview (devpreview.js, #1895): opt-in features, marked so nobody mistakes them for finished ones. */
+.nav-devpreview-btn { border:1px dashed #d97706 !important; border-radius:8px; }
+.dp-badge { flex:none; display:inline-block; padding:1px 8px; border-radius:999px; background:#d97706; color:#fff; font-size:11px; font-weight:700; letter-spacing:.02em; white-space:nowrap; }
+.dp-warn { display:flex; gap:8px; align-items:flex-start; margin:12px 0 4px; padding:10px 12px; border:2px dashed #d97706; border-radius:10px; background:rgba(217,119,6,.10); font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+.dp-row { border:2px solid rgba(217,119,6,.55); border-radius:10px; padding:12px; margin-top:10px; }
+.dp-writes { margin-top:6px; }
+.dp-note { color:#b45309; font-weight:600; }

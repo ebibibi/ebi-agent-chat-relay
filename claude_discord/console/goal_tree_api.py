@@ -1,7 +1,11 @@
 """Authenticated goal tree routes (``/console/api/goals/tree``, ADR-0042 preview).
 
-Both answer 404 unless the operator turned the preview on (``CCDB_CONSOLE_GOAL_TREE``), so a
-deployment without it sees no new surface. The server owns auth and CSRF.
+Both answer 404 unless the preview is on (``CCDB_CONSOLE_GOAL_TREE`` or the Console's
+development preview setting, :mod:`goal_tree_preview`), so a deployment without it sees no new
+surface. The server owns auth and CSRF.
+
+``GET /console/api/preview/goal-tree`` answers ``{"enabled", "forced", "chosen", "store"}``;
+``POST`` with ``{"enabled": bool}`` stores a person's choice (no restart needed).
 
 ``GET`` reads the Workspace folders, each folder's ``goal:`` key, the goals note's pillars and
 the board, and answers the tree (``goal_tree.build``). ``POST`` sets one folder's key:
@@ -23,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 from aiohttp import web
 
 from . import goal_tree as gt
+from . import goal_tree_preview as preview
 from . import goals as gl
 from .unchanged import signed_response
 from .vault import VaultConflictError, VaultError
@@ -64,6 +69,38 @@ def key_file(kind: str) -> str:
 class GoalTreeRoutes:
     def __init__(self, server: ConsoleServer) -> None:
         self.server = server
+
+    def _settings_repo(self) -> Any:
+        return getattr(self.server._backend_settings(), "repo", None)
+
+    async def active(self) -> bool:
+        """Whether the preview is on: the operator's variable or a person's Console choice."""
+        return await preview.active(self._settings_repo())
+
+    # -- the development preview setting ----------------------------------------------------
+    async def preview_read(self, request: web.Request) -> web.Response:
+        return web.json_response(await preview.status(self._settings_repo()))
+
+    async def preview_change(self, request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+        except (ValueError, UnicodeDecodeError):
+            return _error("body must be JSON", 400)
+        if not isinstance(body, dict) or not isinstance(body.get("enabled"), bool):
+            return _error("enabled must be true or false", 400)
+        repo = self._settings_repo()
+        try:
+            await preview.choose(repo, body["enabled"])
+        except RuntimeError as exc:
+            return _error(str(exc), 503)
+        from .server import IDENTITY  # the server imports this module
+
+        logger.info(
+            "console: %r turned the goal tree preview %s",
+            request.get(IDENTITY, "?"),
+            "on" if body["enabled"] else "off",
+        )
+        return web.json_response(await preview.status(repo))
 
     # -- reading ----------------------------------------------------------------------------
     def _folder(self, entry: dict[str, Any]) -> dict[str, Any]:
@@ -133,7 +170,7 @@ class GoalTreeRoutes:
         return {"available": True, **tree}
 
     async def read(self, request: web.Request) -> web.Response:
-        if not gt.enabled():
+        if not await self.active():
             raise web.HTTPNotFound()
         if self.server.workspace.root is None:
             return web.json_response({"available": False, "reason": "workspace"})
@@ -169,7 +206,7 @@ class GoalTreeRoutes:
         return {"path": path, "value": value, "previous": previous, "revision": saved["revision"]}
 
     async def place(self, request: web.Request) -> web.Response:
-        if not gt.enabled():
+        if not await self.active():
             raise web.HTTPNotFound()
         body, err = await self.server._json(request)
         if err is not None:
@@ -209,7 +246,7 @@ class GoalTreeRoutes:
         ``{"restore": [{"id", "path"}, …]}`` (that list, sent back) undoes it exactly.
         The binding's source is kept: the folder moved, nobody decided anew.
         """
-        if not gt.enabled():
+        if not await self.active():
             raise web.HTTPNotFound()
         body, err = await self.server._json(request)
         if err is not None:
