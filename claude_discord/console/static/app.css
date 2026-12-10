@@ -26,20 +26,43 @@ button { cursor: pointer; }
 /* One fixed-height row: each column scrolls on its own instead of the whole page. */
 /* --nav-w / --detail-w are set by resize.js when the user drags a column border. The detail
    pane is capped so the list always keeps 320px, however wide it was dragged. */
-.app { --nav-w: 220px; --detail-w: 46%; --list-min: 320px;
-  --detail-col: max(320px, min(var(--detail-w), calc(100% - var(--nav-w) - var(--list-min))));
+.app { --nav-w: 220px; --nav-col: var(--nav-w); --detail-w: 46%; --list-min: 320px;
+  --detail-col: max(320px, min(var(--detail-w), calc(100% - var(--nav-col) - var(--list-min))));
   position: relative; display: grid;
-  grid-template-columns: var(--nav-w) minmax(var(--list-min), 1fr) var(--detail-col);
+  grid-template-columns: var(--nav-col) minmax(var(--list-min), 1fr) var(--detail-col);
   grid-template-rows: minmax(0, 1fr); height: 100vh; height: 100dvh; overflow: hidden; }
 .app > * { min-height: 0; }
-.app.no-detail { grid-template-columns: var(--nav-w) 1fr; }
+.app.no-detail { grid-template-columns: var(--nav-col) 1fr; }
+/* FullHD, and FullHD at 125% / 150% scaling (1536 / 1280 CSS px): a 46% detail pane left the
+   conversation a sliver beside a list wider than it needs. Below 2400px the list gets a bounded
+   width and the detail pane the rest. A width dragged with resize.js is an inline --detail-w
+   and still wins; 4K keeps 46%. */
+@media (min-width: 901px) and (max-width: 2399px) {
+  .app { --detail-w: calc(100% - var(--nav-col) - clamp(440px, 28vw, 540px)); }
+}
+/* Menu folded away (navfold.js): the column is 0 wide, ☰ in the list header brings it back.
+   The nav stays a grid item so the list and detail keep their columns. */
+@media (min-width: 901px) {
+  .app.nav-collapsed { --nav-col: 0px; }
+  .app.nav-collapsed > .nav { visibility: hidden; padding: 0; border: 0; overflow: hidden; }
+  .app.nav-collapsed .col-resize-nav { display: none; }
+  .app.nav-collapsed #nav-toggle { display: inline-block; }
+}
+.nav .brand { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.nav button.nav-fold { flex: none; display: inline-block; width: auto; background: none; border: 1px solid transparent;
+  border-radius: 6px; color: var(--dim); padding: 0 6px; font-size: 15px; font-weight: 400; line-height: 22px; }
+.nav button.nav-fold:hover, .nav button.nav-fold:focus-visible { color: var(--text); border-color: var(--line); background: none; }
+@media (max-width: 900px) { .nav-fold { display: none !important; } }
+/* Short desktop windows (FullHD minus browser chrome and below): the idle "select several"
+   hint costs a row of the list; it comes back as soon as something is selected. */
+@media (min-width: 901px) and (max-height: 960px) { .bulk-bar[data-active="false"] { display: none; } }
 
 .col-resize { position: absolute; top: 0; bottom: 0; width: 9px; margin-left: -4px; z-index: 3;
   cursor: col-resize; touch-action: none; }
 .col-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; transition: background .1s; }
 .col-resize:hover::after, .col-resize:focus-visible::after, .app.resizing .col-resize::after { background: var(--accent); }
 .col-resize:focus-visible { outline: none; }
-.col-resize-nav { left: var(--nav-w); }
+.col-resize-nav { left: var(--nav-col); }
 .col-resize-detail { left: calc(100% - var(--detail-col)); }
 .app.no-detail .col-resize-detail { display: none; }
 .app.resizing { cursor: col-resize; user-select: none; }
@@ -105,6 +128,7 @@ button.slash-now:hover { border-color: var(--accent); }
 .list-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); }
 .list-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .list-head h1 { font-size: 16px; margin: 0; white-space: nowrap; }
+.list-head .btn { flex: none; white-space: nowrap; }
 .list-head .hide-done { flex: none; font-size: 12px; color: var(--dim); white-space: nowrap; }
 .list-head .hide-done.on { color: var(--text); border-color: var(--accent); }
 .list-head .hide-done:disabled { opacity: .45; cursor: default; }
@@ -434,6 +458,9 @@ a.btn.primary { color: #0d1020; }
   gap: 4px 12px; width: 100%; border: 0; background: transparent; padding: 0; text-align: left; }
 .family-counts { color: var(--dim); font-size: 12px; }
 .family-tasks { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; }
+/* Whole-pixel lines: a report growing by one 12px line moved the conversation below by 17.4px,
+   and scrolling (whole pixels only) could not put the line being read back on its pixel row. */
+.family-tasks, .family-tasks * { line-height: round(nearest, 1.45em, 1px); }
 .family-task { position: relative; padding: 7px 10px; margin-bottom: 5px; border: 1px solid var(--line);
   border-left: 3px solid var(--ai); border-radius: 6px; background: var(--bg); }
 .family-task.attention { border-left-color: var(--me); }

@@ -1405,7 +1405,10 @@ function wire() {
   $("capture-input").addEventListener("keydown", (e) => {
     if (isSendKey(e)) { e.preventDefault(); submitCapture(); }
   });
-  $("nav-toggle").addEventListener("click", () => $("nav").classList.toggle("open"));
+  $("nav-toggle").addEventListener("click", () => {
+    if (window.ConsoleNavFold?.header()) return;
+    $("nav").classList.toggle("open");
+  });
   $("help").addEventListener("click", () => { if ($("help").dataset.mode !== "login") showHelp(false); });
 
   document.addEventListener("keydown", (e) => {
