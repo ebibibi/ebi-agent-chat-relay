@@ -49,7 +49,7 @@ Give the person the `console_path` link. Open decks are also listed in the Conso
 | `id` | Required, unique in the deck, 1-64 of letters, digits, `_ . : -`. Comes back in the result |
 | `title` | Required, up to 120 characters |
 | `check` | Required, up to 500 characters: what to look at. One check per card |
-| `image` | Optional: an `https` URL, or a file uploaded with `POST /api/reviews/files` |
+| `image` | Optional: an `https` URL, or a file uploaded with `POST /api/reviews/files`. Shown fitted to the card; a tap opens it full screen with zoom, so a full-resolution screenshot is fine |
 | `markdown` | Optional, up to 20,000 characters. Rendered with raw HTML off and sanitized; images in it are not loaded (use `image`) |
 | `html` | Optional, up to 100,000 characters. Shown in an iframe with an empty `sandbox`: no scripts, forms, popups or same-origin access. Send `markdown` or `html`, not both |
 | `url` | Optional `http(s)` link the person can open in a new tab |
