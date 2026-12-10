@@ -1299,6 +1299,7 @@ class ConsoleServer:
             lineage=lineage,
             running=running,
             sessions=sessions,
+            waiting=await self._waiting_thread_ids(),
         )
         queued = self._queued_thread_ids()
         for item in items:
@@ -1310,6 +1311,17 @@ class ConsoleServer:
             except Exception:
                 logger.exception("console: could not read deferred requests")
         return items
+
+    async def _waiting_thread_ids(self) -> set[int]:
+        """Threads with an active registered wait; none when waits are unreadable."""
+        waits = getattr(self.api, "wait_repo", None)
+        if waits is None:
+            return set()
+        try:
+            return set(await waits.active_thread_ids())
+        except Exception:
+            logger.exception("console: could not read active waits")
+            return set()
 
     async def triage_messages(self, item: dict[str, Any]) -> list[tuple[str, str]]:
         """What the triage model reads for *item*: its human and agent messages."""
