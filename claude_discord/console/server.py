@@ -72,6 +72,7 @@ from .decision_defaults_routes import DecisionDefaultsRoutes
 from .deliverables import DeliverableCollector
 from .files import resolve_file
 from .front_door import FrontDoorConfig, install_front_door
+from .goal_tree_api import GoalTreeRoutes
 from .goals_api import GoalRoutes
 from .guide import build_guide
 from .html_brief import html_brief_template
@@ -518,6 +519,10 @@ class ConsoleServer:
         r.add_get(f"{API_PREFIX}/goals", goal_routes.read)
         r.add_post(f"{API_PREFIX}/goals", goal_routes.change)
         r.add_put(f"{API_PREFIX}/goals/config", goal_routes.config)
+        # ADR-0042 preview: both answer 404 unless CCDB_CONSOLE_GOAL_TREE is on.
+        tree_routes = GoalTreeRoutes(self)
+        r.add_get(f"{API_PREFIX}/goals/tree", tree_routes.read)
+        r.add_post(f"{API_PREFIX}/goals/tree", tree_routes.place)
         r.add_get(f"{API_PREFIX}/usage", self.usage_read)
         CliLoginRoutes(self.cli_login, lambda request: request[IDENTITY]).register(r, API_PREFIX)
         r.add_get(f"{API_PREFIX}/defaults", self.defaults_read)

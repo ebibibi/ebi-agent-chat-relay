@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
-from . import goal_brief, goal_tasks
+from . import goal_brief, goal_tasks, goal_tree
 from . import goals as gl
 from .unchanged import signed_response
 from .vault import VaultConflictError, VaultError
@@ -213,6 +213,10 @@ class GoalRoutes:
         for holder, ids in zip(data["goals"] + data["outside"], groups, strict=True):
             holder["deliverables"] = self._deliverables(situations, ids)
         data["doing"] = self._doing(situations, listed)
+        if goal_tree.enabled():
+            # ADR-0042 preview: the screen draws the goal tree instead of the dashboard.
+            # The key is absent when the preview is off, so the answer stays as it was.
+            data["tree_preview"] = True
         return signed_response(data, since=request.rel_url.query.get("since"))
 
     # -- writing --------------------------------------------------------------------------

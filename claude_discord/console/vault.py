@@ -192,10 +192,13 @@ class Vault:
             "modified": path.stat().st_mtime,
         }
 
-    def save(self, rel: Any, text: Any, revision: Any) -> dict[str, Any]:
+    def save(
+        self, rel: Any, text: Any, revision: Any, *, touch_dates: bool = True
+    ) -> dict[str, Any]:
         """Write a note the browser edited, refusing if it changed since *revision* was read.
 
-        ``最終更新:`` and a front-matter ``updated:`` date are moved to today when present.
+        ``最終更新:`` and a front-matter ``updated:`` date are moved to today when present,
+        unless *touch_dates* is False (a one-key change that must leave every other line).
         Raises :class:`VaultConflictError` (with the current note) on a stale revision.
         """
         if not isinstance(text, str) or "\0" in text:
@@ -205,12 +208,13 @@ class Vault:
             raise VaultError("The note is too large to save")
         clean, path = self.resolve(rel, NOTE_SUFFIXES)
         today = date.today().isoformat()
-        text = re.sub(r"(?m)^(最終更新:\s*\**)\d{4}-\d{2}-\d{2}", rf"\g<1>{today}", text)
-        if text.startswith("---\n"):
-            end = text.find("\n---", 4)
-            if end >= 0:
-                front = re.sub(r"(?m)^updated:.*$", f"updated: {today}", text[:end])
-                text = front + text[end:]
+        if touch_dates:
+            text = re.sub(r"(?m)^(最終更新:\s*\**)\d{4}-\d{2}-\d{2}", rf"\g<1>{today}", text)
+            if text.startswith("---\n"):
+                end = text.find("\n---", 4)
+                if end >= 0:
+                    front = re.sub(r"(?m)^updated:.*$", f"updated: {today}", text[:end])
+                    text = front + text[end:]
         with self._write_lock:
             current = self.note(clean)
             if current["revision"] != revision:
