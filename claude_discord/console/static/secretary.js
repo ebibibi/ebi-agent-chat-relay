@@ -34,6 +34,7 @@ window.ConsoleSecretary = (() => {
       in_thread: "Nothing to look at was attached to this request. Open the thread to check it there.",
       open_to_check: "↗ Open the thread to check",
       show_more: (n) => `Show ${n} more`, answer: (q, a) => `Answer to "${q}": ${a}`,
+      files_only: (n) => `(${n} attached file${n === 1 ? "" : "s"})`,
       none_working: "No agent is working right now.", none_done: "Nothing finished yet today.",
       list_more: (n) => `and ${n} more`,
       reasons: { auth: "🔑 sign-in wait", overdue: "overdue", due_soon: "due within 24h", priority: "high priority",
@@ -60,6 +61,7 @@ window.ConsoleSecretary = (() => {
       in_thread: "この依頼には確認するものが付いていません。スレッドを開いて、そこで確認してください。",
       open_to_check: "↗ スレッドを開いて確認する",
       show_more: (n) => `ほか ${n} 件を表示`, answer: (q, a) => `「${q}」への回答: ${a}`,
+      files_only: (n) => `（添付ファイル ${n} 件）`,
       none_working: "いまAIが進めている作業はありません。", none_done: "今日はまだ終わったものがありません。",
       list_more: (n) => `ほか ${n} 件`,
       reasons: { auth: "🔑 認証待ち", overdue: "期限超過", due_soon: "24時間以内に期限", priority: "優先度が高い",
@@ -171,16 +173,25 @@ window.ConsoleSecretary = (() => {
   // What reaches the thread: the question restated, so the agent knows which one is answered.
   const answerText = (card, text) => S().answer(card.card.title || card.item_title, text);
 
+  // The pasted, dropped or 📎-picked files of a card's own answer wait under this key
+  // (paste.js), apart from the thread's chat box, which uses the bare item id.
+  const pasteKey = (card) => `card:${card.request_id}`;
+
   // Resolves true once the answer reached the thread (the focus session moves on only then).
-  async function answer(card, text, label, button) {
+  // *withFiles*: the card's own answer, which may carry attached files (an image, a log).
+  async function answer(card, text, label, button, withFiles = false) {
     text = (text || "").trim();
-    if (!text) return false;
+    const files = withFiles ? window.ConsolePaste.ready(pasteKey(card)) : [];
+    if (files === null) { toast(T.paste_wait); return false; }
+    if (!text && !files.length) return false;
     if (button) button.disabled = true;
     try {
-      await api(`/items/${encodeURIComponent(card.id)}/reply`, { method: "POST",
-        body: { text: answerText(card, text), request_id: card.request_id } });
-      sent.set(card.request_id, label || text);
+      const body = { text: answerText(card, text || S().files_only(files.length)), request_id: card.request_id };
+      if (files.length) body.files = files;
+      await api(`/items/${encodeURIComponent(card.id)}/reply`, { method: "POST", body });
+      sent.set(card.request_id, label || text || S().files_only(files.length));
       delete drafts[card.request_id];
+      if (withFiles) window.ConsolePaste.clear(pasteKey(card));
       const waited = card.since ? Math.max(0, Math.round((Date.now() - Date.parse(card.since)) / 1000)) : null;
       record("answer", card.id, Number.isFinite(waited) ? { waited_seconds: waited } : {});
       toast(S().sent);
@@ -212,8 +223,11 @@ window.ConsoleSecretary = (() => {
         e.target.style.height = `${Math.max(e.target.offsetHeight, e.target.scrollHeight + 2)}px`; } });
     input.value = drafts[card.request_id] || "";
     const sendBtn = h("button", { type: "submit", class: "btn primary", text: s.send });
-    const form = h("form", { class: "sec-form", onsubmit: (e) => { e.preventDefault(); answer(card, input.value, null, sendBtn); } },
-      input, sendBtn);
+    // Paste or drop an image (any file) into the box, or pick one with 📎, as in the chat.
+    const tray = h("div", { class: "paste-tray", hidden: true });
+    const form = h("form", { class: "sec-form", onsubmit: (e) => { e.preventDefault(); answer(card, input.value, null, sendBtn, true); } },
+      tray, input, h("div", { class: "sec-form-actions" }, window.ConsolePaste.button(pasteKey(card)), sendBtn));
+    window.ConsolePaste.attach(input, pasteKey(card), tray);
     input.addEventListener("keydown", (e) => {
       if (isSendKey(e)) { e.preventDefault(); form.requestSubmit(); }
     });

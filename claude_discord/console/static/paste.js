@@ -11,7 +11,10 @@ window.ConsolePaste = (() => {
   const MAX_FILE = 50 * 1024 * 1024;
   const MAX_COUNT = 10;
   const pending = new Map(); // item id -> [{ url, name, size, preview }]
-  const trays = new Map(); // item id -> its tray element
+  // item id -> its tray elements. A list, not one: the secretary redraws a card while its
+  // reply box keeps the focus and keeps the old card on screen, so the tray built for the
+  // redraw may never be shown. Every tray of the id is drawn; detached ones are pruned.
+  const trays = new Map();
   const SHOWN = 3; // past SHOWN + 1 files the tray folds the rest into a "+N" toggle
   const open = new Set(); // item ids whose folded files are shown
 
@@ -65,8 +68,10 @@ window.ConsolePaste = (() => {
   }
 
   function draw(id) {
-    const tray = trays.get(id);
-    if (!tray) return;
+    for (const tray of trays.get(id) || []) drawTray(id, tray);
+  }
+
+  function drawTray(id, tray) {
     const items = list(id);
     const fold = items.length > SHOWN + 1;
     if (!fold) open.delete(id);
@@ -100,7 +105,7 @@ window.ConsolePaste = (() => {
 
   // Wire the reply box of item *id*; *trayEl* shows what is waiting to be sent.
   function attach(box, id, trayEl) {
-    trays.set(id, trayEl);
+    trays.set(id, [...(trays.get(id) || []).filter((t) => t.isConnected), trayEl]);
     draw(id);
     box.addEventListener("paste", (e) => {
       const files = filesOf(e.clipboardData && e.clipboardData.items);

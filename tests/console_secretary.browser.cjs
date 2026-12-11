@@ -153,6 +153,54 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   assert.deepEqual(errors, []);
 });
 
+test('an answer of one\'s own carries a pasted image', {timeout: 30000}, async (t) => {
+  const {page, posted, errors} = await open(t, {});
+  const uploads = [];
+  await page.route('http://console.test/console/api/uploads', (route) => {
+    uploads.push(route.request().headers()['content-type']);
+    return route.fulfill({contentType: 'application/json', body: JSON.stringify({url: '/console/files/shot.png'})});
+  });
+  const card = page.locator('.sec-decide .sec-card').nth(1);
+  await card.getByRole('button', {name: '✏️ 別の答え'}).click();
+  const box = card.locator('textarea');
+  await box.fill('この画面です');
+  // A screenshot pasted from the clipboard, as Ctrl+V delivers it.
+  await box.evaluate((el) => {
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    const data = new DataTransfer();
+    data.items.add(new File([png], 'image.png', {type: 'image/png'}));
+    el.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+  });
+  await card.locator('.paste-tray img').waitFor();
+  await page.waitForFunction(() => !document.querySelector('.sec-card .paste-item.busy'));
+  assert.deepEqual(uploads, ['image/png']);
+  assert.equal(await box.inputValue(), 'この画面です');  // the text stays; the image waits above it
+  assert.equal(await card.getByRole('button', {name: 'ファイルを添付'}).count(), 1);
+  await card.getByRole('button', {name: '送る'}).click();
+  await page.waitForFunction(() => document.querySelectorAll('.sec-card.sent').length === 1);
+  assert.deepEqual(posted.find((p) => p.path.endsWith('/items/t2/reply')).body,
+    {text: '「Approve the customer form in the portal」への回答: この画面です', request_id: 12,
+      files: ['/console/files/shot.png']});
+  assert.deepEqual(errors, []);
+});
+
+test('an image alone is an answer too', {timeout: 30000}, async (t) => {
+  const {page, posted, errors} = await open(t, {});
+  await page.route('http://console.test/console/api/uploads', (route) =>
+    route.fulfill({contentType: 'application/json', body: JSON.stringify({url: '/console/files/a.png'})}));
+  const card = page.locator('.sec-decide .sec-card').nth(1);
+  await card.getByRole('button', {name: '✏️ 別の答え'}).click();
+  await card.locator('input[type=file]').setInputFiles({name: 'a.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')});
+  await page.waitForFunction(() => document.querySelector('.sec-card .paste-item:not(.busy)'));
+  await card.getByRole('button', {name: '送る'}).click();
+  await page.waitForFunction(() => document.querySelectorAll('.sec-card.sent').length === 1);
+  assert.deepEqual(posted.find((p) => p.path.endsWith('/items/t2/reply')).body,
+    {text: '「Approve the customer form in the portal」への回答: （添付ファイル 1 件）', request_id: 12,
+      files: ['/console/files/a.png']});
+  assert.deepEqual(errors, []);
+});
+
 test('a link to the secretary opens it, and Focus is one tap away', {timeout: 30000}, async (t) => {
   const {page} = await open(t, {view: 'me'});
   assert.equal(await page.evaluate(() => state.view), 'secretary');
