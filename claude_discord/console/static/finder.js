@@ -1,0 +1,108 @@
+// ⚡ Find a thread by describing it (#1921). Ctrl+K (⌘K) or the ⚡ button.
+// A cheap model turns the words into searches and ranks what they find; nothing is
+// stored and no thread is started. Without the model the plain search results show,
+// with a line saying so. ↑/↓ move between results, Enter opens, Escape closes.
+"use strict";
+window.ConsoleFinder = (() => {
+  let panel, input, results, status, sequence = 0, returnFocus;
+  const L = () => document.documentElement.lang === "ja" ? {
+    button: "⚡", hint: "AIでスレッドを探す（Ctrl+K）", title: "⚡ スレッドを探す", close: "閉じる", find: "探す",
+    placeholder: "例: 先週の freee の見積もりのやつ",
+    scope: "覚えていることを話し言葉で。AIが検索語に分けて探し、近いものを5件まで並べます。スレッドは作りません。",
+    loading: "探しています…（数十秒かかることがあります）", empty: "見つかりませんでした。別の言い方で探せます。",
+    terms: (t) => `検索した言葉: ${t.join("、")}`,
+    model_unavailable: "AIが使えないため、ふつうの検索結果を表示しています。",
+    model_failed: "AIの応答が得られなかったため、ふつうの検索結果を表示しています。",
+    partial: "検索の一部が時間切れになりました。見つかった分だけ表示しています。",
+  } : {
+    button: "⚡", hint: "Find a thread with AI (Ctrl+K)", title: "⚡ Find a thread", close: "Close", find: "Find",
+    placeholder: "e.g. last week's freee estimate thing",
+    scope: "Describe what you remember. AI turns it into searches and lists up to 5 close matches. No thread is created.",
+    loading: "Looking… (this can take a few tens of seconds)", empty: "Nothing found. Try describing it another way.",
+    terms: (t) => `Searched for: ${t.join(", ")}`,
+    model_unavailable: "AI is not available, so these are plain search results.",
+    model_failed: "AI did not answer, so these are plain search results.",
+    partial: "Part of the search timed out. Showing what was found.",
+  };
+  function close() { sequence++; panel.hidden = true; returnFocus?.focus({ preventScroll: true }); }
+  function build() {
+    const l = L();
+    input = h("input", { id: "thread-finder-query", type: "search", maxlength: 500, autocomplete: "off",
+      placeholder: l.placeholder, "aria-label": l.title, enterkeyhint: "search" });
+    results = h("div", { class: "search-results", role: "list" });
+    status = h("p", { "aria-live": "polite", class: "dim" });
+    panel = h("section", { id: "thread-finder", class: "message-search", role: "dialog", "aria-modal": "true", "aria-label": l.title },
+      h("div", { class: "search-shell" },
+        h("header", {}, h("h2", { text: l.title }), h("button", { type: "button", class: "btn", text: l.close, onclick: close })),
+        h("form", { onsubmit: (e) => { e.preventDefault(); find(); } }, input, h("button", { class: "btn", type: "submit", text: l.find })),
+        h("p", { class: "dim", text: l.scope }), status, results));
+    panel.addEventListener("click", (e) => { if (e.target === panel) close(); });
+    panel.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); close(); return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const rows = [...results.querySelectorAll(".search-result")];
+        if (!rows.length) return;
+        e.preventDefault();
+        const at = rows.indexOf(document.activeElement);
+        const next = e.key === "ArrowDown" ? Math.min(at + 1, rows.length - 1) : at - 1;
+        (next < 0 ? input : rows[next]).focus();
+      }
+      if (e.key === "Tab") {
+        const nodes = [...panel.querySelectorAll("input,button")], first = nodes[0], last = nodes.at(-1);
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
+    document.body.append(panel);
+  }
+  function show() {
+    returnFocus = document.activeElement;
+    if (!panel) build();
+    panel.hidden = false; input.focus(); input.select();
+  }
+  async function open(hit) {
+    close();
+    if (!state.byId.has(hit.item.id)) { state.items.push(hit.item); state.byId.set(hit.item.id, hit.item); }
+    await openItem(hit.item.id);
+  }
+  function row(hit) {
+    const when = String(hit.item.last_activity_at || "").slice(0, 10);
+    return h("button", { type: "button", class: "search-result", role: "listitem", onclick: () => open(hit) },
+      h("strong", { text: hit.item.title || hit.item.id }),
+      hit.reason ? h("span", { class: "finder-reason", text: `💡 ${hit.reason}` }) : null,
+      h("span", { class: "dim", text: [when, hit.item.project].filter(Boolean).join(" · ") }),
+      hit.snippet ? h("span", { text: hit.snippet }) : null);
+  }
+  async function find() {
+    const current = ++sequence, query = input.value.trim(), l = L();
+    results.replaceChildren(); status.textContent = query ? l.loading : "";
+    if (!query) return;
+    try {
+      const data = await api("/find", { method: "POST", body: { q: query } });
+      if (current !== sequence || panel.hidden) return;
+      status.textContent = [data.results.length ? "" : l.empty, data.notice ? l[data.notice] || "" : "",
+        data.partial ? l.partial : "", data.terms?.length ? l.terms(data.terms) : ""].filter(Boolean).join(" ");
+      results.replaceChildren(...data.results.map(row));
+    } catch (err) { if (current === sequence && !panel.hidden) status.textContent = err.message; }
+  }
+  function wire() {
+    const button = $("find-thread");
+    if (!button) return;
+    const l = L();
+    button.textContent = l.button; button.title = l.hint; button.setAttribute("aria-label", l.hint);
+    button.addEventListener("click", show);
+  }
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.isComposing) return;
+    if (e.key.toLowerCase() !== "k" || !$("find-thread")) return;
+    e.preventDefault();
+    if (panel && !panel.hidden) input.focus(); else show();
+  });
+  window.addEventListener("console-language-change", () => {
+    sequence++; panel?.remove(); panel = null;
+    const button = $("find-thread"), l = L();
+    if (button) { button.title = l.hint; button.setAttribute("aria-label", l.hint); }
+  });
+  return { wire, show };
+})();

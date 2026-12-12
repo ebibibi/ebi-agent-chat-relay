@@ -1222,6 +1222,7 @@ all saved Console messages (including messages older than the open thread's hist
 and available local Claude transcripts. Results show a matching excerpt; selecting one opens
 the original conversation, including completed work. This search uses no AI calls.
 
+Board metadata matches titles, notes, projects, working directories and tags.
 Transcript results must resolve to a Console conversation or a Discord thread under a watched
 channel. An older archived thread found this way is kept in the board's temporary discovery
 cache (up to 50 threads), so opening it survives the next refresh. Unrelated CLI transcripts
@@ -1238,6 +1239,37 @@ export titles and messages, and a transcript or summary hit on a deleted thread 
 to its export. Such results are marked as deleted; selecting one shows the conversation read
 only inside the search dialog (`GET /console/api/archive/<thread_id>`, authenticated, last 500
 messages, bookkeeping hidden). Nothing can be resumed from an export.
+
+### Find a thread by describing it (⚡, Ctrl+K)
+
+When you do not remember a literal phrase, press **⚡** next to **Search messages** (or
+`Ctrl+K` / `⌘K`) and describe the thread in your own words: "last week's freee estimate",
+"the HRD agent thing". Up to five threads come back, each with a one-line reason; selecting one
+opens it, the same as `#focus/<item_id>`. Use ↑/↓ to move between results and Escape to close.
+
+Nothing is stored and no thread or session is created, so a lookup leaves nothing to close.
+Behind the dialog:
+
+1. The triage model (Haiku on the Claude backend, Codex's cheapest model on Codex; one shot, no
+   tools, a scratch directory, no relay or Console credentials) turns the description into up to
+   four literal search terms. Time words such as "last week" are left out of the terms.
+2. The message search above runs once per term (board titles, notes, projects and tags, saved
+   Console messages, transcripts). Threads matched by more terms come first, then the most
+   recent; at most 30 go on.
+3. The model reads only those candidates' titles, projects, tags, dates and excerpts, and
+   picks the best. An ID it returns that was not a candidate is dropped.
+
+When automatic triage is off (`CCDB_CONSOLE_TRIAGE=0`), no CLI is installed, or the model is
+slow or answers something unusable, the dialog shows the plain search results for the same
+terms with a line saying so; the request's own words are used as the terms when the model could
+not split it. Threads that exist only as exports of deleted Discord threads are not offered
+(they cannot be opened as a thread); **Search messages** still finds them.
+
+`POST /console/api/find` with `{"q": "…"}` (1–500 characters) is authenticated and needs the
+`X-Console-Request: 1` header like every other change. Each person may run 10 finds a minute;
+one find costs at most two model calls. The answer lists `results` (each `item`, `snippet`,
+`reason`), the `terms` searched, `ai` (whether the model ranked them) and `notice`
+(`model_unavailable`, `model_failed` or null).
 
 Selected rows have a blue outline and a **Selected** marker. Unread rows use a green dot and
 bold title. Pinning keeps its pin symbol while selection keeps its own outline. Background
