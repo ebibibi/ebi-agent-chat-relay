@@ -434,3 +434,32 @@ async def test_the_archive_lookup_stays_inside_the_folder_tree(env, notes, tmp_p
     await _bound(env, "Open", "Work/Survey")
     data = await (await env.client.get(TREE, headers=AUTH)).json()
     assert [(s["path"], s["archive"]) for s in data["stale_paths"]] == [("Work/Survey", None)]
+
+
+async def test_the_check_asks_the_gtd_questions_with_their_evidence(
+    env, notes, tmp_path, monkeypatch
+):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    shop = notes / "02_Contexts/Work/Client/Shop"
+    shop.mkdir()
+    (shop / "status.md").write_text(
+        "---\nstatus: active\nupdated: 2026-01-01\n---\n# Shop\n"
+        "## 次のアクション\n- [ ] Order the shelves\n## 連絡待ち\n- なし\n",
+        encoding="utf-8",
+    )
+    (shop / "overview.md").write_text("# Shop\n\n## 目的\nSell things\n", encoding="utf-8")
+    (shop / "log.md").write_text("# Log\n\n## 2026-01-05 — opened\n", encoding="utf-8")
+
+    report = await (
+        await env.client.get(CHECK, headers=AUTH, params={"node": "f:Work/Client/Shop"})
+    ).json()
+    found = {f["kind"]: f for f in report["findings"]}
+    assert set(found) == {"stalled", "missing_outcome"}
+    evidence = found["stalled"]["evidence"]
+    # The log is newer than the status.md date, and the check reads it.
+    assert (evidence["last_trace"], evidence["last_source"]) == ("2026-01-05", "log")
+    assert evidence["purpose"] is True and evidence["doable_tasks"] == 1
+    # The tree itself does not read logs or carry the GTD data.
+    tree = await (await env.client.get(TREE, headers=AUTH)).json()
+    assert "gtd" not in tree["nodes"]["f:Work/Client/Shop"]

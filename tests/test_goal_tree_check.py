@@ -250,3 +250,44 @@ def test_the_agents_json_is_cut_to_fit():
     text = fit(report, limit=3000)
     assert len(text.encode()) <= 3000 and '"truncated": true' in text
     assert '"truncated": false' in fit({**report, "findings": []}, limit=3000)
+
+
+# -- the GTD checks keep to the scope and the existing order (goal_tree_gtd) -----------------
+def test_gtd_findings_stay_inside_the_subtree_and_after_the_mismatches():
+    folders = [folder("A", "context"), folder("A/P"), folder("B/Q")]
+    idle = {"status": "active", "updated": "2026-12-09", "logged": None}
+    no_next = {"open": 0, "doable": 0, "waiting": 0, "external": False, "scheduled": None}
+    meta = {
+        "A/P": {**idle, "gtd": {**no_next, "outcome": True}},
+        "B/Q": {**idle, "gtd": {**no_next, "outcome": True}},
+    }
+    items = [item("a", "A/P", title="Ship it", status="done", at="2026-12-01T10:00:00Z")]
+    entries = [entry("A/P", ("Ship it", False))]
+    tree = gt.build([], folders, items, now=NOW)
+    tree["stale_paths"] = []
+    report = gc.find(tree, entries, meta, items, node="f:A", now=NOW)
+    assert [(f["kind"], f["path"]) for f in report["findings"]] == [
+        ("task_open_thread_done", "A/P"),
+        ("missing_next", "A/P"),
+    ]
+    assert report["counts"]["missing_next"] == 1 and report["suppressed"] == {}
+    whole = gc.find(tree, entries, meta, items, now=NOW)
+    assert whole["counts"]["missing_next"] == 2
+
+
+def test_gtd_findings_count_toward_the_limit(monkeypatch):
+    monkeypatch.setattr(gc, "MAX_FINDINGS", 1)
+    folders = [folder("A/P"), folder("A/Q")]
+    meta = {
+        p: {
+            "status": "active",
+            "updated": "2026-12-09",
+            "gtd": {"open": 0, "doable": 0, "waiting": 0, "external": False, "scheduled": None},
+        }
+        for p in ("A/P", "A/Q")
+    }
+    tree = gt.build([], folders, [], now=NOW)
+    tree["stale_paths"] = []
+    report = gc.find(tree, [], meta, [], now=NOW)
+    assert report["total"] == 4 and len(report["findings"]) == 1 and report["truncated"]
+    assert report["counts"]["missing_outcome"] == 2

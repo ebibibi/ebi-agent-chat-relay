@@ -20,6 +20,9 @@ Kinds (the client words them in its own language):
 * ``archived_binding`` — open threads bound to a project that was archived: may they be finished?
 * ``loose_node`` — a folder with no place in the tree.
 * ``unknown_goal`` — a folder's ``goal:`` names no pillar.
+* ``missing_next``, ``review_outcome``, ``stalled``, ``missing_outcome`` — the GTD weekly
+  review's questions of a project still moving (:mod:`goal_tree_gtd`), each with its
+  ``evidence``; the report's ``suppressed`` counts the projects those rules left alone and why.
 
 This module is pure: the caller reads the files and the board.
 """
@@ -31,6 +34,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from . import goal_tree as gt
+from . import goal_tree_gtd as gtd
 
 #: How far a thread may move past the status.md date before the record counts as stale.
 RECORD_LAG = timedelta(days=2)
@@ -55,6 +59,7 @@ KINDS = (
     "archived_binding",
     "loose_node",
     "unknown_goal",
+    *gtd.KINDS,
 )
 
 _DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
@@ -241,14 +246,17 @@ def find(
     *,
     node: str | None = None,
     exclude: set[str] | frozenset[str] = frozenset(),
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """The mismatches in scope, most actionable first.
 
     *tree*: :func:`goal_tree.build` with ``stale_paths``. *entries*: Workspace snapshot entries
     (their tasks). *meta*: folder path → :func:`record_meta`. *items*: board items with their
     Workspace binding, done ones included. *exclude*: item ids to leave out (the checks
-    themselves, which would otherwise report the folder they run in).
+    themselves, which would otherwise report the folder they run in). *now*: the time the
+    GTD rules measure against (the current time when None).
     """
+    now = now or datetime.now(UTC)
     scope = subtree(tree, node)
     nodes = tree["nodes"]
     known = {n["path"] for n in nodes.values() if n["kind"] != "pillar"}
@@ -261,6 +269,7 @@ def find(
         if path is not None:
             members.setdefault(path, []).append(item)
     findings: list[dict[str, Any]] = []
+    suppressed: dict[str, int] = {}
     for node_id in sorted(scope):
         current = nodes[node_id]
         if current["kind"] == "pillar":
@@ -268,12 +277,14 @@ def find(
             continue
         if current["where"] == gt.OUT:
             continue
+        here = members.get(current["path"], [])
         findings += _folder_findings(
-            current,
-            by_path.get(current["path"]),
-            meta.get(current["path"], {}),
-            members.get(current["path"], []),
+            current, by_path.get(current["path"]), meta.get(current["path"], {}), here
         )
+        found, why = gtd.judge(current, nodes, meta.get(current["path"], {}), here, now)
+        findings += found
+        for reason in why:
+            suppressed[reason] = suppressed.get(reason, 0) + 1
     findings += _stale_findings(tree, nodes, scope, node)
     order = {k: n for n, k in enumerate(KINDS)}
     findings.sort(key=lambda f: (order[f["kind"]], f.get("path") or "", f.get("line") or 0))
@@ -292,6 +303,7 @@ def find(
         "total": len(findings),
         "findings": findings[:MAX_FINDINGS],
         "truncated": len(findings) > MAX_FINDINGS,
+        "suppressed": dict(sorted(suppressed.items())),
     }
 
 
