@@ -57,6 +57,7 @@ const I18N = {
     clear: "Clear", loading: "Loading…", capturing: "Adding task…", sent: "Sent — the agent will pick it up", sent_live: "Sent into the running turn — the agent reads it while it works", started: "Started", captured: "Added to To do",
     today: "Today", yesterday: "Yesterday",
     saved: "Saved", updated: "updated", no_project: "No project", queued: "queued",
+    started_auto: "🤖 Auto", started_auto_hint: "Started by the relay on its own (schedule, spawn, alert, follow-up)",
     sync_reconnecting: "Reconnecting", sync_auth_required: "Sign-in required",
     sync_server_error: "Server error", sync_render_error: "Page update error",
     st: { running: "running", waiting: "waiting for you", review: "to review", action: "your task",
@@ -112,6 +113,7 @@ const I18N = {
     clear: "解除", loading: "読み込み中…", capturing: "タスクを登録中…", sent: "送りました。エージェントが拾います", sent_live: "実行中のエージェントに届けました。作業を続けながら読みます", started: "スレッドを開始しました", captured: "「やること」に追加しました",
     today: "今日", yesterday: "昨日",
     saved: "保存しました", updated: "更新", no_project: "案件なし", queued: "待ち",
+    started_auto: "🤖 自動", started_auto_hint: "人間の指示ではなく自動で始まったスレッド（定期実行・子スレッド・アラート・後続処理など）",
     sync_reconnecting: "再接続中", sync_auth_required: "再ログインが必要です",
     sync_server_error: "サーバーエラー", sync_render_error: "画面更新エラー",
     st: { running: "実行中", waiting: "あなたの返事待ち", review: "確認待ち", action: "あなたの作業",
@@ -686,6 +688,8 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
   for (const tag of item.tags || []) {
     meta.push(window.ConsoleVideo.chip(item, tag) || h("span", { class: "tag label", title: `tag:${tag}`, text: `#${tag}` }));
   }
+  // Threads the relay started on its own wear a chip and a tinted row (#started_by).
+  if (item.started_by === "auto") meta.unshift(h("span", { class: "tag started-auto", title: T.started_auto_hint, text: T.started_auto }));
   const place = window.ConsoleFocus.placeTag(item);
   if (place) meta.push(place);
   const effort = item.focus !== null && item.focus !== undefined ? window.ConsoleFocus.effortTag(item) : null;
@@ -721,7 +725,8 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
     : (depth ? h("span", { class: "tw", text: "" }) : null);
   return h("li", {
     class: "row" + (family ? (depth ? " family-child" : " family-root") : "") + (window.ConsoleBulk?.has(item.id) ? " bulk-selected" : "") + (state.selected === item.id ? " sel" : "") + (item.bucket === "done" ? " done" : "") +
-      (isUnread(item) ? " fresh" : "") + (isPinned(item) ? " pinned" : ""),
+      (isUnread(item) ? " fresh" : "") + (isPinned(item) ? " pinned" : "") +
+      (item.started_by ? ` by-${item.started_by}` : ""),
     role: "option", "data-item-id": item.id, "aria-selected": state.selected === item.id ? "true" : "false",
     onclick: (event) => {
       if (window.ConsoleBulk?.click(event, item.id, rowKey)) return;

@@ -101,6 +101,7 @@ from .restart_routes import RestartRoutes, restart_state
 from .reviews import ReviewRoutes
 from .search import SearchRoutes
 from .secretary import SecretaryEventRepository, SecretaryRoutes, apply_deferrals, build_secretary
+from .starter import OPENING_MESSAGES, started_by
 from .surface import apply_outcome
 from .switches import SwitchRoutes
 from .thread_notes import session_note_writes
@@ -463,6 +464,8 @@ class ConsoleServer:
             else None
         )
         self._archive_cache: tuple[float, list[Any]] | None = None
+        #: thread id -> "human" / "auto": who started it. Fixed once known (see starter.py).
+        self._starters: dict[int, str] = {}
         self._archive_lock = asyncio.Lock()
         self._search_threads: dict[int, Any] = {}
         #: The cheap one-shot model for the AI thread finder (#1921); None = plain search.
@@ -1331,8 +1334,10 @@ class ConsoleServer:
             waiting=await self._waiting_thread_ids(),
         )
         queued = self._queued_thread_ids()
+        starters = await self._started_by(items)
         for item in items:
             item["queued"] = item["thread_id"] in queued
+            item["started_by"] = starters.get(int(item["thread_id"])) if item["thread_id"] else None
         repo = getattr(self.api, "decision_repo", None)
         if repo is not None:
             try:
@@ -1340,6 +1345,22 @@ class ConsoleServer:
             except Exception:
                 logger.exception("console: could not read deferred requests")
         return items
+
+    async def _started_by(self, items: list[dict[str, Any]]) -> dict[int, str]:
+        """Who started each thread on the board; threads not known yet are absent."""
+        wanted = {int(i["thread_id"]) for i in items if i.get("thread_id")}
+        missing = wanted - self._starters.keys()
+        if missing and self.conversations is not None:
+            try:
+                openings = await self.conversations.openings(missing, OPENING_MESSAGES)
+            except Exception:
+                logger.exception("console: could not read how threads started")
+                openings = {}
+            for key, opening in openings.items():
+                found = started_by(opening)
+                if found is not None:
+                    self._starters[key] = found
+        return {k: self._starters[k] for k in wanted if k in self._starters}
 
     async def _waiting_thread_ids(self) -> set[int]:
         """Threads with an active registered wait; none when waits are unreadable."""

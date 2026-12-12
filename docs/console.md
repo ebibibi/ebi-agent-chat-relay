@@ -1178,6 +1178,7 @@ a leading `-` negates a term.
 | `p:0`, `p:<=1`, `priority:>2` | the priority |
 | `project:`, `place:`, `model:`, `dir:`, `title:` | the value contains the text |
 | `backend:codex`, `origin:console` | the backend, and where the thread was started (`discord`, `console`, `cli`) |
+| `start:auto`, `start:human` | who started the thread: the relay on its own (a scheduled job, a spawned child, an alert, a follow-up) or a person. Rows the relay started also wear a teal stripe and a `🤖 Auto` chip |
 | `is:running` · `pinned` · `overdue` · `paused` · `child` · `thread` · `capture` · `done` · `open` | the state |
 | `has:tag` · `due` · `project` · `place` · `workspace` | the field is set |
 

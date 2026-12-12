@@ -1265,3 +1265,14 @@ async def test_the_ai_lounge_is_not_on_the_board_but_notifications_is(env) -> No
         "notifications",
     )
     assert by_id[item_id]["standing"] is None
+
+
+async def test_the_board_says_who_started_each_conversation(env) -> None:
+    human_id = await _start(env, "Asked by a person")
+    spawned = await env.host.spawn(prompt="# Scheduled job", title="Nightly sweep")
+    await _settle(env.host)
+
+    board = await (await env.client.get("/console/api/board", headers=AUTH)).json()
+    by_id = {i["id"]: i for i in board["items"]}
+    assert by_id[human_id]["started_by"] == "human"
+    assert by_id[f"t{spawned}"]["started_by"] == "auto"
