@@ -561,3 +561,30 @@ async def test_a_card_of_another_thread_adds_no_note(env, tmp_path) -> None:
     )
     await _settle(env.host)
     assert "[CARD CLOSED]" not in env.runs[-1].prompt
+
+
+async def test_answering_a_notice_card_closes_it_without_a_turn(env, tmp_path) -> None:
+    """An ``action`` notice's card lives in a feed: "Done" must not start an agent there."""
+    from claude_discord.notice_kinds import NOTICE_ORIGIN, Notice, action_spec
+
+    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
+    env.console.api.decision_repo = decisions
+    item_id = await _start(env)
+    key = int(item_id[1:])
+    await _settle(env.host)
+    runs = len(env.runs)
+    history = await env.conversations.history(key, 100)
+    spec = action_spec(Notice("action", "chat:1", "Reply to A", "Reply to A today"), "ja")
+    stored = await decisions.put(key, spec, origin=NOTICE_ORIGIN, source_thread_id=key)
+
+    response = await env.client.post(
+        f"/console/api/items/{item_id}/reply",
+        json={"text": "済", "request_id": stored.id},
+        headers=WRITE,
+    )
+    await _settle(env.host)
+    assert response.status == 200
+    assert (await response.json())["status"] == "closed"
+    assert await decisions.list_open() == []
+    assert len(env.runs) == runs
+    assert await env.conversations.history(key, 100) == history

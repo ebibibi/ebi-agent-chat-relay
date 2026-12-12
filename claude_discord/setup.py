@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from .database.ingest_repo import IngestResultRepository
     from .database.lineage_repo import ThreadLineageRepository
     from .database.lounge_repo import LoungeRepository
+    from .database.notice_repo import NoticeRepository
     from .database.notification_repo import NotificationRepository
     from .database.pages_repo import PageRepository
     from .database.repository import SessionRepository, UsageStatsRepository
@@ -76,6 +77,7 @@ class BridgeComponents:
     page_repo: PageRepository | None = None
     switch_repo: SwitchRepository | None = None
     review_repo: ReviewDeckRepository | None = None
+    notice_repo: NoticeRepository | None = None
     resume_repo: PendingResumeRepository | None = None
     ingest_repo: IngestResultRepository | None = None
     summary_repo: ThreadSummaryRepository | None = None
@@ -132,6 +134,8 @@ class BridgeComponents:
             api_server.switch_repo = self.switch_repo
         if self.review_repo is not None:
             api_server.review_repo = self.review_repo
+        if self.notice_repo is not None:
+            api_server.notice_repo = self.notice_repo
         if self.resume_repo is not None:
             api_server.resume_repo = self.resume_repo
         if self.ingest_repo is not None:
@@ -677,6 +681,7 @@ async def setup_bridge(
         page_repo=stores.pages,
         switch_repo=stores.switches,
         review_repo=stores.reviews,
+        notice_repo=stores.notices,
         resume_repo=resume_repo,
         ingest_repo=ingest_repo,
         summary_repo=summary_repo,

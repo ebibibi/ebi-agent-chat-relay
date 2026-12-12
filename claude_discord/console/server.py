@@ -42,6 +42,7 @@ from ..decision_default import DefaultPolicy, resolve_policy
 from ..decision_request import card_closed_note
 from ..human_activity import note_human_activity
 from ..message_actions import message_actions
+from ..notice_kinds import NOTICE_ORIGIN
 from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
@@ -1894,6 +1895,8 @@ class ConsoleServer:
         except TurnAIError as exc:
             return _error(str(exc), 400)
         item_id = request.match_info["item_id"]
+        if await self._close_notice_card(item_id, body.get("request_id")):
+            return web.json_response({"status": "closed", "closed": 1})
         response = await self._deliver(
             item_id,
             text,
@@ -1907,6 +1910,28 @@ class ConsoleServer:
             await self._close_requests(item_id, body.get("request_id"))
             await self._answer_covered(item_id, body.get("request_id"), text)
         return response
+
+    async def _close_notice_card(self, item_id: str, request_id: Any) -> bool:
+        """Answering a card an ``action`` notice made closes it, and nothing else.
+
+        Such a card lives in the standing Notifications conversation, which is a feed:
+        delivering "Done" there would start a turn nobody asked for.
+        """
+        repo = getattr(self.api, "decision_repo", None)
+        thread_id = _thread_of(item_id)
+        if repo is None or thread_id is None:
+            return False
+        if not isinstance(request_id, int) or isinstance(request_id, bool):
+            return False
+        try:
+            card = await repo.find(request_id)
+            if card is None or card.thread_id != thread_id or card.origin != NOTICE_ORIGIN:
+                return False
+            await repo.close(thread_id, reason="answered", request_id=request_id)
+        except Exception:
+            logger.exception("console: notice card %s not closed", request_id)
+            return False
+        return True
 
     async def _card_closed_note(self, item_id: str, request_id: Any) -> str | None:
         """Tell the agent that the card this reply answers is now closed (#1871).

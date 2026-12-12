@@ -17,6 +17,7 @@ import asyncio
 import base64
 import binascii
 import contextlib
+import dataclasses
 import hmac
 import ipaddress
 import json
@@ -45,6 +46,7 @@ from ..backend_settings import ALL_BACKENDS
 from ..decision_request import NO_CARD_WARNING
 from ..discord_ui.file_sender import send_file_blobs
 from ..lounge import length_hint
+from ..notice_kinds import Notice, NoticeError, parse_notice
 from ..relay import MODE_INTERRUPT, MODE_QUEUE, VALID_MODES, RelayGuard, build_relay_prompt
 from ..session_view import STATE_HISTORY, STATE_RUNNING, build_session_views
 from ..teams_exporter import REPLY_DRAFT_PRIORITY, TEAMS_EXPORTER_TAG, is_reply_draft_request
@@ -116,6 +118,7 @@ if TYPE_CHECKING:
     from ..database.ingest_repo import IngestResultRepository
     from ..database.lineage_repo import ThreadLineageRepository
     from ..database.lounge_repo import LoungeRepository
+    from ..database.notice_repo import NoticeRepository
     from ..database.notification_repo import NotificationRepository
     from ..database.pages_repo import PageRepository
     from ..database.repository import SessionRepository
@@ -395,6 +398,12 @@ class ApiServer:
         self.attention_repo: HumanActivityRepository | None = None
         # Waits (POST /api/waits): wired by BridgeComponents; 503 until then.
         self.wait_repo: WaitRepository | None = None
+        # Notices with a kind (POST /api/notify "kind"): fyi digest and incident threads.
+        # Wired by BridgeComponents; without it, such notices are posted as text.
+        self.notice_repo: NoticeRepository | None = None
+        from .notice_router import NoticeRouter
+
+        self.notice_router = NoticeRouter(self)
         # Everything setup_bridge built. The Ebi AI Console reads its session
         # wiring (backend factory, settings, ledger) from here to run agents
         # in conversations of its own. None until apply_to_api_server.
@@ -694,6 +703,7 @@ class ApiServer:
         from ..console.server import maybe_start_console
 
         self._console = await maybe_start_console(self)
+        self.notice_router.start()
 
     async def _start_external_listener(self) -> None:
         """Start the ingest-only listener on a non-localhost interface.
@@ -735,6 +745,7 @@ class ApiServer:
         clear_system_closer(self.auto_closer.close)
         clear_turn_end_reporter(self.report_turn_end)
         question_nudge.clear_open_card_probe(self.open_card_titles)
+        await self.notice_router.stop()
         if self._runner:
             await self._runner.cleanup()
         if self._ext_runner:
@@ -795,6 +806,11 @@ class ApiServer:
         if not message:
             return web.json_response({"error": "message is required"}, status=400)
 
+        try:
+            notice = parse_notice(data, str(message))
+        except NoticeError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+
         channel_id = data.get("channel_id") or self.default_channel_id
         headless = getattr(self.bot, "headless", False) is True
         if not channel_id and not headless:
@@ -807,7 +823,7 @@ class ApiServer:
                 return sent
 
         if headless or not channel_id:
-            return await self._notify_without_discord(data, channel_id, message)
+            return await self._notify_without_discord(data, channel_id, message, notice)
 
         import discord as _discord
 
@@ -868,7 +884,11 @@ class ApiServer:
         return web.json_response(result)
 
     async def _notify_without_discord(
-        self, data: dict[str, Any], channel_id: object, message: str
+        self,
+        data: dict[str, Any],
+        channel_id: object,
+        message: str,
+        notice: Notice | None = None,
     ) -> web.Response:
         """Deliver a notice a deployment without Discord has no channel for (#1868).
 
@@ -879,6 +899,8 @@ class ApiServer:
         - No target, or an address that was never a conversation (a Discord
           channel id from a job's settings), goes to the standing
           Notifications conversation instead of being dropped.
+        - A notice with a ``kind`` that would land there is routed by its kind
+          instead (:mod:`claude_discord.notice_kinds`).
         """
         from ..core_events import open_event_surface
         from ..standing_conversations import NOTIFICATIONS, standing_surface
@@ -903,6 +925,9 @@ class ApiServer:
             )
         if channel_id and await self._was_a_conversation(channel_id):
             return web.json_response({"error": "Conversation not found"}, status=404)
+        if notice is not None:
+            # A Discord mention means nothing on a card or in a digest either.
+            return await self.notice_router.route(dataclasses.replace(notice, message=text))
         surface = await standing_surface(self.bot, NOTIFICATIONS)
         if surface is None:
             return web.json_response({"error": "Conversation not found"}, status=404)
@@ -916,6 +941,39 @@ class ApiServer:
                 "rerouted": True,
             }
         )
+
+    # -- what NoticeRouter needs (ext/notice_router.py) ------------------------------
+
+    async def notifications_surface(self) -> Any:
+        """The standing Notifications conversation, or None where there is none."""
+        from ..standing_conversations import NOTIFICATIONS, standing_surface
+
+        return await standing_surface(self.bot, NOTIFICATIONS)
+
+    async def relay_notice(self, thread_id: int, *, from_thread: int, prompt: str) -> int:
+        """Add an incident's repeat to its investigation thread; the HTTP status."""
+        try:
+            response = await self._dispatch_relay(
+                thread_id, text="", from_thread=from_thread, mode=MODE_QUEUE, hop=0, prompt=prompt
+            )
+        except Exception:
+            logger.exception("notify: could not add a repeat to thread %d", thread_id)
+            return 500
+        return response.status
+
+    async def thread_finished(self, thread_id: int) -> bool:
+        """Whether *thread_id* is finished (🏁/✅, done by a person, or gone)."""
+        from .auto_complete_api import ApiCompletionHost
+        from .notice_router import thread_is_finished
+
+        host = ApiCompletionHost(self)
+        try:
+            title = await host.thread_title(thread_id)
+            done = await host.human_done(thread_id)
+        except Exception:
+            logger.exception("notify: state of thread %d unreadable; treated as open", thread_id)
+            return False
+        return thread_is_finished(title, done)
 
     async def _was_a_conversation(self, channel_id: object) -> bool:
         """Whether the ledger knows *channel_id* as a conversation on any frontend."""
@@ -2620,7 +2678,12 @@ class ApiServer:
             data = await request.json()
         except json.JSONDecodeError:
             return web.json_response({"error": "Invalid JSON"}, status=400)
+        if not isinstance(data, dict):
+            return web.json_response({"error": "The body must be a JSON object"}, status=400)
+        return await self.spawn_from_data(data)
 
+    async def spawn_from_data(self, data: dict[str, Any]) -> web.Response:
+        """``POST /api/spawn`` for a caller inside the relay (an ``incident`` notice)."""
         prompt = (data.get("prompt") or "").strip()
         if not prompt:
             return web.json_response({"error": "prompt is required"}, status=400)
