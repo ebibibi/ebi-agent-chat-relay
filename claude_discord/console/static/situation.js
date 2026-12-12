@@ -165,11 +165,10 @@ window.ConsoleSituation = (() => {
     const l = L();
     const written = m.written || { asks: [], doing: [], decided: [] };
     const cards = m.cards.map((c) => window.ConsoleSecretary.card(c));
-    if (m.later.length) {
-      cards.push(h("li", { class: "sit-row sit-deferred" }, h("details", {},
-        h("summary", { class: "dim", text: l.later(m.later.length) }),
-        h("ul", { class: "sit-list" }, ...m.later.map((c) => window.ConsoleSecretary.card(c))))));
-    }
+    // Put off with "Later": open, but at the very bottom of what is asked.
+    const later = m.later.length ? h("li", { class: "sit-row sit-deferred" },
+      h("div", { class: "dim sit-later-head", text: l.later(m.later.length) }),
+      h("ul", { class: "sit-list" }, ...m.later.map((c) => window.ConsoleSecretary.card(c)))) : null;
     const unexplainedTag = () => h("span", { class: "tag sit-unexplained", text: l.unexplained });
     // Text an older turn wrote into asks: kept visible, but marked as having no request behind it.
     const asks = written.asks.map((text) => h("li", { class: "sit-row sit-ask" }, unexplainedTag(), inline(text),
@@ -207,13 +206,13 @@ window.ConsoleSituation = (() => {
     const produced = window.ConsoleDeliverables.entries(family.root.id).length ? deliverables(m, family) : null;
     if (cardsOnly) {
       // Alone: the cards and what the thread produced, no empty headings.
-      const asking = cards.length || needs.length || asks.length;
-      return [top, asking || !produced ? section(l.asks, "asks", l.none, cards, needs, asks) : null, produced];
+      const asking = cards.length || needs.length || asks.length || later;
+      return [top, asking || !produced ? section(l.asks, "asks", l.none, cards, needs, asks, later) : null, produced];
     }
     return [
       top,
       freshness(m, family),
-      section(l.asks, "asks", l.none, cards, needs, asks),
+      section(l.asks, "asks", l.none, cards, needs, asks, later),
       section(l.running, "running", l.none, doing, waits),
       deliverables(m, family),
       section(l.members, "members", l.none, others.map((i) => memberRow(i, m))),

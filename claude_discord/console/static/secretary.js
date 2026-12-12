@@ -97,7 +97,7 @@ window.ConsoleSecretary = (() => {
   // Card blocks the person expanded past the first few.
   const showAll = new Set();
   const FIRST_CARDS = 3;
-  let laterOpen = false;
+  let laterOpen = true;
 
   function onBoard(next) {
     summary = next;
@@ -437,9 +437,6 @@ window.ConsoleSecretary = (() => {
       out.push(block("sec-unexplained", s.unexplained, sum.unexplained.map((e) => line(e,
         h("span", { class: "tag", text: s.status[e.status] || e.status }))), "", sum.unexplained_more, s.unexplained_note));
     }
-    if (sum.deferred?.length) out.push(h("li", { class: "sec-block sec-later" },
-      h("details", { open: laterOpen, ontoggle: (e) => { laterOpen = e.currentTarget.open; } }, h("summary", { text: `${s.deferred} · ${sum.deferred.length + (sum.deferred_more || 0)}` }),
-        h("ul", {}, cardBlock("sec-deferred", s.deferred, sum.deferred, sum.deferred_more)))));
     const confirm = (entry) => entry.candidate ? h("button", { type: "button", class: "chip",
       onclick: () => window.ConsoleFinish.finish(entry.id), text: s.confirm }) : null;
     out.push(block("sec-working", s.working, sum.working.map((e) => line(e)), s.none_working, sum.working_more));
@@ -450,6 +447,10 @@ window.ConsoleSecretary = (() => {
     // What proceeds when nobody answers (decisiondefaults.js): folded, last.
     const defaults = window.ConsoleDecisionDefaults?.block();
     if (defaults) out.push(defaults);
+    // Put off with "Later": still open, so shown, but at the very bottom.
+    if (sum.deferred?.length) out.push(h("li", { class: "sec-block sec-later" },
+      h("details", { open: laterOpen, ontoggle: (e) => { laterOpen = e.currentTarget.open; } }, h("summary", { text: `${s.deferred} · ${sum.deferred.length + (sum.deferred_more || 0)}` }),
+        h("ul", {}, cardBlock("sec-deferred", s.deferred, sum.deferred, sum.deferred_more)))));
     return out.map((node) => ({ node }));
   }
 
