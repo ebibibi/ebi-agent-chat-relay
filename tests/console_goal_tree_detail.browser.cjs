@@ -55,7 +55,7 @@ const goals = {available: true, tree_preview: true, note: {path: '02_Contexts/ç›
     previous_started: 0, previous_unplaced: 0, warn: false, warn_percent: 30}, focus_rate: {}};
 const findings = [
   {kind: 'missing_next', node: 'f:Products/Relay', path: 'Products/Relay'},
-  {kind: 'stalled', node: 'f:Clients/Site', path: 'Clients/Site', days: 21},
+  {kind: 'stalled', node: 'f:Clients/Site', path: 'Clients/Site', evidence: {idle_days: 21}},
   {kind: 'review_outcome', node: 'p:work'},
   {kind: 'missing_outcome', node: 'f:Products/Relay', path: 'Products/Relay'},
 ];

@@ -13,6 +13,8 @@
 "use strict";
 
 window.ConsoleGoalTreeDetail = (() => {
+  // A stalled finding's idle days: evidence.idle_days from the check, days as a fallback.
+  const idle = (f) => f.evidence?.idle_days ?? f.days ?? null;
   const STR = {
     en: {
       info: "ⓘ", info_hint: "Details: activity, next step, warnings, milestones",
@@ -45,7 +47,7 @@ window.ConsoleGoalTreeDetail = (() => {
         unknown_goal: (f) => `goal: ${f.setting} matches no goal`,
         missing_next: () => "no next step is written",
         missing_outcome: () => "done-when is not written",
-        stalled: (f) => (f.days ? `nothing moved for ${f.days} days` : f.since ? `nothing moved since ${f.since}` : "nothing moved for a long time"),
+        stalled: (f) => (idle(f) ? `nothing moved for ${idle(f)} days` : f.since ? `nothing moved since ${f.since}` : "nothing moved for a long time"),
         review_outcome: () => "all milestones are done: is the goal itself done? Review done-when",
       },
       prompt: {
@@ -87,7 +89,7 @@ window.ConsoleGoalTreeDetail = (() => {
         unknown_goal: (f) => `goal: ${f.setting} に当たる目標がない`,
         missing_next: () => "次の一手が書かれていない",
         missing_outcome: () => "完了条件が書かれていない",
-        stalled: (f) => (f.days ? `${f.days}日間動きがない` : f.since ? `${f.since} から動きがない` : "長く動きがない"),
+        stalled: (f) => (idle(f) ? `${idle(f)}日間動きがない` : f.since ? `${f.since} から動きがない` : "長く動きがない"),
         review_outcome: () => "マイルストーンはすべて完了。目標そのものは達成？完了条件で見直す",
       },
       prompt: {
