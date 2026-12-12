@@ -34,7 +34,8 @@ NOTIFICATIONS = "notifications"
 #: The human-facing echo of the AI Lounge.
 LOUNGE = "lounge"
 
-#: Every standing purpose. The Console keeps these off its work lists (#1896).
+#: Every standing purpose. The Console keeps these off its work lists (#1896)
+#: and does not list the lounge at all: people do not read it (#1930).
 PURPOSES = (LOUNGE, NOTIFICATIONS)
 
 _TITLES = {
