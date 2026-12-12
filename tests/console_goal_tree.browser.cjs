@@ -14,7 +14,11 @@ function tree() {
   return {
     available: true, sig: 's1', note: {path: '02_Contexts/目標.md', revision: 'n1', modified: 0},
     roots: ['p:work', 'p:health'], loose: ['f:Music'], unbound: ['t9'], stale: 3, out: 0,
-    stale_paths: [{path: 'Old/Site', count: 3, guess: 'Clients/Site'}],
+    stale_paths: [
+      {path: 'Old/Site', count: 3, guess: 'Clients/Site', archive: null, threads: [{id: 't7', title: 'Old site thread', status: 'idle'}]},
+      {path: 'Office/アンケート集計', count: 2, guess: null, archive: 'Office/_archive/アンケート集計',
+        threads: [{id: 't5', title: 'アンケート集計の自動化', status: 'waiting'}, {id: 't6', title: '報告書のドラフト', status: 'idle'}]},
+    ],
     pillars: [{id: 'work', title: '仕事', number: '1️⃣', depth: 0, state: 'active'},
       {id: 'health', title: '健康', number: '2️⃣', depth: 0, state: 'active'}],
     nodes: {
@@ -39,6 +43,10 @@ function tree() {
   };
 }
 const items = [
+  {id: 't5', thread_id: '5', title: 'アンケート集計の自動化', status: 'waiting', bucket: 'me', running: false, priority: 2, tags: [],
+    last_activity_at: '2026-11-09T00:00:00Z'},
+  {id: 't6', thread_id: '6', title: '報告書のドラフト', status: 'idle', bucket: 'idle', running: false, priority: 2, tags: [],
+    last_activity_at: '2026-11-08T00:00:00Z'},
   {id: 't1', thread_id: '1', title: 'Quote for the site', status: 'waiting', bucket: 'me', running: false, priority: 2, tags: [],
     last_activity_at: '2026-12-09T00:00:00Z'},
   {id: 't2', thread_id: '2', title: 'Client call notes', status: 'idle', bucket: 'idle', running: false, priority: 2, tags: [],
@@ -76,6 +84,19 @@ async function open(browser, viewport, {preview = true, conflict = false} = {}) 
             thread_count: 1, threads: [{id: 't2', title: 'Client call notes', status: 'done'}]},
           {kind: 'stale_binding', path: 'Old/Site', count: 3, guess: 'Clients/Site'},
         ]})});
+    }
+    if (/\/items\/[^/]+\/(done|reopen)$/.test(p)) {
+      posts.push({action: p.split('/').slice(-2).join('/')});
+      if (p.endsWith('/done')) {
+        const id = p.split('/').slice(-2)[0];
+        current = {...current, sig: `${current.sig}+`, stale_paths: current.stale_paths.filter((s) => !s.archive)};
+        return route.fulfill({contentType: 'application/json', body: JSON.stringify({item: {id}, workspace: null})});
+      }
+      return route.fulfill({contentType: 'application/json', body: '{}'});
+    }
+    if (p.endsWith('/workspace/note/ask')) {
+      posts.push({ask: JSON.parse(route.request().postData())});
+      return route.fulfill({status: 201, contentType: 'application/json', body: JSON.stringify({item: {id: 't42'}})});
     }
     if (p.endsWith('/goals/tree/rebind')) {
       const body = JSON.parse(route.request().postData());
@@ -136,8 +157,9 @@ test('The goal tree shows the top nodes and the level under them', {timeout: 600
   assert.deepEqual(await work.locator('.gtr-thread-title').allInnerTexts(), ['Quote for the site']);
   // A pillar's focus is its next line; the not-placed folders are folded.
   assert.match(await page.locator('.gtr-card[data-node="p:health"]').innerText(), /次: 毎朝体重を記録/);
-  assert.match(await page.locator('.gtr-section').nth(0).innerText(), /存在しないフォルダを指すスレッド（3件）/);
-  assert.match(await page.locator('.gtr-section').nth(1).innerText(), /どこにも入っていない（1）/);
+  assert.match(await page.locator('.gtr-section').nth(0).innerText(), /終わったプロジェクトに残っているスレッド（2件）/);
+  assert.match(await page.locator('.gtr-section').nth(1).innerText(), /存在しないフォルダを指すスレッド（3件）/);
+  assert.match(await page.locator('.gtr-section').nth(2).innerText(), /どこにも入っていない（1）/);
   await page.screenshot({path: shot('goal-tree.png')});
 
   // ⋯ → under another pillar writes the key and offers undo.
@@ -167,6 +189,10 @@ test('The goal tree shows the top nodes and the level under them', {timeout: 600
 
   // Threads bound to a folder that moved are rebound with one tap, and undone.
   await page.locator('.gtr-section-head', {hasText: '存在しない'}).click();
+  // A moved folder lists its threads (each can be opened) and offers rebinding, not finishing.
+  const movedRow = page.locator('.gtr-stale[data-path="Old/Site"]');
+  assert.equal(await movedRow.locator('.gtr-thread-go').getAttribute('href'), '#focus/t7');
+  assert.equal(await movedRow.locator('.gtr-finish-all').count(), 0);
   await page.screenshot({path: shot('goal-tree-stale.png')});
   await page.locator('.gtr-stale .gtr-put').click();
   await page.waitForFunction(() => [...document.querySelectorAll('.toast.undo')].some((t) => t.textContent.includes('付け替えました')));
@@ -243,4 +269,86 @@ test('The consistency check lists mismatches and starts one AI check per scope',
   await page.locator('.gtr-line[data-node="p:health"] .gtr-check').click();
   await page.waitForTimeout(300);
   assert.equal(posts.length, 2);
+});
+
+
+test('An archived project offers finishing its threads, with undo', {timeout: 60000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  const {page, posts} = await open(browser, {width: 1440, height: 1000});
+  await page.locator('.gtr-card').first().waitFor();
+  await page.locator('.gtr-section-head', {hasText: '終わったプロジェクト'}).click();
+  const row = page.locator('.gtr-stale.gtr-archived');
+  await row.waitFor();
+  assert.match(await row.innerText(), /Office\/_archive\/アンケート集計 にアーカイブ済み/);
+  // Nothing to rebind: the folder was put away on purpose.
+  assert.equal(await row.locator('.gtr-put').count(), 0);
+  assert.equal(await row.getByText('別のフォルダを選ぶ').count(), 0);
+  // Each thread can be opened, or finished alone.
+  assert.deepEqual(await row.locator('.gtr-thread-go').evaluateAll((a) => a.map((x) => x.getAttribute('href'))),
+    ['#focus/t5', '#focus/t6']);
+  assert.equal(await row.locator('.gtr-finish-one').count(), 2);
+  await page.screenshot({path: shot('goal-tree-archived.png')});
+  await row.locator('.gtr-finish-all').click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast.undo')].some((t) => t.textContent.includes('2件を完了にしました')));
+  assert.deepEqual(posts.filter((x) => x.action).map((x) => x.action), ['t5/done', 't6/done']);
+  await page.locator('.gtr-section-archived').waitFor({state: 'detached'});
+  await page.locator('.toast.undo', {hasText: '完了にしました'}).locator('.btn').click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('元に戻しました')));
+  assert.deepEqual(posts.filter((x) => x.action).map((x) => x.action).slice(2).sort(), ['t5/reopen', 't6/reopen']);
+});
+
+test('Ask AI from the top and from one node', {timeout: 60000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  const {page, posts} = await open(browser, {width: 1440, height: 1000});
+  await page.locator('.gtr-card').first().waitFor();
+  // The top button asks about the goals note.
+  await page.locator('.gtr-ask-goals').click();
+  const panel = page.locator('.gtr-ask-panel');
+  await panel.waitFor();
+  assert.match(await panel.innerText(), /AIに頼む: 目標ノート/);
+  await panel.locator('.gtr-ask-send').click();
+  await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('頼む内容を書いて'));
+  assert.equal(posts.filter((x) => x.ask).length, 0, 'an empty request is not sent');
+  await panel.locator('textarea').fill('採用の目標を足して');
+  await panel.locator('textarea').press('Control+Enter');
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('AIに頼みました')));
+  assert.deepEqual(posts.find((x) => x.ask).ask,
+    {path: '02_Contexts/目標.md', revision: 'n1', text: '採用の目標を足して', goal_tree: true});
+  assert.equal(await page.locator('.toast a', {hasText: 'スレッドを開く'}).getAttribute('href'), '#focus/t42');
+  assert.equal(await panel.count(), 0);
+
+  // A project's 🤖 asks about its status.md, so the thread is pinned to that folder.
+  const relay = page.locator('.gtr-line[data-node="f:Products/Relay"]');
+  await relay.locator('.gtr-ask').click();
+  assert.match(await page.locator('.gtr-ask-panel').innerText(), /AIに頼む: Relay/);
+  await page.locator('.gtr-ask-panel textarea').fill('次の一手は？');
+  await page.screenshot({path: shot('goal-tree-ask.png')});
+  await page.locator('.gtr-ask-panel .gtr-ask-send').click();
+  await page.waitForFunction(() => document.querySelectorAll('.gtr-ask-panel').length === 0);
+  assert.deepEqual(posts.filter((x) => x.ask)[1].ask,
+    {path: '02_Contexts/Products/Relay/status.md', revision: 'r-relay', text: '次の一手は？', goal_tree: true});
+
+  // A pillar's 🤖 asks about the goals note, naming the pillar.
+  await page.locator('.gtr-line[data-node="p:health"] .gtr-ask').click();
+  await page.locator('.gtr-ask-panel textarea').fill('見直したい');
+  await page.locator('.gtr-ask-panel .gtr-ask-send').click();
+  await page.waitForFunction(() => document.querySelectorAll('.gtr-ask-panel').length === 0);
+  assert.deepEqual(posts.filter((x) => x.ask)[2].ask,
+    {path: '02_Contexts/目標.md', revision: 'n1', text: '見直したい', goal_tree: true, pillar: 'health'});
+});
+
+test('On a phone the archived threads and the ask box fit', {timeout: 60000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  const {page} = await open(browser, {width: 390, height: 844});
+  await page.locator('.gtr-card').first().waitFor();
+  await page.locator('.gtr-section-head', {hasText: '終わったプロジェクト'}).click();
+  await page.locator('.gtr-section-head', {hasText: '存在しない'}).click();
+  await page.locator('.gtr-ask-goals').click();
+  await page.locator('.gtr-ask-panel textarea').fill('次の一手は？');
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(width <= 390, `no sideways scroll (${width})`);
+  await page.screenshot({path: shot('goal-tree-phone-archived.png'), fullPage: true});
 });

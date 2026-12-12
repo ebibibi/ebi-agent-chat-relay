@@ -23,6 +23,17 @@ window.ConsoleGoalTree = (() => {
       stale_hint: "The folder was moved or renamed. Rebind its threads to where it lives now.",
       rebind_to: (p) => `→ ${p}`, rebind_pick: "Choose a folder ▾", rebound: (n, p) => `Rebound ${n} threads to ${p}`,
       folder_pick: "Which folder?",
+      archived: (n) => `Threads left in finished projects (${n})`,
+      archived_hint: "These projects were archived (moved to _archive/), but threads in them are still open. Finish them, or open one to check first.",
+      archived_at: (p) => `archived to ${p}`, finish_all: (n) => `✅ Finish all (${n})`, finish_one: "✅ Finish",
+      finishing: "Finishing…", finished: (n) => `Finished ${n} thread(s)`, finish_failed: (n) => `${n} could not be finished`,
+      open_thread: "↗ Open", reopened: "Reopened",
+      ask: "🤖 Ask AI", ask_hint: "Ask an AI about the goals: add one, review them, talk priorities",
+      ask_node_hint: "Ask an AI about this part of the tree (a thread pinned to this folder)",
+      ask_title: (w) => `🤖 Ask AI: ${w}`, ask_goals: "the goals note",
+      ask_placeholder: "What should the AI do? e.g. \"What is the next step here?\", \"Add a goal for…\" (Ctrl+Enter sends)",
+      ask_send: "Send", ask_cancel: "Cancel", ask_empty: "Write what you want done",
+      ask_sent: "Sent to the AI", ask_open: "↗ Open the thread",
       out: (n) => `Taken out (${n})`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "running", yours_hint: "waiting on you",
       next: "Next:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `next milestone: ${n}`,
       done_when: "Done when:", no_done_when: "🎯 done-when not written", open: "Open", close: "Close",
@@ -51,6 +62,7 @@ window.ConsoleGoalTree = (() => {
         pillar_closed_threads_open: (f) => `the goal is ${f.state}, but ${f.thread_count} thread(s) still move under it`,
         record_stale: (f) => `last updated ${f.updated}, but ${f.thread_count} thread(s) moved since`,
         stale_binding: (f) => `${f.count} thread(s) point at a folder that no longer exists${f.guess ? ` (now ${f.guess}?)` : ""}`,
+        archived_binding: (f) => `archived to ${f.archive}, but ${f.thread_count} thread(s) are still open: finish them?`,
         loose_node: () => "placed nowhere in the tree",
         unknown_goal: (f) => `goal: ${f.setting} matches no goal`,
       },
@@ -63,6 +75,17 @@ window.ConsoleGoalTree = (() => {
       stale_hint: "フォルダが移動・改名されています。いまの場所へ付け替えてください。",
       rebind_to: (p) => `→ ${p} に付け替える`, rebind_pick: "別のフォルダを選ぶ ▾", rebound: (n, p) => `${n}件を ${p} に付け替えました`,
       folder_pick: "どのフォルダ？",
+      archived: (n) => `終わったプロジェクトに残っているスレッド（${n}件）`,
+      archived_hint: "プロジェクトはアーカイブ済み（_archive/ へ移動）ですが、中のスレッドがまだ開いています。まとめて完了にするか、開いて確かめてから完了にしてください。",
+      archived_at: (p) => `${p} にアーカイブ済み`, finish_all: (n) => `✅ まとめて完了にする（${n}件）`, finish_one: "✅ 完了にする",
+      finishing: "完了処理中…", finished: (n) => `${n}件を完了にしました`, finish_failed: (n) => `${n}件は完了にできませんでした`,
+      open_thread: "↗ 開く", reopened: "元に戻しました",
+      ask: "🤖 AIに頼む", ask_hint: "目標についてAIに頼む（目標の追加・見直し・優先度の相談など）",
+      ask_node_hint: "ここについてAIに頼む（このフォルダに固定したスレッドで）",
+      ask_title: (w) => `🤖 AIに頼む: ${w}`, ask_goals: "目標ノート",
+      ask_placeholder: "AIに頼みたいことを書いてください。例:「次の一手は？」「〇〇の目標を足して」（Ctrl+Enter で送信）",
+      ask_send: "送信", ask_cancel: "やめる", ask_empty: "頼む内容を書いてください",
+      ask_sent: "AIに頼みました", ask_open: "↗ スレッドを開く",
       out: (n) => `外したもの（${n}）`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "実行中", yours_hint: "あなた待ち",
       next: "次:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `次のマイルストーン: ${n}`,
       done_when: "完了条件:", no_done_when: "🎯 完了条件が未定義", open: "開く", close: "閉じる",
@@ -91,6 +114,7 @@ window.ConsoleGoalTree = (() => {
         pillar_closed_threads_open: (f) => `目標は ${f.state} なのに配下でスレッド ${f.thread_count}件が動いている`,
         record_stale: (f) => `最終更新 ${f.updated} のあとにスレッド ${f.thread_count}件が動いている`,
         stale_binding: (f) => `存在しないフォルダを指すスレッド ${f.count}件${f.guess ? `（いまは ${f.guess}？）` : ""}`,
+        archived_binding: (f) => `${f.archive} にアーカイブ済みなのに開いているスレッド ${f.thread_count}件（完了にしてよい？）`,
         loose_node: () => "木のどこにも入っていない",
         unknown_goal: (f) => `goal: ${f.setting} に当たる目標がない`,
       },
@@ -371,6 +395,7 @@ window.ConsoleGoalTree = (() => {
         node.unknown ? h("span", { class: "gtr-chip warn", text: l.unknown(node.setting) }) : null,
         node.kind === "project" && !node.done_when ? h("span", { class: "gtr-chip dim", text: l.no_done_when }) : null,
         h("span", { class: "gtr-spacer" }),
+        askButton(node),
         checkButton(node.id, false),
         href ? h("a", { class: "gtr-note", href, title: href.slice(6), text: l.note }) : null,
         node.kind !== "pillar" ? h("button", { type: "button", class: "btn ghost gtr-menu", title: l.menu_hint, "aria-label": l.menu_hint,
@@ -446,28 +471,155 @@ window.ConsoleGoalTree = (() => {
       ...rows);
   }
 
-  function staleSection() {
-    const list = data.stale_paths || [];
-    if (!list.length) return null;
+  // -- threads on folders that are gone ------------------------------------------------------
+  // The server splits them: an archived project's threads are finished (the same Done as the
+  // board, with undo); a folder that moved or was renamed has its threads rebound.
+  async function finishThreads(ids) {
     const l = L();
-    const isOpen = sections.has("stale");
-    const folders = Object.values(data.nodes).filter((n) => n.kind !== "pillar").map((n) => n.path).sort();
-    const rows = !isOpen ? [] : list.map((s) => h("div", { class: "gtr-line gtr-loose gtr-stale" },
+    const finish = window.ConsoleFinish;
+    if (!finish || !ids.length) return;
+    toast(l.finishing);
+    const result = await finish.completeMany(finish.targets(ids));
+    await load(true);
+    if (typeof refresh === "function") await refresh();
+    if (result.errors.size) toast(l.finish_failed(result.errors.size));
+    if (!result.completed.length) return;
+    undoToast(l.finished(result.completed.length), async () => {
+      for (const id of [...result.completed].reverse()) {
+        try { await api(`/items/${encodeURIComponent(id)}/reopen`, { method: "POST", body: {} }); }
+        catch (err) { toast(err.message); }
+      }
+      toast(l.reopened);
+      await load(true);
+      if (typeof refresh === "function") await refresh();
+    });
+  }
+
+  function staleThreads(s) {
+    const l = L();
+    const list = s.threads || [];
+    if (!list.length) return null;
+    return h("ul", { class: "gtr-threads-list gtr-stale-threads" }, ...list.map((t) =>
+      h("li", { class: "gtr-thread" },
+        h("a", { class: "gtr-thread-go", href: `#focus/${encodeURIComponent(t.id)}`, title: l.open_thread },
+          h("span", { class: "gtr-thread-st", text: STATUS_ICON[t.status] || "·" }),
+          h("span", { class: "gtr-thread-title", text: t.title || t.id })),
+        h("button", { type: "button", class: "btn ghost small gtr-finish-one", text: l.finish_one,
+          onclick: () => finishThreads([t.id]) }))));
+  }
+
+  function staleRow(s, folders) {
+    const l = L();
+    const archived = Boolean(s.archive);
+    const ids = (s.threads || []).map((t) => t.id);
+    return h("div", { class: "gtr-line gtr-loose gtr-stale" + (archived ? " gtr-archived" : ""), "data-path": s.path },
       h("div", { class: "gtr-main" },
         h("span", { class: "gtr-title" }, `🗂️ ${s.path}`),
         h("span", { class: "gtr-chip", text: `🧵 ${s.count}` }),
+        archived ? h("span", { class: "gtr-chip dim", title: s.archive, text: l.archived_at(s.archive) }) : null,
         h("span", { class: "gtr-spacer" }),
-        s.guess ? h("button", { type: "button", class: "btn gtr-put", text: l.rebind_to(s.guess), onclick: () => rebind(s.path, s.guess) }) : null,
-        h("button", { type: "button", class: "btn ghost", text: l.rebind_pick, onclick: (e) => {
+        archived
+          ? h("button", { type: "button", class: "btn primary gtr-finish-all", text: l.finish_all(ids.length),
+              onclick: () => finishThreads(ids) })
+          : s.guess ? h("button", { type: "button", class: "btn gtr-put", text: l.rebind_to(s.guess), onclick: () => rebind(s.path, s.guess) }) : null,
+        archived ? null : h("button", { type: "button", class: "btn ghost", text: l.rebind_pick, onclick: (e) => {
           document.querySelector(".ws-bind-pop")?.remove();
           popup(e.currentTarget, l.folder_pick, l.folder_pick, folders.map((p) => ({ label: p, run: () => rebind(s.path, p) })));
-        } }))));
-    return h("section", { class: "gtr-card gtr-section" },
-      h("button", { type: "button", class: "gtr-section-head", "aria-expanded": isOpen ? "true" : "false", title: l.stale_hint,
-        onclick: () => flip(sections, "goalTreeSections", "stale") },
-        h("span", { class: "gtr-caret", text: isOpen ? "▾" : "▸" }), l.stale(data.stale)),
-      isOpen ? h("p", { class: "dim gtr-empty", text: l.stale_hint }) : null,
-      ...rows);
+        } })),
+      staleThreads(s));
+  }
+
+  function staleSection(key, list, label, hint) {
+    if (!list.length) return null;
+    const isOpen = sections.has(key);
+    const folders = Object.values(data.nodes).filter((n) => n.kind !== "pillar").map((n) => n.path).sort();
+    return h("section", { class: `gtr-card gtr-section gtr-section-${key}` },
+      h("button", { type: "button", class: "gtr-section-head", "aria-expanded": isOpen ? "true" : "false", title: hint,
+        onclick: () => flip(sections, "goalTreeSections", key) },
+        h("span", { class: "gtr-caret", text: isOpen ? "▾" : "▸" }), label),
+      isOpen ? h("p", { class: "dim gtr-empty", text: hint }) : null,
+      ...(isOpen ? list.map((s) => staleRow(s, folders)) : []));
+  }
+
+  function staleSections() {
+    const l = L();
+    const all = data.stale_paths || [];
+    const archived = all.filter((s) => s.archive);
+    const moved = all.filter((s) => !s.archive);
+    const count = (list) => list.reduce((n, s) => n + s.count, 0);
+    return [
+      staleSection("archived", archived, l.archived(count(archived)), l.archived_hint),
+      staleSection("stale", moved, l.stale(count(moved)), l.stale_hint),
+    ];
+  }
+
+  // -- asking the AI from the tree ------------------------------------------------------------
+  // Reuses the note viewer's route (POST /workspace/note/ask): the note is the goals note (a
+  // pillar of it) or a folder's key file, so the thread is pinned to that folder. With
+  // goal_tree the server adds the goal, milestones and next step it reads itself.
+  function askTarget(node) {
+    if (!node) return data.note ? { path: data.note.path, revision: data.note.revision, where: L().ask_goals } : null;
+    const where = `${node.number ? `${node.number} ` : ""}${node.title}`;
+    if (node.kind === "pillar") {
+      return data.note ? { path: data.note.path, revision: data.note.revision, pillar: node.pillar || null, where } : null;
+    }
+    return node.file && node.revision ? { path: node.file, revision: node.revision, where } : null;
+  }
+
+  function askButton(node) {
+    const target = askTarget(node);
+    if (!target) return null;
+    const l = L();
+    return h("button", { type: "button", class: "btn ghost gtr-ask", title: l.ask_node_hint, "aria-label": l.ask_node_hint,
+      text: "🤖", onclick: () => openAsk(target) });
+  }
+
+  function openAsk(target) {
+    const l = L();
+    const el = box();
+    el.querySelector(":scope > .gtr-ask-panel")?.remove();
+    const area = h("textarea", { class: "gtr-ask-text", rows: "3", placeholder: l.ask_placeholder, "aria-label": l.ask_title(target.where) });
+    const send = h("button", { type: "button", class: "btn primary gtr-ask-send", text: l.ask_send });
+    const panel = h("section", { class: "gtr-card gtr-ask-panel", role: "region", "aria-label": l.ask_title(target.where) },
+      h("strong", { class: "gtr-ask-head", text: l.ask_title(target.where) }),
+      area,
+      h("div", { class: "gtr-ask-bar" }, send,
+        h("button", { type: "button", class: "btn ghost", text: l.ask_cancel, onclick: () => panel.remove() })));
+    const submit = async () => {
+      const text = area.value.trim();
+      if (!text) { toast(l.ask_empty); area.focus(); return; }
+      send.disabled = true;
+      try {
+        const answer = await api("/workspace/note/ask", { method: "POST", body: {
+          path: target.path, revision: target.revision, text, goal_tree: true,
+          ...(target.pillar ? { pillar: target.pillar } : {}) } });
+        panel.remove();
+        sentToast(answer?.item?.id);
+        await load(true);
+      } catch (err) {
+        toast(err.message);
+      } finally {
+        send.disabled = false;
+      }
+    };
+    send.addEventListener("click", submit);
+    area.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); submit(); }
+      if (e.key === "Escape") { e.stopPropagation(); panel.remove(); }
+    });
+    const head = el.querySelector(":scope > .gtr-top");
+    if (head) head.after(panel); else el.prepend(panel);
+    panel.scrollIntoView({ block: "nearest" });
+    area.focus();
+  }
+
+  function sentToast(id) {
+    const l = L();
+    const t = h("div", { class: "toast undo", role: "status" },
+      h("span", { text: l.ask_sent }),
+      id ? h("a", { class: "btn", href: `#focus/${encodeURIComponent(id)}`, text: l.ask_open, onclick: () => t.remove() }) : null);
+    showToast(t);
+    setTimeout(() => t.remove(), 12000);
   }
 
   function header() {
@@ -489,7 +641,9 @@ window.ConsoleGoalTree = (() => {
     return h("div", { class: "gd-add gtr-add" },
       h("div", { class: "gd-add-head" },
         h("button", { type: "button", class: "btn gd-add-goal" + (add.open ? " ghost" : " primary"), title: dash.add_hint || "",
-          "aria-expanded": add.open ? "true" : "false", onclick: () => add.toggle(), text: add.open ? dash.add_close : dash.add_goal })),
+          "aria-expanded": add.open ? "true" : "false", onclick: () => add.toggle(), text: add.open ? dash.add_close : dash.add_goal }),
+        askTarget(null) ? h("button", { type: "button", class: "btn gtr-ask-goals", title: L().ask_hint,
+          onclick: () => openAsk(askTarget(null)), text: L().ask }) : null),
       add.open ? add.form() : null);
   }
 
@@ -525,7 +679,7 @@ window.ConsoleGoalTree = (() => {
   function placeAdd(el, body) {
     const add = actions?.add;
     if (!add || !data || !data.available) { if (addNode) addNode.remove(); addNode = null; return; }
-    const sig = JSON.stringify([document.documentElement.lang, add.open]);
+    const sig = JSON.stringify([document.documentElement.lang, add.open, Boolean(data.note)]);
     const kept = addNode && addNode.isConnected;
     const typing = kept && addNode.contains(document.activeElement) && document.activeElement.matches("textarea, input, select");
     if (kept && (sig === addSig || (add.open && typing))) return;
@@ -545,7 +699,7 @@ window.ConsoleGoalTree = (() => {
     const loose = data.loose.map((id) => nodes[id]).filter(Boolean);
     const out = Object.values(nodes).filter((n) => n.kind !== "pillar" && n.setting === "none");
     return [
-      staleSection(),
+      ...staleSections(),
       section("loose", l.loose(loose.length), l.loose_hint, loose),
       ...active.map(card),
       ...rest.map(card),

@@ -46,7 +46,17 @@ DATA_MARKER = ".ccdb-demo-data"
 # that buys nothing, since these rows hold no scenario content.
 KEEP_TABLES = frozenset({"console_passkeys", "console_sessions"})
 TEXT_SUFFIXES = frozenset({".md", ".txt", ".csv", ".json", ".yaml", ".yml", ".canvas"})
-ITEM_FIELDS = ("title", "note", "priority", "project", "place", "state", "snoozed_until", "tags")
+ITEM_FIELDS = (
+    "title",
+    "note",
+    "priority",
+    "project",
+    "place",
+    "state",
+    "snoozed_until",
+    "tags",
+    "workspace_path",
+)
 
 _PLACEHOLDER = re.compile(r"\{\{\s*(?:today|date:([+-]?\d+))\s*\}\}")
 _DUE = re.compile(r"^([+-]?\d+)(?:@(\d{1,2}):(\d{2}))?$")

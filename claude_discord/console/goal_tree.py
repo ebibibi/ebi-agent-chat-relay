@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import PurePosixPath
 from typing import Any
@@ -487,26 +488,90 @@ def safe_path(value: Any) -> str:
     return value
 
 
-def stale_paths(items: list[dict[str, Any]], known: set[str]) -> list[dict[str, Any]]:
-    """Bound paths no Workspace entry holds any more, most threads first, each with a guess.
+#: The folder the Workspace's archive step moves a finished project into.
+ARCHIVE_DIR = "_archive"
+#: Most threads listed on one gone folder (the count still covers all of them).
+MAX_STALE_THREADS = 50
+
+
+def archive_candidates(path: str) -> list[str]:
+    """Where *path* would sit had it been archived: ``<parent>/_archive/<name>`` first, then
+    an ``_archive`` higher up holding the rest of the path or only the folder's name."""
+    parts = path.split("/")
+    name = parts[-1]
+    out: list[str] = []
+    for cut in range(len(parts) - 1, -1, -1):
+        head = parts[:cut]
+        for tail in (parts[cut:], [name]):
+            candidate = "/".join([*head, ARCHIVE_DIR, *tail])
+            if candidate not in out:
+                out.append(candidate)
+    return out
+
+
+def archive_of(path: Any, exists: Callable[[str], bool]) -> str | None:
+    """The archived copy of the folder *path*, or None. *exists* is only ever asked about a
+    Workspace-relative path that passed :func:`safe_path` (no ``..``, never absolute)."""
+    try:
+        safe_path(path)
+    except TreeError:
+        return None
+    for candidate in archive_candidates(path):
+        if exists(candidate):
+            return candidate
+    return None
+
+
+def _finished(item: dict[str, Any]) -> bool:
+    return item.get("bucket") == "done" or bool(item.get("archived"))
+
+
+def stale_paths(
+    items: list[dict[str, Any]],
+    known: set[str],
+    archived: Callable[[str], str | None] | None = None,
+) -> list[dict[str, Any]]:
+    """Bound paths no Workspace entry holds any more, most threads first.
 
     A binding names an entry; when that folder is gone the thread falls back to the nearest
-    entry above it (often the old parent context), which is not where it belonged. The guess
-    is the one entry with the same folder name (a folder moved elsewhere), else None.
+    entry above it (often the old parent context), which is not where it belonged. Finished
+    threads are left out: an old path on them is history, not something to fix.
+
+    Each answer says why the folder is gone. ``archive``: the archived copy *archived* found
+    (the project was finished and put away; its threads are to be finished, not moved).
+    Otherwise ``guess``: the one entry with the same folder name (a folder moved elsewhere),
+    else None. ``threads`` lists the open threads still pointing there.
     """
-    counts: dict[str, int] = {}
+    members: dict[str, list[dict[str, Any]]] = {}
     for item in items:
         path = item.get("workspace_path")
-        if path and path not in known:
-            counts[path] = counts.get(path, 0) + 1
+        if path and path not in known and not _finished(item):
+            members.setdefault(path, []).append(item)
     by_name: dict[str, list[str]] = {}
     for path in known:
         by_name.setdefault(path.rsplit("/", 1)[-1], []).append(path)
     out = []
-    for path, count in counts.items():
+    for path, listed in members.items():
+        archive = archived(path) if archived is not None else None
         same = by_name.get(path.rsplit("/", 1)[-1], [])
-        guess = same[0] if len(same) == 1 else None
-        out.append({"path": path, "count": count, "guess": guess})
+        guess = same[0] if len(same) == 1 and archive is None else None
+        threads = [
+            {
+                "id": i["id"],
+                "title": i.get("title") or i.get("thread_name") or i["id"],
+                "status": i.get("status"),
+            }
+            for i in listed[:MAX_STALE_THREADS]
+        ]
+        out.append(
+            {
+                "path": path,
+                "count": len(listed),
+                "guess": guess,
+                "archive": archive,
+                "threads": threads,
+            }
+        )
     out.sort(key=lambda s: (-s["count"], s["path"]))
     return out
 

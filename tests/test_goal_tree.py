@@ -231,7 +231,7 @@ def test_busy_children_come_first_and_pillars_keep_note_order():
 def test_stale_paths_are_counted_with_a_guess():
     known = {"Co", "Co/Products", "Co/Products/Study", "Hobby", "Hobby/Music", "A", "B/Study2"}
     items = [
-        item("t1", "Old/Study"),
+        item("t1", "Old/Study", title="First"),
         item("t2", "Old/Study"),
         item("t3", "Hobby/Music"),
         item("t4", "Hobby/Gone"),  # its context still exists, but the folder itself is gone
@@ -242,11 +242,59 @@ def test_stale_paths_are_counted_with_a_guess():
     known.discard("Co/Products/Study")
     known.add("New/Study")
     out = gt.stale_paths(items, known)
-    assert out == [
-        {"path": "Old/Study", "count": 2, "guess": "New/Study"},
-        {"path": "Hobby/Gone", "count": 1, "guess": None},
-        {"path": "Nowhere/x", "count": 1, "guess": None},
+    assert [(s["path"], s["count"], s["guess"], s["archive"]) for s in out] == [
+        ("Old/Study", 2, "New/Study", None),
+        ("Hobby/Gone", 1, None, None),
+        ("Nowhere/x", 1, None, None),
     ]
+    assert out[0]["threads"] == [
+        {"id": "t1", "title": "First", "status": None},
+        {"id": "t2", "title": "t2", "status": None},
+    ]
+
+
+def test_finished_threads_on_a_gone_folder_are_history_not_work():
+    items = [
+        item("t1", "Old/P", bucket="done"),
+        item("t2", "Old/P", archived=True),
+        item("t3", "Gone/Q", bucket="done"),
+        item("t4", "Old/P", status="waiting"),
+    ]
+    out = gt.stale_paths(items, {"W"})
+    assert [(s["path"], s["count"]) for s in out] == [("Old/P", 1)]
+    assert [t["id"] for t in out[0]["threads"]] == ["t4"]
+
+
+def test_an_archived_project_is_told_apart_from_a_moved_one():
+    known = {"Office", "Work", "Work/Survey"}
+    archived = {"Office/_archive/Survey"}
+    items = [item("t1", "Office/Survey"), item("t2", "Office/Survey"), item("t3", "Old/Site")]
+    out = gt.stale_paths(items, known, archived=lambda p: gt.archive_of(p, archived.__contains__))
+    assert [(s["path"], s["guess"], s["archive"]) for s in out] == [
+        # Same name elsewhere, but the folder was archived: nothing to rebind, only to finish.
+        ("Office/Survey", None, "Office/_archive/Survey"),
+        ("Old/Site", None, None),
+    ]
+
+
+def test_archive_candidates_go_from_the_parent_up_to_the_root():
+    assert gt.archive_candidates("A/B/C") == [
+        "A/B/_archive/C",
+        "A/_archive/B/C",
+        "A/_archive/C",
+        "_archive/A/B/C",
+        "_archive/C",
+    ]
+    assert gt.archive_candidates("P") == ["_archive/P"]
+    assert gt.archive_of("A/B", {"A/_archive/B"}.__contains__) == "A/_archive/B"
+    assert gt.archive_of("A/B", {"A/B"}.__contains__) is None
+
+
+@pytest.mark.parametrize("bad", ["", "/abs", "a/../b", "a//b", "../x", 3, None])
+def test_archive_of_never_looks_outside_the_folder_tree(bad):
+    seen = []
+    assert gt.archive_of(bad, lambda p: seen.append(p) or True) is None
+    assert seen == []
 
 
 def test_a_rebound_sub_path_keeps_its_place_when_it_exists():

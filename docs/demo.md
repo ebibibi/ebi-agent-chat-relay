@@ -45,7 +45,7 @@ priority = 0             # 0..3, 0 first
 due = "+0@17:00"         # +N days, optionally @HH:MM in the scenario's timezone
 project = "M365"
 place = "Office"         # optional
-# state, snoozed_until are passed through as well
+# state, snoozed_until, tags, workspace_path are passed through as well
 ```
 
 In vault files (and in item text) `{{today}}` and `{{date:+N}}` / `{{date:-N}}` become dates

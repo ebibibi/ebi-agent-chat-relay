@@ -16,7 +16,8 @@ Kinds (the client words them in its own language):
   it are still running or waiting on the person.
 * ``record_stale`` — a thread bound to the folder moved after the date its status.md says it
   was last updated (``updated:`` / ``最終更新:``).
-* ``stale_binding`` — threads bound to a folder that no longer exists.
+* ``stale_binding`` — open threads bound to a folder that no longer exists (moved or renamed).
+* ``archived_binding`` — open threads bound to a project that was archived: may they be finished?
 * ``loose_node`` — a folder with no place in the tree.
 * ``unknown_goal`` — a folder's ``goal:`` names no pillar.
 
@@ -51,6 +52,7 @@ KINDS = (
     "pillar_closed_threads_open",
     "record_stale",
     "stale_binding",
+    "archived_binding",
     "loose_node",
     "unknown_goal",
 )
@@ -329,10 +331,23 @@ def _stale_findings(
     out = []
     for stale in tree.get("stale_paths") or ():
         inside = node is None or any(
-            gt.under(stale["path"], f) or (stale.get("guess") and gt.under(stale["guess"], f))
+            gt.under(stale["path"], f)
+            or (stale.get("guess") and gt.under(stale["guess"], f))
+            or (stale.get("archive") and gt.under(stale["archive"], f))
             for f in folders
         )
-        if inside:
+        if not inside:
+            continue
+        if stale.get("archive"):
+            out.append(
+                {
+                    "kind": "archived_binding",
+                    "path": stale["path"],
+                    "archive": stale["archive"],
+                    "threads": list(stale.get("threads") or ()),
+                }
+            )
+        else:
             out.append(
                 {
                     "kind": "stale_binding",
@@ -374,7 +389,8 @@ def brief(report: dict[str, Any], vault_root: str, data_json: str) -> str:
         "   Write only the Markdown notes: no commits or pushes, pull requests, issues or posts.",
         "   The vault is saved by its own sync, the same as for every other agent that edits it.",
         "3. Gather everything that needs the person into ONE decision request (one card with",
-        "   the choices), not one per finding.",
+        "   the choices), not one per finding. An archived_binding is a project already put",
+        "   away under _archive/ with threads still open: ask whether they may be finished.",
         "4. End with a short report in the person's language: the notes you changed (path and",
         "   what), the mismatches you left and why, and what you asked.",
         "",

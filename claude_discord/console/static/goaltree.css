@@ -73,3 +73,20 @@ button.gtr-chip { cursor: pointer; color: inherit; font: inherit; font-size: 12p
 .gtr-finding-at { font-size: 12px; overflow-wrap: anywhere; }
 .gtr-finding-text { flex: 1 1 16em; min-width: 0; overflow-wrap: anywhere; }
 .gtr-finding-thread { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* Threads on folders that are gone: archived projects (finish them) vs moved folders (rebind). */
+.gtr-section-archived { border-color: var(--accent); }
+.gtr-stale .gtr-title { min-width: 0; }
+.gtr-stale-threads { padding-left: 18px; }
+.gtr-stale-threads .gtr-thread { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.gtr-stale-threads .gtr-thread-go { flex: 1 1 auto; min-width: 0; width: auto; }
+.gtr-finish-one { flex: 0 0 auto; font-size: 12px; padding: 0 8px; }
+
+/* 🤖 Ask AI: per line, beside "add a goal", and the request box under the heading. */
+.gtr-ask { padding: 0 8px; min-width: 32px; }
+.gtr-line .gtr-ask { font-size: 13px; opacity: .7; }
+.gtr-line .gtr-ask:hover { opacity: 1; }
+.gtr-ask-panel { border-color: var(--ai); display: flex; flex-direction: column; gap: 8px; }
+.gtr-ask-head { overflow-wrap: anywhere; }
+.gtr-ask-text { width: 100%; box-sizing: border-box; min-height: 4.5em; resize: vertical; font: inherit; }
+.gtr-ask-bar { display: flex; gap: 8px; flex-wrap: wrap; }
