@@ -105,7 +105,7 @@ def read_folder(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
     if kind == "project":
         raw = _read_bytes(directory / "overview.md")
         overview = raw.decode("utf-8", errors="replace") if raw is not None else None
-        folder["done_when"] = gl.done_criteria(overview) if overview else None
+        folder["done_when"] = gtd.criteria(overview)
         folder["milestones"] = gl.milestones(text) if text else None
         folder["record"] = gc.record_meta(text)
         folder["gtd"] = gtd.gtd_meta(text, entry, overview)

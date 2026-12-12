@@ -26,6 +26,8 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+from . import goals as gl
+
 KINDS = ("missing_next", "review_outcome", "stalled", "missing_outcome")
 
 #: No dated trace for this long (status.md date, log, threads) is a stalled project.
@@ -160,6 +162,9 @@ def gtd_meta(
     prose = "\n".join(
         line for line in section if not re.match(r"^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]", line)
     )
+    if not section and not tasks:
+        # A tracker-only project may deliberately have no local task section.
+        prose = "\n".join(line for line in text.splitlines() if not line.startswith(("- [", "* [")))
     waiting = [w["text"] for w in entry.get("waiting") or () if not _PLACEHOLDER.match(w["text"])]
     follow_ups = [
         d
@@ -174,23 +179,31 @@ def gtd_meta(
         "doable": len(tasks) - blocked + rows - rows_waiting,
         "waiting": len(waiting),
         "external": bool(_TRACKER.search(prose)),
-        "scheduled": max(dates + follow_ups).isoformat() if dates or follow_ups else None,
+        "scheduled": min(dates + follow_ups).isoformat() if dates or follow_ups else None,
         **outcome_meta(overview),
     }
 
 
+def criteria(overview: str | None) -> str | None:
+    """Use the same readable outcome for diagnostics and for the tree."""
+    if not overview:
+        return None
+    standard = gl.done_criteria(overview)
+    if standard:
+        return standard
+    normalized = "\n".join(
+        "## Done when" if line.startswith("## ") and _OUTCOME_HEADING.search(line[3:]) else line
+        for line in overview.splitlines()
+    )
+    return gl.done_criteria(normalized)
+
+
 def outcome_meta(overview: str | None) -> dict[str, bool]:
-    """Whether an overview.md names an outcome under a heading the goals parser does not
-    read (``## 最終ゴール``, ``## Definition of done`` …), and whether it states a purpose
-    (``## 目的``), which is not an outcome but tells the person where to start."""
-    outcome = purpose = False
-    for line in (overview or "").splitlines():
-        if not line.startswith("## "):
-            continue
-        heading = line[3:].strip().lower()
-        outcome = outcome or bool(_OUTCOME_HEADING.search(heading))
-        purpose = purpose or bool(_PURPOSE_HEADING.search(heading))
-    return {"outcome": outcome, "purpose": purpose}
+    purpose = any(
+        line.startswith("## ") and _PURPOSE_HEADING.search(line[3:])
+        for line in (overview or "").splitlines()
+    )
+    return {"outcome": bool(criteria(overview)), "purpose": purpose}
 
 
 def log_date(data: bytes | None) -> str | None:

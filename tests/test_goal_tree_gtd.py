@@ -111,7 +111,7 @@ def test_an_outside_tracker_is_recognised_only_in_the_next_actions_prose():
 
 def test_outcome_headings_the_goals_parser_does_not_read_count_as_an_outcome():
     assert gtd.outcome_meta("## 最終ゴール\n- x\n") == {"outcome": True, "purpose": False}
-    assert gtd.outcome_meta("## Definition of done\n") == {"outcome": True, "purpose": False}
+    assert gtd.outcome_meta("## Definition of done\n") == {"outcome": False, "purpose": False}
     assert gtd.outcome_meta("## 背景\n") == {"outcome": False, "purpose": False}
     assert gtd.outcome_meta(None) == {"outcome": False, "purpose": False}
 
@@ -268,3 +268,18 @@ def test_contexts_and_projects_without_a_record_get_no_gtd_finding():
     report = gc.find(tree, [], {}, [], now=NOW)
     assert not [f for f in report["findings"] if f["kind"] in gtd.KINDS]
     assert report["suppressed"] == {gtd.WHY_NO_RECORD: 1}
+
+
+def test_overdue_milestone_is_not_hidden_by_a_later_target():
+    table = (
+        "## マイルストーン\n| マイルストーン | 目標日 | 状態 |\n|---|---|---|\n"
+        "| Draft | 2026-01-01 | ⬜ |\n| Launch | 2027-01-01 | ⬜ |\n"
+    )
+    assert "missing_next" in judged(status(nxt="", milestones=table))[0]
+
+
+def test_tracker_pointer_without_local_action_section():
+    text = "# Project\nTasks are managed in GitHub Issues.\n"
+    assert gtd.gtd_meta(text, entry_of("W/P", text))["external"]
+    assert gtd.criteria("## 最終ゴール\n- live\n") == "live"
+    assert gtd.criteria("## Definition of done\n<!-- pending -->\n") is None
