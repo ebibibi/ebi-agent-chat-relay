@@ -100,6 +100,14 @@ class RunConfig:
     # True only for the single automatic rerun created by the owner-PR
     # completion gate. Prevents a genuinely blocked PR from causing a loop.
     pr_completion_gate_rerun: bool = False
+    # True only for the single automatic rerun that asks the agent to turn a
+    # question left in prose into a decision card (question_nudge.py). Never
+    # nudged again, so a nudge cannot loop.
+    question_nudge_rerun: bool = False
+    # Monotonic time the outermost run of this turn started. Reruns (compact,
+    # AskUserQuestion, PR gate, nudge) keep it, so "marked during this turn"
+    # covers the whole turn rather than only its last rerun.
+    turn_started_at: float | None = None
     # When True, only text responses are shown to Discord. Tool embeds, thinking
     # blocks, session start/complete embeds, and other technical details are hidden.
     # Useful for public channels where non-technical users are watching.

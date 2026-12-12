@@ -84,6 +84,31 @@ def _finished(thread: discord.Thread | discord.TextChannel) -> bool:
     return outcome == OUTCOME_CANDIDATE and auto_completion_pending(thread.id)
 
 
+LEGACY_PING = "The agent has finished — your reply is needed here."
+_CARD_TITLE_CHARS = 100
+
+
+async def _waiting_ping(owner_id: int | None, thread_id: int) -> str | None:
+    """The mention for a turn that ended, or None when nothing waits on the owner (#1926).
+
+    Every turn ends, so pinging on each one read like a question that was not
+    there. With a card store wired, ping only while the thread has an open
+    decision card and name it; without one, keep the old notice.
+    """
+    from ..question_nudge import open_card_titles
+
+    titles = await open_card_titles(thread_id)
+    if titles is None:
+        return f"🟡 <@{owner_id}> {LEGACY_PING}"
+    if not titles:
+        return None
+    title = " ".join(titles[-1].split())
+    if len(title) > _CARD_TITLE_CHARS:
+        title = title[: _CARD_TITLE_CHARS - 1] + "…"
+    more = f" (+{len(titles) - 1} more)" if len(titles) > 1 else ""
+    return f"🟡 <@{owner_id}> A decision card is waiting for you: {title}{more}"
+
+
 class ThreadStatusDashboard:
     """Maintains a live status embed in the bot's main channel.
 
@@ -131,9 +156,10 @@ class ThreadStatusDashboard:
     ) -> None:
         """Update a thread's state and refresh the dashboard embed.
 
-        When transitioning to ``WAITING_INPUT`` for the first time, the bot
-        posts a reply in *thread* mentioning the owner so Discord surfaces the
-        notification immediately.
+        When transitioning to ``WAITING_INPUT`` for the first time while the
+        thread has an open decision card, the bot posts a reply in *thread*
+        mentioning the owner and naming the card, so Discord surfaces it
+        immediately (see :func:`_waiting_ping`).
 
         Parameters
         ----------
@@ -175,10 +201,11 @@ class ThreadStatusDashboard:
 
         # Send mention outside the lock to avoid holding it during an HTTP call
         if should_mention and thread is not None:
+            text = await _waiting_ping(self._owner_id, thread_id)
+            if text is None:
+                return
             try:
-                await thread.send(
-                    f"🟡 <@{self._owner_id}> The agent has finished — your reply is needed here."
-                )
+                await thread.send(text)
             except (discord.HTTPException, RuntimeError):
                 logger.debug("Failed to send owner mention in thread %d", thread_id, exc_info=True)
 
