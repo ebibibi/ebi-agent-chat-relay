@@ -1901,6 +1901,16 @@ class ConsoleServer:
         except TurnAIError as exc:
             return _error(str(exc), 400)
         item_id = request.match_info["item_id"]
+        note = await self._card_closed_note(item_id, body.get("request_id"))
+        if note and body.get("goal_reply") is True and await self.goal_cycle.tree.active():
+            note += (
+                "\n[GOAL DECISION] This reply came from Goals. Check what it actually settles. "
+                "Within this thread's existing scope, re-read the relevant project notes. "
+                "Record confirmed decisions and the next action where local rules allow. "
+                "Preserve concurrent edits. Continue authorized, unblocked work now. "
+                "Do not infer permission for external actions or mark the goal achieved. "
+                "If a decision is still needed, ask on a new card. Report what changed."
+            )
         response = await self._deliver(
             item_id,
             text,
@@ -1908,7 +1918,7 @@ class ConsoleServer:
             metered=True,
             ai=ai,
             retitle_text=retitle_text,
-            note=await self._card_closed_note(item_id, body.get("request_id")),
+            note=note,
         )
         if response.status < 300:
             await self._close_requests(item_id, body.get("request_id"))

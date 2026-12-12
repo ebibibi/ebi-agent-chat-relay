@@ -76,7 +76,7 @@ async function open(browser, viewport, locale = 'ja-JP') {
       const scope = url.searchParams.get('node');
       checks.push(scope);
       return route.fulfill({contentType: 'application/json', body: JSON.stringify({available: true, node: scope,
-        total: findings.length, running: null, counts: {}, truncated: false, findings})});
+        total: findings.length, running: null, counts: {missing_next: 1, stalled: 1}, truncated: false, findings})});
     }
     if (p.endsWith('/workspace/note/ask')) {
       posts.push(JSON.parse(route.request().postData()));
@@ -167,6 +167,9 @@ test('GTD findings: chips on the line, warnings with what to do, and in 📋', {
   const browser = await launch();
   t.after(() => browser.close());
   const {page, posts, checks} = await open(browser, {width: 1440, height: 1000});
+  await page.locator('.gtr-summary').waitFor();
+  assert.match(await page.locator('.gtr-summary').innerText(), /次の一手なし 1/);
+  assert.equal(checks.filter(n => n === null).length, 1);
   const relay = page.locator('.gtr-line[data-node="f:Products/Relay"]');
   assert.deepEqual(await relay.locator('.gtd-chip').allInnerTexts(), ['➡️ 次の一手なし', '🎯 完了条件なし']);
   assert.match(await page.locator('.gtr-line.gtr-head[data-node="p:work"] .gtd-chip').innerText(), /要見直し/);

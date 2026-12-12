@@ -215,6 +215,7 @@ window.ConsoleSecretary = (() => {
     const scroller = scrollerOf(button);
     try {
       const body = { text: answerText(card, text || S().files_only(files.length)), request_id: card.request_id };
+      if (button?.closest("#goal-decisions")) body.goal_reply = true;
       if (files.length) body.files = files;
       await api(`/items/${encodeURIComponent(card.id)}/reply`, { method: "POST", body });
       sent.set(card.request_id, label || text || S().files_only(files.length));

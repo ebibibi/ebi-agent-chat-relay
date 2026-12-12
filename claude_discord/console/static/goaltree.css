@@ -146,3 +146,6 @@ button.gtr-level:hover { filter: brightness(1.2); }
   .gtd-panel { margin-left: 0; }
   .gtd-thread-go .gtr-thread-title { white-space: normal; }
 }
+
+.goals-tree .gtr-summary { white-space: normal; text-align: start; line-height: 1.6; max-width: 100%; }
+.goals-tree .gtr-cycle[aria-pressed="true"] { color: var(--accent); }

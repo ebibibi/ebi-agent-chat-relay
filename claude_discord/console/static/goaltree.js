@@ -36,7 +36,7 @@ window.ConsoleGoalTree = (() => {
       ask_sent: "Sent to the AI", ask_open: "↗ Open the thread",
       out: (n) => `Taken out (${n})`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "running", yours_hint: "waiting on you",
       next: "Next:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `next milestone: ${n}`,
-      ms_pct: (d, t, p) => `🏁 ${d}/${t} ${p}%`, ms_roll_hint: (n) => `Milestones of ${n} project(s) under this goal, added up`,
+      ms_pct: (d, t, p) => `Milestones 🏁 ${d}/${t} ${p}%`, ms_roll_hint: (n) => `Milestones of ${n} project(s) under this goal, added up`,
       ms_roll_next: (m) => `Next milestone: ${m.name}${m.date ? ` (${m.date})` : ""} — ${m.project}`,
       done_when: "Done when:", no_done_when: "🎯 done-when not written", no_done_when_hint: "Decide it with an AI: it asks you, then writes the note", open: "Open", close: "Close",
       threads: (n) => `🧵 ${n}`, threads_hint: "Conversations placed here", none: "Nothing here yet.",
@@ -79,7 +79,7 @@ window.ConsoleGoalTree = (() => {
       ask_sent: "AIに頼みました", ask_open: "↗ スレッドを開く",
       out: (n) => `外したもの（${n}）`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "実行中", yours_hint: "あなた待ち",
       next: "次:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `次のマイルストーン: ${n}`,
-      ms_pct: (d, t, p) => `🏁 ${d}/${t} ${p}%`, ms_roll_hint: (n) => `配下のプロジェクト ${n}件のマイルストーンの合計`,
+      ms_pct: (d, t, p) => `工程 🏁 ${d}/${t} ${p}%`, ms_roll_hint: (n) => `配下のプロジェクト ${n}件のマイルストーンの合計`,
       ms_roll_next: (m) => `次のマイルストーン: ${m.name}${m.date ? `（${m.date}）` : ""} — ${m.project}`,
       done_when: "完了条件:", no_done_when: "🎯 完了条件が未定義", no_done_when_hint: "AIと決める（あなたに聞いてから、決まった内容をノートに書く）", open: "開く", close: "閉じる",
       threads: (n) => `🧵 ${n}`, threads_hint: "ここに入っているスレッド", none: "まだ何もありません。",
@@ -129,6 +129,39 @@ window.ConsoleGoalTree = (() => {
     draw(true);
   }
 
+  // Read-only review on entry. A normal board refresh must not rescan all project logs.
+  let review = null;
+  let reviewAt = 0;
+  async function reviewProjects(force) {
+    if (!data?.available || box()?.hidden || (!force && Date.now() - reviewAt < 300000)) return;
+    const stamp = reviewAt = Date.now();
+    try {
+      const result = await api("/goals/tree/check");
+      if (reviewAt !== stamp || !result.available) return;
+      review = result;
+    } catch {
+      if (reviewAt !== stamp) return;
+      review = null; // The manual list still reports failures and lets the person retry.
+    }
+    draw(true);
+  }
+
+  function findingsFor(node) {
+    const findings = node.gtd || review?.findings?.filter((f) => f.node === node.id) || [];
+    return findings.filter((f) => f.kind !== "missing_outcome" || node.gtd);
+  }
+
+  function reviewSummary() {
+    const d = D();
+    if (!review || !d) return null;
+    const labels = d.strings().chip;
+    const totals = d.GTD.filter(k => review.counts?.[k])
+      .map(k => labels[k] + " " + review.counts[k]);
+    if (!totals.length) return null;
+    return h("button", { type: "button", class: "btn ghost gtr-summary",
+      text: totals.join(" · "), onclick: () => showFindings(null) });
+  }
+
   async function load(force = false) {
     if (loading) return loading;
     if (!force && data && Date.now() - loadedAt < RELOAD_MS) return null;
@@ -144,6 +177,7 @@ window.ConsoleGoalTree = (() => {
         loading = null;
       }
       draw();
+      void reviewProjects(force);
     })();
     return loading;
   }
@@ -151,6 +185,8 @@ window.ConsoleGoalTree = (() => {
   function hide() {
     const el = box();
     if (el) el.hidden = true;
+    reviewAt = 0;
+    review = null;
   }
 
   // -- writing ----------------------------------------------------------------------------
@@ -470,9 +506,9 @@ window.ConsoleGoalTree = (() => {
         items ? h("button", { type: "button", class: "gtr-chip gtr-threads" + (threadsShown.has(node.id) ? " on" : ""),
           title: l.threads_hint, onclick: () => flip(threadsShown, "goalTreeThreads", node.id), text: l.threads(items) }) : null,
         node.unknown ? unknownChip(node) : null,
-        node.kind === "project" && !node.done_when ? h("button", { type: "button", class: "gtr-chip dim gtr-no-done",
+        (node.kind === "project" || (node.kind === "pillar" && node.state === "active")) && !node.done_when ? h("button", { type: "button", class: "gtr-chip dim gtr-no-done",
           title: l.no_done_when_hint, onclick: () => askOutcome(node), text: l.no_done_when }) : null,
-        ...(D() ? D().chips(node, (n, sec) => showDetail(n.id, sec)) : []),
+        ...(D() ? D().chips({ ...node, gtd: findingsFor(node) }, (n, sec) => showDetail(n.id, sec)) : []),
         h("span", { class: "gtr-spacer" }),
         cycleButton(node),
         D() ? D().infoButton(node, (n, sec) => showDetail(n.id, sec)) : null,
@@ -803,6 +839,7 @@ window.ConsoleGoalTree = (() => {
     const loose = data.loose.map((id) => nodes[id]).filter(Boolean);
     const out = Object.values(nodes).filter((n) => n.kind !== "pillar" && n.setting === "none");
     return [
+      reviewSummary(),
       ...Object.entries(data.cycles || {}).filter(([id]) => !nodes[id]).map(([id, row]) =>
         h("div", {class: "gtr-card"}, row.title, cycleButton({id}))),
       ...staleSections(),

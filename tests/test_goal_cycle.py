@@ -110,3 +110,27 @@ async def test_scope_change_before_first_run_requires_new_consent(
     after = await (await env.client.get(TREE, headers=AUTH)).json()
     assert after["cycles"][goal["id"]]["status"] == "changed"
     assert not env.runs
+
+
+async def test_a_goal_card_delivers_record_and_resume_instructions(
+    env, notes, tmp_path, monkeypatch
+):
+    from tests.test_console_secretary import DecisionRequestRepository, _good, _start, parse_request
+
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
+    env.console.api.decision_repo = decisions
+    item = await _start(env)
+    thread = int(item[1:])
+    spec = parse_request(_good(key="go"), kind="waiting")
+    stored = await decisions.put(thread, spec, origin="mark", source_thread_id=thread)
+    response = await env.client.post(
+        f"/console/api/items/{item}/reply",
+        headers=WRITE,
+        json={"text": "A", "request_id": stored.id, "goal_reply": True},
+    )
+    assert response.status < 300
+    await _settle(env.host)
+    assert "[GOAL DECISION]" in env.runs[-1].prompt
+    assert "[CARD CLOSED]" in env.runs[-1].prompt
