@@ -177,6 +177,23 @@ window.ConsoleSecretary = (() => {
   // (paste.js), apart from the thread's chat box, which uses the bare item id.
   const pasteKey = (card) => `card:${card.request_id}`;
 
+  // After a card is answered the person is taken back to the top (the list, or the open
+  // family's side panel): the answered card shrinks to one line, so staying where its buttons
+  // were would leave them lost in the middle, scrolling back up by hand for the next card.
+  // *scroller* is looked up before the answer is sent, while the tapped button is still on the page.
+  function scrollerOf(node) {
+    for (let el = node && node.parentElement; el; el = el.parentElement) {
+      const y = getComputedStyle(el).overflowY;
+      if ((y === "auto" || y === "scroll") && el.scrollHeight > el.clientHeight) return el;
+    }
+    return null;
+  }
+  function toTop(scroller) {
+    if (scroller && scroller.isConnected) scroller.scrollTop = 0;
+    // On a phone the page itself may be what scrolls.
+    window.scrollTo(0, 0);
+  }
+
   // Resolves true once the answer reached the thread (the focus session moves on only then).
   // *withFiles*: the card's own answer, which may carry attached files (an image, a log).
   async function answer(card, text, label, button, withFiles = false) {
@@ -185,6 +202,7 @@ window.ConsoleSecretary = (() => {
     if (files === null) { toast(T.paste_wait); return false; }
     if (!text && !files.length) return false;
     if (button) button.disabled = true;
+    const scroller = scrollerOf(button);
     try {
       const body = { text: answerText(card, text || S().files_only(files.length)), request_id: card.request_id };
       if (files.length) body.files = files;
@@ -196,6 +214,7 @@ window.ConsoleSecretary = (() => {
       record("answer", card.id, Number.isFinite(waited) ? { waited_seconds: waited } : {});
       toast(S().sent);
       redraw();
+      toTop(scroller);
       refresh();
       return true;
     } catch (err) {
@@ -429,6 +448,6 @@ window.ConsoleSecretary = (() => {
     return all.filter((c) => threadIds.has(c.thread_id));
   }
 
-  return { replaceContent, on, onBoard, rows, nav, switcher, title, logOpen, cardsFor, card: decisionCard, stateKey, VIEW,
+  return { replaceContent, scrollerOf, toTop, on, onBoard, rows, nav, switcher, title, logOpen, cardsFor, card: decisionCard, stateKey, VIEW,
     answer, filesBlock, nothingToSee, strings: () => S(), all: () => (summary ? [...summary.decide, ...summary.review] : []) };
 })();

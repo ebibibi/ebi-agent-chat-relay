@@ -101,6 +101,9 @@ window.ConsoleSecretaryQuick = (() => {
     if (busy.has(key)) return;
     busy.add(key);
     if (button) button.disabled = true;
+    // Back to the top once the card is answered (secretary.js, toTop).
+    const sec = window.ConsoleSecretary;
+    const scroller = sec ? sec.scrollerOf(button) : null;
     try {
       const message = await work();
       done.set(key, label);
@@ -108,6 +111,7 @@ window.ConsoleSecretaryQuick = (() => {
       delete drafts[key];
       if (message) toast(message);
       render();
+      if (sec) sec.toTop(scroller);
       await refresh();
     } catch (err) {
       toast(err.message);

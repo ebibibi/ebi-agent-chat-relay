@@ -153,6 +153,23 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   assert.deepEqual(errors, []);
 });
 
+test('answering a card far down the list goes back to the top', {timeout: 30000}, async (t) => {
+  const {page, errors} = await open(t, {});
+  await page.setViewportSize({width: 1280, height: 420});
+  const cards = page.locator('.sec-decide .sec-card');
+  await cards.nth(2).locator('summary').click();  // a long card: its detail unfolded
+  const list = page.locator('#list');
+  await cards.nth(2).getByRole('button', {name: 'Yes'}).scrollIntoViewIfNeeded();
+  assert.ok(await list.evaluate((el) => el.scrollTop) > 100, 'the list must be scrolled down first');
+  await cards.nth(2).getByRole('button', {name: 'Yes'}).click();
+  await page.locator('.sec-card.sent').waitFor();
+  assert.equal(await list.evaluate((el) => el.scrollTop), 0);
+  // The board refresh after the answer does not put the old position back.
+  await page.waitForTimeout(300);
+  assert.equal(await list.evaluate((el) => el.scrollTop), 0);
+  assert.deepEqual(errors, []);
+});
+
 test('an answer of one\'s own carries a pasted image', {timeout: 30000}, async (t) => {
   const {page, posted, errors} = await open(t, {});
   const uploads = [];
