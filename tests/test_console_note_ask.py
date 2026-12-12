@@ -128,3 +128,74 @@ async def test_bad_paths_excluded_notes_and_empty_text_are_refused(
     assert long.status == 400
     assert (await env.client.get(THREADS, params={"path": NOTE})).status == 401
     assert env.runs == []
+
+
+# -- asked from the goal tree -------------------------------------------------------------------
+async def test_a_goal_tree_node_asks_with_its_goal_milestones_and_next_step(
+    env, notes, tmp_path, monkeypatch
+):
+    from tests.test_console_goals_api import setup as goals_setup
+
+    goals_setup(env, notes, tmp_path, monkeypatch)
+    status = "02_Contexts/Work/Client/Website/status.md"
+    note = await (
+        await env.client.get("/console/api/workspace/note", headers=AUTH, params={"path": status})
+    ).json()
+    body = {
+        "path": status,
+        "revision": note["revision"],
+        "text": "What should come next?",
+        "goal_tree": True,
+    }
+    started = await env.client.post(ASK, headers=WRITE, json=body)
+    assert started.status == 201
+    item = (await started.json())["item"]
+    assert item["workspace_path"] == "Work/Client/Website"
+    assert item["title"].startswith("🧭 Website: What should come next?")
+    await _settle(env.host)
+    prompt = env.runs[-1].prompt
+    assert "[GOAL TREE CONTEXT]" in prompt
+    assert "Folder: Work/Client/Website (project)" in prompt
+    assert "Milestones: 1/2 done, next: Launch (2026-12-20)" in prompt
+    assert "Next step: 🤖 Ship it #auto" in prompt
+    assert "Done when: The site is live and the client signed off" in prompt
+
+
+async def test_the_goal_tree_asks_about_the_goals_note_or_one_pillar(
+    env, notes, tmp_path, monkeypatch
+):
+    from claude_discord.console import goal_tree as gt
+    from tests.test_console_goals_api import FOCUS
+    from tests.test_console_goals_api import setup as goals_setup
+
+    goals_setup(env, notes, tmp_path, monkeypatch)
+    path = "02_Contexts/Work/focus.md"
+    pillar = gt.parse_pillars(FOCUS)[0]
+    base = {"path": path, "text": "Add a goal for hiring", "goal_tree": True}
+    started = await env.client.post(ASK, headers=WRITE, json=base)
+    assert started.status == 201
+    assert (await started.json())["item"]["title"].startswith("🧭 Goals: Add a goal")
+    await _settle(env.host)
+    prompt = env.runs[-1].prompt
+    assert "the goals note itself" in prompt and "Pillar:" not in prompt
+    started = await env.client.post(ASK, headers=WRITE, json={**base, "pillar": pillar["id"]})
+    assert started.status == 201
+    await _settle(env.host)
+    assert f"Pillar: {pillar['title']}" in env.runs[-1].prompt
+    # An unknown pillar is not echoed into the brief.
+    started = await env.client.post(ASK, headers=WRITE, json={**base, "pillar": "x\nInjected"})
+    assert started.status == 201
+    await _settle(env.host)
+    assert "Injected" not in env.runs[-1].prompt
+
+
+async def test_without_the_goal_tree_flag_the_brief_is_the_plain_note_one(
+    env, notes, tmp_path, monkeypatch
+):
+    _setup(env, notes, tmp_path, monkeypatch)
+    started = await env.client.post(
+        ASK, headers=WRITE, json={"path": NOTE, "text": "Hello", "goal_tree": "yes"}
+    )
+    assert started.status == 201
+    await _settle(env.host)
+    assert "[GOAL TREE CONTEXT]" not in env.runs[-1].prompt

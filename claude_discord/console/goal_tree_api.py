@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -33,7 +34,7 @@ from . import goals as gl
 from .unchanged import signed_response
 from .vault import VaultConflictError, VaultError
 from .work_repo import WorkItemError
-from .workspace import WorkspaceError
+from .workspace import ENTRY_CACHE_SECONDS, WorkspaceError
 
 if TYPE_CHECKING:
     from .server import ConsoleServer
@@ -67,12 +68,44 @@ def key_file(kind: str) -> str:
     return "status.md" if kind == "project" else "AGENTS.md"
 
 
+def read_folder(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
+    """One Workspace entry as the tree shows it: its ``goal:`` key, the key file's revision
+    and, for a project, its done-when, milestones, status record and next open task."""
+    kind = str(entry.get("kind"))
+    directory = root / "02_Contexts" / entry["path"]
+    name = key_file(kind)
+    data = _read_bytes(directory / name)
+    text = data.decode("utf-8", errors="replace") if data is not None else ""
+    folder: dict[str, Any] = {
+        "path": entry["path"],
+        "kind": kind,
+        "name": entry.get("name") or entry["path"].rsplit("/", 1)[-1],
+        "setting": gt.goal_value(text),
+        "file": f"02_Contexts/{entry['path']}/{name}",
+        "revision": hashlib.sha256(data).hexdigest() if data is not None else None,
+    }
+    if kind == "project":
+        overview = _read_bytes(directory / "overview.md")
+        folder["done_when"] = (
+            gl.done_criteria(overview.decode("utf-8", errors="replace")) if overview else None
+        )
+        folder["milestones"] = gl.milestones(text) if text else None
+        folder["record"] = gc.record_meta(text)
+        folder["next"] = next(
+            (str(t["text"])[:200] for t in entry.get("tasks") or () if not t.get("done")),
+            None,
+        )
+    return folder
+
+
 class GoalTreeRoutes:
     def __init__(self, server: ConsoleServer) -> None:
         from .goal_tree_check_api import GoalTreeCheckRoutes
 
         self.server = server
         self.check = GoalTreeCheckRoutes(server, self)
+        # Gone path -> (expires, archived copy): as long-lived as the snapshot's entries.
+        self._archives: dict[str, tuple[float, str | None]] = {}
 
     def _settings_repo(self) -> Any:
         return getattr(self.server._backend_settings(), "repo", None)
@@ -110,31 +143,34 @@ class GoalTreeRoutes:
     def _folder(self, entry: dict[str, Any]) -> dict[str, Any]:
         root = self.server.workspace.root
         assert root is not None
-        kind = str(entry.get("kind"))
-        directory = root / "02_Contexts" / entry["path"]
-        name = key_file(kind)
-        data = _read_bytes(directory / name)
-        text = data.decode("utf-8", errors="replace") if data is not None else ""
-        folder: dict[str, Any] = {
-            "path": entry["path"],
-            "kind": kind,
-            "name": entry.get("name") or entry["path"].rsplit("/", 1)[-1],
-            "setting": gt.goal_value(text),
-            "file": f"02_Contexts/{entry['path']}/{name}",
-            "revision": hashlib.sha256(data).hexdigest() if data is not None else None,
-        }
-        if kind == "project":
-            overview = _read_bytes(directory / "overview.md")
-            folder["done_when"] = (
-                gl.done_criteria(overview.decode("utf-8", errors="replace")) if overview else None
-            )
-            folder["milestones"] = gl.milestones(text) if text else None
-            folder["record"] = gc.record_meta(text)
-            folder["next"] = next(
-                (str(t["text"])[:200] for t in entry.get("tasks") or () if not t.get("done")),
-                None,
-            )
-        return folder
+        return read_folder(root, entry)
+
+    def _archived(self, path: str) -> str | None:
+        """Where the gone folder *path* was archived (``<parent>/_archive/<name>`` or higher
+        up), or None. Looks only at real directories inside ``02_Contexts``: a symlink, or
+        anything that resolves outside it, is not an archive."""
+        now = time.monotonic()
+        cached = self._archives.get(path)
+        if cached is not None and cached[0] > now:
+            return cached[1]
+        root = self.server.workspace.root
+        found = None
+        if root is not None:
+            base = (root / "02_Contexts").resolve()
+
+            def exists(rel: str) -> bool:
+                target = base / rel
+                try:
+                    real = target.resolve()
+                    return real == target and real.is_relative_to(base) and real.is_dir()
+                except (OSError, RuntimeError):
+                    return False
+
+            found = gt.archive_of(path, exists)
+        if len(self._archives) > MAX_REBIND:
+            self._archives.clear()
+        self._archives[path] = (now + ENTRY_CACHE_SECONDS, found)
+        return found
 
     def _pillars(self) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
         config = gl.load_config()
@@ -175,7 +211,7 @@ class GoalTreeRoutes:
         tree = gt.build(pillars, folders, bound, now=datetime.now(UTC))
         # Bindings to folders that are gone, read before bind_items re-guesses them.
         known = {f["path"] for f in folders}
-        tree["stale_paths"] = gt.stale_paths(items, known)
+        tree["stale_paths"] = gt.stale_paths(items, known, archived=self._archived)
         tree["stale"] = sum(s["count"] for s in tree["stale_paths"])
         tree["note"] = (
             {k: note[k] for k in ("path", "revision", "modified")} if note is not None else None

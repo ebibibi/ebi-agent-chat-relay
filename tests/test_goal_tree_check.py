@@ -154,6 +154,26 @@ def test_loose_folders_unknown_goals_and_gone_folders_are_reported():
     )
 
 
+def test_an_archived_project_asks_whether_its_threads_can_be_finished():
+    folders = [folder("W", kind="context")]
+    stale = [
+        {
+            "path": "W/Survey",
+            "count": 1,
+            "guess": None,
+            "archive": "W/_archive/Survey",
+            "threads": [{"id": "t1", "title": "Survey", "status": "waiting"}],
+        }
+    ]
+    report = check(folders, [], node="f:W", stale=stale)
+    assert kinds(report) == [("archived_binding", "W/Survey")]
+    found = report["findings"][0]
+    assert found["archive"] == "W/_archive/Survey"
+    assert found["thread_count"] == 1 and found["threads"][0]["id"] == "t1"
+    assert report["counts"]["archived_binding"] == 1
+    assert report["counts"]["stale_binding"] == 0
+
+
 def test_a_subtree_sees_only_its_own_folders_and_their_gone_bindings():
     pillars = [{"id": "ship", "title": "Ship", "state": "active", "parent": None}]
     folders = [folder("W", kind="context", setting="ship"), folder("W/P"), folder("X", "context")]

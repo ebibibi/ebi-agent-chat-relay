@@ -137,6 +137,19 @@ note = "このスレッドの M365運用/overview.md を開き、ヘッダーの
 priority = 1
 project = "Console確認"
 
+# The goal tree asks the AI in place, and tells archived projects apart from moved folders (#1923).
+[[items]]
+title = "目標の木からAIに頼み、終わったプロジェクトのスレッドを片付ける"
+note = "「🧭 目標」で目標の木（開発プレビュー）を開く。「＋ 目標を書く」の隣の「🤖 AIに頼む」で目標ノートについて頼み、検証ラボの行の 🤖 で「次の一手は？」と頼むと、検証ラボに固定したスレッドが始まり、トーストから開けることを確認する。上の「終わったプロジェクトに残っているスレッド」を開くと、アーカイブ済みの 旧ファイルサーバー移行 に残ったスレッドが並ぶ。1件ずつ開けること、「✅ まとめて完了にする」で完了になり「↩ 元に戻す」で戻せることを確認する。スマホ幅でも確認する。"
+priority = 1
+project = "Console確認"
+
+[[items]]
+title = "旧サーバーのバックアップを保管庫へ移す"
+note = "旧ファイルサーバー移行の最後の作業。プロジェクトはアーカイブ済みだが、このスレッドは開いたまま残っている。"
+priority = 3
+workspace_path = "情シス/旧ファイルサーバー移行"
+
 # The secretary turns candidates, waits without a request, stopped threads and unstarted goal tasks into one-tap cards (#1828).
 [[items]]
 title = "秘書のカードだけで、完了・続行・後回しを指示する"

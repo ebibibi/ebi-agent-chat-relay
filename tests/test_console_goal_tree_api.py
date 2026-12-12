@@ -169,9 +169,10 @@ async def test_threads_bound_to_a_gone_folder_are_listed_and_rebound(
         )
         ids.append(item_id)
     data = await (await env.client.get(TREE, headers=AUTH)).json()
-    assert data["stale_paths"] == [
-        {"path": "Old/Website", "count": 2, "guess": "Work/Client/Website"}
+    assert [(s["path"], s["count"], s["guess"], s["archive"]) for s in data["stale_paths"]] == [
+        ("Old/Website", 2, "Work/Client/Website", None)
     ]
+    assert sorted(t["id"] for t in data["stale_paths"][0]["threads"]) == sorted(ids)
     assert data["stale"] == 2
 
     refused = await env.client.post(
@@ -211,7 +212,9 @@ async def test_a_gone_folder_under_a_living_context_is_still_stale(
     item_id = (await created.json())["item"]["id"]
     await env.console.work_repo.update(item_id, {"workspace_path": "Work/Client/Old site"})
     data = await (await env.client.get(TREE, headers=AUTH)).json()
-    assert data["stale_paths"] == [{"path": "Work/Client/Old site", "count": 1, "guess": None}]
+    assert [(s["path"], s["count"], s["guess"]) for s in data["stale_paths"]] == [
+        ("Work/Client/Old site", 1, None)
+    ]
     moved = await env.client.post(
         f"{TREE}/rebind",
         headers=WRITE,
@@ -388,3 +391,46 @@ async def test_the_check_is_behind_the_preview_and_a_sign_in(env, notes, tmp_pat
     assert (await env.client.post(CHECK, headers=AUTH, json={})).status == 403
     assert (await env.client.post(CHECK, headers=WRITE, json={"node": 5})).status == 404
     assert env.runs == []
+
+
+async def _bound(env, title: str, path: str) -> str:
+    created = await env.client.post("/console/api/items", headers=WRITE, json={"title": title})
+    item_id = (await created.json())["item"]["id"]
+    await env.console.work_repo.update(item_id, {"workspace_path": path})
+    return item_id
+
+
+async def test_an_archived_project_is_told_apart_and_finished_threads_drop_out(
+    env, notes, tmp_path, monkeypatch
+):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    # The archive step moved the finished project under its context's _archive folder.
+    archived = notes / "02_Contexts/Work/Client/_archive/Survey"
+    archived.mkdir(parents=True)
+    (archived / "status.md").write_text("# Survey\n", encoding="utf-8")
+    open_id = await _bound(env, "Still open", "Work/Client/Survey")
+    done_id = await _bound(env, "Finished", "Work/Client/Survey")
+    await env.console.work_repo.update(done_id, {"state": "done"})
+    data = await (await env.client.get(TREE, headers=AUTH)).json()
+    assert [(s["path"], s["count"], s["guess"], s["archive"]) for s in data["stale_paths"]] == [
+        ("Work/Client/Survey", 1, None, "Work/Client/_archive/Survey")
+    ]
+    assert [t["id"] for t in data["stale_paths"][0]["threads"]] == [open_id]
+    assert data["stale"] == 1
+    # Finishing the last one empties the list: an old path on a done thread is history.
+    await env.console.work_repo.update(open_id, {"state": "done"})
+    data = await (await env.client.get(TREE, headers=AUTH)).json()
+    assert data["stale_paths"] == [] and data["stale"] == 0
+
+
+async def test_the_archive_lookup_stays_inside_the_folder_tree(env, notes, tmp_path, monkeypatch):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    # An _archive that is a symlink out of the vault is not an archive.
+    outside = tmp_path / "outside" / "Survey"
+    outside.mkdir(parents=True)
+    (notes / "02_Contexts/Work/_archive").symlink_to(tmp_path / "outside")
+    await _bound(env, "Open", "Work/Survey")
+    data = await (await env.client.get(TREE, headers=AUTH)).json()
+    assert [(s["path"], s["archive"]) for s in data["stale_paths"]] == [("Work/Survey", None)]

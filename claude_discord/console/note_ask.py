@@ -127,6 +127,11 @@ def _title(path: str, text: str) -> str:
     return f"📝 {name}: {first}"[:100]
 
 
+def _goal_title(name: str, text: str) -> str:
+    first = text.strip().splitlines()[0] if text.strip() else ""
+    return f"🧭 {name}: {first}"[:100]
+
+
 class NoteAskRoutes:
     def __init__(self, server: ConsoleServer) -> None:
         self.server = server
@@ -165,6 +170,21 @@ class NoteAskRoutes:
         path = note["path"]
         seen = body.get("revision") if isinstance(body.get("revision"), str) else None
         brief = note_brief(str(self.server.vault.root), path, seen, note["revision"])
+        title = None
+        if body.get("goal_tree") is True:
+            # Asked from the goal tree: the server reads the folder or pillar it is about.
+            from .goal_tree_ask import context
+
+            try:
+                extra = await asyncio.to_thread(
+                    context, self.server.workspace, note, body.get("pillar")
+                )
+            except (OSError, UnicodeError):
+                logger.exception("console: goal tree context of %s unreadable", path)
+                extra = None
+            if extra is not None:
+                brief = f"{brief}\n\n{extra[0]}"
+                title = extra[1]
         who = request[IDENTITY]
         item_id = body.get("item")
         if item_id is not None:
@@ -177,14 +197,17 @@ class NoteAskRoutes:
             if response.status < 300:
                 return web.json_response({"item": {"id": item_id}}, status=response.status)
             return response
-        return await self._start(path, text, brief, who)
+        return await self._start(path, text, brief, who, title=title)
 
-    async def _start(self, path: str, text: str, brief: str, who: str) -> web.Response:
+    async def _start(
+        self, path: str, text: str, brief: str, who: str, *, title: str | None = None
+    ) -> web.Response:
         workspace = self.server.workspace
         entry = None
         if workspace.root is not None:
             entry = await asyncio.to_thread(entry_for, workspace, path)
-        fields: dict[str, Any] = {"title": _title(path, text), "note": text}
+        heading = _title(path, text) if title is None else _goal_title(title, text)
+        fields: dict[str, Any] = {"title": heading, "note": text}
         if entry is not None:
             # The person chose the note, so the thread belongs where the note lives.
             fields |= {
