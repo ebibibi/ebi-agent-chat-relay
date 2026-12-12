@@ -286,7 +286,9 @@ for (const width of [1440,390]) test(`defer and restore one unanswered card (${w
   assert.equal(await page.locator('.sec-decide .sec-card').filter({hasText:'Publish release 5.3 now?'}).count(),0);
   assert.equal(await page.locator('.sec-decide .sec-card').filter({hasText:'Third question'}).count(),1);
   await page.reload();
-  await page.locator('.sec-later > details > summary').click();
+  // Open by default and the last block of the home: put off, not hidden.
+  assert.equal(await page.locator('.sec-later > details').evaluate((d)=>d.open),true);
+  assert.equal(await page.locator('#list > li').last().evaluate((li)=>li.classList.contains('sec-later')),true);
   const later=page.locator('.sec-later .sec-card');
   await later.waitFor();
   assert.match(await later.innerText(),/Publish release 5.3 now/);
