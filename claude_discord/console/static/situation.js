@@ -20,7 +20,7 @@ window.ConsoleSituation = (() => {
       unwritten: "The parent has not written anything yet; this is what is measured.",
       queued: "waiting for a slot", wait: "waiting for", done: (n) => `${n} finished`, candidate: "ready to confirm",
       noReport: "No report yet", hide: "Hide this panel", show: "Show where things stand", showFiles: "Show only the files",
-      background: "↪ Handling a report or a finished wait", unexplained: "no request" },
+      background: "↪ Handling a report or a finished wait", unexplained: "no request", later: (n) => `⏸ Later · ${n}` },
     ja: { title: "📍 現在地", asks: "🙋 求められていること", running: "⚙️ 実行中", decided: "✅ 決定・完了",
       members: "👥 各スレッドの様子", chat: "💬 会話", tab: "📍 現在地", none: "今はありません",
       answer: "↩ 回答する", answerHint: "下の返信欄に引用します", reply: "↩ 返信", replyHint: "下の返信欄からこのスレッドに返信します",
@@ -28,7 +28,7 @@ window.ConsoleSituation = (() => {
       unwritten: "親はまだ記入していません。下は実測です。",
       queued: "実行枠の待ち", wait: "待機中", done: (n) => `完了 ${n}件`, candidate: "完了の確認待ち",
       noReport: "まだ報告はありません", hide: "このパネルを隠す", show: "現在地を表示", showFiles: "ファイルだけを表示",
-      background: "↪ 子の報告や待機完了への対応", unexplained: "説明なし" },
+      background: "↪ 子の報告や待機完了への対応", unexplained: "説明なし", later: (n) => `⏸ 後回し · ${n}` },
   };
   const L = () => STRINGS[document.documentElement.lang === "ja" ? "ja" : "en"];
 
@@ -97,13 +97,15 @@ window.ConsoleSituation = (() => {
     const byThread = new Map(all.map((i) => [i.thread_id, i]));
     // The family's open decision requests, the same cards as the secretary home (ADR-0024).
     const cards = window.ConsoleSecretary.cardsFor(ids);
-    const carded = new Set(cards.map((c) => c.thread_id));
+    // Put off with "Later" but still open: shown folded, not counted as waiting on the person.
+    const later = window.ConsoleSecretary.deferredFor(ids);
+    const carded = new Set([...cards, ...later].map((c) => c.thread_id));
     const waits = ((data && data.waits) || []).filter((w) => ids.has(w.thread_id));
     // Who still moves or waits on the person, those needing them first.
     const open = all.filter((i) => i.status !== "done");
     const members = [...open.filter((i) => needs.includes(i)), ...open.filter((i) => !needs.includes(i))];
     return {
-      holder, written, needs, waits, byThread, members, root: family.root, cards,
+      holder, written, needs, waits, byThread, members, root: family.root, cards, later,
       // Waiting on the person with no request written: listed apart, as "no explanation".
       unexplained: needs.filter((i) => !carded.has(i.thread_id)),
       candidates: all.filter((i) => i.status === "candidate"),
@@ -163,6 +165,11 @@ window.ConsoleSituation = (() => {
     const l = L();
     const written = m.written || { asks: [], doing: [], decided: [] };
     const cards = m.cards.map((c) => window.ConsoleSecretary.card(c));
+    if (m.later.length) {
+      cards.push(h("li", { class: "sit-row sit-deferred" }, h("details", {},
+        h("summary", { class: "dim", text: l.later(m.later.length) }),
+        h("ul", { class: "sit-list" }, ...m.later.map((c) => window.ConsoleSecretary.card(c))))));
+    }
     const unexplainedTag = () => h("span", { class: "tag sit-unexplained", text: l.unexplained });
     // Text an older turn wrote into asks: kept visible, but marked as having no request behind it.
     const asks = written.asks.map((text) => h("li", { class: "sit-row sit-ask" }, unexplainedTag(), inline(text),
@@ -304,7 +311,8 @@ window.ConsoleSituation = (() => {
     const situation = data && data.situation;
     const written = Boolean(situation && (situation.asks.length || situation.doing.length || situation.decided.length));
     // Any thread with an open decision request shows it here, family or not (#1396).
-    const ownCards = item.thread_id ? window.ConsoleSecretary.cardsFor(new Set([item.thread_id])).length : 0;
+    const own = new Set(item.thread_id ? [item.thread_id] : []);
+    const ownCards = window.ConsoleSecretary.cardsFor(own).length + window.ConsoleSecretary.deferredFor(own).length;
     const show = Boolean(inFamily || written || ownCards || produced.length);
     // Alone and with nothing written: only the cards, no empty "running" or "decided".
     const cardsOnly = !inFamily && !written;
@@ -327,7 +335,7 @@ window.ConsoleSituation = (() => {
     const reply = $("d-side-reply");
     if (reply) reply.hidden = cardsOnly;
     const key = JSON.stringify([LANG, view, tabs, cardsOnly, holder.id, m.written, m.waits,
-      m.cards.map((c) => [c.request_id, c.card]), window.ConsoleSecretary.stateKey(),
+      [...m.cards, ...m.later].map((c) => [c.request_id, c.card, c.deferred_at]), window.ConsoleSecretary.stateKey(),
       [...m.members, ...m.candidates, ...m.finished].map((i) =>
         [i.id, i.status, i.queued, i.running, i.title, i.ai && i.ai.next_step, reports.get(i.id)?.text,
           rel(i.last_activity_at)]),

@@ -459,7 +459,11 @@ window.ConsoleSecretary = (() => {
     const all = summary ? [...summary.decide, ...summary.review] : [];
     return all.filter((c) => threadIds.has(c.thread_id));
   }
+  // Cards put off with "Later": still open, so their thread keeps showing them (folded).
+  function deferredFor(threadIds) {
+    return (summary?.deferred || []).filter((c) => threadIds.has(c.thread_id));
+  }
 
-  return { replaceContent, scrollerOf, toTop, on, onBoard, rows, nav, switcher, title, logOpen, cardsFor, card: decisionCard, stateKey, VIEW,
+  return { replaceContent, scrollerOf, toTop, on, onBoard, rows, nav, switcher, title, logOpen, cardsFor, deferredFor, card: decisionCard, stateKey, VIEW,
     answer, filesBlock, nothingToSee, strings: () => S(), all: () => (summary ? [...summary.decide, ...summary.review] : []) };
 })();
