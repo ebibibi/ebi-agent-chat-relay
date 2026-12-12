@@ -239,6 +239,7 @@ class GoalTreeRoutes:
             logger.exception("console: goal tree unreadable")
             return _error("Could not read the goal tree", 500)
         # The checks still open per scope ("" = the whole tree): the button becomes a link.
+        await self.server.goal_cycle.describe(data)
         data["checks"] = await self.check.running(items)
         return signed_response(data, since=request.rel_url.query.get("since"))
 

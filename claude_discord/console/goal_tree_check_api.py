@@ -149,7 +149,16 @@ class GoalTreeCheckRoutes:
         tree, entries, meta, bound = self.tree.compose_for_check(items)
         report = gc.find(tree, entries, meta, bound, node=node, exclude=exclude)
         if node is not None:
+            from .goal_cycle import eligible, revision
+
             current = tree["nodes"][node]
+            if eligible(tree, node):
+                report["revision"] = revision(tree, node)
+                report["goal"] = {
+                    k: current.get(k) for k in ("title", "done_when", "metrics", "due", "focus")
+                }
+                report["goal"]["folders"] = report["folders"]
+                report["goal"]["note"] = (tree.get("note") or {}).get("path")
             report["kind"] = current["kind"]
             report["path"] = current.get("path")
             report["pillar"] = current.get("pillar")
@@ -229,9 +238,24 @@ class GoalTreeCheckRoutes:
         title = " ".join(str(body.get("title") or "").split())[:MAX_TITLE]
         if not title:
             title = f"🔍 Goal tree check: {report['title'] or 'whole tree'}"[:MAX_TITLE]
+        brief = gc.brief(report, str(self.server.vault.root), fit(report))
+        return await self.launch(scope, report, title, who, brief)
+
+    async def launch(
+        self,
+        scope: str,
+        report: dict[str, Any],
+        title: str,
+        who: str,
+        brief: str,
+        *,
+        automatic: bool = False,
+    ) -> web.Response:
         fields: dict[str, Any] = {
             "title": title,
-            "note": _note(report),
+            "note": "Automatic goal follow-up. Follow the bounded goal cycle brief."
+            if automatic
+            else _note(report),
         }
         if report.get("path"):
             # The check belongs where it looks: the person chose that folder.
@@ -246,8 +270,9 @@ class GoalTreeCheckRoutes:
             item = await self.server.work_repo.create_capture(fields)
         except WorkItemError as exc:
             return web.json_response({"error": str(exc)}, status=400)
-        brief = gc.brief(report, str(self.server.vault.root), fit(report))
-        response = await self.server._start_guarded(item.id, {}, who, note=brief)
+        response = await self.server._start_guarded(
+            item.id, {}, who, note=brief, automatic=automatic
+        )
         if response.status == 201:
             started = _payload(response).get("item") or {}
             if started.get("id"):
