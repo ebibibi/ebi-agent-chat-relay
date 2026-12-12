@@ -1,7 +1,7 @@
-// Finishing a thread from the detail header. The button needs two clicks: the first arms
-// it ("Click again to finish", for a few seconds), the second marks it done, so a stray
-// click, or a double-click, changes nothing. Every finish (button or the "e" key) ends
-// with a toast whose Undo reopens it; a done thread's header offers Reopen for later.
+// Finishing a thread from the detail header. One click marks it done; the safety net is
+// the toast that follows every finish (button or the "e" key), whose Undo reopens it, and
+// a done thread's header offers Reopen for later. While a finish is in flight the button
+// is disabled, so the second click of a double-click changes nothing.
 // Finishing the open item also leaves it, as the back button would: on a phone that is
 // one tap saved per task. With Ebi Workspace the server checks the Obsidian task off
 // (or logs the conversation) and the toast says so.
@@ -9,21 +9,7 @@
 "use strict";
 
 window.ConsoleFinish = (() => {
-  const ARM_MS = 3500;
   const UNDO_MS = 10000;
-  const SETTLE_MS = 450; // a double-click is one gesture, not arm + confirm
-  let armed = null; // item id whose button is waiting for the confirming click
-  let armedAt = 0;
-  let disarm = null;
-
-  // The header re-renders on every poll, so the armed state lives here, not in the node.
-  function arm(id) {
-    armed = id;
-    armedAt = Date.now();
-    clearTimeout(disarm);
-    disarm = setTimeout(() => { armed = null; renderDetail(); }, ARM_MS);
-    renderDetail();
-  }
 
   // Snapshot a post-order list: descendants must finish before their parent.
   function targets(ids) {
@@ -66,8 +52,6 @@ window.ConsoleFinish = (() => {
   let finishing = false;
   async function finish(id) {
     if (finishing) return;
-    armed = null;
-    clearTimeout(disarm);
     finishing = true;
     renderDetail();
     try {
@@ -116,26 +100,22 @@ window.ConsoleFinish = (() => {
   // button while it is being pressed.
   let cached = { key: null, node: null };
   function button(item) {
-    const on = armed === item.id;
     const count = item.bucket === "done" ? 0 : targets([item.id]).length;
-    const key = [item.id, item.bucket === "done", on, count, finishing, document.documentElement.lang].join("|");
-    if (cached.key !== key) cached = { key, node: render(item, on, count) };
+    const key = [item.id, item.bucket === "done", count, finishing, document.documentElement.lang].join("|");
+    if (cached.key !== key) cached = { key, node: render(item, count) };
     return cached.node;
   }
 
-  function render(item, on, count) {
+  function render(item, count) {
     if (item.bucket === "done") {
       return h("button", { class: "btn d-finish", type: "button", title: T.reopen_hint,
         onclick: () => reopen(item.id), text: `↩ ${T.reopen}` });
     }
     const label = count > 1 ? (document.documentElement.lang === "ja" ? `親子${count}件を完了` : `Complete family (${count})`) : T.finish;
-    return h("button", { class: "btn d-finish" + (on ? " armed" : ""), type: "button",
-      title: T.finish_hint, "aria-live": "polite", disabled:finishing,
-      onclick: () => {
-        if (!on) arm(item.id);
-        else if (Date.now() - armedAt >= SETTLE_MS) finish(item.id);
-      },
-      text: finishing ? T.loading : on ? `✅ ${T.finish_confirm} (${count})` : `✅ ${label}` });
+    return h("button", { class: "btn d-finish", type: "button",
+      title: T.finish_hint, "aria-live": "polite", disabled: finishing,
+      onclick: () => finish(item.id),
+      text: finishing ? T.loading : `✅ ${label}` });
   }
 
   return { button, finish, reopen, targets, completeMany };

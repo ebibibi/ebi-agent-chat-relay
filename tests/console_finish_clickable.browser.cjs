@@ -29,7 +29,7 @@ test('the undo toast does not cover the next item\'s finish button',async t=>{
  // The usage strip (or a wrapped header) pushes the header down into the toast's default spot.
  await page.addStyleTag({content:'#detail{padding-top:40px}'});
  const finish=page.locator('#d-head .d-finish');
- await finish.click();await page.waitForTimeout(500);await finish.click();
+ await finish.click();
  await page.waitForSelector('.toast.undo');
  await page.evaluate(()=>{location.hash='#todo/n1';});
  await page.waitForSelector('#d-head .d-finish');

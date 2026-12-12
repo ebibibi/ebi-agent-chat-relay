@@ -274,7 +274,6 @@ button.slash-now:hover { border-color: var(--accent); }
 .detail .d-activity.on { color: var(--text); border-color: var(--accent); }
 /* Finish keeps the header's top-right corner in every thread and needs a confirming second click. */
 .detail .d-finish { flex: none; margin-left: 6px; color: var(--ai); border-color: color-mix(in srgb, var(--ai) 45%, var(--line)); }
-.detail .d-finish.armed { background: var(--ai); color: #0d1020; border-color: var(--ai); font-weight: 600; }
 .toast.undo { display: flex; align-items: center; gap: 12px; }
 .toast-x { flex: none; margin: -4px -8px -4px auto; padding: 2px 8px; background: none; border: 0; color: var(--dim); font-size: 14px; line-height: 20px; cursor: pointer; border-radius: 6px; }
 .toast-x:hover { color: var(--text); background: var(--line); }
