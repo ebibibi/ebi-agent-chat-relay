@@ -61,8 +61,9 @@ question first: **"what do I do now?"**
   header, and every thread shows how full its context window is (🧠 41%).
 - **Capture work instantly** — write down a task and an agent starts on it right away, in a
   conversation the console owns (no chat app needed).
-- **Search, share, finish in bulk** — search inside conversations, copy thread links, and complete
-  several threads at once (a parent completes its children too).
+- **Search, share, finish in bulk** — search inside conversations, find a thread by describing it
+  in your own words (⚡ / Ctrl+K), copy thread links, and complete several threads at once (a
+  parent completes its children too).
 
 <img src="docs/images/readme/console-mobile.png" alt="The console on a phone" width="260" align="right">
 
