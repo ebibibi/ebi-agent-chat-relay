@@ -89,6 +89,31 @@ async def test_done_starts_a_followup_that_closes_itself(env, followup_on) -> No
     assert source is not None and source.state == STATE_DONE
 
 
+async def test_archived_workspace_binding_does_not_block_completion_followup(
+    env, followup_on, notes, caplog
+) -> None:
+    item_id = await _started_item(env)
+    project = notes / "02_Contexts/Work/Client/Website"
+    archive = project.parent / "_archive"
+    archive.mkdir()
+    project.rename(archive / "Website")
+    env.console.goal_routes = SimpleNamespace(
+        brief=AsyncMock(return_value="[GOAL CONTEXT]\nKeep the goal context")
+    )
+
+    workspace = await _done(env, item_id)
+
+    assert workspace["followup"]["status"] == "started"
+    await _settle(env.host)
+    assert "AUTOMATIC POST-COMPLETION NOTE UPDATE" in env.runs[-1].prompt
+    assert "Keep the goal context" in env.runs[-1].prompt
+    # The transcript may still quote an old brief; newly gathered context omits it.
+    assert await env.console._workspace_brief(item_id) == ("[GOAL CONTEXT]\nKeep the goal context")
+    assert "Workspace brief unavailable" in caplog.text
+    source = await env.console.work_repo.get(item_id)
+    assert source is not None and source.state == STATE_DONE
+
+
 async def test_reopen_and_done_without_new_turns_uses_the_mirror(env, followup_on) -> None:
     item_id = await _started_item(env)
     await _done(env, item_id)

@@ -117,6 +117,9 @@ def headless_problems(frontends: tuple[str, ...], env: Mapping[str, str]) -> lis
 
 async def _resume_headless_sessions(bot: ClaudeDiscordBot) -> None:
     """Restore pending Console turns after its host exists, without a Discord ready event."""
+    # setup_bridge loads Cogs before the API/Console and Teams hosts start.
+    # Only now can scheduled work resolve adopted conversations safely.
+    bot.mark_frontends_ready()
     cog = bot.get_cog("ClaudeChatCog")
     if cog is not None:
         await cog.on_ready()  # type: ignore[attr-defined]
