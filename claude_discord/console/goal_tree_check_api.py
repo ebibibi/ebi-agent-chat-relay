@@ -146,7 +146,7 @@ class GoalTreeCheckRoutes:
     def _report(
         self, items: list[dict[str, Any]], node: str | None, exclude: set[str]
     ) -> dict[str, Any]:
-        tree, entries, meta, bound = self.tree.compose_for_check(items)
+        tree, entries, meta, bound = self.tree.compose_for_check(items, deep=True)
         report = gc.find(tree, entries, meta, bound, node=node, exclude=exclude)
         if node is not None:
             current = tree["nodes"][node]
