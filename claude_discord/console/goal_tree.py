@@ -346,6 +346,7 @@ def build(
     items: list[dict[str, Any]],
     *,
     now: datetime,
+    human_at: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """The screen's data: every node, the top nodes, the folders waiting for a parent.
 
@@ -353,6 +354,8 @@ def build(
     value or None), ``file`` (vault path of the file holding the key), ``revision`` and, for
     projects, ``done_when``, ``milestones``, ``next``. *pillars*: :func:`parse_pillars` with
     ``linked`` (the folder paths their projects line names). *items*: board items, bound.
+    *human_at*: thread id → the person's last message there (ADR-0039), for the numbers
+    :func:`measure` adds; without it every thread's activity counts.
     """
     parent, why, fallback, ids = _parents(pillars, folders)
     ends = _ends(parent)
@@ -434,6 +437,7 @@ def build(
     roots.sort(key=lambda c: (order.get(c, 1 << 30), *_sort_key(nodes[c])))
     loose = [n for n, node in nodes.items() if node["where"] == LOOSE and node["parent"] is None]
     loose.sort(key=lambda c: _sort_key(nodes[c]))
+    focus = measure(nodes, items, placed, now, human_at)
     return {
         "roots": roots,
         "loose": loose,
@@ -451,7 +455,102 @@ def build(
         "unbound": unbound,
         "stale": stale,
         "out": sum(1 for n in nodes.values() if n["where"] == OUT),
+        "focus_rate": focus,
+        "basis": "all" if human_at is None else "human",
     }
+
+
+# -- how far each goal has come ---------------------------------------------------------------
+def _chain(start: str | None, nodes: dict[str, dict[str, Any]]) -> list[str]:
+    """*start* and every node above it, nearest first."""
+    out: list[str] = []
+    node = start
+    while node in nodes and node not in out:
+        out.append(node)
+        node = nodes[node]["parent"]
+    return out
+
+
+def _subtree(node_id: str, nodes: dict[str, dict[str, Any]]) -> list[str]:
+    """Every node below *node_id* (not itself), each once."""
+    out: list[str] = []
+    seen = {node_id}
+    stack = list(nodes[node_id]["children"])
+    while stack:
+        child = stack.pop()
+        if child in seen or child not in nodes:
+            continue
+        seen.add(child)
+        out.append(child)
+        stack.extend(nodes[child]["children"])
+    return out
+
+
+def rollup(node_id: str, nodes: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    """The milestones of every project under a pillar, added up: done / total, how many
+    projects have a table, and the next one by date (undated ones last), with its project."""
+    done = total = projects = 0
+    upcoming: list[tuple[str, str, str]] = []
+    for child in _subtree(node_id, nodes):
+        node = nodes[child]
+        table = node.get("milestones") if node["kind"] == "project" else None
+        if not table or not table.get("total"):
+            continue
+        projects += 1
+        done += int(table.get("done") or 0)
+        total += int(table["total"])
+        nxt = table.get("next")
+        if nxt:
+            upcoming.append((nxt.get("date") or "9999-12-31", nxt["name"], node["title"]))
+    if not total:
+        return None
+    upcoming.sort()
+    first = upcoming[0] if upcoming else None
+    return {
+        "done": done,
+        "total": total,
+        "projects": projects,
+        "next": (
+            {
+                "name": first[1],
+                "date": None if first[0] == "9999-12-31" else first[0],
+                "project": first[2],
+            }
+            if first
+            else None
+        ),
+    }
+
+
+def measure(
+    nodes: dict[str, dict[str, Any]],
+    items: list[dict[str, Any]],
+    placed: dict[str, str | None],
+    now: datetime,
+    human_at: dict[str, str] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Give every pillar node the numbers of the old goals dashboard (ADR-0039) and answer
+    the tree's focus rate.
+
+    Each pillar gets ``progress`` (goals.py ``_progress`` over every thread in its subtree,
+    finished ones too, the same look-back as the dashboard) and ``rollup`` (its projects'
+    milestones added up). The focus rate counts a thread as serving a goal when a pillar is
+    above where it is placed.
+    """
+    members: dict[str, list[dict[str, Any]]] = {
+        n: [] for n, v in nodes.items() if v["kind"] == "pillar"
+    }
+    under_goal: dict[str, tuple[str, str]] = {}
+    counted = [i for i in items if not i.get("archived")]
+    for item in counted:
+        pillars = [n for n in _chain(placed.get(item["id"]), nodes) if n in members]
+        for pillar in pillars:
+            members[pillar].append(item)
+        under_goal[item["id"]] = (f"goal:{pillars[0]}", "tree") if pillars else ("none", "tree")
+    for node_id, group in members.items():
+        nodes[node_id]["progress"] = gl._progress(group, now, human_at)
+        nodes[node_id]["rollup"] = rollup(node_id, nodes)
+    return gl.focus_rate(counted, under_goal, now, human_at)
 
 
 def _followers(node_id: str, nodes: dict[str, dict[str, Any]], parent: dict) -> int:

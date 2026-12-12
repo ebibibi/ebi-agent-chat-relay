@@ -150,6 +150,14 @@ note = "旧ファイルサーバー移行の最後の作業。プロジェクト
 priority = 3
 workspace_path = "情シス/旧ファイルサーバー移行"
 
+# The goal tree shows how far each goal has come: focus rate, engagement, metric, milestones.
+[[items]]
+title = "目標の木で、目標ごとの進み具合を数字で見る"
+note = "「🧭 目標」で目標の木（開発プレビュー）を開く。上に「目標に紐づいた仕事の率」が直近7日・30日で並ぶ。「1️⃣ 新入社員が初日から仕事を始められる」の見出しの横に 🟢/🟡/🔴 の取り組み度と、配下プロジェクトのマイルストーン合計「🏁 2/3 67%」が出る。見出しの下に「初日から使えた入社 1 / 3回 ▲1」と「あなた n件/7日 · n件/30日」、次のマイルストーン名と日付が1行で並ぶ。指標の行が無い「3️⃣」は「指標未設定」と出ることを確認する。スマホ幅でも確認する。"
+priority = 1
+project = "Console確認"
+workspace_path = "情シス/M365運用"
+
 # The secretary turns candidates, waits without a request, stopped threads and unstarted goal tasks into one-tap cards (#1828).
 [[items]]
 title = "秘書のカードだけで、完了・続行・後回しを指示する"

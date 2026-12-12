@@ -397,5 +397,6 @@ window.ConsoleGoalsDash = (() => {
     if (nextFoot) el.append(nextFoot);
   }
 
-  return { paint, hide, strings: L };
+  // The goal tree (goaltree.js) shows the same numbers with the same pieces.
+  return { paint, hide, strings: L, metricBlock, rateTile };
 })();

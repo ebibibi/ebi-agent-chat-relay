@@ -90,3 +90,14 @@ button.gtr-chip { cursor: pointer; color: inherit; font: inherit; font-size: 12p
 .gtr-ask-head { overflow-wrap: anywhere; }
 .gtr-ask-text { width: 100%; box-sizing: border-box; min-height: 4.5em; resize: vertical; font: inherit; }
 .gtr-ask-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* How far each goal has come (the old dashboard's numbers): focus rate tiles on top, the
+   engagement level beside a goal, its metric and the next milestone under its heading. */
+.gtr-rates { flex-basis: 100%; order: 3; }
+.gtr-rates .gd-rate { min-width: 150px; padding: 6px 12px; }
+.gtr-rates .gd-rate-value { font-size: 22px; }
+.gtr-level { font-size: 11.5px; padding: 1px 8px; }
+.gtr-ms.roll { color: var(--text); }
+.gtr-facts-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 4px 0 2px 22px; }
+.gtr-facts-line .gd-metric-value b { font-size: 18px; }
+.gtr-ms-next { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
