@@ -1,7 +1,7 @@
 // On a phone the usage strip folds to the default backend: the others sit behind a +N toggle on
 // the same row, a sign-in chip stays out, changing the default re-folds, and a backend that is
-// nearly used up stays out, outlined, even while folded. Wide screens fold the same way while the
-// AI details are folded (aifold.js, #1760) and show all once they are opened.
+// nearly used up stays out, outlined, even while folded. Wide screens always show every backend,
+// whether the Auto line (aifold.js) is folded or open (#1938).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
@@ -32,12 +32,12 @@ for(const [width,height] of [[1280,800],[390,844]])test(`usage fold ${width}x${h
  const toggle=page.locator('#usage .u-toggle');
  await page.locator('#usage .cl-chip').waitFor();
  if(width>=900){
-  await page.waitForFunction(()=>document.querySelectorAll('#usage .u-be:not(.cl-chip) .u-name').length===1);
-  assert.deepEqual(await names(),['Claude']);
-  assert.equal(await toggle.textContent(),'+2 ▾');
-  await page.evaluate(()=>ConsoleAiFold.setOpen(true));
+  await page.waitForFunction(()=>document.querySelectorAll('#usage .u-be:not(.cl-chip) .u-name').length===3);
+  assert.equal(await page.evaluate(()=>ConsoleAiFold.isOpen()),false,'the Auto line is folded');
   assert.deepEqual(await names(),['Claude','Codex','Antigravity']);
   assert.equal(await toggle.count(),0);
+  await page.evaluate(()=>ConsoleAiFold.setOpen(true));
+  assert.deepEqual(await names(),['Claude','Codex','Antigravity']);
   return;
  }
  await page.waitForFunction(()=>document.querySelectorAll('#usage .u-be:not(.cl-chip) .u-name').length===1);
