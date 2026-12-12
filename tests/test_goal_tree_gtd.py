@@ -283,3 +283,21 @@ def test_tracker_pointer_without_local_action_section():
     assert gtd.gtd_meta(text, entry_of("W/P", text))["external"]
     assert gtd.criteria("## 最終ゴール\n- live\n") == "live"
     assert gtd.criteria("## Definition of done\n<!-- pending -->\n") is None
+
+
+@pytest.mark.parametrize(
+    ("line", "placeholder"),
+    [
+        ("なし", True),
+        ("なし（報告ベースで進める）", True),
+        ("（なし）", True),
+        ("None", True),
+        ("-", True),
+        ("Nakamura / contract", False),
+        ("Nonaka-san / reply", False),
+        ("なしえ / reply", False),
+    ],
+)
+def test_only_real_placeholders_are_dropped_from_waiting(line, placeholder):
+    text = status(waiting=f"- {line}\n")
+    assert gtd.gtd_meta(text, entry_of("W/P", text))["waiting"] == (0 if placeholder else 1)

@@ -35,7 +35,7 @@ STALL_AFTER = timedelta(days=30)
 #: A thread that moved this recently means the project is being worked on.
 RECENT = timedelta(days=7)
 #: Bytes of a log.md read from its end to find its latest dated heading.
-LOG_TAIL_BYTES = 200_000
+LOG_TAIL_BYTES = 65_536
 
 #: ``status:`` values of a project that is over (as :data:`goal_tree_check.CLOSED_STATUSES`).
 CLOSED = frozenset(
@@ -71,7 +71,9 @@ _WAITING_HEADINGS = ("連絡待ち", "ブロッカー")
 #: A 連絡待ち line's follow-up date, as goodmorning reads it.
 _FOLLOW_UP = re.compile(r"📅\s*(\d{4}-\d{2}-\d{2})")
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?")
-_PLACEHOLDER = re.compile(r"^[\s*_`]*(?:なし|無し|特になし|none|n/?a|—|-|–|（なし|\(none)", re.I)
+_PLACEHOLDER = re.compile(
+    r"^[\s*_`]*[（(]?(?:なし|無し|特になし|none|n/a|—|–|-)(?:$|[\s（(:：、。）)])", re.I
+)
 #: A next action that cannot be done now because it waits on someone or something.
 _WAITS = re.compile(r"⏳|待ち|保留|ブロック|blocked|waiting for|on hold", re.I)
 #: A table row the person marked finished.
@@ -80,7 +82,7 @@ _ROW_DONE = re.compile(r"✅|完了|済み|\bdone\b|~~", re.I)
 _TRACKER = re.compile(
     r"github\.com/[^\s)]+/(?:issues|projects|pulls)"
     r"|\bgithub\s*(?:issues?|projects?)\b|\bforgejo\b|dev\.azure\.com|\bazure\s*devops\b"
-    r"|\bado\b|\bjira\b|\bbacklog\b|\blinear\b|issues?\s*で管理|issue\s*駆動|で管理(?:する|中)",
+    r"|\bado\b|\bjira\b|issues?\s*で管理|issue\s*駆動",
     re.I,
 )
 _OUTCOME_HEADING = re.compile(
