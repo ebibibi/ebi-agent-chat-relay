@@ -12,7 +12,7 @@ from aiohttp import web
 
 from .console_state import ConsoleStateRepository
 from .goal_tree_check import subtree
-from .goal_tree_check_api import WHOLE, fit
+from .goal_tree_check_api import WHOLE, fit, open_checks
 from .starter import SPAWN_AUTHOR
 
 if TYPE_CHECKING:
@@ -75,7 +75,7 @@ Rule observations (JSON):
 class GoalCycle:
     def __init__(self, tree: GoalTreeRoutes) -> None:
         self.tree = tree
-        self.lock = asyncio.Lock()
+        self.lock = tree.check.launch_lock
         self.store: ConsoleStateRepository | None = None
 
     async def _read(self) -> dict[str, Any]:
@@ -118,6 +118,12 @@ class GoalCycle:
                     return web.json_response(
                         {"error": "Goal changed or lacks completion criteria"}, status=409
                     )
+                scope = subtree(tree, key)
+                if any(
+                    k != key and k in tree["nodes"] and (k in scope or key in subtree(tree, k))
+                    for k in rows
+                ):
+                    return web.json_response({"error": "Overlapping goal schedules"}, status=409)
                 if key not in rows:
                     rows[key] = {
                         "revision": body["revision"],
@@ -135,16 +141,22 @@ class GoalCycle:
         async with self.lock:
             rows = await self._read()
             now = time.time()
-            due = sorted((r["next"], k) for k, r in rows.items() if r["next"] <= now)
+            due = sorted(
+                (r["next"], k)
+                for k, r in rows.items()
+                if r["next"] <= now and r["status"] in ("ready", "started")
+            )
             if not due:
                 return
             check = self.tree.check
             board = await self.tree.server._board_items()
             links = await check.checks.all()
-            from .goal_tree_check_api import open_checks
 
             running = open_checks(links, board)
             if WHOLE in running:
+                for _, key in due:
+                    rows[key]["next"] = now + 900
+                await self._save(rows)
                 return
             tree = await asyncio.to_thread(self.tree._compose, board)
             for _, key in due:
@@ -157,25 +169,26 @@ class GoalCycle:
                 if any(
                     n in scope or (n in tree["nodes"] and key in subtree(tree, n)) for n in running
                 ):
-                    continue
-                lock = check._locks.setdefault(key, asyncio.Lock())
-                if lock.locked():
-                    continue
-                async with lock:
-                    report = await asyncio.to_thread(
-                        check._report, board, key, {i for _, i in links}
-                    )
-                    if report["revision"] != row["revision"] or not await self.tree.active():
-                        return
-                    brief = instructions(report, str(self.tree.server.vault.root))
-                    row.update(next=now + DAY, status="failed")
+                    row.update(next=now + 900)
                     await self._save(rows)
-                    if len(brief.encode()) > 60000:
-                        return
-                    response = await check.launch(
-                        key, report, "🧭 " + row["title"][:90], SPAWN_AUTHOR, brief, automatic=True
-                    )
-                    if response.status == 201:
-                        row["status"] = "started"
-                        await self._save(rows)
+                    continue
+                # Avoid a second agent on a branch already in flight. Other branches can run.
+                if tree["nodes"][key]["counts"]["running"]:
+                    row.update(next=now + 900)
+                    await self._save(rows)
+                    continue
+                report = await asyncio.to_thread(check._report, board, key, {i for _, i in links})
+                if report.get("revision") != row["revision"] or not await self.tree.active():
+                    return
+                brief = instructions(report, str(self.tree.server.vault.root))
+                row.update(next=now + DAY, status="failed")
+                await self._save(rows)
+                if len(brief.encode()) > 60000:
+                    return
+                response = await check.launch(
+                    key, report, "🧭 " + row["title"][:90], SPAWN_AUTHOR, brief, automatic=True
+                )
+                if response.status == 201:
+                    row["status"] = "started"
+                    await self._save(rows)
                 return

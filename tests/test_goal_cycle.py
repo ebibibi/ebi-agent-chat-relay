@@ -74,3 +74,39 @@ async def test_cycle_runs_once_then_respects_pause_changes_and_stop(
     assert data["cycles"][node["id"]]["status"] == "changed"
     assert (await change(on=False)).status == 200
     assert not (await (await env.client.get(TREE, headers=AUTH)).json())["cycles"]
+
+
+@pytest.mark.parametrize("scope", [None, "f:Work/Client/Website"])
+async def test_manual_review_blocks_the_scheduled_run(env, notes, tmp_path, monkeypatch, scope):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    data = await (await env.client.get(TREE, headers=AUTH)).json()
+    goal = next(n for n in data["nodes"].values() if n.get("cycle_revision"))
+    consent = {"node": goal["id"], "on": True, "revision": goal["cycle_revision"]}
+    assert (await env.client.post(URL, headers=WRITE, json=consent)).status == 200
+    response = await env.client.post(TREE + "/check", headers=WRITE, json={"node": scope})
+    assert response.status == 201
+    await _settle(env.host)
+    await env.console.goal_cycle.tick()
+    assert len(env.runs) == 1
+    assert "ONE decision at a time" in env.runs[0].prompt
+    assert "Never equate 100%" in env.runs[0].prompt
+
+
+async def test_scope_change_before_first_run_requires_new_consent(
+    env, notes, tmp_path, monkeypatch
+):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    data = await (await env.client.get(TREE, headers=AUTH)).json()
+    goal = next(n for n in data["nodes"].values() if n.get("cycle_revision"))
+    consent = {"node": goal["id"], "on": True, "revision": goal["cycle_revision"]}
+    assert (await env.client.post(URL, headers=WRITE, json=consent)).status == 200
+    path = notes / "02_Contexts/Work/focus.md"
+    before = path.read_text()
+    path.write_text(before.replace("the client signs off", "new criterion"))
+    await env.console.goal_cycle.tick()
+    path.write_text(before)
+    after = await (await env.client.get(TREE, headers=AUTH)).json()
+    assert after["cycles"][goal["id"]]["status"] == "changed"
+    assert not env.runs

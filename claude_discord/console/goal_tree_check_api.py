@@ -126,7 +126,7 @@ class GoalTreeCheckRoutes:
         self.server = server
         self.tree = tree
         self._checks: GoalChecks | None = None
-        self._locks: dict[str, asyncio.Lock] = {}
+        self.launch_lock = asyncio.Lock()
 
     @property
     def checks(self) -> GoalChecks:
@@ -214,14 +214,10 @@ class GoalTreeCheckRoutes:
         except gc.CheckError as exc:
             return web.json_response({"error": str(exc)}, status=404)
         scope = node or WHOLE
-        lock = self._locks.setdefault(scope, asyncio.Lock())
-        if lock.locked():
-            return web.json_response({"error": "this check is already being started"}, status=409)
-        async with lock:
-            try:
-                return await self._start_locked(scope, node, body, request[IDENTITY])
-            finally:
-                self._locks.pop(scope, None)
+        if self.launch_lock.locked():
+            return web.json_response({"error": "a goal check is already being started"}, status=409)
+        async with self.launch_lock:
+            return await self._start_locked(scope, node, body, request[IDENTITY])
 
     async def _start_locked(
         self, scope: str, node: str | None, body: dict[str, Any], who: str

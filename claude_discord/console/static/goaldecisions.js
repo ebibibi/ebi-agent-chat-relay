@@ -152,13 +152,14 @@ window.ConsoleGoalDecisions = (() => {
     let own = "";
     try { own = JSON.stringify(JSON.parse(sec().stateKey()).slice(0, 2)); } catch { own = ""; }
     return JSON.stringify([document.documentElement.lang, showAll, own,
-      list.map(({ card, chain }) => [card.request_id, card.since, card.card?.title, card.files?.length || 0,
-        (card.reasons || []).join(","), chain.map((n) => n.id).join("/")])]);
+      list.map(({ card, chain }) => [card.request_id, card.since, card.card, card.files?.length || 0,
+        (card.reasons || []).join(","), chain.map((n) => [n.id,n.title])])]);
   }
 
   function check(force = false) {
     if (!box) return;
     if (!box.isConnected) { stop(); return; }
+    if (box.closest("[hidden]:not(.gdc-box)") || document.hidden) return;
     const list = entries();
     const sig = signature(list);
     if (!force && sig === drawnSig) return;
