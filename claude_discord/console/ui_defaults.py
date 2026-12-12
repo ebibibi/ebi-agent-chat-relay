@@ -1,8 +1,9 @@
 """How the Console first shows the controls that exist because of how LLMs work (#1760).
 
-The thread view folds the backend / model / effort pickers, the context-window percentage and
-the per-backend usage strip into one "🤖 Auto: …" line. Each browser remembers whether the person
-opened it; this module only decides what a browser that has never chosen starts with.
+The thread view folds the backend / model / effort pickers into one "🤖 Auto: …" line; the
+context-window percentage and the usage strip are never folded (#1938). Each browser remembers
+whether the person opened it; this module only decides what a browser that has
+never chosen starts with.
 
 ``CCDB_CONSOLE_AI_DETAILS``:
 

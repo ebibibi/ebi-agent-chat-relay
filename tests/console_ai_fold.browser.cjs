@@ -1,7 +1,7 @@
-// "Auto" display (#1760): the LLM details of a thread (its AI and its children's AI, the model
-// line above the reply box, the 🧠 context percentage) fold behind one "🤖 Auto: …" line, one
-// tap opens all of them, the choice survives a reload, the operator's default applies only to
-// a browser that never chose, and a context window about to run out stays on screen while folded.
+// "Auto" display (#1760): the AI pickers of a thread (its AI and its children's AI, the model
+// line above the reply box) fold behind one "🤖 Auto: …" line, one tap opens all of them, the
+// choice survives a reload, and the operator's default applies only to a browser that never
+// chose. The 🧠 context percentage is never folded, at any level, on any width (#1938).
 // Run with NODE_PATH pointing at a node_modules that has playwright. CONSOLE_SCREENSHOT_DIR=…
 // writes the screenshots used in the PR.
 const {test}=require('node:test'),assert=require('node:assert/strict');
@@ -35,7 +35,7 @@ async function setup(t,{width=1280,height=900,pct=34,operator='folded',stored=nu
  return {page};
 }
 const visible=(page,sel)=>page.locator(sel).first().isVisible();
-const details=['.team-manager-ai','.team-child-ai','.slash-now','.d-ctx'];
+const details=['.team-manager-ai','.team-child-ai','.slash-now'];
 
 test('folded by default: one Auto line, every LLM control one tap away, remembered',async t=>{
  const {page}=await setup(t);
@@ -63,19 +63,13 @@ test('folded by default: one Auto line, every LLM control one tap away, remember
  assert.equal(await visible(page,'.team-manager-ai'),false,'folding is remembered too');
 });
 
-test('context at the alert level stays out while folded, in the head and in the list',async t=>{
- const {page}=await setup(t,{pct:93});
- assert.equal(await page.evaluate(()=>ConsoleAiFold.CONTEXT_ALERT_PCT),90);
+for(const pct of [34,93])test(`context ${pct}% is shown while folded, in the head and in the list`,async t=>{
+ const {page}=await setup(t,{pct});
+ assert.equal(await page.locator('.ai-fold-toggle').getAttribute('aria-expanded'),'false');
  assert.equal(await visible(page,'.d-ctx'),true);
- assert.match(await page.locator('.d-ctx').innerText(),/93%/);
+ assert.match(await page.locator('.d-ctx').innerText(),new RegExp(`${pct}%`));
  assert.equal(await visible(page,'#list .ctx'),true);
  assert.equal(await visible(page,'.team-manager-ai'),false);
-});
-
-test('below the alert level the list row folds its percentage too',async t=>{
- const {page}=await setup(t,{pct:89});
- assert.equal(await page.locator('#list .ctx').count(),1);
- assert.equal(await visible(page,'#list .ctx'),false);
 });
 
 test('the operator default opens a browser that never chose, not one that did',async t=>{
@@ -86,9 +80,9 @@ test('the operator default opens a browser that never chose, not one that did',a
  assert.equal(await visible(other.page,'.team-manager-ai'),false);
 });
 
-for(const [width,height] of [[390,844]])test(`phone ${width}px: Auto line in the tools panel, urgent context in the head`,async t=>{
- const {page}=await setup(t,{width,height,pct:95,lang:'ja'});
- assert.equal(await visible(page,'#d-head .d-ctx'),true,'urgent context stays in the head row');
+for(const [width,height] of [[390,844]])test(`phone ${width}px: Auto line in the tools panel, context in the head`,async t=>{
+ const {page}=await setup(t,{width,height,pct:45,lang:'ja'});
+ assert.equal(await visible(page,'#d-head .d-ctx'),true,'context stays in the head row');
  assert.equal(await page.locator('#d-head .d-ctx .d-ctx-more').isVisible(),false);
  if(shots)await page.screenshot({path:`${shots}/phone-head-${width}.png`});
  await page.locator('.d-more').click();
