@@ -1,16 +1,16 @@
-// "Auto" display (#1760): the controls that exist because of how LLMs work — backend, model and
-// effort pickers, the 🧠 context percentage, the model line above the reply box, every backend in
-// the usage strip — fold into one "🤖 Auto: …" line. Nothing is removed: one tap opens all of it.
+// "Auto" display (#1760): the pickers that exist because of how LLMs work — the thread's and its
+// children's backend / model / effort, the model line above the reply box — fold into one
+// "🤖 Auto: <what is in effect>" line. Nothing is removed: one tap opens all of it.
+// What the person reads rather than sets is never folded (#1938): the 🧠 context percentage and
+// the usage strip stay on screen whether this line is open or not.
 // Not a view mode: one root class (html.ai-open) shows or hides elements marked .ai-detail.
 // The choice is remembered per browser; a browser that never chose follows the operator's
 // default (GET /api/me → ui.ai_details, CCDB_CONSOLE_AI_DETAILS), folded when unset.
-// Loaded before backend.js, slash.js, app.js and usage.js, which mark what folds.
+// Loaded before backend.js and slash.js, which mark what folds.
 "use strict";
 
 window.ConsoleAiFold = (() => {
   const KEY = "aiDetailsOpen";
-  // At or above this the context window is about to run out: shown even while folded.
-  const CONTEXT_ALERT_PCT = 90;
   let operatorOpen = false;
 
   const stored = () => {
@@ -38,9 +38,9 @@ window.ConsoleAiFold = (() => {
   }
 
   const text = () => document.documentElement.lang === "ja"
-    ? { auto: "おまかせ", open: "AI設定", hintOpen: "モデル・effort・コンテキストなどのAI設定を開く",
+    ? { auto: "おまかせ", open: "AI設定", hintOpen: "モデル・effort の設定を開く",
         hintClose: "AI設定を畳んで「おまかせ」表示に戻す" }
-    : { auto: "Auto", open: "AI settings", hintOpen: "Show the AI settings: model, effort, context and more",
+    : { auto: "Auto", open: "AI settings", hintOpen: "Show the AI settings: backend, model and effort",
         hintClose: "Fold the AI settings back into the Auto line" };
 
   function draw(btn) {
@@ -63,9 +63,6 @@ window.ConsoleAiFold = (() => {
     draw(btn);
   }
 
-  // Context at a dangerous level stays on screen; below it the tag folds with the rest.
-  const urgent = (context) => Boolean(context && context.pct >= CONTEXT_ALERT_PCT);
-
   async function loadOperatorDefault() {
     const headers = { Accept: "application/json" };
     let token = null;
@@ -86,5 +83,5 @@ window.ConsoleAiFold = (() => {
   window.addEventListener("storage", (e) => { if (e.key === KEY) apply(); });
   loadOperatorDefault();
 
-  return { isOpen, setOpen, toggle, setSummary, urgent, CONTEXT_ALERT_PCT };
+  return { isOpen, setOpen, toggle, setSummary };
 })();

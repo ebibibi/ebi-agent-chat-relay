@@ -2,7 +2,7 @@
 type: adr
 id: ADR-0037
 title: Fold the LLM details of a thread behind one "Auto" line instead of adding a simple mode
-decision: The thread view folds the controls that exist because of how LLMs work (backend / model / effort for the thread and its children, the 🧠 context percentage, the model line above the reply box, every backend in the usage strip) into one "🤖 Auto: <current settings>" line that one tap opens. Nothing is removed. A context window at 90% or more and a backend near its limit stay on screen while folded. The choice is per browser; CCDB_CONSOLE_AI_DETAILS=open makes open the instance default, and with no configuration it is folded.
+decision: The thread view folds the pickers that exist because of how LLMs work (backend / model / effort for the thread and its children, the model line above the reply box; since #1938 the 🧠 context percentage and the usage strip are never folded) into one "🤖 Auto: <current settings>" line that one tap opens. Nothing is removed. A context window at 90% or more and a backend near its limit stay on screen while folded. The choice is per browser; CCDB_CONSOLE_AI_DETAILS=open makes open the instance default, and with no configuration it is folded.
 status: proposed
 date: 2026-12-04
 decided_by: ai
@@ -54,3 +54,21 @@ The owner also asked that no professional control be lost.
 - The navigation's default-backend and child-AI lines are global settings, not part of a thread,
   and stay as they are; folding them would hide the only way to set a default before the first
   thread exists.
+
+## Amendment (2026-12-12, #1938): fold settings, never readings
+
+The owner did not notice that the 🧠 context percentage had gone, and could not find where it
+went: the toggle lives inside one thread (on a phone, inside the tools panel), while what it hid
+was spread over the list rows, the thread head and the usage strip — which then had a second
+fold of its own that followed the first. A disclosure that hides information the person reads
+every turn is not "nothing is removed" in practice.
+
+- The Auto line now folds **settings only**: the thread's and its children's backend / model /
+  effort pickers and the model line above the reply box. Its own text already names what is in
+  effect, so nothing about the model is hidden either.
+- The 🧠 context percentage is shown in list rows and in the thread head at every level, folded
+  or not, on every width. The 90% "stays out while folded" rule and `ConsoleAiFold.urgent` are
+  gone with it.
+- The usage strip no longer follows the Auto line: a wide screen shows every backend, as before
+  #1760; a phone folds it to the default backend as it always did.
+- The Auto line is no longer dimmed, so it reads as a control rather than a caption.

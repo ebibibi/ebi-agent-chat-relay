@@ -86,27 +86,26 @@ these measurements are separate from billing/usage counters.
 
 Each thread also shows how full its context window was after its last turn — 🧠 and a percentage
 on the row (amber from 70%, red from 90%), used / window tokens in the detail header — so a
-thread close to compaction is visible before it happens. While the AI details are folded (below)
-the percentage shows only from 90%, the level where the next turns may compact the conversation.
+thread close to compaction is visible before it happens. It is shown at every level, whether the
+AI details (below) are folded or open.
 
 ### AI details: folded behind one "🤖 Auto" line
 
 Several controls exist only because of how LLMs work: which backend, model and effort this thread
-and its future children use, the 🧠 context percentage, the model line above the reply box, and
-every backend in the usage strip. Someone using the Console to get work done rarely needs them,
-so by default they fold into one line under the thread header:
+and its future children use, and the model line above the reply box. Someone using the Console to
+get work done rarely changes them, so by default they fold into one line under the thread header:
 
 `🤖 Auto: Claude · opus · high ▸`
 
 One tap opens it (`🤖 AI settings ▴`) and every control is back exactly as before — the
-manager / this thread AI, the AI for future children, the 🧠 percentage with tokens, the model line
-above the reply box, and all backends in the usage strip. Nothing is removed and nothing is
+manager / this thread AI, the AI for future children and the model line above the reply box.
+Nothing is removed and nothing is
 chosen for you: "Auto" means "as currently set", and the summary names what that is.
 
-- **What stays out while folded**: a context window at 90% or more (`CONTEXT_ALERT_PCT` in
-  `aifold.js`), on the row and in the header — on a phone it stays in the header row, percentage
-  only; a backend that is nearly used up or at its limit in the usage strip (as on a phone);
-  sign-in chips; parent mode (how work is split, not an LLM detail); the `/` command hint.
+- **Never folded** (#1938): what the person reads rather than sets — the 🧠 context percentage on
+  every row and in the header (on a phone it stays in the header row, percentage only) and the
+  usage strip (every backend on a wide screen; a phone folds it on its own, see above); parent
+  mode (how work is split, not an LLM detail); the `/` command hint.
 - **Remembered per browser** (`localStorage`). A browser that never chose starts from the
   operator's default: `CCDB_CONSOLE_AI_DETAILS=open` starts open, as the Console did before;
   unset or `folded` starts folded. Any other value is logged and folds. The default reaches the
@@ -459,8 +458,8 @@ window (5-hour, weekly, …) a bar, the percentage used and the time until it re
 amber at 70% and red at 90%. A backend that is at its limit shows **⛔ back HH:MM** with the time
 remaining. On a phone the strip folds to the default backend (the one new conversations start
 with): a **+N ▾** button on the same row shows the others, **▴** folds them again. A wide screen
-folds the same way while the thread view's AI details are folded (see "AI details" above), and
-shows every backend once they are opened. Sign-in chips
+always shows every backend; the thread view's AI details line does not fold the strip (#1938).
+Sign-in chips
 stay visible while folded, and so does any other backend that is nearly used up (a window at
 90% or more) or at its limit: it stays out with a ⚠ and a red outline until it recovers, and the
 **+N** counts only the backends still folded away. Every page load starts folded.

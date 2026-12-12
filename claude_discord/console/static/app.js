@@ -349,14 +349,13 @@ function shortDate(iso) {
 function tokens(n) {
   return n >= 1e6 ? `${(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : `${Math.round(n / 1000)}k`;
 }
-// Below the alert level it folds with the other AI details (aifold.js); at it, it stays out.
+// Always on screen: it is how full the conversation is, not a setting (#1938).
 function contextTag(item, full) {
   const c = item.context;
   if (!c) return null;
   const level = c.pct >= 90 ? " full" : c.pct >= 70 ? " warm" : "";
-  const fold = window.ConsoleAiFold.urgent(c) ? " ai-urgent" : " ai-detail";
   const detail = `${tokens(c.used)} / ${tokens(c.window)}`;
-  return h("span", { class: (full ? "btn d-ctx" : "ctx") + level + fold, title: T.context_hint(detail) },
+  return h("span", { class: (full ? "btn d-ctx" : "ctx") + level, title: T.context_hint(detail) },
     `🧠 ${c.pct}%`, full ? h("span", { class: "d-ctx-more", text: ` · ${detail}` }) : null);
 }
 function dueLeft(iso) {

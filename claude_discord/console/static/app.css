@@ -591,5 +591,3 @@ button.family-link:hover { color: var(--accent); border-color: var(--accent); }
 
 /* "Auto" display (aifold.js, #1760): LLM details fold behind one line; html.ai-open shows them. */
 html:not(.ai-open) .ai-detail { display: none !important; }
-.team-settings .ai-fold-toggle { color: var(--dim); }
-.team-settings .ai-fold-toggle.on { color: inherit; }
