@@ -17,7 +17,9 @@ module wrote there, so a wrong path cannot wipe a real vault or real data.
     python -m claude_discord.demo reset --scenario DIR --vault DIR --data-root DIR
     python -m claude_discord.demo seed --scenario DIR --url http://127.0.0.1:8120
 
-``seed`` reads the Console bearer token from ``CCDB_CONSOLE_TOKEN``.
+``seed`` reads the Console bearer token from ``CCDB_CONSOLE_TOKEN``. An item pinned to an
+archived project (``workspace_path`` naming a folder that sits in ``<parent>/_archive/``)
+needs the vault as well: ``--vault``, or ``EBI_WORKSPACE_NOTES_FOLDER`` as the Console reads it.
 See docs/demo.md.
 """
 
@@ -34,6 +36,8 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -262,7 +266,37 @@ def wait_for_console(base_url: str, token: str, timeout: float = 120.0) -> None:
             time.sleep(2)
 
 
-def seed(scenario: Scenario, base_url: str, token: str, today: date) -> int:
+ARCHIVE_DIR = "_archive"
+
+
+@contextmanager
+def _unarchived(vault: Path | None, path: Any) -> Iterator[None]:
+    """Put an archived project back at *path* while the Console pins an item to it.
+
+    The Console pins an item only to a folder that exists, but a scenario may want an open
+    thread left behind on a project that was archived since (``<parent>/_archive/<name>``).
+    The folder goes back into the archive afterwards, whatever the Console answered. Only a
+    vault this module built is touched."""
+    if vault is None or not isinstance(path, str) or not (vault / VAULT_MARKER).is_file():
+        yield
+        return
+    base = (vault / "02_Contexts").resolve()
+    active = base / path
+    archived = active.parent / ARCHIVE_DIR / active.name
+    inside = active.resolve().is_relative_to(base) and archived.resolve().is_relative_to(base)
+    if not inside or active.exists() or not archived.is_dir():
+        yield
+        return
+    archived.rename(active)
+    try:
+        yield
+    finally:
+        active.rename(archived)
+
+
+def seed(
+    scenario: Scenario, base_url: str, token: str, today: date, vault: Path | None = None
+) -> int:
     wait_for_console(base_url, token)
     requests = seed_requests(scenario, today)
     ids: dict[str, str] = {}
@@ -274,7 +308,8 @@ def seed(scenario: Scenario, base_url: str, token: str, today: date) -> int:
                 raise DemoError(f"{body.get('title')}: parent {parent!r} is not an earlier item")
             body["parent_id"] = ids[parent]
         try:
-            created = _post(base_url + path, token, body)
+            with _unarchived(vault, body.get("workspace_path")):
+                created = _post(base_url + path, token, body)
             if path == "/console/api/items":
                 ids[body["title"]] = created["item"]["id"]
         except urllib.error.HTTPError as exc:
@@ -302,6 +337,7 @@ def main(argv: list[str] | None = None) -> int:
     seed_cmd = sub.add_parser("seed", help="create the scenario's Console items (relay running)")
     seed_cmd.add_argument("--scenario", type=Path, required=True)
     seed_cmd.add_argument("--url", default="http://127.0.0.1:8120")
+    seed_cmd.add_argument("--vault", type=Path, default=None)
     args = parser.parse_args(argv)
     try:
         scenario = load_scenario(args.scenario)
@@ -316,7 +352,9 @@ def main(argv: list[str] | None = None) -> int:
             token = (os.environ.get("CCDB_CONSOLE_TOKEN") or "").strip()
             if not token:
                 raise DemoError("CCDB_CONSOLE_TOKEN is not set")
-            count = seed(scenario, args.url.rstrip("/"), token, today)
+            notes = os.environ.get("EBI_WORKSPACE_NOTES_FOLDER")
+            vault = args.vault or (Path(notes) if notes else None)
+            count = seed(scenario, args.url.rstrip("/"), token, today, vault)
             print(f"seeded {count} records from {scenario.name!r}")
     except DemoError as exc:
         print(f"error: {exc}", file=sys.stderr)
