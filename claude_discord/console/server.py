@@ -2470,7 +2470,15 @@ class ConsoleServer:
         if self.workspace.root is None:
             return None
         path = await self._workspace_path(item_id)
-        parts = [await asyncio.to_thread(self.workspace.brief, path) if path else None]
+        brief = None
+        if path:
+            try:
+                brief = await asyncio.to_thread(self.workspace.brief, path)
+            except WorkspaceError as exc:
+                # A saved binding can outlive its entry (e.g. after archiving).
+                # Optional context must not block a turn or its completion follow-up.
+                logger.warning("console: Workspace brief unavailable for %s: %s", _q(item_id), exc)
+        parts = [brief]
         routes = getattr(self, "goal_routes", None)
         if routes is not None:
             parts.append(await routes.brief(item_id))
