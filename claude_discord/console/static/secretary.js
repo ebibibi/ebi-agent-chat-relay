@@ -85,6 +85,15 @@ window.ConsoleSecretary = (() => {
   // Per request: the detail is unfolded, the person is writing an answer of their own.
   const openDetail = new Set();
   const writingOwn = new Set();
+  // Delivered files the person unfolded, per request (request id -> urls): folded by default,
+  // and a redraw (a preview arriving, the board refreshing) keeps whatever the person chose.
+  const openFiles = new Map();
+  const fileOpen = (card, f) => (openFiles.get(card.request_id) || new Set()).has(f.url);
+  function setFileOpen(card, f, open) {
+    const urls = new Set(openFiles.get(card.request_id) || []);
+    if (open) urls.add(f.url); else urls.delete(f.url);
+    if (urls.size) openFiles.set(card.request_id, urls); else openFiles.delete(card.request_id);
+  }
   // Card blocks the person expanded past the first few.
   const showAll = new Set();
   const FIRST_CARDS = 3;
@@ -96,6 +105,7 @@ window.ConsoleSecretary = (() => {
     const live = new Set([...((next && next.decide) || []), ...((next && next.review) || [])].map((c) => c.request_id));
     for (const id of [...sent.keys()]) if (!live.has(id)) sent.delete(id);
     for (const set of [openDetail, writingOwn]) for (const id of [...set]) if (!live.has(id)) set.delete(id);
+    for (const id of [...openFiles.keys()]) if (!live.has(id)) openFiles.delete(id);
   }
 
   function record(kind, id, extra = {}) {
@@ -282,7 +292,8 @@ window.ConsoleSecretary = (() => {
     const files = card.files || [];
     if (!files.length) return null;
     const shown = files.slice(0, 3).filter((f) => TEXT_FILE.test(f.name));
-    for (const f of shown) loadPreview(f.url);
+    // Read a file only once it is unfolded: a long draft stays out of the way until asked for.
+    for (const f of shown) if (fileOpen(card, f)) loadPreview(f.url);
     return h("div", { class: "sec-files" },
       h("div", { class: "sec-files-head", text: s.files }),
       h("div", { class: "md" }, MD.render(files.map((f) => `- [${f.name.replace(/[\[\]]/g, "")}](${f.url})`).join("\n"))),
@@ -292,7 +303,8 @@ window.ConsoleSecretary = (() => {
           : text === null ? h("div", { class: "dim", text: s.unreadable })
           : /\.(md|markdown)$/i.test(f.name) ? h("div", { class: "md" }, MD.render(text))
           : h("pre", { class: "sec-preview", text });
-        return h("details", { class: "sec-file", open: "" }, h("summary", { text: `${s.preview}: ${f.name}` }), body);
+        return h("details", { class: "sec-file", open: fileOpen(card, f) ? "" : null,
+          ontoggle: (e) => { setFileOpen(card, f, e.target.open); if (e.target.open) loadPreview(f.url); } }, h("summary", { text: `${s.preview}: ${f.name}` }), body);
       }));
   }
   // A review with nothing to look at is not a review: send the person to the thread.

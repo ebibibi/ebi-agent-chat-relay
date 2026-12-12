@@ -34,7 +34,8 @@ const secretary = {
       {label: 'Done', effect: 'The agent sends the form', recommended: false}],
       {reasons: ['auth', 'due', 'leverage', 'action'], rank: {due_at: '2026-12-10T09:00:00Z', ai_minutes: 120}}),
     card(13, 't1', 'waiting', 'Third question', [
-      {label: 'Yes', effect: 'Go', recommended: true}, {label: 'No', effect: 'Stop', recommended: false}]),
+      {label: 'Yes', effect: 'Go', recommended: true}, {label: 'No', effect: 'Stop', recommended: false}],
+      {files: [{name: 'plan.md', url: '/console/files/plan.md'}]}),
     card(14, 't1', 'waiting', 'Fourth question', [
       {label: 'Yes', effect: 'Go', recommended: true}, {label: 'No', effect: 'Stop', recommended: false}]),
   ],
@@ -52,6 +53,7 @@ async function open(t, storage = {}, hash = '#secretary') {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const posted = [];
+  const fetched = [];
   await page.route('http://console.test/**', async (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname;
@@ -60,6 +62,7 @@ async function open(t, storage = {}, hash = '#secretary') {
       return route.fulfill({body: fs.readFileSync(path.join(root, file)), contentType:
         file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
     }
+    if (p.endsWith('.md')) { fetched.push(p); return route.fulfill({contentType: 'text/markdown', body: '# The plan\n\nLong draft.'}); }
     if (req.method() === 'POST') posted.push({path: p, body: req.postDataJSON()});
     let data = {};
     if (p.endsWith('/board')) data = {items, slots: {}, places: [], views: [], secretary};
@@ -73,7 +76,7 @@ async function open(t, storage = {}, hash = '#secretary') {
   await page.addInitScript((s) => { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); }, storage);
   await page.goto(`http://console.test/${hash}`);
   await page.waitForFunction(() => state.items.length === 5);
-  return {page, posted, errors};
+  return {page, posted, errors, fetched};
 }
 
 test('one display mode: goals is the home, the secretary sits after Focus, no switch', {timeout: 30000}, async (t) => {
@@ -153,11 +156,27 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   assert.deepEqual(errors, []);
 });
 
+test('a delivered file starts folded and stays as the person left it', {timeout: 30000}, async (t) => {
+  const {page, errors, fetched} = await open(t, {});
+  const file = page.locator('.sec-decide .sec-card').nth(2).locator('details.sec-file');
+  assert.equal(await file.evaluate((el) => el.open), false);
+  assert.deepEqual(fetched, [], 'a folded file is not read yet');
+  await file.locator('summary').click();
+  await file.locator('.md', {hasText: 'Long draft.'}).waitFor();
+  // The preview arriving and a board refresh redraw the card: it stays unfolded.
+  await page.evaluate(async () => { state.boardSig = ''; await refresh(); });
+  assert.equal(await file.evaluate((el) => el.open), true);
+  await file.locator('summary').click();
+  await page.evaluate(async () => { state.boardSig = ''; await refresh(); });
+  assert.equal(await file.evaluate((el) => el.open), false);
+  assert.deepEqual(errors, []);
+});
+
 test('answering a card far down the list goes back to the top', {timeout: 30000}, async (t) => {
   const {page, errors} = await open(t, {});
   await page.setViewportSize({width: 1280, height: 420});
   const cards = page.locator('.sec-decide .sec-card');
-  await cards.nth(2).locator('summary').click();  // a long card: its detail unfolded
+  await cards.nth(2).locator('.sec-detail summary').click();  // a long card: its detail unfolded
   const list = page.locator('#list');
   await cards.nth(2).getByRole('button', {name: 'Yes'}).scrollIntoViewIfNeeded();
   assert.ok(await list.evaluate((el) => el.scrollTop) > 100, 'the list must be scrolled down first');
