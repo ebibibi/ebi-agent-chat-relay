@@ -1,7 +1,7 @@
 /* The goals dashboard (goalsdash.js, ADR-0036, ADR-0039): the Console's first screen. */
 .list-pane.goals-dash-view #capture, .list-pane.goals-dash-view #capture-status, .list-pane.goals-dash-view #workspace-capture,
 .list-pane.goals-dash-view #bulk-bar, .list-pane.goals-dash-view #filter,
-.list-pane.goals-dash-view #hide-done, .list-pane.goals-dash-view #search-messages { display: none; }
+.list-pane.goals-dash-view #hide-done, .list-pane.goals-dash-view #search-messages, .list-pane.goals-dash-view #find-thread { display: none; }
 .goals-dash { overflow-y: auto; padding: 14px 18px 28px; min-height: 0; flex: 1 1 auto; }
 .goals-dash[hidden] { display: none; }
 .list-pane.goals-dash-view #list { display: none; }

@@ -73,6 +73,7 @@ from .decision_defaults import DecisionDefaulter
 from .decision_defaults_routes import DecisionDefaultsRoutes
 from .deliverables import DeliverableCollector
 from .files import resolve_file
+from .finder import Ask, FinderRoutes
 from .front_door import FrontDoorConfig, install_front_door
 from .goal_tree_api import GoalTreeRoutes
 from .goals_api import GoalRoutes
@@ -461,6 +462,8 @@ class ConsoleServer:
         self._archive_cache: tuple[float, list[Any]] | None = None
         self._archive_lock = asyncio.Lock()
         self._search_threads: dict[int, Any] = {}
+        #: The cheap one-shot model for the AI thread finder (#1921); None = plain search.
+        self.quick_ask: Ask | None = None
         self._runner: web.AppRunner | None = None
         self._start_locks: dict[str, asyncio.Lock] = {}
         # Strong references: the loop keeps only weak ones to running tasks.
@@ -508,6 +511,8 @@ class ConsoleServer:
         search_routes = SearchRoutes(self)
         r.add_get(f"{API_PREFIX}/search", search_routes.search)
         r.add_get(f"{API_PREFIX}/archive/{{thread_id}}", search_routes.archived)
+        finder = FinderRoutes(self, search_routes.hits, lambda request: request[IDENTITY])
+        r.add_post(f"{API_PREFIX}/find", finder.find)
         workspace_routes = WorkspaceRoutes(self)
         r.add_get(f"{API_PREFIX}/workspace", workspace_routes.read)
         r.add_get(f"{API_PREFIX}/workspace/document", workspace_routes.document)
@@ -2789,6 +2794,7 @@ async def _start_console(api_server: ApiServer, raw_port: str) -> ConsoleServer 
     await _restore_slot_limit(api_server)
     if triage_ask is not None:
         console.start_triage(triage_ask, model=triage_ask.model)
+        console.quick_ask = triage_ask
     if passkeys is not None:
         await passkeys.open_enrollment(force=os.getenv("CCDB_CONSOLE_ENROLL") == "1")
     return console

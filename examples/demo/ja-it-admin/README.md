@@ -60,3 +60,9 @@ labelled with the child, and 👁 プレビュー opens it. Have the parent decl
 `deliverables` (see docs/console.md, "📦 Deliverables") and mark an older file `superseded`: the link
 appears with ↗ 開く and the old file folds under 置き換え済み. Repeat on a phone's 現在地 tab. A thread on
 its own that produced a file shows the panel with only 📦 成果物.
+
+## ⚡ スレッドを探す（Ctrl+K）
+
+一覧の上の ⚡ を押す（PC では Ctrl+K）。「新入社員のアカウントのやつ」のように話し言葉で書いて探すと、
+理由つきの候補が最大5件並び、押すとそのスレッドが開く。スレッドは増えない（一覧の件数が変わらない）。
+AIを止めた構成（`CCDB_CONSOLE_TRIAGE=0`）では、ふつうの検索結果である旨が1行出る。スマホ幅でも同じ。

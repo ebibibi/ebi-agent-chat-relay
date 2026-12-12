@@ -45,96 +45,101 @@ class SearchRoutes:
         if self._lock.locked():
             return web.json_response({"error": "Search is busy. Try again shortly."}, status=429)
         async with self._lock:
-            items = await self.server._board_items()
-            board = {str(i["thread_id"]): i for i in items if i.get("thread_id")}
-            hits: dict[str, dict[str, Any]] = {}
-            for item in items:
-                source = "\n".join(
-                    str(item.get(k) or "") for k in ("title", "note", "project", "working_dir")
-                )
-                if query.lower() in source.lower():
+            return web.json_response(await self._collect(query))
+
+    async def hits(self, query: str) -> dict[str, Any]:
+        """The same answer as ``GET /search``, waiting its turn instead of refusing (finder)."""
+        async with self._lock:
+            return await self._collect(query)
+
+    async def _collect(self, query: str) -> dict[str, Any]:
+        items = await self.server._board_items()
+        board = {str(i["thread_id"]): i for i in items if i.get("thread_id")}
+        hits: dict[str, dict[str, Any]] = {}
+        for item in items:
+            fields = [str(item.get(k) or "") for k in ("title", "note", "project", "working_dir")]
+            source = "\n".join([*fields, " ".join(str(t) for t in item.get("tags") or [])])
+            if query.lower() in source.lower():
+                hits[item["id"]] = {
+                    "item": item,
+                    "snippet": make_snippet(source, query),
+                    "source": "summary",
+                }
+        if self.server.conversations is not None:
+            for hit in await self.server.conversations.search(query, limit=50):
+                item = board.get(str(hit["thread_key"]))
+                if item is not None:
                     hits[item["id"]] = {
                         "item": item,
-                        "snippet": make_snippet(source, query),
-                        "source": "summary",
+                        "snippet": make_snippet(hit["content"], query),
+                        "source": "body",
                     }
-            if self.server.conversations is not None:
-                for hit in await self.server.conversations.search(query, limit=50):
-                    item = board.get(str(hit["thread_key"]))
-                    if item is not None:
+        partial = False
+        missing: dict[int, str] = {}  # deleted from Discord: thread id → snippet
+        api = self.server.api
+        if api.session_repo is not None and isinstance(api.transcripts_path, str):
+            try:
+                async with asyncio.timeout(15):
+                    transcripts = await run_thread_search(
+                        session_repo=api.session_repo,
+                        query=query,
+                        limit=50,
+                        include_body=True,
+                        transcripts_root=api.transcripts_path,
+                        body_limit=100,
+                    )
+                # Older archived threads may be outside the board's normal archive page.
+                discovered = False
+                for hit in transcripts:
+                    if hit.thread_id is None or str(hit.thread_id) in board:
+                        continue
+                    thread, error = await self.server._thread_for(f"t{hit.thread_id}")
+                    if error is None:
+                        cache = self.server._search_threads
+                        cache[thread.id] = thread
+                        while len(cache) > 50:
+                            del cache[next(iter(cache))]
+                        discovered = True
+                if discovered:
+                    board.update(
+                        {
+                            str(item["thread_id"]): item
+                            for item in await self.server._board_items()
+                            if item.get("thread_id")
+                        }
+                    )
+                for hit in transcripts:
+                    item = board.get(str(hit.thread_id))
+                    if item is None and hit.thread_id is not None:
+                        missing.setdefault(
+                            int(hit.thread_id),
+                            hit.snippet or make_snippet(hit.summary or "", query),
+                        )
+                    if item is not None and item["id"] not in hits:
                         hits[item["id"]] = {
                             "item": item,
-                            "snippet": make_snippet(hit["content"], query),
-                            "source": "body",
+                            "snippet": hit.snippet or make_snippet(hit.summary or "", query),
+                            "source": hit.source,
                         }
-            partial = False
-            missing: dict[int, str] = {}  # deleted from Discord: thread id → snippet
-            api = self.server.api
-            if api.session_repo is not None and isinstance(api.transcripts_path, str):
-                try:
-                    async with asyncio.timeout(15):
-                        transcripts = await run_thread_search(
-                            session_repo=api.session_repo,
-                            query=query,
-                            limit=50,
-                            include_body=True,
-                            transcripts_root=api.transcripts_path,
-                            body_limit=100,
-                        )
-                    # Older archived threads may be outside the board's normal archive page.
-                    discovered = False
-                    for hit in transcripts:
-                        if hit.thread_id is None or str(hit.thread_id) in board:
-                            continue
-                        thread, error = await self.server._thread_for(f"t{hit.thread_id}")
-                        if error is None:
-                            cache = self.server._search_threads
-                            cache[thread.id] = thread
-                            while len(cache) > 50:
-                                del cache[next(iter(cache))]
-                            discovered = True
-                    if discovered:
-                        board.update(
-                            {
-                                str(item["thread_id"]): item
-                                for item in await self.server._board_items()
-                                if item.get("thread_id")
-                            }
-                        )
-                    for hit in transcripts:
-                        item = board.get(str(hit.thread_id))
-                        if item is None and hit.thread_id is not None:
-                            missing.setdefault(
-                                int(hit.thread_id),
-                                hit.snippet or make_snippet(hit.summary or "", query),
-                            )
-                        if item is not None and item["id"] not in hits:
-                            hits[item["id"]] = {
-                                "item": item,
-                                "snippet": hit.snippet or make_snippet(hit.summary or "", query),
-                                "source": hit.source,
-                            }
-                except TimeoutError:
-                    partial = True
-            if self.archive is not None:
-                try:
-                    async with asyncio.timeout(10):
-                        await self._add_archived(query, board, missing, hits)
-                except TimeoutError:
-                    partial = True
-            results = sorted(
-                hits.values(),
-                key=lambda h: str(h["item"].get("last_activity_at") or ""),
-                reverse=True,
-            )
-            return web.json_response(
-                {
-                    "query": query,
-                    "results": results[:50],
-                    "partial": partial,
-                    "more": len(results) > 50,
-                }
-            )
+            except TimeoutError:
+                partial = True
+        if self.archive is not None:
+            try:
+                async with asyncio.timeout(10):
+                    await self._add_archived(query, board, missing, hits)
+            except TimeoutError:
+                partial = True
+        results = sorted(
+            hits.values(),
+            key=lambda h: str(h["item"].get("last_activity_at") or ""),
+            reverse=True,
+        )
+        return {
+            "query": query,
+            "results": results[:50],
+            "partial": partial,
+            "more": len(results) > 50,
+        }
 
     async def _add_archived(
         self,

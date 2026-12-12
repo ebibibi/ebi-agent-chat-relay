@@ -320,7 +320,7 @@ area = "command"
 discord_commands = ["search"]
 teams_commands = ["search"]
 discord = { status = "yes", via = "/search" }
-console = { status = "yes", via = "search" }
+console = { status = "yes", via = "search, ⚡ AI finder (Ctrl+K)" }
 teams = { status = "yes", via = "/search <words> [--body] (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]

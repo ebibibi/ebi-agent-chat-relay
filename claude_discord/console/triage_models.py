@@ -161,15 +161,17 @@ class BackendAsk:
             return "claude"
         return "claude" if self._claude else ("codex" if self._codex else None)
 
-    async def __call__(self, prompt: str) -> str | None:
+    async def __call__(self, prompt: str, *, timeout: float = ASK_TIMEOUT_SECONDS) -> str | None:
         choice = await self._choice()
         if choice == "codex" and self._codex:
             model = self._codex_model or cheapest_codex_model()
             self.model = model or "codex"
-            return await ask_codex(prompt, command=self._codex, model=model)
+            return await ask_codex(prompt, command=self._codex, model=model, timeout=timeout)
         if choice == "claude" and self._claude:
             self.model = self._claude_model
-            return await ask_model(prompt, command=self._claude, model=self._claude_model)
+            return await ask_model(
+                prompt, command=self._claude, model=self._claude_model, timeout=timeout
+            )
         return None
 
 
