@@ -1,7 +1,7 @@
 // Decisions for the goals at the head of the goal tree (goaldecisions.js, #1886 preview):
 // only requests whose thread sits under a goal, the secretary's order and cards, each once,
 // answered in place, the thread one tap away, gone once the board no longer has it.
-// goaltree.js does not load the module yet, so the test injects it and mounts it itself.
+// Exercise the real mount on the Goals screen.
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_goal_decisions.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -93,16 +93,6 @@ async function open(browser, viewport, lang = 'ja') {
   await page.waitForFunction(() => typeof state !== 'undefined' && state.items.length === 7);
   await page.evaluate(() => setView('goals'));
   await page.locator('.gtr-card').first().waitFor();
-  // What goaltree.js will do: load the module and mount it into an empty box at the head.
-  await page.addStyleTag({content: fs.readFileSync(path.join(root, 'goaldecisions.css'), 'utf8')});
-  await page.addScriptTag({content: fs.readFileSync(path.join(root, 'goaldecisions.js'), 'utf8')});
-  await page.evaluate(async () => {
-    const box = document.createElement('div');
-    box.id = 'gdc-test';
-    document.querySelector('#goals-tree > .gtr-top').after(box);
-    const data = await api('/goals/tree');
-    window.ConsoleGoalDecisions.mount(box, data, state);
-  });
   return {page, errors, sent, board};
 }
 
@@ -110,7 +100,7 @@ test('Only the goals\' decisions, once each, in the secretary\'s order', {timeou
   const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
   t.after(() => browser.close());
   const {page, errors, sent} = await open(browser, {width: 1280, height: 1000});
-  const box = page.locator('#gdc-test');
+  const box = page.locator('#goal-decisions');
   await box.locator('.sec-card').first().waitFor();
   assert.match(await box.locator('.gdc-head').innerText(), /目標に関わる判断（4件）/);
   // Three first, the rest behind a tap; outside-the-tree (t9, loose t5) never; 31 once.
@@ -129,7 +119,7 @@ test('Only the goals\' decisions, once each, in the secretary\'s order', {timeou
   await box.locator('.sec-card[data-request-id="32"]').getByRole('button', {name: '✏️ 別の答え'}).click();
   const reply = box.locator('.sec-card[data-request-id="32"] .sec-reply');
   await reply.fill('来週もう一度');
-  await page.evaluate(async () => window.ConsoleGoalDecisions.mount(document.getElementById('gdc-test'), await api('/goals/tree'), state));
+  await page.evaluate(async () => window.ConsoleGoalDecisions.mount(document.getElementById('goal-decisions'), await api('/goals/tree'), state));
   await page.waitForTimeout(900);
   assert.equal(await reply.inputValue(), '来週もう一度');
   assert.equal(await reply.evaluate((n) => document.activeElement === n), true, 'the box keeps the focus');
@@ -141,7 +131,7 @@ test('Only the goals\' decisions, once each, in the secretary\'s order', {timeou
 
   // Answering: to the child that asked, with the question restated; then gone from the head.
   await first.getByRole('button', {name: 'A 進める'}).click();
-  await page.waitForFunction(() => !document.querySelector('#gdc-test .sec-card[data-request-id="31"]'));
+  await page.waitForFunction(() => !document.querySelector('#goal-decisions .sec-card[data-request-id="31"]'));
   assert.deepEqual(sent.at(-1), {id: 't11', body: {request_id: 31,
     text: '「子スレッドの見積もり」への回答: A 進める — 子スレッドの見積もり: すぐ着手'}});
   assert.match(await box.locator('.gdc-head').innerText(), /（3件）/);
@@ -156,12 +146,12 @@ test('Empty when no request belongs to a goal; English; a phone', {timeout: 6000
   const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
   t.after(() => browser.close());
   const {page, errors, board} = await open(browser, {width: 390, height: 844}, 'en');
-  const box = page.locator('#gdc-test');
+  const box = page.locator('#goal-decisions');
   await box.locator('.sec-card').first().waitFor();
   assert.match(await box.locator('.gdc-head').innerText(), /Decisions for your goals \(4\)/);
   assert.match(await box.locator('.gdc-goal').first().innerText(), /For the goal:/);
   const overflow = await page.evaluate(() => {
-    const b = document.getElementById('gdc-test');
+    const b = document.getElementById('goal-decisions');
     return [...b.querySelectorAll('*')].filter((n) => n.getBoundingClientRect().right > window.innerWidth + 1).length;
   });
   assert.equal(overflow, 0, 'nothing sticks out on a phone');
@@ -170,7 +160,7 @@ test('Empty when no request belongs to a goal; English; a phone', {timeout: 6000
   board.decide = board.decide.filter((c) => ['t9', 't5'].includes(c.id));
   board.review = [];
   await page.evaluate(() => refresh());
-  await page.waitForFunction(() => document.getElementById('gdc-test').hidden);
+  await page.waitForFunction(() => document.getElementById('goal-decisions').hidden);
   assert.equal(await box.locator('.sec-card').count(), 0);
   assert.deepEqual(errors, []);
 });

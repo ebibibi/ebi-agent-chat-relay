@@ -403,6 +403,30 @@ window.ConsoleGoalTree = (() => {
     return h("div", { class: "gtr-next dim", title: clean, text: `${l.next} ${clean}` });
   }
 
+  function cycleButton(node) {
+    const row = data.cycles?.[node.id];
+    if (!node.cycle_revision && !row) return null;
+    const ja = document.documentElement.lang === "ja";
+    const status = ja
+      ? {ready: "開始待ち", started: "自動進行中", failed: "開始失敗", changed: "条件変更で停止"}
+      : {ready: "Scheduled", started: "Daily follow-up", failed: "Start failed", changed: "Scope changed"};
+    const text = row ? status[row.status] + (ja ? " · 解除" : " · Turn off") : (ja ? "🤖 自動で進める" : "🤖 Enable daily follow-up");
+    const message = ja
+      ? "この目標と配下を対象に、AIが初回は約1分以内、その後は最短24時間ごとに調査・下書き・ノート更新を進めます。判断が必要ならカードで聞きます。AI利用枠を使います。解除すると次回から停止します。"
+      : "Let AI research, draft and update notes for this goal and its branches within about a minute and at most daily thereafter? It uses AI quota and asks for decisions on cards. Turning off stops future runs.";
+    return h("button", { type: "button", class: "btn ghost gtr-cycle", text,
+      "aria-pressed": String(Boolean(row)), title: row ? (ja ? "次回以降の自動進行を解除" : "Stop future runs") : message,
+      onclick: async (e) => {
+        if (!row && !confirm(node.title + "\n" + node.done_when + "\n\n" + message)) return;
+        const button = e.currentTarget;
+        button.disabled = true;
+        try {
+          await api("/goals/tree/cycle", {method: "POST", body: {node: node.id, on: !row, revision: node.cycle_revision}});
+        } catch (err) { toast(err.message); }
+        finally { button.disabled = false; await load(true); }
+      } });
+  }
+
   function line(node, depth, { head = false } = {}) {
     const l = L();
     const kids = node.children.length;
@@ -429,6 +453,7 @@ window.ConsoleGoalTree = (() => {
         node.unknown ? h("span", { class: "gtr-chip warn", text: l.unknown(node.setting) }) : null,
         node.kind === "project" && !node.done_when ? h("span", { class: "gtr-chip dim", text: l.no_done_when }) : null,
         h("span", { class: "gtr-spacer" }),
+        cycleButton(node),
         askButton(node),
         checkButton(node.id, false),
         href ? h("a", { class: "gtr-note", href, title: href.slice(6), text: l.note }) : null,
@@ -713,6 +738,12 @@ window.ConsoleGoalTree = (() => {
       body = next;
       paintedSig = sig;
     }
+    let decisions = el.querySelector("#goal-decisions");
+    if (!decisions) {
+      decisions = h("div", { id: "goal-decisions" });
+      head.after(decisions);
+    }
+    window.ConsoleGoalDecisions?.mount(decisions, data, state);
     placeAdd(el, body);
   }
 
@@ -739,6 +770,8 @@ window.ConsoleGoalTree = (() => {
     const loose = data.loose.map((id) => nodes[id]).filter(Boolean);
     const out = Object.values(nodes).filter((n) => n.kind !== "pillar" && n.setting === "none");
     return [
+      ...Object.entries(data.cycles || {}).filter(([id]) => !nodes[id]).map(([id, row]) =>
+        h("div", {class: "gtr-card"}, row.title, cycleButton({id}))),
       ...staleSections(),
       section("loose", l.loose(loose.length), l.loose_hint, loose),
       ...active.map(card),

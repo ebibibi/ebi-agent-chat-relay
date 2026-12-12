@@ -67,12 +67,19 @@ async function open(browser, viewport, {preview = true, conflict = false} = {}) 
   const page = await browser.newPage({viewport, locale: 'ja-JP'});
   const posts = [];
   let current = tree();
+  current.nodes['p:work'].cycle_revision = 'scope1';
   await page.route('http://console.test/**', async (route) => {
     const p = new URL(route.request().url()).pathname;
     if (p === '/' || p.startsWith('/static/')) {
       const file = p === '/' ? 'index.html' : path.basename(p);
       return route.fulfill({body: fs.readFileSync(path.join(root, file)), contentType:
         file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
+    }
+    if (p.endsWith('/goals/tree/cycle')) {
+      const body = route.request().postDataJSON();
+      posts.push(body);
+      current = {...current, sig: current.sig + '+', cycles: body.on ? {[body.node]: {status: 'ready'}} : {}};
+      return route.fulfill({json: {ok: true}});
     }
     if (p.endsWith('/goals/tree/check')) {
       if (route.request().method() === 'POST') {
@@ -387,4 +394,23 @@ test('Each goal shows how far it has come: engagement, metric, milestones, focus
     await page.screenshot({path: shot(`goal-tree-metrics-${viewport.width}.png`), fullPage: false});
     await page.close();
   }
+});
+
+test('Goal follow-up requires consent, and can be stopped on a phone', async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  const {page, posts} = await open(browser, {width: 390, height: 844});
+  const toggle = page.locator('.gtr-cycle');
+  await toggle.waitFor();
+  assert.equal(await toggle.count(), 1);
+  page.once('dialog', d => d.dismiss());
+  await toggle.click();
+  assert.equal(posts.length, 0);
+  page.once('dialog', d => d.accept());
+  await toggle.click();
+  await page.locator('.gtr-cycle[aria-pressed=true]').waitFor();
+  assert.deepEqual(posts[0], {node:'p:work', on:true, revision:'scope1'});
+  await toggle.click();
+  await page.locator('.gtr-cycle[aria-pressed=false]').waitFor();
+  assert.equal(posts[1].on, false);
 });
