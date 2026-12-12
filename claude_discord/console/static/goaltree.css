@@ -101,3 +101,48 @@ button.gtr-chip { cursor: pointer; color: inherit; font: inherit; font-size: 12p
 .gtr-facts-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 4px 0 2px 22px; }
 .gtr-facts-line .gd-metric-value b { font-size: 18px; }
 .gtr-ms-next { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+
+/* Every state icon is a button (goaltreedetail.js): ⚡/🙋 the threads behind the number, 🏁 the
+   milestones per project, 🎯 done-when with an AI, GTD warnings with what to do. */
+button.gtr-ms { cursor: pointer; font: inherit; font-size: 12px; background: none; border: 0; padding: 2px 4px; border-radius: 6px; color: var(--dim); }
+button.gtr-ms.roll { color: var(--text); }
+button.gtr-ms:hover { background: var(--raise); }
+button.gtr-level { cursor: pointer; font-family: inherit; background: transparent; }
+button.gtr-level:hover { filter: brightness(1.2); }
+.gtr-main button:focus-visible, .gtd-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.gtr-info { padding: 0 8px; min-width: 32px; font-size: 13px; opacity: .7; }
+.gtr-info:hover { opacity: 1; }
+.gtd-chip { color: var(--err); }
+.gtd-chip.review_outcome { color: var(--accent); }
+.gtd-chip.stalled { color: var(--dim); }
+
+.gtd-panel { margin: 6px 0 4px 1.4em; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 10px; background: var(--bg, var(--panel)); }
+.gtd-panel:focus { outline: none; }
+.gtd-bar { display: flex; align-items: center; gap: 8px; }
+.gtd-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.gtd-sec { border-top: 1px solid var(--line); padding: 6px 0 2px; }
+.gtd-sec:first-of-type { border-top: 0; }
+.gtd-head { margin: 0 0 4px; font-size: 12px; font-weight: 700; color: var(--dim); }
+.gtd-line { margin: 2px 0; font-size: 13px; overflow-wrap: anywhere; }
+.gtd-unset { color: var(--err); font-size: 13px; }
+.gtd-ask, .gtd-move { margin-top: 4px; font-size: 12px; }
+.gtd-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.gtd-threads, .gtd-ms, .gtd-warn-list { list-style: none; margin: 2px 0; padding: 0; }
+.gtd-thread-go { all: unset; cursor: pointer; display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; width: 100%; padding: 3px 0; font-size: 13px; }
+.gtd-thread-go:hover .gtr-thread-title { color: var(--accent); }
+.gtd-thread-go:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+.gtd-thread.you .gtd-go { color: var(--me); font-weight: 600; }
+.gtd-go { font-size: 12px; margin-left: auto; white-space: nowrap; }
+.gtd-at { font-size: 11px; }
+.gtd-ms-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 3px 0; font-size: 13px; }
+.gtd-ms-name { min-width: 0; overflow-wrap: anywhere; }
+.gtd-ms-next { font-size: 12px; }
+.gtd-ms-note { font-size: 12px; color: var(--dim); }
+.gtd-warn { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 3px 0; font-size: 13px; }
+.gtd-warn-text { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
+.gtr-finding .gtd-ask, .gtr-finding .gtd-move { margin-top: 0; }
+
+@media (max-width: 720px) {
+  .gtd-panel { margin-left: 0; }
+  .gtd-thread-go .gtr-thread-title { white-space: normal; }
+}
