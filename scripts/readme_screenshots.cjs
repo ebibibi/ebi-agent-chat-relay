@@ -29,6 +29,7 @@ const item = (id, title, o = {}) => {
     ai: o.next ? { priority: o.priority ?? 2, due_at: o.due_at || null, reason: o.why || '', next_step: o.next,
       ready: true, ready_at: null, waiting_for: o.waiting_for || null, place: o.place || null, updated_at: ago(5) } : null,
     priority_by: o.next ? 'ai' : null, focus: o.focus ?? null, actionable: o.focus ? true : null,
+    started_by: o.auto || o.parent ? 'auto' : 'human',
   };
 };
 
@@ -46,14 +47,14 @@ const items = [
     next: 'Choose: drop 3.11 in v3 or keep it one more release', why: 'The agent laid out both options and needs a decision', focus: 110, project: 'sdk' }),
   item('t108', 'Approve the production deploy of v1.9.4', { status: 'action', priority: 1, place: 'Office', backend: 'codex', model: SOL, age: 55,
     next: 'Approve the deployment gate in the CI portal', why: 'Staging is green; the gate needs a human approval', focus: 80, project: 'storefront' }),
-  item('t109', 'Investigate the flaky CI job on main', { status: 'running', backend: 'claude', model: SONNET, ctx: 63, age: 1, project: 'platform' }),
+  item('t109', 'Investigate the flaky CI job on main', { auto: true, status: 'running', backend: 'claude', model: SONNET, ctx: 63, age: 1, project: 'platform' }),
   item('t110', 'Draft the v2.0 launch blog post', { status: 'review', backend: 'pi', model: 'anthropic/claude-sonnet-5-5', age: 70, project: 'marketing',
     next: 'Review the draft and suggest a title', why: 'Draft attached; publishing waits for your approval' }),
-  item('t111', 'Nightly dependency audit', { status: 'done', backend: 'codex', model: 'gpt-6.1-mini', age: 400, project: 'platform' }),
+  item('t111', 'Nightly dependency audit', { auto: true, status: 'done', backend: 'codex', model: 'gpt-6.1-mini', age: 400, project: 'platform' }),
   item('t112', 'Benchmark the search index rebuild', { status: 'error', backend: 'agui', age: 95, project: 'platform',
     next: 'Retry after the staging database is back', why: 'The run failed because staging was unreachable' }),
   item('t113', 'Refactor the shipping-rate calculator', { status: 'idle', backend: 'codex', model: SOL, age: 300, project: 'storefront' }),
-  item('t114', 'Weekly metrics summary', { status: 'candidate', backend: 'claude', model: 'claude-haiku-5-5', age: 600, project: 'ops' }),
+  item('t114', 'Weekly metrics summary', { auto: true, status: 'candidate', backend: 'claude', model: 'claude-haiku-5-5', age: 600, project: 'ops' }),
 ];
 
 const guide = {

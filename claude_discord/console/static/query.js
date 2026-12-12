@@ -5,6 +5,7 @@
 //   status:waiting,review         a comma means OR — any of the values
 //   p:0  p:<=1  priority:>2       priority, with = < <= > >=
 //   project:site  place:office  backend:codex  model:opus  origin:console  dir:ccdb  title:draft
+//   start:auto|human  (who started the thread: the relay on its own, or a person)
 //   list:me  (the list an item lives in: focus lists aside, the bucket — me, ai, todo, done …)
 //   is:running|pinned|overdue|paused|child|thread|capture|done|open
 //   has:tag|due|project|place|workspace
@@ -60,6 +61,7 @@ window.ConsoleQuery = (() => {
     backend: (vs) => (i) => vs.includes(lower(i.backend)),
     model: (vs) => (i) => contains(i.model, vs),
     origin: (vs) => (i) => vs.includes(lower(i.origin)),
+    start: (vs) => vs.every((v) => v === "auto" || v === "human") ? (i) => vs.includes(lower(i.started_by)) : null,
     dir: (vs) => (i) => contains(i.working_dir, vs),
     title: (vs) => (i) => contains(i.title, vs) || contains(i.thread_name, vs),
     is: (vs) => vs.every((v) => IS[v]) ? (i) => vs.some((v) => IS[v](i)) : null,

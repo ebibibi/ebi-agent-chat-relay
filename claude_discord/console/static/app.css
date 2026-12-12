@@ -168,6 +168,13 @@ button.slash-now:hover { border-color: var(--accent); }
 .row.fresh .title { font-weight: 700; color: #fff; }
 .row.fresh .title::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0;
   border-radius: 50%; background: var(--accent); vertical-align: middle; }
+/* Started by the relay on its own (schedule, spawn, alert): a teal stripe and tint, so what a
+   person asked for stands apart at a glance. Pinned and selected rows keep their own look. */
+.row.by-auto:not(.pinned):not(.sel) { border-left-color: var(--ai); background: color-mix(in srgb, var(--ai) 7%, transparent); }
+.row.by-auto:not(.pinned):not(.sel):hover { background: color-mix(in srgb, var(--ai) 12%, var(--panel)); }
+.row.by-auto:not(.fresh) .title { color: color-mix(in srgb, var(--text) 82%, var(--ai)); }
+.tag.started-auto { white-space: nowrap; color: var(--ai); border-color: color-mix(in srgb, var(--ai) 55%, transparent);
+  background: color-mix(in srgb, var(--ai) 12%, transparent); }
 /* Selection wins over unread and pinned state; inset outline never changes row size. */
 .row.sel, .row.fresh.sel, .row.pinned.sel {
   background: #203b65; border-left-color: #9cbcff;

@@ -10,6 +10,7 @@ the outcome marker in it, and its messages — is kept here instead.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -25,6 +26,8 @@ MAX_NAME_CHARS = 200
 #: One stored message. The model's answer is never split for the console, so
 #: the cap is a guard against a runaway, not a rendering limit.
 MAX_MESSAGE_CHARS = 100_000
+#: Conversations per query in :meth:`ConversationRepository.openings` (SQLite's variable limit).
+_OPENINGS_BATCH = 500
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS console_conversations (
@@ -195,6 +198,32 @@ class ConversationRepository:
                 (query, limit),
             )
         return [dict(row) for row in rows]
+
+    async def openings(
+        self, thread_keys: Iterable[int], per_thread: int
+    ) -> dict[int, list[tuple[str, bool, str]]]:
+        """The first *per_thread* messages of each conversation: ``(author, is_bot, text)``.
+
+        Ordered like :meth:`history` (by time, then id). Only the first 200 characters of
+        each message are read: callers look at how a thread opened, not at what it says.
+        """
+        keys = sorted({int(k) for k in thread_keys})
+        out: dict[int, list[tuple[str, bool, str]]] = {}
+        async with pooled_connect(self._db_path) as db:
+            for start in range(0, len(keys), _OPENINGS_BATCH):
+                batch = keys[start : start + _OPENINGS_BATCH]
+                marks = ",".join("?" * len(batch))
+                rows = await db.execute_fetchall(
+                    "SELECT thread_key, author, is_bot, substr(content, 1, 200) FROM ("
+                    " SELECT thread_key, author, is_bot, content, ROW_NUMBER() OVER ("
+                    "  PARTITION BY thread_key ORDER BY created_at, id) AS n"
+                    f" FROM console_messages WHERE thread_key IN ({marks})"
+                    ") WHERE n <= ? ORDER BY thread_key, n",
+                    (*batch, per_thread),
+                )
+                for key, author, is_bot, text in rows:
+                    out.setdefault(int(key), []).append((str(author), bool(is_bot), str(text)))
+        return out
 
     async def history(self, thread_key: int, limit: int) -> list[ConsoleMessage]:
         """The latest *limit* messages, oldest first."""
