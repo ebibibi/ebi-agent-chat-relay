@@ -36,7 +36,7 @@ _AGENT_EMBED_COLORS = frozenset({COLOR_ASK, COLOR_ERROR, 0x00BFFF})
 _SUBTEXT = re.compile(r"^-# ")
 # "[WAIT FINISHED — automatic continuation]", "[MESSAGE FROM ANOTHER AI SESSION — …]".
 _AUTOMATIC_PROMPT = re.compile(r"^\[[A-Z][A-Z0-9 _/#-]*(?:—[^\]\n]*)?\]")
-# "🟡 <@123> The agent has finished — your reply is needed here."
+# "🟡 <@123> A decision card is waiting for you: …" (the end-of-turn ping)
 _PING = re.compile(r"^\S{1,2} <@!?\d+> ")
 # The footer after each turn: a single code block with the API / usage lines.
 _FOOTER = re.compile(r"^```\n(?:\U0001f517 API:|[^\n]*\U0001f9e0)[\s\S]*```$")

@@ -19,6 +19,7 @@ import asyncio
 import contextlib
 import logging
 import re
+import time
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -642,6 +643,55 @@ async def _get_pr_completion_prompt(
     return build_completion_prompt(prs, waits_available=_waits_available(config))
 
 
+async def _get_question_nudge_prompt(
+    config: RunConfig,
+    *,
+    session_id: str | None,
+    final_text: str | None,
+    final_error: str | None,
+) -> str | None:
+    """One automatic follow-up when the reply ends with an ask but no card was sent.
+
+    Conservative on purpose (see :mod:`claude_discord.question_nudge`): every
+    precondition that makes a card impossible or unnecessary skips the nudge.
+    """
+    from .. import question_nudge
+
+    thread_key = config.surface.thread_key
+    if (
+        not question_nudge.enabled()
+        or config.question_nudge_rerun
+        or session_id is None
+        or final_error is not None
+        or getattr(config.runner, "api_port", None) is None
+        or not question_nudge.wants_human(final_text)
+    ):
+        return None
+    since = config.turn_started_at
+    if since is not None and question_nudge.marked_since(thread_key, since):
+        return None
+
+    # Ending the turn to wait for CI is the right move; the wait resumes it.
+    wait_repo = _waits_repo_if_available(config)
+    if wait_repo is not None:
+        try:
+            if thread_key in await wait_repo.active_thread_ids():
+                return None
+        except Exception:
+            logger.warning("Could not read waits for the question nudge", exc_info=True)
+            return None
+
+    logger.info("Question left in text in thread %d — nudging once", thread_key)
+    with contextlib.suppress(Exception):
+        await config.surface.send_notice(
+            Notice(
+                level=NoticeLevel.SUBTLE,
+                body="Question left in the text — asking the agent once to send it as a card",
+            )
+        )
+    return question_nudge.build_nudge_prompt(final_text or "")
+
+
 def _waits_repo_if_available(config: RunConfig) -> WaitRepository | None:
     from .. import waits
 
@@ -674,6 +724,8 @@ async def run_claude_with_config(config: RunConfig) -> str | None:
     Returns:
         The final session_id, or None if the run failed.
     """
+    if config.turn_started_at is None:
+        config = replace(config, turn_started_at=time.monotonic())
     wrap_up = _WrapUp()
     try:
         return await _run_turn(config, wrap_up)
@@ -864,6 +916,23 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
         )
         wrap_up.end()
         return await run_claude_with_config(completion_config)
+
+    # A question or request left only in the reply's text: resume once so the
+    # agent sends it as a decision card (or ends quietly if nothing is needed).
+    nudge_prompt = await _get_question_nudge_prompt(
+        config,
+        session_id=session_id,
+        final_text=processor.final_assistant_text,
+        final_error=processor.final_error,
+    )
+    if nudge_prompt is not None:
+        nudge_config = replace(
+            _carry_unread(config.with_prompt(nudge_prompt), unread),
+            session_id=session_id,
+            question_nudge_rerun=True,
+        )
+        wrap_up.end()
+        return await run_claude_with_config(nudge_config)
 
     # Terminal path. The compact/ask reruns above delegate to a nested
     # run_claude_with_config call, which reaches its own terminal return — so the

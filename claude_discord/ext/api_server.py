@@ -38,6 +38,7 @@ from aiohttp import web
 from claude_code_core.thread_search import run_thread_search
 from claude_code_core.transcript_search import default_transcripts_root
 
+from .. import question_nudge
 from ..automation_ai import AutomationAIPolicy, entry_ai, valid_job_id
 from ..automation_routes import ControlPlaneRoutes
 from ..backend_settings import ALL_BACKENDS
@@ -414,6 +415,8 @@ class ApiServer:
         set_system_closer(self.auto_closer.close)
         # A child that stops without reporting still tells its parent (parent_notify).
         set_turn_end_reporter(self.report_turn_end)
+        # The end-of-turn ping names an open card instead of firing every turn (#1926).
+        question_nudge.set_open_card_probe(self.open_card_titles)
         self.attention_params: AttentionParams | None = None
         # Where Claude Code transcripts live, for /api/search?body=1. Falls back
         # to the standard ~/.claude/projects location so body search is
@@ -731,6 +734,7 @@ class ApiServer:
 
         clear_system_closer(self.auto_closer.close)
         clear_turn_end_reporter(self.report_turn_end)
+        question_nudge.clear_open_card_probe(self.open_card_titles)
         if self._runner:
             await self._runner.cleanup()
         if self._ext_runner:
@@ -2416,6 +2420,7 @@ class ApiServer:
         response = await self._apply_thread_outcome(thread_id, outcome)
         if response.status not in (200, 202):
             return response
+        question_nudge.note_marked(thread_id)
         await self._report_to_parent(thread_id, outcome, response)
         stored = await remember_mark(self.decision_repo, thread_id, outcome, spec)
         extra: dict[str, Any] = {}
@@ -2487,6 +2492,22 @@ class ApiServer:
         return await notifier.on_outcome(
             thread_id, outcome, thread_name=thread_name, changed=changed
         )
+
+    async def open_card_titles(self, thread_id: int) -> list[str] | None:
+        """Titles of the decision cards open in *thread_id*, oldest first.
+
+        ``None`` when no card store is wired: the caller cannot tell, so it keeps
+        its old behaviour.
+        """
+        repo = self.decision_repo
+        if repo is None:
+            return None
+        try:
+            cards = await repo.list_open()
+        except Exception:
+            logger.exception("open cards of thread %d could not be read", thread_id)
+            return []
+        return [c.title for c in cards if c.thread_id == thread_id]
 
     async def report_turn_end(self, thread_id: int) -> str:
         """Tell an opted-in child's parent that its turn ended without a report."""
