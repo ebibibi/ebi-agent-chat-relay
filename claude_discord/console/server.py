@@ -146,6 +146,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Standing conversations the board leaves out: feeds written for agents, not people (#1930).
+_HIDDEN_STANDING = frozenset({"lounge"})
+
 STATIC_DIR = Path(__file__).parent / "static"
 API_PREFIX = "/console/api"
 #: Mutations must carry this header. A cross-site form or fetch cannot set a
@@ -2568,6 +2571,8 @@ class ConsoleServer:
             logger.exception("console: could not read conversations")
             return []
         standing = await self._standing_keys()
+        # The AI Lounge is where agent sessions coordinate; people do not read it,
+        # so the Console does not list it at all (#1930). The echo still lands.
         return [
             ThreadSnapshot(
                 thread_id=c.thread_key,
@@ -2577,6 +2582,7 @@ class ConsoleServer:
                 standing=standing.get(c.thread_key),
             )
             for c in conversations
+            if standing.get(c.thread_key) not in _HIDDEN_STANDING
         ]
 
     async def _standing_keys(self) -> dict[int, str]:
