@@ -36,6 +36,8 @@ window.ConsoleGoalTree = (() => {
       ask_sent: "Sent to the AI", ask_open: "↗ Open the thread",
       out: (n) => `Taken out (${n})`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "running", yours_hint: "waiting on you",
       next: "Next:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `next milestone: ${n}`,
+      ms_pct: (d, t, p) => `🏁 ${d}/${t} ${p}%`, ms_roll_hint: (n) => `Milestones of ${n} project(s) under this goal, added up`,
+      ms_roll_next: (m) => `Next milestone: ${m.name}${m.date ? ` (${m.date})` : ""} — ${m.project}`,
       done_when: "Done when:", no_done_when: "🎯 done-when not written", open: "Open", close: "Close",
       threads: (n) => `🧵 ${n}`, threads_hint: "Conversations placed here", none: "Nothing here yet.",
       menu: "Move", menu_hint: "Choose where this goes in the tree", put: "🎯 Put under a goal ▾",
@@ -88,6 +90,8 @@ window.ConsoleGoalTree = (() => {
       ask_sent: "AIに頼みました", ask_open: "↗ スレッドを開く",
       out: (n) => `外したもの（${n}）`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "実行中", yours_hint: "あなた待ち",
       next: "次:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `次のマイルストーン: ${n}`,
+      ms_pct: (d, t, p) => `🏁 ${d}/${t} ${p}%`, ms_roll_hint: (n) => `配下のプロジェクト ${n}件のマイルストーンの合計`,
+      ms_roll_next: (m) => `次のマイルストーン: ${m.name}${m.date ? `（${m.date}）` : ""} — ${m.project}`,
       done_when: "完了条件:", no_done_when: "🎯 完了条件が未定義", open: "開く", close: "閉じる",
       threads: (n) => `🧵 ${n}`, threads_hint: "ここに入っているスレッド", none: "まだ何もありません。",
       menu: "移す", menu_hint: "木のどこに置くかを選ぶ", put: "🎯 目標の木に入れる ▾",
@@ -352,13 +356,42 @@ window.ConsoleGoalTree = (() => {
   }
 
   function milestones(node) {
-    const m = node.milestones;
+    const roll = node.kind === "pillar" ? node.rollup : null;
+    const m = roll || node.milestones;
     if (!m || !m.total) return null;
     const l = L();
     const pct = Math.round((m.done / m.total) * 100);
-    return h("span", { class: "gtr-ms", title: m.next ? l.ms_next(m.next.name) : "" },
+    const title = roll ? [l.ms_roll_hint(roll.projects), roll.next ? l.ms_roll_next(roll.next) : ""].filter(Boolean).join("\n")
+      : m.next ? l.ms_next(m.next.name) : "";
+    return h("span", { class: "gtr-ms" + (roll ? " roll" : ""), title },
       h("span", { class: "gtr-bar", role: "img", "aria-label": `${m.done}/${m.total}` }, h("i", { style: { width: `${pct}%` } })),
-      h("span", { text: l.ms(m.done, m.total) }));
+      h("span", { text: roll ? l.ms_pct(m.done, m.total, pct) : l.ms(m.done, m.total) }));
+  }
+
+  // -- how much a goal gets done (the old dashboard's numbers, goals.py _progress) --------------
+  const dash = () => window.ConsoleGoalsDash;
+  function level(node) {
+    const p = node.progress;
+    const d = dash();
+    if (node.kind !== "pillar" || !p || !d) return null;
+    const s = d.strings();
+    const hints = data.basis === "human" ? s.level_hint : s.level_hint_all;
+    return h("span", { class: `gd-level gtr-level ${p.level}`, title: hints[p.level], text: s.level[p.level] });
+  }
+
+  // Under a goal's heading: its metric (current / target, change), the person's time on it and
+  // the next milestone of its projects.
+  function goalFacts(node) {
+    const d = dash();
+    if (node.kind !== "pillar" || !d) return null;
+    const s = d.strings();
+    const p = node.progress || {};
+    const next = node.rollup?.next;
+    return h("div", { class: "gtr-facts-line" },
+      d.metricBlock(node),
+      h("span", { class: "gd-row-num", title: s.touched_hint, text: s.touched_short(p.touched_7 || 0, p.touched_30 || 0) }),
+      p.ai_only_7 ? h("span", { class: "gd-ai-only", title: s.ai_only_hint, text: s.ai_only(p.ai_only_7) }) : null,
+      next ? h("span", { class: "dim gtr-ms-next", text: L().ms_roll_next(next) }) : null);
   }
 
   function nextLine(node) {
@@ -388,6 +421,7 @@ window.ConsoleGoalTree = (() => {
     return h("div", { class: `gtr-line depth-${Math.min(depth, 4)}` + (head ? " gtr-head" : ""), "data-node": node.id, title: why },
       h("div", { class: "gtr-main" },
         titleNode,
+        level(node),
         ...live(node),
         milestones(node),
         items ? h("button", { type: "button", class: "gtr-chip gtr-threads" + (threadsShown.has(node.id) ? " on" : ""),
@@ -400,6 +434,7 @@ window.ConsoleGoalTree = (() => {
         href ? h("a", { class: "gtr-note", href, title: href.slice(6), text: l.note }) : null,
         node.kind !== "pillar" ? h("button", { type: "button", class: "btn ghost gtr-menu", title: l.menu_hint, "aria-label": l.menu_hint,
           onclick: (e) => picker(node, e.currentTarget), text: "⋯" }) : null),
+      head ? goalFacts(node) : null,
       head && node.done_when ? h("div", { class: "gtr-done dim", text: `${l.done_when} ${node.done_when}` }) : null,
       nextLine(node));
   }
@@ -626,8 +661,13 @@ window.ConsoleGoalTree = (() => {
     const l = L();
     const facts = [];
     if (data.unbound?.length) facts.push(l.unbound(data.unbound.length));
+    const d = dash();
+    const rate = data.focus_rate || {};
+    const tiles = d ? ["7", "30"].filter((k) => rate[k]).map((k) => d.rateTile(rate[k])) : [];
+    const s = d?.strings();
     return h("div", { class: "gtr-top" },
       h("div", { class: "gtr-heading" }, h("strong", { text: l.title }), h("span", { class: "gtr-badge", text: l.preview })),
+      tiles.length ? h("div", { class: "gd-rates gtr-rates", title: data.basis === "human" ? s.basis_human : s.basis_all }, ...tiles) : null,
       facts.length ? h("div", { class: "dim gtr-facts", text: facts.join(" · ") }) : null,
       h("span", { class: "gtr-spacer" }),
       h("div", { class: "gtr-checks" },

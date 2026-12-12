@@ -13,7 +13,8 @@ const node = (id, extra) => ({id, children: [], items: [], counts: counts(), why
 function tree() {
   return {
     available: true, sig: 's1', note: {path: '02_Contexts/目標.md', revision: 'n1', modified: 0},
-    roots: ['p:work', 'p:health'], loose: ['f:Music'], unbound: ['t9'], stale: 3, out: 0,
+    roots: ['p:work', 'p:health'], loose: ['f:Music'], unbound: ['t9'], stale: 3, out: 0, basis: 'human',
+    focus_rate: {7: {days: 7, linked: 6, total: 8, unlinked: 2, percent: 75}, 30: {days: 30, linked: 9, total: 20, unlinked: 11, percent: 45}},
     stale_paths: [
       {path: 'Old/Site', count: 3, guess: 'Clients/Site', archive: null, threads: [{id: 't7', title: 'Old site thread', status: 'idle'}]},
       {path: 'Office/アンケート集計', count: 2, guess: null, archive: 'Office/_archive/アンケート集計',
@@ -24,9 +25,13 @@ function tree() {
     nodes: {
       'p:work': node('p:work', {kind: 'pillar', pillar: 'work', title: '仕事', number: '1️⃣', state: 'active',
         done_when: '契約を継続する', parent: null, why: 'heading', children: ['f:Clients', 'f:Products/Relay'],
-        counts: counts({running: 1, yours: 1, open: 3})}),
+        counts: counts({running: 1, yours: 1, open: 3}),
+        metrics: [{name: '継続契約', current: '2', target: '5社', previous: '1', delta: 1, text: '継続契約 2 / 5社'}],
+        progress: {level: 'good', touched_7: 4, touched_30: 9, ai_only_7: 2},
+        rollup: {done: 7, total: 12, projects: 2, next: {name: 'Launch', date: '2027-01-15', project: 'Site'}}}),
       'p:health': node('p:health', {kind: 'pillar', pillar: 'health', title: '健康', number: '2️⃣', state: 'active',
-        parent: null, why: 'heading', focus: '毎朝体重を記録'}),
+        parent: null, why: 'heading', focus: '毎朝体重を記録', metrics: [],
+        progress: {level: 'none', touched_7: 0, touched_30: 0, ai_only_7: 0}, rollup: null}),
       'f:Clients': node('f:Clients', {kind: 'context', path: 'Clients', title: 'Clients', parent: 'p:work', why: 'frontmatter',
         setting: 'work', default: null, file: '02_Contexts/Clients/AGENTS.md', revision: 'r-clients', follow: 1,
         children: ['f:Clients/Site'], counts: counts({yours: 1, open: 2}), items: ['t2']}),
@@ -351,4 +356,35 @@ test('On a phone the archived threads and the ask box fit', {timeout: 60000}, as
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(width <= 390, `no sideways scroll (${width})`);
   await page.screenshot({path: shot('goal-tree-phone-archived.png'), fullPage: true});
+});
+
+test('Each goal shows how far it has come: engagement, metric, milestones, focus rate', {timeout: 60000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  for (const viewport of [{width: 1440, height: 1000}, {width: 390, height: 844}]) {
+    const {page} = await open(browser, viewport);
+    await page.locator('.gtr-card').first().waitFor();
+    const rates = page.locator('.gtr-rates .gd-rate');
+    assert.equal(await rates.count(), 2, 'the focus rate of the last 7 and 30 days');
+    assert.match(await rates.nth(0).innerText(), /直近7日[\s\S]*75%[\s\S]*6 \/ 8/);
+    assert.match(await rates.nth(1).innerText(), /45%/);
+    const work = page.locator('.gtr-card[data-node="p:work"] .gtr-head');
+    assert.match(await work.locator('.gtr-level').innerText(), /ちゃんとやっている/);
+    assert.match(await work.locator('.gtr-ms.roll').innerText(), /🏁 7\/12 58%/);
+    assert.match(await work.locator('.gtr-ms.roll').getAttribute('title'), /プロジェクト 2件[\s\S]*Launch（2027-01-15） — Site/);
+    const facts = await work.locator('.gtr-facts-line').innerText();
+    assert.match(facts, /継続契約\s*2\s*\/ 5社\s*▲1/);
+    assert.match(facts, /あなた 4件\/7日 · 9件\/30日/);
+    assert.match(facts, /次のマイルストーン: Launch（2027-01-15） — Site/);
+    const health = page.locator('.gtr-card[data-node="p:health"] .gtr-head');
+    assert.match(await health.locator('.gtr-level').innerText(), /全然取り組めていない/);
+    assert.match(await health.locator('.gtr-facts-line').innerText(), /指標未設定/);
+    assert.equal(await health.locator('.gtr-ms').count(), 0, 'no milestones below: no bar');
+    // A folder gets no engagement chip: that is a goal's number.
+    assert.equal(await page.locator('.gtr-line[data-node="f:Clients"] .gtr-level').count(), 0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(overflow, false, `no sideways scroll at ${viewport.width}px`);
+    await page.screenshot({path: shot(`goal-tree-metrics-${viewport.width}.png`), fullPage: false});
+    await page.close();
+  }
 });

@@ -182,11 +182,19 @@ class GoalTreeRoutes:
             return [], None
         return gt.parse_pillars(note["text"]), note
 
-    def _compose(self, items: list[dict[str, Any]]) -> dict[str, Any]:
-        return self.compose_for_check(items)[0]
+    def _compose(
+        self, items: list[dict[str, Any]], human_at: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        return self.compose_for_check(items, human_at)[0]
+
+    async def _human_at(self) -> dict[str, str] | None:
+        """The person's last message per thread, from the goals routes' cached reader."""
+        routes = getattr(self.server, "goal_routes", None)
+        reader = getattr(routes, "_human_at", None)
+        return await reader() if reader is not None else None
 
     def compose_for_check(
-        self, items: list[dict[str, Any]]
+        self, items: list[dict[str, Any]], human_at: dict[str, str] | None = None
     ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any], list[dict[str, Any]]]:
         """The tree (as GET answers it), the Workspace entries, each project's ``status:`` and
         stated date, and the board items with their bindings (done ones included)."""
@@ -208,7 +216,7 @@ class GoalTreeRoutes:
                 pillar["linked"] = gl.resolve_projects(
                     pillar, resolve, note["path"], projects
                 ) + gl.resolve_contexts(pillar, resolve, note["path"], kinds)
-        tree = gt.build(pillars, folders, bound, now=datetime.now(UTC))
+        tree = gt.build(pillars, folders, bound, now=datetime.now(UTC), human_at=human_at)
         # Bindings to folders that are gone, read before bind_items re-guesses them.
         known = {f["path"] for f in folders}
         tree["stale_paths"] = gt.stale_paths(items, known, archived=self._archived)
@@ -224,8 +232,9 @@ class GoalTreeRoutes:
         if self.server.workspace.root is None:
             return web.json_response({"available": False, "reason": "workspace"})
         items = await self.server._board_items()
+        human_at = await self._human_at()
         try:
-            data = await asyncio.to_thread(self._compose, items)
+            data = await asyncio.to_thread(self._compose, items, human_at)
         except (WorkspaceError, OSError, UnicodeError):
             logger.exception("console: goal tree unreadable")
             return _error("Could not read the goal tree", 500)

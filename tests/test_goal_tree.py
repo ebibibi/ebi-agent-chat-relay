@@ -326,3 +326,96 @@ def test_a_note_link_agreeing_with_the_folders_keeps_the_folder_parent():
     assert nodes["f:Co/inside"]["parent"] == "f:Co"
     assert nodes["f:Co/products"]["parent"] == f"p:{gl.goal_id('Products')}"
     assert nodes["f:Other/elsewhere"]["parent"] == "p:work"
+
+
+# -- how far each goal has come ---------------------------------------------------------------
+def _ms(done, total, name=None, date=None):
+    return {"done": done, "total": total, "next": {"name": name, "date": date} if name else None}
+
+
+def test_a_pillar_adds_up_the_milestones_of_every_project_below_it():
+    pillars = gt.parse_pillars(NOTE)
+    folders = [
+        {**folder("A", setting="work")},
+        {**folder("A/p", "project"), "milestones": _ms(2, 3, "late", "2027-03-01")},
+        {**folder("B", setting="clients")},
+        {**folder("B/q", "project"), "milestones": _ms(1, 4, "soon", "2027-01-05")},
+        {**folder("B/r", "project"), "milestones": _ms(0, 0)},
+        {**folder("C", setting="top")},
+        {**folder("C/s", "project"), "milestones": _ms(5, 5)},
+    ]
+    nodes = gt.build(pillars, folders, [], now=NOW)["nodes"]
+    work = nodes["p:work"]["rollup"]
+    # The sub-pillar's project counts for the pillar above it too; a table of 0 does not.
+    assert work == {
+        "done": 3,
+        "total": 7,
+        "projects": 2,
+        "next": {"name": "soon", "date": "2027-01-05", "project": "q"},
+    }
+    assert nodes["p:clients"]["rollup"]["total"] == 4
+    assert nodes[f"p:{gl.goal_id('Health')}"]["rollup"] is None
+    assert "rollup" not in nodes["f:C"]
+
+
+def test_an_undated_next_milestone_comes_after_a_dated_one():
+    folders = [
+        folder("A", setting="work"),
+        {**folder("A/p", "project"), "milestones": _ms(0, 1, "someday")},
+        {**folder("A/q", "project"), "milestones": _ms(0, 1, "dated", "2027-06-01")},
+    ]
+    nodes = gt.build(gt.parse_pillars(NOTE), folders, [], now=NOW)["nodes"]
+    assert nodes["p:work"]["rollup"]["next"]["name"] == "dated"
+
+
+def test_a_pillar_gets_the_dashboard_engagement_from_the_person_s_threads():
+    pillars = gt.parse_pillars(NOTE)
+    folders = [folder("A", setting="clients")]
+    recent = "2026-12-09T00:00:00+00:00"
+    items = [
+        item("t1", "A", thread_id=1, last_activity_at=recent),
+        item("t2", "A", thread_id=2, last_activity_at=recent),
+        item("t3", "A", thread_id=3, last_activity_at=recent),
+        # Finished long ago: off the tree, still counted like the dashboard (30-day window).
+        item("t4", "A", thread_id=4, bucket="done", last_activity_at="2026-11-20T00:00:00+00:00"),
+        item("t5", "A", thread_id=5, archived=True, last_activity_at=recent),
+    ]
+    human = {"1": recent, "2": recent, "3": recent, "4": "2026-11-20T00:00:00+00:00"}
+    nodes = gt.build(pillars, folders, items, now=NOW, human_at=human)["nodes"]
+    clients = nodes["p:clients"]["progress"]
+    assert clients["level"] == "good"
+    assert clients["touched_7"] == 3
+    assert clients["touched_30"] == 4
+    # The parent pillar sees its sub-pillar's work; a pillar with none is red.
+    assert nodes["p:work"]["progress"]["level"] == "good"
+    assert nodes[f"p:{gl.goal_id('Health')}"]["progress"]["level"] == "none"
+    assert "progress" not in nodes["f:A"]
+
+
+def test_the_ai_working_alone_does_not_count_as_the_person_s_time():
+    pillars = gt.parse_pillars(NOTE)
+    recent = "2026-12-09T00:00:00+00:00"
+    items = [item("t1", "A", thread_id=1, last_activity_at=recent)]
+    nodes = gt.build(pillars, [folder("A", setting="work")], items, now=NOW, human_at={})["nodes"]
+    progress = nodes["p:work"]["progress"]
+    assert progress["level"] == "none"
+    assert progress["ai_only_7"] == 1
+
+
+def test_focus_rate_counts_threads_under_any_goal():
+    pillars = gt.parse_pillars(NOTE)
+    folders = [folder("A", setting="clients"), folder("B", setting="top")]
+    recent = "2026-12-09T00:00:00+00:00"
+    items = [
+        item("t1", "A", thread_id=1, last_activity_at=recent),
+        item("t2", "B", thread_id=2, last_activity_at=recent),
+        item("t3", None, thread_id=3, last_activity_at=recent),
+        item("t4", tags=["goal:work"], thread_id=4, last_activity_at=recent),
+        item("t5", "A", thread_id=5, last_activity_at="2026-11-25T00:00:00+00:00"),
+    ]
+    tree = gt.build(pillars, folders, items, now=NOW)
+    assert tree["basis"] == "all"
+    week, month = tree["focus_rate"]["7"], tree["focus_rate"]["30"]
+    assert (week["linked"], week["total"], week["percent"]) == (2, 4, 50)
+    assert (month["linked"], month["total"]) == (3, 5)
+    assert gt.build(pillars, folders, items, now=NOW, human_at={})["basis"] == "human"
