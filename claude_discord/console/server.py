@@ -2305,9 +2305,11 @@ class ConsoleServer:
     def _files_dir(self) -> Path | None:
         return self.sessions.frontend.files_dir if self.sessions is not None else None
 
-    async def _attach_long_text(self, text: str) -> tuple[str, web.Response | None]:
-        """Keep a long user message intact in a downloadable UTF-8 file."""
-        if len(text) <= MAX_REPLY_CHARS:
+    async def _attach_long_text(
+        self, text: str, limit: int = MAX_REPLY_CHARS
+    ) -> tuple[str, web.Response | None]:
+        """Keep a user message longer than *limit* intact in a downloadable UTF-8 file."""
+        if len(text) <= limit:
             return text, None
         files_dir = self._files_dir()
         if files_dir is None:
