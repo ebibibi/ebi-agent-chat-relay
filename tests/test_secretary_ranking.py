@@ -170,8 +170,8 @@ def test_bad_new_fields_are_refused_with_the_reason(over: dict, needle: str) -> 
 
 def test_the_agent_guide_asks_for_auth_and_due_at() -> None:
     guide = agent_guide()
-    assert '"unblocks": {"kind": "auth"}' in guide
-    assert '"due_at"' in guide
+    assert "--auth" in guide and "--ai-minutes" in guide
+    assert "--due-at" in guide
 
 
 async def test_the_new_fields_survive_storage(tmp_path) -> None:

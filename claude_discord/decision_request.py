@@ -25,6 +25,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 #: The markers that hand the next move to the person; a request carries one of them.
@@ -40,8 +41,25 @@ DETAIL_FIELDS = (
     "materials",  # what to decide with: the draft, the diff, the numbers
     "deadline",  # the deadline and what happens without a decision
 )
+#: The detail parts the card itself states, which the relay copies from it when left out.
+#: The rest (``now``, ``materials``, and ``choices``/``recommendation`` of a card without
+#: them) only the agent knows; since #1946 a request without them is still a card.
+REQUIRED_DETAIL = ("about", "ask", "deadline")
 CARD_FIELDS = ("title", "context", "options", "deadline")
-_FIELDS = frozenset({*CARD_FIELDS, "detail", "key", "if_no_answer", "due_at", "unblocks"})
+#: How the person answers (docs/decision-cards.md): one tap among buttons, several boxes then
+#: send, or a short value typed into one field (with suggestion chips).
+CARD_TYPES = ("choice", "multi", "input")
+#: What a value field takes. ``text`` is one line unless the input says ``multiline``.
+INPUT_KINDS = ("text", "date", "time", "datetime", "number")
+MAX_SUGGESTIONS = 6
+MAX_SUGGESTION = 40
+MAX_PLACEHOLDER = 60
+#: A multi-select card may list this many boxes.
+MAX_MULTI_OPTIONS = 8
+_FIELDS = frozenset(
+    {*CARD_FIELDS, "detail", "key", "if_no_answer", "due_at", "unblocks", "type", "input"}
+)
+_INPUT_FIELDS = frozenset({"kind", "placeholder", "suggestions", "multiline"})
 _IF_NO_ANSWER_FIELDS = frozenset({"after", "scope"})
 _UNBLOCKS_FIELDS = frozenset({"kind", "ai_minutes"})
 #: ``auth``: a sign-in, MFA, device code, OAuth consent or token renewal — seconds for the
@@ -49,7 +67,7 @@ _UNBLOCKS_FIELDS = frozenset({"kind", "ai_minutes"})
 UNBLOCKS_KINDS = ("auth", "other")
 #: A week: an estimate beyond this is not an estimate.
 MAX_AI_MINUTES = 7 * 24 * 60
-_OPTION_FIELDS = frozenset({"label", "effect", "recommended"})
+_OPTION_FIELDS = frozenset({"label", "effect", "recommended", "input"})
 
 # Card limits, in characters. Six lines: the title, the context, up to three choices and the
 # deadline. A Japanese card the person approved was about 180 characters.
@@ -126,9 +144,38 @@ class Option:
     label: str
     effect: str
     recommended: bool = False
+    #: The kind of value this choice asks for before it is sent (``date`` for "another day").
+    input: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {"label": self.label, "effect": self.effect, "recommended": self.recommended}
+        out: dict[str, Any] = {
+            "label": self.label,
+            "effect": self.effect,
+            "recommended": self.recommended,
+        }
+        if self.input is not None:
+            out["input"] = self.input
+        return out
+
+
+@dataclass(frozen=True)
+class InputSpec:
+    """The value field of an ``input`` card: what it takes and what to offer."""
+
+    kind: str = "text"
+    placeholder: str = ""
+    suggestions: tuple[str, ...] = ()
+    multiline: bool = False
+
+    def as_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"kind": self.kind}
+        if self.placeholder:
+            out["placeholder"] = self.placeholder
+        if self.suggestions:
+            out["suggestions"] = list(self.suggestions)
+        if self.multiline:
+            out["multiline"] = True
+        return out
 
 
 @dataclass(frozen=True)
@@ -171,6 +218,9 @@ class DecisionRequestSpec:
     #: When the matter is due, machine-readable; ``deadline`` stays the human line (ADR-0041).
     due_at: datetime | None = None
     unblocks: Unblocks | None = None
+    #: How the person answers: :data:`CARD_TYPES`.
+    type: str = "choice"
+    input: InputSpec | None = None
     #: What the relay repaired before accepting it (#1909), returned to the agent as
     #: ``warnings``; never stored.
     repairs: tuple[str, ...] = ()
@@ -182,6 +232,10 @@ class DecisionRequestSpec:
             "options": [o.as_dict() for o in self.options],
             "deadline": self.deadline,
         }
+        if self.type != "choice":
+            card["type"] = self.type
+        if self.input is not None:
+            card["input"] = self.input.as_dict()
         if self.if_no_answer is not None:
             card["if_no_answer"] = self.if_no_answer.as_dict()
         if self.due_at is not None:
@@ -196,11 +250,16 @@ def has_request(body: Any) -> bool:
     return isinstance(body, Mapping) and any(name in body for name in (*CARD_FIELDS, "detail"))
 
 
-#: Returned with a mark that carried no request: the thread is marked, no card exists (#1871).
+#: Returned with a bare mark on a thread that had no open card: the relay built one (#1946).
 NO_CARD_WARNING = (
-    "No decision request in the body, so no card was created: the thread is only marked."
-    " To show the person a card, send the request (title, context, options, deadline,"
-    " detail) as the JSON body of this same call. Do not tell the person a card was sent."
+    "No decision request in the body, so the relay built a plain card from this thread's"
+    " name and your last message, answered in a text field. Send a real card next time:"
+    " ccdb-ask (see the decision requests section) builds it from arguments."
+)
+#: Returned with a bare mark on a thread whose cards are already open: they still stand.
+BARE_MARK_NOTE = (
+    "No decision request in the body: the thread is marked and its open cards still stand."
+    " No new card was created."
 )
 
 
@@ -233,8 +292,8 @@ def refusal(error: DecisionRequestError) -> dict[str, Any]:
 
 #: The field a problem message starts with, e.g. ``options[1].effect is ...``.
 _PROBLEM_FIELD = re.compile(
-    r"^(detail\.\w+|options\[\d+\]\.\w+|unblocks\.\w+|if_no_answer\.\w+"
-    r"|options|title|context|deadline|detail|key|due_at|unblocks|if_no_answer)\b"
+    r"^(detail\.\w+|options\[\d+\]\.\w+|unblocks\.\w+|if_no_answer\.\w+|input\.\w+"
+    r"|options|title|context|deadline|detail|key|due_at|unblocks|if_no_answer|input|type)\b"
 )
 
 
@@ -275,6 +334,7 @@ def parse_request(
     kind: str,
     scopes: Mapping[str, str] | None = None,
     files: list[Any] | tuple[Any, ...] = (),
+    require_material: bool = True,
 ) -> DecisionRequestSpec:
     """Validate *body* as a request of *kind*, or raise with every problem found.
 
@@ -296,7 +356,12 @@ def parse_request(
     title = _line(body, "title", MIN_TITLE, MAX_TITLE, problems)
     context = _line(body, "context", MIN_CONTEXT, MAX_CONTEXT, problems)
     deadline = _line(body, "deadline", MIN_DEADLINE, MAX_DEADLINE, problems)
-    options = _options(body.get("options"), kind, problems)
+    card_type = body.get("type", "choice")
+    if card_type not in CARD_TYPES:
+        problems.append(f"type must be one of {', '.join(CARD_TYPES)} (or left out)")
+        card_type = "choice"
+    options = _options(body.get("options"), kind, card_type, problems)
+    value_input = _input(body.get("input"), card_type, problems)
     detail = _detail(body.get("detail"), problems)
     if_no_answer = _if_no_answer(body.get("if_no_answer"), kind, options, scopes, problems)
     due_at = _due_at(body.get("due_at"), problems)
@@ -306,7 +371,11 @@ def parse_request(
         problems.append("key must be 1-40 letters, digits or _.:- (or left out)")
         key = ""
     _check_card_total(title, context, deadline, options, problems)
-    if kind == "review" and material_state(detail.get("materials"), files) == MATERIAL_NONE:
+    if (
+        require_material
+        and kind == "review"
+        and material_state(detail.get("materials"), files) == MATERIAL_NONE
+    ):
         problems.append(
             "A review must carry the thing to review: put the draft text, the diff or the "
             f"numbers themselves in detail.materials (at least {MIN_INLINE_MATERIAL} "
@@ -328,7 +397,14 @@ def parse_request(
         if_no_answer=if_no_answer,
         due_at=due_at,
         unblocks=unblocks,
+        type=card_type,
+        input=value_input,
     )
+
+
+def card_limit(options: list[Option] | tuple[Option, ...]) -> int:
+    """The card's character budget: a multi-select card may list more boxes."""
+    return MAX_CARD_CHARS + 60 * max(0, len(options) - MAX_OPTIONS)
 
 
 def card_parts(
@@ -348,12 +424,13 @@ def _check_card_total(
 ) -> None:
     parts = card_parts(title, context, deadline, options)
     total = sum(n for _, n in parts)
-    if total <= MAX_CARD_CHARS:
+    limit = card_limit(options)
+    if total <= limit:
         return
     by_part = ", ".join(f"{name} {n}" for name, n in parts)
     problems.append(
-        f"The card is {total} characters; cut at least {total - MAX_CARD_CHARS} to keep it "
-        f"within {MAX_CARD_CHARS}. By part: {by_part}. Shorten the longest lines and move "
+        f"The card is {total} characters; cut at least {total - limit} to keep it "
+        f"within {limit}. By part: {by_part}. Shorten the longest lines and move "
         "the rest into detail"
     )
 
@@ -469,22 +546,25 @@ def _text(value: Any, name: str, low: int, high: int, problems: list[str]) -> st
     return text
 
 
-def _options(value: Any, kind: str, problems: list[str]) -> list[Option]:
+def _options(value: Any, kind: str, card_type: str, problems: list[str]) -> list[Option]:
     if value is None:
+        if card_type == "input":
+            return []
         problems.append("options is required: the choices the person can answer with")
         return []
     if not isinstance(value, list):
         problems.append("options must be an array of {label, effect, recommended}")
         return []
-    least = 2 if kind == "waiting" else 1
+    least = {"choice": 1, "multi": 2, "input": 0}[card_type]
+    most = MAX_MULTI_OPTIONS if card_type == "multi" else MAX_OPTIONS
     if len(value) < least:
         problems.append(
             f"options needs at least {least} choice{'s' if least > 1 else ''} for {kind}"
         )
-    if len(value) > MAX_OPTIONS:
-        problems.append(f"options may hold at most {MAX_OPTIONS} choices; the card has six lines")
+    if len(value) > most:
+        problems.append(f"options may hold at most {most} choices for a {card_type} card")
     options: list[Option] = []
-    for index, entry in enumerate(value[:MAX_OPTIONS]):
+    for index, entry in enumerate(value[:most]):
         where = f"options[{index}]"
         if not isinstance(entry, Mapping):
             problems.append(f"{where} must be an object with label and effect")
@@ -498,16 +578,58 @@ def _options(value: Any, kind: str, problems: list[str]) -> list[Option]:
         if not isinstance(recommended, bool):
             problems.append(f"{where}.recommended must be true or false")
             recommended = False
-        options.append(Option(label, effect, recommended))
+        wants = entry.get("input")
+        if wants is not None and wants not in INPUT_KINDS:
+            problems.append(f"{where}.input must be one of {', '.join(INPUT_KINDS)}")
+            wants = None
+        options.append(Option(label, effect, recommended, wants))
     labels = [o.label for o in options]
     if len(set(labels)) != len(labels):
         problems.append("options need distinct labels: each one becomes a button")
     marked = sum(o.recommended for o in options)
-    if kind == "waiting" and len(options) >= 2 and marked != 1:
-        problems.append("Mark exactly one option as recommended")
-    elif marked > 1:
+    if card_type != "multi" and marked > 1:
         problems.append("At most one option may be recommended")
     return options
+
+
+def _input(value: Any, card_type: str, problems: list[str]) -> InputSpec | None:
+    if value is None:
+        if card_type == "input":
+            return InputSpec()
+        return None
+    shape = '{"kind": one of ' + ", ".join(INPUT_KINDS) + ', "placeholder", "suggestions": [...]}'
+    if not isinstance(value, Mapping):
+        problems.append(f"input must be {shape}")
+        return None
+    unknown = sorted(set(value) - _INPUT_FIELDS)
+    if unknown:
+        problems.append(f"input has unknown field {unknown[0]!r}; it is {shape}")
+    kind = value.get("kind", "text")
+    if kind not in INPUT_KINDS:
+        problems.append(f"input.kind must be one of {', '.join(INPUT_KINDS)}")
+        kind = "text"
+    placeholder = value.get("placeholder", "")
+    if not isinstance(placeholder, str) or len(placeholder) > MAX_PLACEHOLDER:
+        problems.append(f"input.placeholder must be a string of at most {MAX_PLACEHOLDER}")
+        placeholder = ""
+    raw = value.get("suggestions", [])
+    suggestions: list[str] = []
+    if not isinstance(raw, list) or not all(isinstance(x, str) for x in raw):
+        problems.append("input.suggestions must be an array of strings")
+    else:
+        suggestions = [x.strip() for x in raw if x.strip()]
+        if len(suggestions) > MAX_SUGGESTIONS or any(len(x) > MAX_SUGGESTION for x in suggestions):
+            problems.append(
+                f"input.suggestions: at most {MAX_SUGGESTIONS}, each within {MAX_SUGGESTION}"
+            )
+    multiline = value.get("multiline", False)
+    if not isinstance(multiline, bool):
+        problems.append("input.multiline must be true or false")
+        multiline = False
+    if card_type != "input":
+        problems.append('input belongs to a card of "type": "input"')
+        return None
+    return InputSpec(kind, placeholder.strip(), tuple(suggestions), multiline)
 
 
 def _detail(value: Any, problems: list[str]) -> dict[str, str]:
@@ -523,8 +645,12 @@ def _detail(value: Any, problems: list[str]) -> dict[str, str]:
     detail: dict[str, str] = {}
     for name in DETAIL_FIELDS:
         part = value.get(name)
+        if part is not None and not isinstance(part, str):
+            problems.append(f"detail.{name} must be a string")
+            continue
         if not isinstance(part, str) or not part.strip():
-            problems.append(f"detail.{name} is required")
+            if name in REQUIRED_DETAIL:
+                problems.append(f"detail.{name} is required")
             continue
         text = part.strip()
         if len(text) > MAX_DETAIL_PART:
@@ -553,8 +679,9 @@ def _guide_defaults(scopes: Mapping[str, str] | None) -> str:
     return (
         "\nProceeding when nobody answers: the owner approved these kinds of reversible work "
         f"in advance — {listed}. Only when your recommended option lies entirely within one "
-        'of them, add `"if_no_answer": {"after": "<ISO 8601 time with offset>", "scope": '
-        '"<key>"}` and say in `"deadline"` that you will proceed with the recommendation then. '
+        "of them, add `--if-no-answer-after <ISO 8601 time with offset> --scope <key>` "
+        '(JSON: `"if_no_answer": {"after": ..., "scope": ...}`) and say in the deadline that '
+        "you will proceed with the recommendation then. "
         "If nobody answers by that time, the relay posts an automatic notice in this thread; "
         "then do the recommended option and stay inside that scope. Never use it for "
         "publishing, sending, payment, deletion or production changes, and never on an "
@@ -563,59 +690,52 @@ def _guide_defaults(scopes: Mapping[str, str] | None) -> str:
     )
 
 
+def ask_cli_path() -> str:
+    """Where ``ccdb-ask`` lives: stdlib only, so any ``python3`` runs it."""
+    return str(Path(__file__).with_name("ask_cli.py"))
+
+
 def _guide_base() -> str:
+    cli = f"python3 {ask_cli_path()}"
     return (
-        "## Asking the user: decision requests\n"
-        "Whenever you hand the user something to decide, review or do (a ❓/👀/📋 marker), "
-        "write it as a decision request. The Console shows it as a card the user answers with "
-        'one tap: beside this thread\'s conversation (the panel "where things stand", which '
-        "appears for any thread with an open request, with or without child threads), in its "
-        "parent's panel if it has one, and on the secretary home. "
-        "The bar: someone who has forgotten this whole matter can answer from the card "
-        "alone, without opening the thread or "
-        "anything else. Write in the user's language, plainly: no internal shorthand, no IDs "
-        "or names without saying what they are.\n"
-        "A proposal or a check is a question too: when your reply ends with an offer or a "
-        'request ("shall I also …?", "tell me if this is wrong", "say so if you want '
-        'X"), send it as a ❓ card instead of leaving it in prose, where no one sees it.\n'
-        f"Card (at most six lines, {MAX_CARD_CHARS} characters in total):\n"
-        '- `"title"`: what to decide, one sentence\n'
-        '- `"context"`: what this is about, from zero, in one or two sentences; say whether '
-        "it can be undone\n"
-        '- `"options"`: 2-3 choices for a question (1-3 for a review or a task), each '
-        '`{"label": button text, "effect": one line: what happens, can it be undone, cost}`; '
-        'put `"recommended": true` on exactly one\n'
-        '- `"deadline"`: one line: by when, and what happens without a decision\n'
-        'Folded under the card, `"detail"` holds the full text: `"about"`, `"now"` (what is '
-        'happening and why you ask now), `"ask"`, `"choices"` (each and its result), '
-        '`"recommendation"` (and why), `"materials"` (the draft text, the diff, the numbers '
-        'themselves, not a link to them), `"deadline"` (and what happens without a decision).\n'
-        "Write the JSON to a file and send it as the body of the marker call: "
-        '`curl -s -X POST "$CCDB_API_URL/api/threads/$DISCORD_THREAD_ID/<marker>" '
-        '-H "Content-Type: application/json" --data-binary @request.json`. '
-        "The relay repairs small slips itself (a line a little too long, a line break) and "
-        'lists them in `"warnings"`; a request that misses a part, runs far too long or '
-        "offers nothing to choose is refused (400) with every problem listed and how to fix "
-        "it: fix those and send it again. "
-        'Two open questions in one thread need distinct `"key"` values. '
-        "The user's answer to a card arrives as a reply in the thread the card belongs to, "
-        "and that card closes by itself; so does a card you send again with the same key, and "
-        "every card when the thread is finished (🏁/✅). A reply typed in the chat and a bare "
-        "marker leave your cards open, so several can stand at once. When the user settles a "
-        "card's matter in the chat instead, close that card: "
+        "## Asking the user: decision cards\n"
+        "Whenever you hand the user something to decide, review or do, send a card. The "
+        "Console shows it beside this thread, in its parent's panel and on the secretary "
+        "home; the user answers with one tap. An offer or a check at the end of your reply "
+        '("shall I also …?", "tell me if this is wrong") is a question too: send it as a '
+        "card, not prose. Write for someone who has forgotten the whole matter, in the "
+        "user's language, without internal IDs or shorthand.\n"
+        f"Send it with ccdb-ask (`{cli} --help`):\n"
+        f'  `{cli} waiting --title "<what to decide>" --context "<what this is about, '
+        'from zero; can it be undone>" --option "<label> :: <what you will do when it is '
+        'chosen: scope, reversible, cost>" --option "..." --recommend 1 --deadline "<by when; '
+        'what happens without an answer>" [--now "<why you ask now>"] '
+        "[--materials-file <draft/diff/numbers>]`\n"
+        "Markers: `waiting` (a question), `review` (something to look at: put the thing "
+        "itself in --materials/--materials-file, or queue the file in the attachment marker "
+        "first), `action` (a task only the user can do: sign in, send, pay).\n"
+        "Make every tap a complete instruction: the label says what happens "
+        '("Merge and deploy", not "OK"), and the part after `::` is exactly what you will '
+        "do, because that text is what reaches you when it is tapped and you then proceed "
+        "without asking again. When a choice needs a value, add its kind: "
+        '`--option "Another day :: reply with the day you enter :: date"` (text, date, time, '
+        "datetime, number). Card types: one tap (default, up to 3 options); `--multi` (the "
+        "user checks several, up to 8); `--input date|text|number|time|datetime` "
+        "(one value, with `--suggest` chips). Every card also has a one-line note field "
+        "sent with the tap, and a free answer.\n"
+        "The relay accepts every card: it fills what is missing, cuts what is long and "
+        "reports it as `note:` lines; read them and do better next time. `--key <name>` "
+        "keeps two open cards apart (the same key replaces a card). An answer closes its "
+        "card; so does 🏁/✅. When the user settles a card in the chat instead, close it: "
         '`curl -s -X DELETE "$CCDB_API_URL/api/threads/$DISCORD_THREAD_ID/decisions/<key>'
-        '?reason=answered"`'
-        " (the key you sent, or `_` if you sent none). "
-        "A parent never copies a child's question: the child's card "
-        "already shows in the parent's panel, and the answer goes to the child. "
-        "An open card does not stop you: keep doing the work in this thread that is "
-        "independent of the answer, and end your turn only when nothing is left that the "
-        "answer does not decide.\n"
-        "Ranking: the secretary home puts first what the user can finish fastest for the "
-        "most agent work after it. When the card is a sign-in wait (sign-in, MFA, device "
-        'code, OAuth consent, token renewal), add `"unblocks": {"kind": "auth"}`; otherwise, '
-        'when an answer lets you work on for long, add `"unblocks": {"kind": "other", '
-        '"ai_minutes": <your estimate>}` (also allowed with auth). When there is a real '
-        'deadline, add `"due_at": "<ISO 8601 time with offset>"` beside the `"deadline"` line. '
-        "Leave them out rather than guess."
+        "?reason=answered\"` (`_` for a card without a key). A parent never copies a child's "
+        "card: it already shows in the parent's panel. An open card does not stop you: keep "
+        "doing the work its answer does not decide.\n"
+        "Ranking: add `--auth` for a sign-in wait (sign-in, MFA, device code, consent), "
+        "`--ai-minutes N` when an answer unblocks long agent work, `--due-at <ISO 8601 with "
+        "offset>` for a real deadline. Leave them out rather than guess.\n"
+        "Without ccdb-ask, POST the same as JSON (`title`, `context`, `options` "
+        '[{"label", "effect", "recommended", "input"}], `deadline`, optional `type`, '
+        '`input`, `key`, `detail` {"now", "materials", …}) to '
+        "`$CCDB_API_URL/api/threads/$DISCORD_THREAD_ID/<marker>`."
     )

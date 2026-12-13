@@ -27,6 +27,9 @@ window.ConsoleSecretary = (() => {
       calm: "🌿 Nothing to decide right now.", calm_more: "What remains is moving on its own.",
       about: "About: ", deadline: "Deadline: ", sep: ": ", recommended: "recommended", more_detail: "More ▾",
       own_answer: "✏️ Another answer", reply_ph: "Your answer…", send: "Send", open: "Open the thread",
+      comment_ph: "Add a note (optional) — sent with the button", value_ph: "Type it here…",
+      send_checked: "Send the checked ones", pick_one: "Check at least one", need_value: "Type it first",
+      value_label: "Value: ", comment_label: "Note: ", list_sep: ", ",
       defer: "Later", restore: "Restore", deferred: "⏸ Later", deferHint: "Keep unanswered for later; restore it when ready",
       dismiss: "Dismiss", dismissHint: "Remove this card; no answer is sent",
       sent: "Sent — the agent carries on", since: (r) => `asked ${r}`, confirm: "✓ Confirm done",
@@ -56,6 +59,9 @@ window.ConsoleSecretary = (() => {
       calm: "🌿 今決めることはありません。", calm_more: "残りはAIが自分で進めています。",
       about: "何の話：", deadline: "期限：", sep: "：", recommended: "おすすめ", more_detail: "詳しく ▾",
       own_answer: "✏️ 別の答え", reply_ph: "答えを書く…", send: "送る", open: "元のスレッドを開く",
+      comment_ph: "ひとこと添える（任意）— ボタンと一緒に送ります", value_ph: "ここに入力…",
+      send_checked: "チェックしたものを送る", pick_one: "1つ以上チェックしてください", need_value: "先に入力してください",
+      value_label: "入力: ", comment_label: "ひとこと: ", list_sep: "、",
       sent: "送りました — AIが続きを進めます", since: (r) => `${r}から待ち`, confirm: "✓ 完了にする",
       files: "📎 確認するもの", preview: "中身", loading: "読み込み中…", unreadable: "ここでは読めないファイルです。開いて確認してください。",
       in_thread: "この依頼には確認するものが付いていません。スレッドを開いて、そこで確認してください。",
@@ -85,6 +91,13 @@ window.ConsoleSecretary = (() => {
   // Per request: the detail is unfolded, the person is writing an answer of their own.
   const openDetail = new Set();
   const writingOwn = new Set();
+  // What the person typed into a card's own controls (#1946), per request: the note sent with
+  // a tap, the value a field or a value-asking choice takes, the boxes of a multi-select card,
+  // and which value-asking choice is open.
+  const comments = {};
+  const values = {};
+  const checked = new Map();
+  const asking = new Map();
   // Delivered files the person unfolded, per request (request id -> urls): folded by default,
   // and a redraw (a preview arriving, the board refreshing) keeps whatever the person chose.
   const openFiles = new Map();
@@ -105,6 +118,7 @@ window.ConsoleSecretary = (() => {
     const live = new Set([...((next && next.decide) || []), ...((next && next.review) || [])].map((c) => c.request_id));
     for (const id of [...sent.keys()]) if (!live.has(id)) sent.delete(id);
     for (const set of [openDetail, writingOwn]) for (const id of [...set]) if (!live.has(id)) set.delete(id);
+    for (const map of [checked, asking]) for (const id of [...map.keys()]) if (!live.has(id)) map.delete(id);
     for (const id of [...openFiles.keys()]) if (!live.has(id)) openFiles.delete(id);
   }
 
@@ -136,7 +150,7 @@ window.ConsoleSecretary = (() => {
     if (item && window.ConsoleSituation) window.ConsoleSituation.render(item);
   }
   // What the panel's redraw key needs to know about the cards' own state.
-  const stateKey = () => JSON.stringify([[...sent], [...writingOwn],
+  const stateKey = () => JSON.stringify([[...sent], [...writingOwn], [...asking],
     document.activeElement?.closest(".sec-card")?.dataset.requestId || null]);
 
   // Retain the connected editing card AND its ancestor chain. Moving even the same
@@ -149,9 +163,10 @@ window.ConsoleSecretary = (() => {
   const TYPING = "textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])";
   function keeper(editor) {
     if (!editor || !editor.matches) return null;
-    const card = editor.matches(".sec-reply") && editor.closest(".sec-card");
+    const field = ".sec-reply, .sec-comment, .sec-value";
+    const card = editor.matches(field) && editor.closest(".sec-card");
     if (card) return { node: card, find: (root) => [...root.querySelectorAll(".sec-card")].find((n) =>
-      n.dataset.requestId === card.dataset.requestId && n.querySelector(".sec-reply")) };
+      n.dataset.requestId === card.dataset.requestId && n.querySelector(field)) };
     const kept = editor.matches(TYPING) && editor.closest("[data-keep]");
     if (kept) return { node: kept, find: (root) => [...root.querySelectorAll("[data-keep]")].find((n) =>
       n.dataset.keep === kept.dataset.keep) };
@@ -206,7 +221,9 @@ window.ConsoleSecretary = (() => {
 
   // Resolves true once the answer reached the thread (the focus session moves on only then).
   // *withFiles*: the card's own answer, which may carry attached files (an image, a log).
-  async function answer(card, text, label, button, withFiles = false) {
+  // *choice*: what was chosen on the card's own controls; the relay then writes the answer
+  // from the stored card and tells the agent it is complete (#1946). *text* is the fallback.
+  async function answer(card, text, label, button, withFiles = false, choice = null) {
     text = (text || "").trim();
     const files = withFiles ? window.ConsolePaste.ready(pasteKey(card)) : [];
     if (files === null) { toast(T.paste_wait); return false; }
@@ -216,6 +233,7 @@ window.ConsoleSecretary = (() => {
     try {
       const body = { text: answerText(card, text || S().files_only(files.length)), request_id: card.request_id };
       if (files.length) body.files = files;
+      if (choice) body.choice = choice;
       await api(`/items/${encodeURIComponent(card.id)}/reply`, { method: "POST", body });
       sent.set(card.request_id, label || text || S().files_only(files.length));
       delete drafts[card.request_id];
@@ -329,6 +347,113 @@ window.ConsoleSecretary = (() => {
     } catch (err) { button.disabled = false; toast(err.message); }
   }
 
+  // -- the card's own controls (#1946) --------------------------------------------------
+  const INPUT_TYPE = { text: "text", date: "date", time: "time", datetime: "datetime-local", number: "number" };
+  function valueField(card, kind, placeholder, multiline) {
+    const s = S();
+    const attrs = { class: "sec-value", maxlength: "2000", placeholder: placeholder || s.value_ph,
+      "aria-label": placeholder || s.value_ph, oninput: (e) => { values[card.request_id] = e.target.value; } };
+    const field = multiline ? h("textarea", { ...attrs, rows: "3" }) : h("input", { ...attrs, type: INPUT_TYPE[kind] || "text" });
+    field.value = values[card.request_id] || "";
+    return field;
+  }
+  function commentField(card) {
+    const s = S();
+    const field = h("input", { type: "text", class: "sec-comment", maxlength: "2000", placeholder: s.comment_ph,
+      "aria-label": s.comment_ph, oninput: (e) => { comments[card.request_id] = e.target.value; } });
+    field.value = comments[card.request_id] || "";
+    return field;
+  }
+  // Send what was chosen. The text is only what the thread shows if the relay cannot write
+  // the answer from the card (an older relay); the relay normally replaces it.
+  async function choose(card, indices, button) {
+    const s = S();
+    const rid = card.request_id;
+    const picked = indices.map((i) => card.card.options[i]);
+    const value = (values[rid] || "").trim();
+    const comment = (comments[rid] || "").trim();
+    const text = [picked.map((o) => `${o.label} — ${o.effect}`).join(" / ") || value,
+      value && picked.length ? `${s.value_label}${value}` : "", comment ? `${s.comment_label}${comment}` : ""]
+      .filter(Boolean).join("\n");
+    const label = picked.map((o) => o.label).join(s.list_sep) || value;
+    const ok = await answer(card, text, label, button, false, { options: indices, value, comment });
+    if (ok) { delete values[rid]; delete comments[rid]; checked.delete(rid); asking.delete(rid); }
+    return ok;
+  }
+  function needValue(card, field) {
+    if ((values[card.request_id] || "").trim()) return false;
+    field.focus();
+    toast(S().need_value);
+    return true;
+  }
+  function valueRow(card, field, onSend, lead) {
+    const send = h("button", { type: "button", class: "btn primary", text: S().send,
+      onclick: (e) => { if (!needValue(card, field)) onSend(e.currentTarget); } });
+    if (field.tagName === "INPUT") field.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send.click(); }
+    });
+    return h("div", { class: "sec-value-row" }, lead ? h("span", { class: "dim", text: lead }) : null, field, send);
+  }
+  // A choice that asks for a value (another day, which year) opens a field instead of sending.
+  function optionButton(card, o, i) {
+    const open = asking.get(card.request_id) === i;
+    return h("button", { type: "button", class: o.recommended ? "btn primary" : "btn",
+      "aria-expanded": o.input ? String(open) : null, text: o.input ? `${o.label} ✎` : o.label,
+      onclick: (e) => {
+        if (!o.input) { choose(card, [i], e.currentTarget); return; }
+        if (open) asking.delete(card.request_id); else asking.set(card.request_id, i);
+        redraw();
+      } });
+  }
+  function ownButton(card) {
+    const writing = writingOwn.has(card.request_id);
+    return h("button", { type: "button", class: "chip", "aria-expanded": writing ? "true" : "false",
+      onclick: () => { if (writing) writingOwn.delete(card.request_id); else writingOwn.add(card.request_id); redraw(); },
+      text: S().own_answer });
+  }
+  function multiControls(card) {
+    const s = S();
+    const c = card.card;
+    const rid = card.request_id;
+    if (!checked.has(rid)) checked.set(rid, new Set(c.options.flatMap((o, i) => o.recommended ? [i] : [])));
+    const set = checked.get(rid);
+    const boxes = h("ul", { class: "sec-checks" }, ...c.options.map((o, i) => h("li", {}, h("label", {},
+      h("input", { type: "checkbox", checked: set.has(i) ? "" : null,
+        onchange: (e) => { if (e.target.checked) set.add(i); else set.delete(i); } }),
+      h("b", { text: o.label }), o.effect && o.effect !== o.label ? document.createTextNode(`${s.sep}${o.effect}`) : null))));
+    const send = h("button", { type: "button", class: "btn primary", text: s.send_checked, onclick: (e) => {
+      const picked = [...set].sort((a, b) => a - b);
+      if (!picked.length) { toast(s.pick_one); return; }
+      choose(card, picked, e.currentTarget);
+    } });
+    return [boxes, commentField(card), h("div", { class: "sec-buttons" }, send, ownButton(card))];
+  }
+  function inputControls(card) {
+    const c = card.card;
+    const spec = c.input || { kind: "text" };
+    const field = valueField(card, spec.kind, spec.placeholder, spec.multiline);
+    const chips = (spec.suggestions || []).map((t) => h("button", { type: "button", class: "chip sec-suggest", text: t,
+      onclick: () => { values[card.request_id] = t; field.value = t; field.focus(); } }));
+    return [valueRow(card, field, (button) => choose(card, [], button)),
+      chips.length ? h("div", { class: "sec-chips" }, ...chips) : null,
+      c.options.length ? h("div", { class: "sec-buttons" }, ...c.options.map((o, i) => optionButton(card, o, i))) : null];
+  }
+  function choiceControls(card) {
+    const c = card.card;
+    const out = [commentField(card),
+      h("div", { class: "sec-buttons" }, ...c.options.map((o, i) => optionButton(card, o, i)), ownButton(card))];
+    const i = asking.get(card.request_id);
+    const o = i === undefined ? null : c.options[i];
+    if (o) out.push(valueRow(card, valueField(card, o.input, o.effect), (button) => choose(card, [i], button), `${o.label}${S().sep}`));
+    return out;
+  }
+  function controls(card) {
+    const type = card.card.type || "choice";
+    if (type === "multi") return multiControls(card);
+    if (type === "input") return inputControls(card);
+    return choiceControls(card);
+  }
+
   // Why the card ranks here (ADR-0041): a code, or a function of the card's rank facts.
   function day(iso) {
     const d = new Date(iso);
@@ -365,9 +490,11 @@ window.ConsoleSecretary = (() => {
     const body = [
       h("h3", { class: "sec-title", text: `${card.kind === "review" ? "👀" : "🔴"} ${c.title}` }),
       h("div", { class: "sec-context" }, h("span", { class: "dim", text: s.about }), document.createTextNode(c.context)),
-      h("ul", { class: "sec-options" }, ...c.options.map((o) => h("li", { class: o.recommended ? "rec" : "" },
-        h("b", { text: o.label }), o.recommended ? h("span", { class: "tag rec", text: s.recommended }) : null,
-        document.createTextNode(`${s.sep}${o.effect}`)))),
+      // A multi-select card lists its options as the boxes themselves.
+      (c.type || "choice") === "multi" || !c.options.length ? null
+        : h("ul", { class: "sec-options" }, ...c.options.map((o) => h("li", { class: o.recommended ? "rec" : "" },
+          h("b", { text: o.label }), o.recommended ? h("span", { class: "tag rec", text: s.recommended }) : null,
+          document.createTextNode(`${s.sep}${o.effect}`)))),
       h("div", { class: "sec-deadline" }, h("span", { class: "dim", text: s.deadline }), document.createTextNode(c.deadline)),
     ];
     if (card.deferred_at) {
@@ -386,14 +513,9 @@ window.ConsoleSecretary = (() => {
         h("div", { class: "sec-buttons" }, h("button", { type: "button", class: "btn primary",
           onclick: () => openItem(card.id), text: S().open_to_check })));
     }
-    const buttons = c.options.map((o) => h("button", { type: "button", class: o.recommended ? "btn primary" : "btn",
-      onclick: (e) => answer(card, `${o.label} — ${o.effect}`, o.label, e.currentTarget), text: o.label }));
     const writing = writingOwn.has(card.request_id);
-    buttons.push(h("button", { type: "button", class: "chip", "aria-expanded": writing ? "true" : "false",
-      onclick: () => { if (writing) writingOwn.delete(card.request_id); else writingOwn.add(card.request_id); redraw(); },
-      text: s.own_answer }));
     return h("li", { class: "sec-card", "data-item-id": card.id, "data-request-id": String(card.request_id) }, head, ...body,
-      h("div", { class: "sec-buttons" }, ...buttons), writing ? replyForm(card) : null, detailBlock(card));
+      ...controls(card), writing ? replyForm(card) : null, detailBlock(card));
   }
 
   function line(entry, extra) {
