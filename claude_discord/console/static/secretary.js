@@ -257,7 +257,12 @@ window.ConsoleSecretary = (() => {
     const s = S();
     const parts = s.detail_parts.filter(([key]) => card.detail[key]);
     return h("details", { class: "sec-detail", open: openDetail.has(card.request_id) ? "" : null,
-      ontoggle: (e) => { if (e.target.open) openDetail.add(card.request_id); else openDetail.delete(card.request_id); } },
+      ontoggle: (e) => {
+        const was = openDetail.has(card.request_id);
+        if (e.target.open) openDetail.add(card.request_id); else openDetail.delete(card.request_id);
+        // The controls repeat under an unfolded detail (#1952): draw or drop them.
+        if (was !== e.target.open && !sent.has(card.request_id)) redraw();
+      } },
       h("summary", { text: s.more_detail }),
       ...parts.map(([key, heading]) => h("section", { class: "sec-part" },
         h("h4", { text: heading }), h("div", { class: "md" }, MD.render(card.detail[key])))));
@@ -352,15 +357,20 @@ window.ConsoleSecretary = (() => {
   function valueField(card, kind, placeholder, multiline) {
     const s = S();
     const attrs = { class: "sec-value", maxlength: "2000", placeholder: placeholder || s.value_ph,
-      "aria-label": placeholder || s.value_ph, oninput: (e) => { values[card.request_id] = e.target.value; } };
+      "aria-label": placeholder || s.value_ph, oninput: (e) => { values[card.request_id] = e.target.value; twins(e.target, "sec-value"); } };
     const field = multiline ? h("textarea", { ...attrs, rows: "3" }) : h("input", { ...attrs, type: INPUT_TYPE[kind] || "text" });
     field.value = values[card.request_id] || "";
     return field;
   }
+  // The controls may be drawn twice (above and under the unfolded detail): keep the twin in step.
+  function twins(field, cls) {
+    const owner = field.closest(".sec-card");
+    if (owner) for (const other of owner.querySelectorAll(`.${cls}`)) if (other !== field) other.value = field.value;
+  }
   function commentField(card) {
     const s = S();
     const field = h("input", { type: "text", class: "sec-comment", maxlength: "2000", placeholder: s.comment_ph,
-      "aria-label": s.comment_ph, oninput: (e) => { comments[card.request_id] = e.target.value; } });
+      "aria-label": s.comment_ph, oninput: (e) => { comments[card.request_id] = e.target.value; twins(e.target, "sec-comment"); } });
     field.value = comments[card.request_id] || "";
     return field;
   }
@@ -419,7 +429,11 @@ window.ConsoleSecretary = (() => {
     const set = checked.get(rid);
     const boxes = h("ul", { class: "sec-checks" }, ...c.options.map((o, i) => h("li", {}, h("label", {},
       h("input", { type: "checkbox", checked: set.has(i) ? "" : null,
-        onchange: (e) => { if (e.target.checked) set.add(i); else set.delete(i); } }),
+        "data-box": String(i), onchange: (e) => {
+          if (e.target.checked) set.add(i); else set.delete(i);
+          const owner = e.target.closest(".sec-card");
+          if (owner) for (const box of owner.querySelectorAll(`.sec-checks input[data-box="${i}"]`)) box.checked = e.target.checked;
+        } }),
       h("b", { text: o.label }), o.effect && o.effect !== o.label ? document.createTextNode(`${s.sep}${o.effect}`) : null))));
     const send = h("button", { type: "button", class: "btn primary", text: s.send_checked, onclick: (e) => {
       const picked = [...set].sort((a, b) => a - b);
@@ -515,7 +529,9 @@ window.ConsoleSecretary = (() => {
     }
     const writing = writingOwn.has(card.request_id);
     return h("li", { class: "sec-card", "data-item-id": card.id, "data-request-id": String(card.request_id) }, head, ...body,
-      ...controls(card), writing ? replyForm(card) : null, detailBlock(card));
+      ...controls(card), writing ? replyForm(card) : null, detailBlock(card),
+      // Read to the end of the detail, answer there: no scrolling back up (#1952).
+      openDetail.has(card.request_id) ? h("div", { class: "sec-controls-below" }, ...controls(card).filter(Boolean)) : null);
   }
 
   function line(entry, extra) {
