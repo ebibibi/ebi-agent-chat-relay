@@ -31,8 +31,8 @@ window.ConsoleGoalTree = (() => {
       ask: "🤖 Ask AI", ask_hint: "Ask an AI about the goals: add one, review them, talk priorities",
       ask_node_hint: "Ask an AI about this part of the tree (a thread pinned to this folder)",
       ask_title: (w) => `🤖 Ask AI: ${w}`, ask_goals: "the goals note",
-      ask_placeholder: "What should the AI do? e.g. \"What is the next step here?\", \"Add a goal for…\" (Ctrl+Enter sends)",
-      ask_send: "Send", ask_cancel: "Cancel", ask_empty: "Write what you want done",
+      ask_placeholder: "What should the AI do? e.g. \"What is the next step here?\", \"Add a goal for…\" (Ctrl+Enter sends; paste, drop or 📎 to attach images)",
+      ask_send: "Send", ask_cancel: "Cancel", ask_empty: "Write what you want done", ask_uploading: "A file is still uploading",
       ask_sent: "Sent to the AI", ask_open: "↗ Open the thread",
       out: (n) => `Taken out (${n})`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "running", yours_hint: "waiting on you",
       next: "Next:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `next milestone: ${n}`,
@@ -85,8 +85,8 @@ window.ConsoleGoalTree = (() => {
       ask: "🤖 AIに頼む", ask_hint: "目標についてAIに頼む（目標の追加・見直し・優先度の相談など）",
       ask_node_hint: "ここについてAIに頼む（このフォルダに固定したスレッドで）",
       ask_title: (w) => `🤖 AIに頼む: ${w}`, ask_goals: "目標ノート",
-      ask_placeholder: "AIに頼みたいことを書いてください。例:「次の一手は？」「〇〇の目標を足して」（Ctrl+Enter で送信）",
-      ask_send: "送信", ask_cancel: "やめる", ask_empty: "頼む内容を書いてください",
+      ask_placeholder: "AIに頼みたいことを書いてください。例:「次の一手は？」「〇〇の目標を足して」（Ctrl+Enter で送信。画像は貼り付け・ドロップ・📎 で添付）",
+      ask_send: "送信", ask_cancel: "やめる", ask_empty: "頼む内容を書いてください", ask_uploading: "ファイルをアップロード中です",
       ask_sent: "AIに頼みました", ask_open: "↗ スレッドを開く",
       out: (n) => `外したもの（${n}）`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "実行中", yours_hint: "あなた待ち",
       next: "次:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `次のマイルストーン: ${n}`,
@@ -609,25 +609,37 @@ window.ConsoleGoalTree = (() => {
       text: "🤖", onclick: () => openAsk(target) });
   }
 
+  const ASK_FILES = "goal-tree-ask"; // ConsolePaste key of the ask panel's attachments
+
   function openAsk(target) {
     const l = L();
     const el = box();
     el.querySelector(":scope > .gtr-ask-panel")?.remove();
     const area = h("textarea", { class: "gtr-ask-text", rows: "3", placeholder: l.ask_placeholder, "aria-label": l.ask_title(target.where) });
     const send = h("button", { type: "button", class: "btn primary gtr-ask-send", text: l.ask_send });
+    // Screenshots and files: pasted, dropped or picked with 📎, as in a thread's reply box.
+    const paste = window.ConsolePaste;
+    const tray = h("div", { class: "paste-tray", hidden: true });
+    const close = () => { paste?.clear(ASK_FILES); panel.remove(); };
     const panel = h("section", { class: "gtr-card gtr-ask-panel", role: "region", "aria-label": l.ask_title(target.where) },
       h("strong", { class: "gtr-ask-head", text: l.ask_title(target.where) }),
-      area,
-      h("div", { class: "gtr-ask-bar" }, send,
-        h("button", { type: "button", class: "btn ghost", text: l.ask_cancel, onclick: () => panel.remove() })));
+      tray, area,
+      h("div", { class: "gtr-ask-bar" }, send, paste ? paste.button(ASK_FILES) : null,
+        h("button", { type: "button", class: "btn ghost", text: l.ask_cancel, onclick: close })));
+    paste?.clear(ASK_FILES); // a panel opened again starts without the last one's files
+    paste?.attach(area, ASK_FILES, tray);
     const submit = async () => {
       const text = area.value.trim();
-      if (!text) { toast(l.ask_empty); area.focus(); return; }
+      const files = paste ? paste.ready(ASK_FILES) : [];
+      if (files === null) { toast(l.ask_uploading); return; }
+      if (!text && !files.length) { toast(l.ask_empty); area.focus(); return; }
       send.disabled = true;
       try {
         const answer = await api("/workspace/note/ask", { method: "POST", body: {
           path: target.path, revision: target.revision, text, goal_tree: true,
+          ...(files.length ? { files } : {}),
           ...(target.pillar ? { pillar: target.pillar } : {}) } });
+        paste?.clear(ASK_FILES);
         panel.remove();
         sentToast(answer?.item?.id);
         await load(true);
@@ -640,7 +652,7 @@ window.ConsoleGoalTree = (() => {
     send.addEventListener("click", submit);
     area.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); submit(); }
-      if (e.key === "Escape") { e.stopPropagation(); panel.remove(); }
+      if (e.key === "Escape") { e.stopPropagation(); close(); }
     });
     const head = el.querySelector(":scope > .gtr-top");
     if (head) head.after(panel); else el.prepend(panel);

@@ -99,6 +99,10 @@ async function open(browser, viewport, {preview = true, conflict = false} = {}) 
       }
       return route.fulfill({contentType: 'application/json', body: '{}'});
     }
+    if (p.endsWith('/console/api/uploads')) {
+      posts.push({upload: route.request().headers()['content-type']});
+      return route.fulfill({status: 201, contentType: 'application/json', body: JSON.stringify({url: '/console/api/files/1/abc/shot.png'})});
+    }
     if (p.endsWith('/workspace/note/ask')) {
       posts.push({ask: JSON.parse(route.request().postData())});
       return route.fulfill({status: 201, contentType: 'application/json', body: JSON.stringify({item: {id: 't42'}})});
@@ -342,6 +346,36 @@ test('Ask AI from the top and from one node', {timeout: 60000}, async (t) => {
   await page.waitForFunction(() => document.querySelectorAll('.gtr-ask-panel').length === 0);
   assert.deepEqual(posts.filter((x) => x.ask)[2].ask,
     {path: '02_Contexts/目標.md', revision: 'n1', text: '見直したい', goal_tree: true, pillar: 'health'});
+});
+
+test('A screenshot pasted into the ask box goes with the request', {timeout: 60000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  const {page, posts} = await open(browser, {width: 1440, height: 1000});
+  await page.locator('.gtr-card').first().waitFor();
+  await page.locator('.gtr-ask-goals').click();
+  const panel = page.locator('.gtr-ask-panel');
+  await panel.waitFor();
+  assert.equal(await panel.locator('.btn.attach').count(), 1, 'the 📎 button is there');
+  // Paste an image the way a browser does: a ClipboardEvent carrying a file.
+  await panel.locator('textarea').evaluate((area) => {
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    const data = new DataTransfer();
+    data.items.add(new File([png], 'image.png', {type: 'image/png'}));
+    area.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+  });
+  await panel.locator('.paste-item:not(.busy) img').waitFor();
+  await page.screenshot({path: shot('goal-tree-ask-image.png')});
+  // An image alone is a request.
+  await panel.locator('.gtr-ask-send').click();
+  await page.waitForFunction(() => document.querySelectorAll('.gtr-ask-panel').length === 0);
+  assert.deepEqual(posts.find((x) => x.upload), {upload: 'image/png'});
+  assert.deepEqual(posts.find((x) => x.ask).ask,
+    {path: '02_Contexts/目標.md', revision: 'n1', text: '', goal_tree: true, files: ['/console/api/files/1/abc/shot.png']});
+  // The next panel starts empty.
+  await page.locator('.gtr-ask-goals').click();
+  await panel.waitFor();
+  assert.equal(await panel.locator('.paste-item').count(), 0);
 });
 
 test('On a phone the archived threads and the ask box fit', {timeout: 60000}, async (t) => {
