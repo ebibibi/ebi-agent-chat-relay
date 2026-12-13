@@ -60,6 +60,10 @@ question first: **"what do I do now?"**
   plus a one-line note. The tap is a complete answer, so the agent proceeds without asking again.
   The relay accepts every card and repairs what is malformed; agents send them with `ccdb-ask`.
   See [docs/decision-cards.md](docs/decision-cards.md).
+- **Notices sorted by what they ask** — a scheduler job or script tells `/api/notify` whether a
+  notice is for you to act on (a card on the secretary home, repeats replace it), for an agent to
+  fix (an investigation thread, repeats merged) or just news (one daily digest), so the urgent one
+  is not buried. See [docs/notice-kinds.md](docs/notice-kinds.md).
 - **Act in place** — reply with files attached; preview images, Markdown, HTML, CSV and logs inline;
   autocomplete slash commands and skills; ⏸ pause, ■ stop and ▶ resume running work.
 - **See the cost before it bites** — 5-hour and weekly quota meters for Claude and Codex in the
