@@ -2380,22 +2380,35 @@ class ConsoleServer:
         return await self._start_guarded(request.match_info["item_id"], body, request[IDENTITY])
 
     async def _start_guarded(
-        self, item_id: str, body: dict[str, Any], who: str, *, note: str | None = None
+        self,
+        item_id: str,
+        body: dict[str, Any],
+        who: str,
+        *,
+        note: str | None = None,
+        prepare: Callable[[int], Awaitable[None]] | None = None,
     ) -> web.Response:
         """Start a captured item's conversation. *note*: told to the agent beside the
-        Workspace brief, never posted as the human's words (e.g. the note it is about)."""
+        Workspace brief, never posted as the human's words (e.g. the note it is about).
+        *prepare*: run with the new thread key before its first turn (see the host)."""
         # A double click must not open two conversations for one item.
         lock = self._start_locks.setdefault(item_id, asyncio.Lock())
         if lock.locked():
             return _error("this item is already being started", 409)
         async with lock:
             try:
-                return await self._start_locked(item_id, body, who, note=note)
+                return await self._start_locked(item_id, body, who, note=note, prepare=prepare)
             finally:
                 self._start_locks.pop(item_id, None)
 
     async def _start_locked(
-        self, item_id: str, body: dict[str, Any], who: str, *, note: str | None = None
+        self,
+        item_id: str,
+        body: dict[str, Any],
+        who: str,
+        *,
+        note: str | None = None,
+        prepare: Callable[[int], Awaitable[None]] | None = None,
     ) -> web.Response:
         item = await self.work_repo.get(item_id)
         if item is None or item.thread_id is not None:
@@ -2415,6 +2428,8 @@ class ConsoleServer:
         parent_thread_id = None
         if item.parent_id and item.parent_id.startswith("t") and item.parent_id[1:].isdigit():
             parent_thread_id = int(item.parent_id[1:])
+        # Only asked for when needed, so session hosts without the hook keep working.
+        extra_args: dict[str, Any] = {"prepare": prepare} if prepare is not None else {}
         try:
             thread_key = await self.sessions.start(
                 external_id=item_id,
@@ -2424,6 +2439,7 @@ class ConsoleServer:
                 brief=brief,
                 # The title, note and extra prompt are what the person wrote.
                 metered=True,
+                **extra_args,
             )
         except Exception:
             logger.exception("console: start of %s failed", _q(item_id))

@@ -505,3 +505,36 @@ async def test_a_refresh_is_behind_the_preview_and_a_sign_in(env, notes, tmp_pat
     assert (await env.client.post(REFRESH, headers=WRITE, json={"node": 5})).status == 404
     assert (await env.client.post(REFRESH, headers=WRITE, json={"node": "f:nope"})).status == 404
     assert env.runs == []
+
+
+async def test_a_broad_refresh_starts_as_a_manager_in_parent_mode(
+    env, notes, tmp_path, monkeypatch
+):
+    from claude_discord.parent_mode import ParentModeSettings
+    from tests.test_console_conversations import _settle
+
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    repo = await _settings(env, tmp_path)
+    settings = ParentModeSettings(repo)
+
+    # One project: one agent, no parent mode, but it still checks the repositories.
+    one = await env.client.post(REFRESH, headers=WRITE, json={"node": "f:Work/Client/Website"})
+    assert one.status == 201
+    await _settle(env.host)
+    one_key = int((await one.json())["item"]["thread_id"])
+    assert await settings.thread_override(one_key) is None
+    assert "MANAGER" not in env.runs[0].prompt
+    assert "Do not stop at the update date" in env.runs[0].prompt
+
+    # The whole tree: the thread is a manager before its first turn.
+    whole = await env.client.post(REFRESH, headers=WRITE, json={})
+    assert whole.status == 201
+    await _settle(env.host)
+    data = await whole.json()
+    key = int(data["item"]["thread_id"])
+    assert await settings.thread_override(key) is True
+    prompt = env.runs[1].prompt
+    assert "one child thread per project" in prompt
+    assert "MANAGER" in prompt and "/api/spawn" in prompt and '"notify_parent": true' in prompt
+    assert "done-when" in prompt and "ONE decision request" in prompt
