@@ -330,3 +330,38 @@ async def test_a_gone_conversation_is_still_a_404_with_a_kind(tmp_path: Path) ->
         await _api(rig), {"message": "hi", "channel_id": gone, "kind": "action"}
     )
     assert status == 404
+
+
+# -- the same failure as an alert (POST /api/events) ----------------------------------------
+
+
+def test_fingerprints_ignore_markup() -> None:
+    from claude_discord.incident_ledger import fingerprint
+
+    assert fingerprint("⚠️ **Job X** failed!\n\nexit 1") == fingerprint("🔎 Job X failed exit 1")
+    assert fingerprint("Job X failed") != fingerprint("Job Y failed")
+
+
+async def test_an_incident_joins_the_thread_of_the_same_alert(tmp_path: Path) -> None:
+    from claude_discord.incident_ledger import incident_ledger
+
+    rig = await _rig(tmp_path)
+    api = await _api(rig)
+    incident_ledger(rig.bot).note_alert("⚠️ nightly job failed: exit 1", 4242)
+    api.thread_finished = _always(False)  # type: ignore[method-assign]
+    [(status, body)] = await _post(
+        api,
+        {"message": "🔎 nightly job failed: exit 1", "kind": "incident", "key": "job:nightly"},
+    )
+    assert status == 200 and body["status"] == "merged" and body["thread_id"] == "4242"
+    assert api.notice_repo is not None
+    record = await api.notice_repo.incident("job:nightly")
+    assert record is not None and record.thread_id == 4242
+
+
+async def test_an_incident_notice_is_remembered_for_the_alert_path(tmp_path: Path) -> None:
+    from claude_discord.incident_ledger import incident_ledger
+
+    rig = await _rig(tmp_path)
+    await _post(await _api(rig), {"message": "disk 97%", "kind": "incident", "key": "disk"})
+    assert incident_ledger(rig.bot).incident_seen("⚠️ disk 97%")

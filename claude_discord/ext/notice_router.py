@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from aiohttp import web
 
+from ..incident_ledger import incident_ledger
 from ..notice_kinds import (
     ACTION,
     FYI,
@@ -52,6 +53,7 @@ _FINISHED = frozenset({OUTCOME_CANDIDATE, OUTCOME_DONE})
 class NoticeHost(Protocol):
     """What the router needs from the API server; :class:`ApiServer` provides it."""
 
+    bot: Any
     decision_repo: DecisionRequestRepository | None
     notice_repo: NoticeRepository | None
 
@@ -110,6 +112,8 @@ class NoticeRouter:
         if repo is None:
             return await self._post(surface, notice, kind=INCIDENT, reason="no notice store")
         now = _time.time()
+        ledger = incident_ledger(self.host.bot)
+        ledger.note_incident(notice.message)
         record = await repo.incident(notice.key)
         cooling = record is not None and now - record.last_sent_at < self.config.cooldown_seconds
         if record is not None and not await self.host.thread_finished(record.thread_id):
@@ -135,6 +139,11 @@ class NoticeRouter:
             # in a loop. The next notice after the cooldown opens a new investigation.
             await repo.incident_held(notice.key)
             return self._incident_response("held", record.thread_id)
+        alert_thread = ledger.alert_thread(notice.message)
+        if alert_thread is not None and not await self.host.thread_finished(alert_thread):
+            # The same failure, raised as an alert, is already investigated there.
+            await repo.open_incident(notice.key, alert_thread, now)
+            return self._incident_response("merged", alert_thread)
         if await self._open_incidents() >= self.config.max_open_incidents:
             return await self._post(surface, notice, kind=INCIDENT, deferred=True)
         return await self._open_incident(notice, surface, record.held if record else 0, now)

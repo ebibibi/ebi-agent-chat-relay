@@ -30,7 +30,7 @@ curl -X POST http://localhost:8080/api/notify -H "Content-Type: application/json
 | kind | Delivery | Response |
 |------|----------|----------|
 | `action` | A 📋 decision request card in the Notifications conversation, so it appears on the Console's secretary home. A newer notice with the same `key` **replaces** the open card instead of adding one. Answering the card (its single "Done" button) closes it and does **not** start an agent turn in Notifications | `{"status": "carded", "request_id", "key", "thread_id"}` |
-| `incident` | Opens an investigation thread (a child of the Notifications conversation, the same as `POST /api/spawn`, so the session slots apply) with an English prompt to find and fix the cause. While that thread is open, a repeat with the same `key` is **added to it** (as a queued relay message) at most once per cooldown; repeats inside the cooldown are counted and mentioned with the next one. A thread that finished less than a cooldown ago is not replaced either, so a failure that comes back at once cannot spawn a thread loop. The person only sees the result: the thread marks itself 🏁, or sends a card when only the person can fix it | `{"status": "spawned" \| "forwarded" \| "held", "thread_id"}` |
+| `incident` | Opens an investigation thread (a child of the Notifications conversation, the same as `POST /api/spawn`, so the session slots apply) with an English prompt to find and fix the cause. While that thread is open, a repeat with the same `key` is **added to it** (as a queued relay message) at most once per cooldown; repeats inside the cooldown are counted and mentioned with the next one. A thread that finished less than a cooldown ago is not replaced either, so a failure that comes back at once cannot spawn a thread loop. The person only sees the result: the thread marks itself 🏁, or sends a card when only the person can fix it | `{"status": "spawned" \| "forwarded" \| "held" \| "merged", "thread_id"}` |
 | `fyi` | Kept, and posted once a day as a single digest message in Notifications. A pending notice with the same `key` is replaced. A day with nothing kept posts nothing | `{"status": "queued"}` |
 
 A notice **without `kind`** behaves exactly as before. An unknown `kind` or a malformed `key` is
@@ -44,6 +44,21 @@ When a kind cannot be honoured, the notice is posted to Notifications as text in
 dropped, and the response carries `"rerouted": true`: no decision store or notice store, more
 open investigation threads than allowed (`"deferred": true`), or a spawn the relay refused.
 
+## The same failure as an `alert` event
+
+A sender may report one failure twice: as an `alert` core event (`POST /api/events`,
+investigated by `EventInvestigationCog`, see [core events](core-events.md)) and as an `incident`
+notice. They are matched by text (symbols, punctuation, spacing and case ignored; the first 200
+characters compared), so only one thread investigates it:
+
+- an `alert` raised over the API waits `CCDB_ALERT_NOTICE_GRACE_SECONDS` (default 15) and is not
+  investigated when an `incident` notice with the same text arrived within 10 minutes — the notice
+  path has the key, the cooldown and the open-thread cap;
+- an `incident` notice whose text matches an alert already being investigated joins that thread
+  (`"status": "merged"`) instead of opening another.
+
+An alert raised from a Discord message is investigated under that message as before.
+
 ## Configuration
 
 All optional; the defaults need no setup.
@@ -53,6 +68,7 @@ All optional; the defaults need no setup.
 | `CCDB_NOTIFY_DIGEST_TIME` | `08:00` | Local time (`HH:MM`, host time zone) after which the day's `fyi` digest is posted |
 | `CCDB_NOTIFY_INCIDENT_COOLDOWN_SECONDS` | `3600` | Minimum time between two deliveries of the same incident `key` (a repeat to the open thread, or a new thread after one finished) |
 | `CCDB_NOTIFY_INCIDENT_MAX_OPEN` | `3` | Investigation threads open at once; beyond it, a new incident is posted as text |
+| `CCDB_ALERT_NOTICE_GRACE_SECONDS` | `15` | How long an API `alert` waits for an `incident` notice with the same text before it is investigated on its own (`0`: no wait) |
 | `CCDB_NOTIFY_LANG` | `ja` | Language of the card's fixed text and the digest heading (`ja` or `en`) |
 
 ## Storage
