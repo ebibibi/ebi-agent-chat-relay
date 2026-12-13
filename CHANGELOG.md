@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Decision cards are never refused and a tap is a complete answer (#1946, ADR-0046). The relay
+  accepts every card request: it normalizes, repairs, fills and cuts what it must (or builds a
+  free-answer card from the thread for broken JSON and bare question markers) and says what it
+  changed in `warnings`. Cards gain types — a button that asks for a value (date, number…),
+  multi-select, and a single value field with suggestion chips — and a one-line note sent with
+  the tap. A tap sends the choice; the relay writes the answer from the stored card and tells
+  the agent not to ask again. Agents send cards with `ccdb-ask` instead of hand-written JSON.
+  Fixes `detail.choices` sent as an array (#1920). See `docs/decision-cards.md`.
+
 - Decision requests are easier to send (#1909): about a quarter were refused, most by a few
   characters. The relay now repairs small slips (a line a little over its limit, a card a little
   over 300 characters, line breaks, detail parts that copy the card) and returns them in

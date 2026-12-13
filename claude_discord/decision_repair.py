@@ -168,6 +168,9 @@ def _from_card(body: dict[str, Any]) -> dict[str, str]:
 
 def _fill_detail(body: dict[str, Any], warnings: list[str]) -> None:
     detail = body.get("detail")
+    if detail is None:
+        # Since #1946 the detail may be left out entirely: the card states its own parts.
+        detail = body["detail"] = {}
     if not isinstance(detail, dict):
         return
     filled = []
@@ -178,8 +181,8 @@ def _fill_detail(body: dict[str, Any], warnings: list[str]) -> None:
             filled.append(f"detail.{part}")
     if filled:
         warnings.append(
-            f"{', '.join(filled)} {'was' if len(filled) == 1 else 'were'} missing; the relay "
-            "copied the card's own text there. Write them out yourself next time"
+            f"{', '.join(filled)} {'was' if len(filled) == 1 else 'were'} left out; the relay "
+            "copied the card's own text there"
         )
 
 

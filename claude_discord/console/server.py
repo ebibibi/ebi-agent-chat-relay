@@ -38,6 +38,7 @@ from ..account_turns import session_home
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
 from ..commands import CONSOLE, CommandContext, CommandRegistry, default_registry
 from ..database.pages_repo import PageRepository
+from ..decision_answer import COMPLETE_ANSWER_NOTE, compose_answer, read_choice
 from ..decision_default import DefaultPolicy, resolve_policy
 from ..decision_request import card_closed_note
 from ..human_activity import note_human_activity
@@ -1878,6 +1879,12 @@ class ConsoleServer:
         if err:
             return err
         text = str(body.get("text") or "").strip()
+        item_id = request.match_info["item_id"]
+        # A tap on a card sends what was chosen; the relay writes the answer from the
+        # stored card, so it is complete and the agent need not ask again (#1946).
+        answered = await self._card_answer(item_id, body.get("request_id"), body.get("choice"))
+        if answered is not None:
+            text = answered
         retitle_text = text
         # "images" is the field older clients send; "files" carries any attachment.
         files, err = self._reply_files([*_listed(body.get("images")), *_listed(body.get("files"))])
@@ -1893,7 +1900,9 @@ class ConsoleServer:
             ai = parse_turn_ai(body.get("ai"))
         except TurnAIError as exc:
             return _error(str(exc), 400)
-        item_id = request.match_info["item_id"]
+        note = await self._card_closed_note(item_id, body.get("request_id"))
+        if note is not None and answered is not None:
+            note += COMPLETE_ANSWER_NOTE
         response = await self._deliver(
             item_id,
             text,
@@ -1901,12 +1910,31 @@ class ConsoleServer:
             metered=True,
             ai=ai,
             retitle_text=retitle_text,
-            note=await self._card_closed_note(item_id, body.get("request_id")),
+            note=note,
         )
         if response.status < 300:
             await self._close_requests(item_id, body.get("request_id"))
             await self._answer_covered(item_id, body.get("request_id"), text)
         return response
+
+    async def _card_answer(self, item_id: str, request_id: Any, raw_choice: Any) -> str | None:
+        """The answer text for a choice made on card *request_id*, or None to keep the text."""
+        repo = getattr(self.api, "decision_repo", None)
+        thread_id = _thread_of(item_id)
+        if repo is None or thread_id is None or raw_choice is None:
+            return None
+        if not isinstance(request_id, int) or isinstance(request_id, bool):
+            return None
+        try:
+            stored = await repo.find(request_id)
+        except Exception:
+            logger.exception("console: card %s unreadable for its answer", request_id)
+            return None
+        if stored is None or stored.thread_id != thread_id:
+            return None
+        card = stored.as_dict()["card"]
+        choice = read_choice(raw_choice, card)
+        return compose_answer(card, choice) if choice is not None else None
 
     async def _card_closed_note(self, item_id: str, request_id: Any) -> str | None:
         """Tell the agent that the card this reply answers is now closed (#1871).

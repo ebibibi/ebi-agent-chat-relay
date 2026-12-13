@@ -143,12 +143,13 @@ async def test_agents_are_told_to_ask_the_user_with_a_decision_request() -> None
     config = RunConfig(surface=surface, runner=_runner(), prompt="anything")
     context = await _build_system_context(config) or ""
     # The format and the bar, in one place, for the markers and the situation panel alike.
-    assert "## Asking the user: decision requests" in context
-    assert "forgotten this whole matter" in context
-    for field in ('"title"', '"context"', '"options"', '"deadline"', '"detail"'):
-        assert field in context
-    assert '"recommended": true' in context
-    assert "never copies a child's question" in context
+    assert "## Asking the user: decision cards" in context
+    assert "forgotten the whole matter" in context
+    # The entry point is a command, not hand-written JSON (#1946).
+    assert "ask_cli.py waiting --title" in context
+    for flag in ("--context", "--option", "--recommend", "--deadline", "--multi", "--input"):
+        assert flag in context
+    assert "never copies a child's card" in context
     assert "Do not write questions into `asks`" in context
     # v1 told parents to write asks as short strings; that produced shorthand nobody could answer.
     assert "array of short strings" not in context

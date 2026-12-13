@@ -240,20 +240,23 @@ call (`POST /api/threads/{id}/waiting`, `/review` or `/action`). That store is t
 request lives: the secretary home lists the requests of every family, and a family's
 [situation panel](#where-things-stand) shows the same cards for its own threads under
 **🙋 Needed from you**. A parent never copies a child's question. Agents are given the format
-and the bar in their run context. The Console checks the format with
-deterministic rules (`claude_discord/decision_request.py`; no model): the card's four parts,
-one line each, at most three choices (two or more for a question, exactly one recommended), at
-most 300 characters, and all seven parts of the detail. A request that fails is refused with
-400 and every problem listed (`problems`, each saying how to fix it), short reason codes
-(`reasons`, also written to the relay log with the thread ID and never the request's text) and the
-format (`format`), so the agent rewrites it in the same turn. Before the check the relay repairs
-what it can without changing what the card says (`claude_discord/decision_repair.py`, #1909): a
-line break in a one-line field, a line at most a quarter over its limit (cut with `…`), a card at
-most 60 characters over its total (cut from its longest context or effect lines), detail parts
-that copy the card (`ask`, `about`, `choices`, `recommendation`, `deadline`), and a single choice
-on a card with `if_no_answer`. Each repair comes back in `warnings`. A review may point at a file
-the thread queued in its attachment marker or already delivered: the card shows it. A bare
-marker call still marks the thread as before; it shows no card.
+and the bar in their run context, and a small command to send them with (`ccdb-ask`, below).
+**The relay accepts every request** (#1946, [docs/decision-cards.md](decision-cards.md)): a
+marker call never fails for what its body says. The format is still checked by deterministic
+rules (`claude_discord/decision_request.py`; no model), but a request that fails is not refused:
+`claude_discord/decision_accept.py` normalizes the shapes agents send by habit (an array where text
+belongs, options as strings), repairs what `decision_repair.py` repairs, fills what is missing
+from what is there, cuts what is long and drops invalid optional fields. Every change comes back
+in `warnings`, and the reason codes are written to the relay log as `decision request coerced`
+(thread ID, never the text). Broken JSON is salvaged; a bare ❓/👀/📋 on a thread with no open
+card gets a free-answer card built from the thread's name and the agent's last message.
+
+**Card types.** `choice` (one tap, up to three buttons; a button may ask for a value first:
+`"input": "date"`), `multi` (check several of up to eight, then send) and `input` (one value —
+text, date, time, datetime or number — with suggestion chips). Every card also has a one-line
+note field sent with the tap, and **✏️ Another answer**. A tap sends what was chosen (`choice`
+in the reply body); the relay writes the answer from the stored card (label, effect, value,
+note) and tells the agent it is the whole instruction, so it does not ask again.
 
 **When a card goes away** (#1438). A request is stored in `decision_requests`, one open request
 per thread and `key`; a newer one with the same key replaces it. A request closes when the person

@@ -561,3 +561,57 @@ async def test_a_card_of_another_thread_adds_no_note(env, tmp_path) -> None:
     )
     await _settle(env.host)
     assert "[CARD CLOSED]" not in env.runs[-1].prompt
+
+
+async def test_a_tap_sends_the_whole_choice_and_says_not_to_ask_again(env, tmp_path) -> None:
+    """A button sends what was chosen; the relay writes the complete answer (#1946)."""
+    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
+    env.console.api.decision_repo = decisions
+    item_id = await _start(env)
+    key = int(item_id[1:])
+    body = _good(
+        key="day",
+        options=[
+            {"label": "1/4 午前", "effect": "この日で返信を送る", "recommended": True},
+            {"label": "別の日", "effect": "入れた日で返信を下書きして送る", "input": "date"},
+        ],
+    )
+    stored = await decisions.put(
+        key, parse_request(body, kind="waiting"), origin="mark", source_thread_id=key
+    )
+    replied = await env.client.post(
+        f"/console/api/items/{item_id}/reply",
+        json={
+            "text": "別の日",
+            "request_id": stored.id,
+            "choice": {"options": [1], "value": "2027-01-06", "comment": "午後なら在宅"},
+        },
+        headers=WRITE,
+    )
+    assert replied.status == 202
+    await _settle(env.host)
+    told = env.runs[-1].prompt
+    assert "への回答: 別の日" in told
+    assert "→ 入れた日で返信を下書きして送る" in told
+    assert "入力: 2027-01-06" in told and "ひとこと: 午後なら在宅" in told
+    assert "without asking for confirmation again" in told
+    assert await decisions.list_open() == []
+
+
+async def test_a_choice_outside_the_card_falls_back_to_the_text(env, tmp_path) -> None:
+    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
+    env.console.api.decision_repo = decisions
+    item_id = await _start(env)
+    key = int(item_id[1:])
+    stored = await decisions.put(
+        key, parse_request(_good(), kind="waiting"), origin="mark", source_thread_id=key
+    )
+    await env.client.post(
+        f"/console/api/items/{item_id}/reply",
+        json={"text": "自分で書いた答え", "request_id": stored.id, "choice": {"options": [7]}},
+        headers=WRITE,
+    )
+    await _settle(env.host)
+    told = env.runs[-1].prompt
+    assert "自分で書いた答え" in told
+    assert "without asking for confirmation again" not in told
