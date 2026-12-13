@@ -18,7 +18,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 47 | 48 | 43 |
+| ✅ works | 48 | 49 | 44 |
 | ❌ gap | 2 | 1 | 5 |
 | ➖ n/a | 0 | 0 | 1 |
 
@@ -58,6 +58,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Mark the outcome (candidate, waiting, review, action) 🧪 | ✅ | ✅ | ✅ |
 | Complete and archive a conversation 🧪 | ✅ | ✅ | ✅ |
 | Update the project notes after a conversation is completed (ADR-0044) | ✅ | ✅ | ✅ |
+| Bring a goal tree scope's notes up to date with one agent (ADR-0047) | ✅ | ✅ | ✅ |
 | Receive upgrades after a merge (`/upgrade`) 🧪 | ✅ | ✅ | ✅ |
 | React to an external event (docs-sync, docs-translate) 🧪 | ✅ | ✅ | ✅ |
 | Investigate alerts and job failures 🧪 | ✅ | ✅ | ✅ |

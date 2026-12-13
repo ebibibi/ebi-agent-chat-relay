@@ -1489,6 +1489,28 @@ Pins are unchanged: they order what you touch today; goals say what it is for.
 API: `GET /console/api/goals`, `POST /console/api/goals` (`revision` and `op`: `add`, `update`,
 `move`, `state`, `link`, `unlink`), `PUT /console/api/goals/config` (`note`, `limit`).
 
+### Goal tree (preview)
+
+With the goal tree preview on ([ADR-0042](adr/0042-build-the-goal-tree-from-the-workspace-folders.md)),
+each pillar, context and folder row has two AI buttons, and the heading has the same two for the
+whole tree. Each starts one ordinary conversation; while it is open the button becomes a link to
+it, so a second tap never starts a second one.
+
+- **🔍 Check** ([ADR-0043](adr/0043-check-the-goal-tree-for-notes-and-threads-that-disagree.md)):
+  rules find where the notes and the threads disagree (📋 lists them without AI); the agent fixes
+  the obvious ones and asks about the rest.
+- **🔄 Update** ([ADR-0047](adr/0047-bring-a-goal-tree-scope-up-to-date-from-its-records.md)): when
+  the tree shows a milestone or next step that is long past, the agent reads the notes of that
+  scope, the threads bound to them, the repositories the notes name (read only) and recent daily
+  notes, and rewrites what the tree reads — the `## マイルストーン` table (a row counts as done
+  only with ✅), the next actions, `最終更新:` and the current position — from evidence only, with
+  one log.md entry per folder. It writes only the notes; anything that needs a decision comes as
+  one decision card.
+
+API: `POST /console/api/goals/tree/check` and `POST /console/api/goals/tree/refresh`
+(`{"node": <id> | null, "title"}`); `GET /console/api/goals/tree` answers the open ones as
+`checks` and `refreshes`.
+
 ## Optional Ebi Workspace
 
 When Ebi Workspace has been explicitly configured and contains `02_Contexts`, Console shows

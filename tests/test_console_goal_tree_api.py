@@ -434,3 +434,74 @@ async def test_the_archive_lookup_stays_inside_the_folder_tree(env, notes, tmp_p
     await _bound(env, "Open", "Work/Survey")
     data = await (await env.client.get(TREE, headers=AUTH)).json()
     assert [(s["path"], s["archive"]) for s in data["stale_paths"]] == [("Work/Survey", None)]
+
+
+# -- bringing a scope up to date (ADR-0047) -------------------------------------------------------
+REFRESH = f"{TREE}/refresh"
+
+
+async def test_a_refresh_starts_one_thread_per_scope_apart_from_the_check(
+    env, notes, tmp_path, monkeypatch
+):
+    from tests.test_console_conversations import _settle
+
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    bound = await _bound(env, "Worked on the launch", "Work/Client/Website")
+
+    started = await env.client.post(
+        REFRESH, headers=WRITE, json={"node": "f:Work/Client/Website", "title": "🔄 Website"}
+    )
+    assert started.status == 201
+    item = (await started.json())["item"]
+    await _settle(env.host)
+    [run] = env.runs
+    assert run.prompt.startswith("🔄 Website\n\nBring the notes of Website up to date")
+    assert "[GOAL TREE REFRESH]" in run.prompt
+    # It is told where the tree reads its milestones, and given the folder and its threads.
+    assert "## マイルストーン" in run.prompt and "✅" in run.prompt
+    assert '"path": "Work/Client/Website"' in run.prompt and bound in run.prompt
+    assert '"name": "Launch"' in run.prompt
+    assert "No commits or pushes" in run.prompt
+    assert item["workspace_path"] == "Work/Client/Website"
+    assert item["workspace_reason"] == "goal-refresh"
+
+    # A second tap answers the open thread; the tree lists it apart from the checks.
+    again = await env.client.post(REFRESH, headers=WRITE, json={"node": "f:Work/Client/Website"})
+    assert again.status == 200
+    assert (await again.json())["item"]["id"] == item["id"]
+    assert len(env.runs) == 1
+    tree = await (await env.client.get(TREE, headers=AUTH)).json()
+    assert tree["refreshes"]["f:Work/Client/Website"]["id"] == item["id"]
+    assert tree["checks"] == {}
+    # A check of the same branch is its own scope, and the refresh is not its mismatch.
+    check = await env.client.post(CHECK, headers=WRITE, json={"node": "f:Work/Client/Website"})
+    assert check.status == 201
+    await _settle(env.host)
+    assert len(env.runs) == 2
+    assert item["id"] not in env.runs[1].prompt
+
+    # A pillar's refresh is tagged with the pillar and covers its projects.
+    [pillar] = [
+        n for n in tree["nodes"].values() if n["kind"] == "pillar" and "website" in n["title"]
+    ]
+    whole = await env.client.post(REFRESH, headers=WRITE, json={"node": pillar["id"]})
+    assert whole.status == 201
+    await _settle(env.host)
+    data = await whole.json()
+    assert data["item"]["workspace_path"] is None
+    assert data["item"]["title"].startswith("🔄 Bring up to date: Launch the website")
+    assert '"path": "Work/Client/Website"' in env.runs[2].prompt
+    assert "02_Contexts/Work/focus.md" in env.runs[2].prompt
+
+
+async def test_a_refresh_is_behind_the_preview_and_a_sign_in(env, notes, tmp_path, monkeypatch):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch, on=False)
+    assert (await env.client.post(REFRESH, headers=WRITE, json={})).status == 404
+    preview(monkeypatch)
+    assert (await env.client.post(REFRESH)).status == 401
+    assert (await env.client.post(REFRESH, headers=AUTH, json={})).status == 403
+    assert (await env.client.post(REFRESH, headers=WRITE, json={"node": 5})).status == 404
+    assert (await env.client.post(REFRESH, headers=WRITE, json={"node": "f:nope"})).status == 404
+    assert env.runs == []
