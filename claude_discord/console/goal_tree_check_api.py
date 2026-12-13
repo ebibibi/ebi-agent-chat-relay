@@ -42,6 +42,8 @@ logger = logging.getLogger(__name__)
 WHOLE = ""
 #: Workspace binding reason of a check thread.
 REASON = "goal-check"
+#: Scope prefix of a refresh thread (ADR-0047) in the same table: its own scope per node.
+REFRESH = "refresh:"
 #: Longest thread title a client may send.
 MAX_TITLE = 100
 #: Most bytes of findings JSON handed to the agent (the prompt travels on a command line).
@@ -134,14 +136,24 @@ class GoalTreeCheckRoutes:
             self._checks = GoalChecks(self.server.work_repo._db_path)
         return self._checks
 
-    async def running(self, board: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-        """scope → the open check thread; empty when the table cannot be read."""
+    async def open_threads(self, board: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        """scope → the open check or refresh thread; empty when the table cannot be read."""
         try:
             links = await self.checks.all()
         except Exception:
             logger.exception("console: goal checks unreadable")
             return {}
         return open_checks(links, board)
+
+    async def running(self, board: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        """scope → the open check thread (refreshes left out)."""
+        found = await self.open_threads(board)
+        return {k: v for k, v in found.items() if not k.startswith(REFRESH)}
+
+    async def refreshing(self, board: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        """scope → the open refresh thread, keyed like :meth:`running`."""
+        found = await self.open_threads(board)
+        return {k[len(REFRESH) :]: v for k, v in found.items() if k.startswith(REFRESH)}
 
     def _report(
         self, items: list[dict[str, Any]], node: str | None, exclude: set[str]
@@ -292,4 +304,4 @@ def _payload(response: web.Response) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-__all__ = ["GoalChecks", "GoalTreeCheckRoutes", "fit", "open_checks"]
+__all__ = ["REFRESH", "GoalChecks", "GoalTreeCheckRoutes", "fit", "open_checks"]

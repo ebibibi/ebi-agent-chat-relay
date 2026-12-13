@@ -60,9 +60,52 @@ class TestLoadConfig:
             load_config()
 
 
-async def test_a_headless_bot_does_not_wait_for_a_login() -> None:
+async def test_a_headless_bot_waits_for_frontends_but_not_a_discord_login() -> None:
+    from claude_discord.main import _resume_headless_sessions
+
     bot = ClaudeDiscordBot(channel_id=0, headless=True)
-    await asyncio.wait_for(bot.wait_until_ready(), timeout=1)
+    ready = asyncio.create_task(bot.wait_until_ready())
+    try:
+        await asyncio.sleep(0)
+        assert not ready.done(), "scheduled work must wait for frontend setup and adoption"
+        await _resume_headless_sessions(bot)
+        await asyncio.wait_for(ready, timeout=1)
+        # Later callers must also pass without a Discord login.
+        await asyncio.wait_for(bot.wait_until_ready(), timeout=1)
+    finally:
+        ready.cancel()
+        await asyncio.gather(ready, return_exceptions=True)
+
+
+async def test_scheduler_does_not_claim_due_work_before_headless_frontends_are_ready() -> None:
+    from unittest.mock import AsyncMock
+
+    from claude_discord.cogs.scheduler import SchedulerCog
+    from claude_discord.main import _resume_headless_sessions
+
+    bot = ClaudeDiscordBot(channel_id=0, headless=True)
+    checked = asyncio.Event()
+
+    async def get_due():
+        checked.set()
+        return []
+
+    repo = MagicMock(get_due=AsyncMock(side_effect=get_due))
+    cog = SchedulerCog(bot, MagicMock(), repo=repo)
+    cog._start_marker_reconcile = MagicMock()
+    await cog.cog_load()
+    try:
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(checked.wait(), timeout=0.05)
+        repo.get_due.assert_not_awaited()
+        await _resume_headless_sessions(bot)
+        await asyncio.wait_for(checked.wait(), timeout=1)
+        repo.get_due.assert_awaited_once()
+    finally:
+        loop_task = cog._master_loop.get_task()
+        cog.cog_unload()
+        if loop_task is not None:
+            await asyncio.gather(loop_task, return_exceptions=True)
 
 
 class TestReplacePrimary:

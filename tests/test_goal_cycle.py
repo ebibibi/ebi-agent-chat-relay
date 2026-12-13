@@ -76,19 +76,24 @@ async def test_cycle_runs_once_then_respects_pause_changes_and_stop(
     assert not (await (await env.client.get(TREE, headers=AUTH)).json())["cycles"]
 
 
+@pytest.mark.parametrize("route", ["check", "refresh"])
 @pytest.mark.parametrize("scope", [None, "f:Work/Client/Website"])
-async def test_manual_review_blocks_the_scheduled_run(env, notes, tmp_path, monkeypatch, scope):
+async def test_manual_review_blocks_the_scheduled_run(
+    env, notes, tmp_path, monkeypatch, scope, route
+):
     setup(env, notes, tmp_path, monkeypatch)
     preview(monkeypatch)
     data = await (await env.client.get(TREE, headers=AUTH)).json()
     goal = next(n for n in data["nodes"].values() if n.get("cycle_revision"))
     consent = {"node": goal["id"], "on": True, "revision": goal["cycle_revision"]}
     assert (await env.client.post(URL, headers=WRITE, json=consent)).status == 200
-    response = await env.client.post(TREE + "/check", headers=WRITE, json={"node": scope})
+    response = await env.client.post(TREE + "/" + route, headers=WRITE, json={"node": scope})
     assert response.status == 201
     await _settle(env.host)
     await env.console.goal_cycle.tick()
     assert len(env.runs) == 1
+    if route == "refresh":
+        return
     assert "ONE decision at a time" in env.runs[0].prompt
     assert "Never equate 100%" in env.runs[0].prompt
 

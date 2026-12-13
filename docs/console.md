@@ -240,20 +240,23 @@ call (`POST /api/threads/{id}/waiting`, `/review` or `/action`). That store is t
 request lives: the secretary home lists the requests of every family, and a family's
 [situation panel](#where-things-stand) shows the same cards for its own threads under
 **🙋 Needed from you**. A parent never copies a child's question. Agents are given the format
-and the bar in their run context. The Console checks the format with
-deterministic rules (`claude_discord/decision_request.py`; no model): the card's four parts,
-one line each, at most three choices (two or more for a question, exactly one recommended), at
-most 300 characters, and all seven parts of the detail. A request that fails is refused with
-400 and every problem listed (`problems`, each saying how to fix it), short reason codes
-(`reasons`, also written to the relay log with the thread ID and never the request's text) and the
-format (`format`), so the agent rewrites it in the same turn. Before the check the relay repairs
-what it can without changing what the card says (`claude_discord/decision_repair.py`, #1909): a
-line break in a one-line field, a line at most a quarter over its limit (cut with `…`), a card at
-most 60 characters over its total (cut from its longest context or effect lines), detail parts
-that copy the card (`ask`, `about`, `choices`, `recommendation`, `deadline`), and a single choice
-on a card with `if_no_answer`. Each repair comes back in `warnings`. A review may point at a file
-the thread queued in its attachment marker or already delivered: the card shows it. A bare
-marker call still marks the thread as before; it shows no card.
+and the bar in their run context, and a small command to send them with (`ccdb-ask`, below).
+**The relay accepts every request** (#1946, [docs/decision-cards.md](decision-cards.md)): a
+marker call never fails for what its body says. The format is still checked by deterministic
+rules (`claude_discord/decision_request.py`; no model), but a request that fails is not refused:
+`claude_discord/decision_accept.py` normalizes the shapes agents send by habit (an array where text
+belongs, options as strings), repairs what `decision_repair.py` repairs, fills what is missing
+from what is there, cuts what is long and drops invalid optional fields. Every change comes back
+in `warnings`, and the reason codes are written to the relay log as `decision request coerced`
+(thread ID, never the text). Broken JSON is salvaged; a bare ❓/👀/📋 on a thread with no open
+card gets a free-answer card built from the thread's name and the agent's last message.
+
+**Card types.** `choice` (one tap, up to three buttons; a button may ask for a value first:
+`"input": "date"`), `multi` (check several of up to eight, then send) and `input` (one value —
+text, date, time, datetime or number — with suggestion chips). Every card also has a one-line
+note field sent with the tap, and **✏️ Another answer**. A tap sends what was chosen (`choice`
+in the reply body); the relay writes the answer from the stored card (label, effect, value,
+note) and tells the agent it is the whole instruction, so it does not ask again.
 
 **When a card goes away** (#1438). A request is stored in `decision_requests`, one open request
 per thread and `key`; a newer one with the same key replaces it. A request closes when the person
@@ -1485,6 +1488,28 @@ Pins are unchanged: they order what you touch today; goals say what it is for.
 
 API: `GET /console/api/goals`, `POST /console/api/goals` (`revision` and `op`: `add`, `update`,
 `move`, `state`, `link`, `unlink`), `PUT /console/api/goals/config` (`note`, `limit`).
+
+### Goal tree (preview)
+
+With the goal tree preview on ([ADR-0042](adr/0042-build-the-goal-tree-from-the-workspace-folders.md)),
+each pillar, context and folder row has two AI buttons, and the heading has the same two for the
+whole tree. Each starts one ordinary conversation; while it is open the button becomes a link to
+it, so a second tap never starts a second one.
+
+- **🔍 Check** ([ADR-0043](adr/0043-check-the-goal-tree-for-notes-and-threads-that-disagree.md)):
+  rules find where the notes and the threads disagree (📋 lists them without AI); the agent fixes
+  the obvious ones and asks about the rest.
+- **🔄 Update** ([ADR-0047](adr/0047-bring-a-goal-tree-scope-up-to-date-from-its-records.md)): when
+  the tree shows a milestone or next step that is long past, the agent reads the notes of that
+  scope, the threads bound to them, the repositories the notes name (read only) and recent daily
+  notes, and rewrites what the tree reads — the `## マイルストーン` table (a row counts as done
+  only with ✅), the next actions, `最終更新:` and the current position — from evidence only, with
+  one log.md entry per folder. It writes only the notes; anything that needs a decision comes as
+  one decision card.
+
+API: `POST /console/api/goals/tree/check` and `POST /console/api/goals/tree/refresh`
+(`{"node": <id> | null, "title"}`); `GET /console/api/goals/tree` answers the open ones as
+`checks` and `refreshes`.
 
 ## Optional Ebi Workspace
 

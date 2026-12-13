@@ -132,7 +132,7 @@ test('Only the goals\' decisions, once each, in the secretary\'s order', {timeou
   // Answering: to the child that asked, with the question restated; then gone from the head.
   await first.getByRole('button', {name: 'A 進める'}).click();
   await page.waitForFunction(() => !document.querySelector('#goal-decisions .sec-card[data-request-id="31"]'));
-  assert.deepEqual(sent.at(-1), {id: 't11', body: {request_id: 31, goal_reply: true,
+  assert.deepEqual(sent.at(-1), {id: 't11', body: {request_id: 31, goal_reply: true, choice: {options: [0], value: '', comment: ''},
     text: '「子スレッドの見積もり」への回答: A 進める — 子スレッドの見積もり: すぐ着手'}});
   assert.match(await box.locator('.gdc-head').innerText(), /（3件）/);
 

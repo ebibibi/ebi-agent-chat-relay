@@ -239,3 +239,52 @@ test('English, and on a phone it fits', {timeout: 60000}, async (t) => {
   assert.ok(width <= 390, `no sideways scroll (${width})`);
   await page.screenshot({path: shot('goal-tree-detail-phone.png'), fullPage: true});
 });
+
+test('Phone: attach an image to the suggested completion question without leaking it to another goal', {timeout: 30000}, async (t) => {
+  const browser = await launch();
+  t.after(() => browser.close());
+  const {page, posts} = await open(browser, {width: 390, height: 844});
+  const source = page.locator('.gtr-head[data-node="p:work"]');
+  const image = {name: 'progress.png', mimeType: 'image/png', buffer: await source.screenshot()};
+  const url = '/console/api/files/1/abc/progress.png';
+  const ask = page.locator('.gtr-ask-panel');
+  const openQuestion = () => page.locator('.gtr-line[data-node="f:Products/Relay"] .gtr-no-done').click();
+  let uploads = 0;
+  let release;
+  const paused = new Promise(resolve => { release = resolve; });
+  await page.route('**/console/api/uploads', async route => {
+    if (++uploads === 1) await paused;
+    await route.fulfill({status: 201, json: {url}});
+  });
+  await openQuestion();
+  const input = ask.locator('input[type=file]');
+  const waiting = page.waitForRequest('**/console/api/uploads');
+  await input.setInputFiles([image, image]);
+  await waiting;
+  await ask.locator('.gtr-ask-send').click();
+  assert.equal(posts.length, 0);
+  await ask.locator('.btn.ghost').click();
+  await openQuestion();
+  const done = page.waitForResponse('**/console/api/uploads');
+  release();
+  await done;
+  const prompt = await ask.locator('textarea').inputValue();
+  assert.match(prompt, /完了条件/);
+  const choose = async () => {
+    const picking = page.waitForEvent('filechooser');
+    await ask.locator('.btn.attach').click();
+    await (await picking).setFiles(image);
+    await ask.locator('.paste-item:not(.busy) img').first().waitFor();
+  };
+  await choose();
+  assert.equal(await ask.locator('.paste-item').count(), 1);
+  await ask.locator('.paste-x').click();
+  assert.equal(await ask.locator('.paste-item').count(), 0);
+  await choose();
+  await ask.screenshot({path: shot('goal-criteria-image.png')});
+  await ask.locator('.gtr-ask-send').click();
+  await ask.waitFor({state: 'detached'});
+  assert.equal(uploads, 3);
+  assert.deepEqual(posts, [{path:'02_Contexts/Products/Relay/status.md', revision:'r-relay',
+    text:prompt, goal_tree:true, files:[url]}]);
+});

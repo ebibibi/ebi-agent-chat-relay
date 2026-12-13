@@ -12,22 +12,15 @@ import dataclasses
 import json
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
+from ..decision_accept import Fallback, accept_request, salvage_json
 from ..decision_default import resolve_policy
-from ..decision_repair import repair_request
-from ..decision_request import (
-    KINDS,
-    DecisionRequestError,
-    DecisionRequestSpec,
-    has_request,
-    parse_request,
-    reason_codes,
-    refusal,
-)
+from ..decision_request import KINDS, DecisionRequestSpec, has_request
 from ..thread_marker import OUTCOME_ACTION, OUTCOME_REVIEW, OUTCOME_WAITING
 
 if TYPE_CHECKING:
@@ -41,6 +34,16 @@ OUTCOME_KINDS = {OUTCOME_WAITING: "waiting", OUTCOME_REVIEW: "review", OUTCOME_A
 assert set(OUTCOME_KINDS.values()) == set(KINDS)
 
 
+@dataclass(frozen=True)
+class MarkRequest:
+    """What a mark's body asked for: the card to keep (if any) and what was changed."""
+
+    spec: DecisionRequestSpec | None = None
+    warnings: tuple[str, ...] = ()
+    #: The body carried no request at all: a bare mark.
+    bare: bool = False
+
+
 async def read_mark_request(
     request: web.Request,
     outcome: str,
@@ -48,58 +51,82 @@ async def read_mark_request(
     *,
     thread_id: int | None = None,
     files: Sequence[str] = (),
-) -> tuple[DecisionRequestSpec | None, web.Response | None]:
-    """The request a mark carries, ``(None, None)`` for a bare mark, or a 400 to return.
+    fallback: Fallback | None = None,
+) -> MarkRequest:
+    """The card a mark carries. Never refuses (#1946).
 
-    What the relay can repair safely is repaired first (:mod:`..decision_repair`); the
-    repairs ride on the spec as ``repairs``. *files* are the thread's queued or delivered
-    files, which a review may point at. Every refusal is logged with its reason codes,
-    never with the request's text, so the refusal rate can be broken down (#1909).
+    A request is accepted whatever it says (:mod:`..decision_accept`): what was repaired,
+    coerced or built is returned as warnings. Broken JSON is salvaged; what cannot be read
+    becomes a card the relay builds from *fallback*. A bare mark (no body, or a body with
+    no request fields) is returned as ``bare`` for the caller to decide. *files* are the
+    thread's queued or delivered files, which a review may point at. Coercions are logged
+    with their reason codes, never with the request's text (#1909).
     """
     # body_exists, not can_read_body: /candidate reads the body first for its
     # evidence, and aiohttp then reports it as unreadable though text() is cached.
     if not request.body_exists:
-        return None, None
-    raw = await request.text()
+        return MarkRequest(bare=True)
+    try:
+        raw = await request.text()
+    except Exception:
+        logger.exception("mark body of thread %s could not be read", thread_id)
+        raw = ""
     if not raw.strip():
-        return None, None
+        return MarkRequest(bare=True)
+    body: Any
+    salvaged = False
     try:
         body = json.loads(raw)
     except json.JSONDecodeError:
-        _log_refusal(thread_id, outcome, ["json:invalid"])
-        return None, web.json_response({"error": "Invalid JSON"}, status=400)
-    if not has_request(body):
-        return None, None
+        body = salvage_json(raw)
+        salvaged = True
+    if not salvaged and not has_request(body):
+        return MarkRequest(bare=True)
     kind = OUTCOME_KINDS.get(outcome)
     if kind is None:
-        _log_refusal(thread_id, outcome, ["marker:not_a_question"])
-        return None, web.json_response(
-            {"error": "A decision request goes with /waiting, /review or /action"}, status=400
+        _log_coerced(thread_id, outcome, ["marker:not_a_question"])
+        return MarkRequest(
+            warnings=(
+                "A decision request goes with /waiting, /review or /action; on this marker "
+                "it was ignored and no card was created",
+            )
         )
-    repaired, repairs = repair_request(body, kind=kind)
+    # Read per request, so the owner's scope list applies without a restart (#1478),
+    # including what the owner switched in the Console (#1759).
     try:
-        # Read per request, so the owner's scope list applies without a restart (#1478),
-        # including what the owner switched in the Console (#1759).
         policy = await resolve_policy(settings)
-        scopes = policy.scopes if policy is not None else None
-        spec = parse_request(repaired, kind=kind, scopes=scopes, files=tuple(files))
-    except DecisionRequestError as exc:
-        _log_refusal(thread_id, outcome, reason_codes(exc.problems))
-        return None, web.json_response(refusal(exc), status=400)
-    if repairs:
+    except Exception:
+        logger.exception("decision defaults could not be read; if_no_answer is off")
+        policy = None
+    scopes = policy.scopes if policy is not None else None
+    accepted = accept_request(body, kind=kind, scopes=scopes, files=tuple(files), fallback=fallback)
+    warnings = list(accepted.warnings)
+    codes = list(accepted.coerced)
+    if salvaged:
+        codes.insert(0, "json:invalid")
+        warnings.insert(
+            0,
+            "The body was not valid JSON; the relay read what it could. Use ccdb-ask, or "
+            "write the JSON to a file and send it with --data-binary @file",
+        )
+    if codes:
+        _log_coerced(thread_id, outcome, codes)
+    elif warnings:
         logger.info(
             "decision request repaired: thread=%s outcome=%s repairs=%d",
             thread_id,
             outcome,
-            len(repairs),
+            len(warnings),
         )
-        spec = dataclasses.replace(spec, repairs=tuple(repairs))
-    return spec, None
+    spec = dataclasses.replace(accepted.spec, repairs=tuple(warnings))
+    return MarkRequest(spec=spec, warnings=tuple(warnings))
 
 
-def _log_refusal(thread_id: int | None, outcome: str, reasons: list[str]) -> None:
+def _log_coerced(thread_id: int | None, outcome: str, reasons: list[str]) -> None:
+    # "coerced", not "refused": since #1946 the card is shown anyway. The codes keep
+    # measuring which parts of the format agents get wrong.
     logger.info(
-        "decision request refused: thread=%s outcome=%s reasons=%s",
+        "decision request coerced: thread=%s outcome=%s reasons=%s",
         thread_id,
         outcome,
         ",".join(reasons),

@@ -12,7 +12,7 @@ from aiohttp import web
 
 from .console_state import ConsoleStateRepository
 from .goal_tree_check import subtree
-from .goal_tree_check_api import WHOLE, fit, open_checks
+from .goal_tree_check_api import REFRESH, WHOLE, fit, open_checks
 from .starter import SPAWN_AUTHOR
 
 if TYPE_CHECKING:
@@ -152,7 +152,7 @@ class GoalCycle:
             board = await self.tree.server._board_items()
             links = await check.checks.all()
 
-            running = open_checks(links, board)
+            running = {key.removeprefix(REFRESH) for key in open_checks(links, board)}
             if WHOLE in running:
                 for _, key in due:
                     rows[key]["next"] = now + 900

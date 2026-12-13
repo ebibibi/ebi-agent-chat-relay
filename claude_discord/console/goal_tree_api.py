@@ -119,9 +119,11 @@ def read_folder(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
 class GoalTreeRoutes:
     def __init__(self, server: ConsoleServer) -> None:
         from .goal_tree_check_api import GoalTreeCheckRoutes
+        from .goal_tree_refresh_api import GoalTreeRefreshRoutes
 
         self.server = server
         self.check = GoalTreeCheckRoutes(server, self)
+        self.refresh = GoalTreeRefreshRoutes(server, self, self.check)
         # Gone path -> (expires, archived copy): as long-lived as the snapshot's entries.
         self._archives: dict[str, tuple[float, str | None]] = {}
 
@@ -271,6 +273,7 @@ class GoalTreeRoutes:
         # The checks still open per scope ("" = the whole tree): the button becomes a link.
         await self.server.goal_cycle.describe(data)
         data["checks"] = await self.check.running(items)
+        data["refreshes"] = await self.check.refreshing(items)
         return signed_response(data, since=request.rel_url.query.get("since"))
 
     # -- writing ----------------------------------------------------------------------------

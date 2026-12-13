@@ -131,11 +131,12 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   assert.equal(await cards.first().locator('.sec-detail table').count(), 1);
 
   // One click answers: the question restated, the choice, and the request it closes.
-  await cards.first().getByRole('button', {name: 'A Merge'}).click();
+  await cards.first().getByRole('button', {name: 'A Merge'}).first().click();  // also repeated under the open detail
   await page.locator('.sec-card.sent').waitFor();
   const reply = posted.find((p) => p.path.endsWith('/items/t1/reply'));
+  // The choice rides along (#1946): the relay writes the full answer from the stored card.
   assert.deepEqual(reply.body, {text: '「Publish release 5.3 now?」への回答: A Merge — Ships today; can be rolled back',
-    request_id: 11});
+    request_id: 11, choice: {options: [0], value: '', comment: ''}});
   const answer = posted.find((p) => p.path.endsWith('/secretary/events') && p.body.kind === 'answer');
   assert.equal(answer.body.item_id, 't1');
   assert.equal(answer.body.mode, 'secretary');
@@ -178,9 +179,9 @@ test('answering a card far down the list goes back to the top', {timeout: 30000}
   const cards = page.locator('.sec-decide .sec-card');
   await cards.nth(2).locator('.sec-detail summary').click();  // a long card: its detail unfolded
   const list = page.locator('#list');
-  await cards.nth(2).getByRole('button', {name: 'Yes'}).scrollIntoViewIfNeeded();
+  await cards.nth(2).getByRole('button', {name: 'Yes'}).first().scrollIntoViewIfNeeded();
   assert.ok(await list.evaluate((el) => el.scrollTop) > 100, 'the list must be scrolled down first');
-  await cards.nth(2).getByRole('button', {name: 'Yes'}).click();
+  await cards.nth(2).getByRole('button', {name: 'Yes'}).first().click();
   await page.locator('.sec-card.sent').waitFor();
   assert.equal(await list.evaluate((el) => el.scrollTop), 0);
   // The board refresh after the answer does not put the old position back.
@@ -298,4 +299,91 @@ for (const width of [1440,390]) test(`defer and restore one unanswered card (${w
   await page.waitForFunction(()=>!document.querySelector('.sec-later'));
   assert.equal(await page.locator('.sec-decide .sec-card').filter({hasText:'Publish release 5.3 now?'}).count(),1);
   assert.equal(posted.filter(p=>p.path.endsWith('/reply')).length,0);
+});
+
+// -- the card's own controls (#1946) ---------------------------------------------------
+async function openWith(t, cards) {
+  const saved = secretary.decide;
+  secretary.decide = cards;
+  t.after(() => { secretary.decide = saved; });
+  const opened = await open(t);
+  await opened.page.locator('.sec-decide .sec-card').first().waitFor();
+  return opened;
+}
+const replyOf = (posted) => posted.find((p) => p.path.endsWith('/reply'));
+
+test('a note typed beside the buttons goes with the tap', {timeout: 30000}, async (t) => {
+  const {page, posted, errors} = await openWith(t, [card(21, 't1', 'waiting', 'Publish release 5.3 now?', [
+    {label: 'A Merge', effect: 'Ships today', recommended: true}, {label: 'B Wait', effect: 'Monday'}])]);
+  const c = page.locator('.sec-card').first();
+  await c.locator('.sec-comment').fill('but tag it 5.3.1');
+  await c.getByRole('button', {name: 'A Merge'}).click();
+  await page.locator('.sec-card.sent').waitFor();
+  assert.deepEqual(replyOf(posted).body.choice, {options: [0], value: '', comment: 'but tag it 5.3.1'});
+  assert.match(replyOf(posted).body.text, /ひとこと: but tag it 5\.3\.1/);
+  assert.deepEqual(errors, []);
+});
+
+test('a choice that asks for a value opens a field instead of sending', {timeout: 30000}, async (t) => {
+  const {page, posted, errors} = await openWith(t, [card(22, 't1', 'waiting', 'Which day for the visit?', [
+    {label: 'Mon 1/4', effect: 'Reply with Monday', recommended: true},
+    {label: 'Another day', effect: 'Reply with the day you enter', input: 'date'}])]);
+  const c = page.locator('.sec-card').first();
+  await c.getByRole('button', {name: /Another day/}).click();
+  assert.equal(replyOf(posted), undefined, 'nothing is sent before the value');
+  const field = c.locator('.sec-value');
+  assert.equal(await field.getAttribute('type'), 'date');
+  await c.locator('.sec-value-row').getByRole('button', {name: '送る'}).click();
+  assert.equal(replyOf(posted), undefined, 'an empty value is not sent');
+  await field.fill('2027-01-06');
+  await c.locator('.sec-value-row').getByRole('button', {name: '送る'}).click();
+  await page.locator('.sec-card.sent').waitFor();
+  assert.deepEqual(replyOf(posted).body.choice, {options: [1], value: '2027-01-06', comment: ''});
+  assert.deepEqual(errors, []);
+});
+
+const MULTI = [{label: 'Draft A', effect: 'Publish A', recommended: true}, {label: 'Draft B', effect: 'Publish B'},
+  {label: 'Draft C', effect: 'Publish C', recommended: true}, {label: 'Draft D', effect: 'Publish D'}];
+test('a multi-select card sends the checked boxes', {timeout: 30000}, async (t) => {
+  const {page, posted, errors} = await openWith(t, [card(23, 't1', 'waiting', 'Which drafts to publish?', MULTI,
+    {card: {title: 'Which drafts to publish?', context: 'Four drafts are ready; each can be unpublished.',
+      type: 'multi', deadline: 'Friday', options: MULTI}})]);
+  const c = page.locator('.sec-card').first();
+  assert.equal(await c.locator('.sec-checks input:checked').count(), 2, 'recommended boxes start checked');
+  await c.locator('.sec-checks label', {hasText: 'Draft C'}).click();
+  await c.locator('.sec-checks label', {hasText: 'Draft D'}).click();
+  await c.getByRole('button', {name: 'チェックしたものを送る'}).click();
+  await page.locator('.sec-card.sent').waitFor();
+  assert.deepEqual(replyOf(posted).body.choice.options, [0, 3]);
+  assert.deepEqual(errors, []);
+});
+
+test('an input card takes a value, with suggestions one tap away', {timeout: 30000}, async (t) => {
+  const {page, posted, errors} = await openWith(t, [card(24, 't1', 'waiting', 'Which tax year to check?', [],
+    {card: {title: 'Which tax year to check?', context: 'The agent reads the books for one year only.',
+      type: 'input', input: {kind: 'number', suggestions: ['2025', '2026']}, deadline: 'This week', options: []}})]);
+  const c = page.locator('.sec-card').first();
+  assert.equal(await c.locator('.sec-options').count(), 0);
+  await c.getByRole('button', {name: '2026'}).click();
+  assert.equal(await c.locator('.sec-value').inputValue(), '2026');
+  await c.locator('.sec-value').press('Enter');
+  await page.locator('.sec-card.sent').waitFor();
+  assert.deepEqual(replyOf(posted).body.choice, {options: [], value: '2026', comment: ''});
+  assert.deepEqual(errors, []);
+});
+
+test('the controls repeat under the unfolded detail and share what was typed', {timeout: 30000}, async (t) => {
+  const {page, posted, errors} = await openWith(t, [card(25, 't1', 'waiting', 'Publish release 5.3 now?', [
+    {label: 'A Merge', effect: 'Ships today', recommended: true}, {label: 'B Wait', effect: 'Monday'}])]);
+  const c = page.locator('.sec-card').first();
+  assert.equal(await c.locator('.sec-controls-below').count(), 0, 'folded: drawn once');
+  await c.locator('.sec-detail summary').click();
+  const below = c.locator('.sec-controls-below');
+  await below.waitFor();
+  await below.locator('.sec-comment').fill('after reading: tag 5.3.1');
+  assert.equal(await c.locator('.sec-comment').first().inputValue(), 'after reading: tag 5.3.1');
+  await below.getByRole('button', {name: 'A Merge'}).click();
+  await page.locator('.sec-card.sent').waitFor();
+  assert.deepEqual(replyOf(posted).body.choice, {options: [0], value: '', comment: 'after reading: tag 5.3.1'});
+  assert.deepEqual(errors, []);
 });

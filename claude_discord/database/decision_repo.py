@@ -47,6 +47,9 @@ class DecisionRequest:
     #: Machine-readable deadline and what an answer unblocks, for the ranking (ADR-0041).
     due_at: str | None = None
     unblocks: dict[str, Any] | None = None
+    #: How the person answers (#1946): ``choice``, ``multi`` or ``input``.
+    type: str = "choice"
+    input: dict[str, Any] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -62,6 +65,8 @@ class DecisionRequest:
                 "context": self.context,
                 "options": self.options,
                 "deadline": self.deadline,
+                "type": self.type,
+                **({"input": self.input} if self.input else {}),
                 **({"if_no_answer": self.if_no_answer} if self.if_no_answer else {}),
                 **({"due_at": self.due_at} if self.due_at else {}),
                 **({"unblocks": self.unblocks} if self.unblocks else {}),
@@ -97,6 +102,8 @@ def _row(row: aiosqlite.Row) -> DecisionRequest:
         else None,
         due_at=card.get("due_at") if isinstance(card.get("due_at"), str) else None,
         unblocks=card.get("unblocks") if isinstance(card.get("unblocks"), dict) else None,
+        type=card.get("type") if card.get("type") in ("choice", "multi", "input") else "choice",
+        input=card.get("input") if isinstance(card.get("input"), dict) else None,
     )
 
 

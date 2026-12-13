@@ -55,6 +55,11 @@ question first: **"what do I do now?"**
 - **Sorted by whose move it is** — ❓ waiting for your answer, 👀 to review, 📋 your task,
   ⚠️ failed, running, idle, done. Agents report outcomes through the relay, so the board stays
   accurate without extra prompting.
+- **Answer in one tap** — when an agent needs you, it sends a decision card: options that say
+  exactly what happens, a value to fill in (date, number…), several to check, or a free answer,
+  plus a one-line note. The tap is a complete answer, so the agent proceeds without asking again.
+  The relay accepts every card and repairs what is malformed; agents send them with `ccdb-ask`.
+  See [docs/decision-cards.md](docs/decision-cards.md).
 - **Act in place** — reply with files attached; preview images, Markdown, HTML, CSV and logs inline;
   autocomplete slash commands and skills; ⏸ pause, ■ stop and ▶ resume running work.
 - **See the cost before it bites** — 5-hour and weekly quota meters for Claude and Codex in the

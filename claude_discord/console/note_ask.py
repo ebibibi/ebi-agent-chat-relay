@@ -24,6 +24,7 @@ from aiohttp import web
 
 from claude_code_core.sqlite_pool import connect as pooled_connect
 
+from .uploads import with_attachments
 from .vault import VaultError
 from .work_repo import WorkItemError
 from .workspace import WorkspaceError
@@ -151,18 +152,29 @@ class NoteAskRoutes:
         """Start a thread about a note, or (``item``) continue one started from it.
 
         Body: ``path``, ``text``, ``revision`` (the one the person was looking at),
-        optional ``item`` — a thread this note already started.
+        optional ``item`` — a thread this note already started — and ``files``: upload
+        URLs (pasted screenshots and the like) handed to the agent by local path.
         """
-        from .server import IDENTITY
+        from .server import IDENTITY, _listed
 
         body, err = await self.server._json(request)
         if err is not None:
             return err
         text = str(body.get("text") or "").strip()
-        if not text:
+        files, err = self.server._reply_files(_listed(body.get("files")))
+        if err is not None:
+            return err
+        if not text and not files:
             return web.json_response({"error": "text is required"}, status=400)
         if len(text) > MAX_ASK_CHARS:
             return web.json_response({"error": f"at most {MAX_ASK_CHARS} characters"}, status=400)
+        message = with_attachments(text, files)
+        if len(message) > MAX_ASK_CHARS:
+            # The work item note has the same cap: keep the words whole in a file.
+            stored, err = await self.server._attach_long_text(text, limit=0)
+            if err is not None:
+                return err
+            message = with_attachments(stored, files)
         try:
             note = await self._read(body.get("path"))
         except (VaultError, OSError):
@@ -193,20 +205,29 @@ class NoteAskRoutes:
                 return web.json_response(
                     {"error": "That thread was not started from this note"}, status=400
                 )
-            response = await self.server._deliver(item_id, text, who, metered=True, note=brief)
+            response = await self.server._deliver(item_id, message, who, metered=True, note=brief)
             if response.status < 300:
                 return web.json_response({"item": {"id": item_id}}, status=response.status)
             return response
-        return await self._start(path, text, brief, who, title=title)
+        return await self._start(path, message, brief, who, title=title, heading_text=text)
 
     async def _start(
-        self, path: str, text: str, brief: str, who: str, *, title: str | None = None
+        self,
+        path: str,
+        text: str,
+        brief: str,
+        who: str,
+        *,
+        title: str | None = None,
+        heading_text: str | None = None,
     ) -> web.Response:
         workspace = self.server.workspace
         entry = None
         if workspace.root is not None:
             entry = await asyncio.to_thread(entry_for, workspace, path)
-        heading = _title(path, text) if title is None else _goal_title(title, text)
+        # The title names what was asked, not the attachment list under it.
+        words = (text if heading_text is None else heading_text) or "📎"
+        heading = _title(path, words) if title is None else _goal_title(title, words)
         fields: dict[str, Any] = {"title": heading, "note": text}
         if entry is not None:
             # The person chose the note, so the thread belongs where the note lives.

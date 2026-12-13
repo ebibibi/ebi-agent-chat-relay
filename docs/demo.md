@@ -53,7 +53,11 @@ relative to the reset day. File names may carry them too, which is how a daily n
 after its day. Any other `{{...}}` is left alone.
 
 Items are created through the Console API, so they pass the same validation as anything a person
-types, and the scenario keeps working when the database schema changes.
+types, and the scenario keeps working when the database schema changes. The Console pins an item
+only to a Workspace folder that exists, so an item whose `workspace_path` names a project kept in
+`<parent>/_archive/<name>` (an open thread left on an archived project) is seeded with that folder
+moved back for the one request; the seed finds the vault with `--vault` or
+`EBI_WORKSPACE_NOTES_FOLDER`.
 
 ### When you add a user-facing feature
 

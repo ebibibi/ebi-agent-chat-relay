@@ -58,7 +58,8 @@ const secretary = {decide: [card], decide_more: 0, review: [], review_more: 0, u
   // Answered from the panel, it goes to the child that asked, closing that request.
   await asks.getByRole('button', {name: 'A 消す'}).click();
   await page.locator('#d-side .sec-card.sent').waitFor();
-  assert.deepEqual(sent.at(-1), {id: 'c', body: {text: '「移行前に旧データを書き出すか」への回答: A 消す — 追加作業なし', request_id: 21}});
+  assert.deepEqual(sent.at(-1), {id: 'c', body: {text: '「移行前に旧データを書き出すか」への回答: A 消す — 追加作業なし', request_id: 21,
+    choice: {options: [0], value: '', comment: ''}}});
   assert.deepEqual(errors, []);
   await browser.close();
   console.log('Situation panel cards: one card per request, unexplained apart, answered in place: passed');

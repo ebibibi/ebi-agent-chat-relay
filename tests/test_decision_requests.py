@@ -115,13 +115,16 @@ def test_a_card_that_is_too_long_is_refused() -> None:
     assert any(str(MAX_CARD_CHARS) in p for p in _problems(body))
 
 
-def test_a_question_needs_choices_and_one_recommendation() -> None:
+def test_a_question_may_offer_one_choice_and_no_recommendation() -> None:
+    # Since #1946 a single "done" button or an unranked pair is a card, not a refusal:
+    # the comment field and the person's own answer cover what the buttons leave out.
     one = _good(options=[GOOD["options"][0]])
-    assert any("at least 2" in p for p in _problems(one))
-    none_marked = _good(
-        options=[{**o, "recommended": False} for o in GOOD["options"]],
-    )
-    assert any("recommended" in p for p in _problems(none_marked))
+    assert parse_request(one, kind="waiting").options[0].label == "A で消す"
+    none_marked = _good(options=[{**o, "recommended": False} for o in GOOD["options"]])
+    assert not any(o.recommended for o in parse_request(none_marked, kind="waiting").options)
+
+
+def test_two_recommendations_are_one_too_many() -> None:
     two_marked = _good(options=[{**o, "recommended": True} for o in GOOD["options"]])
     assert any("recommended" in p for p in _problems(two_marked))
 
@@ -143,10 +146,15 @@ def test_choices_need_distinct_labels() -> None:
     assert any("distinct" in p for p in _problems(body))
 
 
-def test_the_detail_needs_all_seven_parts() -> None:
+def test_the_detail_needs_the_parts_the_card_states() -> None:
+    # #1946: what only the agent knows (now, materials) may be left out; a card without them
+    # is still answerable. The parts the card states must be there (the relay copies them).
     body = _good()
     del body["detail"]["materials"]
-    assert any("materials" in p for p in _problems(body))
+    assert "materials" not in parse_request(body, kind="waiting").detail
+    body = _good()
+    del body["detail"]["about"]
+    assert any("detail.about" in p for p in _problems(body))
     body = _good()
     body["detail"]["extra"] = "x"
     assert any("extra" in p for p in _problems(body))

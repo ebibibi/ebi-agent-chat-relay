@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING
 
@@ -51,6 +52,7 @@ class ClaudeDiscordBot(commands.Bot):
         #: True when no Discord frontend is enabled: the bot object still
         #: hosts the Cogs (scheduler, waits, …) but never logs in.
         self.headless = headless
+        self._frontends_ready = asyncio.Event()
         self.session_registry = SessionRegistry()
         # Which files each live session writes — CollisionWatchCog compares
         # these to spot two sessions editing the same file.
@@ -68,10 +70,15 @@ class ClaudeDiscordBot(commands.Bot):
         self.inbox_repo: ThreadInboxRepository | None = None
 
     async def wait_until_ready(self) -> None:
-        """Do not block a headless bot's loops on a login that never happens."""
+        """Wait for usable frontends, including adoption when Discord is disabled."""
         if self.headless:
+            await self._frontends_ready.wait()
             return
         await super().wait_until_ready()
+
+    def mark_frontends_ready(self) -> None:
+        """Release headless background loops after startup has wired their destinations."""
+        self._frontends_ready.set()
 
     async def on_ready(self) -> None:
         logger.info("Logged in as %s (ID: %s)", self.user, self.user.id if self.user else "?")

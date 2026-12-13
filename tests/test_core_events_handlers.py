@@ -103,6 +103,37 @@ class TestInvestigation:
         assert config.surface is surface
         assert config.prompt == "Investigate:\ndisk full\nseverity=unknown"
 
+    async def test_an_alert_covered_by_an_incident_notice_is_not_investigated(
+        self, monkeypatch
+    ) -> None:
+        """#1947: the same failure sent as an incident notice is investigated there."""
+        from claude_discord.incident_ledger import incident_ledger
+
+        monkeypatch.setenv("CCDB_ALERT_NOTICE_GRACE_SECONDS", "0.01")
+        host = _host()
+        cog = EventInvestigationCog(host, runner=MagicMock())
+        cog.register(ALERT)
+        incident_ledger(host).note_incident("🔎 disk full on /var")
+        run = AsyncMock()
+        with patch(_PATCH_RUN, run), patch(_PATCH_RUNNER, AsyncMock(return_value=MagicMock())):
+            await cog.handle(CoreEvent(kind=KIND_ALERT, text="⚠️ disk full on /var"))
+        run.assert_not_awaited()
+        assert host.frontend_router.opened == []
+
+    async def test_an_investigated_alert_records_its_thread(self) -> None:
+        from claude_discord.incident_ledger import incident_ledger
+
+        host = _host()
+        cog = EventInvestigationCog(host, runner=MagicMock())
+        cog.register(ALERT)
+        with (
+            patch(_PATCH_RUN, AsyncMock()),
+            patch(_PATCH_RUNNER, AsyncMock(return_value=MagicMock())),
+        ):
+            await cog.handle(CoreEvent(kind=KIND_ALERT, text="⚠️ service down"))
+        (surface,) = host.frontend_router.opened
+        assert incident_ledger(host).alert_thread("service down") == int(surface.thread_key)
+
     async def test_values_never_become_template(self) -> None:
         host = _host()
         cog = EventInvestigationCog(host, runner=MagicMock())

@@ -31,8 +31,8 @@ window.ConsoleGoalTree = (() => {
       ask: "🤖 Ask AI", ask_hint: "Ask an AI about the goals: add one, review them, talk priorities",
       ask_node_hint: "Ask an AI about this part of the tree (a thread pinned to this folder)",
       ask_title: (w) => `🤖 Ask AI: ${w}`, ask_goals: "the goals note",
-      ask_placeholder: "What should the AI do? e.g. \"What is the next step here?\", \"Add a goal for…\" (Ctrl+Enter sends)",
-      ask_send: "Send", ask_cancel: "Cancel", ask_empty: "Write what you want done",
+      ask_placeholder: "What should the AI do? e.g. \"What is the next step here?\", \"Add a goal for…\" (Ctrl+Enter sends; paste, drop or 📎 to attach images)",
+      ask_send: "Send", ask_cancel: "Cancel", ask_empty: "Write what you want done", ask_uploading: "A file is still uploading",
       ask_sent: "Sent to the AI", ask_open: "↗ Open the thread",
       out: (n) => `Taken out (${n})`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "running", yours_hint: "waiting on you",
       next: "Next:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `next milestone: ${n}`,
@@ -53,6 +53,12 @@ window.ConsoleGoalTree = (() => {
       check_node_hint: "Check this part of the tree", check_running: "🔍 Checking →", check_running_hint: "A check is running here: open it",
       check_list: "📋 Mismatches", check_list_hint: "List what the rules find (no AI)", whole: "the whole goal tree",
       check_title: (w) => `🔍 Goal tree check: ${w}`,
+      refresh: "🔄 Update", refresh_hint: "Have an AI read the logs, threads and repositories and bring the notes of the whole tree up to date",
+      refresh_node_hint: "Bring this part up to date (AI reads the records and rewrites the notes)",
+      refresh_running: "🔄 Updating →", refresh_running_hint: "An update is running here: open it",
+      refresh_title: (w) => `🔄 Bring up to date: ${w}`,
+      refresh_confirm: (w) => `Bring ${w} up to date? An AI reads the notes, the threads bound to them, their repositories and recent daily notes, rewrites the position, milestones and next actions from that evidence, and asks you about anything that needs a decision.`,
+      refresh_started: "Update started", refresh_existing: "An update is already running here",
       check_confirm: (w, n) => `Start an AI check of ${w}? The rules found ${n} mismatch(es); the AI reads from there, fixes what is obvious and asks you about the rest.`,
       check_started: "Check started", check_existing: "A check is already running here", check_fix: "🤖 Have an AI check and fix",
       check_none: "The rules found no mismatch here.", check_close: "Close", check_more: (n) => `…and ${n} more`,
@@ -74,8 +80,8 @@ window.ConsoleGoalTree = (() => {
       ask: "🤖 AIに頼む", ask_hint: "目標についてAIに頼む（目標の追加・見直し・優先度の相談など）",
       ask_node_hint: "ここについてAIに頼む（このフォルダに固定したスレッドで）",
       ask_title: (w) => `🤖 AIに頼む: ${w}`, ask_goals: "目標ノート",
-      ask_placeholder: "AIに頼みたいことを書いてください。例:「次の一手は？」「〇〇の目標を足して」（Ctrl+Enter で送信）",
-      ask_send: "送信", ask_cancel: "やめる", ask_empty: "頼む内容を書いてください",
+      ask_placeholder: "AIに頼みたいことを書いてください。例:「次の一手は？」「〇〇の目標を足して」（Ctrl+Enter で送信。画像は貼り付け・ドロップ・📎 で添付）",
+      ask_send: "送信", ask_cancel: "やめる", ask_empty: "頼む内容を書いてください", ask_uploading: "ファイルをアップロード中です",
       ask_sent: "AIに頼みました", ask_open: "↗ スレッドを開く",
       out: (n) => `外したもの（${n}）`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "実行中", yours_hint: "あなた待ち",
       next: "次:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `次のマイルストーン: ${n}`,
@@ -96,6 +102,12 @@ window.ConsoleGoalTree = (() => {
       check_node_hint: "この枝だけ整合チェック", check_running: "🔍 チェック中 →", check_running_hint: "ここのチェックが動いています。開く",
       check_list: "📋 食い違い一覧", check_list_hint: "ルールで見つかる食い違いを一覧する（AIは使わない）", whole: "目標の木全体",
       check_title: (w) => `🔍 整合チェック: ${w}`,
+      refresh: "🔄 最新にする", refresh_hint: "AIがログ・スレッド・リポジトリを読み、目標の木全体のノートを最新の状態に書き直す",
+      refresh_node_hint: "ここを最新の状態にアップデート（AIが記録を読んでノートを書き直す）",
+      refresh_running: "🔄 更新中 →", refresh_running_hint: "ここのアップデートが動いています。開く",
+      refresh_title: (w) => `🔄 最新にする: ${w}`,
+      refresh_confirm: (w) => `「${w}」を最新の状態にアップデートしますか？AIがノート・紐づくスレッド・リポジトリ・最近のデイリーノートを読み、現在地・マイルストーン・次のアクションを根拠のある事実で書き直します。判断が要るものはまとめて聞きます。`,
+      refresh_started: "アップデートを始めました", refresh_existing: "ここのアップデートはもう動いています",
       check_confirm: (w, n) => `「${w}」の整合チェックをAIで始めますか？ルールで見つかった食い違いは${n}件です。AIはそこから読み、明らかなものは直し、判断が要るものはまとめて聞きます。`,
       check_started: "整合チェックを始めました", check_existing: "ここのチェックはもう動いています", check_fix: "🤖 AIに確認して直してもらう",
       check_none: "ここではルールで見つかる食い違いはありません。", check_close: "閉じる", check_more: (n) => `…ほか${n}件`,
@@ -326,6 +338,39 @@ window.ConsoleGoalTree = (() => {
     }
   }
 
+  // 🔄 has an AI bring the notes of a scope up to date from their records (ADR-0047). Like
+  // 🔍, one open thread per scope: while it runs the button opens it.
+  function refreshButton(nodeId, wide) {
+    const l = L();
+    const running = data.refreshes?.[scopeOf(nodeId)];
+    if (running) {
+      return h("button", { type: "button", class: "btn gtr-refresh run", title: l.refresh_running_hint,
+        text: wide ? l.refresh_running : "🔄⚡", onclick: () => openItem(running.id) });
+    }
+    return h("button", { type: "button", class: "btn " + (wide ? "" : "ghost ") + "gtr-refresh",
+      title: wide ? l.refresh_hint : l.refresh_node_hint, "aria-label": wide ? l.refresh : l.refresh_node_hint,
+      text: wide ? l.refresh : "🔄", onclick: (e) => startRefresh(nodeId, e.currentTarget) });
+  }
+
+  async function startRefresh(nodeId, button) {
+    const l = L();
+    const running = data.refreshes?.[scopeOf(nodeId)];
+    if (running) { openItem(running.id); return; }
+    const where = whereOf(nodeId);
+    if (!confirm(l.refresh_confirm(where))) return;
+    if (button) button.disabled = true;
+    try {
+      const answer = await api("/goals/tree/refresh", { method: "POST", body: { node: nodeId, title: l.refresh_title(where) } });
+      toast(answer.existing ? l.refresh_existing : l.refresh_started);
+      await load(true);
+      if (answer.item?.id) openItem(answer.item.id);
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   async function showFindings(nodeId) {
     const l = L();
     const el = box();
@@ -513,6 +558,7 @@ window.ConsoleGoalTree = (() => {
         cycleButton(node),
         D() ? D().infoButton(node, (n, sec) => showDetail(n.id, sec)) : null,
         askButton(node),
+        refreshButton(node.id, false),
         checkButton(node.id, false),
         href ? h("a", { class: "gtr-note", href, title: href.slice(6), text: l.note }) : null,
         node.kind !== "pillar" ? h("button", { type: "button", class: "btn ghost gtr-menu", title: l.menu_hint, "aria-label": l.menu_hint,
@@ -699,6 +745,8 @@ window.ConsoleGoalTree = (() => {
       text: "🤖", onclick: () => openAsk(target) });
   }
 
+  const ASK_FILES = "goal-tree-ask"; // ConsolePaste key of the ask panel's attachments
+
   function openAsk(target, text = "") {
     const l = L();
     const el = box();
@@ -706,20 +754,32 @@ window.ConsoleGoalTree = (() => {
     const area = h("textarea", { class: "gtr-ask-text", rows: text ? "5" : "3", placeholder: l.ask_placeholder, "aria-label": l.ask_title(target.where) });
     area.value = text;
     const send = h("button", { type: "button", class: "btn primary gtr-ask-send", text: l.ask_send });
+    // Screenshots and files: pasted, dropped or picked with 📎, as in a thread's reply box.
+    const paste = window.ConsolePaste;
+    const tray = h("div", { class: "paste-tray", hidden: true });
+    const picker = paste?.button(ASK_FILES);
+    if (picker) picker.querySelector(".attach").append(document.documentElement.lang === "ja" ? " 添付" : " Attach");
+    const close = () => { paste?.clear(ASK_FILES); panel.remove(); };
     const panel = h("section", { class: "gtr-card gtr-ask-panel", role: "region", "aria-label": l.ask_title(target.where) },
       h("strong", { class: "gtr-ask-head", text: l.ask_title(target.where) }),
-      area,
-      h("div", { class: "gtr-ask-bar" }, send,
-        h("button", { type: "button", class: "btn ghost", text: l.ask_cancel, onclick: () => panel.remove() })));
+      tray, area,
+      h("div", { class: "gtr-ask-bar" }, send, picker,
+        h("button", { type: "button", class: "btn ghost", text: l.ask_cancel, onclick: close })));
+    paste?.clear(ASK_FILES); // a panel opened again starts without the last one's files
+    paste?.attach(area, ASK_FILES, tray);
     const submit = async () => {
+      if (send.disabled) return;
       const text = area.value.trim();
-      if (!text) { toast(l.ask_empty); area.focus(); return; }
+      const files = paste ? paste.ready(ASK_FILES) : [];
+      if (files === null) { toast(l.ask_uploading); return; }
+      if (!text && !files.length) { toast(l.ask_empty); area.focus(); return; }
       send.disabled = true;
       try {
         const answer = await api("/workspace/note/ask", { method: "POST", body: {
           path: target.path, revision: target.revision, text, goal_tree: true,
+          ...(files.length ? { files } : {}),
           ...(target.pillar ? { pillar: target.pillar } : {}) } });
-        panel.remove();
+        if (panel.isConnected) close();
         sentToast(answer?.item?.id);
         await load(true);
       } catch (err) {
@@ -731,7 +791,7 @@ window.ConsoleGoalTree = (() => {
     send.addEventListener("click", submit);
     area.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); submit(); }
-      if (e.key === "Escape") { e.stopPropagation(); panel.remove(); }
+      if (e.key === "Escape") { e.stopPropagation(); close(); }
     });
     const head = el.querySelector(":scope > .gtr-top");
     if (head) head.after(panel); else el.prepend(panel);
@@ -764,6 +824,7 @@ window.ConsoleGoalTree = (() => {
       h("div", { class: "gtr-checks" },
         h("button", { type: "button", class: "btn ghost gtr-list", title: l.check_list_hint, text: l.check_list,
           onclick: () => showFindings(null) }),
+        refreshButton(null, true),
         checkButton(null, true)));
   }
 

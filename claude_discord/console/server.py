@@ -38,10 +38,12 @@ from ..account_turns import session_home
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
 from ..commands import CONSOLE, CommandContext, CommandRegistry, default_registry
 from ..database.pages_repo import PageRepository
+from ..decision_answer import COMPLETE_ANSWER_NOTE, compose_answer, read_choice
 from ..decision_default import DefaultPolicy, resolve_policy
 from ..decision_request import card_closed_note
 from ..human_activity import note_human_activity
 from ..message_actions import message_actions
+from ..notice_kinds import NOTICE_ORIGIN
 from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
@@ -556,6 +558,7 @@ class ConsoleServer:
         r.add_post(f"{API_PREFIX}/goals/tree/rebind", tree_routes.rebind)
         r.add_get(f"{API_PREFIX}/goals/tree/check", tree_routes.check.read)
         r.add_post(f"{API_PREFIX}/goals/tree/check", tree_routes.check.start)
+        r.add_post(f"{API_PREFIX}/goals/tree/refresh", tree_routes.refresh.start)
         r.add_get(f"{API_PREFIX}/usage", self.usage_read)
         CliLoginRoutes(self.cli_login, lambda request: request[IDENTITY]).register(r, API_PREFIX)
         r.add_get(f"{API_PREFIX}/defaults", self.defaults_read)
@@ -1885,6 +1888,12 @@ class ConsoleServer:
         if err:
             return err
         text = str(body.get("text") or "").strip()
+        item_id = request.match_info["item_id"]
+        # A tap on a card sends what was chosen; the relay writes the answer from the
+        # stored card, so it is complete and the agent need not ask again (#1946).
+        answered = await self._card_answer(item_id, body.get("request_id"), body.get("choice"))
+        if answered is not None:
+            text = answered
         retitle_text = text
         # "images" is the field older clients send; "files" carries any attachment.
         files, err = self._reply_files([*_listed(body.get("images")), *_listed(body.get("files"))])
@@ -1900,8 +1909,11 @@ class ConsoleServer:
             ai = parse_turn_ai(body.get("ai"))
         except TurnAIError as exc:
             return _error(str(exc), 400)
-        item_id = request.match_info["item_id"]
+        if await self._close_notice_card(item_id, body.get("request_id")):
+            return web.json_response({"status": "closed", "closed": 1})
         note = await self._card_closed_note(item_id, body.get("request_id"))
+        if note is not None and answered is not None:
+            note += COMPLETE_ANSWER_NOTE
         if note and body.get("goal_reply") is True and await self.goal_cycle.tree.active():
             note += (
                 "\n[GOAL DECISION] This reply came from Goals. Check what it actually settles. "
@@ -1924,6 +1936,47 @@ class ConsoleServer:
             await self._close_requests(item_id, body.get("request_id"))
             await self._answer_covered(item_id, body.get("request_id"), text)
         return response
+
+    async def _close_notice_card(self, item_id: str, request_id: Any) -> bool:
+        """Answering a card an ``action`` notice made closes it, and nothing else.
+
+        Such a card lives in the standing Notifications conversation, which is a feed:
+        delivering "Done" there would start a turn nobody asked for.
+        """
+        repo = getattr(self.api, "decision_repo", None)
+        thread_id = _thread_of(item_id)
+        if repo is None or thread_id is None:
+            return False
+        if not isinstance(request_id, int) or isinstance(request_id, bool):
+            return False
+        try:
+            card = await repo.find(request_id)
+            if card is None or card.thread_id != thread_id or card.origin != NOTICE_ORIGIN:
+                return False
+            await repo.close(thread_id, reason="answered", request_id=request_id)
+        except Exception:
+            logger.exception("console: notice card %s not closed", request_id)
+            return False
+        return True
+
+    async def _card_answer(self, item_id: str, request_id: Any, raw_choice: Any) -> str | None:
+        """The answer text for a choice made on card *request_id*, or None to keep the text."""
+        repo = getattr(self.api, "decision_repo", None)
+        thread_id = _thread_of(item_id)
+        if repo is None or thread_id is None or raw_choice is None:
+            return None
+        if not isinstance(request_id, int) or isinstance(request_id, bool):
+            return None
+        try:
+            stored = await repo.find(request_id)
+        except Exception:
+            logger.exception("console: card %s unreadable for its answer", request_id)
+            return None
+        if stored is None or stored.thread_id != thread_id:
+            return None
+        card = stored.as_dict()["card"]
+        choice = read_choice(raw_choice, card)
+        return compose_answer(card, choice) if choice is not None else None
 
     async def _card_closed_note(self, item_id: str, request_id: Any) -> str | None:
         """Tell the agent that the card this reply answers is now closed (#1871).
@@ -2269,9 +2322,11 @@ class ConsoleServer:
     def _files_dir(self) -> Path | None:
         return self.sessions.frontend.files_dir if self.sessions is not None else None
 
-    async def _attach_long_text(self, text: str) -> tuple[str, web.Response | None]:
-        """Keep a long user message intact in a downloadable UTF-8 file."""
-        if len(text) <= MAX_REPLY_CHARS:
+    async def _attach_long_text(
+        self, text: str, limit: int = MAX_REPLY_CHARS
+    ) -> tuple[str, web.Response | None]:
+        """Keep a user message longer than *limit* intact in a downloadable UTF-8 file."""
+        if len(text) <= limit:
             return text, None
         files_dir = self._files_dir()
         if files_dir is None:
@@ -2499,7 +2554,15 @@ class ConsoleServer:
         if self.workspace.root is None:
             return None
         path = await self._workspace_path(item_id)
-        parts = [await asyncio.to_thread(self.workspace.brief, path) if path else None]
+        brief = None
+        if path:
+            try:
+                brief = await asyncio.to_thread(self.workspace.brief, path)
+            except WorkspaceError as exc:
+                # A saved binding can outlive its entry (e.g. after archiving).
+                # Optional context must not block a turn or its completion follow-up.
+                logger.warning("console: Workspace brief unavailable for %s: %s", _q(item_id), exc)
+        parts = [brief]
         routes = getattr(self, "goal_routes", None)
         if routes is not None:
             parts.append(await routes.brief(item_id))

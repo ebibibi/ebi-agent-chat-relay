@@ -28,6 +28,7 @@ from .database.ingest_repo import IngestResultRepository
 from .database.lineage_repo import ThreadLineageRepository
 from .database.lounge_repo import LoungeRepository
 from .database.models import init_db
+from .database.notice_repo import NoticeRepository
 from .database.pages_repo import PageRepository
 from .database.repository import SessionRepository, UsageStatsRepository
 from .database.resume_repo import PendingResumeRepository
@@ -72,6 +73,8 @@ class SessionStores:
     reviews: ReviewDeckRepository | None = None
     #: On/off settings scripts register and a person flips in the Console (ADR-0038).
     switches: SwitchRepository | None = None
+    #: Notices with a kind: the fyi digest queue and incident threads (``/api/notify``).
+    notices: NoticeRepository | None = None
 
 
 async def build_session_stores(session_db_path: str) -> SessionStores:
@@ -102,6 +105,8 @@ async def build_session_stores(session_db_path: str) -> SessionStores:
     await reviews.init_db()
     switches = SwitchRepository(session_db_path)
     await switches.init_db()
+    notices = NoticeRepository(session_db_path)
+    await notices.init_db()
 
     # Adopt every thread this deployment already has, so the ledger answers for
     # all of its conversations rather than only the ones opened from now on.
@@ -130,6 +135,7 @@ async def build_session_stores(session_db_path: str) -> SessionStores:
         pages=pages,
         reviews=reviews,
         switches=switches,
+        notices=notices,
     )
 
 

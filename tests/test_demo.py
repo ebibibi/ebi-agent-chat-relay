@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import sqlite3
+import urllib.error
 import urllib.request
 from datetime import date
 from pathlib import Path
@@ -298,3 +300,64 @@ class TestParents:
         monkeypatch.setattr(demo, "wait_for_console", lambda *_: None)
         with pytest.raises(demo.DemoError, match="Nobody"):
             demo.seed(self._scenario(tmp_path, "Nobody"), "http://x", "tok", TODAY)
+
+
+class TestSeedArchivedProject:
+    """An item pinned to an archived project: the Console only pins to a folder that exists."""
+
+    def _setup(self, tmp_path: Path) -> tuple[demo.Scenario, Path, Path]:
+        root = tmp_path / "scenario"
+        (root / "vault").mkdir(parents=True)
+        (root / "scenario.toml").write_text(
+            '[[items]]\ntitle = "Old"\nworkspace_path = "ctx/proj"\n', encoding="utf-8"
+        )
+        vault = tmp_path / "vault"
+        archived = vault / "02_Contexts" / "ctx" / "_archive" / "proj"
+        archived.mkdir(parents=True)
+        (archived / "status.md").write_text("done\n", encoding="utf-8")
+        (vault / demo.VAULT_MARKER).write_text("", encoding="utf-8")
+        return demo.load_scenario(root), vault, archived
+
+    def test_the_project_is_back_while_pinned_and_archived_after(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        scenario, vault, archived = self._setup(tmp_path)
+        active = vault / "02_Contexts" / "ctx" / "proj"
+        seen: list[bool] = []
+
+        def fake_post(url: str, token: str, body: dict) -> dict:
+            seen.append((active / "status.md").is_file() and not archived.exists())
+            return {"item": {"id": "c1"}}
+
+        monkeypatch.setattr(demo, "_post", fake_post)
+        monkeypatch.setattr(demo, "wait_for_console", lambda *_: None)
+        demo.seed(scenario, "http://x", "tok", TODAY, vault)
+        assert seen == [True]
+        assert (archived / "status.md").is_file() and not active.exists()
+
+    def test_the_project_goes_back_to_the_archive_when_the_post_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        scenario, vault, archived = self._setup(tmp_path)
+
+        def failing_post(url: str, token: str, body: dict) -> dict:
+            raise urllib.error.HTTPError(url, 400, "bad", {}, io.BytesIO(b"{}"))  # type: ignore[arg-type]
+
+        monkeypatch.setattr(demo, "_post", failing_post)
+        monkeypatch.setattr(demo, "wait_for_console", lambda *_: None)
+        with pytest.raises(demo.DemoError):
+            demo.seed(scenario, "http://x", "tok", TODAY, vault)
+        assert (archived / "status.md").is_file()
+
+    def test_a_vault_this_module_did_not_build_is_left_alone(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        scenario, vault, archived = self._setup(tmp_path)
+        (vault / demo.VAULT_MARKER).unlink()
+        seen: list[bool] = []
+        monkeypatch.setattr(
+            demo, "_post", lambda *_: seen.append(archived.exists()) or {"item": {"id": "c1"}}
+        )
+        monkeypatch.setattr(demo, "wait_for_console", lambda *_: None)
+        demo.seed(scenario, "http://x", "tok", TODAY, vault)
+        assert seen == [True]
