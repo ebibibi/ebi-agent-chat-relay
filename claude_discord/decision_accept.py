@@ -432,8 +432,11 @@ def _coerce_options(
         label, effect = trim(label, MAX_LABEL), trim(effect, MAX_EFFECT)
         if len(effect) < MIN_EFFECT:
             effect = f"{label}{'。' if _ja(label) else '.'}"[:MAX_EFFECT]
-        while label in seen:
-            label = trim(f"{label}′", MAX_LABEL)
+        base, number = label, 2
+        while label in seen:  # ends: each pass tries a new number, cut to fit
+            suffix = f" ({number})"
+            label = base[: MAX_LABEL - len(suffix)] + suffix
+            number += 1
         seen.add(label)
         option["label"], option["effect"] = label, effect
         if option.get("recommended") is True:

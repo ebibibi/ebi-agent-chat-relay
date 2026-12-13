@@ -237,3 +237,12 @@ def test_any_input_is_accepted_as_a_valid_card(seed: int) -> None:
 
 def test_the_card_budget_grows_only_for_more_boxes() -> None:
     assert card_limit(()) == MAX_CARD_CHARS
+
+
+def test_duplicate_labels_at_full_length_get_numbers() -> None:
+    # A 24-character label repeated used to loop forever: the mark was appended, then cut.
+    long = "長" * 24
+    body = _good(options=[{"label": long, "effect": f"案{i}"} for i in range(3)])
+    labels = [o.label for o in accept_request(body, kind="waiting").spec.options]
+    assert len(set(labels)) == 3 and all(len(x) <= 24 for x in labels)
+    assert labels[1].endswith("(2)") and labels[2].endswith("(3)")
