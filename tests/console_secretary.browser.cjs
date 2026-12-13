@@ -131,7 +131,7 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   assert.equal(await cards.first().locator('.sec-detail table').count(), 1);
 
   // One click answers: the question restated, the choice, and the request it closes.
-  await cards.first().getByRole('button', {name: 'A Merge'}).click();
+  await cards.first().getByRole('button', {name: 'A Merge'}).first().click();  // also repeated under the open detail
   await page.locator('.sec-card.sent').waitFor();
   const reply = posted.find((p) => p.path.endsWith('/items/t1/reply'));
   // The choice rides along (#1946): the relay writes the full answer from the stored card.
@@ -179,9 +179,9 @@ test('answering a card far down the list goes back to the top', {timeout: 30000}
   const cards = page.locator('.sec-decide .sec-card');
   await cards.nth(2).locator('.sec-detail summary').click();  // a long card: its detail unfolded
   const list = page.locator('#list');
-  await cards.nth(2).getByRole('button', {name: 'Yes'}).scrollIntoViewIfNeeded();
+  await cards.nth(2).getByRole('button', {name: 'Yes'}).first().scrollIntoViewIfNeeded();
   assert.ok(await list.evaluate((el) => el.scrollTop) > 100, 'the list must be scrolled down first');
-  await cards.nth(2).getByRole('button', {name: 'Yes'}).click();
+  await cards.nth(2).getByRole('button', {name: 'Yes'}).first().click();
   await page.locator('.sec-card.sent').waitFor();
   assert.equal(await list.evaluate((el) => el.scrollTop), 0);
   // The board refresh after the answer does not put the old position back.
@@ -369,5 +369,21 @@ test('an input card takes a value, with suggestions one tap away', {timeout: 300
   await c.locator('.sec-value').press('Enter');
   await page.locator('.sec-card.sent').waitFor();
   assert.deepEqual(replyOf(posted).body.choice, {options: [], value: '2026', comment: ''});
+  assert.deepEqual(errors, []);
+});
+
+test('the controls repeat under the unfolded detail and share what was typed', {timeout: 30000}, async (t) => {
+  const {page, posted, errors} = await openWith(t, [card(25, 't1', 'waiting', 'Publish release 5.3 now?', [
+    {label: 'A Merge', effect: 'Ships today', recommended: true}, {label: 'B Wait', effect: 'Monday'}])]);
+  const c = page.locator('.sec-card').first();
+  assert.equal(await c.locator('.sec-controls-below').count(), 0, 'folded: drawn once');
+  await c.locator('.sec-detail summary').click();
+  const below = c.locator('.sec-controls-below');
+  await below.waitFor();
+  await below.locator('.sec-comment').fill('after reading: tag 5.3.1');
+  assert.equal(await c.locator('.sec-comment').first().inputValue(), 'after reading: tag 5.3.1');
+  await below.getByRole('button', {name: 'A Merge'}).click();
+  await page.locator('.sec-card.sent').waitFor();
+  assert.deepEqual(replyOf(posted).body.choice, {options: [0], value: '', comment: 'after reading: tag 5.3.1'});
   assert.deepEqual(errors, []);
 });
