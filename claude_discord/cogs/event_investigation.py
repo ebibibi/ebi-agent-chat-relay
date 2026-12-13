@@ -27,7 +27,8 @@ from typing import Any
 import discord
 from discord.ext import commands
 
-from ..core_events import CoreEvent, event_bus, open_event_surface
+from ..core_events import KIND_ALERT, CoreEvent, event_bus, open_event_surface
+from ..incident_ledger import alert_grace_seconds, incident_ledger
 from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
 from ._run_helper import run_claude_with_config
 from .headless_backend import (
@@ -147,6 +148,8 @@ class EventInvestigationCog(commands.Cog):
         self._in_flight.add(key)
         self._active_count += 1
         try:
+            if await self._reported_as_incident(event):
+                return
             await self._investigate(investigation, event)
         except asyncio.CancelledError:
             raise
@@ -155,6 +158,24 @@ class EventInvestigationCog(commands.Cog):
         finally:
             self._active_count -= 1
             self._in_flight.discard(key)
+
+    async def _reported_as_incident(self, event: CoreEvent) -> bool:
+        """Whether an ``incident`` notice already covers this alert (#1947).
+
+        A sender that raises an alert over the API may send the same failure as an
+        ``incident`` notice right after it; the notice path (key, cooldown, cap)
+        investigates it then. Only alerts from outside a chat wait: an alert raised
+        from a Discord message answers under that message, as it always did.
+        """
+        if event.kind != KIND_ALERT or isinstance(event.origin, discord.Message):
+            return False
+        grace = alert_grace_seconds()
+        if grace > 0:
+            await asyncio.sleep(grace)
+        if not incident_ledger(self.bot).incident_seen(event.text):
+            return False
+        logger.info("EventInvestigationCog: alert left to its incident notice's thread")
+        return True
 
     async def _investigate(self, investigation: Investigation, event: CoreEvent) -> None:
         values = _values(investigation, event)
@@ -178,6 +199,8 @@ class EventInvestigationCog(commands.Cog):
             thread_key = int(surface.thread_key)
             if notice:
                 await surface.send_text(notice)
+        if event.kind == KIND_ALERT:
+            incident_ledger(self.bot).note_alert(event.text, thread_key)
         logger.info(
             "EventInvestigationCog: %s from %s → conversation %d",
             event.kind,

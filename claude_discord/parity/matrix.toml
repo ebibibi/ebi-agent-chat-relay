@@ -176,7 +176,7 @@ title = "Immediate notification (/api/notify)"
 area = "automation"
 scenario = "api_notify"
 discord = { status = "yes" }
-console = { status = "yes", via = "message in the conversation; without Discord, no target goes to the standing Notifications conversation" }
+console = { status = "yes", via = "message in the conversation; without Discord, no target goes to the standing Notifications conversation, or by its `kind` to a card, an investigation thread or a daily digest (docs/notice-kinds.md)" }
 teams = { status = "yes", via = "message in the conversation" }
 
 [[capability]]

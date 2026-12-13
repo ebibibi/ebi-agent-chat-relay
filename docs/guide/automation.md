@@ -205,7 +205,7 @@ uv sync --extra api
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/health` | Health check |
-| POST | `/api/notify` | Send immediate notification (`channel_id` may also be an [Ebi AI Console](../console.md) conversation id — the message is posted there instead, with Discord mentions stripped) |
+| POST | `/api/notify` | Send immediate notification (`channel_id` may also be an [Ebi AI Console](../console.md) conversation id — the message is posted there instead, with Discord mentions stripped). Optional `kind` (`action` / `incident` / `fyi`) and `key` route a notice without a reachable target to a card, an investigation thread or a daily digest — see [notice kinds](../notice-kinds.md) |
 | POST | `/api/schedule` | Schedule a notification |
 | GET | `/api/scheduled` | List pending notifications |
 | DELETE | `/api/scheduled/{id}` | Cancel a notification |
@@ -258,6 +258,11 @@ curl -X POST http://localhost:8080/api/notify \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
   -d '{"message": "Build succeeded!", "title": "CI/CD"}'
+
+# A notice the person must act on: a card on the Console's secretary home
+curl -X POST http://localhost:8080/api/notify \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Meeting starts in 21 minutes", "kind": "action", "key": "meeting:weekly"}'
 
 # Send plain text notification (no embed)
 curl -X POST http://localhost:8080/api/notify \

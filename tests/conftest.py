@@ -151,3 +151,12 @@ def _forget_human_activity():
     reset_human_activity()
     yield
     reset_human_activity()
+
+
+@pytest.fixture(autouse=True)
+def _no_alert_notice_grace(monkeypatch: pytest.MonkeyPatch) -> None:
+    """API alerts wait for a matching incident notice (#1947); tests do not wait.
+
+    A test of the wait itself sets ``CCDB_ALERT_NOTICE_GRACE_SECONDS``.
+    """
+    monkeypatch.setattr("claude_discord.incident_ledger.DEFAULT_ALERT_GRACE_SECONDS", 0)

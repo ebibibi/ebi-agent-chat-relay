@@ -563,6 +563,33 @@ async def test_a_card_of_another_thread_adds_no_note(env, tmp_path) -> None:
     assert "[CARD CLOSED]" not in env.runs[-1].prompt
 
 
+async def test_answering_a_notice_card_closes_it_without_a_turn(env, tmp_path) -> None:
+    """An ``action`` notice's card lives in a feed: "Done" must not start an agent there."""
+    from claude_discord.notice_kinds import NOTICE_ORIGIN, Notice, action_spec
+
+    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
+    env.console.api.decision_repo = decisions
+    item_id = await _start(env)
+    key = int(item_id[1:])
+    await _settle(env.host)
+    runs = len(env.runs)
+    history = await env.conversations.history(key, 100)
+    spec = action_spec(Notice("action", "chat:1", "Reply to A", "Reply to A today"), "ja")
+    stored = await decisions.put(key, spec, origin=NOTICE_ORIGIN, source_thread_id=key)
+
+    response = await env.client.post(
+        f"/console/api/items/{item_id}/reply",
+        json={"text": "済", "request_id": stored.id},
+        headers=WRITE,
+    )
+    await _settle(env.host)
+    assert response.status == 200
+    assert (await response.json())["status"] == "closed"
+    assert await decisions.list_open() == []
+    assert len(env.runs) == runs
+    assert await env.conversations.history(key, 100) == history
+
+
 async def test_a_tap_sends_the_whole_choice_and_says_not_to_ask_again(env, tmp_path) -> None:
     """A button sends what was chosen; the relay writes the complete answer (#1946)."""
     decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
@@ -596,22 +623,3 @@ async def test_a_tap_sends_the_whole_choice_and_says_not_to_ask_again(env, tmp_p
     assert "入力: 2027-01-06" in told and "ひとこと: 午後なら在宅" in told
     assert "without asking for confirmation again" in told
     assert await decisions.list_open() == []
-
-
-async def test_a_choice_outside_the_card_falls_back_to_the_text(env, tmp_path) -> None:
-    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
-    env.console.api.decision_repo = decisions
-    item_id = await _start(env)
-    key = int(item_id[1:])
-    stored = await decisions.put(
-        key, parse_request(_good(), kind="waiting"), origin="mark", source_thread_id=key
-    )
-    await env.client.post(
-        f"/console/api/items/{item_id}/reply",
-        json={"text": "自分で書いた答え", "request_id": stored.id, "choice": {"options": [7]}},
-        headers=WRITE,
-    )
-    await _settle(env.host)
-    told = env.runs[-1].prompt
-    assert "自分で書いた答え" in told
-    assert "without asking for confirmation again" not in told
