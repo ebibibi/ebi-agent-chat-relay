@@ -90,6 +90,13 @@ async function open(browser, viewport, {preview = true, conflict = false} = {}) 
           {kind: 'stale_binding', path: 'Old/Site', count: 3, guess: 'Clients/Site'},
         ]})});
     }
+    if (p.endsWith('/goals/tree/refresh')) {
+      const body = JSON.parse(route.request().postData());
+      posts.push({refresh: body});
+      const scope = body.node || '';
+      current = {...current, sig: `${current.sig}+`, refreshes: {...(current.refreshes || {}), [scope]: {id: 't9', title: body.title}}};
+      return route.fulfill({status: 201, contentType: 'application/json', body: JSON.stringify({item: {id: 't9', title: body.title}})});
+    }
     if (/\/items\/[^/]+\/(done|reopen)$/.test(p)) {
       posts.push({action: p.split('/').slice(-2).join('/')});
       if (p.endsWith('/done')) {
@@ -280,6 +287,44 @@ test('The consistency check lists mismatches and starts one AI check per scope',
   assert.equal(posts.length, 2);
 });
 
+
+test('🔄 brings one scope up to date with one AI thread, and fits a phone', {timeout: 60000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  const {page, posts} = await open(browser, {width: 1440, height: 1000});
+  await page.locator('.gtr-card').first().waitFor();
+  // Declining the question starts nothing.
+  page.once('dialog', (d) => d.dismiss());
+  await page.locator('.gtr-line[data-node="p:work"] .gtr-refresh').click();
+  await page.waitForTimeout(300);
+  assert.equal(posts.length, 0);
+  page.once('dialog', (d) => { assert.match(d.message(), /「1️⃣ 仕事」を最新の状態にアップデート/); d.accept(); });
+  await page.locator('.gtr-line[data-node="p:work"] .gtr-refresh').click();
+  await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('アップデートを始めました'));
+  assert.deepEqual(posts[0], {refresh: {node: 'p:work', title: '🔄 最新にする: 1️⃣ 仕事'}});
+  // While it runs the button opens it; the check of the same node is untouched.
+  const running = page.locator('.gtr-line[data-node="p:work"] .gtr-refresh.run');
+  await running.waitFor();
+  assert.equal(await running.innerText(), '🔄⚡');
+  assert.equal(await page.locator('.gtr-line[data-node="p:work"] .gtr-check.run').count(), 0);
+  await running.click();
+  assert.equal(posts.length, 1);
+  // The whole tree from the heading.
+  page.once('dialog', (d) => d.accept());
+  await page.locator('.gtr-top .gtr-refresh').click();
+  await page.locator('.gtr-top .gtr-refresh.run').waitFor();
+  assert.deepEqual(posts[1], {refresh: {node: null, title: '🔄 最新にする: 目標の木全体'}});
+
+  const phone = await open(browser, {width: 390, height: 844});
+  await phone.page.locator('.gtr-card').first().waitFor();
+  const button = phone.page.locator('.gtr-line[data-node="p:work"] .gtr-refresh');
+  assert.ok(await button.isVisible(), '🔄 is reachable on a phone');
+  const box = await button.boundingBox();
+  assert.ok(box.x + box.width <= 390, `🔄 inside the screen (${box.x + box.width})`);
+  const width = await phone.page.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(width <= 390, `no sideways scroll (${width})`);
+  await phone.page.screenshot({path: shot('goal-tree-refresh-phone.png')});
+});
 
 test('An archived project offers finishing its threads, with undo', {timeout: 60000}, async (t) => {
   const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});

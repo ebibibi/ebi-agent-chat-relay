@@ -67,6 +67,10 @@ button.gtr-chip { cursor: pointer; color: inherit; font: inherit; font-size: 12p
 .gtr-line .gtr-check { font-size: 13px; opacity: .7; }
 .gtr-line .gtr-check:hover, .gtr-check.run { opacity: 1; }
 .gtr-check.run { color: var(--ai); border-color: var(--ai); }
+.gtr-refresh { padding: 0 8px; min-width: 32px; }
+.gtr-line .gtr-refresh { font-size: 13px; opacity: .7; }
+.gtr-line .gtr-refresh:hover, .gtr-refresh.run { opacity: 1; }
+.gtr-refresh.run { color: var(--ai); border-color: var(--ai); }
 .gtr-check-panel { border-color: var(--accent); }
 .gtr-findings { list-style: none; margin: 6px 0 0; padding: 0; }
 .gtr-finding { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; }

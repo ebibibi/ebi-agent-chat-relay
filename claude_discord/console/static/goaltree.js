@@ -53,6 +53,12 @@ window.ConsoleGoalTree = (() => {
       check_node_hint: "Check this part of the tree", check_running: "🔍 Checking →", check_running_hint: "A check is running here: open it",
       check_list: "📋 Mismatches", check_list_hint: "List what the rules find (no AI)", whole: "the whole goal tree",
       check_title: (w) => `🔍 Goal tree check: ${w}`,
+      refresh: "🔄 Update", refresh_hint: "Have an AI read the logs, threads and repositories and bring the notes of the whole tree up to date",
+      refresh_node_hint: "Bring this part up to date (AI reads the records and rewrites the notes)",
+      refresh_running: "🔄 Updating →", refresh_running_hint: "An update is running here: open it",
+      refresh_title: (w) => `🔄 Bring up to date: ${w}`,
+      refresh_confirm: (w) => `Bring ${w} up to date? An AI reads the notes, the threads bound to them, their repositories and recent daily notes, rewrites the position, milestones and next actions from that evidence, and asks you about anything that needs a decision.`,
+      refresh_started: "Update started", refresh_existing: "An update is already running here",
       check_confirm: (w, n) => `Start an AI check of ${w}? The rules found ${n} mismatch(es); the AI reads from there, fixes what is obvious and asks you about the rest.`,
       check_started: "Check started", check_existing: "A check is already running here", check_fix: "🤖 Have an AI check and fix",
       check_none: "The rules found no mismatch here.", check_close: "Close", check_more: (n) => `…and ${n} more`,
@@ -107,6 +113,12 @@ window.ConsoleGoalTree = (() => {
       check_node_hint: "この枝だけ整合チェック", check_running: "🔍 チェック中 →", check_running_hint: "ここのチェックが動いています。開く",
       check_list: "📋 食い違い一覧", check_list_hint: "ルールで見つかる食い違いを一覧する（AIは使わない）", whole: "目標の木全体",
       check_title: (w) => `🔍 整合チェック: ${w}`,
+      refresh: "🔄 最新にする", refresh_hint: "AIがログ・スレッド・リポジトリを読み、目標の木全体のノートを最新の状態に書き直す",
+      refresh_node_hint: "ここを最新の状態にアップデート（AIが記録を読んでノートを書き直す）",
+      refresh_running: "🔄 更新中 →", refresh_running_hint: "ここのアップデートが動いています。開く",
+      refresh_title: (w) => `🔄 最新にする: ${w}`,
+      refresh_confirm: (w) => `「${w}」を最新の状態にアップデートしますか？AIがノート・紐づくスレッド・リポジトリ・最近のデイリーノートを読み、現在地・マイルストーン・次のアクションを根拠のある事実で書き直します。判断が要るものはまとめて聞きます。`,
+      refresh_started: "アップデートを始めました", refresh_existing: "ここのアップデートはもう動いています",
       check_confirm: (w, n) => `「${w}」の整合チェックをAIで始めますか？ルールで見つかった食い違いは${n}件です。AIはそこから読み、明らかなものは直し、判断が要るものはまとめて聞きます。`,
       check_started: "整合チェックを始めました", check_existing: "ここのチェックはもう動いています", check_fix: "🤖 AIに確認して直してもらう",
       check_none: "ここではルールで見つかる食い違いはありません。", check_close: "閉じる", check_more: (n) => `…ほか${n}件`,
@@ -309,6 +321,39 @@ window.ConsoleGoalTree = (() => {
     }
   }
 
+  // 🔄 has an AI bring the notes of a scope up to date from their records (ADR-0047). Like
+  // 🔍, one open thread per scope: while it runs the button opens it.
+  function refreshButton(nodeId, wide) {
+    const l = L();
+    const running = data.refreshes?.[scopeOf(nodeId)];
+    if (running) {
+      return h("button", { type: "button", class: "btn gtr-refresh run", title: l.refresh_running_hint,
+        text: wide ? l.refresh_running : "🔄⚡", onclick: () => openItem(running.id) });
+    }
+    return h("button", { type: "button", class: "btn " + (wide ? "" : "ghost ") + "gtr-refresh",
+      title: wide ? l.refresh_hint : l.refresh_node_hint, "aria-label": wide ? l.refresh : l.refresh_node_hint,
+      text: wide ? l.refresh : "🔄", onclick: (e) => startRefresh(nodeId, e.currentTarget) });
+  }
+
+  async function startRefresh(nodeId, button) {
+    const l = L();
+    const running = data.refreshes?.[scopeOf(nodeId)];
+    if (running) { openItem(running.id); return; }
+    const where = whereOf(nodeId);
+    if (!confirm(l.refresh_confirm(where))) return;
+    if (button) button.disabled = true;
+    try {
+      const answer = await api("/goals/tree/refresh", { method: "POST", body: { node: nodeId, title: l.refresh_title(where) } });
+      toast(answer.existing ? l.refresh_existing : l.refresh_started);
+      await load(true);
+      if (answer.item?.id) openItem(answer.item.id);
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   async function showFindings(nodeId) {
     const l = L();
     const el = box();
@@ -430,6 +475,7 @@ window.ConsoleGoalTree = (() => {
         node.kind === "project" && !node.done_when ? h("span", { class: "gtr-chip dim", text: l.no_done_when }) : null,
         h("span", { class: "gtr-spacer" }),
         askButton(node),
+        refreshButton(node.id, false),
         checkButton(node.id, false),
         href ? h("a", { class: "gtr-note", href, title: href.slice(6), text: l.note }) : null,
         node.kind !== "pillar" ? h("button", { type: "button", class: "btn ghost gtr-menu", title: l.menu_hint, "aria-label": l.menu_hint,
@@ -685,6 +731,7 @@ window.ConsoleGoalTree = (() => {
       h("div", { class: "gtr-checks" },
         h("button", { type: "button", class: "btn ghost gtr-list", title: l.check_list_hint, text: l.check_list,
           onclick: () => showFindings(null) }),
+        refreshButton(null, true),
         checkButton(null, true)));
   }
 
