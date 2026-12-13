@@ -251,3 +251,27 @@ async def test_long_words_with_images_keep_the_words_whole_in_a_file(
     await _settle(env.host)
     prompt = env.runs[-1].prompt
     assert "message.txt" in prompt and f"]({url})" in prompt
+
+
+async def test_goal_criteria_question_and_image_reach_the_same_turn(
+    env, notes, tmp_path, monkeypatch
+):
+    from tests.test_console_conversations import _upload
+    from tests.test_console_goals_api import setup as goals_setup
+
+    goals_setup(env, notes, tmp_path, monkeypatch)
+    url = (await (await _upload(env)).json())["url"]
+    text = "画像を参考に完了条件を相談してください"
+    body = {
+        "path": "02_Contexts/Work/Client/Website/status.md",
+        "goal_tree": True,
+        "text": text,
+        "files": [url],
+    }
+    response = await env.client.post(ASK, headers=WRITE, json=body)
+    assert response.status == 201
+    await _settle(env.host)
+    [run] = env.runs
+    assert text in run.prompt and f"]({url})" in run.prompt
+    assert "[GOAL TREE CONTEXT]" in run.prompt
+    assert "Folder: Work/Client/Website (project)" in run.prompt

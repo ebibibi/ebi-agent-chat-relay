@@ -1,0 +1,21 @@
+/* Decisions for the goals at the head of the goal tree (goaldecisions.js): the secretary's cards with their goal. */
+.gdc-box { margin-bottom: 12px; }
+.gdc { background: var(--panel); border: 1px solid var(--me, var(--accent)); border-radius: 12px; padding: 8px 12px 10px; }
+.gdc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-bottom: 8px; }
+.gdc-hint { font-size: 12px; }
+.gdc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.gdc-goal { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin-bottom: 4px; font-size: 12px; }
+.gdc-path { all: unset; cursor: pointer; font-weight: 600; color: var(--accent); min-width: 0; overflow-wrap: anywhere; }
+.gdc-path:hover { text-decoration: underline; }
+.gdc-path:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+.gdc-more { margin-top: 6px; }
+.gdc-flash { animation: gdc-flash 1.6s ease-out; }
+@keyframes gdc-flash { 0%, 40% { background: color-mix(in srgb, var(--accent) 22%, transparent); } 100% { background: transparent; } }
+
+@media (max-width: 640px) {
+  .gdc { padding: 8px 8px 10px; border-radius: 10px; }
+  .gdc-hint { flex-basis: 100%; }
+  .gdc-goal { flex-wrap: wrap; }
+  .gdc-card .sec-buttons .btn { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) { .gdc-flash { animation: none; outline: 2px solid var(--accent); } }

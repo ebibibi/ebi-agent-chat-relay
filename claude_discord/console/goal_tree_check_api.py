@@ -128,7 +128,7 @@ class GoalTreeCheckRoutes:
         self.server = server
         self.tree = tree
         self._checks: GoalChecks | None = None
-        self._locks: dict[str, asyncio.Lock] = {}
+        self.launch_lock = asyncio.Lock()
 
     @property
     def checks(self) -> GoalChecks:
@@ -158,10 +158,19 @@ class GoalTreeCheckRoutes:
     def _report(
         self, items: list[dict[str, Any]], node: str | None, exclude: set[str]
     ) -> dict[str, Any]:
-        tree, entries, meta, bound = self.tree.compose_for_check(items)
+        tree, entries, meta, bound = self.tree.compose_for_check(items, deep=True)
         report = gc.find(tree, entries, meta, bound, node=node, exclude=exclude)
         if node is not None:
+            from .goal_cycle import eligible, revision
+
             current = tree["nodes"][node]
+            if eligible(tree, node):
+                report["revision"] = revision(tree, node)
+                report["goal"] = {
+                    k: current.get(k) for k in ("title", "done_when", "metrics", "due", "focus")
+                }
+                report["goal"]["folders"] = report["folders"]
+                report["goal"]["note"] = (tree.get("note") or {}).get("path")
             report["kind"] = current["kind"]
             report["path"] = current.get("path")
             report["pillar"] = current.get("pillar")
@@ -217,14 +226,10 @@ class GoalTreeCheckRoutes:
         except gc.CheckError as exc:
             return web.json_response({"error": str(exc)}, status=404)
         scope = node or WHOLE
-        lock = self._locks.setdefault(scope, asyncio.Lock())
-        if lock.locked():
-            return web.json_response({"error": "this check is already being started"}, status=409)
-        async with lock:
-            try:
-                return await self._start_locked(scope, node, body, request[IDENTITY])
-            finally:
-                self._locks.pop(scope, None)
+        if self.launch_lock.locked():
+            return web.json_response({"error": "a goal check is already being started"}, status=409)
+        async with self.launch_lock:
+            return await self._start_locked(scope, node, body, request[IDENTITY])
 
     async def _start_locked(
         self, scope: str, node: str | None, body: dict[str, Any], who: str
@@ -241,9 +246,24 @@ class GoalTreeCheckRoutes:
         title = " ".join(str(body.get("title") or "").split())[:MAX_TITLE]
         if not title:
             title = f"🔍 Goal tree check: {report['title'] or 'whole tree'}"[:MAX_TITLE]
+        brief = gc.brief(report, str(self.server.vault.root), fit(report))
+        return await self.launch(scope, report, title, who, brief)
+
+    async def launch(
+        self,
+        scope: str,
+        report: dict[str, Any],
+        title: str,
+        who: str,
+        brief: str,
+        *,
+        automatic: bool = False,
+    ) -> web.Response:
         fields: dict[str, Any] = {
             "title": title,
-            "note": _note(report),
+            "note": "Automatic goal follow-up. Follow the bounded goal cycle brief."
+            if automatic
+            else _note(report),
         }
         if report.get("path"):
             # The check belongs where it looks: the person chose that folder.
@@ -258,8 +278,9 @@ class GoalTreeCheckRoutes:
             item = await self.server.work_repo.create_capture(fields)
         except WorkItemError as exc:
             return web.json_response({"error": str(exc)}, status=400)
-        brief = gc.brief(report, str(self.server.vault.root), fit(report))
-        response = await self.server._start_guarded(item.id, {}, who, note=brief)
+        response = await self.server._start_guarded(
+            item.id, {}, who, note=brief, automatic=automatic
+        )
         if response.status == 201:
             started = _payload(response).get("item") or {}
             if started.get("id"):

@@ -36,9 +36,9 @@ window.ConsoleGoalTree = (() => {
       ask_sent: "Sent to the AI", ask_open: "↗ Open the thread",
       out: (n) => `Taken out (${n})`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "running", yours_hint: "waiting on you",
       next: "Next:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `next milestone: ${n}`,
-      ms_pct: (d, t, p) => `🏁 ${d}/${t} ${p}%`, ms_roll_hint: (n) => `Milestones of ${n} project(s) under this goal, added up`,
+      ms_pct: (d, t, p) => `Milestones 🏁 ${d}/${t} ${p}%`, ms_roll_hint: (n) => `Milestones of ${n} project(s) under this goal, added up`,
       ms_roll_next: (m) => `Next milestone: ${m.name}${m.date ? ` (${m.date})` : ""} — ${m.project}`,
-      done_when: "Done when:", no_done_when: "🎯 done-when not written", open: "Open", close: "Close",
+      done_when: "Done when:", no_done_when: "🎯 done-when not written", no_done_when_hint: "Decide it with an AI: it asks you, then writes the note", open: "Open", close: "Close",
       threads: (n) => `🧵 ${n}`, threads_hint: "Conversations placed here", none: "Nothing here yet.",
       menu: "Move", menu_hint: "Choose where this goes in the tree", put: "🎯 Put under a goal ▾",
       top: "⬆ At the top", under: (t) => `🧭 Under ${t}`, back: (t) => `↩ Back to its folder parent${t ? ` (${t})` : ""}`,
@@ -63,17 +63,6 @@ window.ConsoleGoalTree = (() => {
       check_started: "Check started", check_existing: "A check is already running here", check_fix: "🤖 Have an AI check and fix",
       check_none: "The rules found no mismatch here.", check_close: "Close", check_more: (n) => `…and ${n} more`,
       check_head: (w, n) => `${w}: ${n} mismatch(es)`,
-      found: {
-        task_open_thread_done: (f) => `☐ "${f.task}" is unchecked, but its thread is done`,
-        task_done_thread_open: (f) => `☑ "${f.task}" is checked, but its thread is still open`,
-        status_closed_threads_open: (f) => `status: ${f.status}, but ${f.thread_count} thread(s) are open`,
-        pillar_closed_threads_open: (f) => `the goal is ${f.state}, but ${f.thread_count} thread(s) still move under it`,
-        record_stale: (f) => `last updated ${f.updated}, but ${f.thread_count} thread(s) moved since`,
-        stale_binding: (f) => `${f.count} thread(s) point at a folder that no longer exists${f.guess ? ` (now ${f.guess}?)` : ""}`,
-        archived_binding: (f) => `archived to ${f.archive}, but ${f.thread_count} thread(s) are still open: finish them?`,
-        loose_node: () => "placed nowhere in the tree",
-        unknown_goal: (f) => `goal: ${f.setting} matches no goal`,
-      },
     },
     ja: {
       title: "🧭 目標の木", preview: "プレビュー", loading: "目標の木を読み込み中…",
@@ -96,9 +85,9 @@ window.ConsoleGoalTree = (() => {
       ask_sent: "AIに頼みました", ask_open: "↗ スレッドを開く",
       out: (n) => `外したもの（${n}）`, running: (n) => `⚡ ${n}`, yours: (n) => `🙋 ${n}`, running_hint: "実行中", yours_hint: "あなた待ち",
       next: "次:", ms: (d, t) => `🏁 ${d}/${t}`, ms_next: (n) => `次のマイルストーン: ${n}`,
-      ms_pct: (d, t, p) => `🏁 ${d}/${t} ${p}%`, ms_roll_hint: (n) => `配下のプロジェクト ${n}件のマイルストーンの合計`,
+      ms_pct: (d, t, p) => `工程 🏁 ${d}/${t} ${p}%`, ms_roll_hint: (n) => `配下のプロジェクト ${n}件のマイルストーンの合計`,
       ms_roll_next: (m) => `次のマイルストーン: ${m.name}${m.date ? `（${m.date}）` : ""} — ${m.project}`,
-      done_when: "完了条件:", no_done_when: "🎯 完了条件が未定義", open: "開く", close: "閉じる",
+      done_when: "完了条件:", no_done_when: "🎯 完了条件が未定義", no_done_when_hint: "AIと決める（あなたに聞いてから、決まった内容をノートに書く）", open: "開く", close: "閉じる",
       threads: (n) => `🧵 ${n}`, threads_hint: "ここに入っているスレッド", none: "まだ何もありません。",
       menu: "移す", menu_hint: "木のどこに置くかを選ぶ", put: "🎯 目標の木に入れる ▾",
       top: "⬆ いちばん上に置く", under: (t) => `🧭 「${t}」の下へ`, back: (t) => `↩ フォルダ上の親に戻す${t ? `（${t}）` : ""}`,
@@ -123,17 +112,6 @@ window.ConsoleGoalTree = (() => {
       check_started: "整合チェックを始めました", check_existing: "ここのチェックはもう動いています", check_fix: "🤖 AIに確認して直してもらう",
       check_none: "ここではルールで見つかる食い違いはありません。", check_close: "閉じる", check_more: (n) => `…ほか${n}件`,
       check_head: (w, n) => `${w}: 食い違い ${n}件`,
-      found: {
-        task_open_thread_done: (f) => `☐「${f.task}」が未チェックのまま（スレッドは完了）`,
-        task_done_thread_open: (f) => `☑「${f.task}」はチェック済みなのにスレッドが開いている`,
-        status_closed_threads_open: (f) => `status: ${f.status} なのに開いているスレッド ${f.thread_count}件`,
-        pillar_closed_threads_open: (f) => `目標は ${f.state} なのに配下でスレッド ${f.thread_count}件が動いている`,
-        record_stale: (f) => `最終更新 ${f.updated} のあとにスレッド ${f.thread_count}件が動いている`,
-        stale_binding: (f) => `存在しないフォルダを指すスレッド ${f.count}件${f.guess ? `（いまは ${f.guess}？）` : ""}`,
-        archived_binding: (f) => `${f.archive} にアーカイブ済みなのに開いているスレッド ${f.thread_count}件（完了にしてよい？）`,
-        loose_node: () => "木のどこにも入っていない",
-        unknown_goal: (f) => `goal: ${f.setting} に当たる目標がない`,
-      },
     },
   };
   const L = () => STR[document.documentElement.lang === "ja" ? "ja" : "en"];
@@ -146,6 +124,9 @@ window.ConsoleGoalTree = (() => {
   let paintedSig = "";
   let addNode = null;
   let addSig = "";
+  // The detail panel open under one line: {id, section, filter} (goaltreedetail.js).
+  let detail = null;
+  const D = () => window.ConsoleGoalTreeDetail;
 
   // Which nodes are opened (deeper than the always-shown level) and which show their threads.
   const stored = (name) => {
@@ -158,6 +139,39 @@ window.ConsoleGoalTree = (() => {
     if (set.has(key)) set.delete(key); else set.add(key);
     localStorage.setItem(name, JSON.stringify([...set]));
     draw(true);
+  }
+
+  // Read-only review on entry. A normal board refresh must not rescan all project logs.
+  let review = null;
+  let reviewAt = 0;
+  async function reviewProjects(force) {
+    if (!data?.available || box()?.hidden || (!force && Date.now() - reviewAt < 300000)) return;
+    const stamp = reviewAt = Date.now();
+    try {
+      const result = await api("/goals/tree/check");
+      if (reviewAt !== stamp || !result.available) return;
+      review = result;
+    } catch {
+      if (reviewAt !== stamp) return;
+      review = null; // The manual list still reports failures and lets the person retry.
+    }
+    draw(true);
+  }
+
+  function findingsFor(node) {
+    const findings = node.gtd || review?.findings?.filter((f) => f.node === node.id) || [];
+    return findings.filter((f) => f.kind !== "missing_outcome" || node.gtd);
+  }
+
+  function reviewSummary() {
+    const d = D();
+    if (!review || !d) return null;
+    const labels = d.strings().chip;
+    const totals = d.GTD.filter(k => review.counts?.[k])
+      .map(k => labels[k] + " " + review.counts[k]);
+    if (!totals.length) return null;
+    return h("button", { type: "button", class: "btn ghost gtr-summary",
+      text: totals.join(" · "), onclick: () => showFindings(null) });
   }
 
   async function load(force = false) {
@@ -175,6 +189,7 @@ window.ConsoleGoalTree = (() => {
         loading = null;
       }
       draw();
+      void reviewProjects(force);
     })();
     return loading;
   }
@@ -182,6 +197,8 @@ window.ConsoleGoalTree = (() => {
   function hide() {
     const el = box();
     if (el) el.hidden = true;
+    reviewAt = 0;
+    review = null;
   }
 
   // -- writing ----------------------------------------------------------------------------
@@ -363,11 +380,12 @@ window.ConsoleGoalTree = (() => {
     const where = whereOf(nodeId);
     const close = () => panel.remove();
     const rows = (report.findings || []).map((f) => {
-      const say = l.found[f.kind];
+      const d = D();
       const place = f.path || whereOf(f.node);
       return h("li", { class: "gtr-finding", "data-kind": f.kind },
         h("span", { class: "gtr-finding-at dim", text: place }),
-        h("span", { class: "gtr-finding-text", text: say ? say(f) : f.kind }),
+        h("span", { class: "gtr-finding-text", text: d ? d.describe(f) : f.kind }),
+        d ? d.action(detailCtx(), f, null) : null,
         ...(f.threads || []).map((t) => h("button", { type: "button", class: "gtr-chip gtr-finding-thread", title: t.title,
           text: `${STATUS_ICON[t.status] || "·"} ${t.title}`, onclick: () => openItem(t.id) })));
     });
@@ -391,13 +409,48 @@ window.ConsoleGoalTree = (() => {
     ? (data.note ? `#note/${encodeURI(data.note.path)}` : null)
     : `#note/${encodeURI(node.file || `02_Contexts/${node.path}/AGENTS.md`)}`;
 
+  // ⚡ / 🙋 open the threads behind the number (the node's and everything under it).
   function live(node) {
     const l = L();
     const c = node.counts || {};
+    const chip = (key, cls, hint, text) => h("button", { type: "button", class: `gtr-chip ${cls}`, title: hint,
+      "aria-label": `${hint} ${c[key]}`, text, onclick: () => showDetail(node.id, "activity", key) });
     return [
-      c.running ? h("span", { class: "gtr-chip run", title: l.running_hint, text: l.running(c.running) }) : null,
-      c.yours ? h("span", { class: "gtr-chip you", title: l.yours_hint, text: l.yours(c.yours) }) : null,
+      c.running ? chip("running", "run", l.running_hint, l.running(c.running)) : null,
+      c.yours ? chip("yours", "you", l.yours_hint, l.yours(c.yours)) : null,
     ];
+  }
+
+  // -- the detail panel ---------------------------------------------------------------------
+  function showDetail(id, section, filter = null) {
+    const same = detail && detail.id === id && detail.section === section && detail.filter === filter;
+    detail = same ? null : { id, section, filter };
+    draw(true);
+    if (detail) document.querySelector(`.gtd-panel[data-node="${CSS.escape(id)}"]`)?.focus({ preventScroll: false });
+  }
+
+  function closeDetail() {
+    const id = detail?.id;
+    detail = null;
+    draw(true);
+    if (id) document.querySelector(`.gtr-line[data-node="${CSS.escape(id)}"] .gtr-info`)?.focus();
+  }
+
+  const detailCtx = () => ({
+    data, show: showDetail, close: closeDetail, askTarget, openAsk, picker,
+  });
+
+  function detailPanel(node) {
+    if (!detail || detail.id !== node.id || !D()) return null;
+    return D().panel(detailCtx(), node, detail.section, detail.filter);
+  }
+
+  // 🎯 done-when not written: a conversation that asks the person and writes it once decided.
+  function askOutcome(node) {
+    const target = askTarget(node);
+    const d = D();
+    if (!target || !d) { showDetail(node.id, "outcome"); return; }
+    openAsk(target, d.strings().prompt.outcome(`${node.number ? `${node.number} ` : ""}${node.title}`));
   }
 
   function milestones(node) {
@@ -408,7 +461,8 @@ window.ConsoleGoalTree = (() => {
     const pct = Math.round((m.done / m.total) * 100);
     const title = roll ? [l.ms_roll_hint(roll.projects), roll.next ? l.ms_roll_next(roll.next) : ""].filter(Boolean).join("\n")
       : m.next ? l.ms_next(m.next.name) : "";
-    return h("span", { class: "gtr-ms" + (roll ? " roll" : ""), title },
+    return h("button", { type: "button", class: "gtr-ms" + (roll ? " roll" : ""), title,
+      onclick: () => showDetail(node.id, "milestones") },
       h("span", { class: "gtr-bar", role: "img", "aria-label": `${m.done}/${m.total}` }, h("i", { style: { width: `${pct}%` } })),
       h("span", { text: roll ? l.ms_pct(m.done, m.total, pct) : l.ms(m.done, m.total) }));
   }
@@ -421,7 +475,8 @@ window.ConsoleGoalTree = (() => {
     if (node.kind !== "pillar" || !p || !d) return null;
     const s = d.strings();
     const hints = data.basis === "human" ? s.level_hint : s.level_hint_all;
-    return h("span", { class: `gd-level gtr-level ${p.level}`, title: hints[p.level], text: s.level[p.level] });
+    return h("button", { type: "button", class: `gd-level gtr-level ${p.level}`, title: hints[p.level], text: s.level[p.level],
+      onclick: () => showDetail(node.id, "activity", "open") });
   }
 
   // Under a goal's heading: its metric (current / target, change), the person's time on it and
@@ -448,6 +503,30 @@ window.ConsoleGoalTree = (() => {
     return h("div", { class: "gtr-next dim", title: clean, text: `${l.next} ${clean}` });
   }
 
+  function cycleButton(node) {
+    const row = data.cycles?.[node.id];
+    if (!node.cycle_revision && !row) return null;
+    const ja = document.documentElement.lang === "ja";
+    const status = ja
+      ? {ready: "開始待ち", started: "自動進行中", failed: "開始失敗", changed: "条件変更で停止"}
+      : {ready: "Scheduled", started: "Daily follow-up", failed: "Start failed", changed: "Scope changed"};
+    const text = row ? status[row.status] + (ja ? " · 解除" : " · Turn off") : (ja ? "🤖 自動で進める" : "🤖 Enable daily follow-up");
+    const message = ja
+      ? "この目標と配下を対象に、AIが初回は約1分以内、その後は最短24時間ごとに調査・下書き・ノート更新を進めます。判断が必要ならカードで聞きます。AI利用枠を使います。解除すると次回から停止します。"
+      : "Let AI research, draft and update notes for this goal and its branches within about a minute and at most daily thereafter? It uses AI quota and asks for decisions on cards. Turning off stops future runs.";
+    return h("button", { type: "button", class: "btn ghost gtr-cycle", text,
+      "aria-pressed": String(Boolean(row)), title: row ? (ja ? "次回以降の自動進行を解除" : "Stop future runs") : message,
+      onclick: async (e) => {
+        if (!row && !confirm(node.title + "\n" + node.done_when + "\n\n" + message)) return;
+        const button = e.currentTarget;
+        button.disabled = true;
+        try {
+          await api("/goals/tree/cycle", {method: "POST", body: {node: node.id, on: !row, revision: node.cycle_revision}});
+        } catch (err) { toast(err.message); }
+        finally { button.disabled = false; await load(true); }
+      } });
+  }
+
   function line(node, depth, { head = false } = {}) {
     const l = L();
     const kids = node.children.length;
@@ -471,9 +550,13 @@ window.ConsoleGoalTree = (() => {
         milestones(node),
         items ? h("button", { type: "button", class: "gtr-chip gtr-threads" + (threadsShown.has(node.id) ? " on" : ""),
           title: l.threads_hint, onclick: () => flip(threadsShown, "goalTreeThreads", node.id), text: l.threads(items) }) : null,
-        node.unknown ? h("span", { class: "gtr-chip warn", text: l.unknown(node.setting) }) : null,
-        node.kind === "project" && !node.done_when ? h("span", { class: "gtr-chip dim", text: l.no_done_when }) : null,
+        node.unknown ? unknownChip(node) : null,
+        (node.kind === "project" || (node.kind === "pillar" && node.state === "active")) && !node.done_when ? h("button", { type: "button", class: "gtr-chip dim gtr-no-done",
+          title: l.no_done_when_hint, onclick: () => askOutcome(node), text: l.no_done_when }) : null,
+        ...(D() ? D().chips({ ...node, gtd: findingsFor(node) }, (n, sec) => showDetail(n.id, sec)) : []),
         h("span", { class: "gtr-spacer" }),
+        cycleButton(node),
+        D() ? D().infoButton(node, (n, sec) => showDetail(n.id, sec)) : null,
         askButton(node),
         refreshButton(node.id, false),
         checkButton(node.id, false),
@@ -482,8 +565,14 @@ window.ConsoleGoalTree = (() => {
           onclick: (e) => picker(node, e.currentTarget), text: "⋯" }) : null),
       head ? goalFacts(node) : null,
       head && node.done_when ? h("div", { class: "gtr-done dim", text: `${l.done_when} ${node.done_when}` }) : null,
-      nextLine(node));
+      nextLine(node),
+      detailPanel(node));
   }
+
+  const unknownChip = (node) => (node.kind === "pillar"
+    ? h("span", { class: "gtr-chip warn", text: L().unknown(node.setting) })
+    : h("button", { type: "button", class: "gtr-chip warn", title: L().menu_hint, text: L().unknown(node.setting),
+        onclick: (e) => picker(node, e.currentTarget) }));
 
   // Threads placed on one node: parents only (a child thread is reached from its parent).
   const isRunning = (i) => i.running || i.status === "running";
@@ -538,11 +627,12 @@ window.ConsoleGoalTree = (() => {
           h("div", { class: "gtr-main" },
             h("span", { class: "gtr-title" }, `${l.kind[node.kind] || ""} ${node.path || node.title}`),
             ...live(node),
-            node.unknown ? h("span", { class: "gtr-chip warn", text: l.unknown(node.setting) }) : null,
+            node.unknown ? unknownChip(node) : null,
             h("span", { class: "gtr-spacer" }),
             key === "out"
               ? h("button", { type: "button", class: "btn ghost", text: l.restore, onclick: () => place(node, null) })
-              : h("button", { type: "button", class: "btn gtr-put", text: l.put, onclick: (e) => picker(node, e.currentTarget) }))));
+              : h("button", { type: "button", class: "btn gtr-put", text: l.put, onclick: (e) => picker(node, e.currentTarget) })),
+          detailPanel(node)));
       }
     }
     return h("section", { class: "gtr-card gtr-section" },
@@ -657,24 +747,28 @@ window.ConsoleGoalTree = (() => {
 
   const ASK_FILES = "goal-tree-ask"; // ConsolePaste key of the ask panel's attachments
 
-  function openAsk(target) {
+  function openAsk(target, text = "") {
     const l = L();
     const el = box();
     el.querySelector(":scope > .gtr-ask-panel")?.remove();
-    const area = h("textarea", { class: "gtr-ask-text", rows: "3", placeholder: l.ask_placeholder, "aria-label": l.ask_title(target.where) });
+    const area = h("textarea", { class: "gtr-ask-text", rows: text ? "5" : "3", placeholder: l.ask_placeholder, "aria-label": l.ask_title(target.where) });
+    area.value = text;
     const send = h("button", { type: "button", class: "btn primary gtr-ask-send", text: l.ask_send });
     // Screenshots and files: pasted, dropped or picked with 📎, as in a thread's reply box.
     const paste = window.ConsolePaste;
     const tray = h("div", { class: "paste-tray", hidden: true });
+    const picker = paste?.button(ASK_FILES);
+    if (picker) picker.querySelector(".attach").append(document.documentElement.lang === "ja" ? " 添付" : " Attach");
     const close = () => { paste?.clear(ASK_FILES); panel.remove(); };
     const panel = h("section", { class: "gtr-card gtr-ask-panel", role: "region", "aria-label": l.ask_title(target.where) },
       h("strong", { class: "gtr-ask-head", text: l.ask_title(target.where) }),
       tray, area,
-      h("div", { class: "gtr-ask-bar" }, send, paste ? paste.button(ASK_FILES) : null,
+      h("div", { class: "gtr-ask-bar" }, send, picker,
         h("button", { type: "button", class: "btn ghost", text: l.ask_cancel, onclick: close })));
     paste?.clear(ASK_FILES); // a panel opened again starts without the last one's files
     paste?.attach(area, ASK_FILES, tray);
     const submit = async () => {
+      if (send.disabled) return;
       const text = area.value.trim();
       const files = paste ? paste.ready(ASK_FILES) : [];
       if (files === null) { toast(l.ask_uploading); return; }
@@ -685,8 +779,7 @@ window.ConsoleGoalTree = (() => {
           path: target.path, revision: target.revision, text, goal_tree: true,
           ...(files.length ? { files } : {}),
           ...(target.pillar ? { pillar: target.pillar } : {}) } });
-        paste?.clear(ASK_FILES);
-        panel.remove();
+        if (panel.isConnected) close();
         sentToast(answer?.item?.id);
         await load(true);
       } catch (err) {
@@ -760,18 +853,27 @@ window.ConsoleGoalTree = (() => {
     }
     el.querySelector(":scope > .gtr-loading")?.remove();
     const sig = JSON.stringify([document.documentElement.lang, data.sig || data, [...opened], [...threadsShown],
-      [...sections], state.items.length]);
+      [...sections], state.items.length, detail]);
     let head = el.querySelector(":scope > .gtr-top");
     let body = el.querySelector(":scope > .gtr-body");
     if (force || sig !== paintedSig || !body || !head) {
       const nextHead = data.available ? header() : h("div", { class: "gtr-top" });
       const next = h("div", { class: "gtr-body" }, ...render());
+      // A reload while the detail panel has focus gives the focus to the new panel.
+      const focused = document.activeElement?.closest?.(".gtd-panel")?.dataset.node;
       if (head) head.replaceWith(nextHead); else el.prepend(nextHead);
       if (body) body.replaceWith(next); else el.append(next);
       head = nextHead;
       body = next;
       paintedSig = sig;
+      if (focused) next.querySelector(`.gtd-panel[data-node="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     }
+    let decisions = el.querySelector("#goal-decisions");
+    if (!decisions) {
+      decisions = h("div", { id: "goal-decisions" });
+      head.after(decisions);
+    }
+    window.ConsoleGoalDecisions?.mount(decisions, data, state);
     placeAdd(el, body);
   }
 
@@ -798,6 +900,9 @@ window.ConsoleGoalTree = (() => {
     const loose = data.loose.map((id) => nodes[id]).filter(Boolean);
     const out = Object.values(nodes).filter((n) => n.kind !== "pillar" && n.setting === "none");
     return [
+      reviewSummary(),
+      ...Object.entries(data.cycles || {}).filter(([id]) => !nodes[id]).map(([id, row]) =>
+        h("div", {class: "gtr-card"}, row.title, cycleButton({id}))),
       ...staleSections(),
       section("loose", l.loose(loose.length), l.loose_hint, loose),
       ...active.map(card),

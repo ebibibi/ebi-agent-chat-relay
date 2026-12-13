@@ -48,18 +48,34 @@ window.ConsolePaste = (() => {
     reader.readAsDataURL(file);
   });
 
+  // A panel can be replaced while the preview is being read or a batch is uploading.
+  // Cancel the rest of that batch on clear, even if the next panel reuses the key.
+  const batches = new Map();
   async function add(id, files) {
+    const batch = batches.get(id) || { count: 0 };
+    batches.set(id, batch);
+    batch.count++;
+    try { await addFiles(id, files, batch); }
+    finally {
+      if (!--batch.count && batches.get(id) === batch) batches.delete(id);
+    }
+  }
+
+  async function addFiles(id, files, batch) {
     for (const file of files) {
+      if (batches.get(id) !== batch) return;
       if (list(id).length >= MAX_COUNT) { toast(T.attach_many(MAX_COUNT)); break; }
       const limit = isImage(file) ? MAX_IMAGE : MAX_FILE;
       if (!file.size) { toast(`${T.attach_failed}: ${file.name || ""} (0 B)`); continue; }
       if (file.size > limit) { toast(T.attach_big(file.name, sizeText(limit))); continue; }
       const entry = { url: null, name: file.name || "file", size: file.size,
         preview: isImage(file) ? await readPreview(file) : null };
+      if (batches.get(id) !== batch) return;
       pending.set(id, [...list(id), entry]);
       draw(id);
       try { entry.url = await upload(file); }
       catch (err) {
+        if (batches.get(id) !== batch) return;
         pending.set(id, list(id).filter((e) => e !== entry));
         toast(`${T.attach_failed}: ${err.message}`);
       }
@@ -138,10 +154,11 @@ window.ConsolePaste = (() => {
 
   // Uploaded URLs ready to send; null while one is still uploading.
   function ready(id) {
+    if (batches.has(id)) return null;
     const items = list(id);
     return items.some((e) => !e.url) ? null : items.map((e) => e.url);
   }
-  function clear(id) { pending.delete(id); open.delete(id); draw(id); }
+  function clear(id) { batches.delete(id); pending.delete(id); open.delete(id); draw(id); }
 
   // Upload before sending JSON: long Unicode messages can exceed its byte limit too.
   async function prepareText(text, files) {

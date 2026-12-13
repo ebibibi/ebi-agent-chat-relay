@@ -77,6 +77,7 @@ from .deliverables import DeliverableCollector
 from .files import resolve_file
 from .finder import Ask, FinderRoutes
 from .front_door import FrontDoorConfig, install_front_door
+from .goal_cycle import GoalCycle
 from .goal_tree_api import GoalTreeRoutes
 from .goals_api import GoalRoutes
 from .guide import build_guide
@@ -548,6 +549,8 @@ class ConsoleServer:
         # ADR-0042 preview: these answer 404 unless the preview is on (the operator's
         # CCDB_CONSOLE_GOAL_TREE or a person's choice in the development preview panel).
         tree_routes = GoalTreeRoutes(self)
+        self.goal_cycle = GoalCycle(tree_routes)
+        r.add_post(f"{API_PREFIX}/goals/tree/cycle", self.goal_cycle.change)
         r.add_get(f"{API_PREFIX}/preview/goal-tree", tree_routes.preview_read)
         r.add_post(f"{API_PREFIX}/preview/goal-tree", tree_routes.preview_change)
         r.add_get(f"{API_PREFIX}/goals/tree", tree_routes.read)
@@ -899,6 +902,10 @@ class ConsoleServer:
                 await self.bind_recorded()
             except Exception:
                 logger.exception("console: Workspace record pass failed")
+            try:
+                await self.goal_cycle.tick()
+            except Exception:
+                logger.exception("console: goal cycle failed")
             await asyncio.sleep(RECORD_INTERVAL_SECONDS)
 
     async def session_home(self, thread_key: int, backend: str | None) -> Path | None:
@@ -1907,6 +1914,15 @@ class ConsoleServer:
         note = await self._card_closed_note(item_id, body.get("request_id"))
         if note is not None and answered is not None:
             note += COMPLETE_ANSWER_NOTE
+        if note and body.get("goal_reply") is True and await self.goal_cycle.tree.active():
+            note += (
+                "\n[GOAL DECISION] This reply came from Goals. Check what it actually settles. "
+                "Within this thread's existing scope, re-read the relevant project notes. "
+                "Record confirmed decisions and the next action where local rules allow. "
+                "Preserve concurrent edits. Continue authorized, unblocked work now. "
+                "Do not infer permission for external actions or mark the goal achieved. "
+                "If a decision is still needed, ask on a new card. Report what changed."
+            )
         response = await self._deliver(
             item_id,
             text,
@@ -2380,7 +2396,13 @@ class ConsoleServer:
         return await self._start_guarded(request.match_info["item_id"], body, request[IDENTITY])
 
     async def _start_guarded(
-        self, item_id: str, body: dict[str, Any], who: str, *, note: str | None = None
+        self,
+        item_id: str,
+        body: dict[str, Any],
+        who: str,
+        *,
+        note: str | None = None,
+        automatic: bool = False,
     ) -> web.Response:
         """Start a captured item's conversation. *note*: told to the agent beside the
         Workspace brief, never posted as the human's words (e.g. the note it is about)."""
@@ -2390,12 +2412,18 @@ class ConsoleServer:
             return _error("this item is already being started", 409)
         async with lock:
             try:
-                return await self._start_locked(item_id, body, who, note=note)
+                return await self._start_locked(item_id, body, who, note=note, automatic=automatic)
             finally:
                 self._start_locks.pop(item_id, None)
 
     async def _start_locked(
-        self, item_id: str, body: dict[str, Any], who: str, *, note: str | None = None
+        self,
+        item_id: str,
+        body: dict[str, Any],
+        who: str,
+        *,
+        note: str | None = None,
+        automatic: bool = False,
     ) -> web.Response:
         item = await self.work_repo.get(item_id)
         if item is None or item.thread_id is not None:
@@ -2422,8 +2450,8 @@ class ConsoleServer:
                 prompt=prompt,
                 author=who,
                 brief=brief,
-                # The title, note and extra prompt are what the person wrote.
-                metered=True,
+                # Scheduled goal checks do not count as human activity.
+                metered=not automatic,
             )
         except Exception:
             logger.exception("console: start of %s failed", _q(item_id))

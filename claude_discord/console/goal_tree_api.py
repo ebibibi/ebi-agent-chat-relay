@@ -29,6 +29,7 @@ from aiohttp import web
 
 from . import goal_tree as gt
 from . import goal_tree_check as gc
+from . import goal_tree_gtd as gtd
 from . import goal_tree_preview as preview
 from . import goals as gl
 from .unchanged import signed_response
@@ -63,6 +64,23 @@ def _read_bytes(path: Path) -> bytes | None:
     return data if len(data) <= MAX_FILE_BYTES else None
 
 
+def _read_tail(path: Path, limit: int) -> bytes | None:
+    """The first and last *limit* bytes of a file (all of it when shorter), or None when
+    missing, unreadable or a symlink."""
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        with path.open("rb") as source:
+            head = source.read(limit)
+            size = source.seek(0, 2)
+            if size <= limit:
+                return head
+            source.seek(max(size - limit, limit))
+            return head + b"\n" + source.read(limit)
+    except OSError:
+        return None
+
+
 def key_file(kind: str) -> str:
     """The file that makes a folder an entry, and holds its ``goal:`` key."""
     return "status.md" if kind == "project" else "AGENTS.md"
@@ -85,12 +103,12 @@ def read_folder(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
         "revision": hashlib.sha256(data).hexdigest() if data is not None else None,
     }
     if kind == "project":
-        overview = _read_bytes(directory / "overview.md")
-        folder["done_when"] = (
-            gl.done_criteria(overview.decode("utf-8", errors="replace")) if overview else None
-        )
+        raw = _read_bytes(directory / "overview.md")
+        overview = raw.decode("utf-8", errors="replace") if raw is not None else None
+        folder["done_when"] = gtd.criteria(overview)
         folder["milestones"] = gl.milestones(text) if text else None
         folder["record"] = gc.record_meta(text)
+        folder["gtd"] = gtd.gtd_meta(text, entry, overview)
         folder["next"] = next(
             (str(t["text"])[:200] for t in entry.get("tasks") or () if not t.get("done")),
             None,
@@ -196,15 +214,27 @@ class GoalTreeRoutes:
         return await reader() if reader is not None else None
 
     def compose_for_check(
-        self, items: list[dict[str, Any]], human_at: dict[str, str] | None = None
+        self,
+        items: list[dict[str, Any]],
+        human_at: dict[str, str] | None = None,
+        *,
+        deep: bool = False,
     ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any], list[dict[str, Any]]]:
-        """The tree (as GET answers it), the Workspace entries, each project's ``status:`` and
-        stated date, and the board items with their bindings (done ones included)."""
+        """The tree (as GET answers it), the Workspace entries, each project's ``status:``,
+        stated date and what the GTD rules read (with its log's latest date when *deep*), and
+        the board items with their bindings (done ones included)."""
         workspace = self.server.workspace
         entries = workspace.snapshot()["entries"]
         bound = workspace.bind_items(items, entries)
         folders = [self._folder(e) for e in entries]
-        meta = {f["path"]: f["record"] for f in folders if f.get("record")}
+        meta = {f["path"]: {**f["record"], "gtd": f.get("gtd")} for f in folders if f.get("record")}
+        if deep:
+            # Only the check reads the logs: the tree itself is polled and does not need them.
+            root = workspace.root
+            assert root is not None
+            for path, record in meta.items():
+                data = _read_tail(root / "02_Contexts" / path / "log.md", gtd.LOG_TAIL_BYTES)
+                record["logged"] = gtd.log_date(data)
         pillars, note = self._pillars()
         if note is not None:
             kinds = {e["path"]: str(e.get("kind")) for e in entries}
@@ -241,6 +271,7 @@ class GoalTreeRoutes:
             logger.exception("console: goal tree unreadable")
             return _error("Could not read the goal tree", 500)
         # The checks still open per scope ("" = the whole tree): the button becomes a link.
+        await self.server.goal_cycle.describe(data)
         data["checks"] = await self.check.running(items)
         data["refreshes"] = await self.check.refreshing(items)
         return signed_response(data, since=request.rel_url.query.get("since"))
