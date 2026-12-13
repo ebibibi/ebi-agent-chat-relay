@@ -202,17 +202,18 @@ async def test_mark_request_follows_the_console_switch(repo):
     from tests.test_decision_default import _body
 
     async def handler(request: web.Request) -> web.Response:
-        spec, refused = await read_mark_request(request, OUTCOME_WAITING, repo)
-        if refused is not None:
-            return refused
+        spec = (await read_mark_request(request, OUTCOME_WAITING, repo)).spec
         assert spec is not None
-        assert spec.if_no_answer is not None
+        if spec.if_no_answer is None:
+            return web.json_response({"if_no_answer": None})
         return web.json_response({"if_no_answer": spec.if_no_answer.as_dict()})
 
     app = web.Application()
     app.router.add_post("/mark", handler)
     async with TestClient(TestServer(app)) as c:
-        assert (await c.post("/mark", json=_body())).status == 400  # off: refused
+        # Off: the card is kept, without the default it may not carry (#1946).
+        off = await c.post("/mark", json=_body())
+        assert (await off.json())["if_no_answer"] is None
         await dd.set_switch(repo, "drafts", True)
         res = await c.post("/mark", json=_body())
         assert res.status == 200

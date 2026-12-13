@@ -141,7 +141,7 @@ def test_unknown_fields_inside_if_no_answer_are_refused():
 
 
 def test_guide_tells_agents_to_keep_working_while_a_card_waits():
-    assert "independent" in agent_guide()
+    assert "keep doing the work its answer does not decide" in agent_guide()
 
 
 def test_guide_mentions_if_no_answer_only_when_scopes_exist():

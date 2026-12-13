@@ -43,7 +43,8 @@ from .. import question_nudge
 from ..automation_ai import AutomationAIPolicy, entry_ai, valid_job_id
 from ..automation_routes import ControlPlaneRoutes
 from ..backend_settings import ALL_BACKENDS
-from ..decision_request import NO_CARD_WARNING
+from ..decision_accept import Fallback, built_card
+from ..decision_request import BARE_MARK_NOTE, NO_CARD_WARNING
 from ..discord_ui.file_sender import send_file_blobs
 from ..lounge import length_hint
 from ..notice_kinds import Notice, NoticeError, parse_notice
@@ -2464,36 +2465,74 @@ class ApiServer:
             thread_id = int(request.match_info["thread_id"])
         except (ValueError, KeyError):
             return web.json_response({"error": "Invalid thread_id"}, status=400)
-        # Checked before the mark: a refused request must not leave a bare marker behind.
+        # Read before the mark; since #1946 nothing in the body can refuse the mark.
         settings_owner = self._backend_settings()
-        spec, refused = await read_mark_request(
+        fallback = await self._card_fallback(thread_id)
+        read = await read_mark_request(
             request,
             outcome,
             getattr(settings_owner, "repo", None),
             thread_id=thread_id,
             files=await self._review_files(thread_id) if outcome == OUTCOME_REVIEW else (),
+            fallback=fallback,
         )
-        if refused is not None:
-            return refused
+        spec = read.spec
+        built = False
+        if read.bare and outcome in OUTCOME_KINDS and not await self.open_card_titles(thread_id):
+            # A bare ❓/📋/👀 on a thread with no open card leaves the person nothing to
+            # answer: the relay writes the card the agent did not (#1946).
+            spec = built_card(OUTCOME_KINDS[outcome], fallback)
+            built = True
         response = await self._apply_thread_outcome(thread_id, outcome)
         if response.status not in (200, 202):
             return response
         question_nudge.note_marked(thread_id)
         await self._report_to_parent(thread_id, outcome, response)
-        stored = await remember_mark(self.decision_repo, thread_id, outcome, spec)
+        try:
+            stored = await remember_mark(self.decision_repo, thread_id, outcome, spec)
+        except Exception:
+            logger.exception("decision request of thread %d was not stored", thread_id)
+            stored = None
         extra: dict[str, Any] = {}
         if stored is not None:
             extra["request_id"] = stored.id
-            if spec is not None and spec.repairs:
-                extra["warnings"] = list(spec.repairs)
-        elif spec is None and outcome in OUTCOME_KINDS:
+        elif spec is not None and self.decision_repo is not None:
+            extra["warning"] = "The card could not be stored; send the same call again"
+        if read.warnings:
+            extra["warnings"] = list(read.warnings)
+        if built and stored is not None:
             extra["warning"] = NO_CARD_WARNING
+        elif read.bare and outcome in OUTCOME_KINDS and stored is None:
+            extra["warning"] = BARE_MARK_NOTE
         if outcome == OUTCOME_CANDIDATE:
             extra["check"] = CANDIDATE_CHECK
         if not extra:
             return response
         body = json.loads(cast(bytes, response.body))
         return web.json_response({**body, **extra}, status=response.status)
+
+    async def _card_fallback(self, thread_id: int) -> Fallback:
+        """The thread's name and the agent's last words, for a card the agent did not write."""
+        conversations = self.console_conversations
+        if conversations is None:
+            return Fallback()
+        try:
+            conversation = await conversations.get(thread_id)
+            entries = await conversations.history(thread_id, limit=30) if conversation else []
+        except Exception:
+            logger.exception("thread %d could not be read for a fallback card", thread_id)
+            return Fallback()
+        said = [
+            e.content.strip()
+            for e in entries
+            if getattr(e, "is_bot", False)
+            and e.content.strip()
+            and not e.content.lstrip().startswith(("-#", "[", "⚠"))
+        ]
+        return Fallback(
+            thread_name=conversation.name if conversation else "",
+            last_message=said[-1][:2000] if said else "",
+        )
 
     async def _review_files(self, thread_id: int) -> list[str]:
         """Files a review card of *thread_id* will show: queued now or delivered already."""

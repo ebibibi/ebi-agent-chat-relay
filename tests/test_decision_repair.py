@@ -224,8 +224,8 @@ def test_the_guide_asks_for_proposals_as_cards_and_mentions_repairs() -> None:
     from claude_discord.decision_request import agent_guide
 
     guide = agent_guide()
-    assert "A proposal or a check is a question too" in guide
-    assert '"warnings"' in guide
+    assert "is a question too: send it as a card" in guide
+    assert "The relay accepts every card" in guide
 
 
 def test_queued_files_are_names_only(tmp_path) -> None:
