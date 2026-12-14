@@ -144,6 +144,7 @@ window.ConsoleZen = (() => {
   }
 
   function toggle() {
+    if (window.ConsoleSolo?.active()) return;
     if (mode) { exit(); return; }
     if (state.open) enter("one");
   }
@@ -189,7 +190,7 @@ window.ConsoleZen = (() => {
 
   // The 🎯 button in the detail header.
   function button(item) {
-    if (mode) return null;
+    if (mode || window.ConsoleSolo?.active()) return null;
     return h("button", { type: "button", class: "btn d-zen", title: L().zen_hint, onclick: () => {
       if (state.open !== item.id) openItem(item.id);
       enter("one");

@@ -52,6 +52,8 @@ question first: **"what do I do now?"**
 - **Focus modes** — 🎯 one thread full screen, or 🔁 work through everything that needs you one
   thread at a time: send, and the next one opens. An estimate of your time per item (⚡ quick /
   ⏱ short / 🧘 deep) lets you clear only the quick ones when you have five minutes.
+- **Pop out** — 🪟 keep one thread in its own window (a second monitor, say) while the main
+  Console moves on; it streams and sends like the main window.
 - **Sorted by whose move it is** — ❓ waiting for your answer, 👀 to review, 📋 your task,
   ⚠️ failed, running, idle, done. Agents report outcomes through the relay, so the board stays
   accurate without extra prompting.
