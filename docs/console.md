@@ -134,6 +134,23 @@ Two modes hide everything but the conversation — the navigation, the list and 
 
 Both modes are a view of the same board; they change nothing on the server.
 
+## Pop out: one thread in its own window
+
+**🪟 Pop out** in a thread's header opens that thread in a separate browser window
+(`/#solo/<item id>`), for example to keep it on a second monitor while the main Console moves on.
+
+- Each thread gets its own named window; pressing 🪟 again for the same thread focuses the
+  window that is already open instead of opening another. Several threads can be popped out at once.
+- The popped window shows only the conversation, the reply box and the situation panel — no
+  navigation, list, usage strip or secretary home — and is titled after the thread. It polls,
+  streams, sends and answers decision cards like the main window.
+- It stays on its thread: Esc and the list shortcuts do nothing there, and opening another thread
+  from it (a family link, a thread link in a message) shows that thread in the main window, or a
+  new tab once the main window is closed. Notifications ring in the main window only.
+- It uses the same sign-in (the session cookie); the URL carries no query string. A popup blocker
+  that refuses the window is reported with a toast.
+- Phones and narrow windows do not show the button: there a window is just another tab.
+
 ## The Focus guide
 
 A card at the top of Focus turns the ranking into advice. It is computed from data the board
