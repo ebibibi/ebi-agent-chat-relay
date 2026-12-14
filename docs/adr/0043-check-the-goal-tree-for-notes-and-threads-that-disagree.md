@@ -30,7 +30,9 @@ gives a different list every run.
    `task_open_thread_done`, `task_done_thread_open` (a thread belongs to a task when its title or
    note equals the task text, which is how the board starts one from a task — the same match the
    Focus guide's drift and the finish write-back use), `status_closed_threads_open` (`status:`
-   done / completed / archived / closed / stopped …), `pillar_closed_threads_open` (pillar marked
+   reads as `completed`: completed, or an older done / archived / closed / stopped …),
+   `status_unknown` (no `status:`, or a value outside the vocabulary of ADR-0042's addendum;
+   read as `active` meanwhile), `pillar_closed_threads_open` (pillar marked
    done or paused, threads under it running or waiting on the person), `record_stale` (a thread
    bound by a person or a recorded binding moved two days or more after the later of `updated:`
    and `最終更新:`; guessed bindings do not accuse a record), `stale_binding`, `loose_node`,
