@@ -51,14 +51,18 @@ def kinds(report: dict) -> list[tuple[str, str | None]]:
 # -- reading status.md ------------------------------------------------------------------------
 def test_record_meta_reads_the_status_and_the_latest_stated_date():
     text = "---\nstatus: Done\nupdated: 2026-11-01\ngoal: x\n---\n# P\n最終更新: 2026-11-20\n"
-    assert gc.record_meta(text) == {"status": "done", "updated": "2026-11-20"}
-    assert gc.record_meta("# P\n**最終更新**: 2026-10-02\n") == {
-        "status": None,
-        "updated": "2026-10-02",
+    assert gc.record_meta(text) == {
+        "status": "done",
+        "state": "completed",
+        "state_note": "legacy",
+        "updated": "2026-11-20",
     }
+    unset = {"status": None, "state": "active", "state_note": "unset"}
+    assert gc.record_meta("# P\n**最終更新**: 2026-10-02\n") == {**unset, "updated": "2026-10-02"}
     # A block that never closes is not frontmatter; a bad date is no date.
-    assert gc.record_meta("---\nstatus: done\n# P\n") == {"status": None, "updated": None}
-    assert gc.record_meta("---\nupdated: 2026-13-45\n---\n") == {"status": None, "updated": None}
+    assert gc.record_meta("---\nstatus: done\n# P\n") == {**unset, "updated": None}
+    assert gc.record_meta("---\nupdated: 2026-13-45\n---\n") == {**unset, "updated": None}
+    assert gc.record_meta("---\nstatus: maintenance\n---\n")["state"] == "maintenance"
 
 
 # -- tasks and threads ------------------------------------------------------------------------
@@ -101,6 +105,29 @@ def test_a_closed_project_with_open_threads_is_reported():
     report = check(folders, items, meta=meta)
     assert kinds(report) == [("status_closed_threads_open", "W/P")]
     assert report["findings"][0]["status"] == "completed"
+
+
+def test_a_maintained_or_paused_project_with_open_threads_is_not_closed():
+    folders = [folder("W/P"), folder("W/Q"), folder("W/R")]
+    items = [item(i, p, status="running", bucket="ai") for i, p in (("a", "W/P"), ("b", "W/Q"))]
+    meta = {
+        "W/P": gc.record_meta("---\nstatus: maintenance\n---\n"),
+        "W/Q": gc.record_meta("---\nstatus: someday\n---\n"),
+        "W/R": gc.record_meta("---\nstatus: completed\n---\n"),
+    }
+    assert check(folders, items, meta=meta)["findings"] == []
+
+
+def test_a_missing_or_unknown_status_is_reported_and_read_as_active():
+    folders = [folder("W/P"), folder("W/Q"), folder("W/R")]
+    meta = {
+        "W/P": gc.record_meta("# P\n"),
+        "W/Q": gc.record_meta("---\nstatus: wip\n---\n"),
+        "W/R": gc.record_meta("---\nstatus: waiting\n---\n"),
+    }
+    report = check(folders, [], meta=meta)
+    assert kinds(report) == [("status_unknown", "W/P"), ("status_unknown", "W/Q")]
+    assert [f["status"] for f in report["findings"]] == [None, "wip"]
 
 
 def test_a_pillar_marked_done_with_work_moving_under_it_is_reported():

@@ -77,6 +77,9 @@ async def test_the_tree_reads_folders_pillars_and_threads(env, notes, tmp_path, 
     }
     assert website["done_when"] == "The site is live and the client signed off"
     assert website["next"] == "🤖 Ship it #auto"
+    # No ``status:`` in its status.md: read as active, with a note the check turns into a warning.
+    assert (website["status"], website["status_note"]) == ("active", "unset")
+    assert pillar["statuses"] == {"active": 1}
     assert pillar["counts"]["open"] == 1
     assert data["loose"] == ["f:Work/Client"]
     assert data["note"]["path"] == "02_Contexts/Work/focus.md"

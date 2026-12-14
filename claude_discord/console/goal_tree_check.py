@@ -12,6 +12,8 @@ Kinds (the client words them in its own language):
 * ``task_open_thread_done`` — every thread started from an open task is done.
 * ``task_done_thread_open`` — the task is checked but a thread started from it is still open.
 * ``status_closed_threads_open`` — the project's ``status:`` says it is over, threads are open.
+* ``status_unknown`` — the project's ``status:`` is missing or not a word of the vocabulary
+  (:mod:`project_status`); it is read as ``active`` meanwhile.
 * ``pillar_closed_threads_open`` — the goals note marks the pillar done or paused, threads under
   it are still running or waiting on the person.
 * ``record_stale`` — a thread bound to the folder moved after the date its status.md says it
@@ -31,6 +33,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from . import goal_tree as gt
+from . import project_status as ps
 
 #: How far a thread may move past the status.md date before the record counts as stale.
 RECORD_LAG = timedelta(days=2)
@@ -38,10 +41,6 @@ RECORD_LAG = timedelta(days=2)
 MAX_FINDINGS = 200
 #: Most threads listed on one finding.
 MAX_THREADS = 5
-#: ``status:`` values that say a project is over.
-CLOSED_STATUSES = frozenset(
-    {"done", "completed", "complete", "archived", "closed", "stopped", "cancelled", "完了"}
-)
 #: Statuses whose thread no longer moves (someday is parked by the person, not finished).
 _THREAD_DONE = "done"
 
@@ -49,6 +48,7 @@ KINDS = (
     "task_open_thread_done",
     "task_done_thread_open",
     "status_closed_threads_open",
+    "status_unknown",
     "pillar_closed_threads_open",
     "record_stale",
     "stale_binding",
@@ -94,7 +94,9 @@ def _day(value: str | None) -> date | None:
 
 
 def record_meta(text: str) -> dict[str, Any]:
-    """``{"status", "updated"}`` of a status.md: its ``status:`` and the latest stated date.
+    """``{"status", "state", "state_note", "updated"}`` of a status.md: its ``status:`` as
+    written (lower-cased), the state it reads as (:func:`project_status.read`) and the latest
+    stated date.
 
     The date is the later of the frontmatter ``updated:`` and the body's ``最終更新:`` line;
     both are what a person reads as "when this was last brought up to date".
@@ -106,7 +108,13 @@ def record_meta(text: str) -> dict[str, Any]:
         if match and (found := _day(match[1])):
             days.append(found)
     status = (front.get("status") or "").strip().lower() or None
-    return {"status": status, "updated": max(days).isoformat() if days else None}
+    read = ps.read(status)
+    return {
+        "status": status,
+        "state": read["state"],
+        "state_note": read["note"],
+        "updated": max(days).isoformat() if days else None,
+    }
 
 
 # -- the scope ----------------------------------------------------------------------------------
@@ -204,10 +212,13 @@ def _folder_findings(
         out += _task_findings(node, entry.get("tasks") or [], members)
     open_items = [i for i in members if _is_open(i)]
     status = meta.get("status")
-    if node["kind"] == "project" and status in CLOSED_STATUSES and open_items:
+    state = meta.get("state") or ps.read(status)["state"]
+    if node["kind"] == "project" and state == ps.COMPLETED and open_items:
         out.append(
             {"kind": "status_closed_threads_open", **base, "status": status, "threads": open_items}
         )
+    if node["kind"] == "project" and meta.get("state_note") in (ps.UNKNOWN, ps.UNSET):
+        out.append({"kind": "status_unknown", **base, "status": status})
     updated = _day(meta.get("updated"))
     if node["kind"] == "project" and updated is not None:
         # A guessed binding (working directory, parent) is too loose to accuse a record.

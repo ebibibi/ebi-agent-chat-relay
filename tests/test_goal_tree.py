@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import pytest
 
 from claude_discord.console import goal_tree as gt
+from claude_discord.console import goal_tree_check as gc
 from claude_discord.console import goals as gl
 
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
@@ -419,3 +420,38 @@ def test_focus_rate_counts_threads_under_any_goal():
     assert (week["linked"], week["total"], week["percent"]) == (2, 4, 50)
     assert (month["linked"], month["total"]) == (3, 5)
     assert gt.build(pillars, folders, items, now=NOW, human_at={})["basis"] == "human"
+
+
+# -- the state of each project --------------------------------------------------------------
+def _project(path, status=None, setting=None):
+    text = f"---\nstatus: {status}\n---\n" if status else "# P\n"
+    return {**folder(path, "project", setting), "record": gc.record_meta(text)}
+
+
+def test_each_project_carries_its_state_and_a_goal_counts_them():
+    pillars = gt.parse_pillars(NOTE)
+    folders = [
+        folder("A", setting="work"),
+        _project("A/p", "active"),
+        _project("A/q", "maintenance"),
+        _project("A/r", "someday"),
+        _project("A/s", "wip"),
+        folder("B", setting="clients"),
+        _project("B/t", "waiting"),
+        _project("B/u"),
+    ]
+    nodes = gt.build(pillars, folders, [], now=NOW)["nodes"]
+    assert nodes["f:A/p"]["status"] == "active" and nodes["f:A/p"]["status_note"] is None
+    assert nodes["f:A/q"]["status"] == "maintenance"
+    # Older words read as their state; unknown or missing reads as active, with a note.
+    assert (nodes["f:A/r"]["status"], nodes["f:A/r"]["status_note"]) == ("paused", "legacy")
+    assert (nodes["f:A/s"]["status"], nodes["f:A/s"]["status_raw"]) == ("active", "wip")
+    assert nodes["f:A/s"]["status_note"] == "unknown"
+    assert nodes["f:B/u"]["status_note"] == "unset"
+    # A goal counts every project below it, sub-goals' too, in the vocabulary's order.
+    assert nodes["p:work"]["statuses"] == {"active": 3, "waiting": 1, "maintenance": 1, "paused": 1}
+    assert list(nodes["p:work"]["statuses"]) == ["active", "waiting", "maintenance", "paused"]
+    assert nodes["p:clients"]["statuses"] == {"active": 1, "waiting": 1}
+    assert nodes["f:A"]["statuses"] == {"active": 2, "maintenance": 1, "paused": 1}
+    assert nodes["f:A/p"]["statuses"] == {}
+    assert "status" not in nodes["f:A"] and "status" not in nodes["p:work"]
