@@ -30,6 +30,8 @@ MAX_FOLDERS = 80
 MAX_THREADS = 8
 #: Most child threads a managed refresh spawns in total; more projects are grouped.
 MAX_CHILDREN = 8
+#: Where a child writes its complete report: the relay cuts what it passes on (~2000 chars).
+REPORT_FILE = "~/tmp/goal-refresh-<manager thread id>/report-<child thread id>.md"
 
 
 def _threads(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -266,8 +268,12 @@ def _managed_body() -> list[str]:
         "  - final report in the person's language: notes changed (before → after) with",
         "    evidence, repository/note differences left, the fit assessment per project, the",
         "    judgement calls; then mark itself a candidate with evidence.",
+        "  - the report the relay passes on is cut to about 2000 characters, so the child also",
+        f"    writes the COMPLETE report to {REPORT_FILE} (fill in",
+        "    your thread ID and its own) and names that path in its final reply.",
         "",
-        "Step 3 - follow up. Each report the relay queues here is your cue: check the",
+        "Step 3 - follow up. Each report the relay queues here is your cue: read the child's",
+        "full report file (the relayed text is cut short), check the",
         "evidence (open the notes it changed), send the child back when a project was only",
         "skimmed (no repository looked at, or 'no change' without comparing), and start the",
         "next package. Keep the situation panel current. Do the small things yourself",
@@ -286,6 +292,12 @@ def _managed_body() -> list[str]:
         "Then give one combined report in the person's language: per project what changed",
         "(before → after) and on what evidence, the differences left, the fit assessment,",
         "and the pillar review (missing / unnecessary projects, realism of the due date).",
+        "",
+        "Step 6 - carry out the answer. When the person answers the card, apply what they",
+        "chose: changes that are only note edits (a milestone dropped, a project archived or",
+        "moved, a next action added) you make yourself, the same way as above; anything larger",
+        "goes to a child thread with its own brief. Then report the outcome ONCE: what was",
+        "applied where, and what is still moving.",
         "",
         "You too write only Markdown notes: no commits, pull requests, issues, posts or",
         "messages to people, and do not finish or message threads outside this family.",

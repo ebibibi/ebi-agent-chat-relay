@@ -91,7 +91,11 @@ was one manager thread with a child thread per project.
    the write rules, the fit assessment, no decision cards of its own); follow up on each report
    and send back a child that only skimmed; then review each pillar against its done-when
    (missing projects, projects no longer needed, a realistic due date) and put every judgement
-   call into one decision card, covering any card a child sent anyway.
+   call into one decision card, covering any card a child sent anyway. The relay passes a
+   child's report on cut to about 2000 characters, so each child also writes its complete report
+   to `~/tmp/goal-refresh-<manager thread id>/report-<child thread id>.md` and the manager
+   verifies from that file. When the person answers the card, the manager applies the choices
+   (note-only changes itself, larger ones through a child) and reports the outcome once.
 3. **The per-project check is the same for a child and for a one-folder refresh**: AGENTS.md,
    status.md, overview.md, log.md; every repository the notes name (commits, pull requests,
    issues or work items, pipeline runs), read only; bound threads and a conversation search; three

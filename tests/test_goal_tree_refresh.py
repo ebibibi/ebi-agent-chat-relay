@@ -106,3 +106,21 @@ def test_the_managed_brief_delegates_one_project_at_a_time_and_reviews_the_pilla
     # The parent reviews the pillar and combines every judgement call into one card.
     assert "review each pillar" in text and "missing" in text and "no longer needed" in text
     assert "ONE decision request" in text and "covers" in text
+
+
+def test_the_managed_brief_reads_full_child_reports_and_applies_the_answer():
+    pillars = [{"id": "launch", "title": "Launch", "linked": ["Work/A", "Work/B"]}]
+    folders = [folder("Work/A", setting="launch"), folder("Work/B", setting="launch")]
+    report = gr.scope(tree_of(folders, pillars=pillars), {}, [], node="p:launch")
+    text = gr.brief(report, "/vault", None, fit(report))
+    # Relayed reports are cut short: children write the whole report to a file the
+    # manager reads.
+    assert gr.REPORT_FILE in text and "COMPLETE report" in text
+    assert "read the child's" in text and "full report file" in text
+    # After the person answers the card, the manager applies the choices and reports once.
+    assert "carry out the answer" in text and "apply what they" in text
+    assert "you make yourself" in text and "goes to a child thread" in text
+    assert "report the outcome ONCE" in text
+    # A one-folder refresh has no children and no report files.
+    single = gr.scope(tree_of([folder("Work/Only")]), {}, [], node="f:Work/Only")
+    assert gr.REPORT_FILE not in gr.brief(single, "/vault", None, fit(single))
