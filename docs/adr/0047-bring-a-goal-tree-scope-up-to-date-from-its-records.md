@@ -60,3 +60,54 @@ project, or everything.
   the command line (freshest records dropped first) and the agent continues by the same rule.
 - The quality depends on the records: a project whose work left no log, thread or repository
   trace is left as is and named in the report.
+
+## Amendment (2026-12-13): one project at a time, then a review against the goal
+
+### Context
+
+Used on a pillar with seventeen projects, the single agent read every folder at once and so read
+each of them shallowly; run again shortly after, it ended with "checked, no change" because the
+update lines were already today's. The owner expected something else: go to each project one by
+one, read its notes, actually look at the repositories it is linked to (GitHub, Azure DevOps,
+Forgejo) and bring it to the present; then judge whether each project's next action serves the
+goal and whether the projects under a pillar are enough to reach its done-when. Done by hand, that
+was one manager thread with a child thread per project.
+
+### Decision
+
+1. **A scope with more than one folder is managed** (`goal_tree_refresh.managed`). Its thread
+   is switched to parent mode (#1489) *before its first turn*: the route passes a `prepare`
+   callback through `_start_guarded` to `ConsoleSessionHost.start`, which runs it with the new
+   thread key after the conversation is opened and before the first turn is submitted, so the
+   system prompt already carries the parent-mode section (the prompt must stay byte-identical
+   across turns), spawns default to `notify_parent`, and the relay's cap on unfinished children
+   applies. A failing `prepare` is logged and the conversation starts anyway; without a settings
+   store the brief alone tells the agent to delegate. No new mechanism: the existing per-thread
+   parent-mode override.
+2. **The managed brief** makes the thread the manager: plan work packages from the goals note
+   (one project, or two or three closely related ones; at most `MAX_CHILDREN` = 8 children in
+   total), spawn them a few at a time with `parent_thread_id` and `notify_parent`, each with a
+   self-contained brief (the pillar's done-when and due date, its folders, the per-project check,
+   the write rules, the fit assessment, no decision cards of its own); follow up on each report
+   and send back a child that only skimmed; then review each pillar against its done-when
+   (missing projects, projects no longer needed, a realistic due date) and put every judgement
+   call into one decision card, covering any card a child sent anyway. The relay passes a
+   child's report on cut to about 2000 characters, so each child also writes its complete report
+   to `~/tmp/goal-refresh-<manager thread id>/report-<child thread id>.md` and the manager
+   verifies from that file. When the person answers the card, the manager applies the choices
+   (note-only changes itself, larger ones through a child) and reports the outcome once.
+3. **The per-project check is the same for a child and for a one-folder refresh**: AGENTS.md,
+   status.md, overview.md, log.md; every repository the notes name (commits, pull requests,
+   issues or work items, pipeline runs), read only; bound threads and a conversation search; three
+   weeks of daily notes. Both briefs say not to stop at the update date: a note updated today,
+   even by an earlier refresh, is still compared with the repositories. Both end with a fit
+   assessment per project (how it serves the pillar, the missing step, what can stop, archive
+   candidates), in the report, not in the notes.
+
+### Consequences
+
+- A pillar refresh costs one session per work package instead of one session in total, and takes
+  longer; in exchange each project is actually checked. The total is bounded by eight children
+  and the relay's cap on unfinished children.
+- The person gets one combined report and one card from the manager, not one per project.
+- A one-folder refresh stays one agent; only its brief became stricter.

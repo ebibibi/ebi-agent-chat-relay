@@ -1533,7 +1533,12 @@ it, so a second tap never starts a second one.
   notes, and rewrites what the tree reads — the `## マイルストーン` table (a row counts as done
   only with ✅), the next actions, `最終更新:` and the current position — from evidence only, with
   one log.md entry per folder. It writes only the notes; anything that needs a decision comes as
-  one decision card.
+  one decision card. A scope with one project is one agent. A pillar, a context with several
+  projects or the whole tree starts as a manager in 👪 parent mode: it hands each project (or two
+  or three related ones, at most 8 children) to a child thread that checks it one at a time —
+  notes, then the repositories it names, threads and daily notes, never trusting the update date
+  alone — and reports how it fits the goal; the manager then reviews each pillar against its
+  done-when (missing or no-longer-needed projects, a realistic due date) and asks one card.
 
 API: `POST /console/api/goals/tree/check` and `POST /console/api/goals/tree/refresh`
 (`{"node": <id> | null, "title"}`); `GET /console/api/goals/tree` answers the open ones as

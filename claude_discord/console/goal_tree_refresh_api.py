@@ -4,10 +4,12 @@ Behind the same preview switch as the tree (404 when it is off). The server owns
 
 ``POST {"node": <id> | null, "title": <thread title>}`` starts a refresh: a normal board
 thread whose agent reads the notes, threads and repositories of that scope and brings its
-notes up to date (:mod:`goal_tree_refresh` words the brief). While a refresh of the same scope
-is still open, the answer is that thread instead (``"existing": true``). Which thread
-refreshes which scope is kept in the consistency check's ``goal_checks`` table under a
-``refresh:`` scope, so a refresh and a check of the same branch never block each other.
+notes up to date (:mod:`goal_tree_refresh` words the brief). A scope with several folders
+starts as a manager: parent mode is switched on for its thread before the first turn.
+While a refresh of the same scope is still open, the answer is that thread instead
+(``"existing": true``). Which thread refreshes which scope is kept in the consistency
+check's ``goal_checks`` table under a ``refresh:`` scope, so a refresh and a check of the
+same branch never block each other.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
+from ..parent_mode import ParentModeSettings
 from . import goal_tree_check as gc
 from . import goal_tree_refresh as gr
 from .goal_tasks import goal_tag
@@ -130,20 +133,38 @@ class GoalTreeRefreshRoutes:
         except WorkItemError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         brief = gr.brief(report, str(self.server.vault.root), goals_note, fit(report))
-        response = await self.server._start_guarded(item.id, {}, who, note=brief)
+        prepare = self._as_manager if gr.managed(report) else None
+        response = await self.server._start_guarded(item.id, {}, who, note=brief, prepare=prepare)
         if response.status == 201:
             started = _payload(response).get("item") or {}
             if started.get("id"):
                 await self.check.checks.link(REFRESH + scope, started["id"])
         return response
 
+    async def _as_manager(self, thread_key: int) -> None:
+        """Switch parent mode on for a managed refresh before its first turn, so its system
+        prompt carries the manager section and its spawns report back (ADR-0047 amendment).
+        Without a settings store the brief alone tells it to delegate."""
+        owner = self.server._backend_settings()
+        if owner is None:
+            logger.info(
+                "console: no settings store, goal refresh %s runs without parent mode", thread_key
+            )
+            return
+        await ParentModeSettings(owner.repo).set_thread(thread_key, True)
+
 
 def _note(report: dict[str, Any]) -> str:
     """The first message's own words: what is brought up to date."""
     where = report["title"] or "the whole goal tree"
+    how = (
+        "one child thread per project, then a review against the goal"
+        if gr.managed(report)
+        else "and check it fits the goal"
+    )
     return (
         f"Bring the notes of {where} up to date from their logs, threads and repositories "
-        f"({report['folder_count']} folder(s))."
+        f"({report['folder_count']} folder(s)): {how}."
     )
 
 

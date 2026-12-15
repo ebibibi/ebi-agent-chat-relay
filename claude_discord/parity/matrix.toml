@@ -225,7 +225,7 @@ teams = { status = "yes", via = "Done in the Console or /api/threads/{id}/comple
 
 [[capability]]
 id = "goal-tree-refresh"
-title = "Bring a goal tree scope's notes up to date with one agent (ADR-0047)"
+title = "Bring a goal tree scope's notes up to date, one project at a time (ADR-0047)"
 area = "automation"
 discord = { status = "yes", via = "🔄 on the Console's goal tree; the agent's thread is a normal conversation" }
 console = { status = "yes", via = "🔄 on a pillar, context or folder row, or 🔄 最新にする for the whole tree" }
