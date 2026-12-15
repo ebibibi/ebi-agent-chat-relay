@@ -81,6 +81,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The goal tree no longer greys out projects opened from a "+ show" line (#1977). Under the state
+  filter a line names the states it hides, with one button that shows them all.
 - Tagging a finished thread as a parent no longer knocks its ✅ off the front of its title.
 - `/effort`, the Console and per-turn AI settings accept `xhigh` for the Claude backend
   (#1779): low/medium/high/xhigh/max. The default is unchanged.
