@@ -500,7 +500,8 @@ test('Projects show their state, goals count them, and quiet states fold away', 
     await more.click();
     const docs = work.locator('.gtr-line[data-node="f:Products/Docs"]');
     await docs.waitFor();
-    assert.match(await docs.getAttribute('class'), /gtr-quiet/);
+    // Opened, a hidden project reads like any other: dimming it looked like a status of its own.
+    assert.equal(await docs.evaluate((el) => getComputedStyle(el).opacity), '1');
     assert.equal(await docs.locator('.gtr-st').innerText(), '🛠️ 保守');
     assert.match(await work.locator('.gtr-line[data-node="f:Products/Old"] .gtr-st').getAttribute('title'), /status: done/);
     await more.click();
@@ -510,7 +511,6 @@ test('Projects show their state, goals count them, and quiet states fold away', 
     assert.equal(await chip.getAttribute('aria-pressed'), 'false');
     await chip.click();
     await docs.waitFor();
-    assert.doesNotMatch(await docs.getAttribute('class'), /gtr-quiet/);
     assert.equal(await page.evaluate(() => localStorage.getItem('goalTreeStates')),
       JSON.stringify(['planning', 'active', 'waiting', 'maintenance']));
     // A filtered-out state still shows when something runs there.
@@ -525,6 +525,19 @@ test('Projects show their state, goals count them, and quiet states fold away', 
       assert.ok(overflow <= 1, `no sideways scroll on a phone (${overflow}px)`);
     }
     await page.screenshot({path: shot(name), fullPage: true});
+    // The screen names what the filter hides, and one tap shows every state.
+    const hidden = page.locator('.gtr-hidden');
+    assert.match(await hidden.innerText(), /✅ 完了 を隠しています/);
+    await page.locator('.gtr-fchip[data-state="active"]').click();
+    assert.match(await hidden.innerText(), /🔥 進行中・✅ 完了 を隠しています/);
+    await page.screenshot({path: shot(name.replace('.png', '-hidden.png')), fullPage: true});
+    await hidden.getByRole('button', {name: '全部表示'}).click();
+    assert.equal(await hidden.count(), 0, 'nothing hidden: no notice');
+    assert.equal(await work.locator('.gtr-more').count(), 0);
+    assert.equal(await page.locator('.gtr-fchip[aria-pressed="false"]').count(), 0);
+    await page.reload();
+    await work.waitFor();
+    assert.equal(await hidden.count(), 0, 'remembered after a reload');
     await page.close();
   }
 });
