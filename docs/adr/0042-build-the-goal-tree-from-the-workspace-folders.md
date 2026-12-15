@@ -149,6 +149,8 @@ Contexts have no state.
 Each project node carries `status` (plus `status_raw` and `status_note`); every node carries
 `statuses`, the projects below it by state. The screen shows a badge per project, the tally per
 goal, and a filter on top: by default the moving states (planning, active, waiting) are shown;
-the others fold into one "+ show" line per level and open dimmed. A project with a running
+the others fold into one "+ show" line per level and, once opened, read like any other project.
+Under the filter a line names the states it hides, with a button that shows all of them (#1977:
+opened projects used to be dimmed, which read as a status of its own). A project with a running
 thread or one waiting on the person stays in sight whatever its state. The filter is remembered
 per browser (`localStorage`).

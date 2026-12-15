@@ -87,6 +87,7 @@ window.ConsoleGoalTree = (() => {
       st_filter: "Show:", st_filter_hint: "Which project states to show. The others fold into a line you can open.",
       st_roll_hint: "Projects under this, by state",
       st_more: (parts) => `＋ ${parts} hidden — show`, st_less: "− Hide again",
+      st_hidden: (names) => `Hiding ${names.join(", ")}`, st_all: "Show all",
     },
     ja: {
       title: "🧭 目標の木", preview: "プレビュー", loading: "目標の木を読み込み中…",
@@ -160,6 +161,7 @@ window.ConsoleGoalTree = (() => {
       st_filter: "表示:", st_filter_hint: "表示するプロジェクトの状態。外した状態は1行にまとめて畳みます（タップで開く）",
       st_roll_hint: "配下のプロジェクトの状態の内訳",
       st_more: (parts) => `＋ ${parts} を表示`, st_less: "− たたむ",
+      st_hidden: (names) => `${names.join("・")} を隠しています`, st_all: "全部表示",
     },
   };
   const L = () => STR[document.documentElement.lang === "ja" ? "ja" : "en"];
@@ -551,16 +553,25 @@ window.ConsoleGoalTree = (() => {
       if (n.kind === "project" && n.status && n.setting !== "none") total[n.status] = (total[n.status] || 0) + 1;
     }
     if (!Object.keys(total).length) return null;
-    const toggle = (s) => {
-      if (shownStates.has(s)) shownStates.delete(s); else shownStates.add(s);
+    const save = () => {
       localStorage.setItem("goalTreeStates", JSON.stringify([...shownStates]));
       draw(true);
     };
+    const toggle = (s) => {
+      if (shownStates.has(s)) shownStates.delete(s); else shownStates.add(s);
+      save();
+    };
+    const showAll = () => { STATES.forEach((s) => shownStates.add(s)); save(); };
+    // Only states that have projects: hiding an empty one hides nothing.
+    const hidden = STATES.filter((s) => total[s] && !shownStates.has(s));
     return h("div", { class: "gtr-filter", role: "group", "aria-label": l.st_filter_hint, title: l.st_filter_hint },
       h("span", { class: "dim gtr-filter-label", text: l.st_filter }),
       ...STATES.map((s) => h("button", { type: "button", class: `gtr-chip gtr-fchip st-${s}` + (shownStates.has(s) ? " on" : ""),
         "aria-pressed": shownStates.has(s) ? "true" : "false", title: l.st_hint[s], "data-state": s, onclick: () => toggle(s),
-        text: `${ST_ICON[s]} ${l.st[s]} ${total[s] || 0}` })));
+        text: `${ST_ICON[s]} ${l.st[s]} ${total[s] || 0}` })),
+      hidden.length ? h("div", { class: "gtr-hidden" },
+        h("span", { text: l.st_hidden(hidden.map((s) => `${ST_ICON[s]} ${l.st[s]}`)) }),
+        h("button", { type: "button", class: "btn ghost", onclick: showAll, text: l.st_all })) : null);
   }
 
   function line(node, depth, { head = false } = {}) {
@@ -578,7 +589,7 @@ window.ConsoleGoalTree = (() => {
           h("span", { class: "gtr-caret", text: isOpen ? "▾" : "▸" }), `${l.kind[node.kind] || ""} ${mark}${title}`)
       : h("span", { class: "gtr-title" + (head ? " head" : "") }, `${l.kind[node.kind] || ""} ${mark}${title}`);
     const href = noteHref(node);
-    return h("div", { class: `gtr-line depth-${Math.min(depth, 4)}` + (head ? " gtr-head" : "") + (quiet(node) ? " gtr-quiet" : ""),
+    return h("div", { class: `gtr-line depth-${Math.min(depth, 4)}` + (head ? " gtr-head" : ""),
       "data-node": node.id, title: why },
       h("div", { class: "gtr-main" },
         titleNode,
@@ -640,7 +651,7 @@ window.ConsoleGoalTree = (() => {
       if (quiet(child)) folded.push(child); else show(child);
     }
     if (!folded.length) return;
-    // Folded projects keep one line; opened, they show dimmed under it.
+    // Folded projects keep one line; opened, they show under it like any other.
     out.push(quietLine(node, folded, depth));
     if (quietOpen.has(node.id)) folded.forEach(show);
   }
