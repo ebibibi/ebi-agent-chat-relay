@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Board pages, as a development preview (#1982, ADR-0048 step 1). A Console page can have the kind
+  `board`: a session, script or job writes JSON to `PUT /api/pages/{slug}/board` and the Console
+  draws it from its own parts — numbers, trees, text and links, with filters, details and links to
+  one entry. Turn it on in **🧪 Development preview → 🧩 Board pages**. List pages do not change.
+  See `docs/console-pages.md`.
+
 - Decision cards are never refused and a tap is a complete answer (#1946, ADR-0046). The relay
   accepts every card request: it normalizes, repairs, fills and cuts what it must (or builds a
   free-answer card from the thread for broken JSON and bare question markers) and says what it
