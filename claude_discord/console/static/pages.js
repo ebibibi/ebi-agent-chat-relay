@@ -80,13 +80,17 @@ window.ConsolePages = (() => {
     if (changed) load();
   }
 
+  const onScreen = (p) => p.kind === "board" && state.view === window.ConsoleBoards.keyOf(p.slug);
+
   function nav() {
     if (!pages.length) return null;
     return h("div", { class: "nav-pages" },
       h("div", { class: "sep" }),
       h("div", { class: "dim nav-heading", text: L().heading }),
       ...pages.map((p) => h("button", {
-        type: "button", class: "nav-page", onclick: () => show(p.slug),
+        type: "button", class: "nav-page" + (onScreen(p) ? " active" : ""), "aria-current": onScreen(p) ? "page" : null,
+        // A board page is a view of its own (pageboard.js); a list opens over the one on screen.
+        onclick: () => (p.kind === "board" ? window.ConsoleBoards.open({ slug: p.slug }) : show(p.slug)),
       }, h("span", { text: p.title }), h("span", {
         class: "count" + (p.open_count ? " hot" : ""), text: p.open_count ? String(p.open_count) : "",
       }))));

@@ -1,0 +1,97 @@
+/* Board pages (pageboard.js, ADR-0048): a view of its own, so the list and its tools step aside. */
+.list-pane.board-view #capture, .list-pane.board-view #capture-status, .list-pane.board-view #workspace-capture,
+.list-pane.board-view #bulk-bar, .list-pane.board-view #filter, .list-pane.board-view #save-view,
+.list-pane.board-view #hide-done, .list-pane.board-view #search-messages, .list-pane.board-view #find-thread,
+.list-pane.board-view #list { display: none; }
+.page-board { overflow-y: auto; padding: 14px 18px 28px; min-height: 0; flex: 1 1 auto; }
+.page-board[hidden] { display: none; }
+.nav-page.active { background: var(--raise); font-weight: 600; }
+
+/* A tone colours the part that names it, not the lines inside a toned card. */
+.pb-line, .pb-chip, .pb-stat, .pb-cell-stat, .pb-tally, .pb-detail { --tone: initial; }
+.page-board .dim { color: var(--dim); }
+.page-board .tone-accent { --tone: var(--accent); }
+.page-board .tone-good { --tone: var(--ai); }
+.page-board .tone-attention { --tone: var(--me); }
+.page-board .tone-bad { --tone: var(--err); }
+.page-board .tone-pending { --tone: #c9a0ff; }
+.page-board .tone-dim { --tone: var(--dim); }
+
+.pb-when { font-size: 12px; margin-bottom: 8px; }
+.pb-note { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 10px 14px; margin-bottom: 12px; overflow-wrap: anywhere; }
+.pb-note p { margin: 2px 0; }
+.pb-note.bad { border-color: var(--err); }
+.pb-note.attention { border-color: var(--me); }
+.pb-mark { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+.pb-filter { margin-bottom: 12px; }
+.pb-facet { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-bottom: 4px; }
+.pb-facet-label { font-size: 12px; }
+.pb-toggle { opacity: .55; }
+.pb-toggle.on { opacity: 1; border-color: var(--tone, var(--accent)); }
+.pb-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
+
+.pb-section { margin-bottom: 18px; min-width: 0; }
+.pb-section-head { font-size: 15px; margin: 0 0 8px; }
+.pb-section-head button, .pb-more, button.pb-node { all: unset; cursor: pointer; }
+.pb-section-head button:focus-visible, .pb-more:focus-visible, button.pb-node:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+.pb-section-head button:hover, .pb-more:hover, button.pb-node:hover { color: var(--accent); }
+.pb-hint { font-size: 12.5px; margin: 0 0 8px; overflow-wrap: anywhere; }
+.pb-title { font-size: 13.5px; margin: 0 0 6px; overflow-wrap: anywhere; }
+/* Numbers sit side by side; everything else takes the whole width. */
+.pb-widgets { display: flex; flex-wrap: wrap; gap: 12px; }
+.pb-widget { flex: 1 1 100%; min-width: 0; }
+.pb-widget.pb-stat { flex: 0 1 auto; }
+.pb-stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; min-width: 150px; max-width: 100%; box-sizing: border-box; }
+.pb-stat-label, .pb-stat-more { font-size: 12px; overflow-wrap: anywhere; }
+.pb-stat-label { color: var(--dim); }
+.pb-stat-value { font-size: 24px; font-weight: 700; line-height: 1.25; color: var(--tone, inherit); overflow-wrap: anywhere; }
+.pb-bar { display: inline-block; width: 54px; height: 6px; background: var(--raise); border-radius: 3px; overflow: hidden; }
+.pb-bar.wide { display: block; width: auto; margin: 4px 0; }
+.pb-bar i { display: block; height: 100%; background: var(--tone, var(--ai)); }
+.pb-text .md { overflow-wrap: anywhere; }
+.pb-links ul { margin: 0; padding-left: 18px; }
+.pb-link { color: var(--accent); overflow-wrap: anywhere; }
+
+.pb-card { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--tone, var(--line)); border-radius: 12px; padding: 8px 12px 10px; margin-bottom: 12px; }
+.pb-rows { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px; }
+.pb-lines { list-style: none; margin: 0; padding: 0; }
+.pb-line { padding: 5px 0; border-top: 1px solid var(--line); }
+.pb-line:first-child { border-top: 0; }
+.pb-line.depth-1 { padding-left: 10px; }
+.pb-line.depth-2 { padding-left: 30px; }
+.pb-line.depth-3 { padding-left: 50px; }
+.pb-line.depth-4 { padding-left: 70px; }
+.pb-line.depth-5, .pb-line.depth-6 { padding-left: 90px; }
+.pb-line.off { opacity: .55; }
+.pb-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.pb-node { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.pb-name { min-width: 0; color: var(--tone, inherit); }
+.pb-line.head .pb-node { font-size: 15px; font-weight: 700; }
+.pb-line.head .pb-caret { display: none; }
+.pb-caret { display: inline-block; flex: none; width: 1em; color: var(--dim); }
+.pb-sub { font-size: 12px; margin: 2px 0 0 1.4em; overflow-wrap: anywhere; }
+.pb-chip { display: inline-block; max-width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 999px; background: var(--raise);
+  border: 1px solid color-mix(in srgb, var(--tone, var(--line)) 60%, var(--line)); color: var(--tone, inherit); text-decoration: none; overflow-wrap: anywhere; }
+button.pb-chip { cursor: pointer; }
+a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
+.pb-cell-stat, .pb-cell-bar, .pb-tally { font-size: 12px; }
+.pb-cell-stat b { color: var(--tone, inherit); }
+.pb-cell-bar { display: inline-flex; align-items: center; gap: 5px; color: var(--dim); }
+.pb-tally { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.pb-more { font-size: 12.5px; color: var(--dim); }
+.pb-detail { border-left: 2px solid var(--accent); margin: 4px 0 8px 14px; padding: 4px 0 4px 12px; }
+.pb-detail .pb-section { margin-bottom: 10px; }
+.pb-detail .pb-section-head { font-size: 13.5px; }
+.pb-unsupported, .pb-empty { font-size: 13px; margin: 6px 0; }
+
+@media (max-width: 720px) {
+  .page-board { padding: 10px 10px 24px; }
+  .pb-card, .pb-rows { padding-left: 8px; padding-right: 8px; }
+  .pb-line.depth-2 { padding-left: 20px; }
+  .pb-line.depth-3 { padding-left: 30px; }
+  .pb-line.depth-4, .pb-line.depth-5, .pb-line.depth-6 { padding-left: 38px; }
+  .pb-chip { line-height: 26px; }
+  .pb-stat { flex: 1 1 140px; min-width: 0; }
+  .pb-more, button.pb-node { padding: 4px 0; }
+}

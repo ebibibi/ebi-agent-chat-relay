@@ -57,6 +57,8 @@ window.ConsoleLinks = (() => {
       const path=note(anchor.href);
       // Open in place: following the href itself would drop the query (and its token).
       if (path!==null && window.ConsoleNotes) { event.preventDefault(); window.ConsoleNotes.open(path); return; }
+      const board=window.ConsoleBoards.route(anchor.href);
+      if (board) { event.preventDefault(); window.ConsoleBoards.open(board,true); return; }
       const target=route(anchor.href);
       if (!target) return;
       event.preventDefault();
@@ -64,7 +66,9 @@ window.ConsoleLinks = (() => {
     });
     window.addEventListener('hashchange',() => {
       const target=route(location.href);
-      if (target) open(target);
+      const board=window.ConsoleBoards.route(location.href);
+      if (board) { navigation++; window.ConsoleBoards.open(board); }
+      else if (target) open(target);
       else {
         navigation++;
         const view=location.hash.slice(1);

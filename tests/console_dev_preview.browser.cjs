@@ -110,3 +110,30 @@ test('When the server forces the preview on, the switch says so and cannot be fl
   await page.screenshot({path: shot('devpreview-phone-forced.png')});
   assert.equal(posts.length, 0);
 });
+
+test('Board pages have a switch of their own, and a server without it shows no row', {timeout: 60000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  const {page} = await open(browser, {width: 1280, height: 900});
+  await page.locator('.nav-devpreview-btn').click();
+  await page.locator('#dp-goal-tree').waitFor();
+  assert.equal(await page.locator('#dp-boards').count(), 0);
+
+  const posts = [];
+  let on = false;
+  await page.route('http://console.test/console/api/preview/boards', (route) => {
+    if (route.request().method() === 'POST') { posts.push(route.request().postDataJSON()); on = posts.at(-1).enabled; }
+    return route.fulfill({contentType: 'application/json', body: JSON.stringify({enabled: on, forced: false, chosen: on, store: true})});
+  });
+  await page.reload();
+  await page.locator('.nav-devpreview-btn').click();
+  const toggle = page.locator('#dp-boards');
+  await toggle.waitFor();
+  const board = page.waitForRequest((r) => r.url().includes('/console/api/board'));
+  await toggle.click();
+  await board; // the menu asks for its pages again at once
+  await page.waitForFunction(() => document.querySelector('#dp-boards')?.getAttribute('aria-checked') === 'true');
+  assert.deepEqual(posts, [{enabled: true}]);
+  assert.equal(await page.locator('#dp-goal-tree').getAttribute('aria-checked'), 'false', 'the other one is untouched');
+  await page.screenshot({path: shot('devpreview-boards.png')});
+});

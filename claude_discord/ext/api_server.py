@@ -78,9 +78,11 @@ from .git_push_api import handle_git_push
 from .pages_api import (
     handle_add_item,
     handle_delete_page,
+    handle_get_board,
     handle_list_cards,
     handle_list_items,
     handle_list_pages,
+    handle_put_board,
     handle_put_page,
     handle_resolve_item,
     handle_upload_file,
@@ -522,6 +524,8 @@ class ApiServer:
         self.app.router.add_get("/api/pages", self.list_pages)
         self.app.router.add_put("/api/pages/{slug}", self.put_page)
         self.app.router.add_delete("/api/pages/{slug}", self.delete_page)
+        self.app.router.add_get("/api/pages/{slug}/board", self.get_page_board)
+        self.app.router.add_put("/api/pages/{slug}/board", self.put_page_board)
         self.app.router.add_get("/api/pages/{slug}/items", self.list_page_items)
         self.app.router.add_get("/api/pages/{slug}/cards", self.list_page_cards)
         self.app.router.add_post("/api/pages/{slug}/items", self.add_page_item)
@@ -2367,6 +2371,14 @@ class ApiServer:
     async def delete_page(self, request: web.Request) -> web.Response:
         """DELETE /api/pages/{slug} — remove a screen and its items."""
         return await handle_delete_page(request, self.page_repo)
+
+    async def get_page_board(self, request: web.Request) -> web.Response:
+        """GET /api/pages/{slug}/board — the board as it was stored."""
+        return await handle_get_board(request, self.page_repo)
+
+    async def put_page_board(self, request: web.Request) -> web.Response:
+        """PUT /api/pages/{slug}/board — replace what a board page shows."""
+        return await handle_put_board(request, self.page_repo)
 
     async def list_page_items(self, request: web.Request) -> web.Response:
         """GET /api/pages/{slug}/items?state=open — one page's items in one state."""

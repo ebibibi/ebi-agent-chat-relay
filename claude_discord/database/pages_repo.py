@@ -58,6 +58,12 @@ STATES = frozenset({STATE_OPEN, STATE_DONE, STATE_SKIPPED})
 MODE_MANUAL = "manual"
 MODE_AUTO = "auto"
 MODES = frozenset({MODE_MANUAL, MODE_AUTO})
+
+#: What a page is (ADR-0048). "list": items a person finishes. "board": widgets laid out from a
+#: snapshot (``pages_boards.py``). Set when the page is made and kept for its life.
+KIND_LIST = "list"
+KIND_BOARD = "board"
+KINDS = (KIND_LIST, KIND_BOARD)
 #: How long an automatic item may stay open without an outcome before a person is asked to
 #: finish it. Posting over an API takes minutes; hours of silence mean the automation is gone.
 AUTO_RESULT_WAIT = timedelta(hours=6)
@@ -85,7 +91,7 @@ _SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _KEY = re.compile(r"[\w.:-]{1,128}")
 _LABELS = ("open_label", "done_label", "skip_label")
 _DAYS = ("fade_days", "expire_days")
-_PAGE_FIELDS = frozenset({"title", "position", "max_chars", "count", *_LABELS, *_DAYS})
+_PAGE_FIELDS = frozenset({"title", "position", "max_chars", "count", "kind", *_LABELS, *_DAYS})
 _ITEM_FIELDS = frozenset(
     {"key", "title", "body", "url", "source", "created_at"}
     | {"target", "attachments", "max_chars", "count", "link"}
@@ -108,7 +114,15 @@ CREATE TABLE IF NOT EXISTS console_pages (
     max_chars INTEGER NOT NULL DEFAULT 0,
     count TEXT NOT NULL DEFAULT '',
     fade_days INTEGER NOT NULL DEFAULT 0,
-    expire_days INTEGER NOT NULL DEFAULT 0
+    expire_days INTEGER NOT NULL DEFAULT 0,
+    kind TEXT NOT NULL DEFAULT 'list'
+);
+CREATE TABLE IF NOT EXISTS console_page_boards (
+    page_slug TEXT PRIMARY KEY REFERENCES console_pages(slug) ON DELETE CASCADE,
+    body TEXT NOT NULL,
+    open_count INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS console_page_items (
     page_slug TEXT NOT NULL REFERENCES console_pages(slug) ON DELETE CASCADE,
@@ -144,6 +158,8 @@ _ADDED_COLUMNS = {
         # How long an open item may wait before it fades and is skipped (#1564).
         ("fade_days", "INTEGER NOT NULL DEFAULT 0"),
         ("expire_days", "INTEGER NOT NULL DEFAULT 0"),
+        # What the page is: a list of items, or a board of widgets (ADR-0048).
+        ("kind", "TEXT NOT NULL DEFAULT 'list'"),
     ),
     "console_page_items": (
         ("target", "TEXT NOT NULL DEFAULT ''"),
@@ -183,6 +199,9 @@ class Page:
     #: Days an open item waits before it is shown faded, and before it is skipped; 0 = never.
     fade_days: int = 0
     expire_days: int = 0
+    kind: str = KIND_LIST
+    #: Changes whenever the page's board is written; empty for a list or before the first board.
+    board_version: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -197,6 +216,8 @@ class Page:
             "count": self.count,
             "fade_days": self.fade_days,
             "expire_days": self.expire_days,
+            "kind": self.kind,
+            "board_version": self.board_version,
         }
 
 
@@ -260,7 +281,7 @@ class PageItem:
         }
 
 
-def _now() -> str:
+def now_stamp() -> str:
     return datetime.now(UTC).strftime(_TIME_FORMAT)
 
 
@@ -496,18 +517,25 @@ class PageRepository:
                        (SELECT COUNT(*) FROM console_page_items i
                          WHERE i.page_slug = p.slug AND i.state = 'open'
                            AND (i.mode != 'auto' OR i.created_at < ?)),
-                       p.max_chars, p.count, p.fade_days, p.expire_days
-                  FROM console_pages p ORDER BY p.position, p.created_at
+                       p.max_chars, p.count, p.fade_days, p.expire_days,
+                       p.kind, b.open_count, b.updated_at, b.version
+                  FROM console_pages p
+                  LEFT JOIN console_page_boards b ON b.page_slug = p.slug
+                 ORDER BY p.position, p.created_at
                 """,  # noqa: S608 (constants)
                 (cutoff,),
             )
         return [
             Page(
-                *row[:7],
+                *row[:6],
+                # A board says its own number; a list counts its items.
+                open_count=(row[12] or 0) if row[11] == KIND_BOARD else row[6],
                 max_chars=row[7],
                 count=row[8] or COUNT_CHARS,
                 fade_days=row[9],
                 expire_days=row[10],
+                kind=row[11],
+                board_version=f"{row[13]}/{row[14]}" if row[13] else "",
             )
             for row in rows
         ]
@@ -562,16 +590,22 @@ class PageRepository:
         max_chars = _limit(fields)
         rule = _count_rule(fields, COUNT_CHARS)
         days = [_days(fields, name) for name in _DAYS]
-        if await self.get_page(slug) is None and len(await self._pages()) >= MAX_PAGES:
+        existing = await self.get_page(slug)
+        kind = fields.get("kind", existing.kind if existing else KIND_LIST)
+        if kind not in KINDS:
+            raise PageError(f"kind must be one of: {', '.join(KINDS)}")
+        if existing and kind != existing.kind:
+            raise PageError(f"the page is a {existing.kind}; delete it first to change its kind")
+        if existing is None and len(await self._pages()) >= MAX_PAGES:
             raise PageError(f"at most {MAX_PAGES} pages")
-        now = _now()
+        now = now_stamp()
         async with pooled_connect(self._db_path) as db:
             await db.execute(
                 """
                 INSERT INTO console_pages (slug, title, open_label, done_label, skip_label,
                                            position, created_at, updated_at, max_chars, count,
-                                           fade_days, expire_days)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                           fade_days, expire_days, kind)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(slug) DO UPDATE SET
                     title = excluded.title, open_label = excluded.open_label,
                     done_label = excluded.done_label, skip_label = excluded.skip_label,
@@ -579,7 +613,7 @@ class PageRepository:
                     max_chars = excluded.max_chars, count = excluded.count,
                     fade_days = excluded.fade_days, expire_days = excluded.expire_days
                 """,
-                (slug, title, *labels, position, now, now, max_chars, rule, *days),
+                (slug, title, *labels, position, now, now, max_chars, rule, *days, kind),
             )
             await db.commit()
         page = await self.get_page(slug)
@@ -592,6 +626,7 @@ class PageRepository:
         async with pooled_connect(self._db_path) as db:
             # Explicit: SQLite ignores ON DELETE CASCADE unless each connection turns it on.
             await db.execute("DELETE FROM console_page_items WHERE page_slug = ?", (slug,))
+            await db.execute("DELETE FROM console_page_boards WHERE page_slug = ?", (slug,))
             cursor = await db.execute("DELETE FROM console_pages WHERE slug = ?", (slug,))
             await db.commit()
         if cursor.rowcount == 0:
@@ -795,8 +830,10 @@ class PageRepository:
         group = _group(fields)
         group_title = _text(fields, "group_title", MAX_GROUP_TITLE_CHARS)
         mode = _mode(fields) or MODE_MANUAL
-        created_at = _timestamp(fields) or _now()
-        await self._require_page(slug)
+        created_at = _timestamp(fields) or now_stamp()
+        page = await self._require_page(slug)
+        if page.kind == KIND_BOARD:
+            raise PageError(f"the page '{slug}' is a board: write it with PUT .../board")
         attachments = json.dumps(self._attachments(slug, fields.get("attachments")))
         values = (title, text, url, source, target, attachments, max_chars, rule, link)
         values += (group, group_title)
@@ -895,7 +932,7 @@ class PageRepository:
                     state,
                     "" if reopened else resolver,
                     "" if reopened else result_url,
-                    "" if reopened else _now(),
+                    "" if reopened else now_stamp(),
                     mode or current.mode,
                     error if reopened else "",
                     slug,
