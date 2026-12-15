@@ -58,7 +58,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Mark the outcome (candidate, waiting, review, action) 🧪 | ✅ | ✅ | ✅ |
 | Complete and archive a conversation 🧪 | ✅ | ✅ | ✅ |
 | Update the project notes after a conversation is completed (ADR-0044) | ✅ | ✅ | ✅ |
-| Bring a goal tree scope's notes up to date with one agent (ADR-0047) | ✅ | ✅ | ✅ |
+| Bring a goal tree scope's notes up to date, one project at a time (ADR-0047) | ✅ | ✅ | ✅ |
 | Receive upgrades after a merge (`/upgrade`) 🧪 | ✅ | ✅ | ✅ |
 | React to an external event (docs-sync, docs-translate) 🧪 | ✅ | ✅ | ✅ |
 | Investigate alerts and job failures 🧪 | ✅ | ✅ | ✅ |

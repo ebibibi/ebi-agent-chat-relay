@@ -256,14 +256,25 @@ class ConsoleSessionHost:
         author: str,
         brief: str | None = None,
         metered: bool = False,
+        prepare: Callable[[int], Awaitable[None]] | None = None,
     ) -> int:
         """Open a conversation for *external_id* and start its first turn.
 
         Returns as soon as the conversation exists; the turn runs in the
         background. *brief* goes to the agent with the prompt (see ``_submit``).
         *metered* marks *prompt* as typed by a person (see ``_meter``).
+        *prepare* runs with the new thread key before the first turn is submitted
+        (e.g. a per-thread setting its system prompt must already see); when it
+        fails the conversation still starts, without it.
         """
         surface = await self.frontend.open(external_id=external_id, title=title)
+        if prepare is not None:
+            try:
+                await prepare(surface.thread_key)
+            except Exception:
+                logger.warning(
+                    "Preparing conversation %s failed", surface.thread_key, exc_info=True
+                )
         self._announce_started(surface.thread_key, title)
         await self._submit(surface, prompt, author, brief=brief, metered=metered)
         return surface.thread_key

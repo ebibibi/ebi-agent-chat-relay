@@ -1276,3 +1276,29 @@ async def test_the_board_says_who_started_each_conversation(env) -> None:
     by_id = {i["id"]: i for i in board["items"]}
     assert by_id[human_id]["started_by"] == "human"
     assert by_id[f"t{spawned}"]["started_by"] == "auto"
+
+
+async def test_start_prepares_the_new_thread_before_its_first_turn(env) -> None:
+    seen: list[tuple[int, int]] = []
+
+    async def prepare(key: int) -> None:
+        seen.append((key, len(env.runs)))
+
+    key = await env.host.start(
+        external_id="x1", title="Prepared", prompt="go", author="me", prepare=prepare
+    )
+    await _settle(env.host)
+    # Called with the new key, and before any turn ran.
+    assert seen == [(key, 0)]
+    assert [r.surface.thread_key for r in env.runs] == [key]
+
+
+async def test_a_failing_prepare_still_starts_the_conversation(env) -> None:
+    async def prepare(key: int) -> None:
+        raise RuntimeError("settings store down")
+
+    key = await env.host.start(
+        external_id="x2", title="Unprepared", prompt="go", author="me", prepare=prepare
+    )
+    await _settle(env.host)
+    assert [r.surface.thread_key for r in env.runs] == [key]
