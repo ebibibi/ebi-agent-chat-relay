@@ -134,6 +134,23 @@ Two modes hide everything but the conversation — the navigation, the list and 
 
 Both modes are a view of the same board; they change nothing on the server.
 
+## Pop out: one thread in its own window
+
+**🪟 Pop out** in a thread's header opens that thread in a separate browser window
+(`/#solo/<item id>`), for example to keep it on a second monitor while the main Console moves on.
+
+- Each thread gets its own named window; pressing 🪟 again for the same thread focuses the
+  window that is already open instead of opening another. Several threads can be popped out at once.
+- The popped window shows only the conversation, the reply box and the situation panel — no
+  navigation, list, usage strip or secretary home — and is titled after the thread. It polls,
+  streams, sends and answers decision cards like the main window.
+- It stays on its thread: Esc and the list shortcuts do nothing there, and opening another thread
+  from it (a family link, a thread link in a message) shows that thread in the main window, or a
+  new tab once the main window is closed. Notifications ring in the main window only.
+- It uses the same sign-in (the session cookie); the URL carries no query string. A popup blocker
+  that refuses the window is reported with a toast.
+- Phones and narrow windows do not show the button: there a window is just another tab.
+
 ## The Focus guide
 
 A card at the top of Focus turns the ranking into advice. It is computed from data the board
@@ -1251,28 +1268,39 @@ When you do not remember a literal phrase, press **⚡** next to **Search messag
 opens it, the same as `#focus/<item_id>`. Use ↑/↓ to move between results and Escape to close.
 
 Nothing is stored and no thread or session is created, so a lookup leaves nothing to close.
-Behind the dialog:
+Behind the dialog, one AI agent looks for the thread the way an ordinary session does when
+someone asks "where was that thread?" (#1972). It is not a thread: it does not show on the
+board or in Discord, and its session is not saved (`--no-session-persistence`).
 
-1. The triage model (Haiku on the Claude backend, Codex's cheapest model on Codex; one shot, no
-   tools, a scratch directory, no relay or Console credentials) turns the description into up to
-   four literal search terms. Time words such as "last week" are left out of the terms.
-2. The message search above runs once per term (board titles, notes, projects and tags, saved
-   Console messages, transcripts). Threads matched by more terms come first, then the most
-   recent; at most 30 go on.
-3. The model reads only those candidates' titles, projects, tags, dates and excerpts, and
-   picks the best. An ID it returns that was not a candidate is dropped.
+- It reads a snapshot of the board (titles, projects, tags, notes, last activity), searches
+  session summaries and transcripts through the relay's `/api/search?body=1`, reads a
+  thread's last messages (`/api/threads/<id>/messages`), and greps the transcripts directory
+  and the vault when the Console has one.
+- It can only read. The Claude CLI runs with only `Read`, `Grep`, `Glob` and `Bash`, and the
+  only command it may run is `claude_discord/console/finder_tool.py`, which performs exactly
+  those two GET requests against the local relay; any other command is refused. User and
+  project settings, hooks and MCP servers are off, and relay and Console credentials are
+  removed from its environment. Its scratch directory is deleted afterwards.
+- It answers with thread IDs and a one-line reason. An ID is shown only when it resolves to a
+  thread the Console can open (on the board, or a watched thread found the same way **Search
+  messages** finds older ones); anything else it names is dropped.
+- A run takes from tens of seconds to a couple of minutes. The dialog shows the elapsed time
+  and a **Stop** button; stopping, closing the dialog or starting another find kills the
+  agent and everything it started. A run is stopped after 4 minutes.
 
-When automatic triage is off (`CCDB_CONSOLE_TRIAGE=0`), no CLI is installed, or the model is
-slow or answers something unusable, the dialog shows the plain search results for the same
-terms with a line saying so; the request's own words are used as the terms when the model could
-not split it. Threads that exist only as exports of deleted Discord threads are not offered
+The agent uses the Claude CLI on `CCDB_CONSOLE_FINDER_MODEL` (default `sonnet`;
+`CCDB_CONSOLE_FINDER_COMMAND` names another CLI path). `CCDB_CONSOLE_FINDER=0` turns it off.
+When it is off, the CLI is not installed, or the run fails or answers something unusable, the
+dialog shows the plain **Search messages** results for the request's own words with a line
+saying so. Threads that exist only as exports of deleted Discord threads are not offered
 (they cannot be opened as a thread); **Search messages** still finds them.
 
 `POST /console/api/find` with `{"q": "…"}` (1–500 characters) is authenticated and needs the
-`X-Console-Request: 1` header like every other change. Each person may run 10 finds a minute;
-one find costs at most two model calls. The answer lists `results` (each `item`, `snippet`,
-`reason`), the `terms` searched, `ai` (whether the model ranked them) and `notice`
-(`model_unavailable`, `model_failed` or null).
+`X-Console-Request: 1` header like every other change. Each person may run 6 finds a minute and
+two may run at once across the Console. The answer lists `results` (each `item`, `snippet`,
+`reason`), `ai` (whether the agent answered) and `notice` (`model_unavailable`,
+`model_failed` or null). `POST /console/api/find/cancel` (same checks) stops the caller's
+running find, which then answers `409` with `{"cancelled": true}`.
 
 Selected rows have a blue outline and a **Selected** marker. Unread rows use a green dot and
 bold title. Pinning keeps its pin symbol while selection keeps its own outline. Background

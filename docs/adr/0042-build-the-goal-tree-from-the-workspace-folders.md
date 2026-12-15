@@ -135,3 +135,20 @@ ADR-0034's background placement pass (which Workspace entry a thread belongs to)
   back to the link, not to the folder parent, until the link is removed from the note.
 - Workspace-side help (asking for a parent when a project is created, repairing, weekly review,
   suggestions) belongs to the Ebi Workspace plugin and is not part of the relay.
+
+## Addendum (2026-12-14): project states
+
+Not every project is worked on alike: some move now, some wait on someone else, some are
+finished and only answer requests. A project says which in one frontmatter key of its
+status.md, `status:`, with one of six values (`console/project_status.py`, the Workspace's
+vocabulary): `planning` 📝, `active` 🔥, `waiting` ⏳, `maintenance` 🛠️, `paused` ⏸️,
+`completed` ✅. `someday` reads as `paused`, done / archived / closed … as `completed`; no value
+or an unknown one reads as `active` and the check reports it (`status_unknown`, ADR-0043).
+Contexts have no state.
+
+Each project node carries `status` (plus `status_raw` and `status_note`); every node carries
+`statuses`, the projects below it by state. The screen shows a badge per project, the tally per
+goal, and a filter on top: by default the moving states (planning, active, waiting) are shown;
+the others fold into one "+ show" line per level and open dimmed. A project with a running
+thread or one waiting on the person stays in sight whatever its state. The filter is remembered
+per browser (`localStorage`).

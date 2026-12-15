@@ -24,7 +24,8 @@ function tree() {
       {id: 'health', title: '健康', number: '2️⃣', depth: 0, state: 'active'}],
     nodes: {
       'p:work': node('p:work', {kind: 'pillar', pillar: 'work', title: '仕事', number: '1️⃣', state: 'active',
-        done_when: '契約を継続する', parent: null, why: 'heading', children: ['f:Clients', 'f:Products/Relay'],
+        done_when: '契約を継続する', parent: null, why: 'heading', children: ['f:Clients', 'f:Products/Relay', 'f:Products/Docs', 'f:Products/Old'],
+        statuses: {active: 1, waiting: 1, maintenance: 1, completed: 1},
         counts: counts({running: 1, yours: 1, open: 3}),
         metrics: [{name: '継続契約', current: '2', target: '5社', previous: '1', delta: 1, text: '継続契約 2 / 5社'}],
         progress: {level: 'good', touched_7: 4, touched_30: 9, ai_only_7: 2},
@@ -34,14 +35,21 @@ function tree() {
         progress: {level: 'none', touched_7: 0, touched_30: 0, ai_only_7: 0}, rollup: null}),
       'f:Clients': node('f:Clients', {kind: 'context', path: 'Clients', title: 'Clients', parent: 'p:work', why: 'frontmatter',
         setting: 'work', default: null, file: '02_Contexts/Clients/AGENTS.md', revision: 'r-clients', follow: 1,
-        children: ['f:Clients/Site'], counts: counts({yours: 1, open: 2}), items: ['t2']}),
+        children: ['f:Clients/Site'], counts: counts({yours: 1, open: 2}), items: ['t2'], statuses: {waiting: 1}}),
       'f:Clients/Site': node('f:Clients/Site', {kind: 'project', path: 'Clients/Site', title: 'Site', parent: 'f:Clients',
         file: '02_Contexts/Clients/Site/status.md', revision: 'r-site', setting: null, default: 'f:Clients',
         milestones: {done: 1, total: 3, next: {name: 'Launch', date: null}}, next: '見積もりを送る', done_when: '公開',
+        status: 'waiting', status_raw: 'waiting', status_note: null,
         counts: counts({yours: 1, open: 1}), items: ['t1']}),
       'f:Products/Relay': node('f:Products/Relay', {kind: 'project', path: 'Products/Relay', title: 'Relay', parent: 'p:work',
         why: 'note', setting: null, default: 'p:work', file: '02_Contexts/Products/Relay/status.md', revision: 'r-relay',
-        done_when: null, counts: counts({running: 1, open: 1}), items: ['t3']}),
+        done_when: null, counts: counts({running: 1, open: 1}), items: ['t3'], status: 'active', status_raw: 'wip', status_note: 'unknown'}),
+      'f:Products/Docs': node('f:Products/Docs', {kind: 'project', path: 'Products/Docs', title: 'Docs', parent: 'p:work',
+        why: 'note', setting: null, default: 'p:work', file: '02_Contexts/Products/Docs/status.md', revision: 'r-docs',
+        done_when: '公開済み', status: 'maintenance', status_raw: 'maintenance', status_note: null}),
+      'f:Products/Old': node('f:Products/Old', {kind: 'project', path: 'Products/Old', title: 'Old', parent: 'p:work',
+        why: 'note', setting: null, default: 'p:work', file: '02_Contexts/Products/Old/status.md', revision: 'r-old',
+        done_when: '引き渡し', status: 'completed', status_raw: 'done', status_note: 'legacy'}),
       'f:Music': node('f:Music', {kind: 'context', path: 'Music', title: 'Music', parent: null, where: 'loose', setting: null,
         default: null, file: '02_Contexts/Music/AGENTS.md', revision: 'r-music'}),
     },
@@ -464,6 +472,59 @@ test('Each goal shows how far it has come: engagement, metric, milestones, focus
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert.equal(overflow, false, `no sideways scroll at ${viewport.width}px`);
     await page.screenshot({path: shot(`goal-tree-metrics-${viewport.width}.png`), fullPage: false});
+    await page.close();
+  }
+});
+
+test('Projects show their state, goals count them, and quiet states fold away', {timeout: 60000}, async (t) => {
+  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+  t.after(() => browser.close());
+  for (const [viewport, name] of [[{width: 1280, height: 900}, 'goal-tree-states.png'], [{width: 390, height: 844}, 'goal-tree-states-phone.png']]) {
+    const {page} = await open(browser, viewport);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    const work = page.locator('.gtr-card[data-node="p:work"]');
+    await work.waitFor();
+    // The goal's tally, in the vocabulary's order.
+    assert.deepEqual(await work.locator('.gtr-head .gtr-sts-i').allInnerTexts(), ['🔥1', '⏳1', '🛠️1', '✅1']);
+    // A badge per project; an unknown value is read as active and says so.
+    const relay = work.locator('.gtr-line[data-node="f:Products/Relay"] .gtr-st');
+    assert.equal(await relay.innerText(), '🔥 進行中 ⚠');
+    assert.match(await relay.getAttribute('title'), /wip/);
+    // By default maintenance and completed fold into one line under the goal.
+    assert.equal(await work.locator('.gtr-line[data-node="f:Products/Docs"]').count(), 0);
+    assert.equal(await work.locator('.gtr-line[data-node="f:Products/Old"]').count(), 0);
+    await page.screenshot({path: shot(name.replace('.png', '-default.png')), fullPage: true});
+    const more = work.locator('.gtr-more');
+    assert.equal(await more.innerText(), '＋ 🛠️1 ✅1 を表示');
+    await more.click();
+    const docs = work.locator('.gtr-line[data-node="f:Products/Docs"]');
+    await docs.waitFor();
+    assert.match(await docs.getAttribute('class'), /gtr-quiet/);
+    assert.equal(await docs.locator('.gtr-st').innerText(), '🛠️ 保守');
+    assert.match(await work.locator('.gtr-line[data-node="f:Products/Old"] .gtr-st').getAttribute('title'), /status: done/);
+    await more.click();
+    assert.equal(await work.locator('.gtr-line[data-node="f:Products/Docs"]').count(), 0);
+    // The filter on top turns a state on for the whole tree, and is remembered.
+    const chip = page.locator('.gtr-fchip[data-state="maintenance"]');
+    assert.equal(await chip.getAttribute('aria-pressed'), 'false');
+    await chip.click();
+    await docs.waitFor();
+    assert.doesNotMatch(await docs.getAttribute('class'), /gtr-quiet/);
+    assert.equal(await page.evaluate(() => localStorage.getItem('goalTreeStates')),
+      JSON.stringify(['planning', 'active', 'waiting', 'maintenance']));
+    // A filtered-out state still shows when something runs there.
+    await page.locator('.gtr-fchip[data-state="active"]').click();
+    await work.locator('.gtr-line[data-node="f:Products/Relay"]').waitFor();
+    await page.locator('.gtr-fchip[data-state="active"]').click();
+    assert.equal(await more.innerText(), '＋ ✅1 を表示');
+    await more.click();
+    await work.locator('.gtr-line[data-node="f:Products/Old"]').waitFor();
+    if (viewport.width < 500) {
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(overflow <= 1, `no sideways scroll on a phone (${overflow}px)`);
+    }
+    await page.screenshot({path: shot(name), fullPage: true});
     await page.close();
   }
 });

@@ -25,6 +25,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from . import goals as gl
+from . import project_status as ps
 
 SWITCH_ENV = "CCDB_CONSOLE_GOAL_TREE"
 
@@ -394,6 +395,12 @@ def build(
             "milestones": folder.get("milestones"),
             "next": folder.get("next"),
         }
+        if folder["kind"] == "project":
+            record = folder.get("record") or {}
+            read = ps.read(record.get("status"))
+            nodes[node]["status"] = read["state"]
+            nodes[node]["status_raw"] = read["raw"]
+            nodes[node]["status_note"] = read["note"]
     for node_id, node in nodes.items():
         up = parent.get(node_id)
         node["parent"] = up if up in nodes else None
@@ -433,6 +440,7 @@ def build(
         node["children"].sort(key=lambda c: (order.get(c, 1 << 30), *_sort_key(nodes[c])))
     for node_id, node in nodes.items():
         node["follow"] = _followers(node_id, nodes, parent)
+        node["statuses"] = statuses(node_id, nodes)
     roots = [n for n, up in parent.items() if up == ROOT and n in nodes]
     roots.sort(key=lambda c: (order.get(c, 1 << 30), *_sort_key(nodes[c])))
     loose = [n for n, node in nodes.items() if node["where"] == LOOSE and node["parent"] is None]
@@ -484,6 +492,18 @@ def _subtree(node_id: str, nodes: dict[str, dict[str, Any]]) -> list[str]:
         out.append(child)
         stack.extend(nodes[child]["children"])
     return out
+
+
+def statuses(node_id: str, nodes: dict[str, dict[str, Any]]) -> dict[str, int]:
+    """How many projects below *node_id* (not itself) are in each state, e.g. a pillar's
+    ``{"active": 3, "maintenance": 2, "waiting": 1}``."""
+    return ps.tally(
+        [
+            nodes[n]["status"]
+            for n in _subtree(node_id, nodes)
+            if nodes[n]["kind"] == "project" and nodes[n].get("status")
+        ]
+    )
 
 
 def rollup(node_id: str, nodes: dict[str, dict[str, Any]]) -> dict[str, Any] | None:

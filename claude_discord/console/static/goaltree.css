@@ -105,3 +105,29 @@ button.gtr-chip { cursor: pointer; color: inherit; font: inherit; font-size: 12p
 .gtr-facts-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 4px 0 2px 22px; }
 .gtr-facts-line .gd-metric-value b { font-size: 18px; }
 .gtr-ms-next { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+
+/* Project states (status.md status:): a badge per project, a tally per goal, a filter on top.
+   States filtered out fold into one "+ show" line per level; opened, they show dimmed. */
+.gtr-st { font-size: 11.5px; padding: 0 7px; border-radius: 999px; line-height: 19px; white-space: nowrap;
+  border: 1px solid var(--st, var(--line)); color: var(--st, var(--dim)); }
+.gtr-st.warn { border-style: dashed; }
+.st-planning { --st: var(--accent); }
+.st-active { --st: var(--me); }
+.st-waiting { --st: #c9a0ff; }
+.st-maintenance { --st: var(--ai); }
+.st-paused { --st: var(--dim); }
+.st-completed { --st: var(--dim); }
+.gtr-sts { display: inline-flex; gap: 6px; font-size: 12px; white-space: nowrap; }
+.gtr-sts-i.off { opacity: .55; }
+.gtr-filter { order: 4; flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.gtr-filter-label { font-size: 12px; }
+.gtr-fchip { opacity: .55; }
+.gtr-fchip.on { opacity: 1; border-color: var(--st, var(--accent)); }
+.gtr-line.gtr-quiet { opacity: .55; }
+.gtr-quiet-toggle { padding: 2px 0; }
+.gtr-more { all: unset; cursor: pointer; font-size: 12px; color: var(--dim); padding: 2px 4px; }
+.gtr-more:hover { color: var(--accent); }
+.gtr-more:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+@media (max-width: 720px) {
+  .gtr-fchip { line-height: 26px; }
+}

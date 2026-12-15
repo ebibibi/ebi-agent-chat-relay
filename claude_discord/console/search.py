@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
@@ -14,6 +15,13 @@ from .thread_archive import ThreadArchive
 
 if TYPE_CHECKING:
     from .server import ConsoleServer
+
+#: Thread ids one finder answer may look up beyond the board.
+MAX_RESOLVE = 10
+
+
+def _by_thread(items: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {str(i["thread_id"]): i for i in items if i.get("thread_id")}
 
 
 class SearchRoutes:
@@ -52,6 +60,39 @@ class SearchRoutes:
         async with self._lock:
             return await self._collect(query)
 
+    async def _discover(self, thread_ids: list[int], board: dict[str, Any]) -> bool:
+        """Put watched threads missing from *board* into the search cache; True if any."""
+        discovered = False
+        for thread_id in thread_ids:
+            if str(thread_id) in board:
+                continue
+            thread, error = await self.server._thread_for(f"t{thread_id}")
+            if error is None:
+                cache = self.server._search_threads
+                cache[thread.id] = thread
+                while len(cache) > 50:
+                    del cache[next(iter(cache))]
+                discovered = True
+        return discovered
+
+    async def resolve(self, refs: Sequence[str]) -> dict[str, dict[str, Any]]:
+        """Board items for thread ids or item ids (finder); unknown refs are left out.
+
+        A watched thread outside the board's archive page is discovered the same way
+        a transcript hit is, so it can be opened. Anything else is never offered.
+        """
+        items = await self.server._board_items()
+        missing = [int(r) for r in refs if r.isdigit()][:MAX_RESOLVE]
+        if missing and await self._discover(missing, _by_thread(items)):
+            items = await self.server._board_items()
+        by_thread, by_id = _by_thread(items), {str(i["id"]): i for i in items}
+        found: dict[str, dict[str, Any]] = {}
+        for ref in refs:
+            item = by_thread.get(ref) if ref.isdigit() else by_id.get(ref)
+            if item is not None:
+                found[ref] = item
+        return found
+
     async def _collect(self, query: str) -> dict[str, Any]:
         items = await self.server._board_items()
         board = {str(i["thread_id"]): i for i in items if i.get("thread_id")}
@@ -89,17 +130,9 @@ class SearchRoutes:
                         body_limit=100,
                     )
                 # Older archived threads may be outside the board's normal archive page.
-                discovered = False
-                for hit in transcripts:
-                    if hit.thread_id is None or str(hit.thread_id) in board:
-                        continue
-                    thread, error = await self.server._thread_for(f"t{hit.thread_id}")
-                    if error is None:
-                        cache = self.server._search_threads
-                        cache[thread.id] = thread
-                        while len(cache) > 50:
-                            del cache[next(iter(cache))]
-                        discovered = True
+                discovered = await self._discover(
+                    [int(h.thread_id) for h in transcripts if h.thread_id is not None], board
+                )
                 if discovered:
                     board.update(
                         {

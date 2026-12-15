@@ -342,6 +342,26 @@ test('a choice that asks for a value opens a field instead of sending', {timeout
   assert.deepEqual(errors, []);
 });
 
+// #1963: type=number reported "" for 5,000円 or full-width digits, so Send never sent, and the
+// option's effect as placeholder looked like a prefilled answer.
+test('a choice that asks for a number takes the amount as typed', {timeout: 30000}, async (t) => {
+  const {page, posted, errors} = await openWith(t, [card(25, 't1', 'waiting', 'Add a minimum price?', [
+    {label: 'Same as 03', effect: 'Rewrite article 9 with the minimum price you enter', recommended: true,
+      input: 'number'},
+    {label: 'Keep as is', effect: 'Leave article 9'}])]);
+  const c = page.locator('.sec-card').first();
+  await c.getByRole('button', {name: /Same as 03/}).click();
+  const field = c.locator('.sec-value');
+  assert.equal(await field.getAttribute('type'), 'text');
+  assert.equal(await field.getAttribute('inputmode'), 'decimal');
+  assert.doesNotMatch(await field.getAttribute('placeholder'), /article 9/, 'the effect is not the placeholder');
+  await field.fill('5,000円');
+  await c.locator('.sec-value-row').getByRole('button', {name: '送る'}).click();
+  await page.locator('.sec-card.sent').waitFor();
+  assert.deepEqual(replyOf(posted).body.choice, {options: [0], value: '5,000円', comment: ''});
+  assert.deepEqual(errors, []);
+});
+
 const MULTI = [{label: 'Draft A', effect: 'Publish A', recommended: true}, {label: 'Draft B', effect: 'Publish B'},
   {label: 'Draft C', effect: 'Publish C', recommended: true}, {label: 'Draft D', effect: 'Publish D'}];
 test('a multi-select card sends the checked boxes', {timeout: 30000}, async (t) => {

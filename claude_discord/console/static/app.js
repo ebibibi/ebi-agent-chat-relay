@@ -313,7 +313,8 @@ async function refresh() {
     pruneSeen();
     render();
     window.ConsoleZen.onBoard();
-    if (window.ConsoleNotify) window.ConsoleNotify.onBoard(data.items);
+    // The main window announces; a popped-out one would ring a second time.
+    if (window.ConsoleNotify && !window.ConsoleSolo.active()) window.ConsoleNotify.onBoard(data.items);
     const open = state.open && state.byId.get(state.open);
     if (open && open.thread_id && (open.running || open.queued)) loadMessages(open.id);
   } catch (err) {
@@ -563,6 +564,7 @@ function render() {
   renderList();
   renderDetail();
   window.ConsoleZen.paint();
+  window.ConsoleSolo.paint();
   syncBoardScope();
 }
 
@@ -615,7 +617,8 @@ function renderNav() {
   $("view-title").textContent = window.ConsoleViews.title() ||
     (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]);
   const hot = counts.me || 0;
-  document.title = hot ? `(${hot}) Ebi AI Console` : "Ebi AI Console";
+  // A popped-out window is titled after its thread (solo.js).
+  if (!window.ConsoleSolo.active()) document.title = hot ? `(${hot}) Ebi AI Console` : "Ebi AI Console";
 }
 
 function renderList() {
@@ -847,12 +850,13 @@ function headParts(item) {
   const title = h("input", { class: "d-title-input", value: item.title || item.thread_name || "", "aria-label": "title",
     onchange: (e) => patch(item.id, { title: e.target.value || null }) });
   const parts = [
-    h("button", { class: "icon-btn", "aria-label": "close", onclick: closeItem, text: "←" }),
+    window.ConsoleSolo.active() ? null : h("button", { class: "icon-btn", "aria-label": "close", onclick: closeItem, text: "←" }),
     h("span", { class: "d-status", title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
     title,
     h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: () => $("nav").classList.toggle("open"), text: "☰" }),
     window.ConsoleLinks.button(item),
     window.ConsoleZen.button(item),
+    window.ConsoleSolo.button(item),
   ];
   if (!item.thread_id) parts.push(h("button", { class: "btn primary", onclick: () => startItem(item.id), text: T.start }));
   const ctx = contextTag(item, true);
@@ -1120,6 +1124,8 @@ function fillMessages(container, { force = false, toBottom = false } = {}) {
 
 // ---------------------------------------------------------------- actions
 function syncHash() {
+  // A popped-out window keeps its own route (solo.js).
+  if (window.ConsoleSolo.active()) return window.ConsoleSolo.syncHash();
   // The note viewer owns #note/… while it is open (notes.js).
   if (location.hash.startsWith("#note/")) return;
   // So does the review screen #review/… (review.js).
@@ -1179,6 +1185,8 @@ function toggleCollapse(id) {
 // card), so the list must not jump down to the thread's row; the next suggestion is
 // right where the human left it once this thread is handled.
 async function openItem(id, { keepScroll = false } = {}) {
+  // A popped-out window stays on its thread; another one opens in the main window.
+  if (window.ConsoleSolo.redirect(id)) return;
   // Trial metric (secretary.js): a thread opened, counted once per opening.
   if (state.open !== id) window.ConsoleSecretary.logOpen(id);
   if (state.open !== id) state.directReply = null;
@@ -1219,6 +1227,7 @@ async function loadMessages(id) {
   } catch (err) { toast(err.message); }
 }
 function closeItem() {
+  if (window.ConsoleSolo.active()) return; // a popped-out window has nothing to go back to
   // Working through a queue, leaving a thread means "next one" (zen.js).
   if (window.ConsoleZen.onClose(state.open)) return;
   markSeen(state.open); state.open = null; render();
@@ -1438,6 +1447,8 @@ function wire() {
       return;
     }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    // A popped-out window has no list to move through: only "reply" and "help" apply.
+    if (window.ConsoleSolo.active() && !["r", "?"].includes(e.key)) return;
     // Enter on a button or link presses it; it is not "open the selected row".
     if (e.key === "Enter" && e.target.closest("button, a[href], summary, [role=button]")) return;
     if (state.pendingG) {

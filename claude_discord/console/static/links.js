@@ -43,6 +43,8 @@ window.ConsoleLinks = (() => {
     if (!state.byId.has(target.id)) await refresh();
     if (current !== navigation) return;
     if (!state.byId.has(target.id)) { toast(L().missing); syncHash(); return; }
+    // A popped-out window keeps its thread; another one goes to the main window (solo.js).
+    if (window.ConsoleSolo.active()) { window.ConsoleSolo.redirect(target.id); return; }
     if (push) history.pushState(null,'',`#${target.view}/${target.id}`);
     state.view=target.view;
     await openItem(target.id);

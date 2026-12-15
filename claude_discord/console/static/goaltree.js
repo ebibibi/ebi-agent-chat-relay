@@ -73,7 +73,20 @@ window.ConsoleGoalTree = (() => {
         archived_binding: (f) => `archived to ${f.archive}, but ${f.thread_count} thread(s) are still open: finish them?`,
         loose_node: () => "placed nowhere in the tree",
         unknown_goal: (f) => `goal: ${f.setting} matches no goal`,
+        status_unknown: (f) => f.status ? `status: ${f.status} is not a known state (read as active)` : "no status: in status.md (read as active)",
       },
+      st: { planning: "Planning", active: "Active", waiting: "Waiting", maintenance: "Maintenance", paused: "Paused", completed: "Completed" },
+      st_hint: {
+        planning: "Being planned: not worked on in earnest yet", active: "You move it forward now",
+        waiting: "The ball is with someone else, or a fixed date", maintenance: "Running; you act when asked",
+        paused: "Stopped by your choice", completed: "Over; waiting to be archived",
+      },
+      st_legacy: (r, s) => `status: ${r} is read as ${s}`,
+      st_unknown: (r) => `status: ${r} is not a known state; read as Active`,
+      st_unset: "No status: in status.md; read as Active",
+      st_filter: "Show:", st_filter_hint: "Which project states to show. The others fold into a line you can open.",
+      st_roll_hint: "Projects under this, by state",
+      st_more: (parts) => `＋ ${parts} hidden — show`, st_less: "− Hide again",
     },
     ja: {
       title: "🧭 目標の木", preview: "プレビュー", loading: "目標の木を読み込み中…",
@@ -133,10 +146,27 @@ window.ConsoleGoalTree = (() => {
         archived_binding: (f) => `${f.archive} にアーカイブ済みなのに開いているスレッド ${f.thread_count}件（完了にしてよい？）`,
         loose_node: () => "木のどこにも入っていない",
         unknown_goal: (f) => `goal: ${f.setting} に当たる目標がない`,
+        status_unknown: (f) => f.status ? `status: ${f.status} は決まった状態ではない（進行中として扱い中）` : "status.md に status: がない（進行中として扱い中）",
       },
+      st: { planning: "計画中", active: "進行中", waiting: "相手待ち", maintenance: "保守", paused: "休止", completed: "完了" },
+      st_hint: {
+        planning: "構想・準備段階。まだ本格的に手を動かしていない", active: "自分が手を動かして前に進めている",
+        waiting: "ボールが相手にある、または決まった日付待ち", maintenance: "運用中。依頼が来たら応える",
+        paused: "自分の判断で止めている", completed: "終わった。アーカイブ待ち",
+      },
+      st_legacy: (r, s) => `status: ${r} は「${s}」として読んでいます`,
+      st_unknown: (r) => `status: ${r} は決まった状態ではないので「進行中」として扱っています`,
+      st_unset: "status.md に status: がないので「進行中」として扱っています",
+      st_filter: "表示:", st_filter_hint: "表示するプロジェクトの状態。外した状態は1行にまとめて畳みます（タップで開く）",
+      st_roll_hint: "配下のプロジェクトの状態の内訳",
+      st_more: (parts) => `＋ ${parts} を表示`, st_less: "− たたむ",
     },
   };
   const L = () => STR[document.documentElement.lang === "ja" ? "ja" : "en"];
+  // Project states (status.md status:, project_status.py), moving ones first.
+  const STATES = ["planning", "active", "waiting", "maintenance", "paused", "completed"];
+  const ST_ICON = { planning: "📝", active: "🔥", waiting: "⏳", maintenance: "🛠️", paused: "⏸️", completed: "✅" };
+  const MOVING = ["planning", "active", "waiting"];
   const box = () => document.getElementById("goals-tree");
 
   let data = null;
@@ -154,6 +184,14 @@ window.ConsoleGoalTree = (() => {
   const opened = stored("goalTreeOpen");
   const threadsShown = stored("goalTreeThreads");
   const sections = stored("goalTreeSections");
+  // Which project states are shown (default: what moves) and under which nodes the hidden
+  // ones were opened anyway.
+  const shownStates = (() => {
+    const raw = localStorage.getItem("goalTreeStates");
+    if (raw === null) return new Set(MOVING);
+    try { return new Set(JSON.parse(raw).filter((s) => STATES.includes(s))); } catch { return new Set(MOVING); }
+  })();
+  const quietOpen = stored("goalTreeQuietOpen");
   function flip(set, name, key) {
     if (set.has(key)) set.delete(key); else set.add(key);
     localStorage.setItem(name, JSON.stringify([...set]));
@@ -448,6 +486,83 @@ window.ConsoleGoalTree = (() => {
     return h("div", { class: "gtr-next dim", title: clean, text: `${l.next} ${clean}` });
   }
 
+  // -- project states ----------------------------------------------------------------------
+  function stateBadge(node) {
+    if (node.kind !== "project" || !node.status) return null;
+    const l = L();
+    const s = node.status;
+    const note = node.status_note;
+    const warn = note === "unknown" || note === "unset";
+    const title = [l.st_hint[s],
+      note === "legacy" ? l.st_legacy(node.status_raw, l.st[s]) : note === "unknown" ? l.st_unknown(node.status_raw)
+        : note === "unset" ? l.st_unset : ""].filter(Boolean).join("\n");
+    return h("span", { class: `gtr-st st-${s}` + (warn ? " warn" : ""), title, "data-state": s },
+      `${ST_ICON[s]} ${l.st[s]}${warn ? " ⚠" : ""}`);
+  }
+
+  // A goal's (or folder's) projects by state, as icons and numbers: 🔥3 🛠️2 ⏳1.
+  function stateRoll(node) {
+    const t = node.statuses;
+    if (node.kind === "project" || !t || !Object.keys(t).length) return null;
+    const l = L();
+    const title = [l.st_roll_hint, ...STATES.filter((s) => t[s]).map((s) => `${ST_ICON[s]} ${l.st[s]}: ${t[s]}`)].join("\n");
+    return h("span", { class: "gtr-sts", title, "aria-label": title },
+      ...STATES.filter((s) => t[s]).map((s) => h("span", { class: `gtr-sts-i st-${s}` + (shownStates.has(s) ? "" : " off"),
+        text: `${ST_ICON[s]}${t[s]}` })));
+  }
+
+  // A node is folded away when its own state is filtered out and nothing under it is shown;
+  // anything running or waiting on the person stays in sight whatever its state.
+  function quiet(node) {
+    if (node.kind === "pillar") return false;
+    const c = node.counts || {};
+    if (c.running || c.yours) return false;
+    if (node.kind === "project" && shownStates.has(node.status || "active")) return false;
+    const below = node.statuses || {};
+    if (Object.keys(below).some((s) => shownStates.has(s))) return false;
+    if (node.kind !== "project") return Object.keys(below).length > 0 && !node.items.length;
+    return true;
+  }
+
+  // The projects inside folded nodes, by state, for the "+ show" line.
+  function quietTally(list) {
+    const t = {};
+    for (const n of list) {
+      if (n.kind === "project" && n.status) t[n.status] = (t[n.status] || 0) + 1;
+      for (const [s, k] of Object.entries(n.statuses || {})) t[s] = (t[s] || 0) + k;
+    }
+    return t;
+  }
+
+  function quietLine(parent, list, depth) {
+    const l = L();
+    const isOpen = quietOpen.has(parent.id);
+    const t = quietTally(list);
+    const parts = STATES.filter((s) => t[s]).map((s) => `${ST_ICON[s]}${t[s]}`).join(" ") || String(list.length);
+    return h("div", { class: `gtr-line gtr-quiet-toggle depth-${Math.min(depth, 4)}` },
+      h("button", { type: "button", class: "gtr-more", "aria-expanded": isOpen ? "true" : "false",
+        onclick: () => flip(quietOpen, "goalTreeQuietOpen", parent.id), text: isOpen ? l.st_less : l.st_more(parts) }));
+  }
+
+  function stateFilter() {
+    const l = L();
+    const total = {};
+    for (const n of Object.values(data.nodes)) {
+      if (n.kind === "project" && n.status && n.setting !== "none") total[n.status] = (total[n.status] || 0) + 1;
+    }
+    if (!Object.keys(total).length) return null;
+    const toggle = (s) => {
+      if (shownStates.has(s)) shownStates.delete(s); else shownStates.add(s);
+      localStorage.setItem("goalTreeStates", JSON.stringify([...shownStates]));
+      draw(true);
+    };
+    return h("div", { class: "gtr-filter", role: "group", "aria-label": l.st_filter_hint, title: l.st_filter_hint },
+      h("span", { class: "dim gtr-filter-label", text: l.st_filter }),
+      ...STATES.map((s) => h("button", { type: "button", class: `gtr-chip gtr-fchip st-${s}` + (shownStates.has(s) ? " on" : ""),
+        "aria-pressed": shownStates.has(s) ? "true" : "false", title: l.st_hint[s], "data-state": s, onclick: () => toggle(s),
+        text: `${ST_ICON[s]} ${l.st[s]} ${total[s] || 0}` })));
+  }
+
   function line(node, depth, { head = false } = {}) {
     const l = L();
     const kids = node.children.length;
@@ -463,10 +578,13 @@ window.ConsoleGoalTree = (() => {
           h("span", { class: "gtr-caret", text: isOpen ? "▾" : "▸" }), `${l.kind[node.kind] || ""} ${mark}${title}`)
       : h("span", { class: "gtr-title" + (head ? " head" : "") }, `${l.kind[node.kind] || ""} ${mark}${title}`);
     const href = noteHref(node);
-    return h("div", { class: `gtr-line depth-${Math.min(depth, 4)}` + (head ? " gtr-head" : ""), "data-node": node.id, title: why },
+    return h("div", { class: `gtr-line depth-${Math.min(depth, 4)}` + (head ? " gtr-head" : "") + (quiet(node) ? " gtr-quiet" : ""),
+      "data-node": node.id, title: why },
       h("div", { class: "gtr-main" },
         titleNode,
+        stateBadge(node),
         level(node),
+        stateRoll(node),
         ...live(node),
         milestones(node),
         items ? h("button", { type: "button", class: "gtr-chip gtr-threads" + (threadsShown.has(node.id) ? " on" : ""),
@@ -510,13 +628,21 @@ window.ConsoleGoalTree = (() => {
   }
 
   function branch(node, depth, out) {
+    const folded = [];
+    const show = (child) => {
+      out.push(line(child, depth));
+      placed(child, depth + 1, out);
+      if (opened.has(child.id)) branch(child, depth + 1, out);
+    };
     for (const id of node.children) {
       const child = data.nodes[id];
       if (!child) continue;
-      out.push(line(child, depth));
-      placed(child, depth + 1, out);
-      if (opened.has(id)) branch(child, depth + 1, out);
+      if (quiet(child)) folded.push(child); else show(child);
     }
+    if (!folded.length) return;
+    // Folded projects keep one line; opened, they show dimmed under it.
+    out.push(quietLine(node, folded, depth));
+    if (quietOpen.has(node.id)) folded.forEach(show);
   }
 
   function card(node) {
@@ -537,6 +663,7 @@ window.ConsoleGoalTree = (() => {
         rows.push(h("div", { class: "gtr-line gtr-loose", "data-node": node.id },
           h("div", { class: "gtr-main" },
             h("span", { class: "gtr-title" }, `${l.kind[node.kind] || ""} ${node.path || node.title}`),
+            stateBadge(node),
             ...live(node),
             node.unknown ? h("span", { class: "gtr-chip warn", text: l.unknown(node.setting) }) : null,
             h("span", { class: "gtr-spacer" }),
@@ -728,6 +855,7 @@ window.ConsoleGoalTree = (() => {
       tiles.length ? h("div", { class: "gd-rates gtr-rates", title: data.basis === "human" ? s.basis_human : s.basis_all }, ...tiles) : null,
       facts.length ? h("div", { class: "dim gtr-facts", text: facts.join(" · ") }) : null,
       h("span", { class: "gtr-spacer" }),
+      stateFilter(),
       h("div", { class: "gtr-checks" },
         h("button", { type: "button", class: "btn ghost gtr-list", title: l.check_list_hint, text: l.check_list,
           onclick: () => showFindings(null) }),
@@ -760,7 +888,7 @@ window.ConsoleGoalTree = (() => {
     }
     el.querySelector(":scope > .gtr-loading")?.remove();
     const sig = JSON.stringify([document.documentElement.lang, data.sig || data, [...opened], [...threadsShown],
-      [...sections], state.items.length]);
+      [...sections], [...shownStates], [...quietOpen], state.items.length]);
     let head = el.querySelector(":scope > .gtr-top");
     let body = el.querySelector(":scope > .gtr-body");
     if (force || sig !== paintedSig || !body || !head) {

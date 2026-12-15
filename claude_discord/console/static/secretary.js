@@ -27,7 +27,7 @@ window.ConsoleSecretary = (() => {
       calm: "🌿 Nothing to decide right now.", calm_more: "What remains is moving on its own.",
       about: "About: ", deadline: "Deadline: ", sep: ": ", recommended: "recommended", more_detail: "More ▾",
       own_answer: "✏️ Another answer", reply_ph: "Your answer…", send: "Send", open: "Open the thread",
-      comment_ph: "Add a note, then tap (optional)", value_ph: "Type it here…",
+      comment_ph: "Add a note, then tap (optional)", value_ph: "Type it here…", number_ph: "Type a number (e.g. 5,000)…",
       send_checked: "Send the checked ones", pick_one: "Check at least one", need_value: "Type it first",
       value_label: "Value: ", comment_label: "Note: ", list_sep: ", ",
       defer: "Later", restore: "Restore", deferred: "⏸ Later", deferHint: "Keep unanswered for later; restore it when ready",
@@ -59,7 +59,7 @@ window.ConsoleSecretary = (() => {
       calm: "🌿 今決めることはありません。", calm_more: "残りはAIが自分で進めています。",
       about: "何の話：", deadline: "期限：", sep: "：", recommended: "おすすめ", more_detail: "詳しく ▾",
       own_answer: "✏️ 別の答え", reply_ph: "答えを書く…", send: "送る", open: "元のスレッドを開く",
-      comment_ph: "ひとこと添えて押す（任意）", value_ph: "ここに入力…",
+      comment_ph: "ひとこと添えて押す（任意）", value_ph: "ここに入力…", number_ph: "数字を入力（例: 5,000）…",
       send_checked: "チェックしたものを送る", pick_one: "1つ以上チェックしてください", need_value: "先に入力してください",
       value_label: "入力: ", comment_label: "ひとこと: ", list_sep: "、",
       sent: "送りました — AIが続きを進めます", since: (r) => `${r}から待ち`, confirm: "✓ 完了にする",
@@ -353,11 +353,14 @@ window.ConsoleSecretary = (() => {
   }
 
   // -- the card's own controls (#1946) --------------------------------------------------
-  const INPUT_TYPE = { text: "text", date: "date", time: "time", datetime: "datetime-local", number: "number" };
+  // A number is a text field with a numeric keyboard (#1963): type=number reports "" for 5,000,
+  // 5000円 or full-width digits, so Send would refuse an amount the person did type.
+  const INPUT_TYPE = { text: "text", date: "date", time: "time", datetime: "datetime-local", number: "text" };
   function valueField(card, kind, placeholder, multiline) {
     const s = S();
-    const attrs = { class: "sec-value", maxlength: "2000", placeholder: placeholder || s.value_ph,
-      "aria-label": placeholder || s.value_ph, oninput: (e) => { values[card.request_id] = e.target.value; twins(e.target, "sec-value"); } };
+    const hint = placeholder || (kind === "number" ? s.number_ph : s.value_ph);
+    const attrs = { class: "sec-value", maxlength: "2000", placeholder: hint, "aria-label": hint,
+      inputmode: kind === "number" ? "decimal" : null, oninput: (e) => { values[card.request_id] = e.target.value; twins(e.target, "sec-value"); } };
     const field = multiline ? h("textarea", { ...attrs, rows: "3" }) : h("input", { ...attrs, type: INPUT_TYPE[kind] || "text" });
     field.value = values[card.request_id] || "";
     return field;
@@ -458,7 +461,7 @@ window.ConsoleSecretary = (() => {
       h("div", { class: "sec-buttons" }, ...c.options.map((o, i) => optionButton(card, o, i)), ownButton(card))];
     const i = asking.get(card.request_id);
     const o = i === undefined ? null : c.options[i];
-    if (o) out.push(valueRow(card, valueField(card, o.input, o.effect), (button) => choose(card, [i], button), `${o.label}${S().sep}`));
+    if (o) out.push(valueRow(card, valueField(card, o.input), (button) => choose(card, [i], button), `${o.label}${S().sep}`));
     return out;
   }
   function controls(card) {
