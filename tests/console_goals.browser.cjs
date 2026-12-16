@@ -144,6 +144,20 @@ test('Goals view at 390 px', {timeout: 40000}, async (t) => {
   const box = await page.locator('.goal-card[data-goal-id="g1"]').boundingBox();
   assert.ok(box.width <= 390);
   await page.screenshot({path: process.env.GOALS_SHOT_DIR ? path.join(process.env.GOALS_SHOT_DIR, 'goals-390.png') : '/tmp/goals-390.png'});
+  await page.evaluate(() => openItem('t1'));
+  await page.locator('#d-head .d-more').click();
+  const chip = page.locator('#mobile-tools .goal-head-chip');
+  const before = await chip.boundingBox();
+  await chip.click();
+  const menu = await page.locator('.goal-pop').boundingBox();
+  assert.deepEqual(await chip.boundingBox(), before);
+  assert.ok(Math.abs(menu.y - before.y - before.height) <= 6);
+  assert.ok(menu.x >= 8 && menu.x + menu.width <= 382);
+  await page.locator('.goal-pop input').fill('Hire');
+  await page.evaluate(() => renderDetail());
+  assert.equal(await page.locator('.goal-pop input').inputValue({timeout: 1000}), 'Hire');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.goal-pop').count(), 0);
 });
 
 test('Goals view asks for a note when none is configured', {timeout: 30000}, async (t) => {
@@ -217,6 +231,23 @@ test('Work starts from a goal, projects join goals, the header shows the goal', 
   // The thread header always says which goal the thread serves.
   await page.locator('#d-head .goal-head-chip').waitFor();
   assert.match(await page.locator('#d-head .goal-head-chip').textContent(), /目標: 1️⃣ Launch the website/);
+
+  // Opening the picker must not scroll the conversation or send the menu to the page edge.
+  const chip = page.locator('#d-head .goal-head-chip');
+  const before = await chip.boundingBox();
+  const scroll = await page.evaluate(() => [scrollX, scrollY]);
+  await chip.click();
+  const menu = await page.locator('.goal-pop').boundingBox();
+  assert.deepEqual(await page.evaluate(() => [scrollX, scrollY]), scroll);
+  assert.deepEqual(await chip.boundingBox(), before);
+  assert.ok(Math.abs(menu.y - before.y - before.height) <= 6);
+  assert.ok(menu.x <= before.x && menu.x + menu.width >= before.x + before.width);
+  assert.ok(menu.x >= 0 && menu.x + menu.width <= page.viewportSize().width);
+  await page.locator('.goal-pop input').fill('Hire');
+  const saved = page.waitForResponse((r) => r.url().endsWith('/items/t1') && r.request().method() === 'PATCH');
+  await page.locator('.goal-pop .ws-bind-option').click();
+  await saved;
+  assert.deepEqual(writes.find((w) => w.p.endsWith('/items/t1')).body, {tags: ['goal:g2']});
 
   // A project outside every goal joins one in one tap.
   await page.evaluate(() => { setView('goals'); window.ConsoleGoals.showTree(null); });
