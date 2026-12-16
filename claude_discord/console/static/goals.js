@@ -255,7 +255,15 @@ window.ConsoleGoals = (() => {
     document.addEventListener("mousedown", outside, true);
     anchor.after(pop);
     draw();
-    input.focus();
+    const inHeader = anchor.classList.contains("goal-head-chip");
+    if (inHeader) {
+      // Keep the picker inside the thread pane, including the narrower mobile tools panel.
+      const bounds = anchor.closest(".mobile-tools, .detail").getBoundingClientRect();
+      pop.style.maxWidth = `${bounds.width - 24}px`;
+      const box = pop.getBoundingClientRect();
+      if (box.right > bounds.right - 12) pop.style.left = `${bounds.right - 12 - box.right}px`;
+    }
+    input.focus({ preventScroll: inHeader });
   }
 
   function projectPicker(goal, anchor) {
@@ -687,10 +695,11 @@ window.ConsoleGoals = (() => {
     if (!window.ConsoleWorkspace?.available() || !data || !data.available) return null;
     const l = L();
     const goal = data.goals.find((g) => g.items.includes(item.id));
-    return h("button", { type: "button", class: "btn goal-head-chip" + (goal ? " on" : ""),
+    const chip = h("button", { type: "button", class: "btn goal-head-chip" + (goal ? " on" : ""),
       title: goal ? goal.title : l.pick,
       onclick: (e) => goalPicker(item, e.currentTarget),
       text: goal ? `${l.header_pick} ${goal.number || ""} ${goal.title} ▾` : `${l.header_none} ▾` });
+    return h("div", { class: "goal-anchor" }, chip);
   }
 
   const count = () => (data && data.available ? data.goals.filter((g) => g.state === "active").length : 0);

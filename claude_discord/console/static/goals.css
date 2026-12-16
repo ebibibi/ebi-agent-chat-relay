@@ -85,6 +85,7 @@ a.goal-title { font-weight: 600; }
 .goal-section-toggle { background: none; border: 0; color: var(--dim); font-weight: 600; font-size: 13px; padding: 4px 0;
   cursor: pointer; }
 .goal-section-toggle:hover { color: var(--text); }
+.goal-anchor { position: relative; display: flex; min-width: 0; max-width: 100%; }
 .goal-head-chip { max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
 .goal-head-chip.on { color: var(--text); border-color: var(--accent); }
 @media (max-width: 900px) {

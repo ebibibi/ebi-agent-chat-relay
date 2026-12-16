@@ -83,6 +83,7 @@ window.ConsoleMobile = (() => {
   document.addEventListener('focusout', () => setTimeout(viewport, 0));
   document.addEventListener('keydown', e => {
     if (narrow.matches && state.drawerOpen && e.key==='Escape') {
+      if (e.target.closest?.('.goal-anchor .goal-pop')) return; // Let the picker close first.
       e.preventDefault();e.stopImmediatePropagation();toggleDrawer();
     }
   }, true);

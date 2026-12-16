@@ -767,7 +767,7 @@ function renderDetail() {
   // Leave the header alone while one of its fields is being edited.
   const active = document.activeElement;
   const editing = active && active.matches("input:not([type=checkbox]), select") &&
-    ($("d-head").contains(active) || $("d-drawer").contains(active));
+    ($("d-head").contains(active) || $("d-drawer").contains(active) || active.matches("#mobile-tools .goal-anchor input"));
   if (!editing) {
     // Finish sits outside the wrapping row so it keeps the top-right corner
     // however many optional controls a thread has. An unchanged Finish stays the same
