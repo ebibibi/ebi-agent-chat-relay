@@ -50,6 +50,7 @@ window.ConsoleBoardWidgets = (() => {
   function cell(c, node, board) {
     if (c.type === "chip") {
       const attrs = { class: `pb-chip${tone(c.tone)}`, title: c.hint, text: c.text };
+      if (c.action) return board.button(c.action,c.text);
       if (c.url) return link(c.url, attrs);
       if (!c.detail) return h("span", attrs);
       return h("button", { ...attrs, type: "button", "data-focus": `chip:${node.id}:${c.detail}`,
@@ -75,7 +76,7 @@ window.ConsoleBoardWidgets = (() => {
     const { children, detail, ...own } = node;
     const l = L();
     const toggles = Boolean(children?.length) && !state.fixed;
-    return plain(`n:${node.id}`, [own, depth, state, Boolean(children?.length), Boolean(detail)], () => {
+    return plain(`n:${node.id}`, [own, board.references(node), depth, state, Boolean(children?.length), Boolean(detail)], () => {
       const title = [h("span", { class: "pb-caret", "aria-hidden": "true", text: toggles ? (state.open ? "▾" : "▸") : "" }),
         node.icon ? h("span", { class: "pb-icon", text: node.icon }) : null, h("span", { class: "pb-name", text: node.title })];
       return h("li", { class: `pb-line depth-${Math.min(depth, 6)}${state.head ? " head" : ""}${state.off ? " off" : ""}${tone(node.tone)}`,
@@ -85,6 +86,7 @@ window.ConsoleBoardWidgets = (() => {
             "data-focus": `node:${node.id}`, onclick: () => board.toggle(node.id, !state.open) }, title)
             : h("span", { class: "pb-node" }, title),
           (node.cells || []).map((c) => cell(c, node, board)),
+          ...(node.actions || []).map(id => board.button(id)),
           detail ? h("button", { type: "button", class: "pb-chip pb-detail-btn", "aria-expanded": state.detail ? "true" : "false",
             "aria-label": `${l.detail}: ${node.title}`, "data-focus": `detail:${node.id}`, text: `${state.detail ? "▾" : "▸"} ${l.detail}`,
             onclick: () => board.openDetail(node.id, null) }) : null),
@@ -101,7 +103,7 @@ window.ConsoleBoardWidgets = (() => {
     const out = [line(node, depth, { head, fixed: head, open, off: Boolean(seen?.off), detail: Boolean(detail) }, board)];
     if (detail) {
       out.push({ ...plain(`d:${node.id}`, "", () => h("li", { class: "pb-detail", "data-detail": node.id }, h("div", { class: "pb-inner" }))),
-        inner: sections(node.detail, { ...board, filtered: new Map(), facets: [] }, `${node.id}\n`) });
+        inner: sections(node.detail, board, `${node.id}\n`) });
     }
     if (open) out.push(...level(node.children || [], depth + 1, board, node.id, cards));
     return out;
@@ -138,6 +140,10 @@ window.ConsoleBoardWidgets = (() => {
     if (w.type === "tree" && !w.unsupported) {
       const { draw, sig, inner } = tree(w, board, scope);
       return { ...plain(key, ["tree", sig], () => cls(draw())), inner };
+    }
+    if (!w.unsupported && ["threads","ask","decisions","form","buttons"].includes(w.type)) {
+      const live = board.live(w,scope+w.id);
+      return plain(key,[w,live.sig],()=>cls(h("div",{class:"pb-live"},heading(w),live.draw())));
     }
     const draw = w.unsupported ? null : { stat, text, links }[w.type];
     return plain(key, w, () => cls(draw ? draw(w) : h("p", { class: "pb-unsupported dim", text: L().unsupported(w.type) })));

@@ -62,10 +62,11 @@ async function open(browser, viewport, {hash = '', board = sample(), pages, star
       const sig = `s${server.version}`;
       data = url.searchParams.get('since') === sig ? {unchanged: true, sig}
         : {page: {slug: 'plan', title: '🗂 企画ボード'}, board: server.board, updated_at: new Date().toISOString(), sig};
-    } else if (p.endsWith('/board')) data = {items: [], slots: {}, places: [], pages: server.pages()};
+    } else if (p.endsWith('/board')) data = {items: server.items || [], secretary: server.secretary, slots: {}, places: [], pages: server.pages()};
     else if (p.endsWith('/workspace')) data = {available: true, entries: []};
     return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
   });
+  await page.addInitScript(()=>localStorage.setItem('notify','0'));
   await page.goto(`http://console.test/${hash}`);
   return {page, server, errors};
 }
@@ -233,4 +234,150 @@ test('It fits a phone, and English', {timeout: 60000}, async (t) => {
   await page.reload();
   await page.getByRole('button', {name: 'Show all'}).waitFor();
   assert.deepEqual(errors, []);
+});
+
+test('Live board keeps typing, answers cards and dispatches declared values', async t => {
+  const browser = await withBrowser(t);
+  for (const width of [1280,390]) {
+    const board = sample();
+    board.sections[1].widgets[0].nodes.pop();
+    board.actions = [{id:'save', label:'担当を更新', kind:'queue', token:'r1', form:[
+      {id:'team',type:'search',label:'担当チーム',options:['編集部','広報'],required:true},
+      {id:'memo',type:'text',label:'申し送り'}]}];
+    board.sections.splice(1,0,{id:'work',title:'今週の作業',widgets:[
+      {type:'threads',style:'line',id:'live',ids:['1','2']},
+      {type:'decisions',id:'cards',ids:['1']},
+      {type:'form',id:'edit',action:'save'},
+      {type:'ask',id:'ask',title:'AI に依頼'}]});
+    const {page,server,errors} = await open(browser,{width,height:900},{board,hash:'#page/plan'});
+    page.setDefaultTimeout(3500);
+    const calls=[];
+    await page.route('**/api/pages/plan/actions*', route => {
+      calls.push(route.request().postDataJSON());
+      return route.fulfill({json:{key:'abc'}});
+    });
+    await page.route('**/api/pages/plan/actions/abc', route => route.fulfill({json:{effects:[
+      {type:'panel',widgets:[{id:'ack',type:'text',text:'更新しました'}]}]}}));
+    server.items=['新連載のタイトル案','図版を制作中'].map((title,i)=>({id:'t'+(i+1),thread_id:String(i+1),
+      title,status:i?'running':'waiting',running:!!i,bucket:i?'ai':'me',priority:2,tags:[],last_activity_at:new Date().toISOString()}));
+    server.secretary={review:[],decide:[{id:'t1',request_id:10,thread_id:'1',kind:'waiting',item_title:server.items[0].title,
+      detail:{},reasons:[],origin:'mark',card:{title:'連載のタイトルを決めてください',context:'初回の原稿で使います。',deadline:'金曜日',
+      options:[{label:'街を歩く',effect:'短い題名を採用します',recommended:true},{label:'路地裏の風景',effect:'写真を中心にします'}]}}]};
+    await page.evaluate(()=>refresh());
+    const box=page.locator('#page-board');
+    await box.locator('.sec-title').waitFor();
+    await box.getByLabel('担当チーム',{exact:true}).fill('編集部');
+    const memo=box.getByLabel('申し送り');
+    await memo.fill('初校までに確認');
+    server.items[1].title='図版を確認中';
+    server.version++;
+    await page.evaluate(()=>refresh());
+    await box.getByText(/図版を確認中/).first().waitFor();
+    assert.equal(await memo.evaluate(e=>e===document.activeElement),true);
+    assert.equal(await memo.inputValue(),'初校までに確認');
+    assert.equal(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);
+    await shot(page,'live-'+width+'.png');
+    if(width===390){ await box.evaluate(el=>el.scrollTop=el.scrollHeight); await shot(page,'live-390-form.png'); }
+    await box.getByRole('button',{name:'担当を更新'}).click();
+    await page.locator('dialog').getByText('更新しました').waitFor();
+    await page.locator('dialog button').first().click();
+    const reply = page.waitForRequest('**/items/t1/reply');
+    await box.getByRole('button',{name:'街を歩く'}).first().click();
+    assert.equal((await reply).postDataJSON().request_id,10);
+    await box.locator('.sec-card.sent').waitFor();
+    const request=page.waitForRequest('**/api/items');
+    await page.route('**/api/items',route=>route.fulfill({json:{item:{id:'t9',thread_id:'9'}}}));
+    await box.getByLabel('依頼内容').fill('図版の案を出して');
+    await box.getByText('スレッドを開始').click();
+    assert.equal((await request).postDataJSON().start,true);
+    assert.deepEqual(calls,[{id:'save',token:'r1',values:{team:'編集部',memo:'初校までに確認'}}]);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+});
+
+test('Only explicit confirmation runs a privileged operation; placements have a separate route',async t=>{
+  const browser=await withBrowser(t);
+  const board={schema:1,state:'ready',actions:[{id:'check',kind:'start',prompt:'Read the draft',label:'Inspect',token:'v1'}],
+    sections:[{id:'one',widgets:[{id:'buttons',type:'buttons',actions:['check']},{id:'rows',type:'threads',style:'full',ids:['1']}]}]};
+  const pages=()=>[{slug:'plan',kind:'board',title:'Plan',board_version:'v1',targets:{a:'Design',b:'Build'},
+    placements:{t1:{node:'a',reason:'chosen',token:'rev'}}}];
+  const {page,server,errors}=await open(browser,{width:1280,height:900},{hash:'#page/plan',board,pages});
+  page.setDefaultTimeout(4000);
+  server.items=[{id:'t1',thread_id:'1',title:'Draft',bucket:'ai',status:'running',priority:2,tags:[]}];
+  await page.evaluate(()=>refresh());
+  const calls=[];
+  await page.route('**/api/**',route=>{
+    const r=route.request();
+    if(r.method()!=='POST') return route.fallback();
+    calls.push([r.url(),r.postDataJSON()]);
+    return route.fulfill({json:{operation:board.actions[0],item:{thread_id:'2'}}});
+  });
+  await page.locator('#page-board .row select.pb-place').selectOption('b');
+  await page.waitForFunction(()=>document.querySelector('.pb-place')?.disabled===false);
+  assert.deepEqual(calls.find(([url])=>url.endsWith('/place'))[1],{item:'t1',node:'b',token:'rev'});
+  for(const accept of [false,true]) {
+    page.once('dialog',d=>{assert.match(d.message(),/Read the draft/);return accept?d.accept():d.dismiss();});
+    const b=page.getByRole('button',{name:'Inspect'});
+    await b.click();
+    await page.waitForFunction(()=>!document.querySelector('.pb-buttons button').disabled);
+    assert.equal(calls.filter(([url])=>url.endsWith('/api/items')).length,Number(accept));
+  }
+  assert.deepEqual(errors,[]);
+});
+
+test('A keyboard shortcut opens the board; home is opt-in and a stale action reloads without retry',async t=>{
+  const browser=await withBrowser(t);
+  const board=sample();
+  board.actions=[{id:'x',token:'v1',kind:'queue',label:'Save'}];
+  board.sections.unshift({id:'control',widgets:[{id:'btn',type:'buttons',actions:['x']}]});
+  const {page,server,errors}=await open(browser,{width:1280,height:900},{board});
+  page.setDefaultTimeout(4000);
+  await page.locator('.nav-page').first().waitFor();
+  await page.keyboard.press('g');
+  await page.keyboard.press('1');
+  await page.locator('.pb-home').click();
+  await page.goto('http://console.test/');
+  await page.locator('.pb-home[aria-pressed=true]').waitFor();
+  let clicks=0;
+  await page.route('**/api/pages/plan/actions',route=>{
+    clicks++;
+    server.board.actions[0].label='Retry';
+    server.board.actions[0].token='v2';
+    server.version++;
+    return route.fulfill({status:409,json:{error:'stale action'}});
+  });
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.getByRole('button',{name:'Retry',exact:true}).waitFor();
+  assert.equal(clicks,1);
+  assert.deepEqual(errors,[]);
+});
+
+test('Finish includes descendants and offers undo',async t=>{
+  const browser=await withBrowser(t);
+  const action={id:'finish',kind:'finish',ids:['1'],label:'Finish group',token:'r1'};
+  const board={schema:1,state:'ready',actions:[action],sections:[{id:'main',widgets:[
+    {id:'rows',type:'threads',style:'line',ids:['1']},{id:'b',type:'buttons',actions:['finish']}]}]};
+  const {page,server}=await open(browser,{width:390,height:900},{hash:'#page/plan',board});
+  page.setDefaultTimeout(4000);
+  server.items=['Parent','Child'].map((title,i)=>({id:'t'+(i+1),thread_id:String(i+1),title,parent_id:i?'t1':null,
+      bucket:'ai',status:'running',priority:2,tags:[]}));
+  await page.evaluate(()=>refresh());
+  await page.locator('.pb-threads summary').click();
+  await page.locator('.pb-threads').getByText('Child').waitFor();
+  const calls=[];
+  await page.route('**/api/**',route=>{
+    const r=route.request();
+    if(r.method()!=='POST') return route.fallback();
+    const path=new URL(r.url()).pathname;
+    calls.push(path);
+    return route.fulfill({json:path.endsWith('/actions')?{operation:action}:{}});
+  });
+  page.once('dialog',d=>{assert.match(d.message(),/Child/);return d.accept();});
+  await page.getByRole('button',{name:'Finish group'}).click();
+  const reopened=page.waitForResponse('**/items/t1/reopen');
+  await page.locator('.toast.undo button.btn').click();
+  await page.waitForFunction(()=>document.querySelector('.toast.undo')===null);
+  await reopened;
+  assert.deepEqual(calls.filter(p=>p.includes('/items/')).map(p=>p.split('/items/')[1]),['t2/done','t1/done','t2/reopen','t1/reopen']);
 });

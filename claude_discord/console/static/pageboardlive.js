@@ -1,0 +1,362 @@
+// Interactive widgets. Only a human gesture can start or finish work. A queued
+// result can navigate, show information or offer another declared action.
+"use strict";
+
+window.ConsoleBoardLive = (() => {
+  let sequence = 0;
+  const lang = (ja, en) => (document.documentElement.lang === "ja" ? ja : en);
+  const paste = () => window.ConsolePaste;
+  const current = (slug) => state.view === "page:" + slug && $("page-board").querySelector(".pb-inner");
+  const byThread = (id) => state.items.find((i) => i.thread_id === id);
+  const button = (text, run, cls = "btn") =>
+    h("button", {
+      type: "button",
+      class: cls,
+      text,
+      onclick: async (e) => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        try {
+          await run();
+        } catch (err) {
+          toast(err.message);
+        } finally {
+          b.disabled = false;
+        }
+      },
+    });
+
+  function open(slug, a) {
+    if (a.kind === "thread") openItem(byThread(a.target)?.id || "t" + a.target);
+    if (a.kind === "note") window.ConsoleNotes.open(a.target);
+    if (a.kind === "node") window.ConsoleBoards.open({ slug, node: a.target }, true);
+  }
+
+  async function start(text, files) {
+    const prepared = await paste().prepareText(text, files);
+    const title = text.split("\n")[0].slice(0, 200) || lang("添付ファイル", "Attachments");
+    const data = await api("/items", {
+      method: "POST",
+      body: { title, note: prepared.text, files: prepared.files, start: true },
+    });
+    toast(data.start_error || (data.item.thread_id ? T.started : T.captured));
+    await refresh();
+  }
+
+  async function operation(slug, a) {
+    if (a.kind === "start") {
+      if (
+        confirm(
+          lang("この内容で新しいスレッドを開始しますか？", "Start a thread with this prompt?") + "\n\n" + a.prompt,
+        )
+      )
+        await start(a.prompt, []);
+    } else if (a.kind === "finish") {
+      const items = a.ids.map(byThread);
+      if (items.some((i) => !i)) throw Error(lang("対象が見つかりません", "Missing thread"));
+      const ids = ConsoleFinish.targets(items.map((i) => i.id));
+      if (!ids.length) return;
+      const names = ids.map((id) => id + "  " + state.byId.get(id)?.title);
+      if (
+        !confirm(
+          lang("子を含む次のスレッドを完了しますか？", "Finish these threads, including children?") +
+            "\n" +
+            names.join("\n"),
+        )
+      )
+        return;
+      const result = await ConsoleFinish.completeMany(ids);
+      await refresh();
+      if (result.errors.size) toast([...result.errors.values()].join(" · "));
+      if (result.completed.length)
+        ConsoleFinish.undoToast(
+          result.completed[0],
+          result.completed,
+          lang("完了", "Finished") + " × " + result.completed.length,
+          result.workspace,
+        );
+    } else open(slug, a);
+  }
+
+  function panel(content) {
+    const dialog = h(
+      "dialog",
+      { class: "pb-dialog", "data-board": state.view },
+      button(lang("閉じる", "Close"), () => dialog.close()),
+      content,
+    );
+    document.body.append(dialog);
+    dialog.onclose = () => dialog.remove();
+    dialog.showModal();
+    return dialog;
+  }
+
+  function effects(slug, list) {
+    for (const e of list) {
+      if (!current(slug)) return;
+      if (e.type === "reload") ConsoleBoards.reload();
+      if (e.type === "open") open(slug, e);
+      if (e.type === "panel") {
+        const root = h("div", { class: "page-board" });
+        const ctx = {
+          ...context(slug, []),
+          filtered: new Map(),
+          isFolded: () => false,
+          isOpen: () => true,
+          detailOf: () => true,
+          toggle: () => {},
+          fold: () => {},
+          openDetail: () => {},
+        };
+        ConsoleBoards.sync(root, ConsoleBoardWidgets.sections([{ id: "result", widgets: e.widgets }], ctx));
+        panel(root);
+      }
+      if (e.type === "confirm" && confirm(e.text + "\n" + e.action.label))
+        invoke(slug, e.action).catch((err) => toast(err.message));
+      if (e.type === "toast") {
+        if (!e.undo) toast(e.text);
+        else {
+          const el = h(
+            "div",
+            { class: "toast undo", role: "status" },
+            h("span", { text: e.text }),
+            button("↩ " + e.undo.label, () => {
+              el.remove();
+              return invoke(slug, e.undo);
+            }),
+          );
+          showToast(el);
+          setTimeout(() => el.remove(), 15000);
+        }
+      }
+    }
+  }
+
+  async function poll(slug, path, n = 0) {
+    if (!current(slug)) return;
+    try {
+      const data = await api(path);
+      if (data.effects) effects(slug, data.effects);
+      else if (n < 60) setTimeout(() => poll(slug, path, n + 1), Math.min(1000 * (n + 1), 10000));
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  async function invoke(slug, a, values) {
+    if (!current(slug)) return;
+    if (a.form && !values) {
+      const d = panel(form(slug, a, () => d.close()));
+      return;
+    }
+    if (a.confirm && !confirm(a.confirm)) return;
+    const path = "/pages/" + slug + "/actions";
+    try {
+      const data = await api(path, { method: "POST", body: { id: a.id, token: a.token, values: values || {} } });
+      if (!current(slug)) return;
+      if (data.operation) await operation(slug, data.operation);
+      if (data.key) {
+        toast(lang("受け付けました", "Queued"));
+        poll(slug, path + "/" + data.key);
+      }
+      return true;
+    } catch (err) {
+      if (err.status !== 409) throw err;
+      ConsoleBoards.reload();
+      toast(lang("内容が変わりました。再確認してください", "Changed. Review the latest version."));
+    }
+  }
+
+  function attachments(area) {
+    const key = "board-" + String(++sequence);
+    const tray = h("div", { class: "paste-tray", hidden: true });
+    paste().attach(area, key, tray);
+    return {
+      nodes: [tray, paste().button(key)],
+      clear: () => paste().clear(key),
+      read: () => {
+        const urls = paste().ready(key);
+        if (!urls) throw Error(T.paste_wait);
+        return urls;
+      },
+    };
+  }
+
+  function form(slug, a, close) {
+    const fields = a?.form || [{ type: "multiline", id: "ask", label: lang("依頼内容", "Request") }];
+    const entries = fields.map((f) => {
+      const list = f.type === "search" ? "pb-" + String(++sequence) : null;
+      const options = () => f.options.map((v) => h("option", { value: v, text: v }));
+      const attrs = { "aria-label": f.label, required: f.required && f.type !== "files" };
+      const input =
+        f.type === "files"
+          ? h("div", { role: "group", tabindex: "0", ...attrs })
+          : f.type === "choice"
+            ? h("select", attrs, h("option", { value: "", text: "—" }), options())
+            : f.type === "multiline"
+              ? h("textarea", { rows: 2, ...attrs })
+              : h("input", {
+                  type: f.type === "datetime" ? "datetime-local" : f.type,
+                  list,
+                  step: f.type === "number" ? "any" : null,
+                  ...attrs,
+                });
+      const files = !a || f.type === "files" ? attachments(input) : null;
+      if (f.type === "files") input.append(...files.nodes);
+      return {
+        f,
+        files,
+        input,
+        node: h(
+          "div",
+          { class: "pb-field" },
+          h("span", { text: f.label }),
+          input,
+          list ? h("datalist", { id: list }, options()) : null,
+          !a ? files.nodes : null,
+        ),
+      };
+    });
+    const submit = button(
+      a?.label || lang("スレッドを開始", "Start thread"),
+      async () => {
+        if (!root.reportValidity()) return;
+        if (!current(slug)) return;
+        if (!a) {
+          const { input, files } = entries[0];
+          const text = input.value.trim(),
+            urls = files.read();
+          if (!text && !urls.length) return input.focus();
+          await start(text, urls);
+          if (input.value.trim() === text) input.value = "";
+        } else {
+          const values = Object.fromEntries(
+            entries.map(({ f, input, files }) => [f.id, files ? files.read() : input.value]),
+          );
+          if (!(await invoke(slug, a, values))) return;
+        }
+        entries.forEach((e) => e.files?.clear());
+        close?.();
+      },
+      "btn primary",
+    );
+    const root = h(
+      "form",
+      { class: "pb-form", onsubmit: (e) => e.preventDefault() },
+      entries.map((e) => e.node),
+      submit,
+    );
+    return root;
+  }
+
+  function threads(w, key, items) {
+    const list = h("ul", { class: "pb-threads" });
+    const parents = new Set(items.map((i) => i.id));
+    const count = state.items.filter(
+      (i) => i.bucket === "done" && (parents.has(i.id) || parents.has(i.parent_id)),
+    ).length;
+    const draw = () => {
+      const show = localStorage.getItem(key) === "1";
+      list.replaceChildren();
+      for (const i of items) {
+        if (!show && i.bucket === "done") continue;
+        const children = state.items.filter((c) => c.parent_id === i.id && (show || c.bucket !== "done"));
+        const line =
+          w.style === "full"
+            ? rowNode({ item: i, depth: 0, children: false, rowKey: key + i.id })
+            : h(
+                "li",
+                {},
+                button(i.title || i.thread_name || i.id, () => openItem(i.id), "guide-link"),
+                h("span", {
+                  class: i.running ? "live" : "dim",
+                  text: [T.st[i.status] || i.status, i.last_activity_at && rel(i.last_activity_at)]
+                    .filter(Boolean)
+                    .join(" · "),
+                }),
+              );
+        if (children.length)
+          line.append(
+            h(
+              "details",
+              { onclick: (e) => e.stopPropagation() },
+              h("summary", { class: "tag", text: "↳ " + children.length }),
+              children.map((c) =>
+                button(
+                  (T.st[c.status] || c.status) + " · " + (c.title || c.id),
+                  () => openItem(c.id),
+                  "guide-link",
+                ),
+              ),
+            ),
+          );
+        list.append(line);
+      }
+      if (count)
+        list.append(
+          h(
+            "li",
+            {},
+            button((show ? "▾ " : "▸ ") + T.done + " " + count, () => {
+              localStorage.setItem(key, show ? "0" : "1");
+              draw();
+            }),
+          ),
+        );
+    };
+    draw();
+    return list;
+  }
+
+  function context(slug, actions) {
+    const map = new Map(actions.map((a) => [a.id, a]));
+    const actionButton = (id, label) => {
+      const a = map.get(id);
+      return button(label || a.label, () => invoke(slug, a), "btn pb-chip tone-" + (a.tone || "accent"));
+    };
+    function live(w, key) {
+      if (w.type === "decisions") {
+        const cards = ConsoleSecretary.cardsFor(new Set(w.ids));
+        return {
+          sig: [cards, ConsoleSecretary.stateKey()],
+          draw: () =>
+            h(
+              "ul",
+              { class: "pb-decisions" },
+              cards.map((c) => ConsoleSecretary.card(c)),
+            ),
+        };
+      }
+      if (w.type === "threads") {
+        const items = w.ids.map(byThread).filter(Boolean);
+        const parents = new Set(items.map((i) => i.id));
+        return {
+          sig: [
+            items,
+            state.items.filter((i) => parents.has(i.parent_id)),
+            state.selected,
+            ConsoleBoards.placements(),
+          ],
+          draw: () => threads(w, "pb-done:" + slug + ":" + key, items),
+        };
+      }
+      if (w.type === "buttons")
+        return {
+          sig: w.actions.map((id) => map.get(id)),
+          draw: () =>
+            h(
+              "div",
+              { class: "pb-buttons" },
+              w.actions.map((id) => actionButton(id)),
+            ),
+        };
+      return { sig: map.get(w.action), draw: () => form(slug, map.get(w.action)) };
+    }
+    return {
+      live,
+      button: actionButton,
+      references: (n) => [...(n.actions || []), ...(n.cells || []).map((c) => c.action)].map((id) => map.get(id)),
+    };
+  }
+  return { context };
+})();

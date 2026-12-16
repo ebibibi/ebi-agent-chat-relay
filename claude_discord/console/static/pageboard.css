@@ -95,3 +95,23 @@ a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
   .pb-stat { flex: 1 1 140px; min-width: 0; }
   .pb-more, button.pb-node { padding: 4px 0; }
 }
+
+.pb-live, .pb-field { min-width: 0; flex: 1 1 100%; }
+.pb-form, .pb-buttons, .pb-threads > li:not(.row) { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.pb-form { align-items:end; background:var(--panel); padding:12px; border-radius:12px; border:1px solid var(--line); }
+.pb-field { flex:1 1 170px; display:grid; gap:5px; font-size:13px; }
+.pb-field :is(input,select,textarea) { min-width:0; width:100%; font:inherit; color:inherit; background:var(--bg); padding:8px; border:1px solid var(--line); border-radius:7px; }
+.pb-field textarea { resize:vertical; }
+.pb-threads,.pb-decisions { list-style:none; padding:0; margin:0; }
+.pb-threads > li { padding:7px; border-bottom:1px solid var(--line); }
+.pb-threads .guide-link { margin-right:auto; }
+.pb-dialog { width:min(600px,95vw); max-height:90vh; background:var(--panel); color:inherit; border:1px solid var(--line); border-radius:12px; }
+.pb-dialog::backdrop { background:#0008; }
+@media (max-width:600px) {
+  .pb-field { flex-basis:100%; font-size:16px; }
+  .pb-form > button { width:100%; }
+}
+.pb-home { float: right; font-size: 12px; }
+.pb-filter { clear: both; }
+.pb-slot { display: inline-flex; gap: 4px; flex-wrap: wrap; max-width: 100%; }
+.pb-place { max-width: 100%; color: inherit; background: var(--panel); }

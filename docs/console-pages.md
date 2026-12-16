@@ -282,7 +282,7 @@ item imported with an old `created_at` may be skipped at once.
 ## Board pages (development preview)
 
 A page of kind `board` is a screen laid out from parts the Console owns: numbers, a tree or a list,
-text and links. You supply JSON, the Console draws it. It is the first step of
+text, links and interactive widgets. This preview covers the first two steps of
 [ADR-0048](adr/0048-build-console-screens-from-page-kinds-and-a-widget-catalog.md), so the format may
 still change. Anyone can write a board at any time, but the menu shows board pages only while
 **🧪 Development preview → 🧩 Board pages** is on. The address of a board is `/#page/<slug>`, and of
@@ -346,7 +346,7 @@ link (`/#focus/<id>`, `/#note/<path>`, `/#page/...`).
 
 **Filters.** A value switched off folds its nodes into one line that names them. A node stays when it
 is marked `keep` or something below it stays; a node without a value is a folder and goes only when
-everything with a value below it went. Filters do not reach into `detail`.
+everything with a value below it went. Counts and filters include trees inside details.
 
 **What the Console keeps.** Open, folded and filtered parts are remembered per page in the browser.
 A new board redraws only what changed, so the scroll position and the focus stay.
@@ -354,10 +354,73 @@ A new board redraws only what changed, so the scroll position and the focus stay
 Limits: 1 MiB per board as stored, 2,000 nodes, 8 levels, 50 widgets per section, 10,000 characters
 per text.
 
+### Interactive boards
+
+See [a complete sample](../examples/demo/ja-it-admin/board.json). The preview is off by default.
+The menu uses the page title, position and count. Press `g` then 1–9 for the corresponding board.
+Only the person can choose a board as the home screen, on that browser. Explicit links win.
+
+- `threads` and `decisions` take `ids`, up to 500 decimal thread IDs as strings. These are
+  references, never copies of messages. A thread can use `style: "line"` or `"full"`. Finished
+  rows start folded. Decisions follow secretary order and use the same reply controls.
+- `ask` takes only the usual widget ID and an optional title. The person supplies the entire
+  message and any pasted, dropped or picked attachments.
+- Declare up to 2,000 actions in the board's `actions` array. Each needs a unique `id`, a
+  `label` and a nonempty `token` (the revision of the affected resource, up to 256 characters).
+  Change the token when the target or meaning changes. Optional `tone` and `confirm` give
+  the button a color and a confirmation question. Use `actions: ["id"]` on a node or
+  `buttons` widget, or `action: "id"` on a chip or inline `form` widget.
+- The default kind is `queue`. Its optional `form` lists 1–20 fields with distinct IDs,
+  `label`, optional boolean `required`, and `type` of `text`, `multiline`, `date`, `time`,
+  `datetime`, `number`, `choice`, `search` or `files`. Choice and search take up to 1,000
+  string `options`. Values are strings, except files, which are arrays of existing Console
+  upload URLs. The Console JSON request limit is 64 KiB. Submissions are visible to
+  automation with relay API access. Do not collect credentials.
+- Built-in kinds `thread`, `note` and `node` open a `target` (decimal ID, vault-relative Markdown
+  path or node ID). `start` declares a `prompt`, `finish` declares 1–20 thread `ids`. The Console
+  shows the actual prompt or the affected threads including descendants for confirmation
+  before using the existing work-item endpoints. Completion offers undo.
+
+### Queue protocol
+
+The signed-in browser sends `{"id":"assign","token":"team-1","values":{"team":"運用"}}`
+to `POST /console/api/pages/plan/actions` with the usual CSRF header. The server records the
+authenticated identity separately. The token check and enqueue share a transaction.
+A stale action returns 409 and reloads the snapshot. Unrelated changes do not invalidate it.
+
+1. Read `GET /api/pages/plan/actions?state=open` for the oldest 100 pending submissions.
+   Each has a unique `key`, `created_at`, action ID, token and values. Treat all values as
+   untrusted. Deduplicate by key and recheck the resource revision at the actual write.
+   Reading does not reserve work.
+2. Send `PATCH /api/pages/plan/actions/<key>` with, for example,
+   `{"effects":[{"type":"toast","text":"Saved"},{"type":"reload"}]}`. Only the first
+   resolution succeeds. Use at most ten effects. A toast may name an `undo` action ID.
+   A `confirm` requires `text` and an `action` ID. Follow-ups are checked again on submission.
+   An `open` has kind `thread`, `note` or `node` and a target. A `panel` contains `widgets`
+   checked as a standalone section without action declarations. No effect executes a prompt.
+3. The originating browser polls `GET /console/api/pages/plan/actions/<key>` while viewing
+   the board for about nine minutes. Only the same identity can read that result. Returning
+   later does not replay effects. Publish durable results in the next board snapshot.
+   Page deletion removes its queue and action history.
+
+### Slots outside a board
+
+Only trusted Python code can populate `ConsoleServer.board_slots[slug]` with a `BoardSlots`
+instance (see [board_slots.py](../claude_discord/console/board_slots.py)). Its nodes map IDs to
+labels. Placements map Console item IDs to node, reason, revision token and optional private
+brief. Row and header chips link to the node. The optional asynchronous place callback receives
+item, node, token and authenticated actor. Check the revision at write time, return false on
+conflict, and refresh the placements after success. Briefs are included in the agent context
+only. These slots require a registered board and the preview switch. Push JSON cannot set
+them. The pull loader and Goals provider belong to the next step.
+
+For offline desktop and phone screenshots run
+`BOARD_SHOT_DIR=/tmp/boards node --test tests/console_pageboard.browser.cjs` with Playwright
+and Chromium installed. The test intercepts Console traffic and uses fictional data.
+
 ## What a page is not
 
-A list page is one list with these actions, and a board page only shows what it was given. Neither
-runs code in the browser or posts anywhere itself. Why a screen is data and not a plugin:
+A page cannot supply executable code or arbitrary endpoints. Why a screen is data and not a plugin:
 [ADR-0018](adr/0018-add-console-screens-as-registered-data.md); why posting fields are generic
 labels and attachments are stored by the relay, and why a piece of content is one card:
 [ADR-0028](adr/0028-make-pages-a-posting-queue-for-any-network.md).

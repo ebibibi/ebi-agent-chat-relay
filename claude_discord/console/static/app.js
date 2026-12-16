@@ -159,6 +159,7 @@ const state = {
 };
 // Opening the Console starts at the goals dashboard (ADR-0036): first where things stand, then
 // the secretary's decisions, then Focus. A link to a view (#focus, #me/…) still opens that view.
+let initialBoard = !location.hash.slice(1) && localStorage.getItem("pb-home");
 if (!location.hash.slice(1)) state.view = "goals";
 
 // ---------------------------------------------------------------- dom helpers
@@ -239,7 +240,7 @@ async function api(path, { method = "GET", body } = {}) {
 // pile up); the views that show finished work, and opening one that is not listed, ask
 // for all of them.
 function wantsAllDone() {
-  if (state.view === "done" || state.view === "goals") return true;
+  if (state.view === "done" || state.view === "goals" || window.ConsoleBoards.active()) return true;
   if (window.ConsoleQuery.wantsDone(`${window.ConsoleViews.query() || ""} ${state.filter}`)) return true;
   return Boolean(state.open && state.fetchAllFor === state.open);
 }
@@ -297,6 +298,9 @@ async function refresh() {
     state.places = data.places || [];
     window.ConsoleViews.onBoard(data.views || []);
     window.ConsolePages.onBoard(data.pages || []);
+    if (initialBoard && state.view === "goals" && !state.open &&
+        data.pages?.some(p=>p.kind==="board" && p.slug===initialBoard)) state.view="page:"+initialBoard;
+    initialBoard=null;
     window.ConsoleBoards.onBoard(data.pages || []);
     window.ConsoleSwitches.onBoard();
     window.ConsoleReview.onBoard(data.reviews || []);
@@ -751,6 +755,7 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
       h("div", { class: "meta" }, ...meta),
       state.view === "focus" ? window.ConsoleFocus.note(item) : null,
       state.view === "goals" ? window.ConsoleGoals.note(item) : null,
+      ...window.ConsoleBoards.chips(item),
       window.ConsoleVideo.note(item)),
     h("div", { class: "side" }, ...side),
   );
@@ -871,7 +876,7 @@ function headParts(item) {
     "aria-pressed": pinned ? "true" : "false", onclick: () => togglePin(item.id),
     text: pinned ? `📌 ${T.unpin}` : `📌 ${T.pin}` }));
   parts.push(window.ConsolePlaces.picker(item));
-  parts.push(window.ConsoleGoals.headerChip(item));
+  parts.push(window.ConsoleGoals.headerChip(item), ...window.ConsoleBoards.chips(item));
   const ready = window.ConsoleFocus.readyToggle(item);
   if (ready) parts.push(ready);
   parts.push(window.ConsoleWsBind.control(item));
@@ -1463,6 +1468,7 @@ function wire() {
     if (e.key === "Enter" && e.target.closest("button, a[href], summary, [role=button]")) return;
     if (state.pendingG) {
       state.pendingG = false;
+      if (window.ConsoleBoards.shortcut(e.key)) { e.preventDefault(); return; }
       if (VIEW_KEYS[e.key]) { setView(VIEW_KEYS[e.key]); e.preventDefault(); }
       return;
     }

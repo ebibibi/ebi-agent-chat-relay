@@ -48,7 +48,7 @@ from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
-from . import placement
+from . import board_slots, placement
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
@@ -90,7 +90,7 @@ from .night_routes import NightRoutes
 from .night_shift import NightShift
 from .note_ask import NoteAskRoutes
 from .oidc import OidcClient, OidcConfig, provider_name
-from .pages import PageRoutes
+from .pages import PageRoutes, register_actions
 from .parent_mode_routes import ParentModeRoutes
 from .passkey_store import PasskeyStore
 from .passkeys import PasskeyService
@@ -495,6 +495,7 @@ class ConsoleServer:
             self.night_desk.night_shift = self.night_shift
         #: Web Push to subscribed devices (#1812); None without a VAPID key or a state table.
         self.push = self._build_push(state_repo)
+        self.board_slots: dict[str, board_slots.BoardSlots] = {}
         self.app = self._build_app()
 
     def _background(self, coro: Any) -> None:
@@ -592,6 +593,8 @@ class ConsoleServer:
         r.add_patch(f"{API_PREFIX}/views/{{view_id}}", view_routes.patch)
         r.add_delete(f"{API_PREFIX}/views/{{view_id}}", view_routes.delete)
         page_routes = self._page_routes = PageRoutes(self.api, self._settings_repo)
+        register_actions(r, self, API_PREFIX, lambda req: req[IDENTITY])
+        board_slots.register(r, self, API_PREFIX, lambda req: req[IDENTITY])
         board_preview = PreviewRoutes(BOARDS, self._settings_repo, lambda req: req[IDENTITY])
         r.add_get(f"{API_PREFIX}/preview/boards", board_preview.read)
         r.add_post(f"{API_PREFIX}/preview/boards", board_preview.change)
@@ -1233,7 +1236,11 @@ class ConsoleServer:
         if not isinstance(repo, PageRepository):
             return []
         try:
-            return await self._page_routes.listed(repo)
+            pages = await self._page_routes.listed(repo)
+            for page in pages:
+                if page["kind"] == "board" and (slots := self.board_slots.get(page["slug"])):
+                    page.update(slots.public())
+            return pages
         except Exception:
             logger.exception("console: could not read pages")
             return []
@@ -2550,8 +2557,9 @@ class ConsoleServer:
     async def _workspace_brief(self, item_id: str) -> str | None:
         """What the item's agent is told beside the human's text: the Workspace
         instructions and, while the thread serves a goal, the goal (``[GOAL CONTEXT]``)."""
+        extra = await board_slots.brief(self, item_id)
         if self.workspace.root is None:
-            return None
+            return extra or None
         path = await self._workspace_path(item_id)
         brief = None
         if path:
@@ -2561,7 +2569,7 @@ class ConsoleServer:
                 # A saved binding can outlive its entry (e.g. after archiving).
                 # Optional context must not block a turn or its completion follow-up.
                 logger.warning("console: Workspace brief unavailable for %s: %s", _q(item_id), exc)
-        parts = [brief]
+        parts = [brief, extra]
         routes = getattr(self, "goal_routes", None)
         if routes is not None:
             parts.append(await routes.brief(item_id))

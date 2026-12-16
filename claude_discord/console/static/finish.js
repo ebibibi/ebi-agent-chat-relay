@@ -118,5 +118,5 @@ window.ConsoleFinish = (() => {
       text: finishing ? T.loading : `✅ ${label}` });
   }
 
-  return { button, finish, reopen, targets, completeMany };
+  return { button, finish, reopen, targets, completeMany, undoToast };
 })();

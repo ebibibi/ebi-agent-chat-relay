@@ -117,6 +117,11 @@ CREATE TABLE IF NOT EXISTS console_pages (
     expire_days INTEGER NOT NULL DEFAULT 0,
     kind TEXT NOT NULL DEFAULT 'list'
 );
+CREATE TABLE IF NOT EXISTS console_board_actions (
+    key TEXT PRIMARY KEY, page_slug TEXT NOT NULL, actor TEXT NOT NULL,
+    payload TEXT NOT NULL, created_at TEXT NOT NULL, effects TEXT
+);
+CREATE INDEX IF NOT EXISTS board_queue ON console_board_actions(page_slug, created_at);
 CREATE TABLE IF NOT EXISTS console_page_boards (
     page_slug TEXT PRIMARY KEY REFERENCES console_pages(slug) ON DELETE CASCADE,
     body TEXT NOT NULL,
@@ -626,6 +631,7 @@ class PageRepository:
         async with pooled_connect(self._db_path) as db:
             # Explicit: SQLite ignores ON DELETE CASCADE unless each connection turns it on.
             await db.execute("DELETE FROM console_page_items WHERE page_slug = ?", (slug,))
+            await db.execute("DELETE FROM console_board_actions WHERE page_slug = ?", (slug,))
             await db.execute("DELETE FROM console_page_boards WHERE page_slug = ?", (slug,))
             cursor = await db.execute("DELETE FROM console_pages WHERE slug = ?", (slug,))
             await db.commit()

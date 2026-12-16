@@ -160,3 +160,40 @@ class PageRoutes:
                 "Cache-Control": "private, max-age=300",
             },
         )
+
+
+def register_actions(
+    router: web.UrlDispatcher, server: Any, prefix: str, identity: Callable[[web.Request], str]
+) -> None:
+    from ..database import board_actions as actions
+
+    async def handle(request: web.Request) -> web.Response:
+        repo = getattr(server.api, "page_repo", None)
+        if not isinstance(repo, PageRepository) or not await BOARDS.active(server._settings_repo()):
+            return web.json_response({"error": "unavailable"}, status=404)
+        slug = request.match_info["slug"]
+        actor = identity(request)
+        try:
+            if request.method == "GET":
+                return web.json_response(
+                    await actions.result(repo, slug, request.match_info["key"], actor)
+                )
+            return web.json_response(
+                await actions.submit(
+                    repo,
+                    slug,
+                    actor,
+                    await request.json(),
+                    lambda files: server._reply_files(files)[1] is None,
+                )
+            )
+        except actions.ConflictError:
+            return web.json_response({"error": "stale action"}, status=409)
+        except PageNotFoundError:
+            return web.json_response({"error": "unknown board or action"}, status=404)
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+
+    path = prefix + "/pages/{slug}/actions"
+    router.add_post(path, handle)
+    router.add_get(path + "/{key}", handle)
