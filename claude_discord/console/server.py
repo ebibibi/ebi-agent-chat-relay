@@ -53,6 +53,7 @@ from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
 from .board import SessionInfo, ThreadSnapshot, build_board, trim_done
+from .board_preview import BOARDS, PreviewRoutes
 from .cli_login import CliLogin, login_commands
 from .cli_login_routes import CliLoginRoutes
 from .codex_compact import CompactError, compact_codex_session
@@ -590,7 +591,11 @@ class ConsoleServer:
         r.add_post(f"{API_PREFIX}/views", view_routes.add)
         r.add_patch(f"{API_PREFIX}/views/{{view_id}}", view_routes.patch)
         r.add_delete(f"{API_PREFIX}/views/{{view_id}}", view_routes.delete)
-        page_routes = PageRoutes(self.api)
+        page_routes = self._page_routes = PageRoutes(self.api, self._settings_repo)
+        board_preview = PreviewRoutes(BOARDS, self._settings_repo, lambda req: req[IDENTITY])
+        r.add_get(f"{API_PREFIX}/preview/boards", board_preview.read)
+        r.add_post(f"{API_PREFIX}/preview/boards", board_preview.change)
+        r.add_get(f"{API_PREFIX}/pages/{{slug}}/board", page_routes.board)
         SwitchRoutes(self.api, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         self.review_routes = ReviewRoutes(self, IDENTITY)
         self.review_routes.register(r, API_PREFIX)
@@ -1228,7 +1233,7 @@ class ConsoleServer:
         if not isinstance(repo, PageRepository):
             return []
         try:
-            return [p.as_dict() for p in await repo.list_pages()]
+            return await self._page_routes.listed(repo)
         except Exception:
             logger.exception("console: could not read pages")
             return []
@@ -2081,6 +2086,9 @@ class ConsoleServer:
     # -- slash commands ----------------------------------------------------
     def _backend_settings(self) -> Any:
         return getattr(getattr(self.api, "components", None), "backend_settings", None)
+
+    def _settings_repo(self) -> Any:
+        return getattr(self._backend_settings(), "repo", None)
 
     async def _command_key(self, item_id: str) -> tuple[int | None, web.Response | None]:
         """The thread key commands apply to: a console conversation or a watched chat thread."""

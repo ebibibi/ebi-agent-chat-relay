@@ -9,7 +9,9 @@ from typing import Any
 
 from aiohttp import web
 
+from ..database.board_schema import MAX_BOARD_BYTES
 from ..database.page_files import PageFileError
+from ..database.pages_boards import get_board, put_board
 from ..database.pages_cards import list_cards
 from ..database.pages_repo import (
     DEFAULT_ITEM_LIMIT,
@@ -63,6 +65,38 @@ async def handle_put_page(request: web.Request, repo: PageRepository | None) -> 
     async def action(pages: PageRepository) -> web.Response:
         page = await pages.put_page(_slug(request), await request.json())
         return web.json_response({"status": "stored", "page": page.as_dict()})
+
+    return await _guarded(repo, action)
+
+
+async def _board_body(request: web.Request) -> Any:
+    raw = await request.read()
+    # JSON escapes make the sent text longer than what is stored, never four times as long.
+    if len(raw) > 4 * MAX_BOARD_BYTES:
+        raise PageError(f"a board is at most {MAX_BOARD_BYTES} bytes")
+    try:
+        return json.loads(raw)
+    except RecursionError as exc:
+        raise PageError("the JSON is nested too deep") from exc
+    except ValueError as exc:  # bad JSON, bad UTF-8, or a number too long to read
+        raise PageError("Invalid JSON") from exc
+
+
+async def handle_put_board(request: web.Request, repo: PageRepository | None) -> web.Response:
+    """Replace what a page of kind ``board`` shows; ``warnings`` name what will not be drawn."""
+
+    async def action(pages: PageRepository) -> web.Response:
+        page, warnings = await put_board(pages, _slug(request), await _board_body(request))
+        return web.json_response(
+            {"status": "stored", "page": page.as_dict(), "warnings": list(warnings)}
+        )
+
+    return await _guarded(repo, action)
+
+
+async def handle_get_board(request: web.Request, repo: PageRepository | None) -> web.Response:
+    async def action(pages: PageRepository) -> web.Response:
+        return web.json_response((await get_board(pages, _slug(request))).as_dict())
 
     return await _guarded(repo, action)
 

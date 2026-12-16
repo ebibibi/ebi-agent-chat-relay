@@ -977,6 +977,8 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | POST | `/console/api/pages/{slug}` | Define a [page](console-pages.md) (also in every board as `pages`) |
 | GET / POST | `/console/api/pages/{slug}/items` | One page's items in one state (`?state=open`); register an item |
 | GET | `/console/api/pages/{slug}/cards` | One page's [cards](console-pages.md#one-card-per-piece-of-content) on one tab (`?state=open`) |
+| GET | `/console/api/pages/{slug}/board` | What a [board page](console-pages.md#board-pages-development-preview) shows (`?since=<sig>`); 404 while the preview is off |
+| GET / POST | `/console/api/preview/boards` | Whether board pages are shown; `{"enabled": true}` turns them on |
 | PATCH | `/console/api/pages/{slug}/items/{key}` | A person moves an item to `open`, `done` or `skipped`, optionally with the `result_url` of the post |
 | GET | `/console/api/pages/{slug}/files/{token}/{name}` | A file uploaded to a page, inline (`?download=1` to save) |
 | GET | `/console/api/switches` | Every [switch group](console-switches.md) with each switch's effective value |

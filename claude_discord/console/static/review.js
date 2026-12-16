@@ -458,7 +458,7 @@ window.ConsoleReview = (() => {
   }
   function close() {
     hidePanel();
-    const here = typeof state === "object" && state.view ? `#${state.view}${state.open ? "/" + state.open : ""}` : returnHash;
+    const here = typeof state === "object" && state.view ? viewHash() : returnHash;
     history.replaceState(null, "", here || "#focus");
   }
   function route() {

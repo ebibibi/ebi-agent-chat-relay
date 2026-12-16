@@ -25,6 +25,7 @@ The page appears in the menu at the next board refresh, with the number of open 
 | `title` | Required, up to 60 characters. Shown as given, so choose the language yourself |
 | `open_label`, `done_label`, `skip_label` | Optional button labels; the Console's own words otherwise |
 | `position` | Optional order in the menu |
+| `kind` | `list` (default) or `board` ([Board pages](#board-pages-development-preview)). Set when the page is made |
 | `fade_days`, `expire_days` | Optional days before an open item is dimmed, then skipped; 0 = never ([Fade and expire](#fade-and-expire)) |
 | `max_chars` | Optional default character limit for the items' `body` (0 or absent: none) |
 | `count` | How `body` is counted against the limit: `chars` (default) or `weighted` (see below) |
@@ -278,10 +279,85 @@ turning into debt. An open row a person should finish is dimmed (`faded`) once i
 Expiring runs when the board lists pages, at most once a minute. The age is `created_at`, so an
 item imported with an old `created_at` may be skipped at once.
 
+## Board pages (development preview)
+
+A page of kind `board` is a screen laid out from parts the Console owns: numbers, a tree or a list,
+text and links. You supply JSON, the Console draws it. It is the first step of
+[ADR-0048](adr/0048-build-console-screens-from-page-kinds-and-a-widget-catalog.md), so the format may
+still change. Anyone can write a board at any time, but the menu shows board pages only while
+**🧪 Development preview → 🧩 Board pages** is on. The address of a board is `/#page/<slug>`, and of
+one entry on it `/#page/<slug>/<node id>` (URL-encoded).
+
+```bash
+curl -s -X PUT "$CCDB_API_URL/api/pages/plan" -H "Content-Type: application/json" \
+  -d '{"title": "🗂 Plan", "kind": "board"}'
+
+curl -s -X PUT "$CCDB_API_URL/api/pages/plan/board" -H "Content-Type: application/json" -d '{
+  "schema": 1, "count": 1,
+  "facets": [{"id": "state", "label": "State", "default": ["active"], "values": [
+    {"id": "active", "label": "Active", "icon": "🟢"}, {"id": "paused", "label": "Paused", "icon": "💤"}]}],
+  "sections": [
+    {"id": "numbers", "widgets": [
+      {"type": "stat", "label": "Published", "value": 7, "target": 10, "bar": {"done": 7, "total": 10}}]},
+    {"id": "work", "title": "Work", "widgets": [
+      {"type": "tree", "layout": "cards", "nodes": [
+        {"id": "blog", "title": "Blog", "children": [
+          {"id": "blog/series", "title": "New series", "sub": "next: draft 3", "facets": {"state": "active"},
+           "cells": [{"type": "bar", "done": 2, "total": 5}, {"type": "chip", "text": "1 question", "tone": "attention", "detail": "ask"}],
+           "detail": [{"id": "ask", "title": "Question", "widgets": [{"type": "text", "text": "Which **title**?"}]}]},
+          {"id": "blog/archive", "title": "Clean up old posts", "facets": {"state": "paused"}}]}]}]}]}'
+```
+
+Each `PUT` replaces the whole board; `GET` on the same address returns it as stored. `kind` is set
+when the page is made and stays; a page without one is a `list`, as before. `400` says where the
+mistake is (`sections[0].widgets[0].nodes[2]: title is required`).
+
+| Board field | Meaning |
+|---|---|
+| `schema` | Required, `1` |
+| `state`, `message` | `ready` (default), `setup` or `error`, and a line shown on top |
+| `count` | The number beside the page in the menu |
+| `facets` | Up to 5 filters, each `{id, label, values: [{id, label, icon, tone, hint}], default: [value ids]}`. Without `default` every value is on |
+| `sections` | Up to 30, each `{id, title, hint, fold, widgets}`. One with a title can be folded; `fold` folds it at first |
+
+| Widget | Fields |
+|---|---|
+| `stat` | `label`, `value`, optional `target`, `previous`, `change`, `hint`, `tone`, `bar` (`done`, `total`) |
+| `tree` | `nodes`, optional `title`, `empty`, `layout`: `rows` (default; a flat list is a tree without children) or `cards` (one card per top node, its first level always in sight) |
+| `text` | `text` in Markdown (HTML is shown as text), optional `title` |
+| `links` | `items` of `{label, url, hint}`, optional `title` |
+
+A widget type this version does not know is stored as a marker, drawn as "cannot show this part",
+and named in `warnings`.
+
+| Node field | Meaning |
+|---|---|
+| `id`, `title` | Required. The id is unique on the board and stable: what a person opened is kept by it |
+| `icon`, `tone`, `sub` | An emoji, a colour, and a line under the title |
+| `cells` | Up to 12 small parts: `chip` (`text`, `tone`, `hint`, and a `url` or the id of a `detail` section it opens), `stat` (`label`, `value`, `target`, `tone`, `hint`), `bar` (`done`, `total`, `hint`), `tally` (`items` of `{icon, count, label}`) |
+| `detail` | Sections of widgets shown when the person opens the node |
+| `facets` | The node's value per filter, `{"state": "active"}` |
+| `keep` | Stay in sight whatever the filter |
+| `open` | Show the children at first |
+| `children` | Nodes below |
+
+`tone` is `accent`, `good`, `attention`, `bad`, `pending` or `dim`. A `url` is `http(s)` or a Console
+link (`/#focus/<id>`, `/#note/<path>`, `/#page/...`).
+
+**Filters.** A value switched off folds its nodes into one line that names them. A node stays when it
+is marked `keep` or something below it stays; a node without a value is a folder and goes only when
+everything with a value below it went. Filters do not reach into `detail`.
+
+**What the Console keeps.** Open, folded and filtered parts are remembered per page in the browser.
+A new board redraws only what changed, so the scroll position and the focus stay.
+
+Limits: 1 MiB per board as stored, 2,000 nodes, 8 levels, 50 widgets per section, 10,000 characters
+per text.
+
 ## What a page is not
 
-A page is one list with these actions. It does not lay out arbitrary content, and it does not post
-anywhere itself. Why a screen is data and not a plugin:
+A list page is one list with these actions, and a board page only shows what it was given. Neither
+runs code in the browser or posts anywhere itself. Why a screen is data and not a plugin:
 [ADR-0018](adr/0018-add-console-screens-as-registered-data.md); why posting fields are generic
 labels and attachments are stored by the relay, and why a piece of content is one card:
 [ADR-0028](adr/0028-make-pages-a-posting-queue-for-any-network.md).

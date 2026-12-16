@@ -142,7 +142,7 @@ const VIEWS = [
 ];
 // A built-in list, or a saved view (views.js) — known once the first board arrives.
 const isViewKey = (key) => VIEWS.some((v) => v.key === key && (!v.when || v.when())) || window.ConsoleViews.isKey(key) ||
-  key === window.ConsoleSecretary.VIEW;
+  key === window.ConsoleSecretary.VIEW || window.ConsoleBoards.isKey(key);
 const VIEW_KEYS = { f: "focus", o: "goals", i: "me", c: "candidate", a: "ai", u: "recent", t: "tree", w: "todo", d: "done" };
 
 const state = {
@@ -297,6 +297,7 @@ async function refresh() {
     state.places = data.places || [];
     window.ConsoleViews.onBoard(data.views || []);
     window.ConsolePages.onBoard(data.pages || []);
+    window.ConsoleBoards.onBoard(data.pages || []);
     window.ConsoleSwitches.onBoard();
     window.ConsoleReview.onBoard(data.reviews || []);
     window.ConsoleFocus.setGuide(data.guide || null);
@@ -405,6 +406,7 @@ function matches(item) {
 const isPinned = (i) => Boolean(i.pinned_at) && i.bucket !== "done";
 function visibleRows() {
   if (state.view === window.ConsoleSecretary.VIEW) return window.ConsoleSecretary.rows();
+  if (window.ConsoleBoards.active()) return []; // a board page draws itself (pageboard.js)
   const ungrouped = ungroupedRows();
   // Recent is a timeline: family regrouping would pull an older parent above its child.
   // Goals place each thread on its own (a child may serve another goal than its parent), so
@@ -615,7 +617,7 @@ function renderNav() {
       h("span", { text: `🔑 ${window.ConsoleAuth.label}` })),
   ].filter(Boolean));
   $("view-title").textContent = window.ConsoleViews.title() ||
-    (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]);
+    (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]) || window.ConsoleBoards.title();
   const hot = counts.me || 0;
   // A popped-out window is titled after its thread (solo.js).
   if (!window.ConsoleSolo.active()) document.title = hot ? `(${hot}) Ebi AI Console` : "Ebi AI Console";
@@ -630,6 +632,8 @@ function renderList() {
   const dash = state.view === "goals" && window.ConsoleGoals.dashboardOn();
   document.querySelector(".list-pane").classList.toggle("goals-dash-view", dash);
   if (!dash) { window.ConsoleGoalsDash.hide(); window.ConsoleGoalTree?.hide(); }
+  document.querySelector(".list-pane").classList.toggle("board-view", window.ConsoleBoards.active());
+  window.ConsoleBoards.paint();
   const list = $("list");
   const top = list.scrollTop;
   const edge = list.getBoundingClientRect().top;
@@ -662,7 +666,8 @@ function renderList() {
   window.ConsoleSecretary.replaceContent(list, ...nodes);
   window.ConsoleBulk?.toolbar();
   const empty = $("empty");
-  empty.hidden = rows.some((r) => r.item) || state.view === window.ConsoleSecretary.VIEW || state.view === "goals";
+  empty.hidden = rows.some((r) => r.item) || state.view === window.ConsoleSecretary.VIEW || state.view === "goals" ||
+    window.ConsoleBoards.active();
   empty.textContent = T.empty;
   const restored = anchor && [...list.querySelectorAll('.row')].find((row) => row.dataset.itemId === anchor.dataset.itemId && row.dataset.occurrence === anchor.dataset.occurrence);
   list.scrollTop = restored
@@ -1123,6 +1128,9 @@ function fillMessages(container, { force = false, toBottom = false } = {}) {
 }
 
 // ---------------------------------------------------------------- actions
+// The address of what is on screen; notes.js and review.js go back to it when they close.
+const viewHash = () => window.ConsoleBoards.active() ? window.ConsoleBoards.hash(state.view, state.open)
+  : "#" + state.view + (state.open ? "/" + state.open : "");
 function syncHash() {
   // A popped-out window keeps its own route (solo.js).
   if (window.ConsoleSolo.active()) return window.ConsoleSolo.syncHash();
@@ -1130,11 +1138,13 @@ function syncHash() {
   if (location.hash.startsWith("#note/")) return;
   // So does the review screen #review/… (review.js).
   if (location.hash.startsWith("#review/")) return;
-  const target = "#" + state.view + (state.open ? "/" + state.open : "");
+  const target = viewHash();
   if (location.hash !== target) history.replaceState(null, "", target);
 }
 function readHash() {
   if (location.hash.startsWith("#review/")) return; // review.js opens its own screen
+  const page = window.ConsoleBoards.parse(location.hash);
+  if (page) { window.ConsoleBoards.open(page); return; }
   const [view, item] = location.hash.slice(1).split("/");
   if (isViewKey(view)) state.view = view;
   if (item) { state.open = item; state.selected = item; }

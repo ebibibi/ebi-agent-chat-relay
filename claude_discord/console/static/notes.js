@@ -441,7 +441,7 @@ window.ConsoleNotes = (() => {
     if (panel) panel.hidden = true;
     current = null;
     if (window.ConsoleNoteAsk) window.ConsoleNoteAsk.stop();
-    const here = typeof state === "object" && state.view ? `#${state.view}${state.open ? "/" + state.open : ""}` : returnHash;
+    const here = typeof state === "object" && state.view ? viewHash() : returnHash;
     history.replaceState(null, "", here || "#focus");
   }
   function route() {
