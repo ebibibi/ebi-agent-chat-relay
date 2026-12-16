@@ -50,6 +50,8 @@
 - **集中モード** — 🎯 1つのスレッドだけを全画面で、または 🔁 返事が必要なスレッドを1件ずつ連続で。
   送信すると次のスレッドが開きます。AIが見積もった「あなたの所要時間」（⚡ すぐ／⏱ 少し／🧘 じっくり）で絞れるので、
   5分しかないときは「すぐ」だけを片付けられます。
+- **別ウィンドウに切り出す** — 🪟 1つのスレッドだけを専用のウィンドウ（たとえば2台目のモニター）に出しておき、
+  メインのコンソールでは別の作業を続けられます。切り出したウィンドウでもメインと同じように出力が流れ、送信もできます。
 - **「誰のボールか」で仕分け** — ❓ 回答待ち、👀 レビュー待ち、📋 あなたのタスク、⚠️ 失敗、実行中、
   待機中、完了。エージェントはリレー経由で結果を報告するので、追加のプロンプトなしでボードが正確に保たれます。
 - **ワンタップで答える** — エージェントがあなたの判断を必要とすると、決定カードが届きます。
@@ -64,6 +66,8 @@
   エージェントがすぐ取りかかります。
 - **検索・共有・まとめて完了** — 会話の中身を検索、スレッドリンクをコピー、複数スレッドをまとめて完了
   （親を完了すると子も完了）。
+- **[ボードページ](../console-pages.md#board-pages-development-preview)** — **🧪 Development preview → 🧩 Board pages** をオンにすると、
+  エージェントやスクリプトが `PUT /api/pages/{slug}/board` で登録した JSON を、数値やツリー、テキスト、リンクとして表示できます。
 
 <img src="../images/readme/ja/console-mobile.png" alt="スマートフォンで見たコンソール" width="260" align="right">
 
@@ -141,11 +145,11 @@
 - **同時実行数をその場で変更。** 動いているエージェントの数、つまり請求額を思いどおりに保てます。
 
 ```text
-Ship storefront v2.0              Claude Opus 5.5     マネージャー: 計画・レビュー・あなたへの質問
- ├─ Implement checkout flow       Codex gpt-6.1-sol   実行中
- ├─ Write E2E tests               Codex gpt-6.1-sol   実行中
- ├─ Security review of PR #128    Codex gpt-6.1-sol   完了
- └─ Update API reference          Local gpt-oss:120b  レビュー待ち
+Ship storefront v2.0              Claude Opus 5.5     manager: plans, reviews, asks you
+ ├─ Implement checkout flow       Codex gpt-6.1-sol   running
+ ├─ Write E2E tests               Codex gpt-6.1-sol   running
+ ├─ Security review of PR #128    Codex gpt-6.1-sol   done
+ └─ Update API reference          Local gpt-oss:120b  waiting for your review
 ```
 
 ---
@@ -204,6 +208,9 @@ uv run ccdb start
 | [Ebi AI Console](../console.md) · [バックエンド](../backends.md) · [Teams セットアップ](../teams-setup.md) | 詳細解説（英語） |
 | [セキュリティ](../SECURITY.md) · [実行環境](../execution-environments.md) · [ADR](../adr/) | 設計判断の理由（英語） |
 
+Discord 経由の ingest では、回答の正本を `ccdb-answer.md` として添付し、プレーンテキストでプレビューできるように同じ内容の `ccdb-answer.txt` も添付します。
+ヘッドレスの Console では `result_id` を使ってポーリングし、回答を取得します。詳しくは [ingest API ガイド](guide/features.md)をご覧ください。
+
 ---
 
 ## 🤝 コントリビュート — 人間もエージェントも歓迎
@@ -219,7 +226,10 @@ Claude Code や Codex でコントリビュートを試すのにぴったりの�
   [バグ報告](https://github.com/ebibibi/ebi-agent-chat-relay/issues/new?template=bug_report.md)はとても助かります。
 - 💡 **アイデア**は[機能リクエスト](https://github.com/ebibibi/ebi-agent-chat-relay/issues/new?template=feature_request.md)へ。
 
-セットアップは `uv sync --dev` の 1 コマンド。進め方は **[CONTRIBUTING.md](CONTRIBUTING.md)** を読んでください。
+外部からの PR も歓迎します。**DCO や CLA への署名は不要**で、貢献にはプロジェクトと同じ MIT ライセンスが適用されます。
+各 PR で Issue を閉じます。メンテナーが実行を承認すると CI が始まり、マージのたびに自動でリリースされます。
+
+セットアップは `uv sync --dev` の 1 コマンド。Fork からリリースまでの流れは **[CONTRIBUTING.md](CONTRIBUTING.md)** をご覧ください。セキュリティ上の問題は公開 Issue を避け、[非公開で報告](../../.github/SECURITY.md)してください。
 
 ---
 
