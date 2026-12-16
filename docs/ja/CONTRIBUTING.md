@@ -3,32 +3,57 @@
 > **注意:** これは英語のオリジナルドキュメントを自動翻訳したものです。
 > 内容に相違がある場合は、[英語版](../../CONTRIBUTING.md)が優先されます。
 
-# claude-code-discord-bridge へのコントリビューション
+# Ebi Agent Chat Relay へのコントリビューション
 
 コントリビューションに興味を持っていただきありがとうございます！このプロジェクトは Claude Code によって構築されており、人間と AI エージェント両方からのコントリビューションを歓迎します。
+
+## 外部からのプルリクエストも歓迎します
+
+コラボレーターの権限は不要です。バグ修正、テスト、ドキュメントの修正、翻訳は事前相談なしでリポジトリを Fork して PR を開けます。
+
+- **DCO も CLA も不要です。** 署名や `Signed-off-by` 行の追加は不要です。PR を開くと、貢献にもプロジェクトと同じ MIT ライセンスを適用することに同意したものとみなされます。
+- **AI が書いた PR も歓迎します。** Claude Code、Codex など、どのツールでも構いません。人が書いた場合と同じく、動作し、テスト済みで、内容を説明できることが条件です。
+- **大きな変更**（バックエンドやフロントエンドの追加、セキュリティモデルや公開設定の変更）は、実装に時間をかける前に Issue か [Discussions](https://github.com/ebibibi/ebi-agent-chat-relay/discussions) で設計について合意してください。
+- **セキュリティ上の問題は公開 Issue に書かず、非公開で報告してください。** 手順は [`.github/SECURITY.md`](../../.github/SECURITY.md) にあります。
+
+## Fork からリリースまで
+
+| 手順 | 内容 | 担当 |
+|---|---|---|
+| 1. Issue | `main` 宛ての PR は Issue を閉じる必要があります（`require-linked-issue` チェック）。既存の Issue を選ぶか、問題と完了条件を書いて新規作成します | あなた |
+| 2. ブランチ | Fork して `main` からブランチを作ります（命名規則は後述） | あなた |
+| 3. PR | `main` 宛てに PR を開き、説明に `Closes #<issue>` を書きます。チェック項目はテンプレートにあります | あなた |
+| 4. CI の実行承認 | 安全のため、外部からの Fork では毎回承認が必要です。変更内容の評価とは別の手続きです。数日以上待っている場合は PR にコメントしてください | メンテナー |
+| 5. CI | `test (3.12)` と `test (3.13)` で `ruff check`、`ruff format --check`、`pyright`、`pytest`（ブランチカバレッジ 75% 以上）を実行します。CodeQL（`Analyze`）と `require-linked-issue` を含む全チェックの通過が必要です | 自動 |
+| 6. レビュー | オーナーの PR は自動承認されますが、外部の PR はすべてメンテナーがレビューします。質問や修正依頼が届くことがあります | メンテナー |
+| 7. マージ | `main` に squash merge します | メンテナー |
+| 8. リリース | マージごとにパッチ版を自動リリースします（[バージョニング](#バージョニング)参照）。手動でバージョンを上げる必要はありません | 自動 |
+
+自分の変更と無関係な原因で CI が失敗した場合は、PR にその旨を書いてください。チェックの無効化やカバレッジ基準の引き下げは避けてください。
 
 ## ブランチワークフロー
 
 シンプルな PR ベースのワークフローである **GitHub Flow** を使用しています:
 
 ```
-main（常にリリース可能）
-  ├── feature/add-xxx   → PR → CI 通過 → レビュー → マージ
-  ├── fix/issue-123     → PR → CI 通過 → レビュー → マージ
-  └── （main への直接プッシュは禁止）
+main (always releasable)
+  ├── feature/add-xxx   → PR → CI passes → review → merge
+  ├── fix/issue-123     → PR → CI passes → review → merge
+  └── (direct push to main is not allowed)
 ```
 
 ### 手順
 
-1. リポジトリを **Fork**（書き込み権限がある場合はブランチを作成）
-2. `main` から**ブランチを作成**:
+1. **Issue を作成または選択**（PR で閉じる必要があります）
+2. リポジトリを **Fork**（書き込み権限がある場合はブランチを作成）
+3. `main` から**ブランチを作成**
    ```bash
    git checkout -b feature/your-feature-name
    ```
-3. **変更を加える** — コードを書き、テストを追加
-4. ブランチを **Push** して `main` に対して **PR を開く**
-5. **CI が自動実行** — Python 3.12/3.13 でテスト + lint、CodeQL セキュリティスキャン
-6. CI が通過しレビューされたら、`main` に**マージ**
+4. **変更を加える** — コードを書き、テストを追加
+5. ブランチを **Push** し、説明に `Closes #<issue>` を書いて `main` 宛てに **PR を開く**
+6. メンテナーが承認すると **CI が実行**され、Python 3.12/3.13 でテスト、lint、型チェックと CodeQL セキュリティスキャンが行われます
+7. CI とレビューを通過すると `main` に **squash merge** されます
 
 ### ブランチ命名
 
@@ -43,7 +68,7 @@ main（常にリリース可能）
 git clone https://github.com/ebibibi/ebi-agent-chat-relay.git
 cd ebi-agent-chat-relay
 uv sync --dev
-make setup   # git hooks を登録（クローン後に一度だけ実行）
+make setup   # register git hooks (one-time per clone)
 ```
 
 > **`make setup` は必須です** — 新しくクローンするたびに実行してください。`.githooks/` の pre-commit hook を有効化し、ステージされた Python ファイルの自動フォーマットと lint を行います。
@@ -68,10 +93,10 @@ PR を提出する前にすべてのテストが通過している必要があ�
 ```bash
 git worktree add ../wt-my-feature -b feature/my-feature
 cd ../wt-my-feature
-make dev-on    # ~/.ccdb-dev-worktree を書き込んでボットを再起動
-# ... Discord 上で変更を実際に操作して確認 ...
-make dev-off   # マーカーを削除して本体ツリーに戻して再起動
-make drift     # ボットは origin/main の最新コードを動かしているか？
+make dev-on    # write ~/.ccdb-dev-worktree and restart the bot
+# ... exercise the change on Discord ...
+make dev-off   # remove the marker and restart back onto the main tree
+make drift     # is the bot running the newest code on origin/main?
 ```
 
 `make dev-on` は worktree のパスを `~/.ccdb-dev-worktree` に書き込みます。
@@ -186,14 +211,15 @@ Discord の自動アーカイブ期間はスレッド作成時に確定し、既
 
 1. リポジトリを Fork してフィーチャーブランチを作成
 2. 新機能のテストを書く
-3. プッシュ前にローカルで実行:
+3. プッシュ前に CI と同じコマンドをローカルで実行します。
    ```bash
-   uv run ruff check claude_discord/
-   uv run ruff format --check claude_discord/
-   uv run pytest tests/ -v
+   uv run ruff check claude_discord/ claude_teams/
+   uv run ruff format --check claude_discord/ claude_teams/
+   uv run pyright claude_discord/ claude_teams/
+   uv run pytest tests/ --cov=claude_discord --cov-branch --cov-fail-under=75
    ```
-4. 何を・なぜという明確な説明を付けて PR を提出
-5. CI が自動実行 — すべてのチェックが通過する必要があります
+4. 何をなぜ変更したかを明記し、Issue を閉じる PR を提出します（`Closes #123`）
+5. メンテナーの承認後に CI が実行されます。 すべてのチェックが通過する必要があります
 
 ## バージョニング
 

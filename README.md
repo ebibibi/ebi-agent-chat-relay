@@ -70,6 +70,9 @@ question first: **"what do I do now?"**
   conversation the console owns (no chat app needed).
 - **Search, share, finish in bulk** — search inside conversations, copy thread links, and complete
   several threads at once (a parent completes its children too).
+- **[Board pages](docs/console-pages.md#board-pages-development-preview)** — turn on
+  **🧪 Development preview → 🧩 Board pages** to see numbers, trees, text and links
+  that agents or scripts publish as JSON via `PUT /api/pages/{slug}/board`.
 
 <img src="docs/images/readme/console-mobile.png" alt="The console on a phone" width="260" align="right">
 
