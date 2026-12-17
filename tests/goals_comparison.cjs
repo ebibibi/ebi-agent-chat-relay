@@ -26,9 +26,11 @@ async function compare(browser, device, viewport) {
     const selector = legacy
       ? {
           tree: '.gtr-card',
+          archive: '.gtr-card',
           setup: '.goal-setup',
           empty: '.gd-add-goal',
           dashboard: '.gd-card',
+          threads: '.gd-card',
           limit: '.gd-card',
         }[mode]
       : mode === 'setup'
@@ -61,7 +63,103 @@ async function compare(browser, device, viewport) {
   const board = page.locator('#page-board');
   const dialog = page.locator('dialog').last();
   const submit = () => dialog.locator('form button.primary').click();
-  if (mode === 'setup') {
+  if (mode === 'threads') {
+    const section = board.locator('[data-section="all"]');
+    await section.locator('.pb-section-head button').first().click();
+    const row = section.locator('[data-node^="all:"]').first();
+    await row.locator('.pb-detail-btn').click();
+    const list = section.locator('.pb-threads').first();
+    await list.getByText('Prepare release', { exact: true }).waitFor();
+    await list.locator('details summary').first().click();
+    await list
+      .locator('details')
+      .getByText(/Review copy/)
+      .first()
+      .waitFor();
+    const childCopies = await list
+      .getByText(/Review copy/)
+      .filter({ visible: true })
+      .count();
+    await page.screenshot({
+      path: path.join(process.env.GOALS_COMPARE, mode + '-' + device + '-children.png'),
+    });
+    const done = list.getByRole('button', { name: /完了|Done/ }).last();
+    assert.equal(await list.getByText('Old draft', { exact: true }).count(), 0);
+    await done.click();
+    await list.getByText('Old draft', { exact: true }).waitFor();
+    await page.screenshot({
+      path: path.join(process.env.GOALS_COMPARE, mode + '-' + device + '-detail.png'),
+    });
+    await page.reload();
+    await list.getByText('Old draft', { exact: true }).waitFor();
+    await done.click();
+    assert.equal(await list.getByText('Old draft', { exact: true }).count(), 0);
+    assert.equal(writes.length, 0);
+    const picker = list.locator('.row[data-item-id="t1"] select.pb-place').first();
+    const other = await picker.locator('option').filter({ hasText: 'Hire someone' }).getAttribute('value');
+    const moved = page.waitForResponse((r) => r.url().includes(endpoint + 'place'));
+    await picker.selectOption(other);
+    const response = await moved;
+    assert.equal(response.status(), 200);
+    const sent = response.request().postDataJSON();
+    assert.equal(sent.item, 't1');
+    assert.equal(sent.node, other);
+    assert(sent.token);
+    assert.equal(childCopies, 1, 'the child belongs under its parent exactly once');
+  } else if (mode === 'archive') {
+    const changes = [];
+    await page.route(/\/items\/t[56]\/(done|reopen)$/, (route) => {
+      const req = route.request();
+      changes.push([req.method(), new URL(req.url()).pathname.split('/').slice(-2).join('/')]);
+      return route.fulfill({ json: {} });
+    });
+    const toggle = board.locator('[data-section="all"] .pb-section-head button').first();
+    await toggle.click();
+    const lost = board.locator('[data-node="lost0"]');
+    assert.match(await lost.innerText(), /Work\/Client\/_archive\/Survey/);
+    await page.reload();
+    await lost.waitFor();
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    await lost.getByRole('button').first().click();
+    const finish = dialog.getByRole('button', { name: /完了.*1.*2|Finish.*1.*2/ });
+    await finish.waitFor();
+    assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    await page.screenshot({
+      path: path.join(process.env.GOALS_COMPARE, mode + '-' + device + '-detail.png'),
+    });
+    const decide = async (accept) => {
+      const prompt = page.waitForEvent('dialog');
+      const click = finish.click();
+      const d = await prompt;
+      assert.match(d.message(), /Survey 5/);
+      assert.match(d.message(), /Survey 6/);
+      await (accept ? d.accept() : d.dismiss());
+      await click;
+    };
+    await decide(false);
+    assert.deepEqual(changes, []);
+    await decide(true);
+    const undo = page.locator('.toast.undo button.btn');
+    await undo.waitFor();
+    assert.deepEqual(changes, [
+      ['POST', 't5/done'],
+      ['POST', 't6/done'],
+    ]);
+    // Exercise reopen even when the modal blocks Undo, then fail on the obstruction.
+    const reachable = await undo.evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+    if (!reachable) await page.keyboard.press('Escape');
+    const reopened = page.waitForResponse('**/items/t6/reopen');
+    await undo.click();
+    await reopened;
+    assert.deepEqual(changes.slice(2), [
+      ['POST', 't5/reopen'],
+      ['POST', 't6/reopen'],
+    ]);
+    assert(reachable, 'Undo must be clickable without closing another dialog');
+  } else if (mode === 'setup') {
     await board.locator('input').fill('02_Contexts/Work/focus.md');
     await board.locator('form button.primary').click();
     await board
@@ -126,6 +224,17 @@ async function compare(browser, device, viewport) {
     assert.equal(await compose.inputValue(), 'Record a demo');
     await quick.first().click();
     assert.equal(writes.length, 0);
+    await quick.first().click();
+    await compose.fill('Record a demo\nPortrait');
+    const started = page.waitForResponse((r) => r.url().includes(endpoint + 'actions'));
+    await board.locator('.pb-compose button.primary').click();
+    assert.equal((await started).status(), 200);
+    await compose.waitFor({ state: 'hidden' });
+    assert.deepEqual(
+      writes.map((w) => w.id),
+      ['quick/' + key],
+    );
+    assert.deepEqual(writes.shift().values, { text: 'Record a demo\nPortrait' });
     await button(card, /操作|Manage/).click();
     await dialog
       .getByText(/Ship it/)
@@ -142,22 +251,47 @@ async function compare(browser, device, viewport) {
     });
     if (mode === 'tree') {
       await button(dialog, /AIに相談|^Ask AI$/).click();
-      await dialog.locator('textarea').evaluate((area) => {
-        const canvas = document.createElement('canvas');
-        const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), (c) => c.charCodeAt(0));
-        const data = new DataTransfer();
-        data.items.add(new File([bytes], 'image.png', { type: 'image/png' }));
-        area.dispatchEvent(
-          new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
-        );
-      });
-      await dialog.locator('.paste-item:not(.busy) img').waitFor();
-      await submit();
-      await page.locator('dialog.pb-dialog').first().waitFor({ state: 'hidden' });
+      const pasteImage = async () => {
+        await dialog.locator('textarea').evaluate((area) => {
+          const canvas = document.createElement('canvas');
+          const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), (c) => c.charCodeAt(0));
+          const data = new DataTransfer();
+          data.items.add(new File([bytes], 'image.png', { type: 'image/png' }));
+          area.dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+          );
+        });
+        await dialog.locator('.paste-item:not(.busy) img').waitFor();
+        await submit();
+        await page.locator('dialog.pb-dialog').first().waitFor({ state: 'hidden' });
+      };
+      await pasteImage();
       assert.equal(writes[1].values.text, '');
       assert.equal(writes[1].values.files.length, 1);
       assert(writes[1].values.files[0].endsWith('.png'));
       assert.equal(writes[1].scope, key);
+      await button(board, /目標ノート全体をAIに相談|Ask AI about all goals/).click();
+      await pasteImage();
+      const whole = writes.pop();
+      assert.equal(whole.id, 'ask');
+      assert.equal(whole.scope, undefined);
+      assert.equal(whole.values.files.length, 1);
+      assert.equal(whole.values.text, '');
+      const project = board.locator('[data-node="f:Work/Client/Website"]');
+      const active = board.locator('[data-focus="facet:state/active"]');
+      await project.waitFor();
+      await active.click();
+      assert.equal(await project.count(), 0);
+      assert.match(await board.locator('.pb-notice').innerText(), /1/);
+      const more = board.locator('.pb-more').first();
+      await more.click();
+      await project.waitFor();
+      assert.equal(await more.getAttribute('aria-expanded'), 'true');
+      await more.click();
+      assert.equal(await project.count(), 0);
+      await active.click();
+      await project.waitFor();
+      assert.equal(await board.locator('.pb-notice').count(), 0);
       const toggle = board.locator('.pb-toggle[aria-pressed=false]').first();
       const focus = await toggle.getAttribute('data-focus');
       await toggle.click();

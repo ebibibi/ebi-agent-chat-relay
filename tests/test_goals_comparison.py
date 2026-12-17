@@ -4,6 +4,7 @@ import asyncio
 import os
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp import web
@@ -153,13 +154,68 @@ async def test_edit_and_order(pair):
 @pytest.mark.skipif(
     not os.getenv("GOALS_COMPARE"), reason="Set GOALS_COMPARE to a screenshot directory"
 )
-@pytest.mark.parametrize("mode", ["tree", "dashboard", "setup", "empty", "limit"])
+@pytest.mark.parametrize(
+    "mode", ["tree", "dashboard", "setup", "empty", "limit", "archive", "threads"]
+)
 @pytest.mark.parametrize("device,width,height", [("desktop", 1440, 1000), ("phone", 390, 844)])
 async def test_browser(pair, notes, mode, monkeypatch, device, width, height):
     from claude_discord.console import goals
 
-    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1" if mode == "tree" else "0")
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1" if mode in ("tree", "archive") else "0")
     path = "02_Contexts/Work/focus.md"
+    server = pair.client.console_server
+    captured = []
+
+    async def intercept(item_id, *args):
+        captured.append(await server.work_repo.get(item_id))
+        return web.json_response({"item": {}}, status=201)
+
+    start = AsyncMock(side_effect=intercept)
+    monkeypatch.setattr(server, "_start_guarded", start)
+    if mode == "threads":
+        read = server._board_items
+
+        async def family():
+            rows = await read()
+            return [
+                {
+                    **rows[0],
+                    "id": f"t{i}",
+                    "thread_id": str(i),
+                    "title": title,
+                    "parent_id": "t1" if i == 2 else None,
+                    "status": "done" if i == 3 else "idle",
+                    "bucket": "done" if i == 3 else "idle",
+                    "running": False,
+                }
+                for i, title in enumerate(["Prepare release", "Review copy", "Old draft"], 1)
+            ]
+
+        monkeypatch.setattr(server, "_board_items", family)
+    if mode == "archive":
+        directory = notes / "02_Contexts/Work/Client/_archive/Survey"
+        directory.mkdir(parents=True)
+        (directory / "status.md").write_text("# Survey\n")
+        read = server._board_items
+
+        async def archived_items():
+            rows = await read()
+            return rows + [
+                {
+                    **rows[0],
+                    "id": f"t{i}",
+                    "thread_id": str(i),
+                    "title": f"Survey {i}",
+                    "workspace_path": "Work/Client/Survey",
+                    "workspace_source": "recorded",
+                    "status": "idle",
+                    "bucket": "idle",
+                    "running": False,
+                }
+                for i in (5, 6)
+            ]
+
+        monkeypatch.setattr(server, "_board_items", archived_items)
     if mode == "setup":
         monkeypatch.setenv("XDG_CONFIG_HOME", str(notes / "empty-config"))
     if mode == "empty":
@@ -168,14 +224,19 @@ async def test_browser(pair, notes, mode, monkeypatch, device, width, height):
         goals.save_config(path, 2)
     monkeypatch.setattr(pair.client.console_server, "_files_dir", lambda: notes.parent / "uploads")
 
+    asks = []
+
     async def ask(request):
         body = await request.json()
         assert len(body["files"]) == 1 and body["files"][0].endswith(".png")
         assert body["goal_tree"] and body["path"] == path
-        assert body["revision"] and body["pillar"]
+        assert body["revision"]
+        asks.append(body)
         return web.json_response({"item": {}})
 
     monkeypatch.setattr(pair.routes.ask, "ask", ask)
+    if mode in ("dashboard", "tree"):
+        original_id = (await pair.read(API + "/goals"))["goals"][0]["id"]
     proc = await asyncio.create_subprocess_exec(
         "node",
         str(Path(__file__).with_name("goals_comparison.cjs")),
@@ -186,6 +247,19 @@ async def test_browser(pair, notes, mode, monkeypatch, device, width, height):
         str(height),
     )
     assert await proc.wait() == 0
+    if mode == "tree":
+        assert [a.get("pillar") for a in asks] == [original_id, None]
+    if mode in ("dashboard", "tree"):
+        start.assert_awaited_once()
+        item = captured[0]
+        assert (item.title, item.note) == ("Record a demo", "Portrait")
+        assert item.workspace_path == "Work/Client/Website"
+        assert list(item.tags) == ["goal:" + original_id]
+        final = (await pair.read(API + "/goals"))["goals"][0]
+        assert final["title"] == "Concurrent winner"
+        assert list((await server.work_repo.get(item.id)).tags) == ["goal:" + final["id"]]
+    else:
+        start.assert_not_awaited()
 
 
 @pytest.mark.parametrize("archived", [False, True])
@@ -330,3 +404,25 @@ async def test_start_and_suggest(pair, monkeypatch):
     assert len(calls) == 2 and calls[-1]["tags"] == ["goal:" + second["id"]]
     assert calls[-1]["start"] and second["title"] in calls[-1]["title"]
     assert "next step" in calls[-1]["note"].lower()
+
+
+async def test_ask_project(pair, monkeypatch):
+    tree = await pair.read(API + "/goals/tree")
+    key = "f:Work/Client/Website"
+    node = tree["nodes"][key]
+    calls = []
+
+    async def ask(request):
+        calls.append(await request.json())
+        return web.json_response({"item": {"thread_id": "42"}})
+
+    monkeypatch.setattr(pair.routes.ask, "ask", ask)
+    await pair.send(await pair.detail(key), "ask", text="What next?")
+    assert calls == [
+        dict(
+            path="02_Contexts/Work/Client/Website/status.md",
+            revision=node["revision"],
+            goal_tree=True,
+            text="What next?",
+        )
+    ]
