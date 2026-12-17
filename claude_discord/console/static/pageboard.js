@@ -104,7 +104,8 @@ window.ConsoleBoards = (() => {
     mine.loading = true;
     try {
       const since = mine.sig ? `?since=${encodeURIComponent(mine.sig)}` : "";
-      const data = await api(`/pages/${encodeURIComponent(mine.slug)}/board${since}`);
+      const language = pageOf(mine.slug)?.pull ? (since ? "&" : "?") + "lang=" + document.documentElement.lang : "";
+      const data = await api(`/pages/${encodeURIComponent(mine.slug)}/board${since}${language}`);
       if (!data.unchanged) Object.assign(mine, { board: data.board || null, updatedAt: data.updated_at || "" });
       Object.assign(mine, { sig: data.sig, version, error: null });
     } catch (err) { mine.error = err.message; }
@@ -171,6 +172,13 @@ window.ConsoleBoards = (() => {
       fold: (id, to) => change("folded", id, to),
       showsMore: (id) => Boolean(ui.more[id]),
       toggleMore: (id) => change("more", id, !ui.more[id]),
+      composing: shown.composing,
+      compose: (id) => {
+        shown.composing = id;
+        dirty = true;
+        paint();
+        if (id) box().querySelector(".pb-compose textarea, .pb-compose input")?.focus();
+      },
       detailOf: (id) => Boolean(ui.detail[id]),
       openDetail,
     };
@@ -366,6 +374,6 @@ window.ConsoleBoards = (() => {
     });
   }
   const placements = () => (pages || []).filter(p=>p.placements);
-  return { chips, placements, shortcut, sync, reload: () => { if (active()) { shown.version = null; shown.error = null; check(); } }, active, isKey, title, parse, route, hash, open, onBoard, paint, hide,
+  return { isPull: slug => pageOf(slug)?.pull, chips, placements, shortcut, sync, reload: () => { if (active()) { shown.version = null; shown.error = null; check(); } }, active, isKey, title, parse, route, hash, open, onBoard, paint, hide,
     keyOf: (slug) => `page:${slug}` };
 })();

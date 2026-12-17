@@ -86,6 +86,9 @@ window.ConsoleBoardWidgets = (() => {
             "data-focus": `node:${node.id}`, onclick: () => board.toggle(node.id, !state.open) }, title)
             : h("span", { class: "pb-node" }, title),
           (node.cells || []).map((c) => cell(c, node, board)),
+          node.compose && board.compose ? h("button", {type:"button", class:"btn pb-chip tone-accent",
+            "aria-expanded": String(state.composing), "aria-pressed": String(state.composing),
+            text:board.action(node.compose).label, onclick:()=>board.compose(state.composing ? null : node.id)}) : null,
           ...(node.actions || []).map(id => board.button(id)),
           detail ? h("button", { type: "button", class: "pb-chip pb-detail-btn", "aria-expanded": state.detail ? "true" : "false",
             "aria-label": `${l.detail}: ${node.title}`, "data-focus": `detail:${node.id}`, text: `${state.detail ? "▾" : "▸"} ${l.detail}`,
@@ -100,7 +103,13 @@ window.ConsoleBoardWidgets = (() => {
     // The first level under a card is always in sight; a card itself does not fold.
     const open = head || board.isOpen(node);
     const detail = node.detail ? board.detailOf(node.id) : null;
-    const out = [line(node, depth, { head, fixed: head, open, off: Boolean(seen?.off), detail: Boolean(detail) }, board)];
+    const composing = Boolean(node.compose && board.composing === node.id);
+    const out = [line(node, depth, { composing, head, fixed: head, open, off: Boolean(seen?.off), detail: Boolean(detail) }, board)];
+    if (composing) {
+      const action = board.action(node.compose);
+      out.push(plain("compose:" + node.id, action, () =>
+        h("li", {class:"pb-compose pb-detail"}, board.form(action, () => board.compose(null)))));
+    }
     if (detail) {
       out.push({ ...plain(`d:${node.id}`, "", () => h("li", { class: "pb-detail", "data-detail": node.id }, h("div", { class: "pb-inner" }))),
         inner: sections(node.detail, board, `${node.id}\n`) });
@@ -153,6 +162,9 @@ window.ConsoleBoardWidgets = (() => {
   function sections(list, board, scope = "") {
     return list.map((s) => {
       const id = `${scope}${s.id}`;
+      // Keep secretary ranking across batches of ids (500 per widget).
+      const widgets = s.widgets.length > 1 && s.widgets.every(w => w.type === "decisions" && !w.title)
+        ? [{...s.widgets[0], ids: s.widgets.flatMap(w => w.ids)}] : s.widgets;
       const closed = Boolean(s.title) && board.isFolded(id, Boolean(s.fold));
       return { ...plain(`s:${s.id}`, [s.title, s.hint, closed], () => h("section", { class: "pb-section", "data-section": s.id },
         s.title ? h("h2", { class: "pb-section-head" }, h("button", { type: "button", "aria-expanded": closed ? "false" : "true",
@@ -160,7 +172,7 @@ window.ConsoleBoardWidgets = (() => {
         h("span", { class: "pb-caret", "aria-hidden": "true", text: closed ? "▸" : "▾" }), h("span", { text: s.title }))) : null,
         s.hint && !closed ? h("p", { class: "pb-hint dim", text: s.hint }) : null,
         h("div", { class: "pb-widgets pb-inner" }))),
-      inner: closed ? [] : s.widgets.map((w) => widget(w, board, `${id}\n`)) };
+      inner: closed ? [] : widgets.map((w) => widget(w, board, `${id}\n`)) };
     });
   }
 

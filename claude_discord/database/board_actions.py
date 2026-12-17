@@ -53,13 +53,17 @@ def values_for(
                 raise ValueError
         except ValueError as exc:
             raise BoardError(f"invalid {kind}") from exc
+    if action.get("require_any") and not any(
+        v.strip() if isinstance(v, str) else v for v in values.values()
+    ):
+        raise BoardError(action["require_any"])
     return values
 
 
 def effects_for(raw: Any, actions: dict[str, Any]) -> list[dict[str, Any]]:
     allowed = {
         "reload": set(),
-        "toast": {"text", "undo"},
+        "toast": {"text", "undo", "thread"},
         "confirm": {"text", "action"},
         "open": {"kind", "target"},
         "panel": {"widgets"},
@@ -73,6 +77,8 @@ def effects_for(raw: Any, actions: dict[str, Any]) -> list[dict[str, Any]]:
         effect: dict[str, Any] = {"type": kind}
         if kind in ("toast", "confirm"):
             effect["text"] = _text(item, "text", 500, kind, required=True)
+            if "thread" in item:
+                effect["thread"] = target({"target": item["thread"]}, "thread")
             ref = "action" if kind == "confirm" else "undo"
             if ref in item or kind == "confirm":
                 aid = item.get(ref)

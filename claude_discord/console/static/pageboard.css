@@ -104,7 +104,10 @@ a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
 .pb-field textarea { resize:vertical; }
 .pb-threads,.pb-decisions { list-style:none; padding:0; margin:0; }
 .pb-threads > li { padding:7px; border-bottom:1px solid var(--line); }
-.pb-threads .guide-link { margin-right:auto; }
+.pb-threads .guide-link { margin-right:auto; max-width:100%; overflow-wrap:anywhere; }
+.pb-threads > li > details { grid-column:1 / -1; min-width:0; width:100%; }
+.pb-threads > .row { grid-template-columns:22px minmax(0,1fr) auto; }
+.pb-threads .pb-threads > li { padding-inline:0; }
 .pb-dialog { width:min(600px,95vw); max-height:90vh; background:var(--panel); color:inherit; border:1px solid var(--line); border-radius:12px; }
 .pb-dialog::backdrop { background:#0008; }
 @media (max-width:600px) {
