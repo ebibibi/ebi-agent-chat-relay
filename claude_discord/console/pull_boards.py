@@ -18,6 +18,7 @@ from aiohttp import web
 
 from ..database.board_actions import ConflictError, effects_for, values_for
 from ..database.board_schema import BoardError, check_board, declaration
+from ..database.pages_repo import PageRepository
 from .board_preview import BOARDS
 from .unchanged import signed_response
 from .vault import VaultConflictError
@@ -104,8 +105,10 @@ class Runtime:
         self.pending: dict[str, Any] = {}
         self.counts: dict[str, int] = {}
         self.menu_slots: dict[str, tuple[int, dict[str, Any]]] = {}
-        if os.getenv("CCDB_GOALS_BOARD") == "1":
-            self.enable_goals()
+        from .goals_board import Goals
+
+        self.builtin = Goals.slug
+        self.providers[self.builtin] = Goals(tree)
         directory = os.getenv("CCDB_BOARD_PROVIDERS_DIR")
         if directory and Path(directory).is_absolute() and Path(directory).is_dir():
             for file in sorted(Path(directory).glob("*.py")):
@@ -129,10 +132,14 @@ class Runtime:
                 except Exception:
                     log.error("Board provider %r failed to load", file.name)
 
-    def enable_goals(self):
-        from .goals_board import Goals
+    async def optional_boards(self) -> bool:
+        repo = getattr(self.server.api, "page_repo", None)
+        return isinstance(repo, PageRepository) and await BOARDS.active(
+            self.server._settings_repo()
+        )
 
-        self.providers[Goals.slug] = Goals(self.routes.tree)
+    async def available(self, slug: str) -> bool:
+        return slug == self.builtin or await self.optional_boards()
 
     async def tick(self):
         for slug, p in self.providers.items():
@@ -144,11 +151,7 @@ class Runtime:
 
     async def slots(self, slug: str):
         p = self.providers.get(slug)
-        if (
-            p is None
-            or not hasattr(p, "placements")
-            or not await BOARDS.active(self.server._settings_repo())
-        ):
+        if p is None or not hasattr(p, "placements") or not await self.available(slug):
             return None
         try:
             return await p.placements(Context(self, slug, "", "en"))
@@ -157,11 +160,12 @@ class Runtime:
             return None
 
     async def menu(self, pages):
-        if not self.providers or not await BOARDS.active(self.server._settings_repo()):
-            return pages
+        preview = len(self.providers) > 1 and await self.optional_boards()
         # An installed slug owns its namespace even if a push snapshot exists.
         pages = [p for p in pages if p["slug"] not in self.providers]
         for slug, p in self.providers.items():
+            if slug != self.builtin and not preview:
+                continue
             page = dict(
                 slug=slug,
                 title=p.title,
@@ -192,9 +196,9 @@ class Runtime:
         return await self.handle(request, request[IDENTITY])
 
     async def handle(self, request, actor):
-        if not await BOARDS.active(self.server._settings_repo()):
-            raise web.HTTPNotFound()
         slug = request.match_info["slug"]
+        if not await self.available(slug):
+            raise web.HTTPNotFound()
         provider = self.providers[slug]
         ctx = Context(self, slug, actor, "ja" if request.query.get("lang") == "ja" else "en")
         try:

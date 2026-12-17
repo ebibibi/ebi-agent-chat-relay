@@ -92,8 +92,9 @@ class GoalCycle:
 
     async def describe(self, tree: dict[str, Any]) -> None:
         rows = await self._read()
+        enabled = await BOARDS.active(self.tree.server._settings_repo())
         for key, node in tree["nodes"].items():
-            if eligible(tree, key):
+            if (enabled or key in rows) and eligible(tree, key):
                 node["cycle_revision"] = revision(tree, key)
         for key, row in rows.items():
             if row["revision"] != tree["nodes"].get(key, {}).get("cycle_revision"):
@@ -109,6 +110,8 @@ class GoalCycle:
         key, on = body.get("node"), body.get("on")
         if not isinstance(key, str) or not isinstance(on, bool):
             raise web.HTTPBadRequest()
+        if on and not await BOARDS.active(self.tree.server._settings_repo()):
+            raise web.HTTPNotFound()
         async with self.lock:
             rows = await self._read()
             if not on:

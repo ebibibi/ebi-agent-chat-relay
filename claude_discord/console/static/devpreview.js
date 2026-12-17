@@ -11,8 +11,7 @@ window.ConsoleDevPreview = (() => {
   // it, and its row is left out. `after` shows the change without a reload.
   const FEATURES = [
     { key: "goal_tree", path: "/preview/goal-tree", id: "dp-goal-tree", after: async () => {
-      // The goals screen asks the server again, which now answers with (or without) the tree.
-      if (window.ConsoleGoals) { await window.ConsoleGoals.load(true); if (typeof render === "function") render(); }
+      window.ConsoleBoards.reload();
     } },
     // Board pages come and go with the page list, which travels with the board.
     { key: "boards", path: "/preview/boards", id: "dp-boards", after: () => (typeof refresh === "function" ? refresh() : null) },
@@ -26,7 +25,7 @@ window.ConsoleDevPreview = (() => {
       writes: "While it is on, the tree's actions (put in, move, remove) write one goal: line in the frontmatter of the folder's note (AGENTS.md or status.md). Turning the preview off leaves those lines in place; nothing else reads them, so they are harmless." },
       boards: { label: "🧩 Board pages",
         desc: "Shows pages that sessions, scripts and jobs supply as data: numbers, trees, text and links, drawn by the Console. They appear under 📋 Pages in the menu.",
-        writes: "Turning the preview off only hides these pages. Nothing is deleted." },
+        writes: "Turning this off hides optional boards and pauses daily follow-up. Goals stays visible." },
       forced: "The server turns this on (CCDB_CONSOLE_GOAL_TREE), so it cannot be switched off here.",
       nostore: "This deployment has no settings store, so it cannot be switched here.",
       saved: (name, v) => `${name}: ${v ? "on" : "off"}`,
@@ -39,7 +38,7 @@ window.ConsoleDevPreview = (() => {
       writes: "オンの間、木の操作（入れる・移す・外す）は、そのフォルダのノート（AGENTS.md / status.md）の frontmatter に goal: の1行を書きます。オフに戻しても書いた goal: は残りますが、ほかの画面は読まないので害はありません。" },
       boards: { label: "🧩 差し込みページ",
         desc: "セッション・スクリプト・定期ジョブがデータとして送ったページ（数字・木・文章・リンク）を、Console の部品で表示します。メニューの「📋 ページ」に並びます。",
-        writes: "オフに戻すと、これらのページが見えなくなるだけです。データは消えません。" },
+        writes: "オフにすると追加のページが非表示になり、毎日の確認が一時停止します。目標画面は引き続き使えます。" },
       forced: "サーバーの設定（CCDB_CONSOLE_GOAL_TREE）で常にオンです。ここでは切り替えられません。",
       nostore: "この環境には設定の保存先がないため、ここでは切り替えられません。",
       saved: (name, v) => `「${name}」を${v ? "オン" : "オフ"}にしました`,

@@ -956,7 +956,7 @@ class View:
 
 class Goals:
     slug = "goals-preview"
-    title = "🧭 Goals · β"
+    title = "🧭 Goals"
 
     def __init__(self, tree):
         self.cycle = GoalCycle(tree)
@@ -1118,10 +1118,10 @@ class Goals:
 
     async def placements(self, ctx):
         d = await ctx.call(ctx.runtime.routes.goals.read)
+        ctx.runtime.counts[self.slug] = d.get("active", 0)
         if not d["available"]:
             return None
-        ctx.runtime.counts[self.slug] = d["active"]
-        nodes = {"unlinked": ctx.tr("自動", "Automatic")}
+        nodes = {"unlinked": ctx.tr("自動", "Automatic"), "none": ctx.tr("目標なし", "No goal")}
         membership = {}
         for g in d["goals"]:
             node = "p:" + g["id"]
@@ -1131,6 +1131,8 @@ class Goals:
         placements = {}
         for i in await ctx.items():
             node, reason = membership.get(i["id"], ("unlinked", "—"))
+            if goals.chosen_goal(i) == "none":
+                node = "none"
             placements[i["id"]] = Placement(
                 node, reason, signature({"tags": i.get("tags", []), "note": d["note"]["revision"]})
             )
@@ -1143,9 +1145,8 @@ class Goals:
                 != token
             ):
                 return False
-            tags = goals.with_goal_tag(
-                current.get("tags", []), None if node == "unlinked" else node[2:]
-            )
+            choice = None if node == "unlinked" else node.removeprefix("p:")
+            tags = goals.with_goal_tag(current.get("tags", []), choice)
             ctx.actor = actor
             await ctx.call(ctx.server.patch_item, {"tags": sorted(tags)}, method="PATCH", item=item)
             return True

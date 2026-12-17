@@ -79,14 +79,14 @@ async function open(t, storage = {}, hash = '#secretary') {
   return {page, posted, errors, fetched};
 }
 
-test('one display mode: goals is the home, the secretary sits after Focus, no switch', {timeout: 30000}, async (t) => {
+test('one display mode: goals is the home, the secretary sits before Focus, no switch', {timeout: 30000}, async (t) => {
   const {page, errors} = await open(t, {}, '');
   assert.equal(await page.evaluate(() => state.view), 'goals');
   assert.equal(await page.locator('.mode-switch').count(), 0);
   const nav = await page.locator('#nav-views > button').allInnerTexts();
   assert.match(nav[0], /目標/);
-  assert.match(nav[1], /今やること/);
-  assert.match(nav[2], /🗂 秘書/);
+  assert.match(nav[2], /今やること/);
+  assert.match(nav[1], /🗂 秘書/);
   assert.deepEqual(errors, []);
 });
 

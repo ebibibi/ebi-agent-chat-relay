@@ -88,7 +88,7 @@ test('A board opens from the menu and is drawn from data only', {timeout: 60000}
   assert.equal(await page.locator('#view-title').textContent(), '🗂 企画ボード');
   assert.match(await entry.getAttribute('class'), /active/);
   assert.equal(await page.locator('#list').isVisible(), false);
-  assert.equal(await page.locator('#goals-dash').isVisible(), false);
+  assert.equal(await page.locator('#page-board').isVisible(), true);
 
   assert.match(await page.locator('.pb-stat').first().innerText(), /今月の公開数\s+7\s+目標 10/);
   assert.equal(await node(page, 'f:video/a').locator('.pb-name').textContent(), hostile);

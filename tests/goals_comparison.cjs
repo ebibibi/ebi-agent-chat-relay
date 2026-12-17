@@ -10,7 +10,7 @@ async function compare(browser, device, viewport) {
   const errors = [],
     writes = [];
   const pages = [];
-  for (const variant of ['legacy', 'provider']) {
+  for (const variant of ['home', 'provider']) {
     const page = await browser.newPage({ viewport, locale: 'ja-JP', serviceWorkers: 'block' });
     pages.push(page);
     page.on('pageerror', (e) => errors.push(e.message));
@@ -21,27 +21,16 @@ async function compare(browser, device, viewport) {
       if (req.url().includes(endpoint + 'actions')) writes.push(req.postDataJSON());
       return route.continue({ headers: { ...req.headers(), authorization: 'Bearer ' + 't'.repeat(40) } });
     });
-    const legacy = variant === 'legacy';
-    await page.goto(base + (legacy ? '' : '#page/goals-preview'));
-    const selector = legacy
-      ? {
-          tree: '.gtr-card',
-          structure: '.gtr-card',
-          branches: '.gd-card',
-          tasks: '.gd-card',
-          archive: '.gtr-card',
-          setup: '.goal-setup',
-          empty: '.gd-add-goal',
-          dashboard: '.gd-card',
-          threads: '.gd-card',
-          limit: '.gd-card',
-        }[mode]
-      : mode === 'setup'
+    await page.goto(base + (variant === 'home' ? '' : '#page/goals-preview'));
+    const selector = mode === 'setup'
         ? '#page-board form'
         : '#page-board button.primary, #page-board .pb-tree';
     try {
       await page.locator(selector).first().waitFor();
-      const root = page.locator(legacy ? '#goals-tree, #goals-dash, .goal-setup' : '#page-board');
+      const root = page.locator('#page-board');
+      assert.equal(await page.evaluate(() => state.view), 'goals');
+      assert.equal(await page.locator('#nav-views button').first().getAttribute('aria-current'), 'page');
+      assert.equal(await page.locator('#nav-views button').filter({hasText:/🧭/}).count(), 1);
       if (!['setup', 'empty'].includes(mode)) {
         await root
           .getByText(/Launch the website/)
@@ -502,6 +491,12 @@ async function compare(browser, device, viewport) {
     await page.goto(base + '#focus');
     await page.waitForFunction(() => state.view === 'focus');
     assert.equal(await board.isVisible(), false);
+    await page.goto(base + '#goals');
+    await board.waitFor();
+    await page.evaluate(() => localStorage.setItem('pb-home','goals-preview'));
+    await page.goto(base);
+    await board.waitFor();
+    assert.equal(await page.evaluate(() => state.view), 'goals');
   }
   assert.deepEqual(errors, []);
   await Promise.all(pages.map((p) => p.close()));

@@ -6,7 +6,7 @@ window.ConsoleBoardLive = (() => {
   let sequence = 0;
   const lang = (ja, en) => (document.documentElement.lang === "ja" ? ja : en);
   const paste = () => window.ConsolePaste;
-  const current = (slug) => state.view === "page:" + slug && $("page-board").querySelector(".pb-inner");
+  const current = (slug) => state.view === window.ConsoleBoards.keyOf(slug) && $("page-board").querySelector(".pb-inner");
   const byThread = (id) => state.items.find((i) => i.thread_id === id);
   const button = (text, run, cls = "btn") =>
     h("button", {

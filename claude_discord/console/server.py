@@ -1235,10 +1235,8 @@ class ConsoleServer:
     async def _page_list(self) -> list[dict[str, Any]]:
         """Pages added over ``/api/pages``, sent with every board so the menu stays current."""
         repo = getattr(self.api, "page_repo", None)
-        if not isinstance(repo, PageRepository):
-            return []
         try:
-            pages = await self._page_routes.listed(repo)
+            pages = await self._page_routes.listed(repo) if isinstance(repo, PageRepository) else []
             for page in pages:
                 if page["kind"] == "board" and (slots := self.board_slots.get(page["slug"])):
                     page.update(slots.public())
