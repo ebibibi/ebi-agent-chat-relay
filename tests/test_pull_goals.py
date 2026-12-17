@@ -158,6 +158,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
                     "running": i == 1,
                     "bucket": "ai" if i == 1 else "me",
                     "title": f"Review {i}",
+                    "parent_id": "t1" if i == 2 else None,
                 }
                 for i in (1, 2)
             ],
