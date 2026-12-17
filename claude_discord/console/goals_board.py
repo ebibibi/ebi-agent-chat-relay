@@ -10,6 +10,7 @@ from . import goals
 from . import project_status as ps
 from .board_slots import BoardSlots, Placement
 from .goal_cycle import GoalCycle
+from .goal_tree_check import subtree
 from .pull_boards import Context
 from .unchanged import signature
 
@@ -32,6 +33,14 @@ def section(key, title, *widgets, **kwargs):
 
 def chip(text, **kwargs):
     return dict(type="chip", text=str(text)[:60], **kwargs)
+
+
+def next_milestone(node):
+    bar = node.get("rollup") or node.get("milestones") or {}
+    upcoming = bar.get("next") or {}
+    return " · ".join(str(upcoming[k]) for k in ("date", "project", "name") if upcoming.get(k))[
+        :500
+    ]
 
 
 def live(ids, full=False):
@@ -223,6 +232,8 @@ class View:
             )
             if m["delta"] is not None:
                 cells.append(chip(f"Δ {m['delta']}"))
+        elif n["kind"] == "pillar":
+            cells.append(chip(t("指標未設定", "No metric set"), tone="dim"))
         if p := n.get("progress"):
             level = {
                 "none": t("活動なし", "Quiet"),
@@ -240,7 +251,7 @@ class View:
                     type="bar",
                     done=bar["done"],
                     total=bar["total"],
-                    hint=str((bar.get("next") or {}).get("name") or "")[:500],
+                    hint=next_milestone(n),
                 )
             )
         tally = [
@@ -252,12 +263,12 @@ class View:
             cells.append(dict(type="tally", items=tally))
         nxt = (
             n.get("next")
-            or n.get("focus")
             or (g.get("next_step") or {}).get("text")
             or (bar.get("next") or {}).get("name")
         )
-        if nxt:
-            out["sub"] = str(nxt)[:500]
+        focus = n.get("focus")
+        if focus or nxt:
+            out["sub"] = " · ".join(str(x)[:245] for x in (focus, nxt) if x)
         if cycle := self.tree.get("cycles", {}).get(key):
             status = cycle["status"]
             label = {
@@ -271,8 +282,6 @@ class View:
             cells.append(chip(t("⚠ 要確認", "⚠ Review"), tone="attention", action="detail/" + key))
         ids = self.ids(n.get("items", []))
         if busy and self.tree:
-            from .goal_tree_check import subtree
-
             keys = {i for k in subtree(self.tree, key) for i in self.tree["nodes"][k]["items"]}
             ids = list(
                 dict.fromkeys(
@@ -341,6 +350,18 @@ class View:
                     bar=dict(done=r["linked"], total=r["total"]),
                 )
             )
+        activity = d["activity"]
+        if activity["warn"] and activity["started"]:
+            days = activity["days"]
+            stats.append(
+                dict(
+                    type="stat",
+                    tone="attention",
+                    label=t(f"未配置の活動 · {days}日", f"Unplaced activity · {days} days"),
+                    value=f"{activity['unplaced'] / activity['started']:.0%}",
+                    hint=f"{activity['unplaced']} / {activity['started']}",
+                )
+            )
         opts = {}
         if d["limit"] and d["active"] >= d["limit"]:
             opts["confirm"] = t(
@@ -397,11 +418,21 @@ class View:
                     + [k for k, n in nodes.items() if not n["parent"]]
                 )
             )
-            cards = [self.node(nodes[k]) for k in roots]
+            cards = [self.node(nodes[k]) for k in roots if nodes[k]["where"] != "out"]
+            excluded = [self.node(nodes[k]) for k in roots if nodes[k]["where"] == "out"]
+            if excluded:
+                self.sections.append(
+                    section(
+                        "excluded",
+                        t("対象外・配置を戻す", "Excluded · restore placement"),
+                        dict(type="tree", nodes=excluded),
+                        fold=True,
+                    )
+                )
         else:
             cards = [
                 self.node({**g, "id": "p:" + g["id"], "pillar": g["id"], "kind": "pillar"})
-                for g in self.goals.values()
+                for g in sorted(self.goals.values(), key=lambda g: not g.get("focus"))
             ]
         self.sections.append(
             section("tree", t("目標", "Goals"), dict(type="tree", layout="cards", nodes=cards))
@@ -618,6 +649,16 @@ class View:
             )
             if v
         ]
+        if milestone := next_milestone(n):
+            info.append(t("次のマイルストーン · ", "Next milestone · ") + milestone)
+        if g and (progress := g.get("progress")):
+            week, month, done = (progress[k] for k in ("started_7", "started_30", "done_30"))
+            info.append(
+                t(
+                    f"開始 7日 {week}件・30日 {month}件／完了 30日 {done}件",
+                    f"Started in 7 days: {week} · 30 days: {month} · Finished in 30 days: {done}",
+                )
+            )
         widgets: list[dict[str, Any]] = (
             [dict(type="text", text="\n\n".join(info)[:10000])] if info else []
         )
@@ -656,8 +697,6 @@ class View:
         if tools:
             widgets.append(buttons(*tools))
         if (n.get("rollup") or {}).get("total"):
-            from .goal_tree_check import subtree
-
             projects = [self.tree["nodes"][k] for k in sorted(subtree(self.tree, key))]
             rows = [
                 dict(
@@ -988,30 +1027,35 @@ class Goals:
         elif kind == "task":
             await ctx.call(routes.workspace.change, {**v, "revision": args[v["path"]]})
         elif kind in ("place", "rebind"):
-            if kind == "place":
-                options = args.pop("options")
-                result = await ctx.call(routes.tree.place, {**args, "value": options[v["value"]]})
-                handler = routes.tree.place
-                restore = dict(
-                    path=args["path"], value=result["previous"], revision=result["revision"]
-                )
-            else:
-                result = await ctx.call(routes.tree.rebind, {**args, **v})
-                handler = routes.tree.rebind
-                restore = {"restore": result["restore"]}
+            if kind == "rebind":
+                return await self.move(ctx, routes.tree.rebind, {**args, **v})
+            value = args.pop("options")[v["value"]]
+            move = {**args, "value": value}
+            key = ctx.scope
+            tree = (await self.view(ctx)).tree
+            node = tree["nodes"][key]
+            if value == "none" and node["follow"]:
+                affected = subtree(tree, key)
+                count = node["follow"]
+                title = node["title"]
 
-            async def undo(c):
-                await c.call(handler, restore)
-                return [RELOAD]
+                async def exclude(c):
+                    latest = (await self.view(c)).tree
+                    if key not in latest.get("nodes", {}) or subtree(latest, key) != affected:
+                        raise ConflictError
+                    return await self.move(c, routes.tree.place, move)
 
-            return [
-                RELOAD,
-                dict(
-                    type="toast",
-                    text=t("移動しました", "Moved"),
-                    undo=ctx.follow(t("取り消す", "Undo"), undo),
-                ),
-            ]
+                return [
+                    dict(
+                        type="confirm",
+                        text=t(
+                            f"「{title}」と配下の{count}件を目標の木から外しますか？",
+                            f"Exclude {title} and {count} folders beneath it from the goal tree?",
+                        ),
+                        action=ctx.follow(t("対象外にする", "Exclude"), exclude),
+                    )
+                ]
+            return await self.move(ctx, routes.tree.place, move)
         elif kind in ("warnings", "check"):
             report = await ctx.call(
                 routes.tree.check.read, query={"node": args["node"]} if args["node"] else {}
@@ -1036,6 +1080,28 @@ class Goals:
                 )
             ]
         return [RELOAD]
+
+    @staticmethod
+    async def move(ctx, handler, values):
+        result = await ctx.call(handler, values)
+        restore = (
+            {"restore": result["restore"]}
+            if "restore" in result
+            else dict(path=values["path"], value=result["previous"], revision=result["revision"])
+        )
+
+        async def undo(c):
+            await c.call(handler, restore)
+            return [RELOAD]
+
+        return [
+            RELOAD,
+            dict(
+                type="toast",
+                text=ctx.tr("移動しました", "Moved"),
+                undo=ctx.follow(ctx.tr("取り消す", "Undo"), undo),
+            ),
+        ]
 
     async def tick(self, ctx):
         await self.cycle.tick()

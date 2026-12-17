@@ -189,6 +189,8 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
         URL + "/actions?lang=ja", headers=WRITE, json={"id": pillar["id"], "token": "read"}
     )
     detail = (await jp.json())["panel"]
+    info = next(s for s in detail["sections"] if s["id"] == "info")
+    assert "次のマイルストーン · 2026-12-20 · Website · Launch" in str(info)
     task_section = next(s for s in detail["sections"] if s["id"] == "tasks")
     assert task_section["title"] == "次のアクション（7件）"
     rows = next(w for w in task_section["widgets"] if w["type"] == "tree")["nodes"]
@@ -443,3 +445,56 @@ async def test_stalled_moves(console, notes, tmp_path, monkeypatch):
         server.providers.routes.goals, "_human_at", AsyncMock(return_value={"42": old})
     )
     assert "14日動いていません" in str(await read(pillars[0]))
+
+
+async def test_exclude_confirm_conflict_and_restore(console, notes, tmp_path, monkeypatch):
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    focus = notes / "02_Contexts/Work/focus.md"
+    focus.write_text(
+        focus.read_text().replace(
+            "- see [[02_Contexts/Work/Client/Website/status|website]]",
+            "- **Projects**: Work/Client",
+        )
+    )
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
+    server.providers.enable_goals()
+    await preview(console, True)
+    key = "f:Work/Client"
+    agents = notes / "02_Contexts/Work/Client/AGENTS.md"
+
+    async def send(action, scope="", status=200, **values):
+        response = await console.post(
+            URL + "/actions?lang=ja",
+            headers=WRITE,
+            json=dict(id=action["id"], token=action["token"], scope=scope, values=values),
+        )
+        assert response.status == status, await response.text()
+        return await response.json()
+
+    async def board():
+        return (await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json())["board"]
+
+    async def place(value):
+        link = next(a for a in (await board())["actions"] if a["id"] == "detail/" + key)
+        panel = (await send(link))["panel"]
+        action = next(a for a in panel["actions"] if a["id"] == "place")
+        return (await send(action, key, value=value))["effects"][0]
+
+    original = agents.read_text()
+    prompt = await place("対象外")
+    assert prompt["type"] == "confirm" and "配下の1件" in prompt["text"]
+    assert agents.read_text() == original
+    agents.write_text(original + "Concurrent edit\n")
+    await send(prompt["action"], status=409)
+    assert agents.read_text() == original + "Concurrent edit\n"
+    prompt = await place("対象外")
+    await send(prompt["action"])
+    assert "goal: none" in agents.read_text()
+    sections = {s["id"]: s for s in (await board())["sections"]}
+    assert key not in str(sections["tree"])
+    assert sections["excluded"]["fold"] and key + "/Website" in str(sections["excluded"])
+    await place("親に従う")
+    restored = await board()
+    assert key + "/Website" in str(next(s for s in restored["sections"] if s["id"] == "tree"))
+    assert "goal: none" not in agents.read_text()
