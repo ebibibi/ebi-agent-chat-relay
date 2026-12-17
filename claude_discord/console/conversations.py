@@ -145,13 +145,13 @@ class ConversationRepository:
                     "SELECT * FROM console_conversations WHERE thread_key = ?", (thread_key,)
                 )
             )
-        return _to_conversation(rows[0]) if rows else None
+        return row_to_conversation(rows[0]) if rows else None
 
     async def list_all(self) -> list[Conversation]:
         async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await db.execute_fetchall("SELECT * FROM console_conversations")
-        return [_to_conversation(r) for r in rows]
+        return [row_to_conversation(r) for r in rows]
 
     async def set_name(self, thread_key: int, name: str) -> None:
         async with pooled_connect(self._db_path) as db:
@@ -239,7 +239,7 @@ class ConversationRepository:
         return [_to_message(r) for r in reversed(list(rows))]
 
 
-def _to_conversation(row: aiosqlite.Row) -> Conversation:
+def row_to_conversation(row: aiosqlite.Row) -> Conversation:
     return Conversation(
         thread_key=int(row["thread_key"]),
         name=row["name"],

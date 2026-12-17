@@ -274,6 +274,16 @@ class TriageRepository:
             rows = await db.execute_fetchall("SELECT * FROM ai_triage")
         return {r["item_id"]: _to_triage(r) for r in rows}
 
+    async def many(self, item_ids: Iterable[str]) -> dict[str, Triage]:
+        """The rows of *item_ids* only: the board does not need the ones of old items."""
+        async with pooled_connect(self._db_path) as db:
+            db.row_factory = aiosqlite.Row
+            rows = await db.execute_fetchall(
+                "SELECT * FROM ai_triage WHERE item_id IN (SELECT value FROM json_each(?))",
+                (json.dumps(list(item_ids)),),
+            )
+        return {r["item_id"]: _to_triage(r) for r in rows}
+
     async def get(self, item_id: str) -> Triage | None:
         async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row

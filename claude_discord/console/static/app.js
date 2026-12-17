@@ -289,6 +289,8 @@ async function refresh() {
     // An unchanged poll redraws nothing: rebuilding hundreds of rows every few
     // seconds is what makes a phone stutter. Relative times still tick once a minute.
     if (data.unchanged) {
+      // A page that computes itself asks to be read again while the board stays the same.
+      if (data.pages) window.ConsoleBoards.onBoard(data.pages);
       if (Date.now() - state.renderedAt >= STALE_RENDER_MS) { state.renderedAt = Date.now(); render(); }
       return;
     }
