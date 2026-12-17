@@ -17,7 +17,7 @@ window.ConsoleBoardLive = (() => {
         const b = e.currentTarget;
         b.disabled = true;
         try {
-          await run();
+          await run(b);
         } catch (err) {
           toast(err.message);
         } finally {
@@ -44,7 +44,7 @@ window.ConsoleBoardLive = (() => {
     await refresh();
   }
 
-  async function operation(slug, a) {
+  async function operation(slug, a, origin) {
     if (a.kind === "start") {
       if (
         confirm(
@@ -66,9 +66,9 @@ window.ConsoleBoardLive = (() => {
         )
       )
         return;
-      // The Undo toast must be reachable outside the modal, including on phones.
-      document.querySelectorAll("dialog.pb-dialog").forEach(d => d.close());
       const result = await ConsoleFinish.completeMany(ids);
+      // Only dismiss the initiating panel. Another panel may have opened while saving.
+      if (result.completed.length && origin?.open) origin.close();
       await refresh();
       if (result.errors.size) toast([...result.errors.values()].join(" · "));
       if (result.completed.length)
@@ -159,7 +159,7 @@ window.ConsoleBoardLive = (() => {
     }
   }
 
-  async function invoke(slug, a, values) {
+  async function invoke(slug, a, values, origin) {
     if (!current(slug)) return;
     if (a.form && !values) {
       const d = panel(form(slug, a, () => d.close()));
@@ -180,7 +180,7 @@ window.ConsoleBoardLive = (() => {
           document.querySelectorAll("dialog.pb-dialog").forEach(d=>d.close());
         effects(slug,data.effects);
       }
-      if (data.operation) await operation(slug, data.operation);
+      if (data.operation) await operation(slug, data.operation, origin);
       if (data.key) {
         toast(lang("受け付けました", "Queued"));
         poll(slug, path + "/" + data.key);
@@ -305,9 +305,10 @@ window.ConsoleBoardLive = (() => {
     const draw = () => {
       const show = localStorage.getItem(key) === "1";
       list.replaceChildren();
+      // Build selected rows first so a child keeps its controls even when nested.
+      const rows = new Map();
       for (const i of items) {
         if (!show && i.bucket === "done") continue;
-        const children = state.items.filter((c) => c.parent_id === i.id && (show || c.bucket !== "done"));
         const line =
           w.style === "full"
             ? rowNode({ item: i, depth: 0, children: false, rowKey: key + i.id })
@@ -322,22 +323,26 @@ window.ConsoleBoardLive = (() => {
                     .join(" · "),
                 }),
               );
-        if (children.length)
-          line.append(
-            h(
-              "details",
-              { onclick: (e) => e.stopPropagation() },
-              h("summary", { class: "tag", text: "↳ " + children.length }),
-              children.map((c) =>
-                button(
-                  (T.st[c.status] || c.status) + " · " + (c.title || c.id),
-                  () => openItem(c.id),
-                  "guide-link",
-                ),
-              ),
-            ),
-          );
+        rows.set(i.id, line);
         list.append(line);
+      }
+      const groups = new Map();
+      for (const child of state.items) {
+        const parent = rows.get(child.parent_id);
+        if (!parent || (!show && child.bucket === "done")) continue;
+        const row = rows.get(child.id);
+        if (row?.contains(parent)) continue; // Invalid cyclic parent links.
+        if (!groups.has(parent)) {
+          const group = h("ul", {class: "pb-threads"});
+          groups.set(parent, group);
+          parent.append(h("details", {onclick: e => e.stopPropagation()},
+            h("summary", {class: "tag"}), group));
+        }
+        const group = groups.get(parent);
+        group.append(row || h("li", {}, button(
+          (T.st[child.status] || child.status) + " · " + (child.title || child.id),
+          () => openItem(child.id), "guide-link")));
+        group.previousElementSibling.textContent = "↳ " + group.childElementCount;
       }
       if (count)
         list.append(
@@ -360,7 +365,9 @@ window.ConsoleBoardLive = (() => {
     const map = new Map(actions.map((a) => [a.id, a]));
     const actionButton = (id, label) => {
       const a = map.get(id);
-      return button(label || a.label, () => invoke(slug, a), "btn pb-chip tone-" + (a.tone || "accent"));
+      return button(label || a.label,
+        b => invoke(slug, a, undefined, b.closest("dialog.pb-dialog")),
+        "btn pb-chip tone-" + (a.tone || "accent"));
     };
     function live(w, key) {
       if (w.type === "decisions") {

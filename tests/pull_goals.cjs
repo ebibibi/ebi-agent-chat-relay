@@ -84,19 +84,48 @@ const path = require('node:path');
         await page.locator('dialog.pb-dialog form button.primary').click();
         await page.locator('#page-board').getByText(name==='desktop'?'Launch the website · Summer':'Launch the website · Autumn',{exact:true}).first().waitFor();
         const calls=[];
+        let fail=false, hold;
         await page.route(/items\/t[56]\/(done|reopen)$/,route=>{
           calls.push(route.request().url().split('/items/')[1]);
+          if(fail) return route.fulfill({status:400,json:{error:"fixture failure"}});
+          if(hold) return hold(route);
           return route.fulfill({json:{}});
         });
         const all=page.locator('#page-board [data-section="all"] .pb-section-head button');
         if(await all.getAttribute('aria-expanded')==='false') await all.click();
+        const row=page.locator('#page-board [data-section="all"] [data-node^="all:"]').first();
+        await row.locator('.pb-detail-btn').first().click();
+        const list=page.locator('#page-board [data-section="all"] .pb-threads').first();
+        await list.locator('details summary').first().click();
+        await list.locator('details .row[data-item-id="t2"]').waitFor();
+        assert.equal(await list.getByText('Review 2',{exact:true}).count(),1);
+        assert(await list.evaluate(el=>el.scrollWidth<=el.clientWidth));
         for(const [label,ids] of [['完了',['t5']],['一括完了 1–2',['t5','t6']]]){
           await page.locator('#page-board [data-node="lost0"]').getByText('アーカイブ済み').click();
           await manage.getByText('Archived 5',{exact:true}).waitFor();
           assert.equal(await manage.getByText('再配置').count(),0);
           assert(await manage.evaluate(el=>el.scrollWidth<=el.clientWidth));
+          const finish=manage.getByRole('button',{name:label,exact:true}).first();
+          if(ids.length===2){
+            async function checkRetained(accept){
+              const dialog=page.waitForEvent('dialog');
+              const click=finish.click();
+              const prompt=await dialog;
+              await (accept?prompt.accept():prompt.dismiss());
+              await click;
+              await manage.locator('button:disabled').waitFor({state:'detached'});
+              assert(await finish.isVisible());
+              assert.equal(await page.locator('.toast.undo').count(),0);
+            }
+            await checkRetained(false);
+            assert.deepEqual(calls,[]);
+            fail=true;
+            await checkRetained(true);
+            assert.deepEqual(calls.splice(0),['t5/done','t6/done']);
+            fail=false;
+          }
           page.once('dialog',d=>d.accept());
-          await manage.getByRole('button',{name:label,exact:true}).first().click();
+          await finish.click();
           const undo=page.locator('.toast.undo button.btn');
           await undo.waitFor();
           assert.equal(await manage.count(),0);
@@ -105,6 +134,21 @@ const path = require('node:path');
           await reopened;
           assert.deepEqual(calls.splice(0),['done','reopen'].flatMap(op=>ids.map(id=>id+'/'+op)));
         }
+        // Switch panels during a delayed finish. The replacement must stay open.
+        const pending=new Promise(resolve=>{hold=resolve});
+        await page.locator('#page-board [data-node="lost0"]').getByText('アーカイブ済み').click();
+        page.once('dialog',d=>d.accept());
+        await manage.getByRole('button',{name:'完了',exact:true}).first().click();
+        const route=await pending;
+        await manage.getByRole('button',{name:'閉じる'}).click();
+        await card.getByText(/操作|Manage/).first().click();
+        await manage.getByText(/編集|^Edit$/).waitFor();
+        hold=null;
+        await route.fulfill({json:{}});
+        await page.locator('.toast.undo').waitFor();
+        assert(await manage.getByText(/編集|^Edit$/).isVisible());
+        await manage.getByRole('button',{name:'閉じる'}).click();
+        await page.locator('.toast.undo button.btn').click();
         // Secretary supplies an order independent of the provider's thread order.
         await page.evaluate(()=>{
           ConsoleSecretary.onBoard({review:[],decide:[2,1].map(i=>({
