@@ -296,12 +296,10 @@ window.ConsoleBoardLive = (() => {
     return root;
   }
 
-  function threads(w, key, items) {
+  function threads(w, key, items, children) {
     const list = h("ul", { class: "pb-threads" });
-    const parents = new Set(items.map((i) => i.id));
-    const count = state.items.filter(
-      (i) => i.bucket === "done" && (parents.has(i.id) || parents.has(i.parent_id)),
-    ).length;
+    const done = new Set([...items, ...children].filter(i => i.bucket === "done").map(i => i.id));
+    const count = done.size;
     const draw = () => {
       const show = localStorage.getItem(key) === "1";
       list.replaceChildren();
@@ -327,7 +325,7 @@ window.ConsoleBoardLive = (() => {
         list.append(line);
       }
       const groups = new Map();
-      for (const child of state.items) {
+      for (const child of children) {
         const parent = rows.get(child.parent_id);
         if (!parent || (!show && child.bucket === "done")) continue;
         const row = rows.get(child.id);
@@ -385,14 +383,10 @@ window.ConsoleBoardLive = (() => {
       if (w.type === "threads") {
         const items = w.ids.map(byThread).filter(Boolean);
         const parents = new Set(items.map((i) => i.id));
+        const children = state.items.filter(i => parents.has(i.parent_id));
         return {
-          sig: [
-            items,
-            state.items.filter((i) => parents.has(i.parent_id)),
-            state.selected,
-            ConsoleBoards.placements(),
-          ],
-          draw: () => threads(w, "pb-done:" + slug + ":" + key, items),
+          sig: [items, children, state.selected, ConsoleBoards.placements()],
+          draw: () => threads(w, "pb-done:" + slug + ":" + key, items, children),
         };
       }
       if (w.type === "buttons")

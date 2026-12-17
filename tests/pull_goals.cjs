@@ -2,6 +2,48 @@
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+async function checkFamilies(page) {
+  // Render the shared full widget with deliberately out-of-order and malformed links.
+  await page.evaluate(()=>{
+    const original=state.items;
+    const sample=original.find(i=>i.id==='t2');
+    try {
+      const thread=(n,parent,bucket='me')=>({...sample,id:'t'+n,thread_id:String(n),
+        parent_id:parent?'t'+parent:null,title:'Family '+n,bucket});
+      state.items=[thread(13,12),thread(12,11),thread(11,null,'done'),
+        thread(14,15),thread(15,14),thread(16,16),thread(17,18),thread(18,null)];
+      const ctx=ConsoleBoardLive.context('goals-preview',[]);
+      const widget=ctx.live({type:'threads',style:'full',ids:['13','12','11','14','15','16','17']},'families');
+      const panel=document.createElement('dialog');
+      panel.className='pb-dialog';
+      panel.id='families';
+      panel.append(widget.draw());
+      document.body.append(panel);
+      panel.showModal();
+    } finally {state.items=original}
+  });
+  const panel=page.locator('#families');
+  const roots=panel.locator(':scope > .pb-threads > .row');
+  const toggle=panel.getByRole('button',{name:/完了 1|Done 1/});
+  for(const showDone of [false,true,false]){
+    const rootIds=await roots.evaluateAll(rows=>rows.map(r=>r.dataset.itemId));
+    assert(rootIds.includes('t17') && !rootIds.includes('t18'));
+    assert.equal(rootIds.includes('t12'),!showDone);
+    assert.equal(rootIds.includes('t11'),showDone);
+    const groups=await panel.locator('details').count();
+    for(let i=0;i<groups;i++)
+      await panel.locator('details:not([open]) > summary:visible').first().click();
+    const visible=await panel.locator('.row:visible').evaluateAll(rows=>rows.map(r=>r.dataset.itemId).sort());
+    assert.deepEqual(visible,showDone?['t11','t12','t13','t14','t15','t16','t17']:['t12','t13','t14','t15','t16','t17']);
+    const grandchild=panel.locator('[data-item-id="t12"] details [data-item-id="t13"]');
+    assert(await grandchild.isVisible());
+    assert(await grandchild.evaluate(el=>el.clientWidth>el.closest('dialog').clientWidth*0.7));
+    assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await toggle.click();
+  }
+  await panel.evaluate(el=>el.remove());
+}
+
 (async()=>{
   const browser=await chromium.launch({args:['--no-sandbox']});
   try {
@@ -98,7 +140,11 @@ const path = require('node:path');
         const list=page.locator('#page-board [data-section="all"] .pb-threads').first();
         await list.locator('details summary').first().click();
         await list.locator('details .row[data-item-id="t2"]').waitFor();
-        assert.equal(await list.getByText('Review 2',{exact:true}).count(),1);
+        assert.equal(await list.getByText('Review 2',{exact:true}).filter({visible:true}).count(),1);
+        assert(await list.locator('details .row[data-item-id="t2"] select.pb-place').isVisible());
+        assert(await list.locator('details .row[data-item-id="t2"]').evaluate(el=>
+          el.clientWidth>el.closest('details').parentElement.clientWidth*0.7));
+        await checkFamilies(page);
         assert(await list.evaluate(el=>el.scrollWidth<=el.clientWidth));
         for(const [label,ids] of [['完了',['t5']],['一括完了 1–2',['t5','t6']]]){
           await page.locator('#page-board [data-node="lost0"]').getByText('アーカイブ済み').click();
