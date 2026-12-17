@@ -68,6 +68,11 @@
   （親を完了すると子も完了）。
 - **[ボードページ](../console-pages.md#board-pages-development-preview)** — **🧪 Development preview → 🧩 Board pages** をオンにすると、
   エージェントやスクリプトが `PUT /api/pages/{slug}/board` で登録した JSON を、数値やツリー、テキスト、リンクとして表示できます。
+  [Python プロバイダー](../board-providers.md)を使うと、ページを開くたびにボードを生成できます。
+  プレビューがオフでもリレーの権限で読み込まれるため、信頼できるプロバイダーだけを導入してください。
+  同梱のゴールボードを試すには、テスト用の Workspace とページリポジトリを用意し、開発用リレーに
+  `CCDB_GOALS_BOARD=1` を設定します。リレーを再起動し、Board pages をオンにしてから
+  `/#page/goals-preview` を開きます。プレビューと従来のゴール画面は同じノートを編集します。
 
 <img src="../images/readme/ja/console-mobile.png" alt="スマートフォンで見たコンソール" width="260" align="right">
 

@@ -73,6 +73,11 @@ question first: **"what do I do now?"**
 - **[Board pages](docs/console-pages.md#board-pages-development-preview)** — turn on
   **🧪 Development preview → 🧩 Board pages** to see numbers, trees, text and links
   that agents or scripts publish as JSON via `PUT /api/pages/{slug}/board`.
+  [Python providers](docs/board-providers.md) can also build a board when you open it.
+  Install only trusted providers. They load with the relay's privileges even when the preview is off.
+  To try the bundled Goals board, set `CCDB_GOALS_BOARD=1` on a development relay with a
+  disposable Workspace and a page repository. Restart the relay, enable Board pages, then open
+  `/#page/goals-preview`. The preview and the original Goals page edit the same note.
 
 <img src="docs/images/readme/console-mobile.png" alt="The console on a phone" width="260" align="right">
 
