@@ -245,7 +245,7 @@ function wantsAllDone() {
   return Boolean(state.open && state.fetchAllFor === state.open);
 }
 function boardPath(allDone) {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({lang: LANG});
   if (allDone) params.set("done", "all");
   // A search hit pushed into state.items locally must still be reconciled, so only a
   // list exactly as the server sent it may be answered with "unchanged".
@@ -1393,6 +1393,7 @@ function setLanguage(language) {
   render();
   if ($("msgs")) $("msgs").scrollTop = messageScroll;
   window.dispatchEvent(new Event("console-language-change"));
+  refresh();
 }
 function wire() {
   $("language-select").value = LANG;

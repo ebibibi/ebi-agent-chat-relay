@@ -55,7 +55,40 @@ async function compare(browser, device, viewport) {
   const board = page.locator('#page-board');
   const dialog = page.locator('dialog').last();
   const submit = () => dialog.locator('form button.primary').click();
-  if (mode === 'tasks') {
+  if (mode === 'header') {
+    for (const [lang, title, auto, none, reason, chosen] of [
+      ['ja', '🧭 目標', '自動', '目標なし', 'プロジェクトから', 'あなたが選択'],
+      ['en', '🧭 Goals', 'Automatic', 'No goal', 'from the project', 'your choice'],
+    ]) {
+      await page.goto(base + '?lang=' + lang + '#focus');
+      await page.waitForFunction(() => state.items.length > 0);
+      const header = page.locator(device === 'phone' ? '#mobile-tools' : '#d-head');
+      const slot = header.locator('.pb-slot').first();
+      const picker = slot.locator('select');
+      async function showHeader() {
+        await page.evaluate(() => openItem(state.items[0].id));
+        if (device === 'phone') await page.locator('#d-head .d-more').click();
+        await slot.waitFor();
+      }
+      async function select(label) {
+        const moved = page.waitForResponse(r => r.url().includes(endpoint + 'place'));
+        await picker.selectOption({label});
+        assert.equal((await moved).status(), 200);
+      }
+      await showHeader();
+      assert.equal(await picker.getAttribute('aria-label'), title);
+      assert.equal(await slot.getAttribute('title'), reason);
+      await select(none);
+      await slot.getByText(title + ' · ' + none, {exact:true}).click();
+      await board.locator('[data-node="unlinked"].pb-mark').waitFor();
+      await showHeader();
+      assert.equal(await slot.getAttribute('title'), chosen);
+      assert.equal(await picker.inputValue(), 'none');
+      await select(auto);
+      await slot.getByText(title + ' · Launch the website', {exact:true}).click();
+      await board.locator('[data-node^="p:"].pb-mark').first().waitFor();
+    }
+  } else if (mode === 'tasks') {
     await button(board, /操作|Manage/).click();
     await dialog.getByText(/ほか 4 件|4 more/).waitFor();
     await page.screenshot({

@@ -15,7 +15,7 @@ before any edits. The provider runs on the server. No saved board JSON or
 production data is used. Compare the home and provider-link PNGs by mode and
 viewport (1440×1000 or 390×844). Detail PNGs show the new action panel.
 The baseline runs the HTTP regression cases. GOALS_COMPARE also enables the
-20 browser cases with Board pages off. The eight additional HTTP checks run by default.
+22 browser cases with Board pages off. The eight additional HTTP checks run by default.
 Run the full command above before evaluating parity. A green baseline alone
 does not cover these cases. Agent launches are intercepted at the server
 boundary. The archive case intercepts the done and reopen requests for two
@@ -53,7 +53,7 @@ Both entry points check the first menu item and a single Goals entry. Dashboard 
 | goals 1 | edit_and_order, placement_tags, empty, branches outside and unlinked | Separate expandable section |
 | 2 | branches phone header placement, bounds, navigation and focus retention | — |
 | 3 | setup config saved and reloaded | — |
-| 4 | start_and_suggest, edit_and_order, placement_tags, threads picker, branches header | Native placement select |
+| 4 | start_and_suggest, edit_and_order, placement_tags, threads picker, branches header | Native placement select. The header case selects No goal and Automatic in Japanese and English and checks both jump destinations |
 | 5 | tree and dashboard redraw, selection, quick drafts, structure search input, branches phone picker focus | — |
 | 6 | threads hierarchy, completed toggles, placement_tags, unplaced_activity_warning | — |
 | 7 | structure inherited child order, preview inherited project and refused unlink | — |

@@ -1096,7 +1096,7 @@ class ConsoleServer:
             "restart": restart_state(),
             "places": await self._place_list(items),
             "views": await self._view_list(),
-            "pages": await self._page_list(),
+            "pages": await self._page_list("ja" if request.query.get("lang") == "ja" else "en"),
             "reviews": await self.review_routes.open_decks(),
         }
         return _board_response(payload, since=request.query.get("since"))
@@ -1232,7 +1232,7 @@ class ConsoleServer:
             logger.exception("console: could not read saved views")
             return []
 
-    async def _page_list(self) -> list[dict[str, Any]]:
+    async def _page_list(self, language: str = "en") -> list[dict[str, Any]]:
         """Pages added over ``/api/pages``, sent with every board so the menu stays current."""
         repo = getattr(self.api, "page_repo", None)
         try:
@@ -1240,7 +1240,7 @@ class ConsoleServer:
             for page in pages:
                 if page["kind"] == "board" and (slots := self.board_slots.get(page["slug"])):
                     page.update(slots.public())
-            return await self.providers.menu(pages)
+            return await self.providers.menu(pages, language)
         except Exception:
             logger.exception("console: could not read pages")
             return []

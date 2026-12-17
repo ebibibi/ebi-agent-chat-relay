@@ -85,6 +85,10 @@ def setup():
   disappears on restart. Capture only the arguments needed to repeat a guarded operation.
 - Optional `placements(ctx)` returns `BoardSlots` from `claude_discord.console.board_slots`.
   Supply a map of node IDs to titles and work item IDs to `Placement(node, reason, token, brief)`.
+  Use `ctx.tr(ja, en)` for labels and reasons. An optional provider attribute
+  `titles = {"ja": "受信箱"}` overrides the default title for that language.
+  If a choice has no row, pass `jump="unlinked"` (or another existing node ID)
+  to Placement. The chip opens that row and the picker still writes the choice.
   The optional async writer receives item, node, token and actor. Recheck the token there.
   Keep private briefs out of the public menu. Placements and ticks have no browser identity.
 - Optional `tick(ctx)` runs on the Workspace record pass with Board pages enabled. Check consent

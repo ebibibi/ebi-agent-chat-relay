@@ -957,6 +957,7 @@ class View:
 class Goals:
     slug = "goals-preview"
     title = "🧭 Goals"
+    titles = {"ja": "🧭 目標"}
 
     def __init__(self, tree):
         self.cycle = GoalCycle(tree)
@@ -1122,6 +1123,12 @@ class Goals:
         if not d["available"]:
             return None
         nodes = {"unlinked": ctx.tr("自動", "Automatic"), "none": ctx.tr("目標なし", "No goal")}
+        reasons = {
+            "chosen": ctx.tr("あなたが選択", "your choice"),
+            "project": ctx.tr("プロジェクトから", "from the project"),
+            "parent": ctx.tr("親スレッドから", "from the parent"),
+            "context": ctx.tr("コンテキストから", "from the context"),
+        }
         membership = {}
         for g in d["goals"]:
             node = "p:" + g["id"]
@@ -1132,9 +1139,12 @@ class Goals:
         for i in await ctx.items():
             node, reason = membership.get(i["id"], ("unlinked", "—"))
             if goals.chosen_goal(i) == "none":
-                node = "none"
+                node, reason = "none", "chosen"
             placements[i["id"]] = Placement(
-                node, reason, signature({"tags": i.get("tags", []), "note": d["note"]["revision"]})
+                node,
+                reasons.get(reason, "—"),
+                signature({"tags": i.get("tags", []), "note": d["note"]["revision"]}),
+                jump="unlinked" if node == "none" else "",
             )
 
         async def place(item, node, token, actor):

@@ -164,6 +164,7 @@ async def test_edit_and_order(pair):
         "archive",
         "threads",
         "branches",
+        "header",
         "structure",
         "tasks",
     ],
@@ -395,6 +396,21 @@ async def test_metrics(pair):
     assert any("All 7d" in str(c) for c in cells)
 
 
+async def test_placement_languages(pair):
+    item = (await pair.client.console_server._board_items())[0]["id"]
+    for lang, title, auto, none, reason in [
+        ("ja", "🧭 目標", "自動", "目標なし", "プロジェクトから"),
+        ("en", "🧭 Goals", "Automatic", "No goal", "from the project"),
+        ("ja", "🧭 目標", "自動", "目標なし", "プロジェクトから"),
+    ]:
+        data = await pair.read(API + "/board?lang=" + lang)
+        page = next(p for p in data["pages"] if p["slug"] == "goals-preview")
+        assert page["title"] == title
+        assert page["targets"]["unlinked"] == auto
+        assert page["targets"]["none"] == none
+        assert page["placements"][item]["reason"] == reason
+
+
 async def test_placement_tags(pair):
     server = pair.client.console_server
     item = (await server._board_items())[0]["id"]
@@ -416,6 +432,7 @@ async def test_placement_tags(pair):
         assert (await server._board_items())[0]["tags"] == expected
         page = next(p for p in await server._page_list() if p["slug"] == "goals-preview")
         assert page["placements"][item]["node"] == ("none" if expected else "p:" + first["id"])
+        assert page["placements"][item].get("jump") == ("unlinked" if expected else None)
 
 
 async def test_running_task_opens_thread(pair, monkeypatch):

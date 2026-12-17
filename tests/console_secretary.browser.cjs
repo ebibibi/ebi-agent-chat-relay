@@ -255,7 +255,7 @@ for (const width of [1440, 390]) test(`dismiss removes just one card without rep
     assert.equal(route.request().method(), 'DELETE'); removed = true;
     return route.fulfill({contentType:'application/json',body:'{"closed":1}'});
   });
-  await page.route('**/board', route => route.fulfill({contentType:'application/json',body:JSON.stringify({items,slots:{},places:[],views:[],
+  await page.route(url => url.pathname === '/console/api/board', route => route.fulfill({contentType:'application/json',body:JSON.stringify({items,slots:{},places:[],views:[],
     secretary:{...secretary,decide:secretary.decide.filter(c => !removed || c.request_id !== 11)}})}));
   await page.locator('.sec-card').filter({hasText:'Publish release 5.3 now?'}).getByRole('button',{name:'消す',exact:true}).click();
   await page.waitForFunction(() => !document.querySelector('.sec-title')?.textContent.includes('Publish release'));
@@ -279,7 +279,7 @@ for (const width of [1440,390]) test(`defer and restore one unanswered card (${w
     deferred=route.request().postDataJSON().deferred;
     return route.fulfill({contentType:'application/json',body:'{"changed":1}'});
   });
-  await page.route('**/board',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({items,slots:{},places:[],views:[],
+  await page.route(url => url.pathname === '/console/api/board',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({items,slots:{},places:[],views:[],
     secretary:{...secretary,decide:secretary.decide.filter(c=>!deferred||c.request_id!==11),
       deferred:deferred?[{...secretary.decide[0],deferred_at:ago(0)}]:[]}})}));
   await page.locator('.sec-decide .sec-card').filter({hasText:'Publish release 5.3 now?'}).getByRole('button',{name:'後回し',exact:true}).click();

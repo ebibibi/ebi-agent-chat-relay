@@ -101,7 +101,8 @@ window.ConsoleBoards = (() => {
     }
     shown.title = page.title;
     if (shown.missing) { shown.missing = false; shown.version = null; dirty = true; }
-    if (!shown.loading && !shown.error && shown.version !== page.board_version) load(page.board_version);
+    const version = page.pull ? page.board_version + ":" + document.documentElement.lang : page.board_version;
+    if (!shown.loading && !shown.error && shown.version !== version) load(version);
   }
   async function load(version) {
     const mine = shown;
@@ -374,7 +375,7 @@ window.ConsoleBoards = (() => {
         }},Object.entries(page.targets).map(([id,name])=>h("option",{value:id,text:name,selected:id===place.node}))) : null;
       return [h("span",{class:"pb-slot",title:place.reason,onclick:e=>e.stopPropagation()},
         h("button",{type:"button",class:"pb-chip",text:page.title+" · "+page.targets[place.node],
-          onclick:()=>open({slug:page.slug,node:place.node},true)}),picker)];
+          onclick:()=>open({slug:page.slug,node:place.jump || place.node},true)}),picker)];
     });
   }
   const placements = () => (pages || []).filter(p=>p.placements);
