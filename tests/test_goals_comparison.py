@@ -155,13 +155,27 @@ async def test_edit_and_order(pair):
     not os.getenv("GOALS_COMPARE"), reason="Set GOALS_COMPARE to a screenshot directory"
 )
 @pytest.mark.parametrize(
-    "mode", ["tree", "dashboard", "setup", "empty", "limit", "archive", "threads"]
+    "mode",
+    [
+        "tree",
+        "dashboard",
+        "setup",
+        "empty",
+        "limit",
+        "archive",
+        "threads",
+        "branches",
+        "structure",
+        "tasks",
+    ],
 )
 @pytest.mark.parametrize("device,width,height", [("desktop", 1440, 1000), ("phone", 390, 844)])
 async def test_browser(pair, notes, mode, monkeypatch, device, width, height):
     from claude_discord.console import goals
 
-    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1" if mode in ("tree", "archive") else "0")
+    monkeypatch.setenv(
+        "CCDB_CONSOLE_GOAL_TREE", "1" if mode in ("tree", "archive", "structure") else "0"
+    )
     path = "02_Contexts/Work/focus.md"
     server = pair.client.console_server
     captured = []
@@ -172,6 +186,47 @@ async def test_browser(pair, notes, mode, monkeypatch, device, width, height):
 
     start = AsyncMock(side_effect=intercept)
     monkeypatch.setattr(server, "_start_guarded", start)
+    if mode == "structure":
+        focus = notes / path
+        focus.write_text(
+            focus.read_text().replace(
+                "[[02_Contexts/Work/Client/Website/status|website]]", "Work/Client"
+            )
+        )
+    if mode == "tasks":
+        file = notes / "02_Contexts/Work/Client/Website/status.md"
+        many = "\n".join("- [ ] " + "長いタスク" * 16 + str(i) for i in range(6))
+        file.write_text(file.read_text().replace("- [x] Old task", many + "\n- [x] Old task"))
+    if mode == "branches":
+        project = notes / "02_Contexts/Work/Client/Support"
+        project.mkdir()
+        (project / "status.md").write_text("# Support\n")
+        read = server._board_items
+
+        async def branches():
+            rows = await read()
+            return [
+                {
+                    **rows[0],
+                    "id": f"t{i}",
+                    "thread_id": str(i),
+                    "title": title,
+                    "workspace_path": target,
+                    "bucket": "idle",
+                    "running": False,
+                    "status": "idle",
+                }
+                for i, (target, title) in enumerate(
+                    [
+                        ("Work/Client/Website", "Prepare release"),
+                        ("Work/Client/Support", "Customer feedback"),
+                        (None, "Random question"),
+                    ],
+                    1,
+                )
+            ]
+
+        monkeypatch.setattr(server, "_board_items", branches)
     if mode == "threads":
         read = server._board_items
 
@@ -284,6 +339,9 @@ async def test_lost_thread(pair, notes, monkeypatch, archived):
     actions = {a["id"]: a for a in panel["panel"]["actions"]}
     assert source in str(panel)
     if archived:
+        assert "rebind" not in actions
+        assert actions["finish-one0"]["ids"] == ["123"]
+        assert actions["open0"]["target"] == "123"
         assert actions["finish0"]["kind"] == "finish"
         assert actions["finish0"]["ids"] == ["123"]
     else:
@@ -335,6 +393,7 @@ async def test_metrics(pair):
     assert any(c.get("type") == "tally" for c in cells)
     assert any("30d" in str(c) and "7d" in str(c) for c in cells)
     assert "the client signs off" in str(await pair.detail(launch["id"]))
+    assert any("All 7d" in str(c) for c in cells)
 
 
 async def test_placement_tags(pair):
@@ -426,3 +485,160 @@ async def test_ask_project(pair, monkeypatch):
             text="What next?",
         )
     ]
+
+
+async def test_unavailable_workspace(pair):
+    from claude_discord.console.workspace import Workspace
+
+    pair.client.console_server.workspace = Workspace(None)
+    assert (await pair.read(API + "/goals"))["reason"] == "workspace"
+    board = (await pair.read())["board"]
+    assert board["state"] == "error" and "Workspace" in board["message"]
+    assert not board.get("actions")
+
+
+async def test_findings_and_running_scopes(pair, monkeypatch):
+    server = pair.client.console_server
+    path = "Work/Client/Website"
+    key = "f:" + path
+    task = "🤖 Ship it #auto"
+    created = await pair.client.post(
+        API + "/items", headers=WRITE, json=dict(title=task, note=task, workspace_path=path)
+    )
+    await server.work_repo.update((await created.json())["item"]["id"], {"state": "done"})
+    panel = await pair.detail(key)
+    warning = (await pair.send(panel, "warnings"))["effects"][0]["widgets"][0]
+    report = await pair.read(API + "/goals/tree/check?node=" + key)
+    assert warning["title"] == f"{report['total']} mismatches"
+    assert any(
+        task in n["sub"] and path in n["sub"] and "finished" in n["title"] for n in warning["nodes"]
+    )
+    check = pair.routes.tree.check
+    launch = AsyncMock()
+    monkeypatch.setattr(check, "launch", launch)
+    monkeypatch.setattr(
+        check,
+        "running",
+        AsyncMock(return_value={key: {"thread_id": "51"}, "": {"thread_id": "52"}}),
+    )
+    monkeypatch.setattr(
+        check,
+        "refreshing",
+        AsyncMock(return_value={key: {"thread_id": "61"}, "": {"thread_id": "62"}}),
+    )
+    for source, ids in [(await pair.detail(key), ("51", "61")), (await pair.board(), ("52", "62"))]:
+        for name, target in zip(("check", "refresh"), ids, strict=True):
+            for _ in range(2):
+                action = (await pair.send(source, name))["operation"]
+                assert action["kind"] == "thread" and action["target"] == target
+    launch.assert_not_awaited()
+
+
+@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
+async def test_excluded_subtree(pair):
+    key = "f:Work/Client/Website"
+    panel = await pair.detail(key)
+    await pair.send(panel, "place", value="Exclude")
+    tree = await pair.read(API + "/goals/tree")
+    assert tree["nodes"][key]["where"] == "out"
+    section = next(s for s in (await pair.board())["sections"] if s["id"] == "tree")
+    assert key not in str(section["widgets"]), "Explicitly excluded project still rendered"
+
+
+@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
+async def test_unplaced_activity_warning(pair):
+    for i in range(3):
+        res = await pair.client.post(API + "/items", headers=WRITE, json={"title": f"Loose {i}"})
+        assert res.status == 201
+    activity = (await pair.read(API + "/goals"))["activity"]
+    assert activity["warn"] and activity["started"] == 4 and activity["unplaced"] == 3
+    sections = (await pair.board())["sections"]
+    assert any(
+        "75%" in str(s) and "attention" in str(s) and "unplaced" in str(s).lower() for s in sections
+    ), "Recent unplaced activity warning missing"
+
+
+@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
+async def test_focus_order(pair, notes, monkeypatch):
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "0")
+    note = notes / "02_Contexts/Work/focus.md"
+    note.write_text(note.read_text() + "\n- いまの注力: 2️⃣ Interview candidates\n")
+    first, second = (await pair.read(API + "/goals"))["goals"]
+    assert second["focus"] and not first["focus"]
+    board = await pair.board()
+    tree = next(s for s in board["sections"] if s["id"] == "tree")
+    nodes = tree["widgets"][0]["nodes"]
+    assert [n["title"] for n in nodes] == [second["title"], first["title"]]
+
+
+@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
+async def test_metric_and_milestone_context(pair):
+    tree = await pair.read(API + "/goals/tree")
+    board = await pair.board()
+    launch, hire = next(s for s in board["sections"] if s["id"] == "tree")["widgets"][0]["nodes"][
+        :2
+    ]
+    future = tree["nodes"][launch["id"]]["rollup"]["next"]
+    assert future["date"] == "2026-12-20" and future["name"] == "Launch"
+    bar = next(c for c in launch["cells"] if c["type"] == "bar")
+    assert "Launch" in bar["hint"]
+    assert not any(c["type"] == "bar" for c in hire["cells"])
+    assert future["date"] in bar["hint"] and "Website" in bar["hint"], bar
+
+
+@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
+async def test_missing_metric_label(pair):
+    board = await pair.board()
+    hire = next(s for s in board["sections"] if s["id"] == "tree")["widgets"][0]["nodes"][1]
+    assert "metric" in str(hire["cells"]).lower()
+
+
+@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
+async def test_goal_progress_detail(pair, monkeypatch):
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "0")
+    first = (await pair.read(API + "/goals"))["goals"][0]
+    progress = first["progress"]
+    assert progress["started_7"] == progress["started_30"] == 1
+    assert progress["done_30"] == 0
+    panel = (await pair.detail("p:" + first["id"]))["panel"]
+    info = next(s for s in panel["sections"] if s["id"] == "info")
+    text = str(info).lower()
+    assert "started" in text and ("finished" in text or "completed" in text), info
+
+
+@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
+async def test_focus_and_next_step(pair, notes, monkeypatch):
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "0")
+    note = notes / "02_Contexts/Work/focus.md"
+    note.write_text(
+        note.read_text().replace(
+            "### 1️⃣ Launch the website", "### 1️⃣ Launch the website\n- いまの注力: Check design"
+        )
+    )
+    goal = (await pair.read(API + "/goals"))["goals"][0]
+    assert goal["focus"] and goal["next_step"]
+    card = next(s for s in (await pair.board())["sections"] if s["id"] == "tree")["widgets"][0][
+        "nodes"
+    ][0]
+    assert "Check design" in str(card) and "Ship it" in str(card)
+
+
+@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
+async def test_exclude_confirmation(pair, notes):
+    note = notes / "02_Contexts/Work/focus.md"
+    note.write_text(
+        note.read_text().replace(
+            "[[02_Contexts/Work/Client/Website/status|website]]", "Work/Client"
+        )
+    )
+    key = "f:Work/Client"
+    tree = await pair.read(API + "/goals/tree")
+    assert tree["nodes"][key]["follow"] == 1
+    panel = await pair.detail(key)
+    place = next(a for a in panel["panel"]["actions"] if a["id"] == "place")
+    if "confirm" in place:
+        assert "1" in place["confirm"]
+    else:
+        result = await pair.send(panel, "place", value="Exclude")
+        assert result["effects"][0]["type"] == "confirm" and "1" in result["effects"][0]["text"]
+    assert "goal: none" not in (notes / "02_Contexts/Work/Client/AGENTS.md").read_text()

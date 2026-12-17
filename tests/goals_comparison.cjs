@@ -26,6 +26,9 @@ async function compare(browser, device, viewport) {
     const selector = legacy
       ? {
           tree: '.gtr-card',
+          structure: '.gtr-card',
+          branches: '.gd-card',
+          tasks: '.gd-card',
           archive: '.gtr-card',
           setup: '.goal-setup',
           empty: '.gd-add-goal',
@@ -63,7 +66,117 @@ async function compare(browser, device, viewport) {
   const board = page.locator('#page-board');
   const dialog = page.locator('dialog').last();
   const submit = () => dialog.locator('form button.primary').click();
-  if (mode === 'threads') {
+  if (mode === 'tasks') {
+    await button(board, /操作|Manage/).click();
+    await dialog.getByText(/ほか 4 件|4 more/).waitFor();
+    await page.screenshot({
+      path: path.join(process.env.GOALS_COMPARE, mode + '-' + device + '-detail.png'),
+    });
+    const rows = dialog.locator('[data-node^="task"]');
+    assert.equal(await rows.count(), 3);
+    assert(await rows.evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1)));
+    assert(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+    assert.match(await dialog.innerText(), /7件|[(]7[)]/);
+  } else if (mode === 'branches') {
+    const section = board.locator('[data-section="all"]');
+    await section.locator('.pb-section-head button').first().click();
+    const nodes = section.locator('[data-node]');
+    assert.deepEqual(await nodes.locator('.pb-name').allInnerTexts(), [
+      'Launch the website',
+      'Support',
+      '未分類',
+    ]);
+    for (const [index, title] of ['Prepare release', 'Customer feedback', 'Random question'].entries()) {
+      await nodes.nth(index).locator('.pb-detail-btn').click();
+      await section.getByText(title, { exact: true }).waitFor();
+    }
+    await page.screenshot({
+      path: path.join(process.env.GOALS_COMPARE, mode + '-' + device + '-detail.png'),
+    });
+    await page.evaluate(() => openItem('t1'));
+    if (device === 'phone') await page.locator('#d-head .d-more').click();
+    const slot = page.locator((device === 'phone' ? '#mobile-tools' : '#d-head') + ' .pb-slot').first();
+    await page.screenshot({ path: path.join(process.env.GOALS_COMPARE, mode + '-' + device + '-head.png') });
+    await slot.waitFor();
+    assert.match(await slot.locator('button').innerText(), /Launch the website/);
+    const pick = slot.locator('select');
+    const before = await pick.boundingBox();
+    assert(before.x >= 0 && before.x + before.width <= viewport.width);
+    await pick.focus();
+    await page.evaluate(() => renderDetail());
+    const retained = await pick.evaluate((e) => e === document.activeElement);
+    assert.deepEqual(await pick.boundingBox(), before);
+    await slot.locator('button').click();
+    await board.waitFor();
+    assert(retained, 'header placement picker lost focus during renderDetail');
+  } else if (mode === 'structure') {
+    const folder = board.locator('[data-node="f:Work/Client"]');
+    const child = board.locator('[data-node="f:Work/Client/Website"]');
+    await folder.waitFor();
+    assert.equal(await child.count(), 0);
+    await folder.locator('.pb-node').click();
+    await child.waitFor();
+    assert.match(await child.innerText(), /Ship it/);
+    await page.screenshot({
+      path: path.join(process.env.GOALS_COMPARE, mode + '-' + device + '-detail.png'),
+    });
+    await button(child, /操作|Manage/).click();
+    await button(dialog, /移動|Move/).click();
+    const select = dialog.locator('input[type=search]');
+    const options = await dialog.locator('datalist option').evaluateAll((els) => els.map((e) => e.value));
+    assert.equal(options.length, 5);
+    assert(options.some((o) => o.includes('Hire someone')));
+    await select.fill('Hire');
+    const handle = await select.elementHandle();
+    const redraw = page.waitForResponse((r) => r.url().includes(endpoint + 'board'));
+    await page.evaluate(() => ConsoleBoards.reload());
+    await (await redraw).finished();
+    assert(await handle.evaluate((e) => e.isConnected && e.value === 'Hire' && e === document.activeElement));
+    const exclude = options.find((o) => /対象外|Exclude/.test(o));
+    await select.fill(options.find((o) => o.includes('Hire someone')));
+    await submit();
+    const undo = page.locator('.toast.undo button.btn');
+    await undo.waitFor();
+    await board
+      .locator('.pb-card')
+      .filter({ hasText: 'Hire someone' })
+      .locator('[data-node="f:Work/Client/Website"]')
+      .waitFor();
+    await undo.click();
+    await board
+      .locator('.pb-card')
+      .filter({ hasText: 'Launch the website' })
+      .locator('[data-node="f:Work/Client/Website"]')
+      .waitFor();
+    assert.deepEqual(
+      writes.map((w) => w.id),
+      ['detail/f:Work/Client/Website', 'place', 'follow'],
+    );
+    await button(child, /操作|Manage/).click();
+    await button(dialog, /移動|Move/).click();
+    await select.fill(exclude);
+    const result = await old.evaluate(async () => {
+      const path = '/console/api/goals/tree';
+      const tree = await (await fetch(path)).json();
+      const node = tree.nodes['f:Work/Client/Website'];
+      return (
+        await fetch(path, {
+          method: 'POST',
+          headers: { 'X-Console-Request': '1', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: node.path, revision: node.revision, value: 'top' }),
+        })
+      ).status;
+    });
+    assert.equal(result, 200);
+    const conflict = page.waitForResponse((r) => r.url().includes(endpoint + 'actions'));
+    const reload = page.waitForResponse((r) => r.url().includes(endpoint + 'board'));
+    await submit();
+    assert.equal((await conflict).status(), 409);
+    await (await reload).finished();
+    assert.equal(await page.locator('.toast.undo').count(), 0);
+    await board.locator('.pb-card [data-node="f:Work/Client/Website"].head').waitFor();
+    assert.equal(writes.filter((w) => w.id === 'place').length, 2);
+  } else if (mode === 'threads') {
     const section = board.locator('[data-section="all"]');
     await section.locator('.pb-section-head button').first().click();
     const row = section.locator('[data-node^="all:"]').first();
