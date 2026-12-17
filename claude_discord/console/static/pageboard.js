@@ -172,6 +172,13 @@ window.ConsoleBoards = (() => {
       fold: (id, to) => change("folded", id, to),
       showsMore: (id) => Boolean(ui.more[id]),
       toggleMore: (id) => change("more", id, !ui.more[id]),
+      composing: shown.composing,
+      compose: (id) => {
+        shown.composing = id;
+        dirty = true;
+        paint();
+        if (id) box().querySelector(".pb-compose textarea, .pb-compose input")?.focus();
+      },
       detailOf: (id) => Boolean(ui.detail[id]),
       openDetail,
     };

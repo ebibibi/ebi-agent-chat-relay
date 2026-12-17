@@ -55,6 +55,13 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
             "### 1️⃣ Launch the website\n- **指標**: Pages 6 / 10 (prev 4)",
         )
     )
+    status = notes / "02_Contexts/Work/Client/Website/status.md"
+    tasks = ["Design 📅2001-12-01", "Review 1", "Draft", "Edit", "Proofread", "Publish"]
+    status.write_text(
+        status.read_text().replace(
+            "- [ ] 🤖", "".join(f"- [ ] {title}\n" for title in tasks) + "- [ ] 🤖"
+        )
+    )
     captured = await console.post(
         API + "/items",
         headers=WRITE,
@@ -112,6 +119,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     agents.write_text("# Client\n")
     pillar = next(a for a in board["actions"] if a["id"].startswith("detail/p:"))
     panel = (await send(pillar))["panel"]
+    assert "unlink" not in {a["id"] for a in panel["actions"]}
     scope = pillar["id"][7:]
     await send(action(panel, "daily"), scope)
     from unittest.mock import AsyncMock
@@ -130,9 +138,10 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     assert not await server.providers.providers["goals-preview"].cycle._read()
     # Use real provider output for a busy branch and two mock thread references.
     read_items = server._board_items
+    base = await read_items()
 
     async def sample_items():
-        items = await read_items()
+        items = base
         return [
             *items,
             *[
@@ -153,6 +162,37 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     sample = await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json()
     tree = next(s for s in sample["board"]["sections"] if s["id"] == "tree")["widgets"][0]
     assert tree["nodes"][0]["children"][0]["keep"]
+    jp = await console.post(
+        URL + "/actions?lang=ja", headers=WRITE, json={"id": pillar["id"], "token": "read"}
+    )
+    detail = (await jp.json())["panel"]
+    task_section = next(s for s in detail["sections"] if s["id"] == "tasks")
+    assert task_section["title"] == "次のアクション（7件）"
+    rows = next(w for w in task_section["widgets"] if w["type"] == "tree")["nodes"]
+    assert [row["title"] for row in rows] == tasks[:3]
+    assert "12-01 期限切れ" in str(rows[0]) and "ほか 4 件" in str(task_section)
+    assert action(detail, "run0")["kind"] == "queue"
+    assert action(detail, "run1")["target"] == "1"
+    start = AsyncMock(return_value=web.json_response({"item": {"thread_id": "42"}}, status=201))
+    monkeypatch.setattr(server, "_start_guarded", start)
+    quick = [a for a in sample["board"]["actions"] if a["id"].startswith("quick/")]
+    assert len(quick) == 2
+    await send(quick[1], text="Practice twice\nPlan the week")
+    saved = await server.work_repo.get(start.await_args.args[0])
+    assert saved.title == "Practice twice" and saved.note == "Plan the week"
+    assert list(saved.tags) == ["goal:" + quick[1]["id"].split("p:")[1]]
+    ask = action(sample["board"], "ask")
+    assert (
+        await console.post(
+            URL + "/actions",
+            headers=WRITE,
+            json=dict(id="ask", token=ask["token"], values={"text": " "}),
+        )
+    ).status == 400
+    result = await send(ask, text="Add a goal")
+    assert result["effects"][1]["thread"] == "42"
+    brief = start.await_args.kwargs["note"]
+    assert "the goals note itself" in brief and "Pillar:" not in brief
     if dest := os.getenv("GOAL_SAMPLE_DIR"):
         folder = Path(dest)
         folder.mkdir(parents=True, exist_ok=True)

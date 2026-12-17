@@ -269,7 +269,7 @@ class _Checker:
         if depth > MAX_DEPTH:
             raise BoardError(f"{where}: nodes are more than {MAX_DEPTH} levels deep")
         names = {"id", "title", "icon", "tone", "sub", "cells", "detail", "facets"}
-        fields = _fields(raw, where, names | {"keep", "open", "children", "actions"})
+        fields = _fields(raw, where, names | {"keep", "open", "children", "actions", "compose"})
         node_id = _id(fields, where)
         if node_id in self.nodes:
             raise BoardError(f"{where}: the node id '{node_id}' is used twice on this board")
@@ -285,6 +285,11 @@ class _Checker:
         }
         if "actions" in fields:
             node["actions"] = self.refs(fields, where)
+        if "compose" in fields:
+            aid = _id({"id": fields["compose"]}, where)
+            if not self.actions.get(aid, {}).get("form"):
+                raise BoardError("compose requires a form action")
+            node["compose"] = aid
         facets = self._node_facets(fields, where)
         if facets:
             node["facets"] = facets
@@ -499,7 +504,20 @@ def declaration(raw: Any) -> dict[str, Any]:
     a = _fields(
         raw,
         at,
-        {"id", "token", "label", "tone", "confirm", "form", "kind", "prompt", "ids", "target"},
+        {
+            "id",
+            "token",
+            "label",
+            "tone",
+            "confirm",
+            "form",
+            "kind",
+            "prompt",
+            "ids",
+            "target",
+            "submit",
+            "require_any",
+        },
     )
     kind = _choice(a, "kind", ("queue", "start", "finish", "thread", "note", "node"), at) or "queue"
     out: dict[str, Any] = {
@@ -525,6 +543,7 @@ def declaration(raw: Any) -> dict[str, Any]:
         if not form or len({f["id"] for f in form}) != len(form):
             raise BoardError("expected distinct form fields")
         out["form"] = form
+        out.update(_texts(a, at, submit=100, require_any=200))
     if set(a) - out.keys():
         raise BoardError("unexpected arguments for action")
     return out

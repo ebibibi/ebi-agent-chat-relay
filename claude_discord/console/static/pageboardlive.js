@@ -123,7 +123,12 @@ window.ConsoleBoardLive = (() => {
       if (e.type === "confirm" && confirm(e.text + "\n" + e.action.label))
         invoke(slug, e.action).catch((err) => toast(err.message));
       if (e.type === "toast") {
-        if (!e.undo) toast(e.text);
+        if (e.thread) {
+          const el = h("div", {class:"toast", role:"status"}, h("span",{text:e.text + " "}),
+            h("a", {href:"#focus/t"+e.thread, text:lang("スレッドを開く","Open thread")}));
+          showToast(el);
+          setTimeout(()=>el.remove(),15000);
+        } else if (!e.undo) toast(e.text);
         else {
           const el = h(
             "div",
@@ -156,6 +161,7 @@ window.ConsoleBoardLive = (() => {
     if (!current(slug)) return;
     if (a.form && !values) {
       const d = panel(form(slug, a, () => d.close()));
+      d.querySelector("input,textarea,select")?.focus();
       return;
     }
     if (a.confirm && !confirm(a.confirm)) return;
@@ -247,7 +253,7 @@ window.ConsoleBoardLive = (() => {
     if (fileFields.length === 1)
       entries.filter(e => e.f.type === "multiline").forEach(e => fileFields[0].files.attach(e.input));
     const submit = button(
-      a?.label || lang("スレッドを開始", "Start thread"),
+      a?.submit || a?.label || lang("スレッドを開始", "Start thread"),
       async () => {
         if (!root.reportValidity()) return;
         if (!current(slug)) return;
@@ -262,6 +268,10 @@ window.ConsoleBoardLive = (() => {
           const values = Object.fromEntries(
             entries.map(({ f, input, files }) => [f.id, files ? files.read() : input.value]),
           );
+          if (a.require_any && !Object.values(values).some(v => Array.isArray(v) ? v.length : v.trim())) {
+            toast(a.require_any);
+            return entries[0].input.focus();
+          }
           if (!(await invoke(slug, a, values))) return;
         }
         entries.forEach(e => { e.files?.clear(); if(e.draft) { try { sessionStorage.removeItem(e.draft); } catch {} } });
@@ -275,6 +285,12 @@ window.ConsoleBoardLive = (() => {
       entries.map((e) => e.node),
       submit,
     );
+    root.addEventListener("keydown", e => {
+      if (!e.isComposing && e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        submit.click();
+      }
+    });
     return root;
   }
 
@@ -384,8 +400,10 @@ window.ConsoleBoardLive = (() => {
     }
     return {
       live,
+      action: id => map.get(id),
+      form: (action, close) => form(slug, action, close),
       button: actionButton,
-      references: (n) => [...(n.actions || []), ...(n.cells || []).map((c) => c.action)].map((id) => map.get(id)),
+      references: (n) => [n.compose, ...(n.actions || []), ...(n.cells || []).map((c) => c.action)].map((id) => map.get(id)),
     };
   }
   return { context };

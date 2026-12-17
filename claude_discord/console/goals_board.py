@@ -120,6 +120,28 @@ class View:
             field("due", t("期限", "Due"), initial=g.get("due") or ""),
         ]
 
+    def ask(self, note, pillar=None, *, whole=False):
+        t = self.t
+        args = dict(path=note["path"], revision=note["revision"], goal_tree=True)
+        if pillar:
+            args["pillar"] = pillar
+        return self.add(
+            "ask",
+            t("目標ノート全体をAIに相談", "Ask AI about all goals")
+            if whole
+            else t("AIに相談", "Ask AI"),
+            note["revision"],
+            ("ask", args),
+            submit=t("AIに頼む", "Send to AI"),
+            require_any=t(
+                "頼む内容を書いてください。添付だけでも送れます", "Write a request or attach files"
+            ),
+            form=[
+                field("text", t("質問", "Question"), "multiline"),
+                field("files", t("添付", "Attachments"), "files"),
+            ],
+        )
+
     def tools(self, key, title):
         t = self.t
         actions = []
@@ -270,6 +292,18 @@ class View:
                     *live(ids),
                 )
             ]
+        if g and g["state"] == "active":
+            args = {"tags": ["goal:" + g["id"]]}
+            if g["projects"]:
+                args["workspace_path"] = g["projects"][0]["path"]
+            out["compose"] = self.add(
+                "quick/" + key,
+                t("＋ タスク", "＋ Task"),
+                token=signature(args),
+                operation=("quick", args),
+                submit=t("スレッドを開始", "Start thread"),
+                form=[field("text", t("依頼内容", "Request"), "multiline", required=True)],
+            )
         out["actions"] = [self.add("detail/" + key, t("操作", "Manage"), "read")]
         children = [self.node(self.tree["nodes"][k], depth + 1) for k in n.get("children", [])]
         if children:
@@ -320,6 +354,7 @@ class View:
             )
         ]
         if self.tree:
+            tools.append(self.ask(d["note"], whole=True))
             tools.extend(self.tools("", t("全体", "All goals")))
             for key, row in self.tree["cycles"].items():
                 if key not in self.tree["nodes"]:
@@ -500,26 +535,7 @@ class View:
         if note["revision"]:
             tools.append(self.add("note", t("ノート", "Note"), kind="note", target=note["path"]))
             if self.tree:
-                tools.append(
-                    self.add(
-                        "ask",
-                        t("AIに相談", "Ask AI"),
-                        note["revision"],
-                        (
-                            "ask",
-                            dict(
-                                path=note["path"],
-                                revision=note["revision"],
-                                pillar=n.get("pillar"),
-                                goal_tree=True,
-                            ),
-                        ),
-                        form=[
-                            field("text", t("質問", "Question"), "multiline"),
-                            field("files", t("添付", "Attachments"), "files"),
-                        ],
-                    )
-                )
+                tools.append(self.ask(note, n.get("pillar")))
         if n.get("path") and n.get("revision"):
             options = {
                 t("親に従う", "Inherit"): None,
@@ -645,13 +661,24 @@ class View:
             if 0 <= index + offset < len(self.goals):
                 edit("move" + str(offset), label, "move", index=index + offset)
         linked = [p["path"] for p in g["projects"]]
+        # Resolve-only links (including prose references) cannot be removed by the editor.
+        removable = []
+        for path in linked:
+            try:
+                goals.edit(
+                    self.ctx.data["source"],
+                    dict(op="unlink", id=gid, link=f"02_Contexts/{path}/status"),
+                )
+            except goals.GoalError:
+                continue
+            removable.append(path)
         for op, label, paths in [
             (
                 "link",
                 t("紐付け", "Link"),
                 [e["path"] for e in entries if e["kind"] == "project" and e["path"] not in linked],
             ),
-            ("unlink", t("解除", "Unlink"), linked),
+            ("unlink", t("解除", "Unlink"), removable),
         ]:
             if paths:
                 edit(
@@ -691,12 +718,18 @@ class View:
                 )
             )
         rows = []
-        for i, task in enumerate(tasks["list"]):
+        for i, task in enumerate(tasks["list"][:3]):
             args = {k: task[k] for k in ("path", "line", "revision")}
             token = signature(args)
             ids = self.ids([task["thread"]])
             run = (
-                self.add(f"run{i}", t("開く", "Open"), token, kind="thread", target=ids[0])
+                self.add(
+                    f"run{i}",
+                    t("↗ 会話を開く", "Open conversation"),
+                    token,
+                    kind="thread",
+                    target=ids[0],
+                )
                 if ids
                 else self.add(
                     f"run{i}", t("AIに依頼", "Run"), token, ("run", dict(**args, goal=g["id"]))
@@ -708,11 +741,23 @@ class View:
                     id=f"task{i}",
                     title=task["text"][:200] or "—",
                     sub=task["path"],
+                    cells=[
+                        chip(
+                            task["due"][5:]
+                            + (t(" 期限切れ", " overdue") if task["overdue"] else ""),
+                            tone="bad" if task["overdue"] else "dim",
+                        )
+                    ]
+                    if task["due"]
+                    else [],
                     actions=[run, done],
                 )
             )
         if rows:
             widgets.append(dict(type="tree", nodes=rows))
+        more = tasks["open"] - len(rows)
+        if more > 0:
+            widgets.append(dict(type="text", text=t(f"ほか {more} 件", f"{more} more")))
         targets = {x["path"]: x["revision"] for x in tasks["targets"]}
         if targets:
             widgets.append(
@@ -736,7 +781,13 @@ class View:
                 )
             )
         if widgets:
-            self.sections.append(section("tasks", t("次のアクション", "Next actions"), *widgets))
+            self.sections.append(
+                section(
+                    "tasks",
+                    t(f"次のアクション（{tasks['open']}件）", f"Next actions ({tasks['open']})"),
+                    *widgets,
+                )
+            )
 
 
 class Goals:
@@ -764,6 +815,11 @@ class Goals:
         view = await self.view(ctx)
         if not view.d["available"]:
             raise ConflictError
+        if node.startswith("p:"):
+            note = await ctx.note(view.d["note"]["path"])
+            if note["revision"] != view.rev:
+                raise ConflictError
+            ctx.data["source"] = note["text"]
         view.sections = []
         view.actions = []
         return view.detail(node, (await ctx.workspace())["entries"])
@@ -781,9 +837,33 @@ class Goals:
             await ctx.call(self.cycle.change, args)
         elif kind == "start":
             return opened((await ctx.start(**args))["item"])
-        elif kind in ("ask", "run", "refresh"):
+        elif kind == "quick":
+            text = v["text"].strip()
+            first, _, rest = text.partition("\n")
+            args["title"] = first.strip()[:200]
+            note = text if len(first.strip()) > 200 else rest.strip()
+            if note:
+                args["note"] = note
+            result = await ctx.start(**args)
+            if result.get("start_error"):
+                return [RELOAD, dict(type="toast", text=result["start_error"][:500])]
+            return opened(result["item"])
+        elif kind == "ask":
+            if not v.get("files"):
+                v.pop("files", None)
+            item = (await ctx.call(routes.ask.ask, {**args, **v}))["item"]
+            if item.get("thread_id"):
+                return [
+                    RELOAD,
+                    dict(
+                        type="toast",
+                        text=t("AIに頼みました", "Sent to AI"),
+                        thread=str(item["thread_id"]),
+                    ),
+                ]
+            return opened(item)
+        elif kind in ("run", "refresh"):
             handler = {
-                "ask": routes.ask.ask,
                 "run": routes.workspace.run,
                 "refresh": routes.tree.refresh.start,
             }[kind]

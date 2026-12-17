@@ -107,3 +107,15 @@ thread. It exports the authenticated HTTP responses from the real Goals provider
 - Thread IDs `1` and `2` refer to mock live rows. Supply live thread and ranked decision data
   separately, as in `tests/pull_goals.cjs`. Revisions and timestamps come from temporary files.
   For tests that write, run inside the fixture with the live test client and fresh tokens.
+
+### Inline actions and send controls
+
+A tree node's optional `compose` is a declared form action ID. Its label opens one inline
+form at a time and focuses its input. Use `submit` for the send button label and
+`require_any` for an error message when every field is empty (including attachments).
+Ctrl+Enter or Cmd+Enter submits outside IME composition. A toast can carry a decimal
+`thread` string for a link that leaves the current board in place.
+
+Goals uses `quick/p:<goal>` to start a tagged conversation. The separate `task`
+action in the detail panel appends to a selected Workspace file. The top-level `ask`
+targets the goals note. The same action in a node's scope targets that folder or pillar.
