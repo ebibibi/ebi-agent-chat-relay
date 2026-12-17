@@ -545,7 +545,7 @@ def target(a: dict[str, Any], kind: str) -> str:
 
 
 def form_field(raw: Any) -> dict[str, Any]:
-    f = _fields(raw, "field", {"id", "label", "type", "options", "required"})
+    f = _fields(raw, "field", {"id", "label", "type", "options", "required", "initial"})
     kind = _choice(
         f,
         "type",
@@ -560,6 +560,8 @@ def form_field(raw: Any) -> dict[str, Any]:
         "type": kind,
         **_flags(f, "field", "required"),
     }
+    if "initial" in f and kind != "files":
+        out["initial"] = _text(f, "initial", MAX_TEXT_CHARS, "field")
     if kind in ("choice", "search"):
         opts = _list(f, "options", 1000, "field", required=True)
         if not opts:

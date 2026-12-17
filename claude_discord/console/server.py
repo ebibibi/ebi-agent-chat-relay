@@ -48,7 +48,7 @@ from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
-from . import board_slots, placement
+from . import board_slots, placement, pull_boards
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
@@ -594,11 +594,12 @@ class ConsoleServer:
         r.add_delete(f"{API_PREFIX}/views/{{view_id}}", view_routes.delete)
         page_routes = self._page_routes = PageRoutes(self.api, self._settings_repo)
         register_actions(r, self, API_PREFIX, lambda req: req[IDENTITY])
+        self.providers = pull_boards.Runtime(self, tree_routes, workspace_routes, note_ask)
         board_slots.register(r, self, API_PREFIX, lambda req: req[IDENTITY])
         board_preview = PreviewRoutes(BOARDS, self._settings_repo, lambda req: req[IDENTITY])
         r.add_get(f"{API_PREFIX}/preview/boards", board_preview.read)
         r.add_post(f"{API_PREFIX}/preview/boards", board_preview.change)
-        r.add_get(f"{API_PREFIX}/pages/{{slug}}/board", page_routes.board)
+        r.add_get(f"{API_PREFIX}/pages/{{slug}}/board", self.providers.read)
         SwitchRoutes(self.api, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         self.review_routes = ReviewRoutes(self, IDENTITY)
         self.review_routes.register(r, API_PREFIX)
@@ -910,6 +911,7 @@ class ConsoleServer:
                 await self.bind_recorded()
             except Exception:
                 logger.exception("console: Workspace record pass failed")
+            await self.providers.tick()
             await asyncio.sleep(RECORD_INTERVAL_SECONDS)
 
     async def session_home(self, thread_key: int, backend: str | None) -> Path | None:
@@ -1240,7 +1242,7 @@ class ConsoleServer:
             for page in pages:
                 if page["kind"] == "board" and (slots := self.board_slots.get(page["slug"])):
                     page.update(slots.public())
-            return pages
+            return await self.providers.menu(pages)
         except Exception:
             logger.exception("console: could not read pages")
             return []
@@ -2404,6 +2406,7 @@ class ConsoleServer:
         who: str,
         *,
         note: str | None = None,
+        automatic: bool = False,
         prepare: Callable[[int], Awaitable[None]] | None = None,
     ) -> web.Response:
         """Start a captured item's conversation. *note*: told to the agent beside the
@@ -2415,7 +2418,14 @@ class ConsoleServer:
             return _error("this item is already being started", 409)
         async with lock:
             try:
-                return await self._start_locked(item_id, body, who, note=note, prepare=prepare)
+                return await self._start_locked(
+                    item_id,
+                    body,
+                    who,
+                    note=note,
+                    prepare=prepare,
+                    **({"automatic": True} if automatic else {}),
+                )
             finally:
                 self._start_locks.pop(item_id, None)
 
@@ -2426,6 +2436,7 @@ class ConsoleServer:
         who: str,
         *,
         note: str | None = None,
+        automatic: bool = False,
         prepare: Callable[[int], Awaitable[None]] | None = None,
     ) -> web.Response:
         item = await self.work_repo.get(item_id)
@@ -2455,8 +2466,7 @@ class ConsoleServer:
                 prompt=prompt,
                 author=who,
                 brief=brief,
-                # The title, note and extra prompt are what the person wrote.
-                metered=True,
+                metered=not automatic,
                 **extra_args,
             )
         except Exception:

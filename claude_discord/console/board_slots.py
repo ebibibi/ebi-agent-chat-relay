@@ -39,6 +39,8 @@ class BoardSlots:
 
 
 async def enabled(server: Any, slug: str) -> BoardSlots | None:
+    if hasattr(server, "providers") and slug in server.providers.providers:
+        return await server.providers.slots(slug)
     slots = server.board_slots.get(slug)
     repo = getattr(server.api, "page_repo", None)
     if (
@@ -53,7 +55,9 @@ async def enabled(server: Any, slug: str) -> BoardSlots | None:
 
 async def brief(server: Any, item: str) -> str:
     parts = []
-    for slug in tuple(getattr(server, "board_slots", {})):
+    for slug in set(getattr(server, "board_slots", {})) | set(
+        getattr(getattr(server, "providers", None), "providers", {})
+    ):
         slots = await enabled(server, slug)
         if slots and (p := slots.placements.get(item)) and p.node in slots.nodes and p.brief:
             parts.append(p.brief)
@@ -87,6 +91,8 @@ def register(
             or not await slots.place(item, node, token, identity(request))
         ):
             return web.json_response({"error": "stale placement"}, status=409)
+        if hasattr(server, "providers"):
+            server.providers.menu_slots.pop(request.match_info["slug"], None)
         return web.json_response({"ok": True})
 
     router.add_post(prefix + "/pages/{slug}/place", place)

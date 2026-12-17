@@ -1,0 +1,90 @@
+# Write a pull board for the Console
+
+A pull board computes the [same widgets as a pushed board](console-pages.md#board-pages-development-preview)
+when a signed-in person opens the page. The Console draws the widgets and owns the controls.
+Python runs with the relay's full privileges. Only install reviewed code in an absolute directory
+controlled by the operator, outside the vault, checkout, upload area and agent-writable directories.
+The development switch hides pages and stops ticks. **It does not prevent imports or setup.**
+
+## Try the bundled Goals page
+
+Set `CCDB_GOALS_BOARD=1` on a development relay with a disposable Workspace and a page repository.
+Restart that development relay, then turn on **Development preview → Board pages**. Open
+`/#page/goals-preview`. The original Goals entry stays available. Both edit the same note.
+The existing Goal tree preview controls tree placement, checks, updates and scoped questions.
+Without it, the board uses the flat dashboard. A missing note offers the current setup form.
+
+The **Manage** button loads controls for one node. An active pillar with completion criteria can
+opt into daily follow-up. It uses normal agent permissions and quota. Its prompt limits work to
+research, drafts and scoped notes. This is a prompt instruction, not process isolation. The
+Workspace pass reserves one due goal, defers busy or overlapping work and stops on a detected
+scope change. Stop the schedule from Manage before disabling the preview if it should stay off.
+The existing Goals service supplies thread briefs once. The board adds a placement picker.
+Use `/#page/goals-preview/unlinked` for unplaced work.
+
+The screenshots use temporary test notes. To reproduce both, install Playwright for Node with
+Chromium and run `GOAL_SHOTS=/absolute/output/directory uv run pytest tests/test_pull_goals.py`
+with Playwright on the Node module path. The browser only talks to the local test server.
+
+[Desktop](images/goals-preview/desktop.png) · [Phone](images/goals-preview/phone.png)
+
+## Install a provider
+
+Set `CCDB_BOARD_PROVIDERS_DIR` to the trusted directory. Each top-level Python file can supply
+one page. Files starting with an underscore and symlinks are skipped. Restart to load changes.
+Choose a unique slug of up to 40 lowercase ASCII letters, digits and internal hyphens. An
+installed page takes precedence over a pushed page of the same slug while enabled. It does
+not replace the stored snapshot. Keep setup synchronous, short and free of side effects.
+
+```python
+class Inbox:
+    slug = "inbox-size"
+    title = "Inbox"
+
+    async def board(self, ctx):
+        size = len(await ctx.items())
+        return {
+            "schema": 1,
+            "count": size,
+            "actions": [{"id": "inspect", "label": ctx.tr("確認", "Inspect"), "token": str(size)}],
+            "sections": [{"id": "main", "widgets": [
+                {"type": "stat", "label": ctx.tr("件数", "Items"), "value": size},
+                {"type": "buttons", "actions": ["inspect"]},
+            ]}],
+        }
+
+    async def act(self, ctx, action):
+        return [{"type": "toast", "text": action["token"] + " items"}]
+
+
+def setup():
+    return Inbox()
+```
+
+## Hooks and concurrency
+
+- All hooks after setup are async. Keep reads side-effect free. Offload blocking work.
+  A page has a ten-second refresh interval driven by Console polling and supports `since`.
+  A failed board read yields the error state for that page.
+- `ctx.language` is `ja` or `en`. `ctx.actor` comes from Console authentication for board actions.
+  `await ctx.items()` and `await ctx.workspace()` return the current work items and snapshot.
+  `await ctx.get(key)` and `await ctx.set(key, text)` access per-page settings.
+- Use `await ctx.note(path)` and `await ctx.save(path, text, revision)` with a vault-relative
+  Markdown path selected on the server. Use that note's revision as the action token.
+  The server recomputes the declaration and checks fields before invoking `act(ctx, action)`.
+  A stale token or conflicting save gives HTTP 409. Recheck at the point of mutation.
+  Use field `initial` for an edit form. Treat `action["values"]` as untrusted input.
+- `await ctx.start(title=..., note=..., tags=[...], workspace_path=...)` uses Console capture
+  and guarded start. Start only on an explicit request or a separately authorized schedule.
+- An action named `detail/<node>` opens a panel using `detail(ctx, node)`, which returns a
+  complete board. Its buttons are validated in that scope. Reserve `follow` for the runtime.
+  Return a list of standard effects from `act`. For a confirmation's `action` or a toast's
+  `undo`, use `ctx.follow(label, async_callback)`. The callback takes a new context and returns
+  effects. It is single-use, bound to the person and page, expires after two minutes and
+  disappears on restart. Capture only the arguments needed to repeat a guarded operation.
+- Optional `placements(ctx)` returns `BoardSlots` from `claude_discord.console.board_slots`.
+  Supply a map of node IDs to titles and work item IDs to `Placement(node, reason, token, brief)`.
+  The optional async writer receives item, node, token and actor. Recheck the token there.
+  Keep private briefs out of the public menu. Placements and ticks have no browser identity.
+- Optional `tick(ctx)` runs on the Workspace record pass with Board pages enabled. Check consent
+  and scope each time. Persist reservations before starting work and avoid overlapping runs.

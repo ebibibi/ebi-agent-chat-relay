@@ -281,6 +281,8 @@ item imported with an old `created_at` may be skipped at once.
 
 ## Board pages (development preview)
 
+For operator-installed Python boards and the Goals preview, see [Board providers](board-providers.md).
+
 A page of kind `board` is a screen laid out from parts the Console owns: numbers, a tree or a list,
 text, links and interactive widgets. This preview covers the first two steps of
 [ADR-0048](adr/0048-build-console-screens-from-page-kinds-and-a-widget-catalog.md), so the format may

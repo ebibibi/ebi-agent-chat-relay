@@ -27,6 +27,7 @@ window.ConsoleBoardLive = (() => {
     });
 
   function open(slug, a) {
+    document.querySelectorAll("dialog.pb-dialog").forEach(d => d.close());
     if (a.kind === "thread") openItem(byThread(a.target)?.id || "t" + a.target);
     if (a.kind === "note") window.ConsoleNotes.open(a.target);
     if (a.kind === "node") window.ConsoleBoards.open({ slug, node: a.target }, true);
@@ -91,26 +92,34 @@ window.ConsoleBoardLive = (() => {
     return dialog;
   }
 
+  function showSections(slug, sections, actions = [], scope = "") {
+    const root = h("div", { class: "page-board" });
+    const folded = new Set();
+    const ctx = {
+      ...context(slug, actions, scope),
+      filtered: new Map(),
+      isFolded: id => folded.has(id),
+      isOpen: () => true,
+      detailOf: () => true,
+      toggle: () => {},
+      fold: (id, value) => {
+        if (value) folded.add(id);
+        else folded.delete(id);
+        draw();
+      },
+      openDetail: () => {},
+    };
+    const draw = () => ConsoleBoards.sync(root, ConsoleBoardWidgets.sections(sections, ctx));
+    draw();
+    panel(root);
+  }
+
   function effects(slug, list) {
     for (const e of list) {
       if (!current(slug)) return;
       if (e.type === "reload") ConsoleBoards.reload();
       if (e.type === "open") open(slug, e);
-      if (e.type === "panel") {
-        const root = h("div", { class: "page-board" });
-        const ctx = {
-          ...context(slug, []),
-          filtered: new Map(),
-          isFolded: () => false,
-          isOpen: () => true,
-          detailOf: () => true,
-          toggle: () => {},
-          fold: () => {},
-          openDetail: () => {},
-        };
-        ConsoleBoards.sync(root, ConsoleBoardWidgets.sections([{ id: "result", widgets: e.widgets }], ctx));
-        panel(root);
-      }
+      if (e.type === "panel") showSections(slug, [{ id: "result", widgets: e.widgets }]);
       if (e.type === "confirm" && confirm(e.text + "\n" + e.action.label))
         invoke(slug, e.action).catch((err) => toast(err.message));
       if (e.type === "toast") {
@@ -152,8 +161,17 @@ window.ConsoleBoardLive = (() => {
     if (a.confirm && !confirm(a.confirm)) return;
     const path = "/pages/" + slug + "/actions";
     try {
-      const data = await api(path, { method: "POST", body: { id: a.id, token: a.token, values: values || {} } });
+      const query = ConsoleBoards.isPull(slug) ? "?lang=" + document.documentElement.lang : "";
+      const body = {id: a.id, token: a.token, values: values || {}};
+      if (a.scope) body.scope = a.scope;
+      const data = await api(path + query, {method: "POST", body});
       if (!current(slug)) return;
+      if (data.panel) showSections(slug, data.panel.sections, data.panel.actions, data.scope);
+      if (data.effects) {
+        if (data.effects.some(e => ["open","reload","panel","confirm"].includes(e.type)))
+          document.querySelectorAll("dialog.pb-dialog").forEach(d=>d.close());
+        effects(slug,data.effects);
+      }
       if (data.operation) await operation(slug, data.operation);
       if (data.key) {
         toast(lang("受け付けました", "Queued"));
@@ -201,10 +219,16 @@ window.ConsoleBoardLive = (() => {
                   step: f.type === "number" ? "any" : null,
                   ...attrs,
                 });
+      if (f.initial != null) input.value = f.initial;
+      const draft = a && f.type !== "files" ? JSON.stringify(["board-draft", slug, a.scope, a.id, a.token, f.id]) : null;
+      if (draft) {
+        try { input.value = sessionStorage.getItem(draft) ?? input.value; } catch {}
+        input.addEventListener("input", () => { try { sessionStorage.setItem(draft, input.value); } catch {} });
+      }
       const files = !a || f.type === "files" ? attachments(input) : null;
       if (f.type === "files") input.append(...files.nodes);
       return {
-        f,
+        f, draft,
         files,
         input,
         node: h(
@@ -235,7 +259,7 @@ window.ConsoleBoardLive = (() => {
           );
           if (!(await invoke(slug, a, values))) return;
         }
-        entries.forEach((e) => e.files?.clear());
+        entries.forEach(e => { e.files?.clear(); if(e.draft) { try { sessionStorage.removeItem(e.draft); } catch {} } });
         close?.();
       },
       "btn primary",
@@ -308,7 +332,8 @@ window.ConsoleBoardLive = (() => {
     return list;
   }
 
-  function context(slug, actions) {
+  function context(slug, actions, scope = "") {
+    actions = actions.map(a => ({...a, scope}));
     const map = new Map(actions.map((a) => [a.id, a]));
     const actionButton = (id, label) => {
       const a = map.get(id);

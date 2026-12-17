@@ -88,6 +88,8 @@ class GoalTreeRefreshRoutes:
         except gc.CheckError as exc:
             return web.json_response({"error": str(exc)}, status=404)
         scope = node or WHOLE
+        if self.check.cycle_lock.locked():
+            raise web.HTTPConflict()
         lock = self._locks.setdefault(scope, asyncio.Lock())
         if lock.locked():
             return web.json_response({"error": "this refresh is already being started"}, status=409)

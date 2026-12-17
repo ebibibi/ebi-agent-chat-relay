@@ -1,0 +1,870 @@
+"""Read the existing dashboard and optional tree into catalog widgets (ADR-0048)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ..database.board_actions import ConflictError
+from ..database.board_schema import BoardError, _url
+from . import goals
+from . import project_status as ps
+from .board_slots import BoardSlots, Placement
+from .goal_cycle import GoalCycle
+from .pull_boards import Context
+from .unchanged import signature
+
+RELOAD = {"type": "reload"}
+ICONS = dict(zip(ps.STATES, "🔵🟢🟡🛠💤✅", strict=True))
+JA = dict(zip(ps.STATES, ["計画中", "進行中", "待ち", "保守", "休止", "完了"], strict=True))
+
+
+def field(key, label, kind="text", **kwargs):
+    return dict(id=key, label=label, type=kind, **kwargs)
+
+
+def buttons(*ids):
+    return dict(type="buttons", actions=list(ids))
+
+
+def section(key, title, *widgets, **kwargs):
+    return dict(id=key, title=title, widgets=list(widgets), **kwargs)
+
+
+def chip(text, **kwargs):
+    return dict(type="chip", text=str(text)[:60], **kwargs)
+
+
+def live(ids, full=False):
+    return [
+        dict(type="threads", style="full" if full else "line", ids=ids[i : i + 500])
+        for i in range(0, len(ids), 500)
+    ]
+
+
+def opened(item):
+    if item.get("thread_id"):
+        return [RELOAD, dict(type="open", kind="thread", target=str(item["thread_id"]))]
+    return [RELOAD]
+
+
+def findings(report, t):
+    labels = {
+        "task_open_thread_done": t("タスク未完了・スレッド完了", "Open task with finished threads"),
+        "task_done_thread_open": t(
+            "完了タスクに未完了のスレッド", "Open thread on a completed task"
+        ),
+        "status_closed_threads_open": t(
+            "完了した案件に未完了のスレッド", "Open work on a closed project"
+        ),
+        "status_unknown": t("状態が不明", "Missing or unknown status"),
+        "record_stale": t("記録の更新が必要", "Stale record"),
+        "loose_node": t("目標に未接続", "No goal"),
+        "unknown_goal": t("参照先の目標が不明", "Unknown goal"),
+        "pillar_closed_threads_open": t("終了した目標に活動あり", "Activity on a closed goal"),
+        "archived_binding": t("アーカイブ済み", "Archived folder"),
+        "stale_binding": t("移動先が不明", "Missing folder"),
+    }
+    rows = []
+    for i, f in enumerate(report["findings"]):
+        lines = [
+            f.get(k) for k in ("path", "pillar", "task", "setting", "updated", "archive", "guess")
+        ]
+        lines.extend(item.get("title") for item in f.get("threads", []))
+        rows.append(
+            dict(
+                id=f"finding{i}",
+                title=labels.get(f["kind"], f["kind"]),
+                sub=" · ".join(str(x) for x in lines if x)[:500],
+            )
+        )
+    total = report["total"]
+    return dict(type="tree", title=t(f"不一致 {total}件", f"{total} mismatches"), nodes=rows)
+
+
+class View:
+    def __init__(self, ctx: Context, d, tree, items):
+        self.ctx = ctx
+        self.t = ctx.tr
+        self.d = d
+        self.tree = tree
+        self.raw = items
+        self.items = {i["id"]: str(i["thread_id"]) for i in items if i.get("thread_id")}
+        self.rev = (d.get("note") or {}).get("revision", "setup")
+        self.actions: list[dict[str, Any]] = []
+        self.sections: list[dict[str, Any]] = []
+        self.goals = {g["id"]: g for g in d.get("goals", [])}
+        self.states = JA if ctx.language == "ja" else {s: s.title() for s in ps.STATES}
+
+    def ids(self, keys):
+        return list(dict.fromkeys(self.items[k] for k in keys if k in self.items))
+
+    def add(self, key, label, token=None, operation=None, **kwargs):
+        self.actions.append(dict(id=key, label=label, token=token or self.rev, **kwargs))
+        if operation:
+            self.ctx.data[key] = operation
+        return key
+
+    def result(self, **kwargs):
+        return dict(schema=1, sections=self.sections, actions=self.actions, **kwargs)
+
+    def fields(self, g):
+        t = self.t
+        return [
+            field("title", t("目標", "Title"), required=True, initial=g.get("title", "")),
+            field(
+                "done_when",
+                t("完了条件", "Done when"),
+                "multiline",
+                initial=g.get("done_when") or "",
+            ),
+            field("due", t("期限", "Due"), initial=g.get("due") or ""),
+        ]
+
+    def tools(self, key, title):
+        t = self.t
+        actions = []
+        for name, label, group in [
+            ("check", t("🔍 照合", "🔍 Check"), "checks"),
+            ("refresh", t("🔄 更新", "🔄 Update"), "refreshes"),
+        ]:
+            running = self.tree[group].get(key)
+            if running and running.get("thread_id"):
+                actions.append(
+                    self.add(
+                        name,
+                        label + t("を開く", " · Open"),
+                        kind="thread",
+                        target=str(running["thread_id"]),
+                    )
+                )
+            else:
+                actions.append(
+                    self.add(
+                        name,
+                        label,
+                        operation=(name, dict(node=key or None, title=f"{label} · {title}"[:180])),
+                    )
+                )
+        actions.append(
+            self.add(
+                "warnings", t("📋 不一致", "📋 Mismatches"), operation=("warnings", {"node": key})
+            )
+        )
+        return actions
+
+    def node(self, n, depth=1):
+        t = self.t
+        key = n["id"]
+        g = self.goals.get(n.get("pillar"), {})
+        counts = n.get("counts", {})
+        busy = counts.get("running", 0) + counts.get("yours", 0)
+        cells = []
+        out: dict[str, Any] = dict(
+            id=key,
+            title=n["title"][:200],
+            icon={"pillar": "🧭", "project": "📌"}.get(n["kind"], "📂"),
+            cells=cells,
+        )
+        if busy:
+            out["keep"] = True
+            cells.append(chip(f"▶ {counts['running']} · 🙋 {counts['yours']}", tone="attention"))
+        status = n.get("status")
+        if status:
+            out["facets"] = {"state": status}
+            cells.append(
+                chip(ICONS[status] + " " + self.states[status], hint=n.get("status_note") or "")
+            )
+        elif n.get("state") in ("paused", "done"):
+            cells.append(chip(t("休止", "Paused") if n["state"] == "paused" else t("完了", "Done")))
+        if m := (n.get("metrics") or [None])[0]:
+            cells.append(
+                dict(
+                    type="stat",
+                    label=(m["name"] or "KPI")[:60],
+                    value=str(m["current"] or "—")[:60],
+                    target=(m["target"] or "")[:60] or None,
+                    hint=m["text"][:500],
+                )
+            )
+            if m["delta"] is not None:
+                cells.append(chip(f"Δ {m['delta']}"))
+        if p := n.get("progress"):
+            level = {
+                "none": t("活動なし", "Quiet"),
+                "good": t("順調", "Active"),
+                "low": t("低調", "Low"),
+            }[p["level"]]
+            who = t("本人", "You") if self.d["basis"] == "human" else t("全体", "All")
+            cells.append(chip(f"{level} · {who} 7d {p['touched_7']} · 30d {p['touched_30']}"))
+            if p["ai_only_7"] is not None:
+                cells.append(chip(t("AIのみ ", "AI only ") + str(p["ai_only_7"])))
+        bar = n.get("rollup") or n.get("milestones") or {}
+        if bar.get("total"):
+            cells.append(
+                dict(
+                    type="bar",
+                    done=bar["done"],
+                    total=bar["total"],
+                    hint=str((bar.get("next") or {}).get("name") or "")[:500],
+                )
+            )
+        tally = [
+            dict(icon=ICONS[s], label=self.states[s], count=c)
+            for s, c in n.get("statuses", {}).items()
+            if c and s in ICONS
+        ]
+        if tally:
+            cells.append(dict(type="tally", items=tally))
+        nxt = (
+            n.get("next")
+            or n.get("focus")
+            or (g.get("next_step") or {}).get("text")
+            or (bar.get("next") or {}).get("name")
+        )
+        if nxt:
+            out["sub"] = str(nxt)[:500]
+        if cycle := self.tree.get("cycles", {}).get(key):
+            status = cycle["status"]
+            label = {
+                "ready": t("待機中", "Ready"),
+                "changed": t("範囲変更・停止", "Scope changed · stopped"),
+                "failed": t("起動失敗", "Failed"),
+                "started": t("開始済み", "Started"),
+            }[status]
+            cells.append(chip(t("毎日 · ", "Daily · ") + label, action="detail/" + key))
+        if n.get("unknown") or n.get("status_note"):
+            cells.append(chip(t("⚠ 要確認", "⚠ Review"), tone="attention", action="detail/" + key))
+        ids = self.ids(n.get("items", []))
+        if busy and self.tree:
+            from .goal_tree_check import subtree
+
+            keys = {i for k in subtree(self.tree, key) for i in self.tree["nodes"][k]["items"]}
+            ids = list(
+                dict.fromkeys(
+                    ids
+                    + self.ids(
+                        [
+                            i["id"]
+                            for i in self.raw
+                            if i["id"] in keys
+                            and (
+                                i.get("running")
+                                or i.get("status") in ("waiting", "review", "action")
+                            )
+                        ]
+                    )
+                )
+            )
+        if busy and ids:
+            cells[0]["detail"] = "threads"
+        if ids:
+            cells.append(chip(f"💬 {len(ids)}", detail="threads"))
+            out["detail"] = [
+                section(
+                    "threads",
+                    t("スレッド", "Threads"),
+                    dict(type="decisions", ids=ids[:500]),
+                    *live(ids),
+                )
+            ]
+        out["actions"] = [self.add("detail/" + key, t("操作", "Manage"), "read")]
+        children = [self.node(self.tree["nodes"][k], depth + 1) for k in n.get("children", [])]
+        if children:
+            out["children"] = children
+        return out
+
+    async def main(self):
+        t = self.t
+        d = self.d
+        if not d["available"]:
+            if d["reason"] == "workspace":
+                return self.result(
+                    state="error", message=t("Workspace未設定", "Workspace unavailable")
+                )
+            self.add(
+                "config",
+                t("目標ノートを設定", "Choose goals note"),
+                operation=("config", {}),
+                form=[field("note", t("保管庫内のパス", "Vault path"), required=True)],
+            )
+            self.sections.append(section("setup", "", dict(type="form", action="config")))
+            return self.result(state="setup")
+        stats = []
+        for days, r in (self.tree or d)["focus_rate"].items():
+            stats.append(
+                dict(
+                    type="stat",
+                    label=t(f"目標に沿った活動 · {days}日", f"Goal share · {days} days"),
+                    value="—" if r["percent"] is None else f"{r['percent']}%",
+                    hint=f"{r['linked']} / {r['total']}",
+                    tone="good" if (r["percent"] or 0) >= 70 else "attention",
+                    bar=dict(done=r["linked"], total=r["total"]),
+                )
+            )
+        opts = {}
+        if d["limit"] and d["active"] >= d["limit"]:
+            opts["confirm"] = t(
+                f"上限{d['limit']}件を超えて追加しますか？",
+                f"Exceed the limit of {d['limit']} active goals?",
+            )
+        tools = [
+            self.add(
+                "add",
+                t("＋ 目標を追加", "＋ Add goal"),
+                form=self.fields({}),
+                operation=("goal", dict(op="add", revision=self.rev)),
+                **opts,
+            )
+        ]
+        if self.tree:
+            tools.extend(self.tools("", t("全体", "All goals")))
+            for key, row in self.tree["cycles"].items():
+                if key not in self.tree["nodes"]:
+                    self.sections.append(
+                        section(
+                            "stop-" + signature(row),
+                            row["title"][:200],
+                            buttons(
+                                self.add(
+                                    "stop-" + signature(row),
+                                    t("毎日の確認を停止", "Stop daily follow-up"),
+                                    row["revision"],
+                                    ("daily", dict(node=key, on=False)),
+                                )
+                            ),
+                        )
+                    )
+        self.sections.append(section("summary", "", *stats, buttons(*tools)))
+        ids = list(self.items.values())
+        if ids:
+            self.sections.append(
+                section(
+                    "decisions",
+                    "",
+                    *[
+                        dict(type="decisions", ids=ids[i : i + 500])
+                        for i in range(0, len(ids), 500)
+                    ],
+                )
+            )
+        if self.tree:
+            nodes = self.tree["nodes"]
+            roots = list(
+                dict.fromkeys(
+                    self.tree["roots"]
+                    + self.tree["loose"]
+                    + [k for k, n in nodes.items() if not n["parent"]]
+                )
+            )
+            cards = [self.node(nodes[k]) for k in roots]
+        else:
+            cards = [
+                self.node({**g, "id": "p:" + g["id"], "pillar": g["id"], "kind": "pillar"})
+                for g in self.goals.values()
+            ]
+        self.sections.append(
+            section("tree", t("目標", "Goals"), dict(type="tree", layout="cards", nodes=cards))
+        )
+        rows = []
+        for g in [*self.goals.values(), *d["outside"]]:
+            ids = self.ids(g["items"])
+            if ids:
+                rows.append(
+                    dict(
+                        id="all:" + g.get("id", g.get("path", "")),
+                        title=(g.get("title") or g["name"])[:200],
+                        detail=[section("full", "", *live(ids, True))],
+                    )
+                )
+        rows.append(
+            dict(
+                id="unlinked",
+                title=t("未分類", "Unlinked"),
+                detail=[
+                    section(
+                        "full", "", *live(self.ids(self.tree.get("unbound", d["unlinked"])), True)
+                    )
+                ],
+            )
+        )
+        for i, s in enumerate(self.tree.get("stale_paths", [])):
+            key = f"lost{i}"
+            rows.append(
+                dict(
+                    id=key,
+                    title=s["path"][:200],
+                    sub=s["archive"] or s["guess"] or "",
+                    actions=[self.add("detail/" + key, t("再配置", "Rebind"), signature(s))],
+                )
+            )
+        self.sections.append(
+            section(
+                "all",
+                t("目標別スレッドと未分類", "All threads and unlinked"),
+                dict(type="tree", nodes=rows),
+                fold=True,
+            )
+        )
+        return self.result(
+            count=d["active"],
+            facets=[
+                dict(
+                    id="state",
+                    label=t("状態", "State"),
+                    values=[dict(id=s, label=self.states[s], icon=ICONS[s]) for s in ps.STATES],
+                    default=sorted(ps.MOVING),
+                )
+            ]
+            if self.tree
+            else [],
+        )
+
+    def detail(self, key, entries):
+        t = self.t
+        if key.startswith("lost"):
+            s = next(
+                (v for i, v in enumerate(self.tree.get("stale_paths", [])) if key == f"lost{i}"),
+                None,
+            )
+            if not s:
+                raise ConflictError
+            ids = self.ids([i["id"] for i in s["threads"]])
+            acts = []
+            if entries:
+                acts.append(
+                    self.add(
+                        "rebind",
+                        t("再配置", "Rebind"),
+                        signature(s),
+                        ("rebind", {"from": s["path"]}),
+                        form=[
+                            field(
+                                "to",
+                                t("移動先", "Destination"),
+                                "search",
+                                options=[e["path"] for e in entries],
+                                initial=s["guess"] or "",
+                                required=True,
+                            )
+                        ],
+                    )
+                )
+            if s["archive"]:
+                for i in range(0, len(ids), 20):
+                    acts.append(
+                        self.add(
+                            f"finish{i}",
+                            t("完了", "Finish") + f" {i + 1}–{min(i + 20, len(ids))}",
+                            signature(s),
+                            kind="finish",
+                            ids=ids[i : i + 20],
+                        )
+                    )
+            self.sections.append(
+                section("move", s["path"][:200], *live(ids), *([buttons(*acts)] if acts else []))
+            )
+            return self.result()
+        n = self.tree.get("nodes", {}).get(key)
+        if not self.tree and key.startswith("p:") and key[2:] in self.goals:
+            n = {**self.goals[key[2:]], "pillar": key[2:]}
+        if not n:
+            raise ConflictError
+        g = self.goals.get(n.get("pillar"))
+        tools = self.tools(key, n["title"]) if self.tree else []
+        if self.tree and (n.get("cycle_revision") or key in self.tree["cycles"]):
+            row = self.tree["cycles"].get(key)
+            label = (
+                t("毎日の確認を停止", "Stop daily follow-up")
+                if row
+                else t("毎日確認する", "Enable daily follow-up")
+            )
+            rev = row["revision"] if row else n["cycle_revision"]
+            tools.append(
+                self.add(
+                    "daily",
+                    label,
+                    ("stop-" if row else "start-") + rev,
+                    ("daily", dict(node=key, on=not row, revision=rev)),
+                    confirm=label + "?"
+                    if row
+                    else t(
+                        "毎日この目標の調査・下書き用スレッドを自動起動します。通常の権限と利用枠を使います。開始しますか？",
+                        "Run daily with normal agent permissions and quota?",
+                    ),
+                )
+            )
+        note = self.d["note"] if n.get("pillar") else dict(path=n["file"], revision=n["revision"])
+        if note["revision"]:
+            tools.append(self.add("note", t("ノート", "Note"), kind="note", target=note["path"]))
+            if self.tree:
+                tools.append(
+                    self.add(
+                        "ask",
+                        t("AIに相談", "Ask AI"),
+                        note["revision"],
+                        (
+                            "ask",
+                            dict(
+                                path=note["path"],
+                                revision=note["revision"],
+                                pillar=n.get("pillar"),
+                                goal_tree=True,
+                            ),
+                        ),
+                        form=[
+                            field("text", t("質問", "Question"), "multiline"),
+                            field("files", t("添付", "Attachments"), "files"),
+                        ],
+                    )
+                )
+        if n.get("path") and n.get("revision"):
+            options = {
+                t("親に従う", "Inherit"): None,
+                t("最上位", "Top"): "top",
+                t("対象外", "Exclude"): "none",
+            }
+            options.update(
+                {
+                    f"{i + 1}. {p['title'][:180]}": p["id"]
+                    for i, p in enumerate(self.tree["pillars"])
+                }
+            )
+            tools.append(
+                self.add(
+                    "place",
+                    t("移動", "Move"),
+                    n["revision"],
+                    ("place", dict(path=n["path"], revision=n["revision"], options=options)),
+                    form=[
+                        field(
+                            "value",
+                            t("移動先", "Destination"),
+                            "search",
+                            options=list(options),
+                            required=True,
+                        )
+                    ],
+                )
+            )
+        info = [
+            str(v)
+            for v in (
+                n.get("done_when"),
+                n.get("due"),
+                n.get("focus"),
+                (g or {}).get("why"),
+                n.get("status_note"),
+            )
+            if v
+        ]
+        widgets: list[dict[str, Any]] = (
+            [dict(type="text", text="\n\n".join(info)[:10000])] if info else []
+        )
+        for m in n.get("metrics", []):
+            widgets.append(
+                dict(
+                    type="stat",
+                    label=(m["name"] or "KPI")[:60],
+                    value=(m["current"] or "—")[:60],
+                    previous=(m["previous"] or "")[:60] or None,
+                    target=(m["target"] or "")[:60] or None,
+                    change=m["delta"],
+                )
+            )
+        if g:
+            self.edit(g, entries, tools)
+            links = []
+            for link in g["pages"] + g["deliverables"]:
+                try:
+                    url = _url(link, "link")
+                except BoardError:
+                    continue
+                links.append(dict(label=(link.get("title") or url)[:200], url=url))
+            if links:
+                widgets.append(dict(type="links", items=links))
+            self.tasks(g)
+        if tools:
+            widgets.append(buttons(*tools))
+        if (n.get("rollup") or {}).get("total"):
+            from .goal_tree_check import subtree
+
+            projects = [self.tree["nodes"][k] for k in sorted(subtree(self.tree, key))]
+            rows = [
+                dict(
+                    id="ms" + str(i),
+                    title=x["title"][:200],
+                    cells=[
+                        dict(
+                            type="bar", done=x["milestones"]["done"], total=x["milestones"]["total"]
+                        )
+                    ],
+                )
+                for i, x in enumerate(projects)
+                if x.get("milestones")
+            ]
+            widgets.append(dict(type="tree", title=t("マイルストーン", "Milestones"), nodes=rows))
+        self.sections.insert(0, section("info", n["title"][:200], *widgets))
+        return self.result()
+
+    def edit(self, g, entries, tools):
+        t = self.t
+        gid = g["id"]
+
+        def edit(key, label, op, form=None, **args):
+            tools.append(
+                self.add(
+                    key,
+                    label,
+                    operation=("goal", dict(op=op, id=gid, revision=self.rev, **args)),
+                    **({"form": form} if form else {}),
+                )
+            )
+
+        edit("edit", t("編集", "Edit"), "update", self.fields(g))
+        for state, label in [
+            ("paused", t("休止", "Pause")),
+            ("done", t("完了", "Complete")),
+            ("active", t("再開", "Resume")),
+        ]:
+            if (g["state"] == "active") != (state == "active"):
+                edit(state, label, "state", state=state)
+        index = list(self.goals).index(gid)
+        for offset, label in [(-1, "↑"), (1, "↓")]:
+            if 0 <= index + offset < len(self.goals):
+                edit("move" + str(offset), label, "move", index=index + offset)
+        linked = [p["path"] for p in g["projects"]]
+        for op, label, paths in [
+            (
+                "link",
+                t("紐付け", "Link"),
+                [e["path"] for e in entries if e["kind"] == "project" and e["path"] not in linked],
+            ),
+            ("unlink", t("解除", "Unlink"), linked),
+        ]:
+            if paths:
+                edit(
+                    op,
+                    label,
+                    op,
+                    [
+                        field(
+                            "project",
+                            t("プロジェクト", "Project"),
+                            "search",
+                            options=paths,
+                            required=True,
+                        )
+                    ],
+                )
+
+    def tasks(self, g):
+        t = self.t
+        tasks = g["tasks"]
+        widgets = []
+        if g["stalled"]:
+            widgets.append(
+                buttons(
+                    self.add(
+                        "suggest",
+                        t("次の一手をAIに相談", "Ask AI for a next step"),
+                        operation=(
+                            "start",
+                            dict(
+                                title=g["title"][:180],
+                                tags=["goal:" + g["id"]],
+                                note=t("次の一手を提案してください", "Suggest the next step"),
+                            ),
+                        ),
+                    )
+                )
+            )
+        rows = []
+        for i, task in enumerate(tasks["list"]):
+            args = {k: task[k] for k in ("path", "line", "revision")}
+            token = signature(args)
+            ids = self.ids([task["thread"]])
+            run = (
+                self.add(f"run{i}", t("開く", "Open"), token, kind="thread", target=ids[0])
+                if ids
+                else self.add(
+                    f"run{i}", t("AIに依頼", "Run"), token, ("run", dict(**args, goal=g["id"]))
+                )
+            )
+            done = self.add(f"done{i}", t("完了", "Done"), token, ("done", dict(**args, done=True)))
+            rows.append(
+                dict(
+                    id=f"task{i}",
+                    title=task["text"][:200] or "—",
+                    sub=task["path"],
+                    actions=[run, done],
+                )
+            )
+        if rows:
+            widgets.append(dict(type="tree", nodes=rows))
+        targets = {x["path"]: x["revision"] for x in tasks["targets"]}
+        if targets:
+            widgets.append(
+                buttons(
+                    self.add(
+                        "task",
+                        t("タスク追加", "Add task"),
+                        signature(targets),
+                        ("task", targets),
+                        form=[
+                            field(
+                                "path",
+                                t("ファイル", "File"),
+                                "choice",
+                                options=list(targets),
+                                required=True,
+                            ),
+                            field("text", t("内容", "Task"), required=True),
+                        ],
+                    )
+                )
+            )
+        if widgets:
+            self.sections.append(section("tasks", t("次のアクション", "Next actions"), *widgets))
+
+
+class Goals:
+    slug = "goals-preview"
+    title = "🧭 Goals · β"
+
+    def __init__(self, tree):
+        self.cycle = GoalCycle(tree)
+
+    async def view(self, ctx):
+        if "view" in ctx.data:
+            return ctx.data["view"]
+        routes = ctx.runtime.routes
+        d = await ctx.call(routes.goals.read)
+        tree = await ctx.call(routes.tree.read) if d.get("tree_preview") else {}
+        if tree:
+            await self.cycle.describe(tree)
+        ctx.data["view"] = View(ctx, d, tree, await ctx.items())
+        return ctx.data["view"]
+
+    async def board(self, ctx):
+        return await (await self.view(ctx)).main()
+
+    async def detail(self, ctx, node):
+        view = await self.view(ctx)
+        if not view.d["available"]:
+            raise ConflictError
+        view.sections = []
+        view.actions = []
+        return view.detail(node, (await ctx.workspace())["entries"])
+
+    async def act(self, ctx, a):
+        routes = ctx.runtime.routes
+        t = ctx.tr
+        kind, args = ctx.data[a["id"]]
+        v = a["values"]
+        if kind == "goal":
+            await ctx.call(routes.goals.change, {**args, **v})
+        elif kind == "config":
+            await ctx.call(routes.goals.config, v, method="PUT")
+        elif kind == "daily":
+            await ctx.call(self.cycle.change, args)
+        elif kind == "start":
+            return opened((await ctx.start(**args))["item"])
+        elif kind in ("ask", "run", "refresh"):
+            handler = {
+                "ask": routes.ask.ask,
+                "run": routes.workspace.run,
+                "refresh": routes.tree.refresh.start,
+            }[kind]
+            return opened((await ctx.call(handler, {**args, **v}))["item"])
+        elif kind == "done":
+            await ctx.call(routes.workspace.change, args, method="PATCH")
+        elif kind == "task":
+            await ctx.call(routes.workspace.change, {**v, "revision": args[v["path"]]})
+        elif kind in ("place", "rebind"):
+            if kind == "place":
+                options = args.pop("options")
+                result = await ctx.call(routes.tree.place, {**args, "value": options[v["value"]]})
+                handler = routes.tree.place
+                restore = dict(
+                    path=args["path"], value=result["previous"], revision=result["revision"]
+                )
+            else:
+                result = await ctx.call(routes.tree.rebind, {**args, **v})
+                handler = routes.tree.rebind
+                restore = {"restore": result["restore"]}
+
+            async def undo(c):
+                await c.call(handler, restore)
+                return [RELOAD]
+
+            return [
+                RELOAD,
+                dict(
+                    type="toast",
+                    text=t("移動しました", "Moved"),
+                    undo=ctx.follow(t("取り消す", "Undo"), undo),
+                ),
+            ]
+        elif kind in ("warnings", "check"):
+            report = await ctx.call(
+                routes.tree.check.read, query={"node": args["node"]} if args["node"] else {}
+            )
+            total = report["total"]
+            if kind == "warnings":
+                return [dict(type="panel", widgets=[findings(report, t)])]
+            if report["running"]:
+                return opened(report["running"])
+
+            async def start(c):
+                return opened((await c.call(routes.tree.check.start, args))["item"])
+
+            return [
+                dict(
+                    type="confirm",
+                    text=t(
+                        f"{total}件を検出。照合を開始しますか？",
+                        f"{total} findings. Start a check?",
+                    ),
+                    action=ctx.follow(t("開始", "Start"), start),
+                )
+            ]
+        return [RELOAD]
+
+    async def tick(self, ctx):
+        await self.cycle.tick()
+
+    async def placements(self, ctx):
+        d = await ctx.call(ctx.runtime.routes.goals.read)
+        if not d["available"]:
+            return None
+        ctx.runtime.counts[self.slug] = d["active"]
+        nodes = {"unlinked": ctx.tr("自動", "Automatic")}
+        membership = {}
+        for g in d["goals"]:
+            node = "p:" + g["id"]
+            nodes[node] = g["title"]
+            for key, why in g["why_placed"].items():
+                membership[key] = (node, why)
+        placements = {}
+        for i in await ctx.items():
+            node, reason = membership.get(i["id"], ("unlinked", "—"))
+            placements[i["id"]] = Placement(
+                node, reason, signature({"tags": i.get("tags", []), "note": d["note"]["revision"]})
+            )
+
+        async def place(item, node, token, actor):
+            current = next((i for i in await ctx.items() if i["id"] == item), None)
+            if (
+                not current
+                or signature({"tags": current.get("tags", []), "note": d["note"]["revision"]})
+                != token
+            ):
+                return False
+            tags = goals.with_goal_tag(
+                current.get("tags", []), None if node == "unlinked" else node[2:]
+            )
+            ctx.actor = actor
+            await ctx.call(ctx.server.patch_item, {"tags": sorted(tags)}, method="PATCH", item=item)
+            return True
+
+        return BoardSlots(nodes, placements, place)

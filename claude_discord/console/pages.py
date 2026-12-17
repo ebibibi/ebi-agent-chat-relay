@@ -173,6 +173,8 @@ def register_actions(
             return web.json_response({"error": "unavailable"}, status=404)
         slug = request.match_info["slug"]
         actor = identity(request)
+        if request.method == "POST" and slug in server.providers.providers:
+            return await server.providers.handle(request, actor)
         try:
             if request.method == "GET":
                 return web.json_response(
