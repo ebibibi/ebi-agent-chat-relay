@@ -104,6 +104,7 @@ from .restart_routes import RestartRoutes, restart_state
 from .reviews import ReviewRoutes
 from .search import SearchRoutes
 from .secretary import SecretaryEventRepository, SecretaryRoutes, apply_deferrals, build_secretary
+from .shared_runs import SharedRuns
 from .starter import OPENING_MESSAGES, started_by
 from .surface import apply_outcome
 from .switches import SwitchRoutes
@@ -427,6 +428,8 @@ class ConsoleServer:
         #: Threads being compacted; a reply waits instead of racing the rewrite.
         self._compacting: set[int] = set()
         self.work_repo = work_repo
+        #: Overlapping polls share one board computation instead of slowing each other down.
+        self._shared = SharedRuns()
         self.workspace = Workspace.discover()
         self.workspace_plan = WorkspacePlan.discover(self.workspace)
         #: Reads session transcripts for the Workspace records each thread wrote.
@@ -1072,6 +1075,15 @@ class ConsoleServer:
             return {}
 
     async def board(self, request: web.Request) -> web.Response:
+        all_done = request.query.get("done") == "all"
+        lang = "ja" if request.query.get("lang") == "ja" else "en"
+        payload = await self._shared.run(
+            ("board", all_done, lang), lambda: self._board_payload(all_done=all_done, lang=lang)
+        )
+        return _board_response(payload, since=request.query.get("since"))
+
+    async def _board_payload(self, *, all_done: bool, lang: str) -> dict[str, Any]:
+        """Everything the board answers with. Shared between requests: do not change it."""
         items = await self._board_items()
         records = None
         if self.workspace.root is not None:
@@ -1086,8 +1098,7 @@ class ConsoleServer:
                 # Guesses are garnish; the board still answers without them.
                 logger.exception("console: could not read triage")
         # Everything derived is computed from every item; only the list sent is trimmed.
-        all_done = request.query.get("done") == "all"
-        payload = {
+        return {
             "items": items if all_done else trim_done(items, now=datetime.now(UTC)),
             "done_scope": "all" if all_done else "recent",
             "guide": build_guide(items, records=records),
@@ -1096,10 +1107,9 @@ class ConsoleServer:
             "restart": restart_state(),
             "places": await self._place_list(items),
             "views": await self._view_list(),
-            "pages": await self._page_list("ja" if request.query.get("lang") == "ja" else "en"),
+            "pages": await self._page_list(lang),
             "reviews": await self.review_routes.open_decks(),
         }
-        return _board_response(payload, since=request.query.get("since"))
 
     async def _open_requests(self) -> list[dict[str, Any]]:
         """The decision requests agents sent and nobody has answered (ADR-0024)."""
@@ -1338,6 +1348,11 @@ class ConsoleServer:
         return await self._place_change(request, delete)
 
     async def _board_items(self) -> list[dict[str, Any]]:
+        """Every board item; callers that overlap share one read and get their own rows."""
+        items = await self._shared.run("items", self._compute_board_items)
+        return [dict(item) for item in items]
+
+    async def _compute_board_items(self) -> list[dict[str, Any]]:
         threads = await self._thread_snapshots() + await self._conversation_snapshots()
         overlays = await self.work_repo.list_all()
         lineage = await self._lineage()
