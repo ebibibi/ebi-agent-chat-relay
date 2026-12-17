@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
+from claude_discord.console import goals as gl
 from tests.test_console_boards import (
     API,
     AUTH,
@@ -28,9 +29,10 @@ URL = API + "/pages/goals-preview"
 async def test_goal_board(console, notes, tmp_path, monkeypatch):
     server = console.console_server
     setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
-    server.providers.enable_goals()
-    assert (await console.get(URL + "/board", headers=AUTH)).status == 404
-    await preview(console, True)
+    await preview(console, False)
+    monkeypatch.setattr(server.api, "page_repo", None)
+    assert [p["slug"] for p in await server._page_list()] == ["goals-preview"]
+    assert (await console.get(URL + "/board")).status == 401
 
     async def read():
         return (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
@@ -43,6 +45,34 @@ async def test_goal_board(console, notes, tmp_path, monkeypatch):
     assert (await console.post(URL + "/actions", headers=WRITE, json=body)).status == 200
     assert "Visit Saturn" in str(await read())
     assert (await console.post(URL + "/actions", headers=WRITE, json=body)).status == 409
+
+
+async def test_flat_list(console, notes, tmp_path, monkeypatch):
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    monkeypatch.delenv("CCDB_CONSOLE_GOAL_TREE", raising=False)
+    await preview(console, True)
+
+    for limit, ja, en in [
+        (5, "進行中 2 / 上限 5", "2 of 5 active"),
+        (None, "進行中 2", "2 active"),
+    ]:
+        gl.save_config("02_Contexts/Work/focus.md", limit)
+        for lang, title, due in [("ja", "目標 · " + ja, "期限"), ("en", "Goals · " + en, "Due")]:
+            data = await (await console.get(URL + "/board?lang=" + lang, headers=AUTH)).json()
+            section = next(s for s in data["board"]["sections"] if s["id"] == "tree")
+            assert section["title"] == title
+            launch, hire = section["widgets"][0]["nodes"]
+            assert launch["cells"][0]["text"] == due + " 2026-12-20"
+            assert all(due not in cell.get("text", "") for cell in hire["cells"])
+        if limit and os.getenv("GOAL_SHOTS"):
+            proc = await asyncio.create_subprocess_exec(
+                "node",
+                str(Path(__file__).with_name("pull_goals.cjs")),
+                str(console.make_url("/")),
+                "flat",
+            )
+            assert await proc.wait() == 0
 
 
 async def test_tree(console, notes, tmp_path, monkeypatch):
@@ -68,7 +98,6 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
         json=dict(title="Design", workspace_path="Work/Client/Website"),
     )
     monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
-    server.providers.enable_goals()
     await preview(console, True)
 
     captured_id = (await captured.json())["item"]["id"]
@@ -121,6 +150,10 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     panel = (await send(pillar))["panel"]
     assert "unlink" not in {a["id"] for a in panel["actions"]}
     scope = pillar["id"][7:]
+    await preview(console, False)
+    disabled = (await send(pillar))["panel"]
+    assert "daily" not in {a["id"] for a in disabled["actions"]}
+    await preview(console, True)
     await send(action(panel, "daily"), scope)
     from unittest.mock import AsyncMock
 
@@ -128,6 +161,10 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
 
     launch = AsyncMock(return_value=web.json_response({}, status=201))
     monkeypatch.setattr(server.providers.routes.tree.check, "launch", launch)
+    await preview(console, False)
+    await server.providers.tick()
+    launch.assert_not_awaited()
+    await preview(console, True)
     await server.providers.tick()
     await server.providers.tick()
     launch.assert_awaited_once()
@@ -254,10 +291,16 @@ def setup():
     return Demo()
 """)
     server = console.console_server
-    server.providers.providers.update(Runtime(server, None, None, None).providers)
+    server.providers.providers.update(
+        Runtime(server, server.providers.routes.tree, None, None).providers
+    )
+    assert (await console.get(API + "/pages/demo/board", headers=AUTH)).status == 404
     await preview(console, True)
     data = await (await console.get(API + "/pages/demo/board?lang=ja", headers=AUTH)).json()
     assert data["board"]["message"] == "ja"
+    monkeypatch.setattr(server.api, "page_repo", None)
+    assert [p["slug"] for p in await server._page_list()] == ["goals-preview"]
+    assert (await console.post(API + "/pages/demo/actions", headers=WRITE, json={})).status == 404
 
 
 async def test_inherited_projects_and_scoped_controls(console, notes, tmp_path, monkeypatch):
@@ -280,7 +323,6 @@ async def test_inherited_projects_and_scoped_controls(console, notes, tmp_path, 
         json={"title": "Design", "workspace_path": "Work/Client/Website"},
     )
     monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
-    server.providers.enable_goals()
     await preview(console, True)
     tree = server.providers.routes.tree
     board = (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
@@ -335,7 +377,6 @@ async def test_unlink_only_editable_projects_in_mixed_goal(console, notes, tmp_p
     before = focus.read_text().replace("- see ", f"- **Projects**: {explicit}、{context}\n- see ")
     focus.write_text(before)
     monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
-    server.providers.enable_goals()
     await preview(console, True)
     await console.post(
         API + "/items",
@@ -389,7 +430,6 @@ async def test_stalled_moves(console, notes, tmp_path, monkeypatch):
     server = console.console_server
     setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
     monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
-    server.providers.enable_goals()
     await preview(console, True)
     board = (await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json())["board"]
     pillars = [a for a in board["actions"] if a["id"].startswith("detail/p:")]
@@ -458,7 +498,6 @@ async def test_exclude_confirm_conflict_and_restore(console, notes, tmp_path, mo
         )
     )
     monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
-    server.providers.enable_goals()
     await preview(console, True)
     key = "f:Work/Client"
     agents = notes / "02_Contexts/Work/Client/AGENTS.md"

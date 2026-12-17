@@ -168,13 +168,13 @@ def register_actions(
     from ..database import board_actions as actions
 
     async def handle(request: web.Request) -> web.Response:
-        repo = getattr(server.api, "page_repo", None)
-        if not isinstance(repo, PageRepository) or not await BOARDS.active(server._settings_repo()):
-            return web.json_response({"error": "unavailable"}, status=404)
         slug = request.match_info["slug"]
         actor = identity(request)
         if request.method == "POST" and slug in server.providers.providers:
             return await server.providers.handle(request, actor)
+        repo = getattr(server.api, "page_repo", None)
+        if not isinstance(repo, PageRepository) or not await BOARDS.active(server._settings_repo()):
+            return web.json_response({"error": "unavailable"}, status=404)
         try:
             if request.method == "GET":
                 return web.json_response(

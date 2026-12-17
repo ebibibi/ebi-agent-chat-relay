@@ -4,18 +4,19 @@ A pull board computes the [same widgets as a pushed board](console-pages.md#boar
 when a signed-in person opens the page. The Console draws the widgets and owns the controls.
 Python runs with the relay's full privileges. Only install reviewed code in an absolute directory
 controlled by the operator, outside the vault, checkout, upload area and agent-writable directories.
-The development switch hides pages and stops ticks. **It does not prevent imports or setup.**
+The development switch hides optional boards and stops ticks. **It does not prevent imports or setup.**
 
 ## Try the bundled Goals page
 
-Set `CCDB_GOALS_BOARD=1` on a development relay with a disposable Workspace and a page repository.
-Restart that development relay, then turn on **Development preview → Board pages**. Open
-`/#page/goals-preview`. The original Goals entry stays available. Both edit the same note.
+Open **Goals** or `/#goals`. The built-in board is available with Board pages off.
+No environment variable or page registration is required. The reserved slug
+`goals-preview` keeps earlier links and saved browser preferences working.
+The Board pages switch still gates optional providers, push boards and daily follow-up.
 The existing Goal tree preview controls tree placement, checks, updates and scoped questions.
 Without it, the board uses the flat dashboard. A missing note offers the current setup form.
 
 The **Manage** button loads controls for one node. An active pillar with completion criteria can
-opt into daily follow-up. It uses normal agent permissions and quota. Its prompt limits work to
+opt into daily follow-up when both previews are on. It uses normal agent permissions and quota. Its prompt limits work to
 research, drafts and scoped notes. This is a prompt instruction, not process isolation. The
 Workspace pass reserves one due goal, defers busy or overlapping work and stops on a detected
 scope change. Stop the schedule from Manage before disabling the preview if it should stay off.
@@ -84,6 +85,10 @@ def setup():
   disappears on restart. Capture only the arguments needed to repeat a guarded operation.
 - Optional `placements(ctx)` returns `BoardSlots` from `claude_discord.console.board_slots`.
   Supply a map of node IDs to titles and work item IDs to `Placement(node, reason, token, brief)`.
+  Use `ctx.tr(ja, en)` for labels and reasons. An optional provider attribute
+  `titles = {"ja": "受信箱"}` overrides the default title for that language.
+  If a choice has no row, pass `jump="unlinked"` (or another existing node ID)
+  to Placement. The chip opens that row and the picker still writes the choice.
   The optional async writer receives item, node, token and actor. Recheck the token there.
   Keep private briefs out of the public menu. Placements and ticks have no browser identity.
 - Optional `tick(ctx)` runs on the Workspace record pass with Board pages enabled. Check consent

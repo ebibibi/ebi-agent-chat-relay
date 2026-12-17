@@ -33,8 +33,12 @@ window.ConsoleBoards = (() => {
   let drawnAt = "";
 
   // -- the address -----------------------------------------------------------------------------
-  const isKey = (key) => VIEW.test(key || "");
-  const slugOf = (key) => VIEW.exec(key || "")?.[1] || null;
+  // Retain both the original view key and the preview slug (links and saved settings).
+  const home = "goals-preview";
+  const keyOf = (slug) => slug === home ? "goals" : `page:${slug}`;
+  const inMenu = (p) => p.slug !== home;
+  const isKey = (key) => key === "goals" || VIEW.test(key || "");
+  const slugOf = (key) => key === "goals" ? home : VIEW.exec(key || "")?.[1] || null;
   const active = () => isKey(state.view);
   const pageOf = (slug) => (pages || []).find((p) => p.slug === slug && p.kind === "board") || null;
   const title = () => pageOf(slugOf(state.view))?.title || shown?.title || "";
@@ -52,12 +56,12 @@ window.ConsoleBoards = (() => {
     } catch { return null; }
   }
   // A thread opened beside a board has the address of the thread: a board has no list of its own.
-  const hash = (view, item) => (item ? `#focus/${item}` : `#page/${slugOf(view)}`);
+  const hash = (view, item) => view === "goals" ? (item ? `#goals/${item}` : "#goals") : (item ? `#focus/${item}` : `#page/${slugOf(view)}`);
 
   function open(to, push = false) {
     if (push) history.pushState(null, "", `#page/${to.slug}${to.node ? `/${encodeURIComponent(to.node)}` : ""}`);
     target = to.node || null;
-    if (state.view !== `page:${to.slug}` || state.open) setView(`page:${to.slug}`);
+    if (state.view !== keyOf(to.slug) || state.open) setView(keyOf(to.slug));
     dirty = true;
     paint();
   }
@@ -97,7 +101,8 @@ window.ConsoleBoards = (() => {
     }
     shown.title = page.title;
     if (shown.missing) { shown.missing = false; shown.version = null; dirty = true; }
-    if (!shown.loading && !shown.error && shown.version !== page.board_version) load(page.board_version);
+    const version = page.pull ? page.board_version + ":" + document.documentElement.lang : page.board_version;
+    if (!shown.loading && !shown.error && shown.version !== version) load(version);
   }
   async function load(version) {
     const mine = shown;
@@ -348,7 +353,7 @@ window.ConsoleBoards = (() => {
     mark([...box().querySelectorAll("[data-node]")].find((el) => el.dataset.node === id));
   }
 
-  const menu = () => (pages || []).filter(p=>p.kind==="board").slice(0,9);
+  const menu = () => (pages || []).filter(p=>inMenu(p) && p.kind==="board").slice(0,9);
   function shortcut(key) {
     const page = /^[1-9]$/.test(key) && menu()[Number(key)-1];
     if (!page) return false;
@@ -370,10 +375,10 @@ window.ConsoleBoards = (() => {
         }},Object.entries(page.targets).map(([id,name])=>h("option",{value:id,text:name,selected:id===place.node}))) : null;
       return [h("span",{class:"pb-slot",title:place.reason,onclick:e=>e.stopPropagation()},
         h("button",{type:"button",class:"pb-chip",text:page.title+" · "+page.targets[place.node],
-          onclick:()=>open({slug:page.slug,node:place.node},true)}),picker)];
+          onclick:()=>open({slug:page.slug,node:place.jump || place.node},true)}),picker)];
     });
   }
   const placements = () => (pages || []).filter(p=>p.placements);
   return { isPull: slug => pageOf(slug)?.pull, chips, placements, shortcut, sync, reload: () => { if (active()) { shown.version = null; shown.error = null; check(); } }, active, isKey, title, parse, route, hash, open, onBoard, paint, hide,
-    keyOf: (slug) => `page:${slug}` };
+    keyOf, inMenu, homeCount: () => pageOf(home)?.open_count || 0 };
 })();

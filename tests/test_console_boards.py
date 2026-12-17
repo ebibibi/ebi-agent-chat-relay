@@ -45,7 +45,9 @@ async def repo(tmp_path) -> PageRepository:
 
 
 @pytest.fixture
-async def console(tmp_path, repo):
+async def console(tmp_path, repo, monkeypatch):
+    monkeypatch.setenv("EBI_WORKSPACE_NOTES_FOLDER", str(tmp_path / "empty-vault"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     path = str(tmp_path / "sessions.db")
     work = WorkItemRepository(path)
     await work.init_db()
@@ -171,22 +173,22 @@ async def test_the_api_answers_warnings_and_clear_errors(repo, rest) -> None:
     assert (await rest.put("/b/none", json=BOARD)).status == 404
 
 
-async def test_without_the_preview_the_console_shows_no_board(repo, console) -> None:
+async def test_without_the_preview_the_console_hides_optional_boards(repo, console) -> None:
     await repo.put_page("posts", {"title": "Posts"})
     await repo.put_page("sales", {"title": "Sales", "kind": "board"})
     await put_board(repo, "sales", BOARD)
 
-    assert await listed(console) == ["posts"]
+    assert await listed(console) == ["posts", "goals-preview"]
     assert (await console.get(f"{API}/pages/sales/board", headers=AUTH)).status == 404
 
     await preview(console, True)
-    assert await listed(console) == ["posts", "sales"]
+    assert await listed(console) == ["posts", "sales", "goals-preview"]
     data = await (await console.get(f"{API}/pages/sales/board", headers=AUTH)).json()
     assert data["page"] == {"slug": "sales", "title": "Sales"}
     assert data["board"]["sections"][0]["widgets"][0]["value"] == "1"
 
     await preview(console, False)
-    assert await listed(console) == ["posts"]
+    assert await listed(console) == ["posts", "goals-preview"]
 
 
 async def test_an_unchanged_board_answers_without_a_body(repo, console) -> None:

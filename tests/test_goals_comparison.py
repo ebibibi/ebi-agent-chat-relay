@@ -1,4 +1,4 @@
-"""Compare both Goals readers against one synthetic Console, including signed writes."""
+"""Exercise Goals routes against one synthetic Console, including signed writes."""
 
 import asyncio
 import os
@@ -74,8 +74,7 @@ async def pair(console, notes, tmp_path, monkeypatch):
         json=dict(title="Design draft", workspace_path="Work/Client/Website"),
     )
     assert response.status == 201
-    server.providers.enable_goals()
-    await preview(console, True)
+    await preview(console, False)
     return Comparison(console)
 
 
@@ -165,6 +164,7 @@ async def test_edit_and_order(pair):
         "archive",
         "threads",
         "branches",
+        "header",
         "structure",
         "tasks",
     ],
@@ -396,6 +396,21 @@ async def test_metrics(pair):
     assert any("All 7d" in str(c) for c in cells)
 
 
+async def test_placement_languages(pair):
+    item = (await pair.client.console_server._board_items())[0]["id"]
+    for lang, title, auto, none, reason in [
+        ("ja", "🧭 目標", "自動", "目標なし", "プロジェクトから"),
+        ("en", "🧭 Goals", "Automatic", "No goal", "from the project"),
+        ("ja", "🧭 目標", "自動", "目標なし", "プロジェクトから"),
+    ]:
+        data = await pair.read(API + "/board?lang=" + lang)
+        page = next(p for p in data["pages"] if p["slug"] == "goals-preview")
+        assert page["title"] == title
+        assert page["targets"]["unlinked"] == auto
+        assert page["targets"]["none"] == none
+        assert page["placements"][item]["reason"] == reason
+
+
 async def test_placement_tags(pair):
     server = pair.client.console_server
     item = (await server._board_items())[0]["id"]
@@ -408,6 +423,16 @@ async def test_placement_tags(pair):
         response = await pair.client.post(URL + "/place", headers=WRITE, json=body)
         assert response.status == status, await response.text()
     assert (await server._board_items())[0]["tags"] == ["goal:" + second["id"]]
+
+    # Explicitly opting out must override automatic project assignment.
+    for target, expected in [("none", ["goal:none"]), ("unlinked", [])]:
+        page = next(p for p in await server._page_list() if p["slug"] == "goals-preview")
+        body.update(node=target, token=page["placements"][item]["token"])
+        assert (await pair.client.post(URL + "/place", headers=WRITE, json=body)).status == 200
+        assert (await server._board_items())[0]["tags"] == expected
+        page = next(p for p in await server._page_list() if p["slug"] == "goals-preview")
+        assert page["placements"][item]["node"] == ("none" if expected else "p:" + first["id"])
+        assert page["placements"][item].get("jump") == ("unlinked" if expected else None)
 
 
 async def test_running_task_opens_thread(pair, monkeypatch):
@@ -534,7 +559,6 @@ async def test_findings_and_running_scopes(pair, monkeypatch):
     launch.assert_not_awaited()
 
 
-@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
 async def test_excluded_subtree(pair):
     key = "f:Work/Client/Website"
     panel = await pair.detail(key)
@@ -545,7 +569,6 @@ async def test_excluded_subtree(pair):
     assert key not in str(section["widgets"]), "Explicitly excluded project still rendered"
 
 
-@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
 async def test_unplaced_activity_warning(pair):
     for i in range(3):
         res = await pair.client.post(API + "/items", headers=WRITE, json={"title": f"Loose {i}"})
@@ -558,7 +581,6 @@ async def test_unplaced_activity_warning(pair):
     ), "Recent unplaced activity warning missing"
 
 
-@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
 async def test_focus_order(pair, notes, monkeypatch):
     monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "0")
     note = notes / "02_Contexts/Work/focus.md"
@@ -571,7 +593,6 @@ async def test_focus_order(pair, notes, monkeypatch):
     assert [n["title"] for n in nodes] == [second["title"], first["title"]]
 
 
-@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
 async def test_metric_and_milestone_context(pair):
     tree = await pair.read(API + "/goals/tree")
     board = await pair.board()
@@ -586,14 +607,12 @@ async def test_metric_and_milestone_context(pair):
     assert future["date"] in bar["hint"] and "Website" in bar["hint"], bar
 
 
-@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
 async def test_missing_metric_label(pair):
     board = await pair.board()
     hire = next(s for s in board["sections"] if s["id"] == "tree")["widgets"][0]["nodes"][1]
     assert "metric" in str(hire["cells"]).lower()
 
 
-@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
 async def test_goal_progress_detail(pair, monkeypatch):
     monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "0")
     first = (await pair.read(API + "/goals"))["goals"][0]
@@ -606,7 +625,6 @@ async def test_goal_progress_detail(pair, monkeypatch):
     assert "started" in text and ("finished" in text or "completed" in text), info
 
 
-@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
 async def test_focus_and_next_step(pair, notes, monkeypatch):
     monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "0")
     note = notes / "02_Contexts/Work/focus.md"
@@ -623,7 +641,6 @@ async def test_focus_and_next_step(pair, notes, monkeypatch):
     assert "Check design" in str(card) and "Ship it" in str(card)
 
 
-@pytest.mark.skipif(not os.getenv("GOALS_COMPARE"), reason="Cutover comparison")
 async def test_exclude_confirmation(pair, notes):
     note = notes / "02_Contexts/Work/focus.md"
     note.write_text(

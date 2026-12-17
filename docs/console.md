@@ -1349,7 +1349,11 @@ under each one the threads that work toward it. See
 
 **The goals dashboard is the Console's first screen**
 ([ADR-0036](adr/0036-open-the-console-on-a-goals-dashboard.md)). Opening the Console without a
-view in the address shows it, across the whole width; a link such as `#focus` still opens its view.
+view in the address shows Goals unless you have chosen another available board as home.
+Use `#goals` or **g o** to return. Direct links such as `#focus` take precedence.
+The [built-in board](board-providers.md) keeps `#page/goals-preview` links and browser
+preferences. It appears once, above Secretary and Focus, even with Board pages off.
+[日本語](ja/goals.md)
 
 What it counts is **your own time** ([ADR-0039](adr/0039-lead-the-goals-dashboard-with-outcomes-and-the-persons-time.md)):
 a thread counts for a goal when you wrote in it within the window — on Discord, in the Console
@@ -1358,29 +1362,12 @@ Scheduled runs, threads an agent spawned and the relay's own prompts are not you
 that moved only that way are shown apart as **🤖 AI only**. When attention metering is off, every
 thread is counted as before and the screen says so.
 
-- On top, **the share of work serving a goal**: of the threads you wrote in during the last 7 and
-  30 days, how many a goal holds (a project no goal links does not count). Next to it the threads
-  of the last 7 days that no goal holds — one tap opens them as the **No goal** branch of the tree.
-- **The goals as a list**, one line each, so every goal fits the first screen. Goals with a
-  `いまの注力` line come first, starred. Each line shows:
-  - **the outcome first**: the goal's first `指標` line as current / target, the current value
-    large, with ▲ / ▼ when a previous value is written; **指標未設定** when the goal has none;
-  - how that reads — **🟢 worked on** (you wrote in 3 or more threads in the last 7 days),
-    **🟡 little** (some in the last 30 days) or **🔴 not worked on at all** — and those counts;
-  - 🤖 AI only (threads that moved in the last 7 days without you), ⚡ running, 🙋 waiting on you
-    and the due date;
-  - **one line of what comes next**: the focus line, and the first open next action of the first
-    linked project that has one (its status.md "次のアクション", in file order).
-
-  Nothing is open until you tap a goal (which goals are open is remembered per browser).
-- **A tapped goal opens in this order:** first its **conversations** — only the parent threads
-  (a thread whose parent is in the same goal is reached from that parent; `↳ n` says how many
-  started from it), running and waiting-on-you first, finished ones behind a toggle; a tap opens
-  the conversation. Then what can be done (its next actions and the box that adds one or starts
-  work). Then **the goals note's side**: every metric (with its previous value), the focus,
-  done-when, why, the related pages, due, threads started (7 / 30 days), finished (30 days) and a
-  link to the note. **🌳 As a tree** goes down to the tree at that goal, and **📊 Dashboard**
-  comes back.
+- The summary shows the share of threads linked to goals over 7 and 30 days.
+  A warning highlights recent unplaced activity.
+- The flat list shows the active count, optional limit and due dates. Goals with a
+  current focus come first. Cards show progress and the first metric, when available.
+- Open **Manage** for goal details, tasks, links, milestones and editing.
+  Use **＋ Task** on an active goal to start a thread from the row.
 - **Related pages are links.** `- **参考リンク**: [Growth](https://dash.example.com/growth)` (also
   `ダッシュボード`, `Dashboard`, `Links`; https only, up to 4) opens in a new tab. Pages are no
   longer embedded: a framed page was too narrow to read. An old `frame:` line in the goals config
@@ -1453,40 +1440,16 @@ too. The context shows on the card as 🗃️. A project inside it that no goal 
 the goal and the project appears in the goal's tree marked 🗃️ (no ✕, as it is not on the line).
 A goal that links the project itself always wins over a context link.
 
-Threads bound to a project that no goal links and no linked context holds are listed under
-**Projects outside your focus**;
-the rest under **No goal**. Finished threads stay under their goal for 7 days.
+**All threads and unlinked** groups threads by goal and outside project and includes
+an unlinked branch. Expand a group to see its threads and their children.
+The optional tree shows the Workspace hierarchy.
 
-**Each goal card** shows the done-when, the due date (days left or over), on its title line how
-many threads are ⚡ running and 🙋 waiting on you (also when the goal is folded), ✅ done in the last
-week, ⚠ when its threads have been quiet for 14 days, the open decision cards of its threads (answer
-them in place) and the deliverables they declared.
+**Work outside every goal.** A warning appears when the share of unplaced starts reaches
+the configured threshold (`CCDB_CONSOLE_GOALS_UNPLACED_WARN`, default 30%) or the count
+grew to three or more. A context alone counts as unplaced unless a goal links it.
 
-**A tree under each goal** ([ADR-0033](adr/0033-make-each-workspace-project-a-goal-and-count-unplaced-work.md)).
-Below the card hang its projects, each a goal of its own: the project's definition of done, read
-from the `## ゴール・完了条件` section of its `overview.md` (also `完了条件`, `ゴール`, `目的・ゴール`,
-`達成条件`, `Goal`, `Done when`, `Definition of done`), or **🎯 done-when not written** linking to that
-file; its milestone count; what runs or waits under it; ✕ to unlink. Under each project its threads,
-a child under its parent, then the threads placed on the goal directly. ▾/▸ folds a goal, a project
-or a thread; finished threads wait behind **✅ Show N finished** per branch. Both are remembered per
-browser. Projects with recent threads that no focus goal links are listed as goals of their own
-under **Projects outside your focus**; threads with neither a goal nor a project form the
-**🚫 No goal** branch.
-
-**Work outside every goal.** Under the header a line counts the threads started in the last 7 days
-and how many of them no goal and no project holds (a context alone has no definition of done,
-so it counts as unplaced unless a goal links it),
-against the 7 days before. It turns red when that share reaches 30% (`CCDB_CONSOLE_GOALS_UNPLACED_WARN`
-sets the percent) or the count grew to 3 or more; a tap opens the **No goal** branch.
-
-**Typing is never lost.** The board and the goals refresh every few seconds; the field being typed
-in (a goal form, the start box, a picker's search) stays in place with its text, caret and IME
-composition, and text left in an open form is kept until it is saved or cancelled.
-
-**Start work from a goal.** **＋ Start work on this goal** on a card opens a box: the first line is
-the title, the rest the note, and Ctrl+Enter (or Start) hands it to an agent at once. The new thread
-carries the goal's tag and is bound to the goal's first project, so the agent gets that project's
-Workspace context and working folder. The thread opens straight away.
+**Start work from a goal.** Enter a title on the first line and optional notes below it.
+The new thread carries the goal tag and uses its first linked project when available.
 
 **The agent knows the goal.** While a Console conversation serves a goal (chosen, through its
 project or through its parent), every turn carries a `[GOAL CONTEXT]` block beside the Workspace
@@ -1496,23 +1459,13 @@ progress, and what the parent conversation is doing. Like the Workspace brief it
 activity, not the conversation, and moving the thread to another goal (or to "No goal") changes it
 from the next turn. Threads that live in Discord or Teams do not get it.
 
-**The goal on every thread.** The thread header shows **🧭 Goal: …** (or **🧭 Choose a goal**); one
-tap changes it, like the chip under each row.
+**Thread placement.** Use the header picker to select a goal, choose **No goal**
+to override inherited placement, or choose **Automatic** to remove the override.
+The adjacent button opens the board. Secretary still reads the Goals API for unstarted tasks.
 
-**What waits on you.** Under the buttons, **🙋 n waiting on you** counts the threads whose move it is,
-with one jump per goal or project that holds some. In this view the context and status chips are
-hidden and do not filter.
-
-**Folded sections.** **Projects moving outside your goals** and **Not linked to a goal** are one line
-each until opened (remembered per browser). Each outside project has **Put under a goal ▾**: one tap
-writes the project onto that goal's projects line, and its threads move under the goal. A goal with no
-project and no thread is drawn compact, around its start button.
-
-**Editing.** **＋ Write a goal**, and the card's **•••** menu (edit title / done-when / due, ↑ ↓,
-pause, done, resume), write straight into the note: only the lines an edit is about change, the
-note's `updated:` / `最終更新:` move to today, and a line is added to the enclosing Workspace log. An
-edit made in Obsidian since the view read the note is never overwritten: the Console reloads and asks
-you to try again. Renaming a goal keeps the threads you placed under it.
+**Editing.** Use **＋ Add goal** or **Manage** to edit the note. Reaching the configured
+limit prompts for confirmation. A conflicting edit reloads the board so you can review the
+latest version before retrying. Renaming a goal preserves explicit thread placement.
 
 Pins are unchanged: they order what you touch today; goals say what it is for.
 

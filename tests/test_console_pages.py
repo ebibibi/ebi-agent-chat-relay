@@ -35,7 +35,9 @@ async def repo(tmp_path) -> PageRepository:
 
 
 @pytest.fixture
-async def console(tmp_path, repo):
+async def console(tmp_path, repo, monkeypatch):
+    monkeypatch.setenv("EBI_WORKSPACE_NOTES_FOLDER", str(tmp_path / "empty-vault"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     work = WorkItemRepository(str(tmp_path / "sessions.db"))
     await work.init_db()
     api = MagicMock()
@@ -196,7 +198,10 @@ async def test_pages_come_with_the_board_and_a_person_resolves_items(console, re
     await repo.add_item("posts", {"key": "a", "body": "hello"})
 
     board = await (await console.get("/console/api/board", headers=AUTH)).json()
-    assert [(p["slug"], p["open_count"]) for p in board["pages"]] == [("posts", 1)]
+    assert [(p["slug"], p["open_count"]) for p in board["pages"]] == [
+        ("posts", 1),
+        ("goals-preview", 0),
+    ]
     listed = await (await console.get("/console/api/pages/posts/items", headers=AUTH)).json()
     assert [i["key"] for i in listed["items"]] == ["a"]
 

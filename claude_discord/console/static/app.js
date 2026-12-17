@@ -240,12 +240,12 @@ async function api(path, { method = "GET", body } = {}) {
 // pile up); the views that show finished work, and opening one that is not listed, ask
 // for all of them.
 function wantsAllDone() {
-  if (state.view === "done" || state.view === "goals" || window.ConsoleBoards.active()) return true;
+  if (state.view === "done" || window.ConsoleBoards.active()) return true;
   if (window.ConsoleQuery.wantsDone(`${window.ConsoleViews.query() || ""} ${state.filter}`)) return true;
   return Boolean(state.open && state.fetchAllFor === state.open);
 }
 function boardPath(allDone) {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({lang: LANG});
   if (allDone) params.set("done", "all");
   // A search hit pushed into state.items locally must still be reconciled, so only a
   // list exactly as the server sent it may be answered with "unchanged".
@@ -297,16 +297,15 @@ async function refresh() {
     state.restart = data.restart || { reserved: false };
     state.places = data.places || [];
     window.ConsoleViews.onBoard(data.views || []);
-    window.ConsolePages.onBoard(data.pages || []);
+    window.ConsolePages.onBoard((data.pages || []).filter(window.ConsoleBoards.inMenu));
     if (initialBoard && state.view === "goals" && !state.open &&
-        data.pages?.some(p=>p.kind==="board" && p.slug===initialBoard)) state.view="page:"+initialBoard;
+        data.pages?.some(p=>p.kind==="board" && p.slug===initialBoard)) state.view=window.ConsoleBoards.keyOf(initialBoard);
     initialBoard=null;
     window.ConsoleBoards.onBoard(data.pages || []);
     window.ConsoleSwitches.onBoard();
     window.ConsoleReview.onBoard(data.reviews || []);
     window.ConsoleFocus.setGuide(data.guide || null);
     window.ConsoleSecretary.onBoard(data.secretary || null);
-    window.ConsoleGoals.onBoard();
     if (!state.defaultsLoaded) {
       state.defaultsLoaded = true;
       window.ConsoleBackend.loadDefaults();
@@ -413,9 +412,7 @@ function visibleRows() {
   if (window.ConsoleBoards.active()) return []; // a board page draws itself (pageboard.js)
   const ungrouped = ungroupedRows();
   // Recent is a timeline: family regrouping would pull an older parent above its child.
-  // Goals place each thread on its own (a child may serve another goal than its parent), so
-  // regrouping by family would pull a whole family under the goal of one of its children.
-  const rows = chronologicalView() || state.view === "goals" ? ungrouped : window.ConsoleFamily.groupRows(ungrouped);
+  const rows = chronologicalView() ? ungrouped : window.ConsoleFamily.groupRows(ungrouped);
   const pins = rows.filter(r => r.pinId);
   pins.forEach((row, index) => {
     row.pinFirst = index > 0 ? pins[0].pinId : null;
@@ -439,15 +436,12 @@ function ungroupedRows() {
   // The Workspace chips count the view before either filter; the status chips, after it.
   const WF = window.ConsoleWsFilter;
   const inView = isWideView() ? shown : shown.filter((i) => i.bucket === state.view);
-  // The Goals view is organised by goal; the context and status chips would only push it down.
-  const goalsView = state.view === "goals";
-  const wsBar = goalsView ? null : WF.bar(inView);
-  // Hidden chips must not keep filtering what the Goals view shows.
-  const items = goalsView ? shown : WF.apply(shown);
+  const wsBar = WF.bar(inView);
+  const items = WF.apply(shown);
   const SF = window.ConsoleStatusFilter;
   const all = pinnedFirst(items);
-  const bar = goalsView ? null : SF.bar(all);
-  const rows = SF.active() && !goalsView ? pinnedFirst(SF.apply(items)) : all;
+  const bar = SF.bar(all);
+  const rows = SF.active() ? pinnedFirst(SF.apply(items)) : all;
   const viewBar = window.ConsoleViews.bar();
   // The next move is the anchor of Focus, above pins and list filters alike.
   const guide = state.view === "focus" ? window.ConsoleFocus.card(items) : null;
@@ -456,8 +450,7 @@ function ungroupedRows() {
 }
 const chronologicalView = () => state.view === "recent" && !window.ConsoleViews.active();
 function pinnedFirst(items) {
-  // Goals order their own threads, pinned ones first within each goal.
-  if (chronologicalView() || state.view === "goals") return viewRows(items);
+  if (chronologicalView()) return viewRows(items);
   const pinned = state.view === "done" ? [] : items.filter(isPinned)
     .sort((a, b) => (a.pin_position != null) - (b.pin_position != null) ||
       (a.pin_position ?? 0) - (b.pin_position ?? 0) ||
@@ -472,13 +465,12 @@ function dropEmptyGroups(rows) {
     rows.slice(i + 1).find((n) => n.group !== undefined || n.item)?.item !== undefined);
 }
 // Views that list every bucket at once; the others are one bucket each.
-const isWideView = () => ["focus", "goals", "tree", "recent"].includes(state.view) || window.ConsoleViews.active();
+const isWideView = () => ["focus", "tree", "recent"].includes(state.view) || window.ConsoleViews.active();
 function viewRows(items) {
   if (window.ConsoleViews.active()) return window.ConsoleViews.rows(items);
   if (state.view === "tree") return treeRows(items.filter((i) => i.bucket !== "done"));
   if (state.view === "recent") return window.ConsoleRecent.rows(items);
   if (state.view === "focus") return window.ConsoleFocus.rows(items);
-  if (state.view === "goals") return window.ConsoleGoals.rows(items);
   return window.ConsoleWsFilter.rows(items.filter((i) => i.bucket === state.view));
 }
 function treeRows(items) {
@@ -517,8 +509,7 @@ function treeRows(items) {
 // The Done view always shows its items, and so does a query that asks for finished ones;
 // everywhere else the switch decides.
 function hidingDone() {
-  // The Goals view folds finished threads per goal itself (goals.js).
-  if (!state.hideDone || state.view === "done" || state.view === "goals") return false;
+  if (!state.hideDone || state.view === "done") return false;
   return !window.ConsoleQuery.wantsDone(`${window.ConsoleViews.query() || ""} ${state.filter}`);
 }
 async function togglePin(id) {
@@ -579,7 +570,7 @@ function renderNav() {
   for (const i of state.items) counts[i.bucket] = (counts[i.bucket] || 0) + 1;
   counts.tree = state.items.filter((i) => i.bucket !== "done").length;
   counts.focus = window.ConsoleFocus.count(state.items);
-  counts.goals = window.ConsoleGoals.count();
+  counts.goals = window.ConsoleBoards.homeCount();
   const nav = $("nav-views");
   nav.replaceChildren(...[
     // Goals, the secretary's decisions, then Focus (#1826): decide first, then do.
@@ -631,11 +622,6 @@ function renderList() {
   const rows = visibleRows();
   window.ConsoleBulk?.sync(rows);
   document.querySelector(".list-pane").classList.toggle("secretary-view", state.view === window.ConsoleSecretary.VIEW);
-  // The goals dashboard draws into its own box beside the list (goalsdash.js), so a board
-  // refresh does not rebuild what it shows (an open goal, a box being typed in).
-  const dash = state.view === "goals" && window.ConsoleGoals.dashboardOn();
-  document.querySelector(".list-pane").classList.toggle("goals-dash-view", dash);
-  if (!dash) { window.ConsoleGoalsDash.hide(); window.ConsoleGoalTree?.hide(); }
   document.querySelector(".list-pane").classList.toggle("board-view", window.ConsoleBoards.active());
   window.ConsoleBoards.paint();
   const list = $("list");
@@ -670,7 +656,7 @@ function renderList() {
   window.ConsoleSecretary.replaceContent(list, ...nodes);
   window.ConsoleBulk?.toolbar();
   const empty = $("empty");
-  empty.hidden = rows.some((r) => r.item) || state.view === window.ConsoleSecretary.VIEW || state.view === "goals" ||
+  empty.hidden = rows.some((r) => r.item) || state.view === window.ConsoleSecretary.VIEW ||
     window.ConsoleBoards.active();
   empty.textContent = T.empty;
   const restored = anchor && [...list.querySelectorAll('.row')].find((row) => row.dataset.itemId === anchor.dataset.itemId && row.dataset.occurrence === anchor.dataset.occurrence);
@@ -754,7 +740,6 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
         item.title || item.thread_name || item.id),
       h("div", { class: "meta" }, ...meta),
       state.view === "focus" ? window.ConsoleFocus.note(item) : null,
-      state.view === "goals" ? window.ConsoleGoals.note(item) : null,
       ...window.ConsoleBoards.chips(item),
       window.ConsoleVideo.note(item)),
     h("div", { class: "side" }, ...side),
@@ -777,7 +762,7 @@ function renderDetail() {
   // Leave the header alone while one of its fields is being edited.
   const active = document.activeElement;
   const editing = active && active.matches("input:not([type=checkbox]), select") &&
-    ($("d-head").contains(active) || $("d-drawer").contains(active) || active.matches("#mobile-tools .goal-anchor input, #mobile-tools .pb-place"));
+    ($("d-head").contains(active) || $("d-drawer").contains(active) || active.matches("#mobile-tools .pb-place"));
   if (!editing) {
     // Finish sits outside the wrapping row so it keeps the top-right corner
     // however many optional controls a thread has. An unchanged Finish stays the same
@@ -876,7 +861,7 @@ function headParts(item) {
     "aria-pressed": pinned ? "true" : "false", onclick: () => togglePin(item.id),
     text: pinned ? `📌 ${T.unpin}` : `📌 ${T.pin}` }));
   parts.push(window.ConsolePlaces.picker(item));
-  parts.push(window.ConsoleGoals.headerChip(item), ...window.ConsoleBoards.chips(item));
+  parts.push(...window.ConsoleBoards.chips(item));
   const ready = window.ConsoleFocus.readyToggle(item);
   if (ready) parts.push(ready);
   parts.push(window.ConsoleWsBind.control(item));
@@ -1408,6 +1393,7 @@ function setLanguage(language) {
   render();
   if ($("msgs")) $("msgs").scrollTop = messageScroll;
   window.dispatchEvent(new Event("console-language-change"));
+  refresh();
 }
 function wire() {
   $("language-select").value = LANG;

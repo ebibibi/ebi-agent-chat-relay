@@ -18,6 +18,7 @@ class Placement:
     reason: str
     token: str
     brief: str = ""
+    jump: str = ""  # Optional board node when the choice has no row of its own.
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,12 @@ class BoardSlots:
         return {
             "targets": self.nodes,
             "placements": {
-                item: {"node": p.node, "reason": p.reason, "token": p.token if self.place else None}
+                item: {
+                    "node": p.node,
+                    "reason": p.reason,
+                    "token": p.token if self.place else None,
+                    **({"jump": p.jump} if p.jump else {}),
+                }
                 for item, p in self.placements.items()
                 if p.node in self.nodes
             },

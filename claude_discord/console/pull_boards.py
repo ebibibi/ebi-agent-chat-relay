@@ -18,6 +18,7 @@ from aiohttp import web
 
 from ..database.board_actions import ConflictError, effects_for, values_for
 from ..database.board_schema import BoardError, check_board, declaration
+from ..database.pages_repo import PageRepository
 from .board_preview import BOARDS
 from .unchanged import signed_response
 from .vault import VaultConflictError
@@ -103,9 +104,11 @@ class Runtime:
         self.providers: dict[str, Any] = {}
         self.pending: dict[str, Any] = {}
         self.counts: dict[str, int] = {}
-        self.menu_slots: dict[str, tuple[int, dict[str, Any]]] = {}
-        if os.getenv("CCDB_GOALS_BOARD") == "1":
-            self.enable_goals()
+        self.menu_slots: dict[str, dict[str, tuple[int, dict[str, Any]]]] = {}
+        from .goals_board import Goals
+
+        self.builtin = Goals.slug
+        self.providers[self.builtin] = Goals(tree)
         directory = os.getenv("CCDB_BOARD_PROVIDERS_DIR")
         if directory and Path(directory).is_absolute() and Path(directory).is_dir():
             for file in sorted(Path(directory).glob("*.py")):
@@ -129,10 +132,14 @@ class Runtime:
                 except Exception:
                     log.error("Board provider %r failed to load", file.name)
 
-    def enable_goals(self):
-        from .goals_board import Goals
+    async def optional_boards(self) -> bool:
+        repo = getattr(self.server.api, "page_repo", None)
+        return isinstance(repo, PageRepository) and await BOARDS.active(
+            self.server._settings_repo()
+        )
 
-        self.providers[Goals.slug] = Goals(self.routes.tree)
+    async def available(self, slug: str) -> bool:
+        return slug == self.builtin or await self.optional_boards()
 
     async def tick(self):
         for slug, p in self.providers.items():
@@ -142,29 +149,26 @@ class Runtime:
             except Exception:
                 log.error("Board %s tick failed", slug)
 
-    async def slots(self, slug: str):
+    async def slots(self, slug: str, language: str = "en"):
         p = self.providers.get(slug)
-        if (
-            p is None
-            or not hasattr(p, "placements")
-            or not await BOARDS.active(self.server._settings_repo())
-        ):
+        if p is None or not hasattr(p, "placements") or not await self.available(slug):
             return None
         try:
-            return await p.placements(Context(self, slug, "", "en"))
+            return await p.placements(Context(self, slug, "", language))
         except Exception:
             log.error("Board %s placements failed", slug)
             return None
 
-    async def menu(self, pages):
-        if not self.providers or not await BOARDS.active(self.server._settings_repo()):
-            return pages
+    async def menu(self, pages, language: str = "en"):
+        preview = len(self.providers) > 1 and await self.optional_boards()
         # An installed slug owns its namespace even if a push snapshot exists.
         pages = [p for p in pages if p["slug"] not in self.providers]
         for slug, p in self.providers.items():
+            if slug != self.builtin and not preview:
+                continue
             page = dict(
                 slug=slug,
-                title=p.title,
+                title=getattr(p, "titles", {}).get(language, p.title),
                 kind="board",
                 open_count=self.counts.get(slug, 0),
                 board_version=str(int(time.monotonic() // 10)),
@@ -173,10 +177,11 @@ class Runtime:
             try:
                 # Cache only public menu data. Placement writes always read a fresh token.
                 version = int(time.monotonic() // 10)
-                if slug not in self.menu_slots or self.menu_slots[slug][0] != version:
-                    slots = await self.slots(slug)
-                    self.menu_slots[slug] = (version, slots.public() if slots else {})
-                page.update(self.menu_slots[slug][1])
+                cache = self.menu_slots.setdefault(slug, {})
+                if language not in cache or cache[language][0] != version:
+                    slots = await self.slots(slug, language)
+                    cache[language] = (version, slots.public() if slots else {})
+                page.update(cache[language][1])
                 page["open_count"] = self.counts.get(slug, 0)
             except Exception:
                 log.error("Invalid slots for %s", slug)
@@ -192,9 +197,9 @@ class Runtime:
         return await self.handle(request, request[IDENTITY])
 
     async def handle(self, request, actor):
-        if not await BOARDS.active(self.server._settings_repo()):
-            raise web.HTTPNotFound()
         slug = request.match_info["slug"]
+        if not await self.available(slug):
+            raise web.HTTPNotFound()
         provider = self.providers[slug]
         ctx = Context(self, slug, actor, "ja" if request.query.get("lang") == "ja" else "en")
         try:
