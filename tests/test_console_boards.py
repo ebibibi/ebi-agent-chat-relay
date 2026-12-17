@@ -67,12 +67,15 @@ async def console(tmp_path, repo):
     api.components = SimpleNamespace(backend_settings=SimpleNamespace(repo=settings))
     server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
     async with TestClient(TestServer(server.app)) as client:
+        client.console_server = server
         yield client
 
 
 @pytest.fixture
 async def rest(repo):
     app = web.Application(client_max_size=64 * 1024 * 1024)
+    app.router.add_get("/b/{slug}/actions", lambda r: pages_api.handle_actions(r, repo))
+    app.router.add_patch("/b/{slug}/actions/{key}", lambda r: pages_api.handle_actions(r, repo))
     app.router.add_put("/b/{slug}", lambda r: pages_api.handle_put_board(r, repo))
     app.router.add_get("/b/{slug}", lambda r: pages_api.handle_get_board(r, repo))
     async with TestClient(TestServer(app)) as client:
@@ -211,3 +214,174 @@ async def test_a_list_page_has_no_board_in_the_console(repo, console) -> None:
     await preview(console, True)
     assert (await console.get(f"{API}/pages/posts/board", headers=AUTH)).status == 400
     assert (await console.get(f"{API}/pages/nothing/board", headers=AUTH)).status == 404
+
+
+async def test_live_actions(console, repo, rest):
+    await repo.put_page("plan", {"title": "Plan", "kind": "board"})
+    url = f"{API}/pages/plan/actions"
+    data = {"id": "send", "token": "v1", "values": {"x": "A"}}
+
+    async def post(**extras):
+        return await console.post(url, headers=WRITE, json={**data, **extras})
+
+    assert (await post()).status == 404
+    await preview(console, True)
+    board = {
+        "schema": 1,
+        "actions": [
+            {
+                "id": "send",
+                "token": "v1",
+                "label": "Save",
+                "form": [
+                    {
+                        "id": "x",
+                        "label": "Team",
+                        "type": "search",
+                        "options": ["A", "B"],
+                        "required": True,
+                    }
+                ],
+            }
+        ],
+        "sections": [
+            {
+                "id": "live",
+                "widgets": [
+                    {"type": "threads", "ids": ["12"]},
+                    {"type": "decisions", "ids": ["12"]},
+                    {"type": "ask"},
+                    {"type": "form", "action": "send"},
+                ],
+            }
+        ],
+    }
+    await put_board(repo, "plan", board)
+    assert (await console.post(url, headers=AUTH, json=data)).status == 403
+    assert (await post(actor="fake")).status == 400
+    assert (await post(values={"x": "C"})).status == 400
+    assert (await post(token="v0")).status == 409
+    await put_board(repo, "plan", {**board, "count": 4})
+    key = (await (await post()).json())["key"]
+    path = "/b/plan/actions"
+    queued = (await (await rest.get(path + "?state=open")).json())["actions"]
+    assert len(queued) == 1 and queued[0]["values"] == data["values"]
+    result = path + "/" + key
+    assert (
+        await rest.patch(result, json={"effects": [{"type": "start", "prompt": "x"}]})
+    ).status == 400
+    effects = [{"type": "toast", "text": "Saved"}, {"type": "reload"}]
+    assert (await rest.patch(result, json={"effects": effects})).status == 200
+    assert (await rest.patch(result, json={"effects": effects})).status == 409
+    assert (await (await console.get(url + "/" + key, headers=AUTH)).json())["effects"] == effects
+    await preview(console, False)
+    assert (await console.get(url + "/" + key, headers=AUTH)).status == 404
+    for bad in ({"slots": {}}, {"brief": "x"}, {"actions": [{"id": "x", "type": "shell"}]}):
+        with pytest.raises(PageError):
+            await put_board(repo, "plan", {**board, **bad})
+
+
+async def test_only_trusted_slots_can_place_and_add_a_brief(console, repo) -> None:
+    from claude_discord.console.board_slots import BoardSlots, Placement
+
+    server = console.console_server
+    await repo.put_page("plan", {"kind": "board", "title": "Plan"})
+    seen = []
+
+    async def place(item: str, node: str, token: str, actor: str) -> bool:
+        seen.append((item, node, token, actor))
+        return True
+
+    server.board_slots["plan"] = BoardSlots(
+        {"a": "Design", "b": "Build"},
+        {"t12": Placement("a", "assigned", "r1", "private context")},
+        place,
+    )
+    url = f"{API}/pages/plan/place"
+    body = {"item": "t12", "node": "b", "token": "r1"}
+    assert not await server._workspace_brief("t12")
+    assert (await console.post(url, headers=WRITE, json=body)).status == 404
+    await preview(console, True)
+    assert await server._workspace_brief("t12") == "private context"
+    pages = await server._page_list()
+    assert "private context" not in str(pages)
+    assert pages[0]["placements"]["t12"]["node"] == "a"
+    assert (await console.post(url, headers=WRITE, json={**body, "token": "old"})).status == 409
+    assert not seen
+    assert (await console.post(url, headers=WRITE, json=body)).status == 200
+    assert seen[0][:3] == ("t12", "b", "r1")
+    await repo.delete_page("plan")
+    assert not await server._workspace_brief("t12")
+
+
+async def test_builtins_are_validated_intents_and_effects_cannot_execute_them(
+    console, repo, rest
+) -> None:
+    from claude_discord.database import board_actions
+
+    await preview(console, True)
+    await repo.put_page("plan", {"kind": "board", "title": "Plan"})
+    action = {
+        "id": "run",
+        "label": "Run",
+        "kind": "start",
+        "token": "r1",
+        "prompt": "Inspect draft",
+    }
+    board = {**BOARD, "actions": [action]}
+    await put_board(repo, "plan", board)
+    url = f"{API}/pages/plan/actions"
+    post = {"id": "run", "token": "r1"}
+    assert (await console.post(url, headers=WRITE, json={**post, "prompt": "other"})).status == 400
+    assert (await (await console.post(url, headers=WRITE, json=post)).json()) == {
+        "operation": action
+    }
+    assert await board_actions.pending(repo, "plan") == []
+    await put_board(repo, "plan", {**board, "actions": [{**action, "token": "r2"}]})
+    assert (await console.post(url, headers=WRITE, json=post)).status == 409
+    for effect in [
+        {"type": "open", "kind": "note", "target": "../file.md"},
+        {"type": "open", "kind": "url", "target": "javascript:x"},
+        {"type": "confirm", "text": "?", "action": "missing"},
+        {"type": "panel", "widgets": [{"type": "ask", "prompt": "inject"}]},
+    ]:
+        with pytest.raises(board_actions.BoardError):
+            board_actions.effects_for({"effects": [effect]}, {"run": action})
+    effects = board_actions.effects_for(
+        {
+            "effects": [
+                {"type": "confirm", "text": "?", "action": "run"},
+                {"type": "toast", "text": "ok", "undo": "run"},
+                {"type": "open", "kind": "thread", "target": "12"},
+            ]
+        },
+        {"run": action},
+    )
+    assert effects[0]["action"] == effects[1]["undo"] == action
+
+
+@pytest.mark.parametrize(
+    ("kind", "good", "bad"),
+    [
+        ("number", "-3.2", "nan"),
+        ("time", "13:00", "24:59"),
+        ("datetime", "2027-02-01T12:20", "2027-02-01"),
+        ("date", "2027-02-28", "2027-02-29"),
+        ("choice", "A", "Z"),
+        ("files", ["stored"], ["outside"]),
+        ("multiline", "a\nb", {}),
+        ("text", "A", 42),
+    ],
+)
+def test_fields(kind, good, bad) -> None:
+    from claude_discord.database.board_actions import BoardError, values_for
+    from claude_discord.database.board_schema import declaration
+
+    field = {"id": "x", "type": kind, "label": "Value", "required": True}
+    if kind == "choice":
+        field["options"] = ["A", "B"]
+    a = declaration({"id": "edit", "label": "Edit", "token": "v1", "form": [field]})
+    assert values_for(a, {"x": good}, lambda urls: urls == ["stored"]) == {"x": good}
+    for raw in ({}, {"x": bad}, {"extra": good}):
+        with pytest.raises(BoardError):
+            values_for(a, raw, lambda urls: urls == ["stored"])

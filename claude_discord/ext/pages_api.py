@@ -184,3 +184,25 @@ async def handle_upload_file(request: web.Request, repo: PageRepository | None) 
         return web.json_response(stored.as_dict(), status=201)
 
     return await _guarded(repo, action)
+
+
+async def handle_actions(request: web.Request, repo: PageRepository | None) -> web.Response:
+    from ..database import board_actions as actions
+
+    async def run(pages: PageRepository) -> web.Response:
+        slug = _slug(request)
+        if request.method == "GET":
+            if request.query.get("state", "open") != "open":
+                raise PageError("state must be open")
+            return web.json_response({"actions": await actions.pending(pages, slug)})
+        try:
+            await actions.resolve(
+                pages, slug, request.match_info["key"], await _board_body(request)
+            )
+        except actions.ConflictError:
+            return web.json_response({"error": "not open"}, status=409)
+        except actions.BoardError as exc:
+            raise PageError(str(exc)) from exc
+        return web.json_response({"ok": True})
+
+    return await _guarded(repo, run)

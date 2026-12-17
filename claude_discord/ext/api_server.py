@@ -75,6 +75,7 @@ from .decision_api import (
 )
 from .entra_auth import EntraTokenVerifier, looks_like_jwt
 from .git_push_api import handle_git_push
+from .pages_api import handle_actions as handle_board_actions
 from .pages_api import (
     handle_add_item,
     handle_delete_page,
@@ -524,6 +525,8 @@ class ApiServer:
         self.app.router.add_get("/api/pages", self.list_pages)
         self.app.router.add_put("/api/pages/{slug}", self.put_page)
         self.app.router.add_delete("/api/pages/{slug}", self.delete_page)
+        self.app.router.add_get("/api/pages/{slug}/actions", self.page_actions)
+        self.app.router.add_patch("/api/pages/{slug}/actions/{key}", self.page_actions)
         self.app.router.add_get("/api/pages/{slug}/board", self.get_page_board)
         self.app.router.add_put("/api/pages/{slug}/board", self.put_page_board)
         self.app.router.add_get("/api/pages/{slug}/items", self.list_page_items)
@@ -2371,6 +2374,9 @@ class ApiServer:
     async def delete_page(self, request: web.Request) -> web.Response:
         """DELETE /api/pages/{slug} — remove a screen and its items."""
         return await handle_delete_page(request, self.page_repo)
+
+    async def page_actions(self, request: web.Request) -> web.Response:
+        return await handle_board_actions(request, self.page_repo)
 
     async def get_page_board(self, request: web.Request) -> web.Response:
         """GET /api/pages/{slug}/board — the board as it was stored."""

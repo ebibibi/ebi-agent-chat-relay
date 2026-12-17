@@ -67,3 +67,13 @@ its own that produced a file shows the panel with only 📦 成果物.
 理由つきの候補が最大5件並び、押すとそのスレッドが開く。スレッドは増えない（一覧の件数が変わらない）。
 AIが会話や記録を自分で読んで探すので1〜2分かかることがある。待つ間は経過秒数と「中止」が出て、閉じても止まる。
 AIの探索を止めた構成（`CCDB_CONSOLE_FINDER=0`）では、ふつうの検索結果である旨が1行出る。スマホ幅でも同じ。
+
+## Board preview
+
+In an isolated demo, enable Board pages under Development preview. Register a board named
+`plan` as in [Console pages](../../../docs/console-pages.md#board-pages-development-preview)
+and PUT `board.json` as its snapshot. Substitute the demo threads' decimal IDs for 101 and
+102 to show their rows and any open decision. Open `/#page/plan`, jump to the task and submit
+a team. The submission stays queued until the demo operator resolves it. The ask box starts
+real work when connected to a runner. For a completely mocked walkthrough use the browser
+test in the same guide.

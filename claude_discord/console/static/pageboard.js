@@ -127,6 +127,11 @@ window.ConsoleBoards = (() => {
         const fresh = entry.draw();
         fresh.pbKey = entry.key;
         fresh.pbSig = entry.sig;
+        if (el && el.contains(document.activeElement) && el.querySelector(".sec-card") && fresh.querySelector(".sec-card")) {
+          window.ConsoleSecretary.replaceContent(el,...fresh.childNodes);
+          el.pbSig=entry.sig;
+          return;
+        }
         if (el) el.replaceWith(fresh);
         el = fresh;
       }
@@ -136,7 +141,17 @@ window.ConsoleBoards = (() => {
     old.forEach((el) => el.remove());
   }
 
-  const trees = (board) => board.sections.flatMap((s) => s.widgets).filter((w) => w.type === "tree" && !w.unsupported);
+  function trees(board) {
+    const result=[];
+    const visit=n=>{ if(n.detail) sections(n.detail); (n.children||[]).forEach(visit); };
+    function sections(list) {
+      for(const s of list) for(const w of s.widgets) if(w.type==="tree" && !w.unsupported) {
+        result.push(w); w.nodes.forEach(visit);
+      }
+    }
+    sections(board.sections);
+    return result;
+  }
 
   function context(board) {
     const facets = board.facets || [];
@@ -148,6 +163,7 @@ window.ConsoleBoards = (() => {
     };
     return {
       facets, on, filtered, value,
+      ...window.ConsoleBoardLive.context(shown.slug, board.actions || []),
       valueName: (key) => { const v = value(key); return v ? [v.icon, v.label].filter(Boolean).join(" ") : key; },
       isOpen: (node) => ui.open[node.id] ?? Boolean(node.open),
       toggle: (id, to) => change("open", id, to),
@@ -199,6 +215,9 @@ window.ConsoleBoards = (() => {
     const visit = (nodes, parent, roots) => nodes.forEach((n) => {
       if (!roots && ctx.filtered.get(n.id)?.hidden) { if (!ctx.showsMore(parent)) out.push(n); return; }
       visit(n.children || [], n.id, false);
+      for(const section of n.detail||[]) for(const w of section.widgets) {
+        if(w.type==="tree" && !w.unsupported) visit(w.nodes,n.id+"\n"+section.id+"\n"+w.id,w.layout==="cards");
+      }
     });
     for (const s of board.sections) {
       for (const w of s.widgets) if (w.type === "tree" && !w.unsupported) visit(w.nodes, `${s.id}\n${w.id}`, w.layout === "cards");
@@ -229,6 +248,14 @@ window.ConsoleBoards = (() => {
       if (!shown.error) say("wait", shown.sig, () => (shown.sig ? note("", line(l.empty), line(l.empty_more, "dim")) : note("", line(l.loading, "dim"))));
       return out;
     }
+    const home=localStorage.getItem("pb-home")===shown.slug;
+    const ja=document.documentElement.lang==="ja";
+    say("home",home,()=>h("button",{class:"guide-link pb-home",type:"button","aria-pressed":String(home),
+      text:home ? (ja?"★ 最初の画面を既定に戻す":"★ Restore default home") : (ja?"☆ 最初の画面にする":"☆ Make this my home"),
+      onclick:()=>{
+        if(home) localStorage.removeItem("pb-home"); else localStorage.setItem("pb-home",shown.slug);
+        dirty=true; paint();
+      }}));
     const when = shown.updatedAt ? l.updated(rel(shown.updatedAt)) : "";
     say("when", when, () => h("div", { class: "pb-when dim", text: when }));
     if (board.state !== "ready" || board.message) {
@@ -245,9 +272,12 @@ window.ConsoleBoards = (() => {
   function hide() { if (!box().hidden) { box().hidden = true; dirty = true; } }
 
   function paint() {
+    for (const d of document.querySelectorAll("dialog.pb-dialog")) {
+      if (d.dataset.board !== state.view || !pageOf(slugOf(state.view))) d.close();
+    }
     if (!active()) { hide(); return; }
     check();
-    const key = `${document.documentElement.lang} ${shown.updatedAt && rel(shown.updatedAt)}`;
+    const key = `${window.ConsoleSecretary.stateKey()} ${document.documentElement.lang} ${shown.updatedAt && rel(shown.updatedAt)}`;
     if (!dirty && drawnAt === key) return;
     const el = box();
     el.hidden = false;
@@ -310,6 +340,32 @@ window.ConsoleBoards = (() => {
     mark([...box().querySelectorAll("[data-node]")].find((el) => el.dataset.node === id));
   }
 
-  return { active, isKey, title, parse, route, hash, open, onBoard, paint, hide,
+  const menu = () => (pages || []).filter(p=>p.kind==="board").slice(0,9);
+  function shortcut(key) {
+    const page = /^[1-9]$/.test(key) && menu()[Number(key)-1];
+    if (!page) return false;
+    open({slug:page.slug});
+    return true;
+  }
+  function chips(item) {
+    return (pages||[]).flatMap(page=>{
+      const place=page.kind==="board" && page.placements?.[item.id];
+      if(!place) return [];
+      const picker=place.token ? h("select",{class:"pb-place","aria-label":page.title,
+        onchange:async e=>{
+          const field=e.currentTarget;
+          field.disabled=true;
+          try {
+            await api("/pages/"+page.slug+"/place",{method:"POST",body:{item:item.id,node:field.value,token:place.token}});
+          } catch(err) { field.value=place.node; toast(err.message); }
+          finally { field.disabled=false; await refresh(); }
+        }},Object.entries(page.targets).map(([id,name])=>h("option",{value:id,text:name,selected:id===place.node}))) : null;
+      return [h("span",{class:"pb-slot",title:place.reason,onclick:e=>e.stopPropagation()},
+        h("button",{type:"button",class:"pb-chip",text:page.title+" · "+page.targets[place.node],
+          onclick:()=>open({slug:page.slug,node:place.node},true)}),picker)];
+    });
+  }
+  const placements = () => (pages || []).filter(p=>p.placements);
+  return { chips, placements, shortcut, sync, reload: () => { if (active()) { shown.version = null; shown.error = null; check(); } }, active, isKey, title, parse, route, hash, open, onBoard, paint, hide,
     keyOf: (slug) => `page:${slug}` };
 })();

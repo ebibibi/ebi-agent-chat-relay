@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "count": 1,
+  "actions": [
+    {"id":"assign","kind":"queue","label":"担当を更新","token":"team-1","form":[
+      {"id":"team","type":"search","label":"担当チーム","options":["運用","企画"],"required":true},
+      {"id":"memo","type":"multiline","label":"申し送り"}
+    ]},
+    {"id":"jump","kind":"node","label":"作業へ移動","token":"task-1","target":"draft"}
+  ],
+  "sections":[
+    {"id":"status","widgets":[
+      {"type":"stat","label":"確認待ち","value":1},
+      {"type":"buttons","actions":["jump"]},
+      {"type":"threads","ids":["101","102"],"style":"full"},
+      {"type":"decisions","ids":["101"]}
+    ]},
+    {"id":"work","title":"今週の作業","widgets":[
+      {"type":"tree","nodes":[{"id":"draft","title":"利用案内の更新","actions":["assign"]}]},
+      {"type":"form","action":"assign"},
+      {"type":"ask","title":"AI に依頼"}
+    ]}
+  ]
+}

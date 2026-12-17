@@ -1,4 +1,4 @@
-"""What a board page may hold (ADR-0048, step 1): checked, and copied field by field.
+"""What a board page may hold (ADR-0048, steps 1 and 2): checked, and copied field by field.
 
 A board is JSON a session, a script or a job supplies. Nothing in it runs. :func:`check_board`
 answers a new object with only the fields the Console knows, so what is stored and sent to a
@@ -75,7 +75,9 @@ class _Checker:
 
     def board(self, raw: Any) -> CheckedBoard:
         where = "the board"
-        fields = _fields(raw, where, {"schema", "state", "message", "count", "facets", "sections"})
+        fields = _fields(
+            raw, where, {"schema", "state", "message", "count", "facets", "sections", "actions"}
+        )
         version = fields.get("schema")
         if isinstance(version, bool) or version != SCHEMA_VERSION:
             raise BoardError(f"{where}: schema must be {SCHEMA_VERSION}")
@@ -90,6 +92,14 @@ class _Checker:
         facets = _list(fields, "facets", MAX_FACETS, where)
         if facets:
             body["facets"] = [self._facet(f, f"facets[{n}]") for n, f in enumerate(facets)]
+        self.actions = {}
+        for a in _list(fields, "actions", 2000, where):
+            item = declaration(a)
+            if item["id"] in self.actions:
+                raise BoardError("duplicate action")
+            self.actions[item["id"]] = item
+        if self.actions:
+            body["actions"] = list(self.actions.values())
         sections = _list(fields, "sections", MAX_SECTIONS, where, required=True)
         body["sections"] = self._sections(sections, "sections", 1)
         size = len(
@@ -170,6 +180,29 @@ class _Checker:
                 raise BoardError(f"{at}: the id '{widget_id}' is used twice")
             seen.add(widget_id)
             head = {"type": kind, "id": widget_id}
+            if kind in ("threads", "decisions", "ask", "form", "buttons"):
+                names = {
+                    "threads": {"ids", "style"},
+                    "decisions": {"ids"},
+                    "ask": set(),
+                    "form": {"action"},
+                    "buttons": {"actions"},
+                }[kind]
+                _fields(widget, at, {"id", "type", "title"} | names)
+                live: dict[str, Any] = {**head, **_texts(widget, at, title=200)}
+                if "ids" in names:
+                    live["ids"] = thread_ids(widget)
+                if kind == "threads":
+                    live["style"] = _choice(widget, "style", ("line", "full"), at) or "line"
+                if kind == "form":
+                    aid = _id({"id": widget.get("action")}, at)
+                    if not self.actions.get(aid, {}).get("form"):
+                        raise BoardError(f"{at}: expected a declared form action")
+                    live["action"] = aid
+                if kind == "buttons":
+                    live["actions"] = self.refs(widget, at)
+                widgets.append(live)
+                continue
             draw = {
                 "stat": self._stat,
                 "tree": self._tree,
@@ -182,6 +215,12 @@ class _Checker:
             else:
                 widgets.append({**head, **draw(widget, at, depth)})
         return widgets
+
+    def refs(self, raw: dict[str, Any], where: str) -> list[str]:
+        ids = _list(raw, "actions", 20, where, required=True)
+        if not ids or any(not isinstance(i, str) or i not in self.actions for i in ids):
+            raise BoardError(f"{where}: expected declared action ids")
+        return ids
 
     def _stat(self, raw: dict[str, Any], where: str, _depth: int) -> dict[str, Any]:
         names = {"label", "value", "target", "previous", "change", "hint", "tone", "bar"}
@@ -230,7 +269,7 @@ class _Checker:
         if depth > MAX_DEPTH:
             raise BoardError(f"{where}: nodes are more than {MAX_DEPTH} levels deep")
         names = {"id", "title", "icon", "tone", "sub", "cells", "detail", "facets"}
-        fields = _fields(raw, where, names | {"keep", "open", "children"})
+        fields = _fields(raw, where, names | {"keep", "open", "children", "actions"})
         node_id = _id(fields, where)
         if node_id in self.nodes:
             raise BoardError(f"{where}: the node id '{node_id}' is used twice on this board")
@@ -244,6 +283,8 @@ class _Checker:
             **_tone(fields, where),
             **_flags(fields, where, "keep", "open"),
         }
+        if "actions" in fields:
+            node["actions"] = self.refs(fields, where)
         facets = self._node_facets(fields, where)
         if facets:
             node["facets"] = facets
@@ -255,6 +296,9 @@ class _Checker:
         cells = _list(fields, "cells", MAX_CELLS, where)
         if cells:
             node["cells"] = [_cell(c, f"{where}.cells[{n}]", parts) for n, c in enumerate(cells)]
+            for cell in node["cells"]:
+                if "action" in cell:
+                    self.refs({"actions": [cell["action"]]}, where)
         children = _list(fields, "children", MAX_NODES, where)
         if children:
             node["children"] = [
@@ -277,13 +321,17 @@ class _Checker:
 def _cell(raw: Any, where: str, details: set[str]) -> dict[str, Any]:
     kind = raw.get("type") if isinstance(raw, dict) else None
     if kind == "chip":
-        fields = _fields(raw, where, {"type", "text", "tone", "hint", "url", "detail"})
+        fields = _fields(raw, where, {"type", "text", "tone", "hint", "url", "detail", "action"})
         chip: dict[str, Any] = {
             "type": "chip",
             "text": _text(fields, "text", MAX_LABEL_CHARS, where, required=True),
             **_texts(fields, where, hint=MAX_LINE_CHARS),
             **_tone(fields, where),
         }
+        if "action" in fields:
+            if "url" in fields or "detail" in fields:
+                raise BoardError("a chip takes one target")
+            return {**chip, "action": _id({"id": fields["action"]}, where)}
         if "url" in fields and "detail" in fields:
             raise BoardError(f"{where}: a chip has a url or a detail, not both")
         if "url" in fields:
@@ -437,3 +485,86 @@ def _url(fields: dict[str, Any], where: str) -> str:
     if not good or _BAD_URL.search(value):
         raise BoardError(f"{where}: url must be an http(s) address or a Console link (/#focus/...)")
     return value
+
+
+def thread_ids(raw: dict[str, Any]) -> list[str]:
+    ids = _list(raw, "ids", 500, "threads", required=True)
+    if any(not isinstance(i, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", i) for i in ids):
+        raise BoardError("expected decimal thread ids as strings")
+    return list(dict.fromkeys(ids))
+
+
+def declaration(raw: Any) -> dict[str, Any]:
+    at = "action"
+    a = _fields(
+        raw,
+        at,
+        {"id", "token", "label", "tone", "confirm", "form", "kind", "prompt", "ids", "target"},
+    )
+    kind = _choice(a, "kind", ("queue", "start", "finish", "thread", "note", "node"), at) or "queue"
+    out: dict[str, Any] = {
+        "id": _id(a, at),
+        "kind": kind,
+        "label": _text(a, "label", 100, at, required=True),
+        "token": _text(a, "token", 256, at, required=True),
+        **_texts(a, at, confirm=500),
+        **_tone(a, at),
+    }
+    if kind == "finish":
+        out["ids"] = thread_ids(a)
+        if not 1 <= len(out["ids"]) <= 20:
+            raise BoardError("finish takes 1 to 20 threads")
+    elif kind == "start":
+        out["prompt"] = _text(a, "prompt", 4000, at, required=True)
+    elif kind != "queue":
+        out["target"] = target(a, kind)
+    if "form" in a:
+        if kind != "queue":
+            raise BoardError("only queued actions take form values")
+        form = [form_field(f) for f in _list(a, "form", 20, at)]
+        if not form or len({f["id"] for f in form}) != len(form):
+            raise BoardError("expected distinct form fields")
+        out["form"] = form
+    if set(a) - out.keys():
+        raise BoardError("unexpected arguments for action")
+    return out
+
+
+def target(a: dict[str, Any], kind: str) -> str:
+    value = _id({"id": a.get("target")}, "target")
+    if kind == "thread":
+        thread_ids({"ids": [value]})
+    if kind == "note" and (
+        value.startswith("/")
+        or "\\" in value
+        or ".." in value.split("/")
+        or not value.endswith(".md")
+    ):
+        raise BoardError("expected a vault-relative markdown note")
+    return value
+
+
+def form_field(raw: Any) -> dict[str, Any]:
+    f = _fields(raw, "field", {"id", "label", "type", "options", "required"})
+    kind = _choice(
+        f,
+        "type",
+        ("text", "multiline", "date", "time", "datetime", "number", "choice", "search", "files"),
+        "field",
+    )
+    if not kind:
+        raise BoardError("missing field type")
+    out: dict[str, Any] = {
+        "id": _id(f, "field"),
+        "label": _text(f, "label", 100, "field", required=True),
+        "type": kind,
+        **_flags(f, "field", "required"),
+    }
+    if kind in ("choice", "search"):
+        opts = _list(f, "options", 1000, "field", required=True)
+        if not opts:
+            raise BoardError("empty options")
+        out["options"] = [_id({"id": i}, "option") for i in opts]
+    elif "options" in f:
+        raise BoardError("unexpected options")
+    return out

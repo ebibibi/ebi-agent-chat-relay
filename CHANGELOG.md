@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Board preview pages can show live threads and decision cards, start work, filter nested
+  trees and collect form submissions. Actions check target revisions and accept a fixed
+  set of effects. Thread placements and briefs are reserved for trusted integrations
+  (#1987, ADR-0048 step 2). See `docs/console-pages.md`.
+
 - Board pages, as a development preview (#1982, ADR-0048 step 1). A Console page can have the kind
   `board`: a session, script or job writes JSON to `PUT /api/pages/{slug}/board` and the Console
   draws it from its own parts — numbers, trees, text and links, with filters, details and links to
