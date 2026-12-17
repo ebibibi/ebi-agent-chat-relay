@@ -132,6 +132,14 @@ async def test_finished_parents_of_a_shown_item_are_read(console) -> None:
     assert await _recent_ids(console) == {"t1", "c9", "t2", "t3"}
 
 
+@pytest.mark.parametrize("parent", ["t²", "t" + "9" * 60, "t", "t-1", "t１", "nonsense", "c²"])
+async def test_a_malformed_parent_does_not_break_the_board(console, parent: str) -> None:
+    with _connect(console) as db:
+        _talk(db, 1, active=1)
+        _item(db, "t1", state="open", updated=1, parent=parent)
+    assert [(i["id"], i["parent_id"]) for i in await console._recent_items()] == [("t1", None)]
+
+
 async def test_a_thread_listed_by_the_chat_platform_keeps_its_verdict(console) -> None:
     with _connect(console) as db:
         _talk(db, 1, active=40)

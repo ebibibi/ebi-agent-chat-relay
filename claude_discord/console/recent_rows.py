@@ -10,6 +10,7 @@ has the last word, so the board is the same as the one built from every row.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -46,6 +47,9 @@ _CONVERSATIONS_BY_KEY = """
     WHERE c.thread_key IN (SELECT value FROM json_each(:keys))
 """
 
+# ASCII only: ``str.isdigit`` also accepts characters such as "²" that ``int`` refuses.
+_THREAD_ID = re.compile(r"t[0-9]{1,19}")
+
 
 @dataclass(frozen=True)
 class RecentRows:
@@ -72,7 +76,8 @@ def _missing_parents(
 
 
 def _thread_keys(ids: Iterable[str]) -> list[int]:
-    return [int(i[1:]) for i in ids if i.startswith("t") and i[1:].isdigit()]
+    """The threads behind ``t<id>``; a stored parent is free text, so anything else is skipped."""
+    return [int(i[1:]) for i in ids if _THREAD_ID.fullmatch(i)]
 
 
 async def read_recent(
