@@ -39,13 +39,11 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 Running several agents is easy; keeping track of them is the hard part. The console answers one
 question first: **"what do I do now?"**
 
-- **Goals first** — the console opens on a dashboard of your goals note: each goal with its
-  done-when and due date, how many threads started, finished, run or wait on you, a 🟢 worked on /
-  🟡 little / 🔴 not at all reading, and the share of the last 7 / 30 days' work that serves a goal.
-  A goal can embed its own https dashboards (from origins you allow).
-  Each goal card lists the open Workspace tasks of its projects (deadline first): open the thread
-  already on one, hand it to an agent, check it off, or add a task in one box. A stalled goal
-  shows its next move.
+- **[🧭 Goals](docs/console.md#goals)** — the Console opens this built-in board by default.
+  You can choose another board as home or link directly to a view. Press **g** then **o** to
+  return to Goals, even with Board pages off. See active goals and their deadlines, then open
+  a goal to review its threads and manage Workspace tasks. In a thread header, choose **No goal**
+  to stop automatic assignment or **Automatic** to restore it.
 - **Focus view** — a cheap, tool-less model reads each thread with new activity and fills in
   priority, due date, the next step and whether it needs a particular place (📍 office, home).
   Your next move is pinned at the top. Anything a person sets by hand always wins.
