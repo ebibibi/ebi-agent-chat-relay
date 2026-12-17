@@ -68,6 +68,8 @@
   （親を完了すると子も完了）。
 - **[ボードページ](../console-pages.md#board-pages-development-preview)** — **🧪 Development preview → 🧩 Board pages** をオンにすると、
   エージェントやスクリプトが `PUT /api/pages/{slug}/board` で登録した JSON を、数値やツリー、テキスト、リンクとして表示できます。
+  [操作機能を備えたボード](../console-pages.md#interactive-boards)では、画面を切り替えずに
+  スレッドの最新状況を確認したり、判断依頼に回答したり、フォームを送信したりできます。
 
 <img src="../images/readme/ja/console-mobile.png" alt="スマートフォンで見たコンソール" width="260" align="right">
 

@@ -73,6 +73,8 @@ question first: **"what do I do now?"**
 - **[Board pages](docs/console-pages.md#board-pages-development-preview)** — turn on
   **🧪 Development preview → 🧩 Board pages** to see numbers, trees, text and links
   that agents or scripts publish as JSON via `PUT /api/pages/{slug}/board`.
+  On [interactive boards](docs/console-pages.md#interactive-boards), you can follow live
+  threads, answer decision requests and submit forms without leaving the board.
 
 <img src="docs/images/readme/console-mobile.png" alt="The console on a phone" width="260" align="right">
 
