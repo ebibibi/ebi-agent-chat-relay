@@ -171,7 +171,7 @@ class WorkItemError(ValueError):
     """A client sent a change the repository refuses."""
 
 
-def _row_to_item(row: aiosqlite.Row) -> WorkItem:
+def row_to_item(row: aiosqlite.Row) -> WorkItem:
     return WorkItem(
         id=row["id"],
         thread_id=row["thread_id"],
@@ -335,6 +335,10 @@ class WorkItemRepository:
     def __init__(self, db_path: str) -> None:
         self._db_path = db_path
 
+    @property
+    def db_path(self) -> str:
+        return self._db_path
+
     async def init_db(self) -> None:
         async with pooled_connect(self._db_path) as db:
             await db.executescript(_SCHEMA)
@@ -370,7 +374,7 @@ class WorkItemRepository:
         async with pooled_connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await db.execute_fetchall("SELECT * FROM work_items")
-        return [_row_to_item(r) for r in rows]
+        return [row_to_item(r) for r in rows]
 
     async def get(self, item_id: str) -> WorkItem | None:
         async with pooled_connect(self._db_path) as db:
@@ -378,7 +382,7 @@ class WorkItemRepository:
             rows = list(
                 await db.execute_fetchall("SELECT * FROM work_items WHERE id = ?", (item_id,))
             )
-        return _row_to_item(rows[0]) if rows else None
+        return row_to_item(rows[0]) if rows else None
 
     async def create_capture(self, changes: dict[str, Any]) -> WorkItem:
         """Write down work that has no thread yet."""

@@ -84,6 +84,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Console board is rebuilt only when something it shows changed, and the polled board no
+  longer reads finished items it would leave out. A poll that finds nothing new stays small
+  even while the Goals page is in the menu (#2006).
+
 - The secretary home and the morning brief rank decision cards by urgency and leverage
   (#1852, ADR-0041): sign-in waits first, then overdue or due within 24 hours, then answers that
   unblock at least an hour of agent work, then the previous order. Decision requests accept

@@ -52,7 +52,7 @@ from . import board_slots, placement, pull_boards
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
-from .board import SessionInfo, ThreadSnapshot, build_board, trim_done
+from .board import DONE_KEEP_DAYS, SessionInfo, ThreadSnapshot, build_board, trim_done
 from .board_preview import BOARDS, PreviewRoutes
 from .cli_login import CliLogin, login_commands
 from .cli_login_routes import CliLoginRoutes
@@ -70,7 +70,8 @@ from .commands import (
 from .completion_followup import CompletionFollowup, FollowupContext
 from .completion_followup_routes import CompletionFollowupRoutes
 from .console_state import ConsoleStateRepository
-from .conversations import ConversationRepository
+from .conversations import Conversation, ConversationRepository
+from .db_version import DbVersion
 from .decision_cleanup import DecisionReviewer
 from .decision_defaults import DecisionDefaulter
 from .decision_defaults_routes import DecisionDefaultsRoutes
@@ -83,6 +84,7 @@ from .goals_api import GoalRoutes
 from .guide import build_guide
 from .html_brief import html_brief_template
 from .logsafe import q as _q
+from .memo import Memo
 from .messages import KIND_ACTIVITY, serialize_message, with_kind
 from .night import NightSettings
 from .night_desk import NightDesk
@@ -99,6 +101,7 @@ from .places import clean_name as clean_place
 from .push import PushNotifier, PushSubscriptions, load_vapid
 from .push_routes import PushRoutes
 from .ratelimit import RateLimiter
+from .recent_rows import read_recent
 from .request_files import DISCORD_CACHE_SECONDS, DISCORD_SCAN, attachment_files, files_for
 from .restart_routes import RestartRoutes, restart_state
 from .reviews import ReviewRoutes
@@ -118,7 +121,7 @@ from .triage import (
 )
 from .triage_models import CLAUDE_TRIAGE_MODEL, BackendAsk, installed
 from .ui_defaults import ui_defaults
-from .unchanged import signed_response
+from .unchanged import signature, signed_response
 from .uploads import (
     MAX_ATTACHMENTS_PER_REPLY,
     UploadError,
@@ -142,6 +145,9 @@ from .workspace import Workspace, WorkspaceError
 from .workspace_api import WorkspaceRoutes
 from .workspace_plan import WorkspacePlan
 from .workspace_records import RecordWatcher
+
+#: The Workspace entries, and per path the tasks and stamps the guide compares.
+WorkspaceState = tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]
 
 if TYPE_CHECKING:
     from claude_code_core.account_router import AccountRouter
@@ -288,11 +294,6 @@ def _listed(value: object) -> list[object]:
     return list(value) if isinstance(value, list) else [value]
 
 
-def _board_response(payload: dict[str, Any], *, since: str | None) -> web.Response:
-    """The board, or only ``unchanged`` when the client already holds this exact content."""
-    return signed_response(payload, since=since)
-
-
 class _StaticFiles:
     """The shell's files, read once per change and named by a version of their content."""
 
@@ -430,6 +431,9 @@ class ConsoleServer:
         self.work_repo = work_repo
         #: Overlapping polls share one board computation instead of slowing each other down.
         self._shared = SharedRuns()
+        #: The board is rebuilt only when what it is made of changed (#2006).
+        self._memo = Memo()
+        self._db_version = DbVersion(work_repo.db_path)
         self.workspace = Workspace.discover()
         self.workspace_plan = WorkspacePlan.discover(self.workspace)
         #: Reads session transcripts for the Workspace records each thread wrote.
@@ -875,6 +879,7 @@ class ConsoleServer:
             await self.cli_login.close()
         if self._runner:
             await self._runner.cleanup()
+        await self._db_version.close()
 
     async def workspace_index(self) -> list[tuple[str, str]]:
         """Workspace entries with one line about each, for the triage model (cached)."""
@@ -1077,39 +1082,64 @@ class ConsoleServer:
     async def board(self, request: web.Request) -> web.Response:
         all_done = request.query.get("done") == "all"
         lang = "ja" if request.query.get("lang") == "ja" else "en"
-        payload = await self._shared.run(
+        payload, sig = await self._shared.run(
             ("board", all_done, lang), lambda: self._board_payload(all_done=all_done, lang=lang)
         )
-        return _board_response(payload, since=request.query.get("since"))
+        since = request.query.get("since")
+        return signed_response(payload, since=since, sig=sig, always={"pages": payload["pages"]})
 
-    async def _board_payload(self, *, all_done: bool, lang: str) -> dict[str, Any]:
-        """Everything the board answers with. Shared between requests: do not change it."""
-        items = await self._board_items()
-        records = None
+    async def _board_payload(self, *, all_done: bool, lang: str) -> tuple[dict[str, Any], str]:
+        """Everything the board answers with, and its signature. Shared: do not change it."""
+        inputs = await self._item_inputs()
+        workspace = None
         if self.workspace.root is not None:
-            bound, records = await asyncio.to_thread(self._bind_workspace, items)
+            workspace = await asyncio.to_thread(self._workspace_state)
+        core, core_sig = await self._memo.get(
+            ("board", all_done),
+            None if inputs is None else (inputs, workspace),
+            lambda: self._board_core(all_done=all_done, workspace=workspace),
+        )
+        live = {"slots": self._slots(), "restart": restart_state()}
+        pages = await self._page_list(lang)
+        # A pull page's version is a clock that says "read me again"; it is no new content,
+        # so it must not make every poll carry the whole board.
+        steady = [
+            {k: v for k, v in p.items() if k != "board_version"} if p.get("pull") else p
+            for p in pages
+        ]
+        sig = signature({"core": core_sig, **live, "pages": steady})
+        return {**core, **live, "pages": pages}, sig
+
+    async def _board_core(
+        self, *, all_done: bool, workspace: WorkspaceState | None
+    ) -> tuple[dict[str, Any], str]:
+        """What the board derives from the database and the Workspace, with its signature."""
+        items = await (self._board_items() if all_done else self._recent_items())
+        records = None
+        if workspace is not None:
+            entries, records = workspace
+            bound = await asyncio.to_thread(self.workspace.bind_items, items, entries)
             if await self._write_back_drift(bound, records):
-                bound, records = await asyncio.to_thread(self._bind_workspace, items)
+                entries, records = await asyncio.to_thread(self._workspace_state)
+                bound = await asyncio.to_thread(self.workspace.bind_items, items, entries)
             items = bound
         if self.triage is not None:
             try:
-                items = apply_triage(items, await self.triage.all())
+                items = apply_triage(items, await self.triage.many(i["id"] for i in items))
             except Exception:
                 # Guesses are garnish; the board still answers without them.
                 logger.exception("console: could not read triage")
-        # Everything derived is computed from every item; only the list sent is trimmed.
-        return {
+        # The guide and the rest look at every item read; only the list sent is trimmed.
+        core = {
             "items": items if all_done else trim_done(items, now=datetime.now(UTC)),
             "done_scope": "all" if all_done else "recent",
             "guide": build_guide(items, records=records),
             "secretary": build_secretary(items, await self._open_requests()),
-            "slots": self._slots(),
-            "restart": restart_state(),
             "places": await self._place_list(items),
             "views": await self._view_list(),
-            "pages": await self._page_list(lang),
             "reviews": await self.review_routes.open_decks(),
         }
+        return core, signature(core)
 
     async def _open_requests(self) -> list[dict[str, Any]]:
         """The decision requests agents sent and nobody has answered (ADR-0024)."""
@@ -1255,12 +1285,10 @@ class ConsoleServer:
             logger.exception("console: could not read pages")
             return []
 
-    def _bind_workspace(
-        self, items: list[dict[str, Any]]
-    ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
-        """Bind items to Workspace entries and read their records, from one snapshot."""
+    def _workspace_state(self) -> WorkspaceState:
+        """The Workspace entries and their records, from one snapshot."""
         entries = self.workspace.snapshot()["entries"]
-        return self.workspace.bind_items(items, entries), self.workspace.records(entries)
+        return entries, self.workspace.records(entries)
 
     async def _write_back_drift(
         self, items: list[dict[str, Any]], records: dict[str, dict[str, Any]]
@@ -1349,13 +1377,57 @@ class ConsoleServer:
 
     async def _board_items(self) -> list[dict[str, Any]]:
         """Every board item; callers that overlap share one read and get their own rows."""
-        items = await self._shared.run("items", self._compute_board_items)
-        return [dict(item) for item in items]
+        return await self._shared_items("items", self._compute_board_items)
+
+    async def _recent_items(self) -> list[dict[str, Any]]:
+        """The board items without the finished ones the polled board leaves out anyway."""
+        if self.conversations is None or self.conversations.db_path != self.work_repo.db_path:
+            return await self._board_items()
+        return await self._shared_items("recent", self._compute_recent_items)
+
+    async def _shared_items(
+        self, key: str, compute: Callable[[], Awaitable[list[dict[str, Any]]]]
+    ) -> list[dict[str, Any]]:
+        async def current() -> list[dict[str, Any]]:
+            return await self._memo.get(key, await self._item_inputs(), compute)
+
+        return [dict(item) for item in await self._shared.run(key, current)]
+
+    async def _item_inputs(self) -> tuple[Any, ...] | None:
+        """What the items are made of; None when the database cannot say whether it changed."""
+        version = await self._db_version.read()
+        if version is None:
+            return None
+        return (
+            version,
+            frozenset(self.api._running_thread_ids()),
+            frozenset(self._queued_thread_ids()),
+            await self._thread_snapshots(),
+        )
 
     async def _compute_board_items(self) -> list[dict[str, Any]]:
         threads = await self._thread_snapshots() + await self._conversation_snapshots()
-        overlays = await self.work_repo.list_all()
+        return await self._build_items(
+            threads, await self.work_repo.list_all(), await self._lineage()
+        )
+
+    async def _compute_recent_items(self) -> list[dict[str, Any]]:
+        listed = await self._thread_snapshots()
         lineage = await self._lineage()
+        standing = await self._standing_keys()
+        keep = {t.thread_id for t in listed} | set(self.api._running_thread_ids()) | set(standing)
+        rows = await read_recent(
+            self.work_repo.db_path,
+            cutoff=datetime.now(UTC) - timedelta(days=DONE_KEEP_DAYS),
+            keep=keep,
+            lineage=lineage,
+        )
+        threads = listed + self._conversation_threads(rows.conversations, standing)
+        return await self._build_items(threads, rows.overlays, lineage)
+
+    async def _build_items(
+        self, threads: list[ThreadSnapshot], overlays: list[WorkItem], lineage: dict[int, int]
+    ) -> list[dict[str, Any]]:
         sessions = await self._sessions()
         running = self.api._running_thread_ids()
         items = build_board(
@@ -2713,7 +2785,12 @@ class ConsoleServer:
         except Exception:
             logger.exception("console: could not read conversations")
             return []
-        standing = await self._standing_keys()
+        return self._conversation_threads(conversations, await self._standing_keys())
+
+    @staticmethod
+    def _conversation_threads(
+        conversations: list[Conversation], standing: dict[int, str]
+    ) -> list[ThreadSnapshot]:
         # The AI Lounge is where agent sessions coordinate; people do not read it,
         # so the Console does not list it at all (#1930). The echo still lands.
         return [
