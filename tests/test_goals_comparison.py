@@ -1,0 +1,332 @@
+"""Compare both Goals readers against one synthetic Console, including signed writes."""
+
+import asyncio
+import os
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from aiohttp import web
+
+from tests.test_console_boards import API, AUTH, WRITE, preview
+from tests.test_console_boards import _close_pooled_connections as pooled
+from tests.test_console_boards import console as board_console
+from tests.test_console_boards import repo as pages
+from tests.test_console_goals_api import notes as vault_notes
+from tests.test_console_goals_api import setup
+
+close_connections = pooled
+console = board_console
+repo = pages
+notes = vault_notes
+URL = API + "/pages/goals-preview"
+
+
+class Comparison:
+    def __init__(self, client):
+        self.client = client
+        self.routes = client.console_server.providers.routes
+
+    async def read(self, path=URL + "/board"):
+        response = await self.client.get(path, headers=AUTH)
+        assert response.status == 200, await response.text()
+        return await response.json()
+
+    async def board(self):
+        board = (await self.read())["board"]
+        assert board["state"] == "ready", board
+        return board
+
+    async def send(self, source, key, status=200, **values):
+        actions = source.get("panel", source)["actions"]
+        action = next(a for a in actions if a["id"] == key)
+        body = dict(id=key, token=action["token"], scope=source.get("scope", ""), values=values)
+        response = await self.client.post(URL + "/actions", headers=WRITE, json=body)
+        assert response.status == status, await response.text()
+        return await response.json()
+
+    async def detail(self, node):
+        return await self.send(await self.board(), "detail/" + node)
+
+
+@pytest.fixture
+async def pair(console, notes, tmp_path, monkeypatch):
+    server = console.console_server
+    server.api.decision_repo = server.api.wait_repo = server.api.situation_repo = None
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
+    note = notes / "02_Contexts/Work/focus.md"
+    note.write_text(
+        note.read_text()
+        .replace(
+            "- see [[02_Contexts/Work/Client/Website/status|website]]",
+            "- **Projects**: [[02_Contexts/Work/Client/Website/status|website]]",
+        )
+        .replace(
+            "### 1️⃣ Launch the website",
+            "### 1️⃣ Launch the website\n- **指標**: Pages 6 / 10 (prev 4)\n- **Dashboard**: [Launch](https://example.org/demo)",
+        )
+    )
+    response = await console.post(
+        API + "/items",
+        headers=WRITE,
+        json=dict(title="Design draft", workspace_path="Work/Client/Website"),
+    )
+    assert response.status == 201
+    server.providers.enable_goals()
+    await preview(console, True)
+    return Comparison(console)
+
+
+async def test_tasks(pair, monkeypatch):
+    legacy = (await pair.read(API + "/goals"))["goals"][0]
+    key = "p:" + legacy["id"]
+    panel = await pair.detail(key)
+    task = legacy["tasks"]["list"][0]
+    assert task["text"] in str(panel["panel"])
+    calls = []
+
+    async def run(request):
+        calls.append(await request.json())
+        return web.json_response(dict(item={"thread_id": "123"}))
+
+    monkeypatch.setattr(pair.routes.workspace, "run", run)
+    result = await pair.send(panel, "run0")
+    assert result["effects"][-1]["target"] == "123"
+    assert calls == [
+        dict(path=task["path"], line=task["line"], revision=task["revision"], goal=legacy["id"])
+    ]
+    await pair.send(panel, "task", path=task["path"], text="Review mockup")
+    await pair.send(panel, "done0", status=409)
+    updated = (await pair.read(API + "/goals"))["goals"][0]["tasks"]["list"]
+    assert {task["text"], "Review mockup"} <= {t["text"] for t in updated}
+    index = next(i for i, row in enumerate(updated) if row["text"] == task["text"])
+    await pair.send(await pair.detail(key), f"done{index}")
+    remaining = (await pair.read(API + "/goals"))["goals"][0]["tasks"]["list"]
+    assert task["text"] not in [t["text"] for t in remaining]
+
+
+async def test_scopes(pair, monkeypatch):
+    board = await pair.board()
+    node = "f:Work/Client"
+    panel = await pair.detail(node)
+    calls = []
+
+    async def start(request):
+        calls.append(await request.json())
+        return web.json_response(dict(item={"thread_id": "123"}))
+
+    for route in (pair.routes.tree.check, pair.routes.tree.refresh):
+        monkeypatch.setattr(route, "start", start)
+    for source, scope in ((panel, node), (board, None)):
+        assert (await pair.send(source, "warnings"))["effects"][0]["type"] == "panel"
+        confirm = (await pair.send(source, "check"))["effects"][0]
+        assert confirm["type"] == "confirm"
+        before = len(calls)
+        follow = {"actions": [confirm["action"]]}
+        await pair.send(follow, "follow")
+        await pair.send(follow, "follow", status=409)
+        await pair.send(source, "refresh")
+        assert [c["node"] for c in calls[before:]] == [scope, scope]
+        assert "🔍" in calls[-2]["title"] and "🔄" in calls[-1]["title"]
+
+
+async def test_edit_and_order(pair):
+    async def goals():
+        return (await pair.read(API + "/goals"))["goals"]
+
+    first, second = await goals()
+    key = "p:" + first["id"]
+    await pair.send(await pair.detail(key), "move1")
+    assert [g["title"] for g in await goals()] == [second["title"], first["title"]]
+    await pair.send(await pair.detail(key), "paused")
+    assert (await goals())[1]["state"] == "paused"
+    await pair.send(await pair.detail(key), "active")
+    assert (await goals())[1]["state"] == "active"
+    path = first["projects"][0]["path"]
+    await pair.send(await pair.detail(key), "unlink", project=path)
+    assert not (await goals())[1]["projects"]
+    await pair.send(await pair.detail(key), "link", project=path)
+    assert (await goals())[1]["projects"][0]["path"] == path
+
+
+@pytest.mark.skipif(
+    not os.getenv("GOALS_COMPARE"), reason="Set GOALS_COMPARE to a screenshot directory"
+)
+@pytest.mark.parametrize("mode", ["tree", "dashboard", "setup", "empty", "limit"])
+@pytest.mark.parametrize("device,width,height", [("desktop", 1440, 1000), ("phone", 390, 844)])
+async def test_browser(pair, notes, mode, monkeypatch, device, width, height):
+    from claude_discord.console import goals
+
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1" if mode == "tree" else "0")
+    path = "02_Contexts/Work/focus.md"
+    if mode == "setup":
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(notes / "empty-config"))
+    if mode == "empty":
+        (notes / path).write_text("# Focus\n\n## Goals\n")
+    if mode == "limit":
+        goals.save_config(path, 2)
+    monkeypatch.setattr(pair.client.console_server, "_files_dir", lambda: notes.parent / "uploads")
+
+    async def ask(request):
+        body = await request.json()
+        assert len(body["files"]) == 1 and body["files"][0].endswith(".png")
+        assert body["goal_tree"] and body["path"] == path
+        assert body["revision"] and body["pillar"]
+        return web.json_response({"item": {}})
+
+    monkeypatch.setattr(pair.routes.ask, "ask", ask)
+    proc = await asyncio.create_subprocess_exec(
+        "node",
+        str(Path(__file__).with_name("goals_comparison.cjs")),
+        str(pair.client.make_url("/")),
+        mode,
+        device,
+        str(width),
+        str(height),
+    )
+    assert await proc.wait() == 0
+
+
+@pytest.mark.parametrize("archived", [False, True])
+async def test_lost_thread(pair, notes, monkeypatch, archived):
+    source = "Work/Client/Survey" if archived else "Old/Website"
+    if archived:
+        directory = notes / "02_Contexts/Work/Client/_archive/Survey"
+        directory.mkdir(parents=True)
+        (directory / "status.md").write_text("# Survey\n")
+    server = pair.client.console_server
+    read = server._board_items
+    item = (await read())[0]
+    await server.work_repo.update(
+        item["id"], dict(workspace_path=source, workspace_source="recorded")
+    )
+
+    async def threaded():
+        return [{**row, "thread_id": "123"} for row in await read()]
+
+    monkeypatch.setattr(server, "_board_items", threaded)
+    panel = await pair.detail("lost0")
+    actions = {a["id"]: a for a in panel["panel"]["actions"]}
+    assert source in str(panel)
+    if archived:
+        assert actions["finish0"]["kind"] == "finish"
+        assert actions["finish0"]["ids"] == ["123"]
+    else:
+        assert "finish0" not in actions
+        target = "Work/Client/Website"
+        assert actions["rebind"]["form"][0]["initial"] == target
+        changed = await pair.send(panel, "rebind", to=target)
+        assert (await read())[0]["workspace_path"] == target
+        undo = {"actions": [changed["effects"][1]["undo"]]}
+        await pair.send(undo, "follow")
+        assert (await read())[0]["workspace_path"] == source
+        await pair.send(undo, "follow", status=409)
+
+
+async def test_placement_conflict(pair, notes):
+    node = "f:Work/Client"
+    file = notes / "02_Contexts/Work/Client/AGENTS.md"
+    source = file.read_text()
+    panel = await pair.detail(node)
+    changed = await pair.send(panel, "place", value="Top")
+    assert "goal: top" in file.read_text()
+    await pair.send(panel, "place", value="Exclude", status=409)
+    assert "goal: top" in file.read_text()
+    await pair.send({"actions": [changed["effects"][1]["undo"]]}, "follow")
+    assert file.read_text().strip() == source.strip()
+    panel = await pair.detail(node)
+    file.write_text(source + "Concurrent change\n")
+    failed = await pair.send(panel, "place", value="Exclude", status=409)
+    assert "effects" not in failed
+    assert file.read_text() == source + "Concurrent change\n"
+
+
+async def test_metrics(pair):
+    board = await pair.board()
+    sections = {s["id"]: s["widgets"] for s in board["sections"]}
+    rates = [w for w in sections["summary"] if w["type"] == "stat"]
+    assert len(rates) == 2
+    tree = await pair.read(API + "/goals/tree")
+    for rate in rates:
+        days = next(d for d in ("7", "30") if d in rate["label"])
+        raw = tree["focus_rate"][days]
+        assert rate["hint"] == f"{raw['linked']} / {raw['total']}"
+    launch = sections["tree"][0]["nodes"][0]
+    cells = launch["cells"]
+    assert any(
+        c.get("label") == "Pages" and c["value"] == "6" and c["target"] == "10" for c in cells
+    )
+    assert any(c.get("done") == 1 and c["total"] == 2 for c in cells)
+    assert any(c.get("type") == "tally" for c in cells)
+    assert any("30d" in str(c) and "7d" in str(c) for c in cells)
+    assert "the client signs off" in str(await pair.detail(launch["id"]))
+
+
+async def test_placement_tags(pair):
+    server = pair.client.console_server
+    item = (await server._board_items())[0]["id"]
+    page = next(p for p in await server._page_list() if p["slug"] == "goals-preview")
+    placement = page["placements"][item]
+    first, second = (await pair.read(API + "/goals"))["goals"]
+    assert placement["node"] == "p:" + first["id"]
+    body = dict(item=item, node="p:" + second["id"], token=placement["token"])
+    for status in (200, 409):
+        response = await pair.client.post(URL + "/place", headers=WRITE, json=body)
+        assert response.status == status, await response.text()
+    assert (await server._board_items())[0]["tags"] == ["goal:" + second["id"]]
+
+
+async def test_running_task_opens_thread(pair, monkeypatch):
+    server = pair.client.console_server
+    read = server._board_items
+    first = (await pair.read(API + "/goals"))["goals"][0]
+    task = first["tasks"]["list"][0]
+
+    async def running():
+        return [
+            {
+                **row,
+                "title": task["text"],
+                "thread_id": "123",
+                "running": True,
+                "status": "running",
+                "bucket": "ai",
+            }
+            for row in await read()
+        ]
+
+    monkeypatch.setattr(server, "_board_items", running)
+    panel = await pair.detail("p:" + first["id"])
+    run = next(a for a in panel["panel"]["actions"] if a["id"] == "run0")
+    assert run["kind"] == "thread" and run["target"] == "123"
+    tree = next(s for s in (await pair.board())["sections"] if s["id"] == "tree")
+    node = tree["widgets"][0]["nodes"][0]
+    assert node["keep"] and node["children"][0]["keep"]
+    assert node["detail"][0]["widgets"][-1]["ids"] == ["123"]
+
+
+async def test_start_and_suggest(pair, monkeypatch):
+    first, second = (await pair.read(API + "/goals"))["goals"]
+    calls = []
+
+    async def create(request):
+        calls.append(await request.json())
+        return web.json_response(dict(item={"thread_id": "123"}))
+
+    monkeypatch.setattr(pair.client.console_server, "create_item", create)
+    await pair.send(await pair.board(), "quick/p:" + first["id"], text="Record demo\nPortrait")
+    assert calls == [
+        dict(
+            start=True,
+            title="Record demo",
+            note="Portrait",
+            tags=["goal:" + first["id"]],
+            workspace_path="Work/Client/Website",
+        )
+    ]
+    assert second["stalled"]
+    await pair.send(await pair.detail("p:" + second["id"]), "suggest")
+    assert len(calls) == 2 and calls[-1]["tags"] == ["goal:" + second["id"]]
+    assert calls[-1]["start"] and second["title"] in calls[-1]["title"]
+    assert "next step" in calls[-1]["note"].lower()
