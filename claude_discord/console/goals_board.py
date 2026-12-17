@@ -160,10 +160,23 @@ class View:
                     )
                 )
             else:
+                options = {}
+                if name == "refresh":
+                    options["confirm"] = t(
+                        f"「{title[:200]}」を最新の状態にアップデートしますか？"
+                        "AIがノート・紐づくスレッド・リポジトリ・"
+                        "最近のデイリーノートを読み、現在地・マイルストーン・次のアクションを"
+                        "根拠のある事実で書き直します。判断が要るものはまとめて聞きます。",
+                        f"Bring {title[:200]} up to date? AI reads the notes, "
+                        "linked threads, repositories and recent daily notes, rewrites the current "
+                        "position, milestones and next actions from that evidence, and "
+                        "asks about decisions.",
+                    )
                 actions.append(
                     self.add(
                         name,
                         label,
+                        **options,
                         operation=(name, dict(node=key or None, title=f"{label} · {title}"[:180])),
                     )
                 )
@@ -293,17 +306,7 @@ class View:
                 )
             ]
         if g and g["state"] == "active":
-            args = {"tags": ["goal:" + g["id"]]}
-            if g["projects"]:
-                args["workspace_path"] = g["projects"][0]["path"]
-            out["compose"] = self.add(
-                "quick/" + key,
-                t("＋ タスク", "＋ Task"),
-                token=signature(args),
-                operation=("quick", args),
-                submit=t("スレッドを開始", "Start thread"),
-                form=[field("text", t("依頼内容", "Request"), "multiline", required=True)],
-            )
+            out["compose"] = self.quick(g, "quick/" + key, t("＋ タスク", "＋ Task"))
         out["actions"] = [self.add("detail/" + key, t("操作", "Manage"), "read")]
         children = [self.node(self.tree["nodes"][k], depth + 1) for k in n.get("children", [])]
         if children:
@@ -355,7 +358,7 @@ class View:
         ]
         if self.tree:
             tools.append(self.ask(d["note"], whole=True))
-            tools.extend(self.tools("", t("全体", "All goals")))
+            tools.extend(self.tools("", t("目標の木全体", "All goals")))
             for key, row in self.tree["cycles"].items():
                 if key not in self.tree["nodes"]:
                     self.sections.append(
@@ -432,7 +435,15 @@ class View:
                     id=key,
                     title=s["path"][:200],
                     sub=s["archive"] or s["guess"] or "",
-                    actions=[self.add("detail/" + key, t("再配置", "Rebind"), signature(s))],
+                    actions=[
+                        self.add(
+                            "detail/" + key,
+                            t("アーカイブ済み", "Archived")
+                            if s["archive"]
+                            else t("再配置", "Rebind"),
+                            signature(s),
+                        )
+                    ],
                 )
             )
         self.sections.append(
@@ -468,7 +479,7 @@ class View:
                 raise ConflictError
             ids = self.ids([i["id"] for i in s["threads"]])
             acts = []
-            if entries:
+            if entries and not s["archive"]:
                 acts.append(
                     self.add(
                         "rebind",
@@ -487,19 +498,50 @@ class View:
                         ],
                     )
                 )
+            widgets = live(ids)
             if s["archive"]:
+                widgets = [
+                    dict(type="text", title=t("アーカイブ済み", "Archived"), text=s["archive"])
+                ]
+                rows = []
+                for i, item in enumerate(s["threads"]):
+                    target = self.items.get(item["id"])
+                    if target:
+                        rows.append(
+                            dict(
+                                id=f"archived{i}",
+                                title=item["title"][:200],
+                                actions=[
+                                    self.add(
+                                        f"open{i}",
+                                        t("会話を開く", "Open"),
+                                        kind="thread",
+                                        target=target,
+                                    ),
+                                    self.add(
+                                        f"finish-one{i}",
+                                        t("完了", "Finish"),
+                                        signature(s),
+                                        kind="finish",
+                                        ids=[target],
+                                    ),
+                                ],
+                            )
+                        )
+                if rows:
+                    widgets.append(dict(type="tree", nodes=rows))
                 for i in range(0, len(ids), 20):
                     acts.append(
                         self.add(
                             f"finish{i}",
-                            t("完了", "Finish") + f" {i + 1}–{min(i + 20, len(ids))}",
+                            t("一括完了", "Finish together") + f" {i + 1}–{min(i + 20, len(ids))}",
                             signature(s),
                             kind="finish",
                             ids=ids[i : i + 20],
                         )
                     )
             self.sections.append(
-                section("move", s["path"][:200], *live(ids), *([buttons(*acts)] if acts else []))
+                section("move", s["path"][:200], *widgets, *([buttons(*acts)] if acts else []))
             )
             return self.result()
         n = self.tree.get("nodes", {}).get(key)
@@ -696,27 +738,98 @@ class View:
                     ],
                 )
 
+    @staticmethod
+    def work_args(g):
+        args = {"tags": ["goal:" + g["id"]]}
+        if g["projects"]:
+            args["workspace_path"] = g["projects"][0]["path"]
+        return args
+
+    def quick(self, g, key, label):
+        t = self.t
+        args = self.work_args(g)
+        return self.add(
+            key,
+            label,
+            token=signature(args),
+            operation=("quick", args),
+            submit=t("スレッドを開始", "Start thread"),
+            form=[field("text", t("依頼内容", "Request"), "multiline", required=True)],
+        )
+
+    def next_move(self, g, rows, targets):
+        t = self.t
+        why = (
+            t("この30日、この目標の会話がありません。", "No conversation for this goal in 30 days.")
+            if g["progress"]["level"] == "none"
+            else t(
+                "この目標の会話が14日動いていません。",
+                "Its conversations have been quiet for 14 days.",
+            )
+        )
+        reason = why
+        if rows:
+            lead = rows[0]["actions"][0]
+            why += " " + rows[0]["title"]
+        else:
+            why += " " + t(
+                "次のアクションがまだ書かれていません。", "No next action is written for it yet."
+            )
+            lead = "task" if targets else self.quick(g, "write", t("✍ 1つ書く", "✍ Write one"))
+        title = g["title"]
+        done = g.get("done_when")
+        lines = [
+            t(
+                f"目標「{title}」が止まっています。{reason}",
+                f'The goal "{title}" has stalled. {reason}',
+            ),
+            t(f"達成の定義: {done}", f"Done when: {done}") if done else "",
+            t(
+                "紐づく Workspace: " + "、".join(targets),
+                "Workspace projects / contexts: " + ", ".join(targets),
+            )
+            if targets
+            else t(
+                "この目標にはまだ Workspace のプロジェクトが紐づいていません。",
+                "It has no Workspace project linked yet.",
+            ),
+            t(
+                "それぞれの status.md・overview.md・直近の log.md を読み、"
+                "この目標を前に進める具体的な次のアクションを、小さいものから3つまで考えてください。",
+                "Read their status.md, overview.md and recent log.md and "
+                "propose up to three concrete next steps, smallest first.",
+            ),
+            t(
+                "いちばん合う status.md の「次のアクション」（または single-actions.md）"
+                "に、その行だけを書き足し、",
+                'Add only those lines to the "次のアクション" section of the most fitting '
+                "status.md (or single-actions.md).",
+            ),
+            t(
+                "最初にどれをやるべきかを理由とともに教えてください。",
+                "Tell me which one to do first and why.",
+            ),
+        ]
+        args = dict(
+            **self.work_args(g),
+            title=(t("次の一手: ", "Next move: ") + title)[:200],
+            note="\n".join(filter(None, lines)),
+        )
+        suggest = self.add(
+            "suggest",
+            t("次の一手をAIに相談", "Ask AI for a next step"),
+            signature(args),
+            ("start", args),
+        )
+        return [
+            dict(type="text", title=t("💡 次の一手", "💡 Next move"), text=why),
+            buttons(lead, suggest),
+        ]
+
     def tasks(self, g):
         t = self.t
         tasks = g["tasks"]
         widgets = []
-        if g["stalled"]:
-            widgets.append(
-                buttons(
-                    self.add(
-                        "suggest",
-                        t("次の一手をAIに相談", "Ask AI for a next step"),
-                        operation=(
-                            "start",
-                            dict(
-                                title=g["title"][:180],
-                                tags=["goal:" + g["id"]],
-                                note=t("次の一手を提案してください", "Suggest the next step"),
-                            ),
-                        ),
-                    )
-                )
-            )
         rows = []
         for i, task in enumerate(tasks["list"][:3]):
             args = {k: task[k] for k in ("path", "line", "revision")}
@@ -780,6 +893,8 @@ class View:
                     )
                 )
             )
+        if g["stalled"]:
+            widgets[:0] = self.next_move(g, rows, targets)
         if widgets:
             self.sections.append(
                 section(
