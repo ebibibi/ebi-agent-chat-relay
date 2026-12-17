@@ -6,6 +6,8 @@
 const API = "/console/api";
 const POLL_MS = 8000;
 const POLL_HIDDEN_MS = 30000;
+// An unanswered poll holds the next one back this long at most: its connection may be dead.
+const POLL_GIVE_UP_MS = 60000;
 const STALE_RENDER_MS = 60000;
 const HISTORY = 100;
 
@@ -258,6 +260,13 @@ function syncBoardScope() {
   if (state.boardAllDone === undefined || state.boardAllDone || !wantsAllDone() || state.scopeQueued) return;
   state.scopeQueued = true;
   setTimeout(() => { state.scopeQueued = false; refresh(); }, 0);
+}
+// The timer's refresh. Polling on while a slow server has not answered only adds work to it.
+let pollStarted = 0;
+async function pollBoard() {
+  if (pollStarted && Date.now() - pollStarted < POLL_GIVE_UP_MS) return;
+  const mine = pollStarted = Date.now();
+  try { await refresh(); } finally { if (pollStarted === mine) pollStarted = 0; }
 }
 async function refresh() {
   let boardResponseReceived = false;
@@ -1481,12 +1490,12 @@ function wire() {
   });
 
   // A hidden tab keeps polling, more slowly, so a new notification still reaches the human.
-  let timer = setInterval(refresh, POLL_MS);
+  let timer = setInterval(pollBoard, POLL_MS);
   document.addEventListener("visibilitychange", () => {
     clearInterval(timer);
     // Coming back always redraws, so the item on screen is marked read again.
     if (!document.hidden) { state.boardSig = ""; refresh(); }
-    timer = setInterval(refresh, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
+    timer = setInterval(pollBoard, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
   });
 }
 
