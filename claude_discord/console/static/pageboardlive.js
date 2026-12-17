@@ -190,6 +190,7 @@ window.ConsoleBoardLive = (() => {
     const tray = h("div", { class: "paste-tray", hidden: true });
     paste().attach(area, key, tray);
     return {
+      attach: box => paste().attach(box, key, tray),
       nodes: [tray, paste().button(key)],
       clear: () => paste().clear(key),
       read: () => {
@@ -241,6 +242,10 @@ window.ConsoleBoardLive = (() => {
         ),
       };
     });
+    // A single files field can receive paste/drop on the text box as well.
+    const fileFields = entries.filter(e => e.f.type === "files");
+    if (fileFields.length === 1)
+      entries.filter(e => e.f.type === "multiline").forEach(e => fileFields[0].files.attach(e.input));
     const submit = button(
       a?.label || lang("スレッドを開始", "Start thread"),
       async () => {

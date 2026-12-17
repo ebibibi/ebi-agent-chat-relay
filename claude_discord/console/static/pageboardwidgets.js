@@ -153,6 +153,9 @@ window.ConsoleBoardWidgets = (() => {
   function sections(list, board, scope = "") {
     return list.map((s) => {
       const id = `${scope}${s.id}`;
+      // Keep secretary ranking across batches of ids (500 per widget).
+      const widgets = s.widgets.length > 1 && s.widgets.every(w => w.type === "decisions" && !w.title)
+        ? [{...s.widgets[0], ids: s.widgets.flatMap(w => w.ids)}] : s.widgets;
       const closed = Boolean(s.title) && board.isFolded(id, Boolean(s.fold));
       return { ...plain(`s:${s.id}`, [s.title, s.hint, closed], () => h("section", { class: "pb-section", "data-section": s.id },
         s.title ? h("h2", { class: "pb-section-head" }, h("button", { type: "button", "aria-expanded": closed ? "false" : "true",
@@ -160,7 +163,7 @@ window.ConsoleBoardWidgets = (() => {
         h("span", { class: "pb-caret", "aria-hidden": "true", text: closed ? "▸" : "▾" }), h("span", { text: s.title }))) : null,
         s.hint && !closed ? h("p", { class: "pb-hint dim", text: s.hint }) : null,
         h("div", { class: "pb-widgets pb-inner" }))),
-      inner: closed ? [] : s.widgets.map((w) => widget(w, board, `${id}\n`)) };
+      inner: closed ? [] : widgets.map((w) => widget(w, board, `${id}\n`)) };
     });
   }
 

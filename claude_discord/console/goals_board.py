@@ -263,7 +263,10 @@ class View:
                 section(
                     "threads",
                     t("スレッド", "Threads"),
-                    dict(type="decisions", ids=ids[:500]),
+                    *[
+                        dict(type="decisions", ids=ids[i : i + 500])
+                        for i in range(0, len(ids), 500)
+                    ],
                     *live(ids),
                 )
             ]
@@ -572,6 +575,15 @@ class View:
                 )
             )
         if g:
+            # Only explicit links have an unlink action. Inherited projects are read-only.
+            inherited = [p["path"] for p in g["context_projects"] if p not in g["projects"]]
+            for label, paths in [
+                (t("プロジェクト", "Projects"), [p["path"] for p in g["projects"]]),
+                (t("コンテキスト", "Contexts"), [c["path"] for c in g["contexts"]]),
+                (t("コンテキスト経由", "Via context"), inherited),
+            ]:
+                if paths:
+                    widgets.append(dict(type="text", title=label, text=" · ".join(paths)[:10000]))
             self.edit(g, entries, tools)
             links = []
             for link in g["pages"] + g["deliverables"]:

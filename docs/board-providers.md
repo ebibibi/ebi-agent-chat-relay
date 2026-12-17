@@ -88,3 +88,22 @@ def setup():
   Keep private briefs out of the public menu. Placements and ticks have no browser identity.
 - Optional `tick(ctx)` runs on the Workspace record pass with Board pages enabled. Check consent
   and scope each time. Persist reservations before starting work and avoid overlapping runs.
+
+## Generate fixtures for the browser parity suite
+
+From the project root, run the following against the temporary test vault. No running relay,
+external account, browser or real Workspace is required for the JSON export.
+
+```sh
+GOAL_SAMPLE_DIR="$PWD/.scratch/sample" uv run pytest -q tests/test_pull_goals.py::test_tree
+```
+
+The test creates a synthetic goal note, one project, a capture, a running thread and a waiting
+thread. It exports the authenticated HTTP responses from the real Goals provider in Japanese.
+
+- Use `board.json` for the GET response, or its `board` property for the renderer.
+- Use `pillar.json` and `folder.json` for the corresponding lazy `detail/<scope>` POST responses.
+  Each contains `scope` and `panel`. Action IDs are local to a scope.
+- Thread IDs `1` and `2` refer to mock live rows. Supply live thread and ranked decision data
+  separately, as in `tests/pull_goals.cjs`. Revisions and timestamps come from temporary files.
+  For tests that write, run inside the fixture with the live test client and fresh tokens.

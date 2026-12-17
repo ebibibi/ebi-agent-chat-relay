@@ -1,6 +1,7 @@
 """Step 3 uses the same temporary vault and authenticated HTTP client as Goals."""
 
 import asyncio
+import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -54,7 +55,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
             "### 1️⃣ Launch the website\n- **指標**: Pages 6 / 10 (prev 4)",
         )
     )
-    await console.post(
+    captured = await console.post(
         API + "/items",
         headers=WRITE,
         json=dict(title="Design", workspace_path="Work/Client/Website"),
@@ -62,6 +63,9 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
     server.providers.enable_goals()
     await preview(console, True)
+
+    captured_id = (await captured.json())["item"]["id"]
+    assert (await server._workspace_brief(captured_id)).count("[GOAL CONTEXT]") == 1
 
     async def send(a, scope="", **values):
         response = await console.post(
@@ -96,6 +100,16 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
             URL + "/actions", headers=WRITE, json={"id": "follow", "token": undo["token"]}
         )
     ).status == 409
+    result = await send(action(panel, "place"), node, value="Top")
+    undo = result["effects"][1]["undo"]
+    agents.write_text(agents.read_text() + "# Concurrent edit\n")
+    assert (
+        await console.post(
+            URL + "/actions", headers=WRITE, json={"id": "follow", "token": undo["token"]}
+        )
+    ).status == 409
+    assert "Concurrent edit" in agents.read_text()
+    agents.write_text("# Client\n")
     pillar = next(a for a in board["actions"] if a["id"].startswith("detail/p:"))
     panel = (await send(pillar))["panel"]
     scope = pillar["id"][7:]
@@ -114,6 +128,45 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     panel = (await send(pillar))["panel"]
     await send(action(panel, "daily"), scope)
     assert not await server.providers.providers["goals-preview"].cycle._read()
+    # Use real provider output for a busy branch and two mock thread references.
+    read_items = server._board_items
+
+    async def sample_items():
+        items = await read_items()
+        return [
+            *items,
+            *[
+                {
+                    **items[0],
+                    "thread_id": str(i),
+                    "id": "t" + str(i),
+                    "status": "running" if i == 1 else "waiting",
+                    "running": i == 1,
+                    "bucket": "ai" if i == 1 else "me",
+                    "title": f"Review {i}",
+                }
+                for i in (1, 2)
+            ],
+        ]
+
+    monkeypatch.setattr(server, "_board_items", sample_items)
+    sample = await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json()
+    tree = next(s for s in sample["board"]["sections"] if s["id"] == "tree")["widgets"][0]
+    assert tree["nodes"][0]["children"][0]["keep"]
+    if dest := os.getenv("GOAL_SAMPLE_DIR"):
+        folder = Path(dest)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "board.json").write_text(json.dumps(sample, ensure_ascii=False, indent=2))
+        for name, key in [("pillar", scope), ("folder", node)]:
+            response = await console.post(
+                URL + "/actions?lang=ja",
+                headers=WRITE,
+                json={"id": "detail/" + key, "token": "read"},
+            )
+            assert response.status == 200
+            (folder / (name + ".json")).write_text(
+                json.dumps(await response.json(), ensure_ascii=False, indent=2)
+            )
     if os.getenv("GOAL_SHOTS"):
         proc = await asyncio.create_subprocess_exec(
             "node", str(Path(__file__).with_name("pull_goals.cjs")), str(console.make_url("/"))
@@ -138,3 +191,62 @@ def setup():
     await preview(console, True)
     data = await (await console.get(API + "/pages/demo/board?lang=ja", headers=AUTH)).json()
     assert data["board"]["message"] == "ja"
+
+
+async def test_inherited_projects_and_scoped_controls(console, notes, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from aiohttp import web
+
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    focus = notes / "02_Contexts/Work/focus.md"
+    focus.write_text(
+        focus.read_text().replace(
+            "- see [[02_Contexts/Work/Client/Website/status|website]]",
+            "- **Projects**: Work/Client",
+        )
+    )
+    await console.post(
+        API + "/items",
+        headers=WRITE,
+        json={"title": "Design", "workspace_path": "Work/Client/Website"},
+    )
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
+    server.providers.enable_goals()
+    await preview(console, True)
+    tree = server.providers.routes.tree
+    board = (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
+    node = next(a["id"][7:] for a in board["actions"] if a["id"].startswith("detail/p:"))
+    monkeypatch.setattr(tree.check, "running", AsyncMock(return_value={"": {"thread_id": "12"}}))
+    monkeypatch.setattr(
+        tree.check, "refreshing", AsyncMock(return_value={node: {"thread_id": "23"}})
+    )
+    gather = AsyncMock(wraps=tree.check._gather)
+    monkeypatch.setattr(tree.check, "_gather", gather)
+
+    async def send(key, token, scope="", **values):
+        return await console.post(
+            URL + "/actions",
+            headers=WRITE,
+            json=dict(id=key, token=token, scope=scope, values=values),
+        )
+
+    page = (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
+    whole = {a["id"]: a for a in page["actions"]}
+    assert whole["check"]["target"] == "12" and whole["refresh"]["kind"] == "queue"
+    panel = (await (await send("detail/" + node, "read")).json())["panel"]
+    assert "Via context" in str(panel)
+    actions = {a["id"]: a for a in panel["actions"]}
+    assert "unlink" not in actions
+    assert (
+        await send("unlink", actions["edit"]["token"], node, project="Work/Client/Website")
+    ).status == 409
+    assert actions["refresh"]["target"] == "23" and actions["check"]["kind"] == "queue"
+    gather.assert_not_awaited()
+    assert (await send("warnings", actions["warnings"]["token"], node)).status == 200
+    gather.assert_awaited_once_with(node)
+    start = AsyncMock(return_value=web.json_response({"item": {"thread_id": "42"}}, status=201))
+    monkeypatch.setattr(server, "_start_guarded", start)
+    assert (await send("ask", actions["ask"]["token"], node, text="What next?")).status == 200
+    assert "Pillar: Launch the website" in start.await_args.kwargs["note"]
