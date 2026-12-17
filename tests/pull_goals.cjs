@@ -47,7 +47,9 @@ async function checkFamilies(page) {
 (async()=>{
   const browser=await chromium.launch({args:['--no-sandbox']});
   try {
-    for(const [name,width,height] of [['desktop',1360,900],['phone',390,844]]){
+    const flat=process.argv[3]==='flat';
+    const sizes=flat?[['flat',320,568]]:[['desktop',1360,900],['phone',390,844]];
+    for(const [name,width,height] of sizes){
       const page=await browser.newPage({viewport:{width,height},locale:'ja-JP'});
       await page.route('**/*',route=>route.request().url().startsWith(process.argv[2])?
         route.continue({headers:{...route.request().headers(),authorization:'Bearer '+'t'.repeat(40)}}):route.abort());
@@ -66,6 +68,19 @@ async function checkFamilies(page) {
         await page.screenshot({path:path.join(process.env.GOAL_SHOTS,name+'.png')});
         assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
         assert.deepEqual(actions,[]);
+        if(flat){
+          const board=page.locator('#page-board');
+          for(const label of ['進行中 2 / 上限 5','期限 2026-12-20','Launch the website']){
+            const el=board.getByText(label).first();
+            await el.waitFor();
+            assert(await el.evaluate(e=>{
+              const r=e.getBoundingClientRect();
+              return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight && e.scrollWidth<=e.clientWidth;
+            }),label);
+          }
+          assert.deepEqual(errors,[]);
+          continue;
+        }
         async function cancelRefresh(root,scope) {
           const before=actions.length;
           let message;

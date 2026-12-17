@@ -220,6 +220,8 @@ class View:
             )
         elif n.get("state") in ("paused", "done"):
             cells.append(chip(t("休止", "Paused") if n["state"] == "paused" else t("完了", "Done")))
+        if not self.tree and (due := n.get("due")):
+            cells.append(chip(t(f"期限 {due}", f"Due {due}")))
         if m := (n.get("metrics") or [None])[0]:
             cells.append(
                 dict(
@@ -409,6 +411,7 @@ class View:
                     ],
                 )
             )
+        heading = t("目標", "Goals")
         if self.tree:
             nodes = self.tree["nodes"]
             roots = list(
@@ -430,12 +433,19 @@ class View:
                     )
                 )
         else:
+            active, limit = d["active"], d["limit"]
+            count = (
+                t(f"進行中 {active} / 上限 {limit}", f"{active} of {limit} active")
+                if limit
+                else t(f"進行中 {active}", f"{active} active")
+            )
+            heading += " · " + count
             cards = [
                 self.node({**g, "id": "p:" + g["id"], "pillar": g["id"], "kind": "pillar"})
                 for g in sorted(self.goals.values(), key=lambda g: not g.get("focus"))
             ]
         self.sections.append(
-            section("tree", t("目標", "Goals"), dict(type="tree", layout="cards", nodes=cards))
+            section("tree", heading, dict(type="tree", layout="cards", nodes=cards))
         )
         rows = []
         for g in [*self.goals.values(), *d["outside"]]:

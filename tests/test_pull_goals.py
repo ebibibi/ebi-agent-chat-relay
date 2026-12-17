@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
+from claude_discord.console import goals as gl
 from tests.test_console_boards import (
     API,
     AUTH,
@@ -43,6 +44,35 @@ async def test_goal_board(console, notes, tmp_path, monkeypatch):
     assert (await console.post(URL + "/actions", headers=WRITE, json=body)).status == 200
     assert "Visit Saturn" in str(await read())
     assert (await console.post(URL + "/actions", headers=WRITE, json=body)).status == 409
+
+
+async def test_flat_list(console, notes, tmp_path, monkeypatch):
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    monkeypatch.delenv("CCDB_CONSOLE_GOAL_TREE", raising=False)
+    server.providers.enable_goals()
+    await preview(console, True)
+
+    for limit, ja, en in [
+        (5, "進行中 2 / 上限 5", "2 of 5 active"),
+        (None, "進行中 2", "2 active"),
+    ]:
+        gl.save_config("02_Contexts/Work/focus.md", limit)
+        for lang, title, due in [("ja", "目標 · " + ja, "期限"), ("en", "Goals · " + en, "Due")]:
+            data = await (await console.get(URL + "/board?lang=" + lang, headers=AUTH)).json()
+            section = next(s for s in data["board"]["sections"] if s["id"] == "tree")
+            assert section["title"] == title
+            launch, hire = section["widgets"][0]["nodes"]
+            assert launch["cells"][0]["text"] == due + " 2026-12-20"
+            assert all(due not in cell.get("text", "") for cell in hire["cells"])
+        if limit and os.getenv("GOAL_SHOTS"):
+            proc = await asyncio.create_subprocess_exec(
+                "node",
+                str(Path(__file__).with_name("pull_goals.cjs")),
+                str(console.make_url("/")),
+                "flat",
+            )
+            assert await proc.wait() == 0
 
 
 async def test_tree(console, notes, tmp_path, monkeypatch):
