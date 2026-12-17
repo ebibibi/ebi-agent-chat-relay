@@ -290,3 +290,64 @@ async def test_inherited_projects_and_scoped_controls(console, notes, tmp_path, 
     monkeypatch.setattr(server, "_start_guarded", start)
     assert (await send("ask", actions["ask"]["token"], node, text="What next?")).status == 200
     assert "Pillar: Launch the website" in start.await_args.kwargs["note"]
+
+
+async def test_unlink_only_editable_projects_in_mixed_goal(console, notes, tmp_path, monkeypatch):
+    """A prose reference and a context member remain visible after a real unlink."""
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    work = notes / "02_Contexts/Work"
+    for name in ("Launch", "Support"):
+        folder = work / "Client" / name
+        folder.mkdir()
+        (folder / "status.md").write_text(f"# {name}\n## Next actions\n")
+    focus = work / "focus.md"
+    explicit = "[[02_Contexts/Work/Client/Launch/status|Launch]]"
+    context = "[[02_Contexts/Work/Client/AGENTS|Client]]"
+    before = focus.read_text().replace("- see ", f"- **Projects**: {explicit}、{context}\n- see ")
+    focus.write_text(before)
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
+    server.providers.enable_goals()
+    await preview(console, True)
+    await console.post(
+        API + "/items",
+        headers=WRITE,
+        json={"title": "Follow up", "workspace_path": "Work/Client/Support"},
+    )
+    board = (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
+    detail = next(a for a in board["actions"] if a["id"].startswith("detail/p:"))
+    node = detail["id"][7:]
+
+    async def read_panel():
+        response = await console.post(
+            URL + "/actions", headers=WRITE, json={"id": detail["id"], "token": detail["token"]}
+        )
+        assert response.status == 200
+        panel = (await response.json())["panel"]
+        assert "Work/Client/Website" in str(panel["sections"])
+        assert "Via context" in str(panel["sections"])
+        assert "Work/Client/Support" in str(panel["sections"])
+        return {a["id"]: a for a in panel["actions"]}
+
+    unlink = (await read_panel())["unlink"]
+    assert unlink["form"][0]["options"] == ["Work/Client/Launch"]
+
+    async def remove(project):
+        return await console.post(
+            URL + "/actions",
+            headers=WRITE,
+            json={
+                "id": "unlink",
+                "token": unlink["token"],
+                "scope": node,
+                "values": {"project": project},
+            },
+        )
+
+    for path in ("Work/Client/Website", "Work/Client/Support"):
+        assert (await remove(path)).status == 400
+    assert focus.read_text() == before
+    assert (await remove("Work/Client/Launch")).status == 200
+    assert focus.read_text() == before.replace(explicit + "、", "")
+    assert "unlink" not in await read_panel()
+    assert (await remove("Work/Client/Launch")).status == 409
