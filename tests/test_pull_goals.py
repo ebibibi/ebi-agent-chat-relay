@@ -131,6 +131,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     await server.providers.tick()
     await server.providers.tick()
     launch.assert_awaited_once()
+    assert launch.await_args is not None
     assert launch.await_args.kwargs["automatic"]
     assert "[GOAL CYCLE]" in launch.await_args.args[4]
     panel = (await send(pillar))["panel"]
@@ -139,6 +140,10 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     # Use real provider output for a busy branch and two mock thread references.
     read_items = server._board_items
     base = await read_items()
+
+    archive = notes / "02_Contexts/Work/Client/_archive/Old"
+    archive.mkdir(parents=True)
+    (archive / "status.md").write_text("# Old")
 
     async def sample_items():
         items = base
@@ -156,10 +161,27 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
                 }
                 for i in (1, 2)
             ],
+            *[
+                dict(
+                    items[0],
+                    thread_id=str(i),
+                    id=f"t{i}",
+                    title=f"Archived {i}",
+                    workspace_path="Work/Client/Old",
+                    workspace_source="recorded",
+                    bucket="me",
+                )
+                for i in (5, 6)
+            ],
         ]
 
     monkeypatch.setattr(server, "_board_items", sample_items)
     sample = await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json()
+    lost = action(sample["board"], "detail/lost0")
+    archived = (await send(lost))["panel"]
+    assert "rebind" not in {a["id"] for a in archived["actions"]}
+    assert action(archived, "finish0")["ids"] == ["5", "6"]
+    assert action(archived, "finish-one0")["ids"] == ["5"]
     tree = next(s for s in sample["board"]["sections"] if s["id"] == "tree")["widgets"][0]
     assert tree["nodes"][0]["children"][0]["keep"]
     jp = await console.post(
@@ -178,6 +200,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     quick = [a for a in sample["board"]["actions"] if a["id"].startswith("quick/")]
     assert len(quick) == 2
     await send(quick[1], text="Practice twice\nPlan the week")
+    assert start.await_args is not None
     saved = await server.work_repo.get(start.await_args.args[0])
     assert saved.title == "Practice twice" and saved.note == "Plan the week"
     assert list(saved.tags) == ["goal:" + quick[1]["id"].split("p:")[1]]
@@ -191,6 +214,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     ).status == 400
     result = await send(ask, text="Add a goal")
     assert result["effects"][1]["thread"] == "42"
+    assert start.await_args is not None
     brief = start.await_args.kwargs["note"]
     assert "the goals note itself" in brief and "Pillar:" not in brief
     if dest := os.getenv("GOAL_SAMPLE_DIR"):
@@ -289,6 +313,7 @@ async def test_inherited_projects_and_scoped_controls(console, notes, tmp_path, 
     start = AsyncMock(return_value=web.json_response({"item": {"thread_id": "42"}}, status=201))
     monkeypatch.setattr(server, "_start_guarded", start)
     assert (await send("ask", actions["ask"]["token"], node, text="What next?")).status == 200
+    assert start.await_args is not None
     assert "Pillar: Launch the website" in start.await_args.kwargs["note"]
 
 
@@ -351,3 +376,69 @@ async def test_unlink_only_editable_projects_in_mixed_goal(console, notes, tmp_p
     assert focus.read_text() == before.replace(explicit + "、", "")
     assert "unlink" not in await read_panel()
     assert (await remove("Work/Client/Launch")).status == 409
+
+
+async def test_stalled_moves(console, notes, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from aiohttp import web
+
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
+    server.providers.enable_goals()
+    await preview(console, True)
+    board = (await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json())["board"]
+    pillars = [a for a in board["actions"] if a["id"].startswith("detail/p:")]
+
+    async def read(a):
+        response = await console.post(
+            URL + "/actions?lang=ja", headers=WRITE, json={"id": a["id"], "token": a["token"]}
+        )
+        return (await response.json())["panel"]
+
+    empty = await read(pillars[1])
+    assert "30日" in str(empty) and "まだ書かれていません" in str(empty)
+    assert any(a["id"] == "write" for a in empty["actions"])
+    panel = await read(pillars[0])
+    tasks = next(s for s in panel["sections"] if s["id"] == "tasks")["widgets"]
+    assert "30日" in tasks[0]["text"] and tasks[2]["nodes"][0]["title"] in tasks[0]["text"]
+    assert tasks[1]["actions"] == ["run0", "suggest"]
+    suggest = next(a for a in panel["actions"] if a["id"] == "suggest")
+    start = AsyncMock(return_value=web.json_response({"item": {"thread_id": "42"}}, status=201))
+    monkeypatch.setattr(server, "_start_guarded", start)
+    result = await console.post(
+        URL + "/actions?lang=ja",
+        headers=WRITE,
+        json={"id": "suggest", "scope": pillars[0]["id"][7:], "token": suggest["token"]},
+    )
+    assert result.status == 200
+    assert start.await_args is not None
+    saved = await server.work_repo.get(start.await_args.args[0])
+    assert saved.workspace_path == "Work/Client/Website"
+    assert saved.title == "次の一手: Launch the website"
+    for word in (
+        "30日",
+        "the client signs off",
+        "Work/Client/Website",
+        "status.md",
+        "overview.md",
+        "log.md",
+        "3つまで",
+        "single-actions.md",
+        "その行だけ",
+        "理由",
+    ):
+        assert word in saved.note
+
+    from datetime import UTC, datetime, timedelta
+
+    old = (datetime.now(UTC) - timedelta(days=18)).isoformat()
+    items = await server._board_items()
+    assert items
+    quiet = dict(items[0], thread_id="42", last_activity_at=old, bucket="me")
+    monkeypatch.setattr(server, "_board_items", AsyncMock(return_value=[quiet]))
+    monkeypatch.setattr(
+        server.providers.routes.goals, "_human_at", AsyncMock(return_value={"42": old})
+    )
+    assert "14日動いていません" in str(await read(pillars[0]))

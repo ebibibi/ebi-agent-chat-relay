@@ -24,6 +24,15 @@ const path = require('node:path');
         await page.screenshot({path:path.join(process.env.GOAL_SHOTS,name+'.png')});
         assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
         assert.deepEqual(actions,[]);
+        async function cancelRefresh(root,scope) {
+          const before=actions.length;
+          let message;
+          page.once('dialog',async d=>{message=d.message();await d.dismiss()});
+          await root.getByRole('button',{name:'🔄 更新',exact:true}).click();
+          assert.match(message,scope);
+          assert.equal(actions.length,before);
+        }
+        await cancelRefresh(page.locator('#page-board'), /目標の木全体/);
         const quick=page.locator('#page-board').getByRole('button',{name:'＋ タスク'});
         assert.equal(await quick.count(),2);
         await quick.first().click();
@@ -51,6 +60,7 @@ const path = require('node:path');
         actions.length=0;
         await card.getByText(/操作|Manage/).first().click();
         const manage=page.locator('dialog.pb-dialog').first();
+        await cancelRefresh(manage,/Launch the website/);
         await manage.getByText(/AIに相談|Ask AI/).click();
         const area=page.locator('dialog.pb-dialog form textarea');
         await area.evaluate(el=>{
@@ -73,6 +83,28 @@ const path = require('node:path');
         assert.deepEqual(await input.evaluate(el=>[document.activeElement===el,el.selectionStart,el.selectionEnd]),[true,3,7]);
         await page.locator('dialog.pb-dialog form button.primary').click();
         await page.locator('#page-board').getByText(name==='desktop'?'Launch the website · Summer':'Launch the website · Autumn',{exact:true}).first().waitFor();
+        const calls=[];
+        await page.route(/items\/t[56]\/(done|reopen)$/,route=>{
+          calls.push(route.request().url().split('/items/')[1]);
+          return route.fulfill({json:{}});
+        });
+        const all=page.locator('#page-board [data-section="all"] .pb-section-head button');
+        if(await all.getAttribute('aria-expanded')==='false') await all.click();
+        for(const [label,ids] of [['完了',['t5']],['一括完了 1–2',['t5','t6']]]){
+          await page.locator('#page-board [data-node="lost0"]').getByText('アーカイブ済み').click();
+          await manage.getByText('Archived 5',{exact:true}).waitFor();
+          assert.equal(await manage.getByText('再配置').count(),0);
+          assert(await manage.evaluate(el=>el.scrollWidth<=el.clientWidth));
+          page.once('dialog',d=>d.accept());
+          await manage.getByRole('button',{name:label,exact:true}).first().click();
+          const undo=page.locator('.toast.undo button.btn');
+          await undo.waitFor();
+          assert.equal(await manage.count(),0);
+          const reopened=page.waitForResponse('**/items/'+ids.at(-1)+'/reopen');
+          await undo.click();
+          await reopened;
+          assert.deepEqual(calls.splice(0),['done','reopen'].flatMap(op=>ids.map(id=>id+'/'+op)));
+        }
         // Secretary supplies an order independent of the provider's thread order.
         await page.evaluate(()=>{
           ConsoleSecretary.onBoard({review:[],decide:[2,1].map(i=>({

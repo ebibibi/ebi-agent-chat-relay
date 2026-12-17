@@ -66,6 +66,8 @@ window.ConsoleBoardLive = (() => {
         )
       )
         return;
+      // The Undo toast must be reachable outside the modal, including on phones.
+      document.querySelectorAll("dialog.pb-dialog").forEach(d => d.close());
       const result = await ConsoleFinish.completeMany(ids);
       await refresh();
       if (result.errors.size) toast([...result.errors.values()].join(" · "));
