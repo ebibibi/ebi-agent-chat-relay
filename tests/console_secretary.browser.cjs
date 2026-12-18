@@ -48,7 +48,7 @@ const secretary = {
   done_today: [{id: 't4', title: 'Weekly digest', since: ago(60), candidate: true}], calm: false,
 };
 
-async function open(t, storage = {}, hash = '#secretary') {
+async function open(t, storage = {}, hash = '#secretary', home = secretary) {
   const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
   t.after(() => browser.close());
   const page = await browser.newPage({viewport: {width: 1280, height: 900}, locale: 'ja-JP'});
@@ -68,7 +68,7 @@ async function open(t, storage = {}, hash = '#secretary') {
     if (p.endsWith('.md')) { fetched.push(p); return route.fulfill({contentType: 'text/markdown', body: '# The plan\n\nLong draft.'}); }
     if (req.method() === 'POST') posted.push({path: p, body: req.postDataJSON()});
     let data = {};
-    if (p.endsWith('/board')) data = {items, slots: {}, places: [], views: [], secretary};
+    if (p.endsWith('/board')) data = {items, slots: {}, places: [], views: [], secretary: home};
     else if (p.endsWith('/messages')) data = {messages: []};
     else if (p.endsWith('/workspace/plan')) data = {available: false};
     else if (p.endsWith('/workspace')) data = {available: false, entries: []};
@@ -157,6 +157,26 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   await cards.nth(1).getByRole('button', {name: /Customer form/}).click();
   await page.waitForFunction(() => state.open === 't2');
   assert.ok(posted.some((p) => p.path.endsWith('/secretary/events') && p.body.kind === 'open' && p.body.item_id === 't2'));
+  assert.deepEqual(errors, []);
+});
+
+test('a mobile preview decision needs no attachment or thread visit', async (t) => {
+  const decision = card(41, 't1', 'waiting', '資料プレビューを本番に反映しますか？', [
+    {label: 'マージして本番に反映', effect: '変更を反映します', recommended: true},
+    {label: '保留', effect: '下書きにします'}], {material: 'none', detail: {}});
+  const review = {...decision, kind: 'review', request_id: 42};
+  const {page, posted, errors} = await open(t, {}, '#secretary', {...secretary, decide: [decision], review: [review]});
+  await page.setViewportSize({width: 390, height: 844});
+  await page.locator('.sec-decide .sec-card').waitFor();
+  assert.equal(await page.locator('.sec-decide .no-material').count(), 0);
+  assert.equal(await page.locator('.sec-review .no-material').count(), 1);
+  await page.locator('.sec-decide').getByRole('button', {name: /マージして本番に反映/}).click();
+  await page.locator('.sec-card.sent').waitFor();
+  const replies = posted.filter(p => p.path.endsWith('/items/t1/reply'));
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].body.request_id, 41);
+  assert.deepEqual(replies[0].body.choice.options, [0]);
+  assert.equal(await page.evaluate(() => state.view), 'secretary');
   assert.deepEqual(errors, []);
 });
 
