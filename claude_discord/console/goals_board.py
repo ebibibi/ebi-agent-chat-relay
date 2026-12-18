@@ -104,6 +104,16 @@ class View:
         self.actions: list[dict[str, Any]] = []
         self.sections: list[dict[str, Any]] = []
         self.goals = {g["id"]: g for g in d.get("goals", [])}
+        # Tree IDs may be explicit, while the flat edit API uses title hashes.
+        # Match the source heading, keeping each API's own ID for its actions.
+        self.by_pillar = self.goals
+        if tree:
+            headings = {(g["line"], g["title"]): g for g in self.goals.values()}
+            self.by_pillar = {
+                n["pillar"]: match
+                for n in tree["nodes"].values()
+                if n["kind"] == "pillar" and (match := headings.get((n.get("line"), n["title"])))
+            }
         self.states = JA if ctx.language == "ja" else {s: s.title() for s in ps.STATES}
 
     def ids(self, keys):
@@ -201,7 +211,7 @@ class View:
     def node(self, n, depth=1):
         t = self.t
         key = n["id"]
-        g = self.goals.get(n.get("pillar"), {})
+        g = self.by_pillar.get(n.get("pillar"), {})
         counts = n.get("counts", {})
         busy = counts.get("running", 0) + counts.get("yours", 0)
         cells = []
@@ -331,11 +341,13 @@ class View:
     def overview(self, add):
         t = self.t
         nodes = self.tree.get("nodes", {})
-        rows = [
-            {**g, **nodes.get("p:" + g["id"], {}), "id": g["id"]}
-            for g in self.goals.values()
-            if not self.tree or "p:" + g["id"] in nodes
-        ]
+        rows = list(self.goals.values())
+        if self.tree:
+            rows = [
+                {**self.by_pillar.get(n["pillar"], {}), **n, "id": n["pillar"]}
+                for n in nodes.values()
+                if n["kind"] == "pillar"
+            ]
         today = date.today()
         picks = priorities(rows, today)
         title, note = review_request(self.d["note"]["path"], t)
@@ -722,7 +734,7 @@ class View:
             n = {**self.goals[key[2:]], "pillar": key[2:]}
         if not n:
             raise ConflictError
-        g = self.goals.get(n.get("pillar"))
+        g = self.by_pillar.get(n.get("pillar"))
         tools = self.tools(key, n["title"]) if self.tree else []
         if self.tree and (n.get("cycle_revision") or key in self.tree["cycles"]):
             row = self.tree["cycles"].get(key)
