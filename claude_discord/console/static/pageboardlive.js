@@ -220,7 +220,7 @@ window.ConsoleBoardLive = (() => {
           : f.type === "choice"
             ? h("select", attrs, h("option", { value: "", text: "—" }), options())
             : f.type === "multiline"
-              ? h("textarea", { rows: 2, ...attrs })
+              ? h("textarea", { rows: Math.min(6, Math.max(2, Math.ceil((f.initial || "").length / 18))), ...attrs })
               : h("input", {
                   type: f.type === "datetime" ? "datetime-local" : f.type,
                   list,

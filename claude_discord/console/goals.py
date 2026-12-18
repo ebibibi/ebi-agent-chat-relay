@@ -1017,6 +1017,14 @@ def edit(text: str, action: dict[str, Any], *, sections: tuple[str, ...] = SECTI
         )
     block = _find(parsed, str(action.get("id") or ""))
     if op == "update":
+        # Forms send every field. Preserve raw Markdown for unchanged display values
+        # (especially month-only deadlines with explanatory notes).
+        current = _goal(parsed, block)
+        action = {
+            k: v
+            for k, v in action.items()
+            if k not in ("title", "due", "done_when") or v != (current[k] or "")
+        }
         state, number, raw = _split_heading(lines[block.start][4:])
         result = list(lines)
         if "title" in action:

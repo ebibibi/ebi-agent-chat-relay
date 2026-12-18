@@ -571,3 +571,10 @@ async def test_explicit_goal_ids(console, notes, tmp_path, monkeypatch):
     )
     panel = (await response.json())["panel"]
     assert any(a["id"] == "edit" for a in panel["actions"])
+    assert "edit/p:launch" in str(sections["overview"])
+
+    def action(board, key):
+        return next(a for a in board["actions"] if a["id"] == key)
+
+    assert action(panel, "refine")["confirm"]
+    assert action(board, "edit/p:launch")["form"] == action(panel, "edit")["form"]
