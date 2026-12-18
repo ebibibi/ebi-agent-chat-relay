@@ -473,9 +473,11 @@ class View:
                 elif g["state"] != "active":
                     parts.append(g.get("done_when") or t("達成条件を決める", "Define success"))
                 if g["state"] == "active":
-                    target = g.get("done_when") or t("達成条件を決める", "Define success")
+                    target = g.get("done_when")
                     parts = [
-                        t("達成条件　", "Done when · ") + target,
+                        t("達成条件　", "Done when · ") + target
+                        if target
+                        else t("達成条件を決める", "Define success"),
                         *[x for x in parts if x != target],
                     ]
                 if g.get("due"):
