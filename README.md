@@ -64,6 +64,8 @@ question first: **"what do I do now?"**
   See [docs/decision-cards.md](docs/decision-cards.md).
 - **Act in place** — reply with files attached; preview images, Markdown, HTML, CSV and logs inline;
   autocomplete slash commands and skills; ⏸ pause, ■ stop and ▶ resume running work.
+  On a Secretary card, select **Preview** beside a supported document such as a Markdown or CSV file.
+  You can still open any attachment by selecting its filename.
 - **See the cost before it bites** — 5-hour and weekly quota meters for Claude and Codex in the
   header, and every thread shows how full its context window is (🧠 41%).
 - **Capture work instantly** — write down a task and an agent starts on it right away, in a
