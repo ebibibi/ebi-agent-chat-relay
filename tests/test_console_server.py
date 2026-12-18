@@ -113,6 +113,17 @@ async def test_the_shell_is_served_with_security_headers(client) -> None:
     assert (await client.get("/static/preview.js")).status == 200
 
 
+async def test_the_manifest_is_requested_with_cookies(client) -> None:
+    # Browsers omit cookies here by default, so an authenticating proxy would redirect it (#2022).
+    html = await (await client.get("/")).text()
+    link = re.search(r'<link rel="manifest"[^>]*>', html)
+    assert link is not None
+    assert 'crossorigin="use-credentials"' in link[0]
+    href = re.search(r'href="([^"]+)"', link[0])
+    assert href is not None
+    assert (await client.get(href[1])).status == 200
+
+
 async def test_static_files_cannot_escape_the_directory(client) -> None:
     assert (await client.get("/static/..%2Fserver.py")).status == 404
     assert (await client.get("/static/server.py")).status == 404

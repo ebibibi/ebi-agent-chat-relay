@@ -845,6 +845,9 @@ goes through): after a failed request it sends one same-origin probe with
 fails it again. A followed redirect that ends in HTML for an API call counts as a sign-in too,
 for proxies whose sign-in page is on the same origin. Nothing here is specific to one proxy.
 
+The web app manifest is linked with `crossorigin="use-credentials"`: browsers otherwise request
+it without cookies, and the proxy would redirect it even while the person is signed in.
+
 When the proxy wants a new sign-in:
 
 - A one-line banner says so, with a **Reconnect** button.
