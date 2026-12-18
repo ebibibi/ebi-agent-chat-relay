@@ -39,13 +39,16 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 Running several agents is easy; keeping track of them is the hard part. The console answers one
 question first: **"what do I do now?"**
 
-- **Goals first** — the console opens on a dashboard of your goals note: each goal with its
-  done-when and due date, how many threads started, finished, run or wait on you, a 🟢 worked on /
-  🟡 little / 🔴 not at all reading, and the share of the last 7 / 30 days' work that serves a goal.
-  A goal can embed its own https dashboards (from origins you allow).
-  Each goal card lists the open Workspace tasks of its projects (deadline first): open the thread
-  already on one, hand it to an agent, check it off, or add a task in one box. A stalled goal
-  shows its next move.
+- **Goals** — **This week** highlights up to two active goals. Overdue dates and dates in the
+  next seven days come first, followed by goals with a recorded focus. The list uses goal
+  deadlines and milestone dates without calling AI.
+  **Review goals with AI** starts a conversation only after you confirm and uses your normal
+  AI allowance. The agent reviews recent work, suggests what to prioritize or defer, and
+  asks for approval in the conversation before editing your goals note.
+  Open a goal to see its completion criteria, due date, milestones and linked Workspace tasks.
+  You can open a task’s thread, delegate the task, check it off or add another task.
+  Goals can embed HTTPS dashboards from origins you allow. The 7- and 30-day breakdowns
+  show the share of threads linked to goals, not time spent or progress toward completion.
 - **Focus view** — a cheap, tool-less model reads each thread with new activity and fills in
   priority, due date, the next step and whether it needs a particular place (📍 office, home).
   Your next move is pinned at the top. Anything a person sets by hand always wins.
