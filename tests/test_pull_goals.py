@@ -549,3 +549,25 @@ async def test_exclude_confirm_conflict_and_restore(console, notes, tmp_path, mo
     restored = await board()
     assert key + "/Website" in str(next(s for s in restored["sections"] if s["id"] == "tree"))
     assert "goal: none" not in agents.read_text()
+
+
+async def test_explicit_goal_ids(console, notes, tmp_path, monkeypatch):
+    setup(SimpleNamespace(console=console.console_server), notes, tmp_path, monkeypatch)
+    note = notes / "02_Contexts/Work/focus.md"
+    note.write_text(
+        note.read_text().replace(
+            "### 1️⃣ Launch the website",
+            "### 1️⃣ Launch the website\n- **ID**: launch\n- いまの注力: Public trial",
+        )
+    )
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
+    await preview(console, True)
+    board = (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
+    sections = {s["id"]: s for s in board["sections"]}
+    for key in ("week", "overview"):
+        assert "detail/p:launch" in str(sections[key])
+    response = await console.post(
+        URL + "/actions", headers=WRITE, json={"id": "detail/p:launch", "token": "read"}
+    )
+    panel = (await response.json())["panel"]
+    assert any(a["id"] == "edit" for a in panel["actions"])
