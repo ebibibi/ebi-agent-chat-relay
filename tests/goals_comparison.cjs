@@ -24,7 +24,7 @@ async function compare(browser, device, viewport) {
     await page.goto(base + (variant === 'home' ? '' : '#page/goals-preview'));
     const selector = mode === 'setup'
         ? '#page-board form'
-        : '#page-board button.primary, #page-board .pb-tree';
+        : '#page-board button.primary, #page-board .pb-tree, #page-board [data-section="week"]';
     try {
       await page.locator(selector).first().waitFor();
       const root = page.locator('#page-board');
@@ -89,7 +89,7 @@ async function compare(browser, device, viewport) {
       await board.locator('[data-node^="p:"].pb-mark').first().waitFor();
     }
   } else if (mode === 'tasks') {
-    await button(board, /操作|Manage/).click();
+    await button(board, /^開く$|^Open$/).click();
     await dialog.getByText(/ほか 4 件|4 more/).waitFor();
     await page.screenshot({
       path: path.join(process.env.GOALS_COMPARE, mode + '-' + device + '-detail.png'),
@@ -132,6 +132,7 @@ async function compare(browser, device, viewport) {
     await board.waitFor();
     assert(retained, 'header placement picker lost focus during renderDetail');
   } else if (mode === 'structure') {
+    await board.locator('[data-section="tree"] .pb-section-head button').first().click();
     const folder = board.locator('[data-node="f:Work/Client"]');
     const child = board.locator('[data-node="f:Work/Client/Website"]');
     await folder.waitFor();
@@ -142,7 +143,7 @@ async function compare(browser, device, viewport) {
     await page.screenshot({
       path: path.join(process.env.GOALS_COMPARE, mode + '-' + device + '-detail.png'),
     });
-    await button(child, /操作|Manage/).click();
+    await button(child, /^開く$|^Open$/).click();
     await button(dialog, /移動|Move/).click();
     const select = dialog.locator('input[type=search]');
     const options = await dialog.locator('datalist option').evaluateAll((els) => els.map((e) => e.value));
@@ -174,7 +175,7 @@ async function compare(browser, device, viewport) {
       writes.map((w) => w.id),
       ['detail/f:Work/Client/Website', 'place', 'follow'],
     );
-    await button(child, /操作|Manage/).click();
+    await button(child, /^開く$|^Open$/).click();
     await button(dialog, /移動|Move/).click();
     await select.fill(exclude);
     const result = await old.evaluate(async () => {
@@ -340,6 +341,8 @@ async function compare(browser, device, viewport) {
     );
     assert.deepEqual(writes[0].values, { title: 'Draft release', done_when: 'Reviewed', due: '' });
   } else {
+    const toggle = board.locator('[data-section="tree"] .pb-section-head button').first();
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
     const card = board.locator('[data-node^="p:"]').filter({ hasText: 'Launch the website' }).first();
     const key = await card.getAttribute('data-node');
     const quick = board.getByRole('button', { name: /＋ タスク|＋ Task/ });
@@ -370,7 +373,7 @@ async function compare(browser, device, viewport) {
       ['quick/' + key],
     );
     assert.deepEqual(writes.shift().values, { text: 'Record a demo\nPortrait' });
-    await button(card, /操作|Manage/).click();
+    await button(card, /^開く$|^Open$/).click();
     await dialog
       .getByText(/Ship it/)
       .first()
@@ -405,6 +408,7 @@ async function compare(browser, device, viewport) {
       assert.equal(writes[1].values.files.length, 1);
       assert(writes[1].values.files[0].endsWith('.png'));
       assert.equal(writes[1].scope, key);
+      await board.locator('[data-section="summary"] .pb-section-head button').first().click();
       await button(board, /目標ノート全体をAIに相談|Ask AI about all goals/).click();
       await pasteImage();
       const whole = writes.pop();
@@ -432,7 +436,7 @@ async function compare(browser, device, viewport) {
       await toggle.click();
       await page.reload();
       await board.locator('[data-focus="' + focus + '"][aria-pressed=true]').waitFor();
-      await button(card, /操作|Manage/).click();
+      await button(card, /^開く$|^Open$/).click();
     }
     if (mode === 'dashboard') {
       await button(dialog, /タスク追加|Add task/).click();
@@ -447,7 +451,7 @@ async function compare(browser, device, viewport) {
       await submit();
       await page.locator('dialog.pb-dialog').first().waitFor({ state: 'hidden' });
       assert.deepEqual(writes[1].values, { path: 'Work/Client/Website', text: 'Review mockup' });
-      await button(card, /操作|Manage/).click();
+      await button(card, /^開く$|^Open$/).click();
       await dialog
         .getByText(/Review mockup/)
         .first()
@@ -485,7 +489,7 @@ async function compare(browser, device, viewport) {
     // A second editor wins. The provider must reload the winner without offering undo.
     await button(
       board.locator('[data-node^="p:"]').filter({ hasText: 'Launch revised' }).first(),
-      /操作|Manage/,
+      /^開く$|^Open$/,
     ).click();
     await button(dialog, /編集|^Edit$/).click();
     await input.fill('Stale title');

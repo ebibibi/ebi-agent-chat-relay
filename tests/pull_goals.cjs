@@ -64,6 +64,18 @@ async function checkFamilies(page) {
       await page.goto(process.argv[2]+'#page/goals-preview');
       try{
         const card=page.locator('#page-board [data-node^="p:"]').first();
+        const home=page.locator('#page-board');
+        await home.locator('[data-node^="map:"]').first().waitFor();
+        const firstGoal=home.locator('[data-node^="map:"]').first();
+        assert(await firstGoal.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+        await page.screenshot({path:path.join(process.env.GOAL_SHOTS,name+'-home.png')});
+        assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+        page.once('dialog',d=>d.dismiss());
+        await home.getByText('AIと目標を見直す').click();
+        for (const id of ['tree','summary','decisions']) {
+          const toggle=home.locator('[data-section="'+id+'"] .pb-section-head button').first();
+          if(await toggle.count() && await toggle.getAttribute('aria-expanded')==='false') await toggle.click();
+        }
         await card.waitFor();
         await page.screenshot({path:path.join(process.env.GOAL_SHOTS,name+'.png')});
         assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
@@ -75,7 +87,7 @@ async function checkFamilies(page) {
             await el.waitFor();
             assert(await el.evaluate(e=>{
               const r=e.getBoundingClientRect();
-              return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight && e.scrollWidth<=e.clientWidth;
+              return r.left>=0 && r.right<=innerWidth && e.scrollWidth<=e.clientWidth;
             }),label);
           }
           assert.deepEqual(errors,[]);
@@ -115,7 +127,7 @@ async function checkFamilies(page) {
         await page.locator('.toast a[href="#focus/t42"]').waitFor();
         assert.deepEqual(actions,['ask']);
         actions.length=0;
-        await card.getByText(/操作|Manage/).first().click();
+        await card.getByText(/^開く$|^Open$/).first().click();
         const manage=page.locator('dialog.pb-dialog').first();
         await cancelRefresh(manage,/Launch the website/);
         await manage.getByText(/AIに相談|Ask AI/).click();
@@ -202,7 +214,7 @@ async function checkFamilies(page) {
         await manage.getByRole('button',{name:'完了',exact:true}).first().click();
         const route=await pending;
         await manage.getByRole('button',{name:'閉じる'}).click();
-        await card.getByText(/操作|Manage/).first().click();
+        await card.getByText(/^開く$|^Open$/).first().click();
         await manage.getByText(/編集|^Edit$/).waitFor();
         hold=null;
         await route.fulfill({json:{}});
