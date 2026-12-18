@@ -334,7 +334,8 @@ window.ConsoleSecretary = (() => {
       }));
   }
   // A review with nothing to look at is not a review: send the person to the thread.
-  const nothingToSee = (card) => card.material === "none" && (card.kind === "review" || /確認|レビュー|review|check/i.test(card.card.title || ""));
+  // A question about a preview is still a decision, even without a file.
+  const nothingToSee = (card) => card.kind === "review" && card.material === "none";
 
   async function dismiss(card, button) {
     button.disabled = true;
