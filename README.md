@@ -39,13 +39,18 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 Running several agents is easy; keeping track of them is the hard part. The console answers one
 question first: **"what do I do now?"**
 
-- **Goals** — **This week** highlights up to two active goals. Overdue dates and dates in the
-  next seven days come first, followed by goals with a recorded focus. The list uses goal
-  deadlines and milestone dates without calling AI.
+- **Goals** — **This week** highlights up to two active goals. Deadlines and suggested start dates in the next seven
+  days come first, followed by goals with a recorded focus, then overdue goals.
+  When automatic triage is available, opening Goals uses its AI backend and your normal AI
+  allowance to suggest one check per goal, based on the milestone and up to three matching
+  task excerpts. Set `CCDB_CONSOLE_GOAL_ADVICE=0` to turn off suggestions.
+  **Check with AI** asks the agent to compare logs and conversations after you confirm.
   **Review goals with AI** starts a conversation only after you confirm and uses your normal
   AI allowance. The agent reviews recent work, suggests what to prioritize or defer, and
   asks for approval in the conversation before editing your goals note.
   Open a goal to see its completion criteria, due date, milestones and linked Workspace tasks.
+  The first three tasks prioritize upcoming deadlines and work on the next milestone.
+  Browse up to 500 more by project.
   You can open a task’s thread, delegate the task, check it off or add another task.
   Goals can embed HTTPS dashboards from origins you allow. The 7- and 30-day breakdowns
   show the share of threads linked to goals, not time spent or progress toward completion.
