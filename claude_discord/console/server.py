@@ -53,6 +53,7 @@ from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
 from .board import DONE_KEEP_DAYS, SessionInfo, ThreadSnapshot, build_board, trim_done
+from .board_delta import BoardVersions, Digests, digest_signature, item_digests
 from .board_preview import BOARDS, PreviewRoutes
 from .cli_login import CliLogin, login_commands
 from .cli_login_routes import CliLoginRoutes
@@ -433,6 +434,7 @@ class ConsoleServer:
         self._shared = SharedRuns()
         #: The board is rebuilt only when what it is made of changed (#2006).
         self._memo = Memo()
+        self._versions = BoardVersions()
         self._db_version = DbVersion(work_repo.db_path)
         self.workspace = Workspace.discover()
         self.workspace_plan = WorkspacePlan.discover(self.workspace)
@@ -1089,6 +1091,9 @@ class ConsoleServer:
             ("board", all_done, lang), lambda: self._board_payload(all_done=all_done, lang=lang)
         )
         since = request.query.get("since")
+        if since and since != sig and request.query.get("delta") == "1":
+            changes = self._versions.delta(payload, all_done=all_done, since=since, sig=sig)
+            payload = changes or payload
         return signed_response(payload, since=since, sig=sig, always={"pages": payload["pages"]})
 
     async def _board_payload(self, *, all_done: bool, lang: str) -> tuple[dict[str, Any], str]:
@@ -1097,7 +1102,7 @@ class ConsoleServer:
         workspace = None
         if self.workspace.root is not None:
             workspace = await asyncio.to_thread(self._workspace_state)
-        core, core_sig = await self._memo.get(
+        core, core_sig, digests = await self._memo.get(
             ("board", all_done),
             None if inputs is None else (inputs, workspace),
             lambda: self._board_core(all_done=all_done, workspace=workspace),
@@ -1111,12 +1116,13 @@ class ConsoleServer:
             for p in pages
         ]
         sig = signature({"core": core_sig, **live, "pages": steady})
+        self._versions.remember(all_done, sig, digests)
         return {**core, **live, "pages": pages}, sig
 
     async def _board_core(
         self, *, all_done: bool, workspace: WorkspaceState | None
-    ) -> tuple[dict[str, Any], str]:
-        """What the board derives from the database and the Workspace, with its signature."""
+    ) -> tuple[dict[str, Any], str, Digests]:
+        """What the board derives from the database and the Workspace, its signature and digests."""
         items = await (self._board_items() if all_done else self._recent_items())
         records = None
         if workspace is not None:
@@ -1142,7 +1148,8 @@ class ConsoleServer:
             "views": await self._view_list(),
             "reviews": await self.review_routes.open_decks(),
         }
-        return core, signature(core)
+        digests = item_digests(core["items"])
+        return core, signature({**core, "items": digest_signature(digests)}), digests
 
     async def _open_requests(self) -> list[dict[str, Any]]:
         """The decision requests agents sent and nobody has answered (ADR-0024)."""

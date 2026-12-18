@@ -247,7 +247,7 @@ function wantsAllDone() {
   return Boolean(state.open && state.fetchAllFor === state.open);
 }
 function boardPath(allDone) {
-  const params = new URLSearchParams({lang: LANG});
+  const params = new URLSearchParams({lang: LANG, delta: "1"});
   if (allDone) params.set("done", "all");
   // A search hit pushed into state.items locally must still be reconciled, so only a
   // list exactly as the server sent it may be answered with "unchanged".
@@ -274,14 +274,19 @@ async function refresh() {
     const allDone = wantsAllDone();
     // The signature is for one scope; switching scope must bring the whole list.
     if (allDone !== state.boardAllDone) state.boardSig = null;
+    // Changes apply to the list this request was made from; another refresh may replace it meanwhile.
+    const base = state.items.slice();
     const data = await api(boardPath(allDone));
+    if (data?.delta) {
+      data.items = window.ConsoleBoardDelta.merge(base, data.delta);
+      if (!data.items) { state.boardSig = ""; return refresh(); }
+    }
     if (!data || (!data.unchanged && !Array.isArray(data.items))) {
       const err = new Error("The board response is missing its items list");
       err.syncFailureKind = "response";
       throw err;
     }
     boardResponseReceived = true;
-    state.boardSig = data.sig || null;
     state.boardAllDone = allDone;
     state.lastSync = new Date();
     $("sync").className = "sync";
@@ -299,6 +304,8 @@ async function refresh() {
       state.fetchAllFor = state.open;
       return refresh();
     }
+    // Set with the list it describes: a late "unchanged" must not put an older one back.
+    state.boardSig = data.sig || null;
     state.serverCount = data.items.length;
     state.renderedAt = Date.now();
     state.items = data.items;
