@@ -7,7 +7,7 @@ from typing import Any
 
 from ..database.board_actions import ConflictError
 from ..database.board_schema import BoardError, _url
-from . import goal_tasks, goals
+from . import goal_report, goal_tasks, goals
 from . import project_status as ps
 from .board_slots import BoardSlots, Placement
 from .goal_advice import Advice
@@ -470,10 +470,14 @@ class View:
                                 else t("目標 ", "Target ") + target.strip()
                             )
                     parts.append(value)
-                elif g.get("done_when"):
-                    parts.append(g["done_when"][:100])
-                else:
-                    parts.append(t("達成条件を決める", "Define success"))
+                elif g["state"] != "active":
+                    parts.append(g.get("done_when") or t("達成条件を決める", "Define success"))
+                if g["state"] == "active":
+                    target = g.get("done_when") or t("達成条件を決める", "Define success")
+                    parts = [
+                        t("達成条件　", "Done when · ") + target,
+                        *[x for x in parts if x != target],
+                    ]
                 if g.get("due"):
                     cells.append(chip(t("期限 ", "Due ") + g["due"]))
                 if count := g["counts"].get("yours"):
@@ -505,9 +509,9 @@ class View:
         self.sections.append(
             section(
                 "week",
-                t("今週の重点候補", "This week"),
+                t("期限と注力の記録", "Dates and focus"),
                 *weekly,
-                buttons(review, add),
+                fold=True,
                 hint=t(
                     "7日以内の期限 → 注力中 → 過去の期限の順で最大2件",
                     "Up to two · due within 7 days, then focus, then past dates",
@@ -515,13 +519,43 @@ class View:
             )
         )
         if rows:
-            self.sections.append(
+            self.sections.insert(
+                0,
                 section(
                     "overview",
                     t("目標と達成条件", "Goals and outcomes"),
                     dict(type="tree", nodes=[line(g, "map") for g in rows]),
-                )
+                ),
             )
+
+        reports = await goal_report.widgets(self.ctx, self.d["note"])
+        reports.extend(
+            await goal_report.daily(self.ctx.server.conversations, self.tree.get("cycles", {}), t)
+        )
+        self.sections.insert(
+            1 if rows else 0,
+            section(
+                "report",
+                t("AIの見立てと次の一手", "AI review and next steps"),
+                *(
+                    reports
+                    or [
+                        dict(
+                            type="text",
+                            text=t(
+                                "目標と達成条件を基準に、案件・作業記録・最近の会話から、今取り組む理由を調べます。",
+                                "Check project records and conversations against your goals.",
+                            ),
+                        )
+                    ]
+                ),
+                buttons(review, add),
+                hint=t(
+                    "見直しを開始すると調査します。目標の変更には承認が必要です。",
+                    "Run a review to refresh. Goal changes require approval.",
+                ),
+            ),
+        )
 
     async def main(self):
         t = self.t
@@ -1365,6 +1399,15 @@ class Goals:
             result = await ctx.start(**args)
             if result.get("start_error"):
                 return [RELOAD, dict(type="toast", text=result["start_error"][:500])]
+            if (
+                a["id"] == "review-week"
+                and result["item"].get("thread_id")
+                and ctx.server._settings_repo() is not None
+            ):
+                await ctx.set(
+                    goal_report.key(ctx, ctx.data["view"].d["note"]),
+                    str(result["item"]["thread_id"]),
+                )
             return opened(result["item"])
         elif kind == "quick":
             text = v["text"].strip()
