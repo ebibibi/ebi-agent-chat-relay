@@ -55,6 +55,9 @@ def goal_tasks(
     entries: dict[str, dict[str, Any]],
     threads: dict[tuple[str, str], str],
     today: date,
+    *,
+    project: str | None = None,
+    limit: int = MAX_TASKS,
 ) -> dict[str, Any]:
     """The goal's open tasks (deadline first, then file order), how many there are, and the
     files a new task for the goal can go to (its linked projects and contexts)."""
@@ -82,6 +85,20 @@ def goal_tasks(
             key = (0 if due else 1, due.isoformat() if due else "", rank * 100000 + task["line"])
             found.append((key, row))
     found.sort(key=lambda pair: pair[0])
+    if project:
+        # Keep imminent commitments, then prefer work on the next milestone.
+        def relevance(pair):
+            row = pair[1]
+            due = date.fromisoformat(row["due"]) if row["due"] else None
+            if due and 0 <= (due - today).days <= 7:
+                return 0
+            if due and (due - today).days > 30:
+                return 4
+            if row["name"] == project:
+                return 1 if "🧑" in row["text"] else 2
+            return 3
+
+        found.sort(key=relevance)
     linked = [p.get("path") for p in goal.get("projects") or ()]
     linked += [c.get("path") for c in goal.get("contexts") or ()]
     targets = [
@@ -96,7 +113,7 @@ def goal_tasks(
     ]
     return {
         "open": len(found),
-        "list": [row for _, row in found[:MAX_TASKS]],
+        "list": [row for _, row in found[:limit]],
         "targets": targets,
     }
 

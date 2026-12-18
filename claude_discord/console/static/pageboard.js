@@ -276,8 +276,15 @@ window.ConsoleBoards = (() => {
         board.state === "ready" ? null : line(l[board.state]), board.message ? line(board.message) : null));
     }
     const ctx = context(board);
-    if (ctx.facets.length) say("filter", [board, ui.facets, ui.more], () => filterBar(board, ctx));
-    out.push({ ...plain("sections", "", () => h("div", { class: "pb-inner" })), inner: sections(board.sections, ctx) });
+    const parts = sections(board.sections, ctx);
+    if (ctx.facets.length) {
+      // Keep unfiltered summaries ahead of the controls for the first filterable tree.
+      const tagged = n => n.facets || (n.children || []).some(tagged);
+      const first = board.sections.findIndex(s => trees({sections:[s]}).some(w => w.nodes.some(tagged)));
+      const filter = plain("filter", [board, ui.facets, ui.more], () => filterBar(board, ctx));
+      parts.splice(Math.max(0, first), 0, filter);
+    }
+    out.push({ ...plain("sections", "", () => h("div", { class: "pb-inner" })), inner: parts });
     return out;
   }
 

@@ -96,17 +96,16 @@ window.ConsoleBoardLive = (() => {
 
   function showSections(slug, sections, actions = [], scope = "") {
     const root = h("div", { class: "page-board" });
-    const folded = new Set();
+    const folded = new Map(), opened = new Map();
     const ctx = {
       ...context(slug, actions, scope),
       filtered: new Map(),
-      isFolded: id => folded.has(id),
-      isOpen: () => true,
+      isFolded: (id, initial) => folded.get(id) ?? initial,
+      isOpen: node => opened.get(node.id) ?? Boolean(node.open),
       detailOf: () => true,
-      toggle: () => {},
+      toggle: (id, value) => { opened.set(id, value); draw(); },
       fold: (id, value) => {
-        if (value) folded.add(id);
-        else folded.delete(id);
+        folded.set(id, value);
         draw();
       },
       openDetail: () => {},
