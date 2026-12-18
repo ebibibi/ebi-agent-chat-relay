@@ -35,7 +35,10 @@ const secretary = {
       {reasons: ['auth', 'due', 'leverage', 'action'], rank: {due_at: '2026-12-10T09:00:00Z', ai_minutes: 120}}),
     card(13, 't1', 'waiting', 'Third question', [
       {label: 'Yes', effect: 'Go', recommended: true}, {label: 'No', effect: 'Stop', recommended: false}],
-      {files: [{name: 'plan.md', url: '/console/files/plan.md'}]}),
+      {files: [{name: 'plan.md', url: '/console/files/plan.md'},
+        {name: 'archive.zip', url: '/console/files/archive.zip'},
+        {name: 'image.png', url: '/console/files/image.png'},
+        {name: 'data.csv', url: '/console/files/data.csv'}]}),
     card(14, 't1', 'waiting', 'Fourth question', [
       {label: 'Yes', effect: 'Go', recommended: true}, {label: 'No', effect: 'Stop', recommended: false}]),
   ],
@@ -154,6 +157,23 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   await cards.nth(1).getByRole('button', {name: /Customer form/}).click();
   await page.waitForFunction(() => state.open === 't2');
   assert.ok(posted.some((p) => p.path.endsWith('/secretary/events') && p.body.kind === 'open' && p.body.item_id === 't2'));
+  assert.deepEqual(errors, []);
+});
+
+test('preview a fourth attachment without leaving the secretary card', async (t) => {
+  const {page, errors} = await open(t);
+  await page.route('**/files/data.csv', route => route.fulfill({contentType: 'text/csv', body: 'a,b\n1,2'}));
+  const files = page.locator('.sec-decide .sec-card').nth(2).locator('.sec-files');
+  const preview = files.getByRole('button', {name: /プレビュー/});
+  assert.equal(await preview.count(), 2);
+  assert.equal(await files.getByRole('link', {name: 'archive.zip'}).count(), 1);
+  await preview.last().click();
+  await page.locator('.pv-table td', {hasText: '2'}).waitFor();
+  await page.locator('.pv-panel [aria-label="close"]').click();
+  await preview.first().click();
+  await page.locator('.pv-doc h1', {hasText: 'The plan'}).waitFor();
+  await page.keyboard.press('Escape');
+  await files.waitFor();
   assert.deepEqual(errors, []);
 });
 

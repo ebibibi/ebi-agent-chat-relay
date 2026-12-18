@@ -298,12 +298,8 @@ window.ConsoleSecretary = (() => {
     if (previews.has(url)) return;
     previews.set(url, undefined);
     try {
-      const headers = {};
-      const token = localStorage.getItem("token");
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await window.ConsoleNet.fetch(url, { headers, credentials: "same-origin" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      previews.set(url, (await res.text()).slice(0, MAX_PREVIEW));
+      const blob = await window.ConsolePreview.fetchBlob(url);
+      previews.set(url, (await blob.text()).slice(0, MAX_PREVIEW));
     } catch (err) {
       console.warn("secretary: preview failed", err);
       previews.set(url, null);
@@ -312,14 +308,21 @@ window.ConsoleSecretary = (() => {
   }
   function filesBlock(card) {
     const s = S();
-    const files = card.files || [];
+    const files = (card.files || []).filter(f => /^(https?:\/\/|\/(?!\/))/i.test(f.url));
+    const P = window.ConsolePreview;
+    const attachments = files.map(f => ({ filename: f.name, url: f.url }));
     if (!files.length) return null;
     const shown = files.slice(0, 3).filter((f) => TEXT_FILE.test(f.name));
     // Read a file only once it is unfolded: a long draft stays out of the way until asked for.
     for (const f of shown) if (fileOpen(card, f)) loadPreview(f.url);
     return h("div", { class: "sec-files" },
       h("div", { class: "sec-files-head", text: s.files }),
-      h("div", { class: "md" }, MD.render(files.map((f) => `- [${f.name.replace(/[\[\]]/g, "")}](${f.url})`).join("\n"))),
+      ...files.map(f => h("div", { class: "sec-attachment" },
+        h("a", { href: f.url, target: "_blank", rel: "noopener noreferrer", text: f.name }),
+        P.kind(f.name) ? h("button", { class: "btn", type: "button", text: `👁 ${P.label}`,
+          "aria-label": `${P.label} ${f.name}`,
+          onclick: () => P.open(f.name, () => P.fetchBlob(f.url),
+            () => window.open(f.url, "_blank", "noopener,noreferrer"), { url: f.url, attachments }) }) : null)),
       ...shown.map((f) => {
         const text = previews.get(f.url);
         const body = text === undefined ? h("div", { class: "dim", text: s.loading })
