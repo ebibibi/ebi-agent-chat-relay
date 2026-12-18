@@ -1374,6 +1374,10 @@ thread is counted as before and the screen says so.
   Suggestions are text only, cached in memory for an hour. The board works from records
   while waiting or if generation fails. **Check with AI** opens a separate conversation
   after confirmation to compare evidence in logs and conversations.
+- Open a goal to act on three tasks, confirm completion or browse up to 500 more
+  by project. When a project matches the milestone, open its source note.
+  **Review metric with AI** starts a conversation for metrics marked with `?`.
+  The agent is instructed to seek approval before editing.
 - **Review goals with AI** starts a conversation after confirmation, using the normal AI allowance. The agent is instructed to read evidence, suggest tradeoffs and request approval for a specific change before editing. Approval and editing take place in the conversation.
 - Choose **Open** for goal details, tasks, links, milestones and editing.
   Use **＋ Task** on an active goal to start a thread from the row.

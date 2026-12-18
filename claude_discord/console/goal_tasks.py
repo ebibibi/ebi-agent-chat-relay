@@ -57,6 +57,7 @@ def goal_tasks(
     today: date,
     *,
     project: str | None = None,
+    limit: int = MAX_TASKS,
 ) -> dict[str, Any]:
     """The goal's open tasks (deadline first, then file order), how many there are, and the
     files a new task for the goal can go to (its linked projects and contexts)."""
@@ -112,7 +113,7 @@ def goal_tasks(
     ]
     return {
         "open": len(found),
-        "list": [row for _, row in found[:MAX_TASKS]],
+        "list": [row for _, row in found[:limit]],
         "targets": targets,
     }
 

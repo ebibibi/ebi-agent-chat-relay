@@ -237,7 +237,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     assert task_section["title"] == "次のアクション（7件）"
     rows = next(w for w in task_section["widgets"] if w["type"] == "tree")["nodes"]
     assert [row["title"] for row in rows] == tasks[:3]
-    assert "12-01 期限切れ" in str(rows[0]) and "ほか 4 件" in str(task_section)
+    assert "12-01 期限切れ" in str(rows[0]) and "ほか 4 件" in str(detail["sections"])
     assert action(detail, "run0")["kind"] == "queue"
     assert action(detail, "run1")["target"] == "1"
     start = AsyncMock(return_value=web.json_response({"item": {"thread_id": "42"}}, status=201))

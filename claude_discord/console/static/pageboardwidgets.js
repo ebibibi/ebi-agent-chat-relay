@@ -93,7 +93,8 @@ window.ConsoleBoardWidgets = (() => {
           detail ? h("button", { type: "button", class: "pb-chip pb-detail-btn", "aria-expanded": state.detail ? "true" : "false",
             "aria-label": `${l.detail}: ${node.title}`, "data-focus": `detail:${node.id}`, text: `${state.detail ? "▾" : "▸"} ${l.detail}`,
             onclick: () => board.openDetail(node.id, null) }) : null),
-        node.sub ? h("div", { class: "pb-sub dim", text: node.sub }) : null);
+        node.sub ? h("div", { class: "pb-sub dim" },
+          ...node.sub.split("\n").map(text => h("div", { text }))) : null);
     });
   }
 

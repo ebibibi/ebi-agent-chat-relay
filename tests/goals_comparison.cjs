@@ -96,6 +96,12 @@ async function compare(browser, device, viewport) {
     });
     const rows = dialog.locator('[data-node^="task"]');
     assert.equal(await rows.count(), 3);
+    const other = dialog.locator('[data-section="other"]');
+    assert.equal(await other.locator('.pb-node').count(), 0);
+    await other.locator('.pb-section-head button').click();
+    await other.locator('button.pb-node').first().click();
+    assert.equal(await other.locator('[data-node^="other"]').count(), 4);
+    await other.locator('.pb-section-head button').click();
     assert(await rows.evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1)));
     assert(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
     assert.match(await dialog.innerText(), /7件|[(]7[)]/);
