@@ -601,6 +601,7 @@ class ConsoleServer:
         r.add_delete(f"{API_PREFIX}/views/{{view_id}}", view_routes.delete)
         page_routes = self._page_routes = PageRoutes(self.api, self._settings_repo)
         register_actions(r, self, API_PREFIX, lambda req: req[IDENTITY])
+        self.goal_ask: Any = None
         self.providers = pull_boards.Runtime(self, tree_routes, workspace_routes, note_ask)
         board_slots.register(r, self, API_PREFIX, lambda req: req[IDENTITY])
         board_preview = PreviewRoutes(BOARDS, self._settings_repo, lambda req: req[IDENTITY])
@@ -745,6 +746,8 @@ class ConsoleServer:
             if decisions is not None
             else None
         )
+        if os.getenv("CCDB_CONSOLE_GOAL_ADVICE", "1").lower() not in ("0", "false", "off", "no"):
+            self.goal_ask = ask
         self._triager = Triager(
             self.triage,
             ask=ask,

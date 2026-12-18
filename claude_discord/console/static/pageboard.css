@@ -118,3 +118,6 @@ a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
 .pb-filter { clear: both; }
 .pb-slot { display: inline-flex; gap: 4px; flex-wrap: wrap; max-width: 100%; }
 .pb-place { max-width: 100%; color: inherit; background: var(--panel); }
+.pb-sub { white-space: pre-line; }
+.pb-card.tone-accent .pb-line.head .pb-sub { font-size: 14px; line-height: 1.6; margin: 6px 0 0; color: inherit; }
+.pb-card.tone-accent .pb-line.head .pb-sub::first-line { font-weight: 600; }

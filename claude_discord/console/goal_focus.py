@@ -43,7 +43,9 @@ def priorities(rows, today):
         by = min(dates, default=None)
         urgent = by and (by - today).days <= 7
         if urgent or g.get("focus"):
-            ranked.append((0 if urgent else 1, by or date.max, g, by))
+            ranked.append(
+                (0 if urgent and by >= today else 1 if g.get("focus") else 2, by or date.max, g, by)
+            )
     ranked.sort(key=lambda x: x[:2])
     return [(g, by) for _, _, g, by in ranked[:2]]
 

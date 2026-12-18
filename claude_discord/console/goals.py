@@ -523,7 +523,18 @@ def milestones(status_text: str) -> dict[str, Any]:
         if "✅" in stripped:
             done += 1
             continue
-        when = parse_due(" ".join(cells[1:])) or ""
+        # Status prose often gives a date when waiting began or a plan was withdrawn.
+        status = " ".join(cells[2:])
+        if re.search(
+            r"取りやめ|中止済|見送り決定|\b(cancelled|canceled|withdrawn)\b", status, re.I
+        ):
+            total -= 1
+            continue
+        if re.search(
+            r"先方次第|先方待ち|回答待ち|判断待ち|検討中|waiting on", " ".join(cells[1:]), re.I
+        ):
+            continue
+        when = parse_due(cells[1]) if len(cells) > 1 else None
         upcoming.append((when or "9999-12-31", plain(cells[0])))
     upcoming.sort()
     nxt = (
