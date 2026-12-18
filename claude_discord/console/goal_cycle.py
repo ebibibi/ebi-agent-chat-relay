@@ -67,6 +67,10 @@ recommendation, consequences, real deadline and work unlocked if known. Reuse ou
 requests. After the answer, re-check scope, record the decision and continue permitted work.
 When evidence supports completion, ask the person to confirm it and propose the next goal.
 Never change goal state, criteria or relationships yourself. Report evidence and next step.
+For the goals page, wrap the final reply in 🧭 GOAL-REPORT and END-GOAL-REPORT.
+Use up to 1500 characters. Omit secrets and personal data. Explain the difference
+between what the person wants and what dated evidence shows. Give reasons for what
+matters now, what can wait and what remains uncertain. Choose the structure freely.
 Goal and permitted folders (JSON):
 {json.dumps(report["goal"], ensure_ascii=False)}
 Rule observations (JSON):
@@ -202,5 +206,9 @@ class GoalCycle:
                 )
                 if response.status == 201:
                     row["status"] = "started"
+                    result = json.loads(response.text or "{}")
+                    tid = (result.get("item") or {}).get("thread_id")
+                    if tid and str(tid).isdecimal():
+                        row["reports"] = [str(tid), *row.get("reports", [])[:1]]
                     await self._save(rows)
                 return
