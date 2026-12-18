@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from ..database.board_actions import ConflictError
@@ -10,6 +11,7 @@ from . import goals
 from . import project_status as ps
 from .board_slots import BoardSlots, Placement
 from .goal_cycle import GoalCycle
+from .goal_focus import checkpoint, priorities, review_request
 from .goal_tree_check import subtree
 from .pull_boards import Context
 from .unchanged import signature
@@ -237,13 +239,15 @@ class View:
         elif n["kind"] == "pillar":
             cells.append(chip(t("指標未設定", "No metric set"), tone="dim"))
         if p := n.get("progress"):
-            level = {
-                "none": t("活動なし", "Quiet"),
-                "good": t("順調", "Active"),
-                "low": t("低調", "Low"),
-            }[p["level"]]
             who = t("本人", "You") if self.d["basis"] == "human" else t("全体", "All")
-            cells.append(chip(f"{level} · {who} 7d {p['touched_7']} · 30d {p['touched_30']}"))
+            cells.append(
+                chip(
+                    t(
+                        f"{who}の会話 7日 {p['touched_7']}件・30日 {p['touched_30']}件",
+                        f"{who} 7d {p['touched_7']} · 30d {p['touched_30']} threads",
+                    )
+                )
+            )
             if p["ai_only_7"] is not None:
                 cells.append(chip(t("AIのみ ", "AI only ") + str(p["ai_only_7"])))
         bar = n.get("rollup") or n.get("milestones") or {}
@@ -318,11 +322,123 @@ class View:
             ]
         if g and g["state"] == "active":
             out["compose"] = self.quick(g, "quick/" + key, t("＋ タスク", "＋ Task"))
-        out["actions"] = [self.add("detail/" + key, t("操作", "Manage"), "read")]
+        out["actions"] = [self.add("detail/" + key, t("開く", "Open"), "read")]
         children = [self.node(self.tree["nodes"][k], depth + 1) for k in n.get("children", [])]
         if children:
             out["children"] = children
         return out
+
+    def overview(self, add):
+        t = self.t
+        nodes = self.tree.get("nodes", {})
+        rows = [
+            {**g, **nodes.get("p:" + g["id"], {}), "id": g["id"]}
+            for g in self.goals.values()
+            if not self.tree or "p:" + g["id"] in nodes
+        ]
+        today = date.today()
+        picks = priorities(rows, today)
+        title, note = review_request(self.d["note"]["path"], t)
+        review = self.add(
+            "review-week",
+            t("AIと目標を見直す", "Review goals with AI"),
+            self.rev,
+            ("start", dict(title=title, note=note)),
+            confirm=t(
+                "新しい会話でAIが記録を読み、重点と目標の修正案を提案します。反映は承認後です。開始しますか？",
+                "Start a conversation to review records and propose edits for approval?",
+            ),
+        )
+
+        def line(g, prefix, by=None):
+            key = "p:" + g["id"]
+            step = checkpoint(g)
+            parts = []
+            cells = []
+            if g["state"] != "active":
+                cells.append(
+                    chip(t("休止", "Paused") if g["state"] == "paused" else t("完了", "Done"))
+                )
+            if prefix == "pick":
+                if by:
+                    start = str(by) != step.get("date") and str(by) != g.get("due")
+                    label = (
+                        t("未着手なら開始目安", "Start by if pending")
+                        if start
+                        else t("期限", "Due")
+                    )
+                    if by < today:
+                        label = t("日付を過ぎています・", "Past date · ") + label
+                    cells.append(
+                        chip(f"{label} {by}", tone="attention" if (by - today).days <= 7 else "dim")
+                    )
+                if g.get("focus"):
+                    parts.append(g["focus"][:120])
+                if step:
+                    parts.append(
+                        t("次の節目　", "Next · ")
+                        + " · ".join(
+                            str(step[k]) for k in ("date", "project", "name") if step.get(k)
+                        )
+                    )
+                if (nxt := (g.get("next_step") or {}).get("text")) and (
+                    not step or step.get("project") == g["next_step"]["name"]
+                ):
+                    parts.append(t("次の行動　", "Next action · ") + nxt)
+            else:
+                if metric := (g.get("metrics") or [None])[0]:
+                    parts.append(metric["text"][:155])
+                elif g.get("done_when"):
+                    parts.append(g["done_when"][:100])
+                else:
+                    parts.append(t("達成条件を決める", "Define success"))
+                if g.get("due"):
+                    cells.append(chip(t("期限 ", "Due ") + g["due"]))
+                if count := g["counts"].get("yours"):
+                    cells.append(
+                        chip(t(f"要対応 {count}件", f"Needs you · {count}"), tone="attention")
+                    )
+            return dict(
+                id=prefix + ":" + g["id"],
+                title=g["title"][:200],
+                sub=" · ".join(parts)[:500],
+                cells=cells,
+                actions=["detail/" + key],
+            )
+
+        weekly = (
+            [dict(type="tree", layout="cards", nodes=[line(g, "pick", by) for g, by in picks])]
+            if picks
+            else [
+                dict(
+                    type="text",
+                    text=t(
+                        "直近の期限や注力の記録がありません。AIと今週の優先順位を決められます。",
+                        "No near deadlines or explicit focus. Review priorities with AI.",
+                    ),
+                )
+            ]
+        )
+        self.sections.append(
+            section(
+                "week",
+                t("今週の重点候補", "This week"),
+                *weekly,
+                buttons(review, add),
+                hint=t(
+                    "期限超過・7日以内の期限や着手目安・記録した注力から最大2件。",
+                    "Up to two from overdue or upcoming dates and recorded focus.",
+                ),
+            )
+        )
+        if rows:
+            self.sections.append(
+                section(
+                    "overview",
+                    t("目標と達成条件", "Goals and outcomes"),
+                    dict(type="tree", nodes=[line(g, "map") for g in rows]),
+                )
+            )
 
     async def main(self):
         t = self.t
@@ -398,17 +514,28 @@ class View:
                             ),
                         )
                     )
-        self.sections.append(section("summary", "", *stats, buttons(*tools)))
+        self.overview(tools[0])
+        extra = [buttons(*tools[1:])] if tools[1:] else []
+        self.sections.append(
+            section(
+                "summary",
+                t("会話の配分と管理", "Thread activity and tools"),
+                *stats,
+                *extra,
+                fold=True,
+            )
+        )
         ids = list(self.items.values())
         if ids:
             self.sections.append(
                 section(
                     "decisions",
-                    "",
+                    t("あなたの対応待ち", "Needs your attention"),
                     *[
                         dict(type="decisions", ids=ids[i : i + 500])
                         for i in range(0, len(ids), 500)
                     ],
+                    fold=True,
                 )
             )
         heading = t("目標", "Goals")
@@ -445,7 +572,12 @@ class View:
                 for g in sorted(self.goals.values(), key=lambda g: not g.get("focus"))
             ]
         self.sections.append(
-            section("tree", heading, dict(type="tree", layout="cards", nodes=cards))
+            section(
+                "tree",
+                heading if not self.tree else t("案件・作業と会話", "Projects and conversations"),
+                dict(type="tree", layout="cards", nodes=cards),
+                fold=True,
+            )
         )
         rows = []
         for g in [*self.goals.values(), *d["outside"]]:
@@ -1001,7 +1133,10 @@ class Goals:
         elif kind == "daily":
             await ctx.call(self.cycle.change, args)
         elif kind == "start":
-            return opened((await ctx.start(**args))["item"])
+            result = await ctx.start(**args)
+            if result.get("start_error"):
+                return [RELOAD, dict(type="toast", text=result["start_error"][:500])]
+            return opened(result["item"])
         elif kind == "quick":
             text = v["text"].strip()
             first, _, rest = text.partition("\n")

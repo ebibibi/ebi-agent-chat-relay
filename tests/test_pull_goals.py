@@ -215,6 +215,11 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
 
     monkeypatch.setattr(server, "_board_items", sample_items)
     sample = await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json()
+    sections = {s["id"]: s for s in sample["board"]["sections"]}
+    assert list(sections)[:2] == ["week", "overview"]
+    assert sections["tree"]["fold"] and sections["summary"]["fold"]
+    assert "順調" not in str(sections)
+    assert "Pages 6 / 10" in str(sections["overview"])
     lost = action(sample["board"], "detail/lost0")
     archived = (await send(lost))["panel"]
     assert "rebind" not in {a["id"] for a in archived["actions"]}
@@ -244,6 +249,13 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     saved = await server.work_repo.get(start.await_args.args[0])
     assert saved.title == "Practice twice" and saved.note == "Plan the week"
     assert list(saved.tags) == ["goal:" + quick[1]["id"].split("p:")[1]]
+    review = action(sample["board"], "review-week")
+    before = note.read_text()
+    await send(review)
+    request = await server.work_repo.get(start.await_args.args[0])
+    assert "02_Contexts/Work/focus.md" in request.note
+    assert "approval" in request.note or "承認" in request.note
+    assert note.read_text() == before
     ask = action(sample["board"], "ask")
     assert (
         await console.post(
