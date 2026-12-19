@@ -449,8 +449,12 @@ The open thread reloads with the board while a turn is running. Background refre
 the list anchored to the row you are reading; they do not scroll back to the selected thread.
 
 In Recent, "activity" means the thread's last message (or, for work you wrote down, its last
-edit); changing priority or snooze does not move an item. Recent shows what the board already
-loads (open threads plus the newest 50 archived threads per channel), so it needs no paging.
+edit). Changing priority or snooze does not move an item. Recent uses the items the board
+already loaded, including open threads and the newest 50 archived threads per channel.
+
+On screens 900 pixels wide or narrower, Recent initially shows up to 40 items. Tap **Show more**
+to reveal the next 40. The button shows how many items remain. Filtering searches the full
+loaded list, and keyboard navigation reveals more items as you move past the last visible row.
 
 Within the other views items sort by priority (P0 first), then overdue, then due date, then whoever has
 waited longest.
