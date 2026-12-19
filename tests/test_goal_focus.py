@@ -117,12 +117,19 @@ async def test_all_active_goals_keep_priority_and_only_reuse_matching_evidence()
     assert ask.await_count == 1
 
 
+def test_goal_review_defaults_to_24_hours():
+    from claude_discord.console.goal_schedule import DEFAULT, next_time
+
+    last = 1000
+    assert next_time(DEFAULT, last, last, 0) == last + 24 * 3600
+
+
 def test_morning_review_is_independent_of_interval():
     from datetime import datetime
 
     from claude_discord.console.goal_schedule import DEFAULT, next_time
 
-    auto = dict(DEFAULT, mode="auto")
+    auto = dict(DEFAULT, mode="auto", minutes=60)
     last = datetime(2026, 12, 19, 5, 51).timestamp()
     six = datetime(2026, 12, 19, 6).timestamp()
     assert next_time(auto, last, last, 0) == six
