@@ -26,6 +26,7 @@ from .connection_choice import apply_connection
 from .conversation_reach import ResumeSession
 from .cross_backend_handoff import ConversationHistoryReader, carry_history_across_backends
 from .execution_settings import apply_thread_execution_mode
+from .utils.tasks import drain_tasks
 
 if TYPE_CHECKING:
     from aiohttp import ClientSession
@@ -477,8 +478,7 @@ class TeamsSessionHost:
 
     async def drain(self) -> None:
         """Wait for every turn started in the background (tests, shutdown)."""
-        while self._tasks:
-            await asyncio.gather(*tuple(self._tasks), return_exceptions=True)
+        await drain_tasks(self._tasks)
 
     async def _label(self, thread_key: int) -> str:
         stored = await self._labels.get(thread_key) if self._labels is not None else None

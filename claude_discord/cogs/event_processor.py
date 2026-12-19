@@ -43,6 +43,7 @@ from claude_code_core.types import ElicitationRequest
 
 from ..claude.types import AskQuestion, MessageType, SessionState, StreamEvent, ToolUseEvent
 from ..collision import extract_written_path
+from ..utils.tasks import drain_tasks
 from .run_config import RunConfig
 
 logger = logging.getLogger(__name__)
@@ -329,8 +330,7 @@ class EventProcessor:
         that genuinely needs the answers — a test, or a shutdown path that must
         not lose them — asks for them here.
         """
-        while self._prompt_tasks:
-            await asyncio.gather(*tuple(self._prompt_tasks), return_exceptions=True)
+        await drain_tasks(self._prompt_tasks)
 
     async def cancel_prompts(self) -> None:
         """Abandon every outstanding prompt without answering it.
