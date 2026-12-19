@@ -1066,6 +1066,7 @@ function syncMessages(container, shown, background) {
     return node;
   });
   const wanted = new Set(nodes);
+  wanted.add(container.querySelector("#chat-cards"));
   for (const node of [...container.children]) if (!wanted.has(node)) node.remove();
   nodes.forEach((node, i) => {
     if (container.children[i] !== node) container.insertBefore(node, container.children[i] || null);
@@ -1104,9 +1105,16 @@ function holdReading(change) {
   return result;
 }
 
+// Keep the card editor connected even while history is loading or empty.
+function messagePlaceholder(container, text) {
+  const cards = container.querySelector("#chat-cards");
+  for (const node of [...container.children]) if (node !== cards) node.remove();
+  container.insertBefore(h("div", { class: "empty", text }), cards);
+}
+
 function fillMessages(container, { force = false, toBottom = false } = {}) {
   if (state.messagesFor !== state.open) {
-    if (!container.dataset.sig) container.replaceChildren(h("div", { class: "empty", text: T.loading }));
+    if (!container.dataset.sig) messagePlaceholder(container, T.loading);
     return;
   }
   const shown = state.showActivity ? state.messages : state.messages.filter((m) => m.kind !== "activity");
@@ -1124,7 +1132,7 @@ function fillMessages(container, { force = false, toBottom = false } = {}) {
   container.dataset.count = String(shown.length);
   const background = window.ConsoleSituation.backgroundIds(state.messages);
   if (shown.length) syncMessages(container, shown, background);
-  else container.replaceChildren(h("div", { class: "empty", text: T.no_messages }));
+  else messagePlaceholder(container, T.no_messages);
   // File rows for new answers right away: added on the next live tick they would land above the reader.
   window.ConsoleLive?.linkFiles();
   if (follow) container.scrollTop = container.scrollHeight;

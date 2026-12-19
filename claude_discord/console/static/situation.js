@@ -296,6 +296,29 @@ window.ConsoleSituation = (() => {
   }
 
   // Called from renderDetail on every redraw; rebuilds only when something it shows changed.
+  // Only the current conversation's requests belong here. The panel also covers siblings.
+  function chatCards(cards) {
+    const box = $("msgs");
+    if (!box) return;
+    let slot = $("chat-cards");
+    if (!cards.length) {
+      if (slot) { slot.remove(); updateJump(); }
+      return;
+    }
+    const secretary = window.ConsoleSecretary;
+    const key = JSON.stringify([LANG, cards, secretary.stateKey()]);
+    if (slot?.dataset.key === key) return;
+    const follow = !slot && nearBottom(box);
+    if (!slot) {
+      slot = h("ul", { id: "chat-cards", class: "sec-cards" });
+      box.append(slot);
+    }
+    slot.dataset.key = key;
+    secretary.replaceContent(slot, ...cards.map((card) => secretary.card(card)));
+    if (follow) box.scrollTop = box.scrollHeight;
+    updateJump();
+  }
+
   function render(item) {
     const body = $("d-body"), side = $("d-side");
     if (!body || !side) return;
@@ -311,7 +334,9 @@ window.ConsoleSituation = (() => {
     const written = Boolean(situation && (situation.asks.length || situation.doing.length || situation.decided.length));
     // Any thread with an open decision request shows it here, family or not (#1396).
     const own = new Set(item.thread_id ? [item.thread_id] : []);
-    const ownCards = window.ConsoleSecretary.cardsFor(own).length + window.ConsoleSecretary.deferredFor(own).length;
+    const active = window.ConsoleSecretary.cardsFor(own);
+    chatCards(active);
+    const ownCards = active.length + window.ConsoleSecretary.deferredFor(own).length;
     const show = Boolean(inFamily || written || ownCards || produced.length);
     // Alone and with nothing written: only the cards, no empty "running" or "decided".
     const cardsOnly = !inFamily && !written;

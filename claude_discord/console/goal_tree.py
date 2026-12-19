@@ -373,6 +373,7 @@ def build(
             "state": pillar.get("state", gl.STATE_ACTIVE),
             "done_when": pillar.get("done_when"),
             "due": pillar.get("due"),
+            "due_note": pillar.get("due_note"),
             "focus": pillar.get("focus"),
             "metrics": pillar.get("metrics") or [],
             "line": pillar.get("line"),

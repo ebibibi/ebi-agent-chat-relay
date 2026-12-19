@@ -96,6 +96,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Console's web app manifest loads behind a reverse proxy that authenticates with a cookie
+  (#2022). The browser asked for it without cookies, so the proxy redirected it to the identity
+  provider and the Content Security Policy blocked it on every page load.
+
 - The goal tree no longer greys out projects opened from a "+ show" line (#1977). Under the state
   filter a line names the states it hides, with one button that shows them all.
 - Tagging a finished thread as a parent no longer knocks its ✅ off the front of its title.

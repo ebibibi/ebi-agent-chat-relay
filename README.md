@@ -39,12 +39,15 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 Running several agents is easy; keeping track of them is the hard part. The console answers one
 question first: **"what do I do now?"**
 
-- **Goals** — **This week** highlights up to two active goals. Overdue dates and dates in the
-  next seven days come first, followed by goals with a recorded focus. The list uses goal
-  deadlines and milestone dates without calling AI.
-  **Review goals with AI** starts a conversation only after you confirm and uses your normal
-  AI allowance. The agent reviews recent work, suggests what to prioritize or defer, and
-  asks for approval in the conversation before editing your goals note.
+- **Goals** — **Goals and outcomes** lists each active goal’s success criteria before its metrics.
+  Under **AI review and next steps**, select **Review goals with AI** and confirm to start
+  a conversation using your normal AI allowance. The agent reviews recent work, suggests
+  what to prioritize or defer, and asks for approval before editing your goals note.
+  The board shows the dated report and a link to the conversation. Changing the goals note
+  hides the previous cross-project report. If you enable daily reviews, the board also
+  shows up to three recent daily reports.
+  Expand **Dates and focus** to see up to two active goals selected by date and recorded
+  focus without calling AI.
   Open a goal to see its completion criteria, due date, milestones and linked Workspace tasks.
   You can open a task’s thread, delegate the task, check it off or add another task.
   Goals can embed HTTPS dashboards from origins you allow. The 7- and 30-day breakdowns

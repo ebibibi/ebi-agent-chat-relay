@@ -86,6 +86,7 @@ window.ConsoleSecretary = (() => {
   const on = () => true;
   let summary = null;
   // Cards answered here, until the board shows the thread moving: id -> the text sent.
+  const sending = new Set();
   const sent = new Map();
   const drafts = {};
   // Per request: the detail is unfolded, the person is writing an answer of their own.
@@ -150,7 +151,7 @@ window.ConsoleSecretary = (() => {
     if (item && window.ConsoleSituation) window.ConsoleSituation.render(item);
   }
   // What the panel's redraw key needs to know about the cards' own state.
-  const stateKey = () => JSON.stringify([[...sent], [...writingOwn], [...asking],
+  const stateKey = () => JSON.stringify([[...openDetail], [...sent], [...writingOwn], [...asking],
     document.activeElement?.closest(".sec-card")?.dataset.requestId || null]);
 
   // Retain the connected editing card AND its ancestor chain. Moving even the same
@@ -228,6 +229,9 @@ window.ConsoleSecretary = (() => {
     const files = withFiles ? window.ConsolePaste.ready(pasteKey(card)) : [];
     if (files === null) { toast(T.paste_wait); return false; }
     if (!text && !files.length) return false;
+    if (sending.has(card.request_id) || sent.has(card.request_id)) return false;
+    sending.add(card.request_id);
+    const inChat = button?.closest("#chat-cards");
     if (button) button.disabled = true;
     const scroller = scrollerOf(button);
     try {
@@ -242,13 +246,15 @@ window.ConsoleSecretary = (() => {
       record("answer", card.id, Number.isFinite(waited) ? { waited_seconds: waited } : {});
       toast(S().sent);
       redraw();
-      toTop(scroller);
+      if (!inChat) toTop(scroller);
       refresh();
       return true;
     } catch (err) {
       toast(err.message);
       if (button) button.disabled = false;
       return false;
+    } finally {
+      sending.delete(card.request_id);
     }
   }
 
@@ -271,7 +277,7 @@ window.ConsoleSecretary = (() => {
   function replyForm(card) {
     const s = S();
     const input = h("textarea", { class: "sec-reply", rows: "6", maxlength: "4000", placeholder: s.reply_ph,
-      "aria-label": s.reply_ph, oninput: (e) => { drafts[card.request_id] = e.target.value;
+      "aria-label": s.reply_ph, oninput: (e) => { drafts[card.request_id] = e.target.value; twins(e.target, "sec-reply");
         e.target.style.height = `${Math.max(e.target.offsetHeight, e.target.scrollHeight + 2)}px`; } });
     input.value = drafts[card.request_id] || "";
     const sendBtn = h("button", { type: "submit", class: "btn primary", text: s.send });
@@ -369,10 +375,13 @@ window.ConsoleSecretary = (() => {
     field.value = values[card.request_id] || "";
     return field;
   }
-  // The controls may be drawn twice (above and under the unfolded detail): keep the twin in step.
+  // The same request can be edited in chat, the panel and the secretary list.
+  function copies(field, selector) {
+    const id = field.closest(".sec-card")?.dataset.requestId;
+    return id ? document.querySelectorAll(`.sec-card[data-request-id="${CSS.escape(id)}"] ${selector}`) : [];
+  }
   function twins(field, cls) {
-    const owner = field.closest(".sec-card");
-    if (owner) for (const other of owner.querySelectorAll(`.${cls}`)) if (other !== field) other.value = field.value;
+    for (const other of copies(field, `.${cls}`)) if (other !== field) other.value = field.value;
   }
   function commentField(card) {
     const s = S();
@@ -438,8 +447,7 @@ window.ConsoleSecretary = (() => {
       h("input", { type: "checkbox", checked: set.has(i) ? "" : null,
         "data-box": String(i), onchange: (e) => {
           if (e.target.checked) set.add(i); else set.delete(i);
-          const owner = e.target.closest(".sec-card");
-          if (owner) for (const box of owner.querySelectorAll(`.sec-checks input[data-box="${i}"]`)) box.checked = e.target.checked;
+          for (const box of copies(e.target, `.sec-checks input[data-box="${i}"]`)) box.checked = e.target.checked;
         } }),
       h("b", { text: o.label }), o.effect && o.effect !== o.label ? document.createTextNode(`${s.sep}${o.effect}`) : null))));
     const send = h("button", { type: "button", class: "btn primary", text: s.send_checked, onclick: (e) => {
@@ -454,7 +462,7 @@ window.ConsoleSecretary = (() => {
     const spec = c.input || { kind: "text" };
     const field = valueField(card, spec.kind, spec.placeholder, spec.multiline);
     const chips = (spec.suggestions || []).map((t) => h("button", { type: "button", class: "chip sec-suggest", text: t,
-      onclick: () => { values[card.request_id] = t; field.value = t; field.focus(); } }));
+      onclick: () => { values[card.request_id] = t; field.value = t; twins(field, "sec-value"); field.focus(); } }));
     return [valueRow(card, field, (button) => choose(card, [], button)),
       chips.length ? h("div", { class: "sec-chips" }, ...chips) : null,
       c.options.length ? h("div", { class: "sec-buttons" }, ...c.options.map((o, i) => optionButton(card, o, i))) : null];

@@ -66,6 +66,11 @@ async function checkFamilies(page) {
         const card=page.locator('#page-board [data-node^="p:"]').first();
         const home=page.locator('#page-board');
         await home.locator('[data-node^="map:"]').first().waitFor();
+        if (!flat) {
+          const report=home.locator('[data-section="report"]');
+          assert.equal((await report.innerText()).includes('6ページの制作'),name==='desktop');
+          assert((await home.locator('[data-section="overview"]').innerText()).includes('the client signs off'));
+        }
         const firstGoal=home.locator('[data-node^="map:"]').first();
         assert(await firstGoal.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
         await page.screenshot({path:path.join(process.env.GOAL_SHOTS,name+'-home.png')});

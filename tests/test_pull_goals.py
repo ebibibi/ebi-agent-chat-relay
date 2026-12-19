@@ -216,7 +216,9 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     monkeypatch.setattr(server, "_board_items", sample_items)
     sample = await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json()
     sections = {s["id"]: s for s in sample["board"]["sections"]}
-    assert list(sections)[:2] == ["week", "overview"]
+    assert list(sections)[:3] == ["overview", "report", "week"]
+    assert "the client signs off" in str(sections["overview"])
+    assert sections["week"]["fold"]
     assert sections["tree"]["fold"] and sections["summary"]["fold"]
     assert "順調" not in str(sections)
     assert "Pages 6 / 10" in str(sections["overview"])
@@ -256,6 +258,43 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     assert "02_Contexts/Work/focus.md" in request.note
     assert "approval" in request.note or "承認" in request.note
     assert note.read_text() == before
+    assert "🧭 GOAL-REPORT" in request.note
+    from claude_discord.console.conversations import ConversationRepository
+
+    repo = ConversationRepository(str(tmp_path / "sessions.db"))
+    await repo.init_db()
+    await repo.create(42, "Review")
+    monkeypatch.setattr(server, "conversations", repo)
+
+    async def report():
+        data = await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json()
+        return str(next(s for s in data["board"]["sections"] if s["id"] == "report"))
+
+    await repo.append(
+        42, author="person", is_bot=False, content="🧭 GOAL-REPORThiddenEND-GOAL-REPORT"
+    )
+    assert "hidden" not in await report()
+    await repo.append(
+        42, author="agent", is_bot=True, content="🧭 GOAL-REPORTEvidence 1END-GOAL-REPORT"
+    )
+    assert "Evidence 1" in await report()
+    await repo.append(42, author="agent", is_bot=True, content="Private follow-up")
+    assert "Private follow-up" not in await report()
+    await repo.append(
+        42, author="agent", is_bot=True, content="🧭 GOAL-REPORTEvidence 2END-GOAL-REPORT"
+    )
+    assert "Evidence 2" in await report()
+    from claude_discord.console.goal_report import daily
+
+    cycle = dict(title="Website", reports=["43", "42"], status="started")
+    widgets = await daily(repo, {"p:launch": cycle}, lambda ja, en: en)
+    assert widgets[0]["text"] == "Evidence 2"
+    assert widgets[1]["ids"] == ["42"]
+    cycle["status"] = "changed"
+    assert not await daily(repo, {"p:launch": cycle}, lambda ja, en: en)
+    note.write_text(before + "\nChanged goal\n")
+    assert "Evidence 2" not in await report()
+    note.write_text(before)
     ask = action(sample["board"], "ask")
     assert (
         await console.post(
@@ -284,6 +323,13 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
                 json.dumps(await response.json(), ensure_ascii=False, indent=2)
             )
     if os.getenv("GOAL_SHOTS"):
+        await repo.append(
+            42,
+            author="agent",
+            is_bot=True,
+            content="🧭 GOAL-REPORT\n12/18　6ページの制作を確認。顧客の承認記録は未確認です。"
+            "\n次は、公開前の確認を誰に依頼するか決めましょう。\nEND-GOAL-REPORT",
+        )
         proc = await asyncio.create_subprocess_exec(
             "node", str(Path(__file__).with_name("pull_goals.cjs")), str(console.make_url("/"))
         )
@@ -578,3 +624,39 @@ async def test_explicit_goal_ids(console, notes, tmp_path, monkeypatch):
 
     assert action(panel, "refine")["confirm"]
     assert action(board, "edit/p:launch")["form"] == action(panel, "edit")["form"]
+
+
+async def test_due_annotation_survives_board_and_edit(console, notes, tmp_path, monkeypatch):
+    setup(SimpleNamespace(console=console.console_server), notes, tmp_path, monkeypatch)
+    note = notes / "02_Contexts/Work/focus.md"
+    await preview(console, True)
+    original = note.read_text()
+    for tree, date, annotation, iso in [
+        ("1", "2027-04", "（公開済みの教材は対象外）", "2027-04-30"),
+        ("0", "2027-04-15", " (after review)", "2027-04-15"),
+    ]:
+        monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", tree)
+        note.write_text(original.replace("2026-12-20", date + annotation))
+        board = (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
+        sections = {s["id"]: s for s in board["sections"]}
+        for key in ("overview", "tree"):
+            node = sections[key]["widgets"][0]["nodes"][0]
+            assert annotation.strip() in node["sub"]
+        assert iso in str(sections["overview"])
+        detail = next(a for a in board["actions"] if a["id"].startswith("detail/p:"))
+        response = await console.post(
+            URL + "/actions", headers=WRITE, json={"id": detail["id"], "token": "read"}
+        )
+        panel = (await response.json())["panel"]
+        assert annotation.strip() in str(panel["sections"])
+        edit = next(a for a in panel["actions"] if a["id"] == "edit")
+        values = {f["id"]: f["initial"] for f in edit["form"]}
+        assert values["due"] == date + annotation
+        values["done_when"] = "Approved"
+        saved = await console.post(
+            URL + "/actions",
+            headers=WRITE,
+            json=dict(id="edit", token=edit["token"], scope=detail["id"][7:], values=values),
+        )
+        assert saved.status == 200
+        assert date + annotation in note.read_text()
