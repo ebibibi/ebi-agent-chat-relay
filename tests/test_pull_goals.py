@@ -218,7 +218,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     monkeypatch.setattr(server, "_board_items", sample_items)
     sample = await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json()
     sections = {s["id"]: s for s in sample["board"]["sections"]}
-    assert list(sections)[:3] == ["overview", "report", "week"]
+    assert list(sections)[:4] == ["request", "overview", "report", "week"]
     assert "the client signs off" in str(sections["overview"])
     assert sections["week"]["fold"]
     assert sections["tree"]["fold"] and sections["summary"]["fold"]
@@ -253,6 +253,15 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     saved = await server.work_repo.get(start.await_args.args[0])
     assert saved.title == "Practice twice" and saved.note == "Plan the week"
     assert list(saved.tags) == ["goal:" + quick[1]["id"].split("p:")[1]]
+    request_action = action(sample["board"], "goal-request")
+    await send(request_action, text="Check my notes", target="")
+    unbound = await server.work_repo.get(start.await_args.args[0])
+    assert not any(tag.startswith("goal:") for tag in unbound.tags)
+    target = request_action["form"][1]["options"][0]
+    await send(request_action, text="Review progress\nFind gaps", target=target)
+    sent = await server.work_repo.get(start.await_args.args[0])
+    assert sent.title == "Review progress" and sent.note == "Find gaps"
+    assert list(sent.tags) == ["goal:" + gl.goal_id("Launch the website")]
     review = action(sample["board"], "review-week")
     before = note.read_text()
     await send(review)
@@ -619,6 +628,77 @@ async def test_explicit_goal_ids(console, notes, tmp_path, monkeypatch):
     )
     panel = (await response.json())["panel"]
     assert any(a["id"] == "edit" for a in panel["actions"])
+    assert "edit/p:launch" in str(sections["overview"])
+
+    def action(board, key):
+        return next(a for a in board["actions"] if a["id"] == key)
+
+    assert action(panel, "refine")["confirm"]
+    assert action(board, "edit/p:launch")["form"] == action(panel, "edit")["form"]
+
+
+async def test_due_annotation_survives_board_and_edit(console, notes, tmp_path, monkeypatch):
+    setup(SimpleNamespace(console=console.console_server), notes, tmp_path, monkeypatch)
+    note = notes / "02_Contexts/Work/focus.md"
+    await preview(console, True)
+    original = note.read_text()
+    for tree, date, annotation, iso in [
+        ("1", "2027-04", "（公開済みの教材は対象外）", "2027-04-30"),
+        ("0", "2027-04-15", " (after review)", "2027-04-15"),
+    ]:
+        monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", tree)
+        note.write_text(original.replace("2026-12-20", date + annotation))
+        board = (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
+        sections = {s["id"]: s for s in board["sections"]}
+        for key in ("overview", "tree"):
+            node = next(w for w in sections[key]["widgets"] if w["type"] == "tree")["nodes"][0]
+            assert annotation.strip() in node["sub"]
+        assert iso in str(sections["overview"])
+        detail = next(a for a in board["actions"] if a["id"].startswith("detail/p:"))
+        response = await console.post(
+            URL + "/actions", headers=WRITE, json={"id": detail["id"], "token": "read"}
+        )
+        panel = (await response.json())["panel"]
+        assert annotation.strip() in str(panel["sections"])
+        edit = next(a for a in panel["actions"] if a["id"] == "edit")
+        values = {f["id"]: f["initial"] for f in edit["form"]}
+        assert values["due"] == date + annotation
+        values["done_when"] = "Approved"
+        saved = await console.post(
+            URL + "/actions",
+            headers=WRITE,
+            json=dict(id="edit", token=edit["token"], scope=detail["id"][7:], values=values),
+        )
+        assert saved.status == 200
+        assert date + annotation in note.read_text()
+
+
+async def test_axis_and_project_request(console, notes, tmp_path, monkeypatch):
+    setup(SimpleNamespace(console=console.console_server), notes, tmp_path, monkeypatch)
+    note = notes / "02_Contexts/Work/focus.md"
+    note.write_text("> **大切にする2つの軸**　仕事（1）、趣味（2）。\n" + note.read_text())
+    await preview(console, True)
+
+    async def read():
+        return (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
+
+    async def click(board, key):
+        a = next(a for a in board["actions"] if a["id"] == key)
+        response = await console.post(
+            URL + "/actions", headers=WRITE, json=dict(id=key, token=a["token"])
+        )
+        assert response.status == 200
+        return await response.json()
+
+    await click(await read(), "axis-1")
+    board = await read()
+    assert "Hire someone" not in str(board["sections"])
+    assert "goal-activity-" in str(board["sections"])
+    detail = next(a for a in board["actions"] if a["id"].startswith("detail/p:"))
+    panel = (await click(board, detail["id"]))["panel"]
+    assert "project-0" in str(panel["sections"])
+    await click(board, "axis-0")
+    assert "Hire someone" in str((await read())["sections"])
 
 
 @pytest.mark.parametrize("tree", [True, False])
@@ -645,7 +725,8 @@ async def test_monthly_detail(console, notes, tmp_path, monkeypatch, tree):
         [dict(through=today, observed=today, source="A", value=1234)],
     )
     board = await (await console.get(URL + "/board?lang=en", headers=AUTH)).json()
-    assert "1,234 people" in str(board)
+    overview = next(s for s in board["board"]["sections"] if s["id"] == "overview")
+    assert "1,234 people" in str(overview)
     response = await console.post(
         URL + "/actions?lang=en", headers=WRITE, json={"id": "detail/p:" + key, "token": "read"}
     )

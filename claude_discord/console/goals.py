@@ -398,7 +398,10 @@ def _goal(parsed: Parsed, block: Block) -> dict[str, Any]:
             project_text.append(parsed_field[2])
     done_label, done_value, _ = found.get("done_when", ("", "", -1))
     due_value = found.get("due", ("", "", -1))[1]
-    due = parse_due(due_value) or parse_due(done_label)
+    due = parse_due(due_value)
+    # Keep the original editable value separate from the date used for sorting.
+    prefix = _YMD.match(due_value) or _YM.match(due_value)
+    annotation = plain(due_value[prefix.end() :]) if prefix and due else ""
     return {
         "id": goal_id(title),
         "number": number,
@@ -406,7 +409,9 @@ def _goal(parsed: Parsed, block: Block) -> dict[str, Any]:
         "heading": raw_title,
         "state": state,
         "done_when": plain(done_value) or None,
-        "due": due,
+        "due": due or parse_due(done_label),
+        "due_source": due_value if due else None,
+        "due_note": annotation,
         "why": plain(found.get("why", ("", "", -1))[1]) or None,
         "line": block.start + 1,
         "links": links,
@@ -831,7 +836,7 @@ def build(
         out_goals.append(
             {
                 **{k: goal[k] for k in ("id", "number", "title", "state", "done_when", "due")},
-                **{k: goal[k] for k in ("why", "line")},
+                **{k: goal[k] for k in ("due_source", "due_note", "why", "line")},
                 "projects": [project_view(p) for p in goal["projects"]],
                 "contexts": [
                     {"path": c, "name": PurePosixPath(c).name} for c in goal.get("contexts") or ()
@@ -1017,6 +1022,14 @@ def edit(text: str, action: dict[str, Any], *, sections: tuple[str, ...] = SECTI
         )
     block = _find(parsed, str(action.get("id") or ""))
     if op == "update":
+        # Forms send every field. Preserve raw Markdown for unchanged display values
+        # (especially month-only deadlines with explanatory notes).
+        current = _goal(parsed, block)
+        action = {
+            k: v
+            for k, v in action.items()
+            if k not in ("title", "due", "done_when") or v != (current[k] or "")
+        }
         state, number, raw = _split_heading(lines[block.start][4:])
         result = list(lines)
         if "title" in action:

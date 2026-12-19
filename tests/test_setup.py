@@ -11,10 +11,11 @@ from claude_discord.setup import BridgeComponents, setup_bridge
 
 def _make_bot() -> MagicMock:
     bot = MagicMock()
-    bot.loop = MagicMock()
-    # This setup stub has no activity tracker. Avoid starting a real polling task
-    # that awaits a mock and can leak an asyncio error into a later test.
+    # MagicMock invents both attributes on access. Registration tests have no
+    # live tracker or registry and must not spawn a Discord polling task.
     bot.file_activity = None
+    bot.session_registry = None
+    bot.loop = MagicMock()
     bot.add_cog = AsyncMock()
     return bot
 
@@ -40,6 +41,12 @@ async def test_setup_bridge_registers_core_cogs(tmp_path: object) -> None:
     )
 
     cog_names = [call.args[0].__class__.__name__ for call in bot.add_cog.call_args_list]
+    watcher = next(
+        call.args[0]
+        for call in bot.add_cog.call_args_list
+        if type(call.args[0]).__name__ == "CollisionWatchCog"
+    )
+    assert watcher.watch.get_task() is None
     assert "ClaudeChatCog" in cog_names
     assert "SessionManageCog" in cog_names
     assert "SkillCommandCog" in cog_names

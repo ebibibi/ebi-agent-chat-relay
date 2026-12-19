@@ -201,3 +201,51 @@ def test_quiet_seconds_from_env(monkeypatch) -> None:
     assert quiet_seconds_from_env() == 60
     monkeypatch.setenv("CCDB_RESTART_QUIET_SECONDS", "soon")
     assert quiet_seconds_from_env() == 900
+
+
+async def test_idle_only_admits_work_until_all_deliveries_finish() -> None:
+    slots = SessionSlotScheduler(1)
+    world = _World()
+    restart = AsyncMock()
+    reservation = _reservation(slots, world, restart)
+    first = await slots.acquire(1)
+    reservation.reserve(idle_only=True)
+    await _settle()
+    assert not slots.held
+    second = asyncio.create_task(slots.acquire(2))
+    await _settle()
+    assert reservation.status()["waiting"] == 1
+    slots.release(first)
+    lease = await asyncio.wait_for(second, 1)
+    delivered = slots.begin_finishing(2)
+    slots.release(lease)
+    await _settle()
+    assert reservation.status()["finishing"] == 1
+    assert not slots.held
+    restart.assert_not_called()
+    world.act()
+    delivered()
+    await _settle()
+    restart.assert_awaited_once()
+
+
+async def test_idle_only_checks_queue_and_respects_postponement() -> None:
+    slots = SessionSlotScheduler(1)
+    slots.hold()
+    pending = asyncio.create_task(slots.acquire(1))
+    await _settle()
+    world = _World()
+    restart = AsyncMock()
+    reservation = _reservation(slots, world, restart)
+    reservation.reserve(idle_only=True)
+    await _settle()
+    restart.assert_not_called()
+    assert reservation.postpone(60)
+    slots.unhold()
+    slots.release(await pending)
+    await _settle()
+    restart.assert_not_called()
+    world.now += 60
+    world.act()
+    await _settle()
+    restart.assert_awaited_once()

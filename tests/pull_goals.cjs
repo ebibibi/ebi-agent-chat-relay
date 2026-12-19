@@ -66,11 +66,18 @@ async function checkFamilies(page) {
         const card=page.locator('#page-board [data-node^="p:"]').first();
         const home=page.locator('#page-board');
         await home.locator('[data-node^="map:"]').first().waitFor();
+        assert.equal(await home.locator('[data-section="overview"] summary').count(),3);
+        await home.locator('[data-section="overview"] summary').first().click();
+        assert(await home.locator('[data-section="overview"] details').first().evaluate(el=>el.open));
         if (!flat) {
           const report=home.locator('[data-section="report"]');
           assert.equal((await report.innerText()).includes('6ページの制作'),name==='desktop');
           assert((await home.locator('[data-section="overview"]').innerText()).includes('the client signs off'));
         }
+        const request=home.locator('[data-section="request"] textarea');
+        assert(await request.isVisible());
+        await request.fill('Check this goal');
+        await request.fill('');
         const firstGoal=home.locator('[data-node^="map:"]').first();
         assert(await firstGoal.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
         await page.screenshot({path:path.join(process.env.GOAL_SHOTS,name+'-home.png')});
@@ -88,7 +95,7 @@ async function checkFamilies(page) {
         if(flat){
           const board=page.locator('#page-board');
           for(const label of ['進行中 2 / 上限 5','期限 2026-12-20','Launch the website']){
-            const el=board.getByText(label).first();
+            const el=board.getByText(label).filter({visible:true}).first();
             await el.waitFor();
             assert(await el.evaluate(e=>{
               const r=e.getBoundingClientRect();
@@ -236,11 +243,11 @@ async function checkFamilies(page) {
           }))});
           ConsoleBoards.reload();
         });
-        const cards=page.locator('#page-board .sec-title');
+        const cards=page.locator('#page-board [data-goal-cards] .sec-title:visible');
         await cards.first().waitFor();
         assert.match(await cards.first().innerText(),/Decision 2/);
         const reply=page.waitForRequest('**/items/t2/reply');
-        await page.getByRole('button',{name:'Approve 2'}).first().click();
+        await home.locator('[data-goal-cards]').getByRole('button',{name:'Approve 2'}).first().click();
         assert.equal((await reply).postDataJSON().request_id,2);
         await page.close();
         assert.deepEqual(errors,[]);

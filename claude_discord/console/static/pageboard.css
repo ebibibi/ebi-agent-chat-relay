@@ -142,3 +142,10 @@ a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
 .pb-track { display: flex; height: 12px; background: var(--line); position: relative; border-radius: 3px; }
 .pb-track b { position: absolute; top: -3px; height: 18px; border-left: 2px solid currentColor; }
 .pb-stat:has(.pb-months) .pb-stat-more { white-space: pre-line; }
+[data-section="request"] .pb-field:first-child { flex-grow: 3; }
+[data-section="request"] .pb-field { grid-template-columns: minmax(0,1fr); }
+@media (max-width:600px) {
+  [data-section="request"] .pb-form { padding:8px; gap:6px; }
+  [data-section="request"] .pb-field + .pb-field { flex:1 1 120px; }
+  [data-section="request"] .pb-form > button { width:auto; }
+}

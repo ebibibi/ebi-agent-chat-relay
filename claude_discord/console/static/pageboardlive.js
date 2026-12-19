@@ -220,7 +220,7 @@ window.ConsoleBoardLive = (() => {
           : f.type === "choice"
             ? h("select", attrs, h("option", { value: "", text: "—" }), options())
             : f.type === "multiline"
-              ? h("textarea", { rows: 2, ...attrs })
+              ? h("textarea", { rows: Math.min(6, Math.max(2, Math.ceil((f.initial || "").length / 18))), ...attrs })
               : h("input", {
                   type: f.type === "datetime" ? "datetime-local" : f.type,
                   list,
@@ -274,6 +274,9 @@ window.ConsoleBoardLive = (() => {
             return entries[0].input.focus();
           }
           if (!(await invoke(slug, a, values))) return;
+          if (slug === "goals-preview" && a.id === "goal-request") {
+            for (const {input, f} of entries) if (input.value === values[f.id]) input.value = "";
+          }
         }
         entries.forEach(e => { e.files?.clear(); if(e.draft) { try { sessionStorage.removeItem(e.draft); } catch {} } });
         close?.();
@@ -369,6 +372,24 @@ window.ConsoleBoardLive = (() => {
     function live(w, key) {
       if (w.type === "decisions") {
         const cards = ConsoleSecretary.cardsFor(new Set(w.ids));
+        if (slug === "goals-preview" && w.id.startsWith("goal-activity-")) {
+          const ids = new Set(w.ids);
+          const items = state.items.filter(i => ids.has(i.thread_id) && !i.archived);
+          const monday = new Date();
+          monday.setHours(0,0,0,0);
+          monday.setDate(monday.getDate() - (monday.getDay()+6)%7);
+          const running = items.filter(i => i.running || i.status === "running");
+          const done = items.filter(i => i.bucket === "done" && new Date(i.updated_at) >= monday);
+          const ja = document.documentElement.lang === "ja";
+          const group = (label, list, render) => h("details", {},
+            h("summary", {text: label+" "+list.length+(ja?"件":"")}), list.map(render));
+          const row = i => h("a", {href:"#focus/"+encodeURIComponent(i.id), text:i.title, style:{display:"block"}});
+          return {sig:[running,done,cards,ConsoleSecretary.stateKey()],draw:()=>h("div",
+            {class:"pb-facet",title:ja?"目標に紐づく会話。今週完了は月曜以降に更新された完了会話":"Linked threads. Done counts completed threads updated since Monday."},
+            group(ja?"🤖 実行中":"🤖 Running", running,row),
+            group(ja?"✅ 今週完了（概数）":"✅ Done this week (approx.)",done,row),
+            group(ja?"🙋 判断待ち":"🙋 Decisions",cards,c=>row({id:c.id,title:c.card.title})))};
+        }
         return {
           sig: [cards, ConsoleSecretary.stateKey()],
           draw: () =>
@@ -402,6 +423,7 @@ window.ConsoleBoardLive = (() => {
     }
     return {
       live,
+      goalBoard: slug === "goals-preview",
       action: id => map.get(id),
       form: (action, close) => form(slug, action, close),
       button: actionButton,
