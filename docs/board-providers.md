@@ -15,6 +15,12 @@ The Board pages switch still gates optional providers, push boards and daily fol
 The existing Goal tree preview controls tree placement, checks, updates and scoped questions.
 Without it, the board uses the flat dashboard. A missing note offers the current setup form.
 
+The built-in board shares the [Focus capture box](goals.md#delegate-and-track-work).
+When the `goal-request` action offers a `target` choice, its `goal_ids` array pairs each
+label in `options` with an ID in the same order. Each ID is `g` followed by eight lowercase
+hexadecimal digits. If the choice omits `goal_ids`, the Console keeps the board’s own
+request form so older providers can resolve labels.
+
 The **Manage** button loads controls for one node. An active pillar with completion criteria can
 opt into daily follow-up when both previews are on. It uses normal agent permissions and quota. Its prompt limits work to
 research, drafts and scoped notes. This is a prompt instruction, not process isolation. The
