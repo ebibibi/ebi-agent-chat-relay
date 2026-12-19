@@ -38,6 +38,8 @@ jobs:
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: write
+      pull-requests: read
+      actions: write  # Retry cancelled bump CI only
 
     steps:
       - name: Checkout repository
@@ -83,25 +85,40 @@ jobs:
           echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
           echo "release_tag=v$RELEASE_VERSION"    >> "$GITHUB_OUTPUT"
 
-      - name: Skip when a bump PR is already open
+      - name: Check pending bump CI before skipping
         id: existing
         if: steps.mode.outputs.mode == 'patch-bump'
         env:
-          GH_TOKEN: ${{ secrets.ADMIN_PAT }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # Filtered locally rather than with the `head:` search qualifier,
           # which matches whole branch names and not this prefix.
           OPEN=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open \
-            --json number,headRefName --limit 100 \
-            --jq '[.[] | select(.headRefName | startswith("auto/bump-"))]')
+            --json number,headRefName,headRefOid,isCrossRepository,baseRefName --limit 100 \
+            --jq '[.[] | select(.isCrossRepository == false and .baseRefName == "main") | select(.headRefName | startswith("auto/bump-"))]')
 
           if [ "$(echo "$OPEN" | jq length)" -gt 0 ]; then
-            # main has not moved while that PR is open, so it already targets
-            # the exact version this run would produce. Merges that land in
-            # the meantime collapse into one patch bump, which is intended.
-            NUMBER=$(echo "$OPEN" | jq -r '.[0].number')
-            echo "::notice::Bump PR #$NUMBER is already open; nothing to do."
+            # Coalesce merges, but never silently hide a broken bump (#2083).
+            NUMBER=$(jq -r '.[0].number' <<< "$OPEN")
+            HEAD_SHA=$(jq -r '.[0].headRefOid' <<< "$OPEN")
+            BRANCH=$(jq -r '.[0].headRefName' <<< "$OPEN")
+            RUNS=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+              --method GET -f event=pull_request -f head_sha="$HEAD_SHA" -f branch="$BRANCH")
+            RUN=$(jq -c --arg repo "$GITHUB_REPOSITORY" \
+              '[.workflow_runs[] | select(.head_repository.full_name == $repo)][0]' <<< "$RUNS")
+            RESULT=$(jq -r '.conclusion // "pending"' <<< "$RUN")
+            URL=$(jq -r '.html_url' <<< "$RUN")
+            if [[ "$RESULT" == cancelled && $(jq -r '.run_attempt' <<< "$RUN") == 1 ]]; then
+              ID=$(jq -er '.id | numbers' <<< "$RUN")
+              echo "::warning::Retrying cancelled CI once for bump PR #$NUMBER ($URL)"
+              gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$ID/rerun"
+            elif [[ "$RESULT" != pending && "$RESULT" != success ]]; then
+              echo "::error::Bump PR #$NUMBER blocked by CI ($RESULT). Inspect $URL"
+              exit 1
+            else
+              echo "::notice::Bump PR #$NUMBER already open (CI: $RESULT)."
+            fi
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
