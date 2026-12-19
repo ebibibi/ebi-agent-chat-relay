@@ -313,7 +313,9 @@ class ConsoleRig(ParityRig):
 
     async def drain(self) -> None:
         while self.host._tasks:
-            await asyncio.gather(*tuple(self.host._tasks), return_exceptions=True)
+            # gather() can return synchronously for finished tasks on Python 3.13.
+            # Let the host's done callbacks remove them before checking again.
+            await asyncio.wait(tuple(self.host._tasks))
 
 
 # ---------------------------------------------------------------------------

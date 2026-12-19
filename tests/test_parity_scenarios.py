@@ -7,6 +7,7 @@ otherwise the page would keep sending people away from something that works.
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,7 @@ import pytest
 from claude_code_core.conformance import check_frontend
 from claude_code_core.frontend import SessionFrontend
 from claude_discord.parity import load_matrix
-from tests.parity_rigs import RIGS, ParityRig, build_rig
+from tests.parity_rigs import RIGS, ConsoleRig, ParityRig, build_rig
 from tests.parity_scenarios import SCENARIOS
 
 ROWS = load_matrix()
@@ -85,3 +86,13 @@ async def test_scenario_matches_the_matrix(
             "claude_discord/parity/matrix.toml to yes and regenerate docs/parity.md "
             f"(it was recorded as a gap: {cell.reason})"
         )
+
+
+async def test_console_drain_runs_pending_cleanup_for_finished_tasks(tmp_path: Path) -> None:
+    rig = ConsoleRig(str(tmp_path / "sessions.db"), tmp_path)
+    task = asyncio.create_task(asyncio.sleep(0))
+    await task
+    rig.host._tasks.add(task)
+    task.add_done_callback(rig.host._tasks.discard)
+    await rig.drain()
+    assert not rig.host._tasks
