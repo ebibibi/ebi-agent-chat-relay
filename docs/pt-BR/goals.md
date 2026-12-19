@@ -20,7 +20,7 @@ Para pedir ajuda, escolha **Open** → **Refine with AI**. Uma nova conversa mos
 
 ## Delegar e acompanhar o trabalho
 
-Digite o pedido em **Ask AI to work**, no topo, e selecione **Send to AI**. Se escolher uma meta, a nova conversa ficará vinculada a ela. No cabeçalho da conversa, selecione uma meta, **No goal** para impedir a atribuição automática ou **Automatic** para voltar a usar o projeto e as demais regras. Responda aos cartões abaixo dos critérios de cada meta ou em **Unlinked decisions**.
+Use o mesmo campo de entrada do Focus. Escolha um espaço de trabalho ou mantenha a atribuição automática. Se quiser, fixe a tarefa ou anexe arquivos. Depois, pressione Ctrl+Enter (⌘+Enter no Mac). Ative o início imediato para delegar a tarefa à IA ou deixe essa opção desativada para salvá-la como pendente. Se escolher uma meta, a nova conversa ficará vinculada a ela. No cabeçalho da conversa, selecione uma meta, **No goal** para impedir a atribuição automática ou **Automatic** para voltar a usar o projeto e as demais regras. Responda aos cartões abaixo dos critérios de cada meta ou em **Unlinked decisions**.
 
 Abra **Projects and decisions** na meta para ver marcos e tarefas pendentes. Edite a situação ou o pedido em **Check or delegate** e selecione **Send to AI** para iniciar uma conversa do projeto. Confirme **Check with AI** para comparar registros e conversas em uma nova conversa. **Open milestone note** aparece quando é possível identificar o projeto.
 

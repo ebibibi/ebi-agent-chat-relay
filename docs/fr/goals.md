@@ -20,7 +20,7 @@ Pour demander conseil, choisissez **Open** → **Refine with AI**. Un nouveau fi
 
 ## Déléguer et suivre le travail
 
-Saisissez votre demande en haut dans **Ask AI to work**, puis choisissez **Send to AI**. Sélectionnez un objectif pour y rattacher le nouveau fil. Dans son en-tête, choisissez un objectif, **No goal** pour bloquer l’affectation automatique ou **Automatic** pour rétablir l’affectation par projet et les autres règles. Répondez aux cartes de décision sous les critères de chaque objectif ou dans **Unlinked decisions**.
+Utilisez le même champ de saisie que dans Focus. Choisissez un espace de travail ou conservez l’affectation automatique. Vous pouvez épingler la tâche ou joindre des fichiers avant d’appuyer sur Ctrl+Enter (⌘+Enter sur Mac). Activez le démarrage immédiat pour confier la tâche à l’IA ou laissez cette option désactivée pour enregistrer la tâche à faire. Sélectionnez un objectif pour y rattacher le nouveau fil. Dans son en-tête, choisissez un objectif, **No goal** pour bloquer l’affectation automatique ou **Automatic** pour rétablir l’affectation par projet et les autres règles. Répondez aux cartes de décision sous les critères de chaque objectif ou dans **Unlinked decisions**.
 
 Dans un objectif, ouvrez **Projects and decisions** pour consulter les jalons et les tâches en cours ou à faire. Modifiez le point de situation ou la demande dans **Check or delegate**, puis lancez un fil pour le projet avec **Send to AI**. Confirmez **Check with AI** pour comparer les journaux et les conversations dans un nouveau fil. **Open milestone note** apparaît si le projet est identifiable.
 
