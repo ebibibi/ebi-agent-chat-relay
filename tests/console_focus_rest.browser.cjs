@@ -27,7 +27,7 @@ async function open(t, board, {width = 1280, init = () => {}} = {}) {
     return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
   });
   await page.goto('http://console.test/#focus'); // the Console starts on Goals
-  await page.locator('#list .place-bar').first().waitFor();
+  await page.locator('#list .place-bar').first().waitFor({state:'attached'});
   return page;
 }
 
@@ -67,7 +67,7 @@ test('every unfinished item is listed once; ranked work stays on top', {timeout:
   assert.deepEqual([...shown].sort(), openIds.sort(), 'each open item once, nothing finished');
   // The choice is remembered.
   await page.reload();
-  await page.locator('#list .place-bar').first().waitFor();
+  await page.locator('#list .place-bar').first().waitFor({state:'attached'});
   assert.ok((await ids(page)).includes('c1'));
 });
 
@@ -109,4 +109,33 @@ test('a child already shown with its family above is not counted again below', {
   const shown = await ids(page);
   assert.equal(shown.filter(x => x === 'solo').length, 1);
   assert.ok(!shown.includes('kid') && !shown.includes('rkid'), 'children stay inside their family card');
+});
+
+test('phone Focus keeps work above the fold and exposes details and filters on demand', async t => {
+  const data = board();
+  data.places = Array.from({length: 9}, (_, i) => ({name: 'Location ' + i}));
+  const long = '目標に関連する今週の作業を確認する'.repeat(8);
+  data.items[0].tags = ['goal:' + long];
+  data.guide = {next: [{id:'now', title:long, reasons:['asked'], why:long, next_step:long}],
+    batches:[], drift:[{id:'now', title:long, kind:'record_stale'}], counts:{}};
+  const page = await open(t, data, {width:360});
+  page.setDefaultTimeout(3000);
+  const first = page.locator('#list .row').first();
+  for (const width of [360, 390]) {
+    await page.setViewportSize({width, height:740});
+    const box = await first.boundingBox();
+    assert.ok(box.y < 540 && box.height < 170, JSON.stringify(box));
+  }
+  await page.locator('.guide-toggle').click();
+  assert.ok(await page.locator('.guide-section').isVisible());
+  await page.locator('.guide-toggle').click();
+  await page.locator('.focus-filters').click();
+  await page.locator('.effort-bar .chip').nth(1).click();
+  assert.ok(await page.locator('.status-bar').isVisible());
+  await page.locator('.focus-filters').click();
+  assert.match(await page.locator('.focus-filters').innerText(), /1/);
+  assert.equal(await page.locator('.status-bar').isVisible(), false);
+  await page.setViewportSize({width:1280, height:900});
+  assert.ok(await page.locator('.status-bar').isVisible());
+  assert.ok(await page.locator('.guide-section').isVisible());
 });

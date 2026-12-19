@@ -95,3 +95,24 @@
   .html-brief-pop { right: 8px; left: 8px; width: auto; }
   .html-brief-pop .seg { min-height: 44px; }
 }
+
+.focus-tools, .guide-toggle { display: none; }
+@media (max-width: 900px) {
+  .focus-tools { display: flex; padding: 4px 14px; }
+  .focus-filters { width: 100%; }
+  .guide-card > .guide-head { display: flex; align-items: center; justify-content: space-between; }
+  .guide-toggle { display: inline-block; }
+  .guide-toggle, .focus-filters { min-height: 40px; }
+  :is(.guide-toggle, .focus-filters)::after { content: " ▾"; }
+  :is(.guide-toggle, .focus-filters)[aria-expanded=true]::after { content: " ▴"; }
+  .guide-card:has(.guide-toggle[aria-expanded=false]) > :nth-child(n+3),
+  .focus-tools:has([aria-expanded=false]) ~ :is(.place-bar, .effort-bar) { display: none; }
+  .guide-card:has(.guide-toggle[aria-expanded=false]) .guide-next,
+  .list:has(.focus-tools) .ai-note :is(.next, .why) {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden; overflow-wrap: anywhere;
+  }
+  .list:has(.focus-tools) .row .tag {
+    max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+}

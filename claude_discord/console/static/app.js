@@ -445,6 +445,8 @@ function visibleRows() {
 // Standing conversations (the AI Lounge, Notifications) are feeds, not work: they never sit in a
 // work list or count in its chips, and every view but Done opens with them (#1896).
 const isStanding = (i) => i.bucket === "standing";
+const phoneFocus = matchMedia("(max-width: 900px)");
+phoneFocus.addEventListener("change", () => { if (state.view === "focus") renderList(); });
 function ungroupedRows() {
   const standing = state.view === "done" ? [] : state.items.filter((i) => isStanding(i) && matches(i));
   const strip = standing.length
@@ -463,8 +465,12 @@ function ungroupedRows() {
   const viewBar = window.ConsoleViews.bar();
   // The next move is the anchor of Focus, above pins and list filters alike.
   const guide = state.view === "focus" ? window.ConsoleFocus.card(items) : null;
-  return [guide && { node: guide }, viewBar && { node: viewBar }, wsBar && { node: wsBar },
-    bar && { node: bar }, ...strip, ...rows].filter(Boolean);
+  // Keep all controls together when expanded, even above standing conversations and pins.
+  const controls = state.view === "focus" && phoneFocus.matches
+    ? rows.filter(r => r.node?.matches(".place-bar, .effort-bar")) : [];
+  return [guide && { node: guide }, viewBar && { node: viewBar },
+    state.view === "focus" && { node: window.ConsoleFocus.filters() }, wsBar && { node: wsBar },
+    bar && { node: bar }, ...controls, ...strip, ...rows.filter(r => !controls.includes(r))].filter(Boolean);
 }
 const chronologicalView = () => state.view === "recent" && !window.ConsoleViews.active();
 function pinnedFirst(items) {
