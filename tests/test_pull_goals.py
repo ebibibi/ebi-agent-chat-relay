@@ -617,3 +617,39 @@ async def test_explicit_goal_ids(console, notes, tmp_path, monkeypatch):
     )
     panel = (await response.json())["panel"]
     assert any(a["id"] == "edit" for a in panel["actions"])
+
+
+async def test_due_annotation_survives_board_and_edit(console, notes, tmp_path, monkeypatch):
+    setup(SimpleNamespace(console=console.console_server), notes, tmp_path, monkeypatch)
+    note = notes / "02_Contexts/Work/focus.md"
+    await preview(console, True)
+    original = note.read_text()
+    for tree, date, annotation, iso in [
+        ("1", "2027-04", "（公開済みの教材は対象外）", "2027-04-30"),
+        ("0", "2027-04-15", " (after review)", "2027-04-15"),
+    ]:
+        monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", tree)
+        note.write_text(original.replace("2026-12-20", date + annotation))
+        board = (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
+        sections = {s["id"]: s for s in board["sections"]}
+        for key in ("overview", "tree"):
+            node = sections[key]["widgets"][0]["nodes"][0]
+            assert annotation.strip() in node["sub"]
+        assert iso in str(sections["overview"])
+        detail = next(a for a in board["actions"] if a["id"].startswith("detail/p:"))
+        response = await console.post(
+            URL + "/actions", headers=WRITE, json={"id": detail["id"], "token": "read"}
+        )
+        panel = (await response.json())["panel"]
+        assert annotation.strip() in str(panel["sections"])
+        edit = next(a for a in panel["actions"] if a["id"] == "edit")
+        values = {f["id"]: f["initial"] for f in edit["form"]}
+        assert values["due"] == date + annotation
+        values["done_when"] = "Approved"
+        saved = await console.post(
+            URL + "/actions",
+            headers=WRITE,
+            json=dict(id="edit", token=edit["token"], scope=detail["id"][7:], values=values),
+        )
+        assert saved.status == 200
+        assert date + annotation in note.read_text()
