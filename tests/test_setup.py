@@ -12,6 +12,9 @@ from claude_discord.setup import BridgeComponents, setup_bridge
 def _make_bot() -> MagicMock:
     bot = MagicMock()
     bot.loop = MagicMock()
+    # This setup stub has no activity tracker. Avoid starting a real polling task
+    # that awaits a mock and can leak an asyncio error into a later test.
+    bot.file_activity = None
     bot.add_cog = AsyncMock()
     return bot
 
