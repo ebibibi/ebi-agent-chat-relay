@@ -249,7 +249,9 @@ Deadline: before the deletion on 11/17
     (`GET /goals`): **▶ Have AI start it** runs the task through the goals dashboard's own
     `POST /workspace/run`.
 - **🤖 Agents at work** (one line each, no progress text) and **✅ Finished today** (a
-  candidate with its own card above is not listed again).
+  candidate with its own card above is not listed again). With **✅ Done hidden**, only
+  candidates awaiting confirmation appear in **Finished today**. If none remain to list,
+  the section disappears.
 - Each card names its thread (**↗ title**), one click away.
 
 **Where the requests come from.** An agent sends its request as the JSON body of the marker
@@ -594,9 +596,11 @@ Ticking "📌 Pin" next to the capture box pins the request you are writing as i
 (`POST /console/api/items` with `pinned: true`); the tick applies to that one request only, and the
 pin stays when the request is handed to an agent.
 
-"✅ Done hidden" in the list header (or `h`) leaves finished items out of every list — Recent and
-the tree included, and filtering does not bring them back. The Done list always shows them. The
-choice is remembered per browser.
+Press `h` or use the list header toggle to hide finished items, including in Recent and
+the tree. The browser remembers your choice. The Done list and searches or saved views
+that explicitly request finished items (for example, `is:done` or `status:done`) temporarily
+override it. The toggle reads **✅ Showing done** and both the toggle and `h` are disabled
+until you leave that list or clear the explicit filter.
 
 `j`/`k` move, `Enter` opens, `Esc` closes, `e` done, `1`–`4` priority P0–P3, `s` snooze until
 tomorrow 09:00, `c` write down work (the first line is the title, further lines become a note; `Ctrl+Enter` adds it — in every text box `Enter` is a newline and `Ctrl+Enter` sends), `r` reply, `/` filter, `h` hide/show done, `p` pin, `g` then `f`/`i`/`c`/`a`/`u`/`t`/`w`/`d` switches
@@ -1066,7 +1070,8 @@ Threads that live in a chat platform still appear and can be replied to as befor
 ### Parent conversations and delegated work
 
 Clicking either a parent or child in a list opens the root parent conversation.
-Every view groups matching family members under their parent, including ancestors for context.
+Grouped lists include ancestors for context. With **✅ Done hidden**, finished ancestors
+are omitted, so an active child stays visible even if its finished parent was folded.
 Each family stays at its first matching position; filters still limit which children appear.
 Families have a shared rounded border and a **Group** heading with the child-thread count.
 Parent/child labels and connecting lines distinguish the roles; deeper descendants also name
@@ -1249,8 +1254,8 @@ silently matching nothing.
 
 **🔖 Save as view** (beside the filter box, while it holds something) names the rule and puts it in
 the menu under "🔖 Saved views" with its count. A saved view lists what the rule selects from every
-list; finished items only when the rule asks for them (`is:done`, `status:done`), whatever
-"✅ Done hidden" says otherwise. The filter box still narrows it, and the status and Workspace chips
+list; finished items only when the rule asks for them (`is:done`, `status:done`), even when
+you normally hide finished items. The filter box still narrows it, and the status and Workspace chips
 apply as everywhere. Its bar shows the rule with ✎ Edit and 🗑 Delete; deleting a view never touches a
 thread. Views live on the server and come with every board, so one saved on the desktop is on the
 phone at the next poll. A view's address is `/#<view id>`, like the built-in lists.
