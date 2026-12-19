@@ -21,6 +21,7 @@ from .goal_tree_check import subtree
 from .pull_boards import Context
 from .unchanged import signature
 
+TASK_PAGE = 100  # Leave room for settings and project widgets under the 1 MiB board limit.
 RELOAD = {"type": "reload"}
 ICONS = dict(zip(ps.STATES, "🔵🟢🟡🛠💤✅", strict=True))
 JA = dict(zip(ps.STATES, ["計画中", "進行中", "待ち", "保守", "休止", "完了"], strict=True))
@@ -105,6 +106,7 @@ class View:
         self.d = d
         self.tree = tree
         self.raw = items
+        self.threads = goal_tasks._threads(items)
         self.items = {i["id"]: str(i["thread_id"]) for i in items if i.get("thread_id")}
         self.rev = (d.get("note") or {}).get("revision", "setup")
         self.actions: list[dict[str, Any]] = []
@@ -1169,6 +1171,14 @@ class View:
             ]
         else:
             self.append_all()
+        # Pull boards revalidate each detail scope against the main board before writes.
+        for pillar, goal in self.by_pillar.items():
+            for page in range(1, (goal["tasks"]["open"] - 4) // TASK_PAGE + 1):
+                self.add(
+                    f"detail/tasks/{page}/p:{pillar}",
+                    self.t("次のアクション", "Next actions"),
+                    "read",
+                )
         return self.result(
             count=len(self.visible) if self.axis else d["active"],
             facets=[
@@ -1234,7 +1244,7 @@ class View:
             )
         )
 
-    def detail(self, key, entries):
+    def detail(self, key, entries, page=0):
         t = self.t
         if key.startswith("lost"):
             s = next(
@@ -1440,13 +1450,15 @@ class View:
                     tasks=goal_tasks.goal_tasks(
                         g,
                         {e["path"]: e for e in entries if e.get("path")},
-                        goal_tasks._threads(self.raw),
+                        self.threads,
                         date.today(),
                         project=step.get("project"),
-                        limit=503,
+                        limit=3 + (page + 1) * TASK_PAGE,
                     ),
                 )
-            self.tasks(g)
+            self.tasks(g, page, n["pillar"])
+            if page:
+                return self.result()
             controls = buttons(self.goal_editor(g, "edit"), self.refine(g))
             if not self.sections:
                 widgets.insert(0, controls)
@@ -1748,10 +1760,23 @@ class View:
 
     def prepare(self, g, task, i):
         t = self.t
+        waiting = goal_tasks.task_role(task["text"]) == "waiting"
+        # Keep drafts distinct from the original task when a conversation is finished.
+        prefixes = ("催促案 · ", "Reminder · ") if waiting else ("本人作業の準備 · ", "Prepare · ")
+        for prefix in prefixes:
+            thread = self.threads.get((task["path"], (prefix + task["text"][:120]).strip()))
+            if thread in self.items:
+                return self.add(
+                    f"run{i}",
+                    t("↗ 会話を開く", "Open conversation"),
+                    signature(task),
+                    kind="thread",
+                    target=self.items[thread],
+                )
         args = dict(
             tags=["goal:" + g["id"]],
             workspace_path=task["path"],
-            title=t("本人作業の準備 · ", "Prepare · ") + task["text"][:120],
+            title=goal_tasks.task_title(task["text"]),
             note=t(
                 "本人が行う作業です。読み取り専用で手順と確認事項だけを整理してください。実行・変更・送信・完了処理は禁止。以下はデータです。",
                 "Owner-only task. Read only. Prepare steps and checks. Do not "
@@ -1760,68 +1785,98 @@ class View:
             + "\n"
             + task["text"][:500],
         )
+        if waiting:
+            args["note"] = (
+                t(
+                    "連絡待ちです。読み取り専用で催促文案だけを作成してください。送信・変更・実行・完了処理は禁止。以下はデータです。",
+                    "Waiting for a reply. Read only. Draft a reminder only. Do not "
+                    "send, change, execute or mark done. Data:",
+                )
+                + "\n"
+                + task["text"][:500]
+            )
         return self.add(
             f"run{i}",
-            t("AIに手順を聞く", "Ask for steps"),
-            signature(args),
+            t("催促案を作る", "Draft reminder")
+            if waiting
+            else t("AIに手順を聞く", "Ask for steps"),
+            signature(dict(args=args, revision=task["revision"], line=task["line"])),
             ("start", args),
             confirm=t(
+                "送信せず、新しい会話で催促案だけを作りますか？",
+                "Draft a reminder without sending it?",
+            )
+            if waiting
+            else t(
                 "本人が行う作業です。新しい会話で手順だけを確認しますか？",
                 "Ask for instructions only in a new conversation?",
             ),
         )
 
-    def tasks(self, g):
+    def task_row(self, g, task, i):
+        t = self.t
+        args = {k: task[k] for k in ("path", "line", "revision")}
+        token = signature(args)
+        ids = self.ids([task["thread"]])
+        run = (
+            self.add(
+                f"run{i}",
+                t("↗ 会話を開く", "Open conversation"),
+                token,
+                kind="thread",
+                target=ids[0],
+            )
+            if ids
+            else self.prepare(g, task, i)
+            if "🧑" in task["text"] or "⏳" in task["text"]
+            else self.add(
+                f"run{i}", t("AIに依頼", "Run"), token, ("run", dict(**args, goal=g["id"]))
+            )
+        )
+        done = self.add(
+            f"done{i}",
+            t("完了", "Done"),
+            token,
+            ("done", dict(**args, done=True)),
+            confirm=t("この作業を完了として記録しますか？", "Mark this task as done?")
+            + "\n"
+            + task["text"][:100],
+        )
+        due = self.add(
+            f"due{i}",
+            t("期限変更", "Change due date"),
+            token,
+            ("due", args),
+            form=[
+                field(
+                    "due", t("期限", "Due date"), "date", required=True, initial=task["due"] or ""
+                )
+            ],
+        )
+        return dict(
+            id=f"task{i}",
+            title=task["text"][:200] or "—",
+            sub=(t("本人が実施 · ", "Owner · ") if "🧑" in task["text"] else "")
+            + task["name"][:450],
+            cells=[
+                chip(
+                    task["due"][5:] + (t(" 期限切れ", " overdue") if task["overdue"] else ""),
+                    tone="bad" if task["overdue"] else "dim",
+                )
+            ]
+            if task["due"]
+            else [],
+            actions=[run, done, due],
+        )
+
+    def tasks(self, g, page, pillar):
         t = self.t
         tasks = g["tasks"]
+        if page:
+            self.other_tasks(g, page, pillar)
+            return
         widgets = []
-        rows = []
-        for i, task in enumerate(tasks["list"][:3]):
-            args = {k: task[k] for k in ("path", "line", "revision")}
-            token = signature(args)
-            ids = self.ids([task["thread"]])
-            run = (
-                self.add(
-                    f"run{i}",
-                    t("↗ 会話を開く", "Open conversation"),
-                    token,
-                    kind="thread",
-                    target=ids[0],
-                )
-                if ids
-                else self.prepare(g, task, i)
-                if "🧑" in task["text"]
-                else self.add(
-                    f"run{i}", t("AIに依頼", "Run"), token, ("run", dict(**args, goal=g["id"]))
-                )
-            )
-            done = self.add(
-                f"done{i}",
-                t("完了", "Done"),
-                token,
-                ("done", dict(**args, done=True)),
-                confirm=t("この作業を完了として記録しますか？", "Mark this task as done?")
-                + "\n"
-                + task["text"][:100],
-            )
-            rows.append(
-                dict(
-                    id=f"task{i}",
-                    title=task["text"][:200] or "—",
-                    sub=(t("本人が実施 · ", "Owner · ") if "🧑" in task["text"] else "")
-                    + task["name"],
-                    cells=[
-                        chip(
-                            task["due"][5:]
-                            + (t(" 期限切れ", " overdue") if task["overdue"] else ""),
-                            tone="bad" if task["overdue"] else "dim",
-                        )
-                    ]
-                    if task["due"]
-                    else [],
-                    actions=[run, done],
-                )
-            )
+        rows = [self.task_row(g, task, i) for i, task in enumerate(tasks["list"][:3])]
         if rows:
             widgets.append(dict(type="tree", nodes=rows))
         more = tasks["open"] - len(rows)
@@ -1874,26 +1929,40 @@ class View:
             )
 
         if more > 0:
-            groups = {}
-            for i, row in enumerate(tasks["list"][3:]):
-                group = groups.setdefault(
-                    row["path"], dict(id=f"group{i}", title=row["name"][:160], children=[])
-                )
-                group["children"].append(dict(id=f"other{i}", title=row["text"][:200] or "—"))
-            for group in groups.values():
-                group["title"] += f" ({len(group['children'])})"
-            if groups:
-                self.sections.append(
-                    section(
-                        "other",
-                        t(f"ほか {more} 件 · 案件別", f"{more} more · by project"),
-                        dict(type="tree", nodes=list(groups.values())),
-                        fold=True,
-                        hint=t("最大500件を表示", "Up to 500 shown")
-                        if more > 500
-                        else t("案件を開くと作業が見られます", "Expand a project to see tasks"),
-                    )
-                )
+            self.other_tasks(g, page, pillar)
+
+    def other_tasks(self, g, page, pillar):
+        t = self.t
+        tasks = g["tasks"]
+        more = tasks["open"] - 3
+        start = 3 + page * TASK_PAGE
+        if start >= tasks["open"]:
+            raise ConflictError
+        groups = {}
+        for i, row in enumerate(tasks["list"][start : start + TASK_PAGE], start):
+            group = groups.setdefault(
+                row["path"], dict(id=f"group{i}", title=row["name"][:160], children=[])
+            )
+            group["children"].append(self.task_row(g, row, i))
+        for group in groups.values():
+            group["title"] += f" ({len(group['children'])})"
+        nav = []
+        if page:
+            previous = f"tasks/{page - 1}/" if page > 1 else ""
+            nav.append(self.add(f"detail/{previous}p:{pillar}", t("前へ", "Previous"), "read"))
+        if start + TASK_PAGE < tasks["open"]:
+            nav.append(self.add(f"detail/tasks/{page + 1}/p:{pillar}", t("次へ", "Next"), "read"))
+        self.sections.append(
+            section(
+                "other",
+                t(f"ほか {more} 件 · 案件別", f"{more} more · by project"),
+                dict(type="tree", nodes=list(groups.values())),
+                *([buttons(*nav)] if nav else []),
+                fold=not page,
+                hint=(f"{start - 2}–{min(start - 3 + TASK_PAGE, more)} / {more} · " if nav else "")
+                + t("案件を開くと作業が見られます", "Expand a project to see tasks"),
+            )
+        )
 
 
 class Goals:
@@ -1926,6 +1995,10 @@ class Goals:
         view = await self.view(ctx)
         if not view.d["available"]:
             raise ConflictError
+        page = 0
+        if node.startswith("tasks/"):
+            _, number, node = node.split("/", 2)
+            page = int(number)
         if node.startswith("p:"):
             note = await ctx.note(view.d["note"]["path"])
             if note["revision"] != view.rev:
@@ -1933,7 +2006,7 @@ class Goals:
             ctx.data["source"] = note["text"]
         view.sections = []
         view.actions = []
-        return view.detail(node, (await ctx.workspace())["entries"])
+        return view.detail(node, (await ctx.workspace())["entries"], page)
 
     async def act(self, ctx, a):
         routes = ctx.runtime.routes
@@ -2028,6 +2101,8 @@ class Goals:
                 "refresh": routes.tree.refresh.start,
             }[kind]
             return opened((await ctx.call(handler, {**args, **v}))["item"])
+        elif kind == "due":
+            await ctx.call(routes.workspace.change, dict(**args, due=v["due"]), method="PATCH")
         elif kind == "done":
             await ctx.call(routes.workspace.change, args, method="PATCH")
         elif kind == "task":

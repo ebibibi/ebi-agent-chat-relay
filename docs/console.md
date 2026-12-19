@@ -245,9 +245,10 @@ Deadline: before the deletion on 11/17
   The last two offer **▶ Continue** (replies "続けてください。"), **✓ Complete**, **⏸ Later**
   (snoozes the item until 9:00 tomorrow; a snoozed item leaves these cards) and
   **✏️ Other instruction**.
-  - **🎯 Goal tasks nobody has started** — open tasks of active goals with no thread on them
-    (`GET /goals`): **▶ Have AI start it** runs the task through the goals dashboard's own
-    `POST /workspace/run`.
+  - **🎯 Goal tasks** groups active goals' tasks by due date. Overdue work, today,
+    the next seven days and later or undated work each have a separate list.
+    Open an owner's preparation thread or mark the owner's work complete. For
+    a pending reply, the agent is asked to check status and draft a reminder.
 - **🤖 Agents at work** (one line each, no progress text) and **✅ Finished today** (a
   candidate with its own card above is not listed again). With **✅ Done hidden**, only
   candidates awaiting confirmation appear in **Finished today**. If none remain to list,
@@ -1419,8 +1420,8 @@ thread is counted as before and the screen says so.
   Suggestions are text only, cached in memory for an hour. The board works from records
   while waiting or if generation fails. **Check with AI** opens a separate conversation
   after confirmation to compare evidence in logs and conversations.
-- Open a goal to act on three tasks, confirm completion or browse up to 500 more
-  by project. When a project matches the milestone, open its source note.
+- Open a goal to act on the first three tasks or expand the rest by project.
+  Each page offers due date changes, completion and conversation controls. When a project matches the milestone, open its source note.
   **Review metric with AI** starts a conversation for metrics marked with `?`.
   The agent is instructed to seek approval before editing.
 - **Review goals with AI** starts a conversation after confirmation, using the normal AI allowance. The agent is instructed to read evidence, suggest tradeoffs and request approval for a specific change before editing. Approval and editing take place in the conversation.
@@ -1782,6 +1783,7 @@ Authenticated API routes:
 - `GET /console/api/workspace/document?path=…&name=…` — a supported Workspace document.
 - `POST /console/api/workspace/tasks` — add a task (`path`, `revision`, `text`).
 - `PATCH /console/api/workspace/tasks` — edit a task (`path`, `revision`, `line`, `text`/`done`).
+- `POST /console/api/workspace/handoff` — read the task evidence for a batch of item IDs (`ids`). Before manual completion, the Console shows linked rows, owners, the earliest open deadline and related goals. A Workspace conversation asks the agent to include `<!-- ccdb:ITEM_ID -->` on new or explicitly handed-off task lines. The preview also recognizes a unique task launched from its original note text. Unverified means no matching evidence was found or the preview was unavailable. It does not mean there is no work left. Go back to correct omissions. Automated completion does not show this dialog.
 - `POST /console/api/workspace/run` — start the current open task (`path`, `revision`, `line`).
 - `POST /console/api/workspace/note/ask` — ask the AI about a vault note (`path`, `revision`,
   `text`; `item`: continue a thread the note started).

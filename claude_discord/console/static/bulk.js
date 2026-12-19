@@ -90,6 +90,7 @@ window.ConsoleBulk = (() => {
     const result = await window.ConsoleFinish.completeMany(ids, (n) => {
       message = ja()?`完了処理中 ${n}/${ids.length}`:`Completing ${n}/${ids.length}`; toolbar();
     });
+    if (result.cancelled) { busy=false; message=''; renderList(); return; }
     selected.clear();
     for (const [id,error] of result.errors) {selected.add(id); errors.set(id,error);}
     message = ja()?`${result.completed.length}件を完了${errors.size ? `・${errors.size}件失敗（再試行できます）` : ''}`:

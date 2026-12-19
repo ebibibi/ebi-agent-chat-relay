@@ -28,7 +28,9 @@ In the thread header, choose a goal, **No goal** to block automatic placement or
 
 Open **Projects and decisions** inside a goal to see milestones and open tasks. Use **Check or delegate** to edit the status or request, then **Send to AI** to start a project thread. Confirm **Check with AI** to have a new thread compare logs with conversations. **Open milestone note** appears when the project can be identified.
 
-Details show the first three tasks. Browse up to 500 more by project. Check the task before confirming **Done**. For your own tasks, **Ask for steps** requests preparation only. Secretary can also start untouched goal tasks.
+**Next actions** highlights three tasks. Expand **more · by project** and choose a project to work on any remaining row. Use **Next** and **Previous** for longer lists. Each row lets you change its due date, confirm completion or open an existing conversation. A stale edit requires a refresh.
+
+For a new conversation, 🧑 asks for preparation only, ⏳ asks for a reminder draft and other tasks can run with AI. The owner marker takes precedence. These instructions guide the agent and do not change tool permissions. Mark the original owner task done after carrying it out. Secretary groups open work by overdue, today, next seven days and later or undated.
 
 ## Read the numbers
 
