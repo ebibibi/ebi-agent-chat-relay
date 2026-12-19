@@ -75,3 +75,23 @@ test('answers that overlap never mix versions', async (t) => {
   assert.deepEqual(await c.titles(), ['five', 'one', 'two', 'three']);
   assert.equal(await c.page.evaluate(() => state.boardSig), 's3', 'a late "unchanged" does not bring s1 back');
 });
+
+test('registered waits are distinct from idle until the next board delta', async (t) => {
+  const c = await open(t);
+  const stopped = { ...item('t1', 'ordinary'), status: 'idle', bucket: 'idle' };
+  const pending = { ...item('t2', 'pipeline'), status: 'idle', bucket: 'ai', awaiting_job: true };
+  const active = { ...pending, id: 't3', thread_id: '3', title: 'active', status: 'running', running: true };
+  c.answer = () => full('s2', [stopped, pending, active]);
+  await c.page.evaluate(async () => { state.view = 'recent'; await refresh(); });
+  const rows = c.page.locator('.row');
+  assert.match(await rows.filter({ hasText: 'pipeline' }).innerText(), /自動再開待ち/);
+  assert.match(await rows.filter({ hasText: 'ordinary' }).innerText(), /止まっている/);
+  assert.doesNotMatch(await rows.filter({ hasText: 'active' }).innerText(), /自動再開待ち/);
+  const chip = c.page.locator('.status-bar button').filter({ hasText: '自動再開待ち 1' });
+  await chip.click({ timeout: 2000 });
+  assert.equal(await rows.count(), 1);
+  await chip.click();
+  c.answer = () => delta('s3', [{ after: 't1', item: { ...pending, awaiting_job: false, bucket: 'idle' } }]);
+  await c.page.evaluate(() => refresh());
+  assert.match(await rows.filter({ hasText: 'pipeline' }).innerText(), /止まっている/);
+});

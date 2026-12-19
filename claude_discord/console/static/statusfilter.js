@@ -8,7 +8,7 @@
 
 window.ConsoleStatusFilter = (() => {
   // Whose move it is first, then the agent's states, then what is parked or finished.
-  const ORDER = ["waiting", "review", "action", "error", "candidate", "running", "idle", "todo", "someday", "done"];
+  const ORDER = ["waiting", "review", "action", "error", "candidate", "running", "auto_resume", "idle", "todo", "someday", "done"];
 
   function load() {
     try {
