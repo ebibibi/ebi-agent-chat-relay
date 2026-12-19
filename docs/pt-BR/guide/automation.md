@@ -222,6 +222,7 @@ uv sync --extra api
 | POST | `/api/claims` | Reivindicar um recurso antes de trabalhar nele — 201 quando adquirido, 409 com o detentor quando já tomado |
 | GET | `/api/claims` | Listar reservas ao vivo (filtro `resource` opcional) |
 | DELETE | `/api/claims` | Liberar uma reserva (`resource`, `thread_id`, `force=true` opcional) |
+| POST | `/api/threads/{thread}/board-snapshot` | Obtenha uma única vez pela interface de loopback a [lista do Console compartilhada com esta thread](../../console.md#test-menu-navigation-with-local-data). Além da autenticação exigida pela API, envie a `CCDB_BOARD_KEY` da thread no cabeçalho `X-Board-Key`. Retorna 403 se a solicitação não for local ou a chave for inválida e 404 se o snapshot não existir, tiver expirado ou já tiver sido usado. |
 | POST | `/api/waits` | Encerre o turno enquanto a CI roda. Registre uma verificação (`thread_id`, `argv`, `pending_exit_codes` e/ou `done_values`, opcionais `interval_seconds`, `timeout_seconds`, `label`, `note`, `cwd`). A thread é retomada na conclusão, ao esgotar o prazo ou após 5 falhas consecutivas. Retorna 201 na criação, 200 se a mesma verificação já aguarda, 429 acima do limite e 503 se as esperas estiverem desativadas. Ver [docs/waits.md](../../waits.md) |
 | GET | `/api/waits` | Esperas ativas com o último resultado da sonda (opcional `thread_id`) |
 | DELETE | `/api/waits/{id}` | Cancelar uma espera (com `thread_id`, somente se essa thread possuir) |

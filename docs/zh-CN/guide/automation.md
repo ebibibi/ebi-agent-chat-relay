@@ -222,6 +222,7 @@ uv sync --extra api
 | POST | `/api/claims` | 在工作前占用一个资源——获取成功时 201，被占用时 409 并附上持有者 |
 | GET | `/api/claims` | 列出活跃占用（可选 `resource` 过滤） |
 | DELETE | `/api/claims` | 释放一个占用（`resource`、`thread_id`、可选 `force=true`） |
+| POST | `/api/threads/{thread}/board-snapshot` | [与此线程共享的 Console 列表](../../console.md#test-menu-navigation-with-local-data)可通过环回接口获取一次。除所需的 API 身份验证信息外，还要在 `X-Board-Key` 请求头中发送该线程的 `CCDB_BOARD_KEY`。请求来自非本机或密钥无效时返回 403，快照不存在、已过期或已取用时返回 404。 |
 | POST | `/api/waits` | CI 运行时结束本轮：注册探针（`thread_id`、`argv`、`pending_exit_codes` 和/或 `done_values`，可选 `interval_seconds`、`timeout_seconds`、`label`、`note`、`cwd`），完成、超时或连续失败 5 次时恢复线程。创建成功 201，同一探针已在等待 200，超限 429，等待功能关闭 503。见 [docs/waits.md](../../waits.md) |
 | GET | `/api/waits` | 活跃等待项及上次探测结果（可选 `thread_id`） |
 | DELETE | `/api/waits/{id}` | 取消等待（提供 `thread_id`，仅限所属线程） |

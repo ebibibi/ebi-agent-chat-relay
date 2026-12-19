@@ -222,6 +222,7 @@ uv sync --extra api
 | POST | `/api/claims` | Reservar un recurso antes de trabajar en él. 201 si se consigue, 409 con el titular si está ocupado |
 | GET | `/api/claims` | Enumerar reservas activas (filtro `resource` opcional) |
 | DELETE | `/api/claims` | Liberar una reserva (`resource`, `thread_id`, `force=true` opcional) |
+| POST | `/api/threads/{thread}/board-snapshot` | Obtén una sola vez por la interfaz de bucle local la [lista de Console compartida con este hilo](../../console.md#test-menu-navigation-with-local-data). Además de la autenticación que requiera la API, envía la clave `CCDB_BOARD_KEY` del hilo en la cabecera `X-Board-Key`. Devuelve 403 si la solicitud no es local o la clave no es válida y 404 si la instantánea no existe, ha caducado o ya se ha utilizado. |
 | POST | `/api/waits` | Terminar el turno mientras se ejecuta la CI. Registra una comprobación (`thread_id`, `argv`, `pending_exit_codes` y/o `done_values`, opcionales `interval_seconds`, `timeout_seconds`, `label`, `note`, `cwd`). El hilo se reanuda al indicarse la finalización, agotarse el tiempo o fallar 5 veces seguidas. 201 creada, 200 si ya se espera la misma comprobación, 429 si se supera el límite, 503 si las esperas están desactivadas. Consulta [docs/waits.md](../../waits.md) |
 | GET | `/api/waits` | Esperas activas con el último resultado de su comprobación (`thread_id` opcional) |
 | DELETE | `/api/waits/{id}` | Cancelar una espera (con `thread_id`, solo si pertenece a ese hilo) |
