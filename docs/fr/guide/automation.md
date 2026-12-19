@@ -222,6 +222,7 @@ uv sync --extra api
 | POST | `/api/claims` | Réserver une ressource avant d’y travailler. 201 en cas de succès, 409 avec le détenteur si déjà prise |
 | GET | `/api/claims` | Lister les réservations actives (filtre `resource` facultatif) |
 | DELETE | `/api/claims` | Libérer une réservation (`resource`, `thread_id` et éventuellement `force=true`) |
+| POST | `/api/threads/{thread}/board-snapshot` | Récupérez une seule fois, via l’interface de bouclage, la [liste de la Console partagée avec ce fil](../../console.md#test-menu-navigation-with-local-data). En plus des informations d’authentification requises par l’API, envoyez la valeur de `CCDB_BOARD_KEY` du fil dans l’en-tête `X-Board-Key`. Renvoie 403 si la requête n’est pas locale ou si la clé est invalide et 404 si l’instantané est absent, a expiré ou a déjà été utilisé. |
 | POST | `/api/waits` | Terminer le tour pendant la CI en enregistrant une commande de vérification (`thread_id`, `argv`, `pending_exit_codes` et/ou `done_values`, en option `interval_seconds`, `timeout_seconds`, `label`, `note`, `cwd`). Reprise du fil à la fin, à l’expiration ou après cinq échecs consécutifs. 201 création, 200 vérification identique déjà en attente, 429 limite dépassée, 503 attentes désactivées. Voir [docs/waits.md](../../waits.md) |
 | GET | `/api/waits` | Attentes actives avec dernier résultat de vérification (`thread_id` facultatif) |
 | DELETE | `/api/waits/{id}` | Annuler une attente (avec `thread_id`, uniquement si elle appartient au fil) |
