@@ -20,7 +20,7 @@
 
 ## 委派工作并跟踪进度
 
-在顶部的 **Ask AI to work** 输入请求，选择 **Send to AI**。选择目标即可关联新对话。也可在对话顶部指定目标，选 **No goal** 停止自动分配，或选 **Automatic** 恢复按项目等规则分配。在各目标的完成条件下或 **Unlinked decisions** 中回答决策卡。
+使用与 Focus 相同的输入框。选择工作区或保留自动分配设置，按需置顶任务或添加附件，然后按 Ctrl+Enter（Mac 上按 ⌘+Enter）。开启立即开始选项即可将任务交给 AI，保持关闭则保存为待办事项。选择目标即可关联新对话。也可在对话顶部指定目标，选 **No goal** 停止自动分配，或选 **Automatic** 恢复按项目等规则分配。在各目标的完成条件下或 **Unlinked decisions** 中回答决策卡。
 
 打开目标中的 **Projects and decisions** 查看里程碑和未完成的任务。用 **Check or delegate** 编辑近况或请求，再选 **Send to AI** 启动项目对话。确认 **Check with AI** 后，AI 会在新对话中核对日志和对话记录。能确定所属项目时才显示 **Open milestone note**。
 

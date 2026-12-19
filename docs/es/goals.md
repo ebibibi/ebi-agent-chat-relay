@@ -20,7 +20,7 @@ Si necesitas ayuda, elige **Open** → **Refine with AI**. En un hilo nuevo ver�
 
 ## Delegar y seguir el trabajo
 
-Escribe en **Ask AI to work**, en la parte superior, y pulsa **Send to AI**. Si eliges un objetivo, el nuevo hilo quedará vinculado a él. En la cabecera del hilo puedes elegir un objetivo, **No goal** para impedir la asignación automática o **Automatic** para volver a asignar por proyecto y otras reglas. Responde a las tarjetas bajo cada criterio o en **Unlinked decisions**.
+Usa el mismo campo de entrada que en Focus. Elige un espacio de trabajo o deja que se asigne automáticamente. Si quieres, fija la tarea o adjunta archivos. Luego pulsa Ctrl+Enter (⌘+Enter en Mac). Activa el inicio inmediato para encargar la tarea a la IA o déjalo desactivado para guardarla como pendiente. Si eliges un objetivo, el nuevo hilo quedará vinculado a él. En la cabecera del hilo puedes elegir un objetivo, **No goal** para impedir la asignación automática o **Automatic** para volver a asignar por proyecto y otras reglas. Responde a las tarjetas bajo cada criterio o en **Unlinked decisions**.
 
 Dentro del objetivo, abre **Projects and decisions** para ver hitos y tareas pendientes. Edita el estado o la petición en **Check or delegate** y pulsa **Send to AI** para iniciar un hilo del proyecto. Confirma **Check with AI** para contrastar registros y conversaciones en otro hilo. **Open milestone note** aparece cuando se identifica el proyecto.
 
