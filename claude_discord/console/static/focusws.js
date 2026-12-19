@@ -203,7 +203,7 @@ window.ConsoleFocusWorkspace = (() => {
     const actions = usable ? [
       h("button", { type: "button", class: "btn", disabled: busy, text: l.done, onclick: () => complete(item) }),
       ...dateButton(item, "task", item.due, l.redate, l.redate_task),
-      h("button", { type: "button", class: "btn", disabled: busy, text: l.run, onclick: () => run(item) }),
+      h("button", { type: "button", class: "btn", disabled: busy, text: window.ConsoleWorkspace.taskAction(item.raw || item.text, l.run), onclick: () => run(item) }),
     ] : followUp ? dateButton(item, "follow_up", item.due, l.redate_follow_up, l.redate_follow_up_hint) : [];
     return h("li", { class: "ws-focus-item" },
       h("div", { class: "ws-focus-text" + (item.text ? "" : " dim"), text: item.text ? plain(item.text) : l.no_next }),
@@ -240,12 +240,15 @@ window.ConsoleFocusWorkspace = (() => {
 
   // Prefer running the task the line names, so the agent's work stays bound to its Markdown
   // line; a line with no such task becomes new work, started at once like the capture box.
-  const delegate = (line) => act(async () => {
+  function planTarget(line) {
     const entry = planEntry(line);
     const own = planTitle(line);
     const task = own && entry && entry.tasks.find((t) => !t.done && strip(t.text) === own);
     const ranked = !own && entry
       && [...plan.items, ...(plan.stalled || [])].find((i) => i.path === entry.path && i.line != null && i.revision);
+    return { entry, own, task, ranked };
+  }
+  const delegate = (line, { entry, own, task, ranked }) => act(async () => {
     let result;
     if (task || ranked) {
       const body = task ? { path: entry.path, line: task.line, revision: entry.revision }
@@ -281,8 +284,14 @@ window.ConsoleFocusWorkspace = (() => {
     // Read differently by the renderer: no buttons rather than a button on the wrong line.
     if (items.length !== lines.length) return;
     items.forEach((li, n) => {
+      const target = planTarget(lines[n]);
+      const { task, ranked } = target;
+      // Never send a restricted line through the unrestricted new-capture fallback.
+      const text = task?.text || ranked?.raw || ranked?.text || lines[n];
+      if (/[🧑⏳]/u.test(lines[n]) && !/[🧑⏳]/u.test(task?.text || ranked?.raw || "")) return;
+      const label = window.ConsoleWorkspace.taskAction(text, L().delegate);
       const button = h("button", { type: "button", class: "btn ws-plan-run", disabled: busy,
-        title: L().delegate_hint, text: L().delegate, onclick: () => delegate(lines[n]) });
+        title: /[🧑⏳]/u.test(text) ? label : L().delegate_hint, text: label, onclick: () => delegate(lines[n], target) });
       li.insertBefore(button, li.querySelector(":scope > ul, :scope > ol"));
     });
   }
