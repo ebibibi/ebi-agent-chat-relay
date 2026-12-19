@@ -103,9 +103,17 @@ window.ConsoleBoardWidgets = (() => {
     const seen = board.filtered.get(node.id);
     // The first level under a card is always in sight; a card itself does not fold.
     const open = head || board.isOpen(node);
-    const detail = node.detail ? board.detailOf(node.id) : null;
+    const inline = board.goalBoard && node.detail?.[0]?.id === "goal-decisions";
+    const detail = !inline && node.detail ? board.detailOf(node.id) : null;
     const composing = Boolean(node.compose && board.composing === node.id);
-    const out = [line(node, depth, { composing, head, fixed: head, open, off: Boolean(seen?.off), detail: Boolean(detail) }, board)];
+    const out = [line(inline ? {...node, detail:null} : node, depth, { composing, head, fixed: head, open, off: Boolean(seen?.off), detail: Boolean(detail) }, board)];
+    if (inline) {
+      const ids = node.detail[0].widgets.flatMap(w => w.ids);
+      const cards = ConsoleSecretary.cardsFor(new Set(ids));
+      if (cards.length) out.push(plain("decisions:"+node.id, [cards,ConsoleSecretary.stateKey()], () =>
+        h("li", {class:"pb-detail", "data-goal-cards":node.id},
+          h("ul", {class:"pb-decisions"}, cards.map(c=>ConsoleSecretary.card(c))))));
+    }
     if (composing) {
       const action = board.action(node.compose);
       out.push(plain("compose:" + node.id, action, () =>

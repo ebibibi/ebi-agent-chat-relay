@@ -274,6 +274,9 @@ window.ConsoleBoardLive = (() => {
             return entries[0].input.focus();
           }
           if (!(await invoke(slug, a, values))) return;
+          if (slug === "goals-preview" && a.id === "goal-request") {
+            for (const {input, f} of entries) if (input.value === values[f.id]) input.value = "";
+          }
         }
         entries.forEach(e => { e.files?.clear(); if(e.draft) { try { sessionStorage.removeItem(e.draft); } catch {} } });
         close?.();
@@ -385,7 +388,7 @@ window.ConsoleBoardLive = (() => {
             {class:"pb-facet",title:ja?"目標に紐づく会話。今週完了は月曜以降に更新された完了会話":"Linked threads. Done counts completed threads updated since Monday."},
             group(ja?"🤖 実行中":"🤖 Running", running,row),
             group(ja?"✅ 今週完了（概数）":"✅ Done this week (approx.)",done,row),
-            group(ja?"🙋 判断待ち":"🙋 Decisions",cards,c=>ConsoleSecretary.card(c)))};
+            group(ja?"🙋 判断待ち":"🙋 Decisions",cards,c=>row({id:c.id,title:c.card.title})))};
         }
         return {
           sig: [cards, ConsoleSecretary.stateKey()],
@@ -420,6 +423,7 @@ window.ConsoleBoardLive = (() => {
     }
     return {
       live,
+      goalBoard: slug === "goals-preview",
       action: id => map.get(id),
       form: (action, close) => form(slug, action, close),
       button: actionButton,
