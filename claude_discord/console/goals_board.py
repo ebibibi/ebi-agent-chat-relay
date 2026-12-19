@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date
 from typing import Any
 
 from ..database.board_actions import ConflictError
 from ..database.board_schema import BoardError, _url
-from . import goal_report, goal_tasks, goals
+from . import goal_monthly, goal_report, goal_tasks, goals
 from . import project_status as ps
 from .board_slots import BoardSlots, Placement
 from .goal_advice import Advice
@@ -236,7 +237,11 @@ class View:
             cells.append(chip(t("休止", "Paused") if n["state"] == "paused" else t("完了", "Done")))
         if not self.tree and (due := n.get("due")):
             cells.append(chip(t(f"期限 {due}", f"Due {due}")))
-        if m := (n.get("metrics") or [None])[0]:
+        if n["kind"] == "pillar" and (w := self.d.get("monthly", {}).get(n.get("pillar"))):
+            cells.append(
+                {k: v for k, v in w.items() if k in ("type", "label", "value", "target", "hint")}
+            )
+        elif m := (n.get("metrics") or [None])[0]:
             cells.append(
                 dict(
                     type="stat",
@@ -923,6 +928,7 @@ class View:
         widgets: list[dict[str, Any]] = (
             [dict(type="text", text="\n\n".join(info)[:10000])] if info else []
         )
+        monthly = self.d.get("monthly", {}).get(n.get("pillar")) if key.startswith("p:") else None
         for m in n.get("metrics", []):
             widgets.append(
                 dict(
@@ -1048,6 +1054,8 @@ class View:
             )
         else:
             self.sections.insert(0, section("info", n["title"][:200], *widgets))
+        if monthly:
+            self.sections.insert(0, section("monthly", t("月別実績", "Monthly results"), monthly))
         return self.result()
 
     def edit(self, g, entries, tools):
@@ -1367,6 +1375,7 @@ class Goals:
         tree = await ctx.call(routes.tree.read) if d.get("tree_preview") else {}
         if tree:
             await self.cycle.describe(tree)
+        d["monthly"] = await asyncio.to_thread(goal_monthly.read, ctx.tr)
         ctx.data["view"] = View(ctx, d, tree, await ctx.items(), self.advice)
         return ctx.data["view"]
 

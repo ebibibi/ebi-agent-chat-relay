@@ -131,3 +131,14 @@ a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
     gap: 14px;
   }
 }
+
+.pb-widget.pb-stat:has(.pb-months) { flex: 1 1 100%; }
+.pb-months { margin: 10px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pb-months summary { cursor: pointer; display: grid; grid-template-columns: 4.5em 1fr minmax(10em,32%); align-items: center; gap: 6px; min-height: 36px; }
+.pb-months strong { text-align: right; overflow-wrap: anywhere; }
+.pb-months details[open], .pb-months summary:hover { background: var(--line); }
+.pb-months details > div { padding: 4px; overflow-wrap: anywhere; }
+.pb-months details > div i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; }
+.pb-track { display: flex; height: 12px; background: var(--line); position: relative; border-radius: 3px; }
+.pb-track b { position: absolute; top: -3px; height: 18px; border-left: 2px solid currentColor; }
+.pb-stat:has(.pb-months) .pb-stat-more { white-space: pre-line; }
