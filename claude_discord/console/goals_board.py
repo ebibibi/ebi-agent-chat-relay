@@ -623,7 +623,7 @@ class View:
                     "analyze-now",
                     t("🔄 今すぐ再分析", "🔄 Review now"),
                     signature(prefs),
-                    ("refresh", {}),
+                    ("analyze-now", {}),
                 )
             ]
             if ctx.server._settings_repo() is not None:
@@ -1945,7 +1945,7 @@ class Goals:
             self.advice.clear_events()
             self.advice.pending = False
             return [RELOAD]
-        if kind in ("refresh", "inform"):
+        if kind in ("analyze-now", "inform"):
             view = ctx.data["view"]
             if kind == "inform":
                 text = v.get("text", "").strip()
