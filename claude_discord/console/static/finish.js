@@ -1,4 +1,4 @@
-// Finishing a thread from the detail header. One click marks it done; the safety net is
+// Finishing a thread from the detail header. Review Workspace handoffs first; the safety net is
 // the toast that follows every finish (button or the "e" key), whose Undo reopens it, and
 // a done thread's header offers Reopen for later. While a finish is in flight the button
 // is disabled, so the second click of a double-click changes nothing.
@@ -23,7 +23,56 @@ window.ConsoleFinish = (() => {
     ids.forEach(visit);
     return result;
   }
+  async function review(ids) {
+    if (!ids.length || (!window.ConsoleWorkspace?.available() &&
+        !ids.some(id => state.byId.get(id)?.workspace_path))) return true;
+    const ja = document.documentElement.lang === "ja";
+    const [reports, goals] = await Promise.all([
+      api("/workspace/handoff", {method:"POST", body:{ids}}).catch(() => null),
+      api("/goals").then(data => data.goals).catch(() => null),
+    ]);
+    const unknown = ja ? "未確認" : "Unverified";
+    const title = ja ? "完了前に引き継ぎを確認" : "Review handoff before finishing";
+    const link = (href, text) => h("a", {href, text, target:"_blank", rel:"noopener"});
+    function section(id) {
+      const report = reports?.[id];
+      const item = state.byId.get(id);
+      const related = goals?.filter(g => g.items?.includes(id)) || [];
+      const rows = report?.tasks || [];
+      const summary = report?.open == null ? unknown :
+        (ja ? `確認できたTODO ${rows.length}件 · 未完了 ${report.open}件 · 最短期限` :
+          `Linked TODOs ${rows.length} · Open ${report.open} · Earliest due`) + " " + (report.earliest || "—");
+      return h("section", {}, h("h3", {text:item?.title || item?.thread_name || id}),
+        h("div", {}, "🎯 ", related.length ? related.map(g => link("#goals/" + encodeURIComponent(g.id), g.title)) : unknown),
+        h("strong", {text:summary}),
+        h("ul", {}, rows.map(row => {
+          const owner = row.text.includes("🧑") ? (ja ? "本人" : "You") :
+            row.text.includes("🤖") ? "AI" : (ja ? "担当未指定" : "Unassigned");
+          const path = ["02_Contexts", ...row.path.split("/"), row.file].map(encodeURIComponent).join("/");
+          return h("li", {}, row.done ? "✅ " : "□ ", owner + " · " + row.text + " ",
+            link("#note/" + path, row.path + "/" + row.file + " L" + row.line));
+        })));
+    }
+    return new Promise(resolve => {
+      const end = value => { dialog.remove(); resolve(value); };
+      const dialog = h("dialog", {class:"pb-dialog", "aria-label":title, style:{overflowWrap:"anywhere"},
+        onkeydown:event=>{
+          event.stopPropagation();
+          if (event.key === "Escape") { event.preventDefault(); end(false); }
+        }, oncancel:()=>end(false)},
+        h("button", {type:"button", class:"btn", text:ja ? "戻る" : "Go back", onclick:()=>end(false)}),
+        h("h2", {text:title}),
+        h("p", {text:ja ? "⚠️ 会話との関連を確認できた行だけを表示しています。登録漏れや担当・期限の抜けがあれば、戻って追記してください。" :
+          "⚠️ Only confirmed links are shown. Go back to record missing tasks, owners or deadlines."}),
+        ids.map(section),
+        h("button", {type:"button", class:"btn", text:ja ? "確認して完了" : "Confirm and finish", onclick:()=>end(true)}));
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+
   async function completeMany(ids, progress = () => {}) {
+    if (!await review(ids)) return {cancelled:true,completed:[],errors:new Map(),workspace:[]};
     const parents = new Map(state.items.map(i => [i.id,i.parent_id]));
     const errors = new Map(), completed = [], workspace = [];
     for (const id of ids) {
@@ -57,6 +106,7 @@ window.ConsoleFinish = (() => {
     try {
       const name = state.byId.get(id)?.title || state.byId.get(id)?.thread_name || id;
       const result = await completeMany(targets([id]));
+      if (result.cancelled) return;
       if (result.completed.includes(id) && state.open === id) closeItem();
       await refresh();
       if (result.errors.size) {

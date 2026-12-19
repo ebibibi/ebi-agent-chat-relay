@@ -48,7 +48,7 @@ from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
-from . import board_slots, placement, pull_boards
+from . import board_slots, handoff, placement, pull_boards
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
@@ -555,6 +555,7 @@ class ConsoleServer:
         r.add_put(f"{API_PREFIX}/workspace/exclude", workspace_routes.excludes)
         r.add_post(f"{API_PREFIX}/workspace/tasks", workspace_routes.change)
         r.add_patch(f"{API_PREFIX}/workspace/tasks", workspace_routes.change)
+        r.add_post(f"{API_PREFIX}/workspace/handoff", self.workspace_handoff)
         r.add_post(f"{API_PREFIX}/workspace/run", workspace_routes.run)
         goal_routes = self.goal_routes = GoalRoutes(self)
         r.add_get(f"{API_PREFIX}/goals", goal_routes.read)
@@ -1872,6 +1873,22 @@ class ConsoleServer:
             return _error(str(exc), 400)
         return web.json_response({"ok": True})
 
+    async def workspace_handoff(self, request: web.Request) -> web.Response:
+        """Preview the exact batch the person is considering closing."""
+        body, err = await self._json(request)
+        if err is not None:
+            return err
+        ids = body.get("ids")
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            return _error("Expected item ids", 400)
+        wanted = set(ids)
+        items = [item for item in await self._recent_items() if item["id"] in wanted]
+
+        def read() -> dict[str, Any]:
+            return handoff.summarize(self.workspace.snapshot()["entries"], items)
+
+        return web.json_response(await asyncio.to_thread(read))
+
     async def done(self, request: web.Request) -> web.Response:
         try:
             item, workspace = await self.complete_item(request.match_info["item_id"])
@@ -2688,6 +2705,8 @@ class ConsoleServer:
                 # A saved binding can outlive its entry (e.g. after archiving).
                 # Optional context must not block a turn or its completion follow-up.
                 logger.warning("console: Workspace brief unavailable for %s: %s", _q(item_id), exc)
+        if brief:
+            brief += handoff.instruction(item_id)
         parts = [brief, extra]
         routes = getattr(self, "goal_routes", None)
         if routes is not None:
