@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from claude_discord.console import goals as gl
 from tests.test_console_boards import (
     API,
@@ -688,3 +690,37 @@ async def test_axis_and_project_request(console, notes, tmp_path, monkeypatch):
     assert "project-0" in str(panel["sections"])
     await click(board, "axis-0")
     assert "Hire someone" in str((await read())["sections"])
+
+
+@pytest.mark.parametrize("tree", [True, False])
+async def test_monthly_detail(console, notes, tmp_path, monkeypatch, tree):
+    from datetime import date
+
+    from claude_discord.console import goal_monthly as gm
+
+    setup(SimpleNamespace(console=console.console_server), notes, tmp_path, monkeypatch)
+    monkeypatch.delenv("CCDB_CONSOLE_GOAL_TREE", raising=False)
+    await preview(console, True)
+    monkeypatch.setenv(gm.ENV, str(tmp_path / "monthly.db"))
+    key = gl.goal_id("Launch the website")
+    if tree:
+        monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
+        note = notes / "02_Contexts/Work/focus.md"
+        key = "launch"
+        note.write_text(
+            note.read_text().replace("Launch the website", "Launch the website\n- **ID**: launch")
+        )
+    today = date.today().isoformat()
+    gm.register(
+        dict(goal=key, metric="Visitors", sources=["A"], unit="people"),
+        [dict(through=today, observed=today, source="A", value=1234)],
+    )
+    board = await (await console.get(URL + "/board?lang=en", headers=AUTH)).json()
+    overview = next(s for s in board["board"]["sections"] if s["id"] == "overview")
+    assert "1,234 people" in str(overview)
+    response = await console.post(
+        URL + "/actions?lang=en", headers=WRITE, json={"id": "detail/p:" + key, "token": "read"}
+    )
+    assert response.status == 200, await response.text()
+    stat = (await response.json())["panel"]["sections"][0]["widgets"][0]
+    assert stat["history"][-1]["parts"] == [1234]
