@@ -10,15 +10,15 @@ window.ConsoleRecent = (() => {
 
   function dayKey(d) { return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
 
-  function dayLabel(iso, today, yesterday) {
+  function dayLabel(iso, today, yesterday, formats) {
     if (!iso) return "—";
     const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "Invalid Date";
     const key = dayKey(d);
     if (key === dayKey(today)) return T.today;
     if (key === dayKey(yesterday)) return T.yesterday;
-    const opts = { month: "numeric", day: "numeric", weekday: "short" };
-    if (d.getFullYear() !== today.getFullYear()) opts.year = "numeric";
-    return d.toLocaleDateString(LANG, opts);
+    if (d.getFullYear() !== today.getFullYear()) return formats.withYear.format(d);
+    return formats.short.format(d);
   }
 
   // Sorted on the parsed time, not the string: the platform and the session table do not
@@ -28,10 +28,16 @@ window.ConsoleRecent = (() => {
     const sorted = [...items].sort((a, b) => stamp(b) - stamp(a));
     const today = new Date();
     const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    // Scope the formatters to one render so language and time zone changes take effect.
+    const opts = { month: "numeric", day: "numeric", weekday: "short" };
+    const formats = {
+      short: new Intl.DateTimeFormat(LANG, opts),
+      withYear: new Intl.DateTimeFormat(LANG, { ...opts, year: "numeric" }),
+    };
     const out = [];
     let current = null;
     for (const item of sorted) {
-      const label = dayLabel(when(item), today, yesterday);
+      const label = dayLabel(when(item), today, yesterday, formats);
       if (label !== current) { out.push({ group: label }); current = label; }
       out.push({ item, depth: 0 });
     }
