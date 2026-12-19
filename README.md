@@ -50,6 +50,9 @@ question first: **"what do I do now?"**
   focus without calling AI.
   Open a goal to see its completion criteria, due date, milestones and linked Workspace tasks.
   You can open a task’s thread, delegate the task, check it off or add another task.
+  In **Due**, you can add a note after the date, as in `2027-04 (after review)`.
+  The board shows the note separately under **Due note**. Editing other fields preserves
+  the original month and note.
   Goals can embed HTTPS dashboards from origins you allow. The 7- and 30-day breakdowns
   show the share of threads linked to goals, not time spent or progress toward completion.
 - **Focus view** — a cheap, tool-less model reads each thread with new activity and fills in
