@@ -1,5 +1,6 @@
 """Optional instance-local monthly observations. Only the local CLI writes."""
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -9,6 +10,13 @@ from datetime import date, timedelta
 from pathlib import Path
 
 ENV = "CCDB_GOAL_MONTHLY_DB"
+
+
+def workspace_db(root: Path) -> Path:
+    """Keep local samples outside synced notes and separate between vaults."""
+    base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    key = hashlib.sha256(os.fsencode(root.resolve())).hexdigest()
+    return base / "ebi-workspace" / f"monthly-{key}.db"
 
 
 def label(s, size):
@@ -89,10 +97,12 @@ def register(config, rows):
             )
 
 
-def read(t, today=None):
+def read(t, today=None, *, root: Path | None = None):
     path = os.getenv(ENV)
     if not path:
-        return {}
+        if root is None or not workspace_db(root).is_file():
+            return {}
+        path = str(workspace_db(root))
     day = (today or date.today()).replace(day=1)
     months = []
     for _ in range(12):
@@ -162,5 +172,20 @@ def widget(db, t, months, goal, metric, unit, names, target):
 
 
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--workspace", type=Path, help="Use the local store for this workspace root"
+    )
+    args = parser.parse_args()
+    if args.workspace:
+        if not (args.workspace / "02_Contexts").is_dir():
+            parser.error("Expected a workspace with 02_Contexts")
+        destination = workspace_db(args.workspace)
+        destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.environ[ENV] = str(destination)
+    elif not os.environ.get(ENV):
+        parser.error(f"Specify --workspace or {ENV}")
     payload = json.load(sys.stdin)
     register(payload, payload["rows"])

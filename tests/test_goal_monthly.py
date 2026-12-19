@@ -25,3 +25,14 @@ def test_monthly(tmp_path, monkeypatch):
             gm.register(p, [bad])
     with pytest.raises(ValueError):
         gm.register(dict(p, unit="USD"), [record])
+
+
+def test_workspace_isolation(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    path = gm.workspace_db(tmp_path / "one")
+    path.parent.mkdir()
+    monkeypatch.setenv(gm.ENV, str(path))
+    gm.register(dict(goal="g", metric="Hours", unit="h", sources=["A"]), [])
+    monkeypatch.delenv(gm.ENV)
+    assert gm.read(lambda a, b: b, root=tmp_path / "two") == {}
+    assert gm.read(lambda a, b: b, root=tmp_path / "one")["g"]["value"] == "—"

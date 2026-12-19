@@ -1,10 +1,13 @@
 # Monthly goal results
 
 Use one private SQLite file per trusted, single-owner Console workspace.
-Set CCDB_GOAL_MONTHLY_DB to its absolute path in both Console and the importer.
+Use `--workspace /path/to/vault` on the importer to select a store in the
+user's XDG data directory keyed by the resolved workspace root. Run as the
+Console user. Alternatively set CCDB_GOAL_MONTHLY_DB to the same absolute
+path in Console and the importer to override workspace discovery.
 Keep the file outside the vault, repository and web root. Everyone who can
 read that Console goal can see these results. There is no HTTP write route.
-Leaving the variable unset disables the integration.
+Without a database, existing goals are unchanged.
 
 Pass one object on stdin to `python -m claude_discord.console.goal_monthly`.
 

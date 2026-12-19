@@ -1375,7 +1375,9 @@ class Goals:
         tree = await ctx.call(routes.tree.read) if d.get("tree_preview") else {}
         if tree:
             await self.cycle.describe(tree)
-        d["monthly"] = await asyncio.to_thread(goal_monthly.read, ctx.tr)
+        d["monthly"] = await asyncio.to_thread(
+            goal_monthly.read, ctx.tr, root=ctx.server.workspace.root
+        )
         ctx.data["view"] = View(ctx, d, tree, await ctx.items(), self.advice)
         return ctx.data["view"]
 
