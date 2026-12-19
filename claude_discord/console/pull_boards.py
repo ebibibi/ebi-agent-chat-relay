@@ -141,7 +141,17 @@ class Runtime:
     async def available(self, slug: str) -> bool:
         return slug == self.builtin or await self.optional_boards()
 
+    def goal_event(self, thread_id, kind):
+        if thread_id is not None and self.server.goal_ask:
+            self.providers[self.builtin].advice.signal(thread_id, kind)
+
     async def tick(self):
+        try:
+            await self.providers[self.builtin].review_tick(
+                Context(self, self.builtin, "scheduler", "en")
+            )
+        except Exception:
+            log.exception("Goal review tick failed")
         for slug, p in self.providers.items():
             try:
                 if hasattr(p, "tick") and await BOARDS.active(self.server._settings_repo()):
@@ -207,6 +217,7 @@ class Runtime:
                 board = check_board(await provider.board(ctx))
                 self.counts[slug] = board.count
                 return signed_response({"board": board.body}, since=request.query.get("since"))
+            ctx.data["validating"] = True
             body = await request.json()
             if not isinstance(body, dict) or set(body) - {"id", "token", "values", "scope"}:
                 raise BoardError("invalid action")

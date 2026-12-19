@@ -1278,7 +1278,8 @@ class ConsoleServer:
         if not isinstance(request_id, int) or isinstance(request_id, bool):
             return
         try:
-            await repo.close(thread_id, reason="answered", request_id=request_id)
+            if await repo.close(thread_id, reason="answered", request_id=request_id):
+                self.providers.goal_event(thread_id, "answer")
         except Exception:
             # The reply has gone through; the card disappears anyway once the thread runs.
             logger.exception("console: could not close the requests of %s", item_id)
@@ -1910,6 +1911,7 @@ class ConsoleServer:
                 workspace = await self._workspace_finish(item, done=True)
                 if followup is not None and workspace is not None:
                     workspace = {**workspace, "followup": followup}
+        self.providers.goal_event(item.thread_id, "done")
         return item, workspace
 
     async def _start_followup(self, item: WorkItem) -> dict[str, Any] | None:
@@ -2060,7 +2062,8 @@ class ConsoleServer:
             card = await repo.find(request_id)
             if card is None or card.thread_id != thread_id or card.origin != NOTICE_ORIGIN:
                 return False
-            await repo.close(thread_id, reason="answered", request_id=request_id)
+            if await repo.close(thread_id, reason="answered", request_id=request_id):
+                self.providers.goal_event(thread_id, "answer")
         except Exception:
             logger.exception("console: notice card %s not closed", request_id)
             return False

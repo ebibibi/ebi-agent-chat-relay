@@ -14,7 +14,7 @@ Check the groups after renumbering. Select **All** to see the overall AI report 
 
 ## Define outcomes
 
-**Goals and outcomes** leads the list in note order. Even goals with metrics show your completion criteria. Choose **Open** for the full text. Use **Edit goal**, enter the criteria and select **Save changes**. Changing a deadline replaces the entire field, including annotations.
+**Goals and outcomes** leads the list in note order. Even goals with metrics show your completion criteria. Choose **Open** for the full text. Choose **Edit** in the detail panel, enter the criteria and select **Save changes**. Changing a deadline replaces the entire field, including annotations.
 
 For help, choose **Open** → **Refine with AI**. A new thread proposes before and after wording. If a metric contains `?`, use **Review metric with AI**. Approve changes in the thread.
 
@@ -38,13 +38,25 @@ With the optional [local importer](../examples/monthly/README.md), goal details 
 
 ## Review priorities
 
-Under **AI review and next steps**, confirm **Review goals with AI** to start a cross-project review using your usual AI quota. The agent checks records and proposes changes to the note. Approve, decline or request revisions in that thread. The agent checks approval and makes the edits there.
+Under **Manage goals** (or **AI review and next steps** when suggestions are unavailable), confirm **Review goals with AI** to start a cross-project review using your usual AI quota. The agent checks records and proposes changes to the note. Approve, decline or request revisions in that thread. The agent checks approval and makes the edits there.
 
 The dashboard shows reports prepared for display in Console threads with their timestamps. Editing the note hides the previous overall report. Up to three daily follow-up reports appear, newest first. If no suitable reply appears in a thread’s last 40 messages, check the original thread.
 
 The collapsed **Dates and focus** section lists up to two active goals, prioritizing deadlines or suggested starts within seven days, then recorded focus, then overdue dates. For a next milestone named `7 consecutive days`, count back including the deadline. Check whether work has already begun.
 
-With automatic triage available, opening Goals uses the same AI and normal quota to review all active goals together, even when filtering the display. It receives titles, focus, outcomes, dates and constraints, metric excerpts (including partial monthly observations), upcoming milestones and up to three related task excerpts per goal. Suggestions stay in memory for an hour. The first visible suggestion appears above the list. **Discuss suggestion** opens an editable draft. Sending starts a conversation linked to that goal. Suggestions never execute automatically. While waiting or if unavailable, the board shows records. Set `CCDB_CONSOLE_GOAL_ADVICE=0` to disable suggestions.
+With automatic triage available, opening Goals uses the same AI and normal quota to review all active goals together, even when filtering the display. It receives titles, focus, outcomes, dates and constraints, metric excerpts (including partial monthly observations), upcoming milestones and up to three related task excerpts per goal. Suggestions and analysis times stay in memory until restart. By default the board requests a new review when viewed after an hour. The first visible suggestion appears above the list. **Discuss suggestion** opens an editable draft. Sending starts a conversation linked to that goal. Suggestions never execute automatically. While waiting or if unavailable, the board shows records. Set `CCDB_CONSOLE_GOAL_ADVICE=0` to disable suggestions.
+
+### Choose when to review
+
+Open **Review settings** under the first suggestion. The settings apply to the whole Console and survive restarts. **While open** keeps the default behavior. **Off** allows manual reviews only. **On · background** uses the usual AI quota even with the browser closed. Choose an interval from 15 minutes to 24 hours and optionally set a daily start time in server local time. Save in the language you want for scheduled suggestions. The first background check runs on the next Workspace pass, normally within a minute. Failed or incomplete reviews retry after 15 minutes in automatic modes.
+
+In background mode, you can also trigger a review after completing a linked thread or answering a linked decision card in the Console. Events within a minute are combined. The review uses fresh records and event types, without forwarding the reply text. **Last review** tracks the last complete result. **Next review** shows the scheduled start, which can move earlier after activity. **Review now** skips the interval and shares any review in progress. Reviews do not start work or edit notes.
+
+### Tell the AI what changed
+
+Use **Share an update** on an active goal to replace the latest dated update (up to 500 characters) and review again. Clear and save to remove it. The text is shared in this Console, saved in its settings and included in future reviews for that goal. It does not change your vault.
+
+To work on the record itself, choose **Open → Related notes and AI**. Open the goals note, a project status or a context’s AGENTS.md. **Ask AI** in the viewer starts a conversation with that note as context when you send your message. You can also follow up in a thread started from that note.
 
 ## Enable daily follow-up
 
