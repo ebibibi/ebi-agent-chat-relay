@@ -257,6 +257,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     await send(request_action, text="Check my notes", target="")
     unbound = await server.work_repo.get(start.await_args.args[0])
     assert not any(tag.startswith("goal:") for tag in unbound.tags)
+    assert request_action["form"][1]["goal_ids"][0] == gl.goal_id("Launch the website")
     target = request_action["form"][1]["options"][0]
     await send(request_action, text="Review progress\nFind gaps", target=target)
     sent = await server.work_repo.get(start.await_args.args[0])

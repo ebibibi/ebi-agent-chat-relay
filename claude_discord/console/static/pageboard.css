@@ -1,5 +1,5 @@
 /* Board pages (pageboard.js, ADR-0048): a view of its own, so the list and its tools step aside. */
-.list-pane.board-view #capture, .list-pane.board-view #capture-status, .list-pane.board-view #workspace-capture,
+.list-pane.board-view:not(.goal-capture) #capture, .list-pane.board-view:not(.goal-capture) #capture-status, .list-pane.board-view:not(.goal-capture) #workspace-capture,
 .list-pane.board-view #bulk-bar, .list-pane.board-view #filter, .list-pane.board-view #save-view,
 .list-pane.board-view #hide-done, .list-pane.board-view #search-messages, .list-pane.board-view #find-thread,
 .list-pane.board-view #list { display: none; }
@@ -149,3 +149,42 @@ a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
   [data-section="request"] .pb-field + .pb-field { flex:1 1 120px; }
   [data-section="request"] .pb-form > button { width:auto; }
 }
+
+#capture-goal { align-self: flex-start; max-width: 100%; min-width: 0; font: inherit;
+  background: var(--panel); color: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; }
+.goal-capture #workspace-capture { flex-wrap: wrap; }
+.goal-capture #capture { overflow-y: auto; max-height: 48dvh; flex-shrink: 0; }
+.page-board[data-slug="goals-preview"] { container: goals / inline-size; }
+[data-slug="goals-preview"] .pb-line { padding-block: 10px; }
+[data-slug="goals-preview"] .pb-main { gap: 7px 10px; }
+[data-slug="goals-preview"] .pb-line .pb-node { font-size: 16px; line-height: 1.45; font-weight: 600; text-align: start; }
+[data-slug="goals-preview"] .pb-line.head .pb-node { font-size: 18px; font-weight: 700; }
+[data-slug="goals-preview"] .pb-line .pb-sub { margin-top: 6px; font-size: 14px; line-height: 1.65;
+  color: color-mix(in srgb, var(--text) 80%, var(--dim)); }
+[data-slug="goals-preview"] .pb-line.head .pb-sub { margin-left: 0; font-size: 15px; }
+[data-slug="goals-preview"] :is(.pb-chip,.pb-cell-stat,.pb-cell-bar,.pb-tally) { font-size: 14px; line-height: 1.5; }
+[data-slug="goals-preview"] .pb-line :is(button,a).pb-chip { min-height: 32px; padding: 5px 10px; white-space: normal; }
+@container goals (max-width: 940px) {
+  .pb-tree > .pb-inner:has(> .pb-card.tone-accent:first-child + .pb-card.tone-accent:last-child) { grid-template-columns: minmax(0,1fr); }
+}
+@container goals (max-width: 560px) {
+  .pb-line .pb-node { flex-basis: 100%; }
+  .pb-line:is(.depth-2,.depth-3) { padding-left: 16px; }
+  .pb-line:is(.depth-4,.depth-5,.depth-6) { padding-left: 24px; }
+  .pb-line .pb-sub { margin-left: 0; }
+  .pb-field { flex-basis: 100%; }
+  .pb-card, .pb-rows { padding-inline: 8px; }
+  .pb-line .pb-main :is(button,a).pb-chip { min-height: 38px; }
+}
+
+/* On the goal overview keep the outcome beside its status and the actions together below. */
+[data-slug="goals-preview"] [data-node^="map:"] {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px;
+}
+[data-slug="goals-preview"] [data-node^="map:"] .pb-main { display: contents; }
+[data-slug="goals-preview"] [data-node^="map:"] .pb-caret:empty { display: none; }
+[data-slug="goals-preview"] [data-node^="map:"] .pb-node { font-size: 17px; font-weight: 700; }
+[data-slug="goals-preview"] [data-node^="map:"] .pb-sub {
+  flex-basis: 100%; margin: 0; color: var(--text); font-size: 15px;
+}
+[data-slug="goals-preview"] [data-node^="map:"] button.pb-chip { order: 1; }

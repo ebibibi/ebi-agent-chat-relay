@@ -61,6 +61,7 @@ async function checkFamilies(page) {
       await page.route('**/items/t2/reply',route=>route.fulfill({json:{ok:true}}));
       page.on('pageerror',e=>errors.push(e.message));
       page.setDefaultTimeout(6000);
+      const initialBoard=page.waitForResponse(r=>r.url().includes('/goals-preview/board?'));
       await page.goto(process.argv[2]+'#page/goals-preview');
       try{
         const card=page.locator('#page-board [data-node^="p:"]').first();
@@ -74,7 +75,69 @@ async function checkFamilies(page) {
           assert.equal((await report.innerText()).includes('6ページの制作'),name==='desktop');
           assert((await home.locator('[data-section="overview"]').innerText()).includes('the client signs off'));
         }
-        const request=home.locator('[data-section="request"] textarea');
+        const request=page.locator('#capture-input');
+        assert.equal(await home.locator('[data-section="request"]').count(),0);
+        const goal=page.locator('#capture-goal');
+        const action=(await (await initialBoard).json()).board.actions.find(a=>a.id==='goal-request');
+        await page.evaluate(a=>{
+          const key=id=>JSON.stringify(['board-draft','goals-preview','',a.id,a.token,id]);
+          sessionStorage.setItem(key('text'),'Earlier draft');
+          sessionStorage.setItem(key('target'),a.form[1].options[0]);
+        },action);
+        await page.reload();
+        await goal.waitFor();
+        assert.equal(await request.inputValue(),'Earlier draft');
+        assert.equal(await goal.evaluate(el=>el.selectedIndex),1);
+        await request.evaluate(el=>{
+          const dataTransfer=new DataTransfer();
+          dataTransfer.items.add(new File(['demo'],'brief.txt',{type:'text/plain'}));
+          el.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
+        });
+        await page.locator('#capture-tray .paste-file:not(.busy)').waitFor();
+        const chosen=await goal.inputValue();
+        assert.match(chosen,/^g[a-f0-9]{8}$/);
+        await request.fill('Keep this draft');
+        await page.evaluate(()=>setView('focus'));
+        assert.equal(await request.inputValue(),'Keep this draft');
+        assert(await goal.isVisible());
+        await page.evaluate(()=>setView('goals'));
+        assert.equal(await goal.inputValue(),chosen);
+        assert.equal(await request.inputValue(),'Keep this draft');
+        // A failed submit preserves the whole request. Only acceptance consumes it.
+        const posts=[];
+        const capture=route=>{
+          posts.push(route.request().postDataJSON());
+          return posts.length===1 ? route.fulfill({status:400,json:{error:'Retry'}})
+            : route.fulfill({status:201,json:{item:{id:'test'}}});
+        };
+        await page.route('**/api/items',capture);
+        const picker=page.locator('#workspace-capture select');
+        const workspace=(await picker.selectOption({index:1}))[0];
+        await page.locator('#capture-pin').check();
+        await page.locator('#capture-start').uncheck();
+        await request.press('Control+Enter');
+        await page.waitForFunction(()=>!document.querySelector('#capture-input').readOnly);
+        assert.equal(await request.inputValue(),'Keep this draft');
+        assert.equal(await goal.inputValue(),chosen);
+        await request.press('Meta+Enter');
+        await page.waitForFunction(()=>!document.querySelector('#capture-input').value);
+        assert.deepEqual(posts,[0,1].map(()=>({title:'Keep this draft',start:false,
+          tags:['goal:'+chosen],pinned:true,workspace_path:workspace,files:['/sample/brief.txt']})));
+        assert.equal(await goal.inputValue(),'');
+        assert.equal(await picker.inputValue(),'');
+        assert.equal(await page.locator('#capture-tray .paste-file').count(),0);
+        assert.equal(await page.evaluate(()=>sessionStorage.getItem('capture-goal-draft')),null);
+        assert.equal(await page.locator('#capture-pin').isChecked(),false);
+        await page.locator('#capture-start').check();
+        await page.unroute('**/api/items',capture);
+        if(name==='desktop'){
+          const app=page.locator('.app');
+          const wasClosed=await app.evaluate(el=>el.classList.contains('no-detail'));
+          await app.evaluate(el=>el.classList.remove('no-detail'));
+          assert(await home.evaluate(el=>el.clientWidth<600 && el.scrollWidth<=el.clientWidth));
+          await page.screenshot({path:path.join(process.env.GOAL_SHOTS,'split.png')});
+          if(wasClosed) await app.evaluate(el=>el.classList.add('no-detail'));
+        }
         assert(await request.isVisible());
         await request.fill('Check this goal');
         await request.fill('');

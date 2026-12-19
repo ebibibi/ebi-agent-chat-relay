@@ -204,3 +204,11 @@ def test_the_input_is_not_changed() -> None:
 def test_facet_defaults_must_be_values_of_the_facet() -> None:
     facet = {"id": "s", "label": "S", "values": [{"id": "a", "label": "A"}], "default": ["b"]}
     assert "default" in refused(board(facets=[facet]))
+
+
+@pytest.mark.parametrize("ids", [[], ["none"], ["g12345678", "g12345679"], [42]])
+def test_goal_choices_require_one_valid_id_per_label(ids):
+    with pytest.raises(bs.BoardError, match="invalid goal choices"):
+        bs.form_field(
+            dict(id="target", type="choice", label="Goal", options=["Launch"], goal_ids=ids)
+        )

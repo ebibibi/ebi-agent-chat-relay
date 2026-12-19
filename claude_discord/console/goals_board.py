@@ -739,7 +739,11 @@ class View:
         if targets:
             fields.append(
                 field(
-                    "target", t("目標（任意）", "Goal (optional)"), "choice", options=list(targets)
+                    "target",
+                    t("目標（任意）", "Goal (optional)"),
+                    "choice",
+                    options=list(targets),
+                    goal_ids=list(targets.values()),
                 )
             )
         request = self.add(

@@ -30,7 +30,7 @@ const root = require('node:path').resolve(__dirname, '../claude_discord/console/
         }
         return route.fulfill({contentType:'application/json',body:JSON.stringify(path.endsWith('/board')?{items:board,slots:{},places:[]}:{})});
       });
-      await page.goto('http://console.test/');
+      await page.goto('http://console.test/#focus');
       await page.evaluate(() => {localStorage.setItem('lang','ja'); localStorage.setItem('autostart','0');});
       await page.reload();
       const input = page.locator('#capture-input');
