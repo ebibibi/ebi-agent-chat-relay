@@ -1,0 +1,58 @@
+{
+  "docs/es/goals.md": [
+    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
+    "4f943be2a32604a1ce6a250257f7f42579888189e44cd62cb345ccf1771a6aea"
+  ],
+  "docs/fr/goals.md": [
+    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
+    "9afda68b20c372b75740eb35cb7019941a216d25e08a933f348d75edc6726097"
+  ],
+  "docs/ja/CONTRIBUTING.md": [
+    "1adebdb7d02731f319656694876439a8d981304a48ad9a0ba2e7bfae16f0d2c6",
+    "141ecb9f3e6838b68b6c517607b45f6253d5d2de5603c3a2e7d6c1fd2e2bca21"
+  ],
+  "docs/ja/README.md": [
+    "dbffbcec14e9b4f70c2e5a9b362a6dba95d19a90de4c5f2d1aae1bf956eb2899",
+    "4153bc6d59f04dbdb178963f72f8e4a3b14c2e907cf82cc18f456fcc5b457e9d"
+  ],
+  "docs/ja/goals.md": [
+    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
+    "800650060a55f429744e20d3fc5516300193d5bf9b488445994e0d2da950e12b"
+  ],
+  "docs/ja/guide/architecture.md": [
+    "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
+    "d5a1effe48a66708e1ed2a20c715a66e397e20423e135882212d532b5e5b474c"
+  ],
+  "docs/ja/guide/automation.md": [
+    "9309cfd2c94e2a192f36440c5014dbbf86ecd4b6baeba94b72f61aea4db3c4ac",
+    "4abdf5f621eea47897effac862346be012aab0a3bbfbe23b92ad260e9c9320f2"
+  ],
+  "docs/ja/guide/features.md": [
+    "c1207fc3c6d76ba470943378d77301c457f6f5ea8288d1d02a7620e54ec086bb",
+    "b2a560635477d1eae830e7a25ec82b5d20913756f0238ec2b4c3d0c48fcc3b09"
+  ],
+  "docs/ja/guide/getting-started.md": [
+    "74305c10442c0127c965572bea8b30931a1c89e583076136d676e212e84d6eec",
+    "ed5d42fbb4e3fab1279c2204b780c6970eadbf7bd1f1b66ebe08a72b42db137f"
+  ],
+  "docs/ja/guide/reference.md": [
+    "55c7dd0ae3d5c0e9f1293d880944da23cdf9e1b4a819af8397805da9c037427c",
+    "257fa05c6d1911be544e4f34764adc6a64b59e48b02e2ba26f08ecaaa6f4fcc8"
+  ],
+  "docs/ja/merge-events.md": [
+    "3c40842c769b445ab684645de3a21bf011ba1c12a58a51fd09d52f28674600d8",
+    "786f86d44f3b3f4d130835da7e9f23e89cb3bc561f0ffa100638691d3f64260d"
+  ],
+  "docs/ko/goals.md": [
+    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
+    "6566cdb37d0db83f1f6810ca4541b25aedeb5db9c277c2ff4c7a36ef7203a0d3"
+  ],
+  "docs/pt-BR/goals.md": [
+    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
+    "0e7b2751ffd2754f52b019761fd3973cde8f5a81a4146a27baafb6f28c686570"
+  ],
+  "docs/zh-CN/goals.md": [
+    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
+    "a0f023872360c62f570ea3a3d377a6579e2755a32701cbf861201e9b4edcd030"
+  ]
+}

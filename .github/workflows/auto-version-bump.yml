@@ -171,7 +171,7 @@ jobs:
           echo "Opened bump PR for $RELEASE_VERSION"
 
       - name: Create tag and GitHub Release
-        # Uses ADMIN_PAT so the release event triggers docs-translate.yml.
+        # Uses ADMIN_PAT so release events reach downstream workflows.
         # GITHUB_TOKEN-created releases do NOT fire on.release events (GitHub anti-recursion).
         if: steps.mode.outputs.mode == 'release'
         env:
