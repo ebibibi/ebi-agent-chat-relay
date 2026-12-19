@@ -880,6 +880,22 @@ For a terminal UI or a script: `Authorization: Bearer <token>`. It is one shared
 multi-factor, so leave it unset unless something needs it. With a token set, the sign-in screen
 also offers **Use a token instead**.
 
+### Test menu navigation with local data
+
+Run `node --test tests/console_menu.browser.cjs` with Node 22+, Playwright and Chromium.
+By default it uses one fictional conversation. On a trusted checkout you can set
+`CONSOLE_MENU_LIVE` for this command only to exercise the same UI with local data.
+
+- `sessions` reads up to 100 recent sessions (plus live ones) from the loopback
+  `CCDB_API_URL`. It approximates the Running and Idle buckets from session state.
+- `board` reads the actual board once using the existing `CCDB_CONSOLE_PORT` and
+  `CCDB_CONSOLE_TOKEN` on loopback. The token has full Console privileges. Keep it
+  out of command lines and logs. Leave token login off if you do not already use it.
+
+The test serves this checkout's assets and the in-memory snapshot to an offline
+browser. No listener is opened, no browser requests go to the relay, and the test
+saves no screenshots or traces. It tests navigation, not sign-in or server writes.
+
 ## Run without Discord
 
 Choose Console-only operation explicitly:

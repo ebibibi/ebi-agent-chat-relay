@@ -583,7 +583,39 @@ function render() {
   syncBoardScope();
 }
 
+// A poll between press and click can detach the button under the finger.
+// Keep the whole menu stable (including scroll position and custom views)
+// until the native click runs. Never synthesize a click for a scroll.
+let navPointer = null, navPending = false, navRelease;
+function releaseNav() {
+  clearTimeout(navRelease);
+  navPointer = null;
+  if (navPending) renderNav();
+}
+$("nav-views").addEventListener("pointerdown", (e) => {
+  if (!e.isPrimary || e.button !== 0) return;
+  clearTimeout(navRelease);
+  navPointer = e.pointerId;
+}, true);
+window.addEventListener("pointerup", (e) => {
+  // Some touch browsers delay the compatibility mouse events. A drag
+  // that produces no click must also let the menu catch up.
+  if (e.pointerId === navPointer) navRelease = setTimeout(releaseNav, 500);
+}, true);
+window.addEventListener("pointercancel", (e) => {
+  if (e.pointerId === navPointer) releaseNav();
+}, true);
+window.addEventListener("blur", releaseNav);
+window.addEventListener("click", () => {
+  if (navPointer !== null) {
+    clearTimeout(navRelease);
+    navRelease = setTimeout(releaseNav, 0);
+  }
+}, true);
+
 function renderNav() {
+  if (navPointer !== null) { navPending = true; return; }
+  navPending = false;
   const counts = {};
   for (const i of state.items) counts[i.bucket] = (counts[i.bucket] || 0) + 1;
   counts.tree = state.items.filter((i) => i.bucket !== "done").length;
