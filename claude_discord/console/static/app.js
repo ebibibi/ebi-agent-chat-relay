@@ -1418,6 +1418,17 @@ function restoreGoalDraft(action, field, goal) {
   } catch { /* Storage may be unavailable. The live form still works. */ }
   return goal;
 }
+// Collapse after click, never between pointerdown and click on the board.
+document.addEventListener("focusin", e => {
+  if (e.target.closest?.(".goal-capture #capture")) {
+    e.target.closest(".goal-capture").classList.add("goal-writing");
+  }
+});
+document.addEventListener("click", e => {
+  if (!e.target.closest?.("#capture,#workspace-capture")) {
+    document.querySelector(".goal-writing")?.classList.remove("goal-writing");
+  }
+});
 function syncGoalCapture(action) {
   const pane = document.querySelector(".list-pane");
   const select = $("capture-goal");
@@ -1425,6 +1436,7 @@ function syncGoalCapture(action) {
   // Older providers still need their own form to resolve display labels.
   const shared = Boolean(action && (!field || field.goal_ids));
   pane.classList.toggle("goal-capture", shared);
+  if (!shared) pane.classList.remove("goal-writing");
   if (shared && goalChoices !== action) {
     goalChoices = action;
     let goal = select.value;

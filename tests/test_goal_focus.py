@@ -81,7 +81,7 @@ def test_advice_keeps_evidence_on_one_project():
     row = dict(
         id="course",
         title="Course",
-        focus="Unrelated",
+        focus="Priority",
         rollup={"next": dict(name="Demo", project="Training")},
         tasks={
             "list": [
@@ -94,3 +94,22 @@ def test_advice_keeps_evidence_on_one_project():
     assert "Test recording" in text and "Unrelated" not in text
     for bad in ("not json", "{}", '[{"index":0,"next":"https://example.com","why":"a"}]'):
         assert parse(bad, [row]) == {}
+
+
+async def test_all_active_goals_keep_priority_and_only_reuse_matching_evidence():
+    import json
+    from unittest.mock import AsyncMock
+
+    from claude_discord.console.goal_advice import Advice
+
+    rows = [dict(id=str(i), title=f"Goal {i}", measure="incomplete") for i in range(8)]
+    answer = [dict(index=i, why=f"Record {i}", next="Verify") for i in reversed(range(8))]
+    ask = AsyncMock(return_value=json.dumps(answer))
+    advice = Advice()
+    assert not advice.read(ask, rows, "en")
+    await advice.job
+    assert list(advice.read(ask, rows, "en")) == [str(i) for i in reversed(range(8))]
+    rows[2]["measure"] = "complete"
+    assert set(advice.read(ask, rows[1:4], "en")) == {"1", "3"}
+    assert not advice.read(ask, rows, "ja")
+    assert ask.await_count == 1

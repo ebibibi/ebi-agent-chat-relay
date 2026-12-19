@@ -162,7 +162,12 @@ window.ConsoleBoardLive = (() => {
     if (!current(slug)) return;
     if (a.form && !values) {
       const d = panel(form(slug, a, () => d.close()));
-      d.querySelector("input,textarea,select")?.focus();
+      const input = d.querySelector("input,textarea,select");
+      input?.focus();
+      if (slug === "goals-preview" && a.id.startsWith("discuss/") && input instanceof HTMLTextAreaElement) {
+        input.setSelectionRange(0, 0);
+        input.scrollTop = 0;
+      }
       return;
     }
     if (a.confirm && !confirm(a.confirm)) return;

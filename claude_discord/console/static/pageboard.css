@@ -188,3 +188,12 @@ a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
   flex-basis: 100%; margin: 0; color: var(--text); font-size: 15px;
 }
 [data-slug="goals-preview"] [data-node^="map:"] button.pb-chip { order: 1; }
+
+/* Keep the writing tools one tap away while reading goals. */
+.goal-capture:not(.goal-writing):has(#capture-input:placeholder-shown):has(#capture-tray[hidden]):not(:has(#capture-goal option:checked:not([value=""]))) :is(#workspace-capture,#capture-goal,.capture-actions) { display:none; }
+.goal-capture:not(.goal-writing) #capture-input:placeholder-shown { height: 38px; min-height: 38px; }
+
+.goal-capture [data-section="report"] .pb-widgets { line-height:1.65; }
+.goal-capture [data-section="report"] .pb-title { color:var(--text); font-size:16px; }
+.pb-dialog [data-section="pending"]:has(.pb-decisions):not(:has(.pb-decisions > *)) { display:none; }
+.goal-capture [data-section="report"] button.pb-chip { min-height:38px; padding:6px 10px; }

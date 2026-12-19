@@ -142,6 +142,14 @@ async function checkFamilies(page) {
         await request.fill('Check this goal');
         await request.fill('');
         const firstGoal=home.locator('[data-node^="map:"]').first();
+        // The review leads even when the editor is expanded on a small phone.
+        const intro=home.locator('[data-section="report"]');
+        assert(await intro.evaluate(el=>el.getBoundingClientRect().top<innerHeight));
+        assert(await intro.evaluate(el=>el.getBoundingClientRect().top) <
+          await firstGoal.evaluate(el=>el.getBoundingClientRect().top));
+        await intro.locator(".pb-widget").first().click();
+        assert(!(await goal.isVisible()));
+        await firstGoal.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
         assert(await firstGoal.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
         await page.screenshot({path:path.join(process.env.GOAL_SHOTS,name+'-home.png')});
         assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));

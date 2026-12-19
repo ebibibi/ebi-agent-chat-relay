@@ -218,7 +218,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     monkeypatch.setattr(server, "_board_items", sample_items)
     sample = await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json()
     sections = {s["id"]: s for s in sample["board"]["sections"]}
-    assert list(sections)[:4] == ["request", "overview", "report", "week"]
+    assert list(sections)[:4] == ["request", "report", "overview", "week"]
     assert "the client signs off" in str(sections["overview"])
     assert sections["week"]["fold"]
     assert sections["tree"]["fold"] and sections["summary"]["fold"]
