@@ -1371,6 +1371,80 @@ async function startItem(id) {
     openItem(data.item.id);
   } catch (err) { toast(err.message); }
 }
+// Goals and Focus share one live form, including its upload tray. Keep a goal
+// visible on other lists while it is selected so placement is never implicit.
+const goalDraftKey = "capture-goal-draft";
+let goalChoices = null;
+let ownsGoalDraft = false;
+function saveGoalDraft() {
+  if (!ownsGoalDraft) return;
+  const text = $("capture-input").value, goal = $("capture-goal").value;
+  try {
+    if (text || goal) sessionStorage.setItem(goalDraftKey, JSON.stringify({text, goal}));
+    else sessionStorage.removeItem(goalDraftKey);
+  } catch {}
+}
+function clearGoalDraft() {
+  $("capture-goal").value = "";
+  saveGoalDraft();
+  const action = goalChoices;
+  ownsGoalDraft = false;
+  goalChoices = null;
+  if (document.querySelector(".goal-capture")) syncGoalCapture(action);
+  else syncGoalCapture();
+}
+// A live draft wins. If it collides with a stored one, leave the latter
+// untouched until the active request has been accepted.
+function restoreGoalDraft(action, field, goal) {
+  const input = $("capture-input");
+  const key = id => JSON.stringify(["board-draft", "goals-preview", "", action.id, action.token, id]);
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(goalDraftKey) || "null");
+    ownsGoalDraft = !saved;
+    if (capturePending || input.value || goal || $("capture-pin").checked ||
+        window.ConsoleWorkspace?.path() || window.ConsolePaste.ready(CAPTURE)?.length !== 0) return goal;
+    const text = saved?.text ?? sessionStorage.getItem(key("text"));
+    const target = sessionStorage.getItem(key("target"));
+    if (!text && !saved?.goal && !target) return goal;
+    input.value = text || "";
+    grow(input);
+    goal = saved ? saved.goal : field?.goal_ids[field.options.indexOf(target)] || "";
+    ownsGoalDraft = true;
+    if (!saved) {
+      sessionStorage.setItem(goalDraftKey, JSON.stringify({text: input.value, goal}));
+      sessionStorage.removeItem(key("text"));
+      sessionStorage.removeItem(key("target"));
+    }
+  } catch { /* Storage may be unavailable. The live form still works. */ }
+  return goal;
+}
+function syncGoalCapture(action) {
+  const pane = document.querySelector(".list-pane");
+  const select = $("capture-goal");
+  const field = action?.form?.find(f => f.id === "target");
+  // Older providers still need their own form to resolve display labels.
+  const shared = Boolean(action && (!field || field.goal_ids));
+  pane.classList.toggle("goal-capture", shared);
+  if (shared && goalChoices !== action) {
+    goalChoices = action;
+    let goal = select.value;
+    const ids = field?.goal_ids || [];
+    const label = field?.label || T.goals;
+    const options = ids.map((value, i) => h("option", {value, text: field.options[i]}));
+    if (!ownsGoalDraft) goal = restoreGoalDraft(action, field, goal);
+    select.setAttribute("aria-label", label);
+    select.replaceChildren(h("option", {value:"", text:label}), ...options);
+    if (goal && !ids.includes(goal)) {
+      select.append(h("option", {value:goal, text:document.documentElement.lang === "ja" ? "目標を選び直してください" : "Choose a goal again"}));
+    }
+    select.value = goal;
+    select.setCustomValidity(goal && !ids.includes(goal) ? select.selectedOptions[0].text : "");
+    saveGoalDraft();
+  }
+  select.hidden = !select.value && !(shared && field);
+  return shared;
+}
+
 // Capture submission is locked before the first await, including attachment preparation.
 let capturePending = false;
 function setCapturePending(pending) {
@@ -1389,6 +1463,8 @@ async function capture(text) {
     // First line is the title; anything after it is the note.
     const [first, ...rest] = text.split("\n");
     const body = { title: first.trim().slice(0, 200), start };
+    const goal = $("capture-goal")?.value;
+    if (goal) body.tags = ["goal:" + goal];
     if ($("capture-pin").checked) body.pinned = true;
     const workspacePath = window.ConsoleWorkspace?.path();
     if (workspacePath) body.workspace_path = workspacePath;
@@ -1499,8 +1575,8 @@ function wire() {
   const submitCapture = () => {
     const input = $("capture-input");
     const text = input.value.trim();
-    if (!text) return;
-    capture(text).then((ok) => { if (ok) { input.value = ""; grow(input); } });
+    if (!text || !$("capture-goal").reportValidity()) return;
+    capture(text).then((ok) => { if (ok) { input.value = ""; clearGoalDraft(); grow(input); } });
   };
   window.ConsolePaste.attach($("capture-input"), CAPTURE, $("capture-tray"));
   $("capture-attach").replaceWith(window.ConsolePaste.button(CAPTURE), window.ConsoleNight.shiftButton($("capture-input")));
@@ -1509,7 +1585,12 @@ function wire() {
   for (const type of ["drop", "paste"]) $("capture").addEventListener(type, (e) => {
     if (capturePending) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
-  $("capture-input").addEventListener("input", (e) => grow(e.target));
+  $("capture-input").addEventListener("input", (e) => { grow(e.target); saveGoalDraft(); });
+  $("capture-goal").addEventListener("change", e => {
+    e.target.setCustomValidity("");
+    if (!e.target.value && state.view !== "goals") e.target.hidden = true;
+    saveGoalDraft();
+  });
   $("capture-input").addEventListener("keydown", (e) => {
     if (isSendKey(e)) { e.preventDefault(); submitCapture(); }
   });

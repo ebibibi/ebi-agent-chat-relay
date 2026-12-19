@@ -591,7 +591,7 @@ def target(a: dict[str, Any], kind: str) -> str:
 
 
 def form_field(raw: Any) -> dict[str, Any]:
-    f = _fields(raw, "field", {"id", "label", "type", "options", "required", "initial"})
+    f = _fields(raw, "field", {"id", "label", "type", "options", "required", "initial", "goal_ids"})
     kind = _choice(
         f,
         "type",
@@ -615,4 +615,13 @@ def form_field(raw: Any) -> dict[str, Any]:
         out["options"] = [_id({"id": i}, "option") for i in opts]
     elif "options" in f:
         raise BoardError("unexpected options")
+    if "goal_ids" in f:
+        ids = _list(f, "goal_ids", 1000, "field")
+        if (
+            kind != "choice"
+            or len(ids) != len(out["options"])
+            or not all(isinstance(i, str) and re.fullmatch(r"g[0-9a-f]{8}", i) for i in ids)
+        ):
+            raise BoardError("invalid goal choices")
+        out["goal_ids"] = ids
     return out
