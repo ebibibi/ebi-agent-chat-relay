@@ -29,10 +29,10 @@
 クローンや `.env` 編集は不要 — ウィザードがすべて行います:
 
 ```bash
-# uvx を使う場合（インストール不要）:
+# With uvx (no install needed):
 uvx --from "git+https://github.com/ebibibi/ebi-agent-chat-relay.git" ccdb setup
 
-# または、クローン後:
+# Or after cloning:
 git clone https://github.com/ebibibi/ebi-agent-chat-relay.git
 cd ebi-agent-chat-relay
 uv run ccdb setup
@@ -76,8 +76,8 @@ Step 3 — Discord Channel ID
 ### 起動 / 停止
 
 ```bash
-ccdb start    # Bot を起動（カレントディレクトリの .env を読む）
-ccdb start --env /path/to/.env   # カスタム .env の場所を指定
+ccdb start    # start the bot (reads .env in current dir)
+ccdb start --env /path/to/.env   # custom .env location
 ```
 
 設定したチャンネルにメッセージを送ると、Claude が新しいスレッドで返信します。
@@ -89,16 +89,16 @@ ccdb start --env /path/to/.env   # カスタム .env の場所を指定
 リポジトリにはテンプレートとして `discord-bot.service`（サービスファイル）と `scripts/pre-start.sh`（起動前スクリプト）が同梱されています。コピーしてパスやユーザー名を書き換えてください:
 
 ```bash
-# 1. サービスファイルを編集 — /home/ebi と User=ebi をご自身のパス/ユーザーに変更
+# 1. Edit the service file — replace /home/ebi and User=ebi with your paths/user
 sudo cp discord-bot.service /etc/systemd/system/mybot.service
 sudo nano /etc/systemd/system/mybot.service
 
-# 2. 有効化して起動
+# 2. Enable and start
 sudo systemctl daemon-reload
 sudo systemctl enable mybot.service
 sudo systemctl start mybot.service
 
-# 3. 状態確認
+# 3. Check status
 sudo systemctl status mybot.service
 journalctl -u mybot.service -f
 ```
@@ -124,7 +124,7 @@ systemd はユニットを最小限の `PATH`（通常は `/usr/local/sbin:/usr/
 サービスは `EnvironmentFile=` で `.env` を読み込むため、そこに `PATH` を設定すれば Bot と全セッションを一度に修正できます。
 
 ```bash
-# .env — 対話シェルの PATH に合わせる
+# .env — match your interactive shell's PATH
 PATH=/home/you/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
 ```
 
@@ -136,7 +136,7 @@ Python ファイルをディレクトリに追加するだけで独自機能を�
 
 ```bash
 ccdb start --cogs-dir ./my-cogs/
-# または: CUSTOM_COGS_DIR=./my-cogs ccdb start
+# Or: CUSTOM_COGS_DIR=./my-cogs ccdb start
 ```
 
 ディレクトリ内の各 `.py` ファイルは `async def setup(bot, runner, components)` を公開する必要があります:
@@ -231,12 +231,12 @@ uv lock --upgrade-package claude-code-discord-bridge && uv sync
 await setup_bridge(
     bot,
     runner,
-    claude_channel_id=YOUR_CHANNEL_ID,       # プライマリ（スレッド作成のフォールバック）
+    claude_channel_id=int(os.environ["DISCORD_CHANNEL_ID"]),   # primary (fallback for thread creation)
     claude_channel_ids={
-        YOUR_CHANNEL_ID,
-        YOUR_CHANNEL_ID_2,
+        int(os.environ["DISCORD_CHANNEL_ID"]),
+        int(os.environ["DISCORD_CHANNEL_ID_2"]),
     },
-    allowed_user_ids={YOUR_USER_ID},
+    allowed_user_ids={int(os.environ["DISCORD_OWNER_ID"])},
 )
 ```
 
@@ -252,10 +252,10 @@ await setup_bridge(
 await setup_bridge(
     bot,
     runner,
-    claude_channel_ids={111},          # #111: メンション不要。全メッセージが Claude に渡る
+    claude_channel_ids={111},          # #111: no mention needed, every message runs Claude
     allowed_user_ids={int(os.environ["DISCORD_OWNER_ID"])},
 )
-# ギルド内のそれ以外の場所: 「@YourBot どう思う?」でセッションが始まる。それ以外は無反応。
+# Anywhere else in the guild: "@YourBot what do you think?" starts a session; silence otherwise.
 ```
 
 Claude が起動するのは、次のどちらかを満たす場合です:
@@ -278,7 +278,7 @@ CCDB_MENTION_ANYWHERE=false
 メンションはたいてい、Claude が見ていない会話の途中に飛んできます。ccdb は応答する前に、**まさにそのチャンネルまたはスレッドの直近 7 日間**のトランスクリプトをプロンプトの先頭に付加し、実際に議論されていた内容について答えられるようにします。スレッド全体を読むのは一見自然な発想ですが誤りです — 数か月前から続くスレッドは、大部分が無関係なまま多量のトークンを消費します。そのためウィンドウは 3 つの軸で制限されています: 経過日数、メッセージ件数（200 件）、そして合計サイズ（12,000 文字。**古い方から**切り詰めるため、返信対象となる直近のやり取りは必ず残ります）。
 
 ```
-CCDB_THREAD_CONTEXT_DAYS=7   # 0 でトランスクリプトを完全に無効化
+CCDB_THREAD_CONTEXT_DAYS=7   # 0 disables the transcript entirely
 ```
 
 メンション不要チャンネルの内側では、このトランスクリプトが使われるのは ccdb が作成していないスレッドに限られます。自身のセッションスレッドではやり取りをすべて見ているため、再送してもトークンを消費するだけです。
@@ -300,7 +300,7 @@ await setup_bridge(
     bot,
     runner,
     claude_channel_ids={111, 333},
-    inline_reply_channel_ids={333},  # #333 ではスレッドを作らずインライン返信
+    inline_reply_channel_ids={333},  # bot replies inline in #333, no thread created
     allowed_user_ids={int(os.environ["DISCORD_OWNER_ID"])},
 )
 ```
@@ -322,7 +322,7 @@ await setup_bridge(
     bot,
     runner,
     claude_channel_ids={111, 444},
-    chat_only_channel_ids={444},  # #444 ではテキストのみ表示、ツール詳細は非表示
+    chat_only_channel_ids={444},  # only text shown in #444; tool details hidden
     allowed_user_ids={int(os.environ["DISCORD_OWNER_ID"])},
 )
 ```
@@ -407,6 +407,8 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_API_SECRET` | コントロールプレーン用のオプションの Bearer シークレット。セッションランナーにも同じ値が渡される。ループバック以外にバインドする場合は必須 | （オプション） |
 | `CCDB_CONTROL_PLANE_HOST_GUARD` | コントロールプレーンでローカル以外の Host / Origin と転送ヘッダを拒否する。認証済みプロキシを意図的に使う場合は `0` で無効化 | `1` |
 | `CCDB_INGEST_TOKEN` | `POST /api/ingest` 用の Bearer トークン（`api_secret` とは独立）。未設定ならこのエンドポイントは `503` を返す | （オプション） |
+| `CCDB_INGEST_ENTRA_TENANT_ID` / `CCDB_INGEST_ENTRA_CLIENT_ID` / `CCDB_INGEST_ENTRA_ALLOWED_OIDS` | インジェストと Teams 同期ルートで Bearer として Entra ID v2 アクセストークンも受け付ける。3 項目すべてが必要（許可リストはユーザーのオブジェクト ID をカンマ区切りで指定）。一部だけの設定はログに記録し無効のままにする。この設定または `CCDB_INGEST_TOKEN` で外部リスナーが有効になる | （オプション） |
+| `CCDB_INGEST_ENTRA_SCOPE` | トークンの `scp` に必要な委任スコープ | `access_as_user` |
 | `CCDB_INGEST_REQUIRE_COMPLETE` | `1` を設定すると、`attachments_manifest` によって添付ファイルの欠落が判明したインジェストを、部分的な証拠でセッションを開始せずに `409` で拒否する | `0` |
 | `CCDB_TEAMS_VAULT_ROOT` | `POST /api/teams/sync` が上流スレッドをミラーリングする先のディレクトリ（メッセージ 1 件につき 1 ファイル）。`CCDB_INGEST_TOKEN` で保護される | `{working_dir}/teams` |
 | `CCDB_CONSOLE_PORT` | [Ebi AI Console](../../console.md) のリスナーのポート（`console` extra が必要）。設定しない限り無効で、認証なしでは動かない（既定はパスキーでのサインイン） | (optional) |
@@ -447,10 +449,10 @@ ccdb を通じて使用する場合、Claude Code CLI は **`-p`（非インタ�
 **細かい制御を行うには**、`CLAUDE_ALLOWED_TOOLS` を使用して、すべてのパーミッションをバイパスせずに特定のツールのみを許可できます：
 
 ```env
-# 例：ファイル操作とコード実行を許可するが、Web アクセスは不許可
+# Example: allow file operations and code execution, but not web access
 CLAUDE_ALLOWED_TOOLS=Bash,Read,Write,Edit,Glob,Grep
 
-# 例：読み取り専用モード — Claude は探索できるが変更は不可
+# Example: read-only mode — Claude can explore but not modify
 CLAUDE_ALLOWED_TOOLS=Read,Glob,Grep
 ```
 
