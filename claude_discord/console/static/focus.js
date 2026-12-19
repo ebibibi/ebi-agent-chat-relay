@@ -135,15 +135,40 @@ window.ConsoleFocus = (() => {
       h("ul", { class: "guide-list" }, ...entries.map((e) => h("li", {}, e))));
   }
 
+  // Keep disclosures open through board refreshes and multi-select filter changes.
+  let filtersOpen = false;
+  let guideOpen = false;
+  function disclosure(cls, label, open, setOpen) {
+    return h("button", { type: "button", class: "btn " + cls, text: label,
+      "aria-expanded": String(open), onclick: (e) => {
+        open = !open;
+        setOpen(open);
+        e.currentTarget.setAttribute("aria-expanded", String(open));
+      } });
+  }
+
+  function filters() {
+    const count = [window.ConsoleWsFilter.active(), window.ConsoleStatusFilter.active(), here.size, effort]
+      .filter(Boolean).length;
+    const label = document.documentElement.lang === "ja" ? "絞り込み・連続処理" : "Filters & queue";
+    return h("li", { class: "focus-tools" },
+      disclosure("focus-filters", label + (count ? ` (${count})` : ""), filtersOpen, v => { filtersOpen = v; }));
+  }
+
   function card(items) {
     if (!guide || !Array.isArray(guide.next)) return null;
     const byId = new Map(items.map((i) => [i.id, i]));
     const batches = (guide.batches || []).map((b) => link(b.root_id, T.guide_batch(b.title || b.root_id, b.items.length)));
     const drift = (guide.drift || []).map((d) => h("span", {}, link(d.id, d.title || d.id),
       h("span", { class: "dim", text: ` — ${d.kind === "task_open" ? T.guide_task_open(d.task) : T.guide_record_stale}` })));
+    const [headline, ...details] = nextMove(guide, byId);
+    const extra = batches.length + drift.length;
+    const label = document.documentElement.lang === "ja" ? "詳細" : "Details";
     return h("li", { class: "guide-card" },
-      h("div", { class: "guide-head", text: T.guide_title }),
-      ...nextMove(guide, byId),
+      h("div", { class: "guide-head", text: T.guide_title },
+        (extra || details.some(Boolean)) ? disclosure("guide-toggle", label + (extra ? ` (+${extra})` : ""),
+          guideOpen, v => { guideOpen = v; }) : null),
+      headline, ...details,
       section(T.guide_batches, batches),
       section(T.guide_drift, drift));
   }
@@ -332,6 +357,6 @@ window.ConsoleFocus = (() => {
         onclick: () => setReadiness(item, null), text: `🤖 ${T.ready_back_ai}` }) : null);
   }
 
-  return { rows, card, count, note, drawerLine, placeTag, setGuide, readyToggle,
+  return { rows, card, filters, count, note, drawerLine, placeTag, setGuide, readyToggle,
     elsewhere, byImportance, effortOk, effortChosen, effortLabel, effortTag };
 })();
