@@ -34,7 +34,7 @@ const I18N = {
     guide_elsewhere: (n) => `Nothing to do here; ${n} item(s) need another place.`,
     guide_batches: "🧺 Decide together", guide_batch: (t, n) => `${t} — ${n} decisions`,
     guide_drift: "🔍 Records the Console could not write back", guide_task_open: (t) => `finished, but the Workspace task "${t}" is still open`, guide_record_stale: "finished after its project records were last updated",
-    me: "Inbox", candidate: "Done?", ai: "Running", todo: "To do", idle: "Idle", recent: "Recent", goals: "🧭 Goals", tree: "Tree", snoozed: "Snoozed", done: "Done",
+    me: "Inbox", candidate: "Done?", ai: "Running / waiting", todo: "To do", idle: "Idle", recent: "Recent", goals: "🧭 Goals", tree: "Tree", snoozed: "Snoozed", done: "Done",
     filter: "Filter…", capture: "+ Write down work, Ctrl+Enter to add (c) — lines after the first become a note", capture_ai: "+ Write down work, Ctrl+Enter hands it to AI (c) — lines after the first become a note",
     autostart: "AI starts right away", empty: "Nothing here. 🎉",
     activity: (n) => `⚙ Activity (${n})`, details: "Details",
@@ -63,7 +63,7 @@ const I18N = {
     sync_reconnecting: "Reconnecting", sync_auth_required: "Sign-in required",
     sync_server_error: "Server error", sync_render_error: "Page update error",
     st: { running: "running", waiting: "waiting for you", review: "to review", action: "your task",
-          error: "failed", candidate: "done? (AI thinks so)", done: "done", someday: "someday", todo: "to do", idle: "idle", standing: "always here" },
+          error: "failed", candidate: "done? (AI thinks so)", done: "done", someday: "someday", todo: "to do", auto_resume: "Waiting to resume automatically", idle: "idle", standing: "always here" },
     help: [["j / k", "next / previous"], ["Enter", "open"], ["Esc", "close"], ["e", "done"],
            ["1–4", "priority P0–P3"], ["s", "snooze until tomorrow"], ["c", "write down work"],
            ["r", "reply"], ["/", "filter"], ["h", "hide / show done"], ["p", "pin / unpin (working on now)"], ["z", "focus mode: only this thread (Esc leaves)"], ["n", "work-through queue: skip to the next"], ["g then f/o/i/c/a/u/t/w/d", "go to a view"], ["Ctrl+K", "⚡ find a thread with AI"], ["?", "this help"]],
@@ -90,7 +90,7 @@ const I18N = {
     guide_elsewhere: (n) => `ここでできることはありません。別の場所で ${n} 件。`,
     guide_batches: "🧺 まとめて判断", guide_batch: (t, n) => `${t} — ${n}件の判断`,
     guide_drift: "🔍 記録を自動で直せなかった会話", guide_task_open: (t) => `会話では完了、Workspaceのタスク「${t}」は未完了`, guide_record_stale: "会話のあとにプロジェクトの記録が更新されていません",
-    me: "受信箱", candidate: "完了候補", ai: "実行中", todo: "やること", idle: "止まっている", recent: "更新順", goals: "🧭 目標", tree: "ツリー", snoozed: "スヌーズ中", done: "完了",
+    me: "受信箱", candidate: "完了候補", ai: "実行中・再開待ち", todo: "やること", idle: "止まっている", recent: "更新順", goals: "🧭 目標", tree: "ツリー", snoozed: "スヌーズ中", done: "完了",
     filter: "絞り込み…", capture: "＋ 思いついた仕事を書いて Ctrl+Enter（c）。2行目以降はメモ", capture_ai: "＋ 思いついた仕事を書いて Ctrl+Enter → AIが着手（c）。2行目以降はメモ",
     autostart: "AIがすぐ着手", empty: "ここには何もありません 🎉",
     activity: (n) => `⚙ 内部の動き（${n}）`, details: "詳細",
@@ -119,7 +119,7 @@ const I18N = {
     sync_reconnecting: "再接続中", sync_auth_required: "再ログインが必要です",
     sync_server_error: "サーバーエラー", sync_render_error: "画面更新エラー",
     st: { running: "実行中", waiting: "あなたの返事待ち", review: "確認待ち", action: "あなたの作業",
-          error: "失敗", candidate: "完了候補（AI判断）", done: "完了", someday: "いつか", todo: "やること", idle: "止まっている", standing: "常設" },
+          error: "失敗", candidate: "完了候補（AI判断）", done: "完了", someday: "いつか", todo: "やること", auto_resume: "自動再開待ち", idle: "止まっている", standing: "常設" },
     help: [["j / k", "次 / 前"], ["Enter", "開く"], ["Esc", "閉じる"], ["e", "完了"],
            ["1〜4", "優先度 P0〜P3"], ["s", "明日までスヌーズ"], ["c", "仕事を書き留める"],
            ["r", "返信"], ["/", "絞り込み"], ["h", "完了を隠す／表示"], ["p", "ピン留め／解除（いまやってる）"], ["z", "集中モード：このスレッドだけ表示（Escで戻る）"], ["n", "連続処理：スキップして次へ"], ["g → f/o/i/c/a/u/t/w/d", "画面を移動"], ["Ctrl+K", "⚡ AIでスレッドを探す"], ["?", "このヘルプ"]],
@@ -137,7 +137,7 @@ let T = I18N[LANG];
 document.documentElement.lang = LANG;
 
 const STATUS_ICON = { running: "⚙️", waiting: "❓", review: "👀", action: "📋", error: "⚠️",
-  candidate: "🏁", done: "✅", someday: "💤", todo: "○", idle: "·", standing: "📡" };
+  candidate: "🏁", done: "✅", someday: "💤", todo: "○", auto_resume: "⏳", idle: "·", standing: "📡" };
 const VIEWS = [
   { key: "goals" }, { key: "focus", hot: true }, { key: "me", hot: true }, { key: "candidate" }, { key: "ai" }, { key: "todo" }, { key: "idle" },
   { sep: true }, { key: "recent" }, { key: "tree" }, { key: "snoozed" }, { key: "done" },
@@ -308,6 +308,11 @@ async function refresh() {
     state.boardSig = data.sig || null;
     state.serverCount = data.items.length;
     state.renderedAt = Date.now();
+    // The API keeps idle as the turn outcome. Give registered waits a distinct
+    // Console status for rows, family panels and filters on full and delta loads.
+    data.items = data.items.map((i) =>
+      i.status === "idle" && i.awaiting_job && !i.running && !i.queued && !i.paused_at
+        ? { ...i, status: "auto_resume" } : i);
     state.items = data.items;
     state.byId = new Map(data.items.map((i) => [i.id, i]));
     window.ConsoleSlots.onBoard(data.items);
@@ -728,7 +733,7 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
   const familyTag = family && depth > 1 ? h('span', {class:'tag', text:`↳ ${state.byId.get(item.parent_id)?.title || item.parent_id}`}) : null;
   if (familyTag) meta.push(familyTag);
   // In Recent, name the list the item lives in now, unless its status already says so.
-  if (state.view === "recent" && T[item.bucket] && T[item.bucket] !== T.st[item.status]) {
+  if (state.view === "recent" && item.bucket !== "ai" && T[item.bucket] && T[item.bucket] !== T.st[item.status]) {
     meta.push(h("span", { class: "tag where", text: T[item.bucket] }));
   }
   if (state.view !== "tree" && item.project) meta.push(h("span", { class: "tag", text: item.project }));
