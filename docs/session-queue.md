@@ -33,6 +33,12 @@ and `503` when no limit is configured.
 
 ## Reserved restart
 
+Set `CCDB_AUTO_UPGRADE_IDLE_ONLY=1` to let checkout auto-upgrades keep admitting work
+until the scheduler has no running turns, pending result deliveries or queued requests.
+This replaces the human inactivity interval for those reservations. Continuous work can
+delay an update indefinitely. Explicit postponements and Restart now still apply.
+The default and manually requested reservations retain the quiet interval.
+
 Restarting the bot while sessions run used to mean watching for an idle moment that, with new
 turns arriving, might never come. A reservation makes the moment happen, without restarting under someone who is still using the bot:
 
