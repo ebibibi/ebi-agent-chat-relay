@@ -1218,6 +1218,8 @@ Use a row's checkbox (or Ctrl/Cmd-click) to toggle an individual selection. Clic
 Shift-click another to select the inclusive range in the current displayed order; Shift-click
 also works on checkboxes. The toolbar shows selected and total completion counts, including
 all descendants of selected parents. Click **Complete selected** to finish that snapshot.
+If the [Workspace handoff review](#optional-ebi-workspace) appears, **Go back** cancels
+the batch and keeps your selection.
 
 Selections use thread IDs, so polling and reordering do not substitute other targets. A changed
 row order resets the range anchor. Filtering away selected rows clears those selections with
@@ -1582,6 +1584,18 @@ Workspace instructions, source tasks and log and is instructed to read them and 
 outcome. Replies and child work retain that association. **Start work here** chooses the
 context for the next capture; an existing conversation's picker can set its association too.
 
+In Workspace and Focus, the task text determines what the agent is asked to do.
+**🧑 Prepare only** asks for steps and checks. **⏳ Check status / draft reminder**
+asks for a status check and an unsent draft. If both markers appear, 🧑 takes precedence.
+Finishing either conversation leaves the original task open. Check it off yourself
+when the work is done.
+
+**Review handoff before finishing.** With Workspace available, manual completion opens
+one dialog covering all selected threads. Check the linked
+tasks, owners and earliest open deadline. **Unverified** means the Console could not
+verify a link. Open the source notes to check for missing work. Choose **Go back** to
+correct omissions or **Confirm and finish** to proceed.
+
 **Finishing follows into the notes.** When a human marks an associated item done (the
 ✅ button, `e`, or bulk complete), Console checks off the one open task whose text equals the
 item's note or title — the task a **Run with AI** conversation came from — and records it in
@@ -1589,7 +1603,7 @@ the log and daily note. With no such task it records the finished conversation i
 the agent already checked is left alone, and an ambiguous match checks nothing. Reopen (or
 Undo) unchecks a task finished this way. The response's `workspace` field reports the result,
 and a failed update never blocks the finish. Finishing the open conversation also returns to
-the list, as the back button would, so a phone needs one tap per task.
+the list.
 
 **Workspace work in Focus.** With the Ebi Workspace plugin installed, the 🎯 Focus view also
 shows what the Workspace says to do now, ranked by the plugin's own goodmorning scoring
