@@ -36,6 +36,7 @@ vm.runInContext(fs.readFileSync('claude_discord/console/static/paste.js', 'utf8'
   const captureElements = {
     capture: { setAttribute: () => {}, querySelectorAll: () => [] },
     'capture-input': {}, 'capture-status': {}, 'capture-pin': { checked: false },
+    'capture-goal': { value: '' },
   };
   Object.assign(context, {
     $: id => captureElements[id],

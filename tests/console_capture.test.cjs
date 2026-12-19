@@ -8,7 +8,7 @@ function setup() {
   const code = source.slice(begin, source.indexOf('// The capture box', begin));
   let release, calls = 0;
   const form = {setAttribute(k,v) {this[k]=v;},querySelectorAll:() => []};
-  const elements = {'capture':form,'capture-input':{},'capture-status':{textContent:''},'capture-pin':{checked:false}};
+  const elements = {'capture':form,'capture-input':{},'capture-status':{textContent:''},'capture-pin':{checked:false},'capture-goal':{value:''}};
   const bodies = [];
   const ctx = {window:{ConsolePaste:{ready:()=>[],clear:()=>{},prepareText:() => new Promise(r => {release=()=>r({text:'task',files:[]});})}},
     $:id=>elements[id],CAPTURE:'__capture__',autostart:()=>true,T:{capturing:'Adding…',paste_wait:'Uploading'},
@@ -80,4 +80,16 @@ test('an unpinned capture does not send a pin',async()=>{
   const promise=f.ctx.capture('task'); f.release();
   assert.equal(await promise,true);
   assert.equal('pinned' in f.bodies[0],false);
+});
+test('only Goals sends the selected goal and clears it after capture',async()=>{
+  for (const view of ['goals','focus']) {
+    const f=setup();
+    f.ctx.state.view=view;
+    f.elements['capture-goal'].value='launch';
+    const promise=f.ctx.capture('task'); f.release();
+    assert.equal(await promise,true);
+    if (view==='goals') assert.deepEqual([...f.bodies[0].tags],['goal:launch']);
+    else assert.equal('tags' in f.bodies[0],false);
+    assert.equal(f.elements['capture-goal'].value,'');
+  }
 });
