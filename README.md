@@ -203,6 +203,11 @@ pipeline finishes, **startup resume** after restarts, a **REST API** for spawnin
 sessions from scripts and CI, and **execution environments** (bubblewrap, containers, SSH) that put
 an OS boundary around the agent. See [What You Can Do](docs/guide/features.md).
 
+**Automatic restarts from a Git checkout** normally wait for a period of user inactivity.
+Set `CCDB_AUTO_UPGRADE_IDLE_ONLY=1` to [wait for an empty scheduler](docs/session-queue.md#reserved-restart)
+instead. The relay keeps accepting requests until all queued and running work has finished and
+all results have been delivered. A steady stream of work can delay the update indefinitely.
+
 ---
 
 ## ⚡ Quick start — the console in 2 minutes
