@@ -112,6 +112,8 @@ def test_parent_section_names_the_thread_and_cap():
     assert "## Parent mode" in text
     assert "parent_thread_id: 42" in text
     assert '"notify_parent": true' in text
+    assert "how to verify it" in text
+    assert "Let the child choose the approach" in text
     assert "5" in text
     # Small work stays with the parent; the human talks only to the parent.
     assert "yourself" in text
