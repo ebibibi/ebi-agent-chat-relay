@@ -640,7 +640,7 @@ async def test_due_annotation_survives_board_and_edit(console, notes, tmp_path, 
         board = (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
         sections = {s["id"]: s for s in board["sections"]}
         for key in ("overview", "tree"):
-            node = sections[key]["widgets"][0]["nodes"][0]
+            node = next(w for w in sections[key]["widgets"] if w["type"] == "tree")["nodes"][0]
             assert annotation.strip() in node["sub"]
         assert iso in str(sections["overview"])
         detail = next(a for a in board["actions"] if a["id"].startswith("detail/p:"))
@@ -660,3 +660,31 @@ async def test_due_annotation_survives_board_and_edit(console, notes, tmp_path, 
         )
         assert saved.status == 200
         assert date + annotation in note.read_text()
+
+
+async def test_axis_and_project_request(console, notes, tmp_path, monkeypatch):
+    setup(SimpleNamespace(console=console.console_server), notes, tmp_path, monkeypatch)
+    note = notes / "02_Contexts/Work/focus.md"
+    note.write_text("> **大切にする2つの軸**　仕事（1）、趣味（2）。\n" + note.read_text())
+    await preview(console, True)
+
+    async def read():
+        return (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
+
+    async def click(board, key):
+        a = next(a for a in board["actions"] if a["id"] == key)
+        response = await console.post(
+            URL + "/actions", headers=WRITE, json=dict(id=key, token=a["token"])
+        )
+        assert response.status == 200
+        return await response.json()
+
+    await click(await read(), "axis-1")
+    board = await read()
+    assert "Hire someone" not in str(board["sections"])
+    assert "goal-activity-" in str(board["sections"])
+    detail = next(a for a in board["actions"] if a["id"].startswith("detail/p:"))
+    panel = (await click(board, detail["id"]))["panel"]
+    assert "project-0" in str(panel["sections"])
+    await click(board, "axis-0")
+    assert "Hire someone" in str((await read())["sections"])
