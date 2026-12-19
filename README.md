@@ -39,8 +39,8 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 Running several agents is easy; keeping track of them is the hard part. The console answers one
 question first: **"what do I do now?"**
 
-- **Goals** — Enter a request in **Ask AI to work** at the top of the board. Optionally
-  select a goal to link the conversation to it, then choose **Send to AI**.
+- **Goals** — Use the same input as in Focus. Optionally select a goal, then choose
+  **Send** with **AI starts right away** on to start a conversation or off to save a task.
   In **Goals and outcomes**, answer decision cards directly below each goal’s success criteria.
   Select **All** in the axis filter to see **Unlinked decisions** for work without a goal.
   Under **AI review and next steps**, select **Review goals with AI** and confirm to start

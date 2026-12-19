@@ -74,10 +74,14 @@ async function checkFamilies(page) {
           assert.equal((await report.innerText()).includes('6ページの制作'),name==='desktop');
           assert((await home.locator('[data-section="overview"]').innerText()).includes('the client signs off'));
         }
-        const request=home.locator('[data-section="request"] textarea');
+        assert.equal(await home.locator('[data-section="request"]').count(),0);
+        const request=page.locator('#capture-input');
+        for(const id of ['capture-pin','capture-start','capture-send','capture-goal'])
+          await page.locator('#'+id).waitFor();
         assert(await request.isVisible());
         await request.fill('Check this goal');
         await request.fill('');
+        await request.blur();
         const firstGoal=home.locator('[data-node^="map:"]').first();
         assert(await firstGoal.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
         await page.screenshot({path:path.join(process.env.GOAL_SHOTS,name+'-home.png')});
@@ -102,6 +106,26 @@ async function checkFamilies(page) {
               return r.left>=0 && r.right<=innerWidth && e.scrollWidth<=e.clientWidth;
             }),label);
           }
+          assert.deepEqual(errors,[]);
+          const select=page.locator('#capture-goal');
+          const [goal]=await select.selectOption({index:1});
+          await page.locator('#capture-pin').check();
+          await page.locator('#capture-start').uncheck();
+          await request.fill('Check this goal\nReview notes');
+          let sent;
+          await page.route('**/api/items',route=>{
+            if(route.request().method()!=='POST') return route.fallback();
+            sent=route.request().postDataJSON();
+            return route.fulfill({json:{item:{id:'sample'}}});
+          });
+          await page.locator('#capture-send').click();
+          await page.waitForFunction(()=>document.querySelector('#capture-input').value==='');
+          assert.deepEqual(sent.tags,['goal:'+goal]);
+          assert.equal(sent.start,false);
+          assert.equal(sent.pinned,true);
+          assert.equal(sent.note,'Review notes');
+          assert.equal(await select.inputValue(),'');
+          assert.equal(await page.locator('#capture-pin').isChecked(),false);
           assert.deepEqual(errors,[]);
           continue;
         }

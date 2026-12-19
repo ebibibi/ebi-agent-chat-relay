@@ -641,6 +641,12 @@ function renderList() {
   window.ConsoleBulk?.sync(rows);
   document.querySelector(".list-pane").classList.toggle("secretary-view", state.view === window.ConsoleSecretary.VIEW);
   document.querySelector(".list-pane").classList.toggle("board-view", window.ConsoleBoards.active());
+  const goalsView = state.view === "goals";
+  const pane = document.querySelector(".list-pane");
+  if (goalsView !== pane.classList.contains("goals-view")) {
+    pane.classList.toggle("goals-view", goalsView);
+    syncCaptureGoals(goalsView);
+  }
   window.ConsoleBoards.paint();
   const list = $("list");
   const top = list.scrollTop;
@@ -1322,6 +1328,24 @@ function setCapturePending(pending) {
   $("capture-status").textContent = pending ? T.capturing : "";
   for (const control of $("capture").querySelectorAll("button, input, select")) control.disabled = pending;
 }
+// Use flat goal IDs, as the tree can have separate explicit IDs.
+let goalLoad = 0;
+async function syncCaptureGoals(show) {
+  const version = ++goalLoad;
+  const select = $("capture-goal");
+  select.hidden = true;
+  select.replaceChildren();
+  if (!show) return;
+  try {
+    const { goals } = await api("/goals");
+    if (version !== goalLoad || !goals?.length) return;
+    const label = document.documentElement.lang === "ja" ? "目標（任意）" : "Goal (optional)";
+    select.setAttribute("aria-label", label);
+    select.append(new Option(label, ""), ...goals.map(g => new Option(g.title, g.id)));
+    select.hidden = false;
+  } catch (err) { console.warn("Cannot load capture goals", err); }
+}
+
 async function capture(text) {
   if (capturePending) return false;
   setCapturePending(true);
@@ -1331,6 +1355,8 @@ async function capture(text) {
     // First line is the title; anything after it is the note.
     const [first, ...rest] = text.split("\n");
     const body = { title: first.trim().slice(0, 200), start };
+    const goal = $("capture-goal").value;
+    if (state.view === "goals" && goal) body.tags = ["goal:" + goal];
     if ($("capture-pin").checked) body.pinned = true;
     const workspacePath = window.ConsoleWorkspace?.path();
     if (workspacePath) body.workspace_path = workspacePath;
@@ -1349,6 +1375,7 @@ async function capture(text) {
     window.ConsolePaste.clear(CAPTURE);
     // The pin is for this request only, like the Workspace pick.
     $("capture-pin").checked = false;
+    $("capture-goal").value = "";
     const started = Boolean(data.item.thread_id);
     await refresh();
     // Stay on the view the user is on; the toast says where it went. Select it only when it

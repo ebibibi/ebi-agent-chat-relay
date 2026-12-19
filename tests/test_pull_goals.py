@@ -216,7 +216,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     monkeypatch.setattr(server, "_board_items", sample_items)
     sample = await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json()
     sections = {s["id"]: s for s in sample["board"]["sections"]}
-    assert list(sections)[:4] == ["request", "overview", "report", "week"]
+    assert list(sections)[:3] == ["overview", "report", "week"]
     assert "the client signs off" in str(sections["overview"])
     assert sections["week"]["fold"]
     assert sections["tree"]["fold"] and sections["summary"]["fold"]
@@ -251,15 +251,6 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     saved = await server.work_repo.get(start.await_args.args[0])
     assert saved.title == "Practice twice" and saved.note == "Plan the week"
     assert list(saved.tags) == ["goal:" + quick[1]["id"].split("p:")[1]]
-    request_action = action(sample["board"], "goal-request")
-    await send(request_action, text="Check my notes", target="")
-    unbound = await server.work_repo.get(start.await_args.args[0])
-    assert not any(tag.startswith("goal:") for tag in unbound.tags)
-    target = request_action["form"][1]["options"][0]
-    await send(request_action, text="Review progress\nFind gaps", target=target)
-    sent = await server.work_repo.get(start.await_args.args[0])
-    assert sent.title == "Review progress" and sent.note == "Find gaps"
-    assert list(sent.tags) == ["goal:" + gl.goal_id("Launch the website")]
     review = action(sample["board"], "review-week")
     before = note.read_text()
     await send(review)

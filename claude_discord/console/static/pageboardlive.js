@@ -274,9 +274,6 @@ window.ConsoleBoardLive = (() => {
             return entries[0].input.focus();
           }
           if (!(await invoke(slug, a, values))) return;
-          if (slug === "goals-preview" && a.id === "goal-request") {
-            for (const {input, f} of entries) if (input.value === values[f.id]) input.value = "";
-          }
         }
         entries.forEach(e => { e.files?.clear(); if(e.draft) { try { sessionStorage.removeItem(e.draft); } catch {} } });
         close?.();

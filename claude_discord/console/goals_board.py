@@ -476,11 +476,6 @@ class View:
                 for n in nodes.values()
                 if n["kind"] == "pillar"
             ]
-        targets = {
-            f"{i}. {g['title'][:180]}": original["id"]
-            for i, g in enumerate(rows, 1)
-            if (original := self.by_pillar.get(g["id"]))
-        }
         axes = await self.axis_filter(rows)
         self.visible = {g["id"] for g in rows}
         self.linked_ids = self.linked(rows)
@@ -722,23 +717,6 @@ class View:
             ),
         )
 
-        fields = [field("text", t("AIに仕事を依頼", "Ask AI to work"), "multiline", required=True)]
-        if targets:
-            fields.append(
-                field(
-                    "target", t("目標（任意）", "Goal (optional)"), "choice", options=list(targets)
-                )
-            )
-        request = self.add(
-            "goal-request",
-            t("AIに依頼", "Send to AI"),
-            signature(targets),
-            ("request", targets),
-            form=fields,
-            submit=t("AIに依頼", "Send to AI"),
-        )
-        self.sections.insert(0, section("request", "", dict(type="form", action=request)))
-
     async def main(self):
         t = self.t
         d = self.d
@@ -884,9 +862,7 @@ class View:
         )
         if self.axis:
             self.sections = [
-                s
-                for s in self.sections
-                if s["id"] in ("request", "overview", "week", "tree", "decisions")
+                s for s in self.sections if s["id"] in ("overview", "week", "tree", "decisions")
             ]
         else:
             self.append_all()
@@ -1670,10 +1646,7 @@ class Goals:
                     str(result["item"]["thread_id"]),
                 )
             return opened(result["item"])
-        elif kind in ("quick", "request"):
-            if kind == "request":
-                goal = args.get(v.get("target"))
-                args = {"tags": ["goal:" + goal]} if goal else {}
+        elif kind == "quick":
             text = v["text"].strip()
             first, _, rest = text.partition("\n")
             args["title"] = first.strip()[:200]

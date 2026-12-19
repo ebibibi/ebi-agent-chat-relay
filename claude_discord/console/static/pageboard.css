@@ -1,5 +1,5 @@
 /* Board pages (pageboard.js, ADR-0048): a view of its own, so the list and its tools step aside. */
-.list-pane.board-view #capture, .list-pane.board-view #capture-status, .list-pane.board-view #workspace-capture,
+.list-pane.board-view:not(.goals-view) #capture, .list-pane.board-view:not(.goals-view) #capture-status, .list-pane.board-view:not(.goals-view) #workspace-capture,
 .list-pane.board-view #bulk-bar, .list-pane.board-view #filter, .list-pane.board-view #save-view,
 .list-pane.board-view #hide-done, .list-pane.board-view #search-messages, .list-pane.board-view #find-thread,
 .list-pane.board-view #list { display: none; }
@@ -132,10 +132,5 @@ a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
   }
 }
 
-[data-section="request"] .pb-field:first-child { flex-grow: 3; }
-[data-section="request"] .pb-field { grid-template-columns: minmax(0,1fr); }
-@media (max-width:600px) {
-  [data-section="request"] .pb-form { padding:8px; gap:6px; }
-  [data-section="request"] .pb-field + .pb-field { flex:1 1 120px; }
-  [data-section="request"] .pb-form > button { width:auto; }
-}
+#capture-goal { max-width: min(100%, 16em); font-size: 12px; padding: 4px 6px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
