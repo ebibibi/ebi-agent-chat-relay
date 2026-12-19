@@ -147,6 +147,11 @@ button.slash-now:hover { border-color: var(--accent); }
 .capture #capture-input:focus { outline: none; border-color: var(--accent); border-style: solid; min-height: 84px; }
 
 .list { list-style: none; margin: 0; padding: 4px 0; overflow-y: auto; flex: 1; min-height: 0; }
+/* Retain every Recent row for navigation and search. Estimate unvisited rows
+   at 42px plus padding, then let the browser remember their measured heights. */
+@supports (contain-intrinsic-block-size: auto 42px) {
+  .recent-view > .row { content-visibility: auto; contain-intrinsic-block-size: auto 42px; }
+}
 .row { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start;
   padding: 8px 14px; border-left: 3px solid transparent; cursor: pointer; }
 .row:hover { background: var(--panel); }

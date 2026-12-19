@@ -708,6 +708,7 @@ function renderList() {
       group.list.append(node);
     } else { group = null; nodes.push(node); }
   }
+  list.classList.toggle("recent-view", chronologicalView());
   window.ConsoleSecretary.replaceContent(list, ...nodes);
   window.ConsoleBulk?.toolbar();
   const empty = $("empty");
@@ -718,6 +719,18 @@ function renderList() {
   list.scrollTop = restored
     ? list.scrollTop + restored.getBoundingClientRect().top - edge - offset
     : top;
+  // Newly visible Recent rows replace their estimated heights after layout.
+  // Recheck once, unless the user or a selection has moved the list since.
+  if (restored && chronologicalView() && CSS.supports("content-visibility", "auto")) {
+    const expected = list.scrollTop;
+    // Avoid competing with native scroll anchoring during this correction.
+    list.style.overflowAnchor = "none";
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      list.style.overflowAnchor = "";
+      if (!restored.isConnected || list.scrollTop !== expected) return;
+      list.scrollTop += restored.getBoundingClientRect().top - list.getBoundingClientRect().top - offset;
+    }));
+  }
 }
 
 // Only intentional navigation may bring an off-screen selection into view.
