@@ -55,6 +55,18 @@ for(const [width,height] of [[320,700],[390,844],[844,390]])test(`mobile reading
  await page.locator('#detail input[type=file]').setInputFiles({name:'file.txt',mimeType:'text/plain',buffer:Buffer.from('notes')});
  await page.waitForFunction(()=>ConsolePaste.ready('t100')?.length===1);
  await page.locator('.d-more').click();
+ const shares=[];
+ await page.route('**/board/share/**',route=>{
+  shares.push([route.request().method(),new URL(route.request().url()).pathname,route.request().headers()['x-console-request']]);
+  return route.fulfill({json:{shared:true}});
+ });
+ page.once('dialog',dialog=>dialog.dismiss());
+ await page.locator('.share-board').click();
+ assert.equal(shares.length,0);
+ page.once('dialog',dialog=>dialog.accept());
+ await page.locator('.share-board').click();
+ await page.getByText(/Ask this thread to test/).waitFor();
+ assert.deepEqual(shares,[['POST','/console/api/board/share/100','1']]);
  // The AI pickers fold behind the "Auto" line (#1760); it is in the same panel, one tap away.
  assert.equal(await page.locator('.team-child-ai').isVisible(),false);
  await page.locator('.ai-fold-toggle').click();

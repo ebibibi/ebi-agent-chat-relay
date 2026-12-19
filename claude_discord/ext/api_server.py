@@ -509,6 +509,10 @@ class ApiServer:
         self.app.router.add_get("/api/waits", self.list_waits)
         self.app.router.add_delete("/api/waits/{id}", self.cancel_wait)
         # Cross-session observability routes (requires session_repo)
+        from ..console.board_share import BoardShares
+
+        self.board_shares = BoardShares()
+        self.app.router.add_post("/api/threads/{thread}/board-snapshot", self.board_shares.take)
         self.app.router.add_get("/api/sessions", self.list_sessions)
         self.app.router.add_get("/api/slots", self.list_slots)
         self.app.router.add_post("/api/slots/{thread_id}/{action}", self.slot_action)

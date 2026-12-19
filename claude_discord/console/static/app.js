@@ -924,6 +924,18 @@ function headParts(item) {
   return parts;
 }
 
+async function shareBoard(item) {
+  const ja = LANG === "ja";
+  const question = ja
+    ? "一覧全体のタイトル、ID、日時、状態、優先度、親子関係とピン情報を、このスレッドのAIに1回だけ共有しますか？ 取得期限は5分です。取得後は取り消せません。"
+    : "Share all list titles, IDs, dates, statuses, priorities, parent links and pin positions with this thread’s AI once? It has five minutes to fetch them. Retrieval cannot be undone.";
+  if (!confirm(question + "\n" + item.title)) return;
+  try {
+    await api("/board/share/" + encodeURIComponent(item.thread_id) + (state.boardAllDone ? "?done=all" : ""), {method:"POST"});
+    toast(ja ? "5分以内にこのスレッドで一覧の検証を依頼してください" : "Ask this thread to test the list within five minutes.");
+  } catch (e) { toast(e.message); }
+}
+
 function drawerParts(item) {
   const pri = h("select", { onchange: (e) => patch(item.id, { priority: Number(e.target.value) }) },
     [0, 1, 2, 3].map((p) => h("option", { value: p, selected: item.priority === p, text: `P${p}` })));
@@ -943,6 +955,8 @@ function drawerParts(item) {
   if (item.snoozed_until) snooze.push(h("button", { class: "btn", onclick: () => patch(item.id, { snoozed_until: null }), text: T.clear }));
 
   const actions = [];
+  if (item.thread_id) actions.push(h("button", { class: "btn share-board", type: "button",
+    text: LANG === "ja" ? "一覧をAIに1回共有" : "Share list with AI once", onclick: () => shareBoard(item) }));
   if (item.url) actions.push(h("a", { class: "btn", href: item.url, target: "_blank", rel: "noopener", text: T.open_chat }));
   return [
     h("div", { class: "controls" },

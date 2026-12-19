@@ -24,6 +24,7 @@ from pathlib import Path
 from .account_pool import AccountBinding
 from .api_provider import detect_api_provider
 from .approvals import permission_timeout_seconds
+from .board_key import board_key
 from .child_env import STRIPPED_ENV_KEYS, strip_transport_credentials
 from .connections import Connection, apply_claude_env
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
@@ -492,6 +493,7 @@ class ClaudeRunner:
             env["CCDB_API_SECRET"] = self.api_secret
         if self.thread_id is not None:
             env["DISCORD_THREAD_ID"] = str(self.thread_id)
+            env["CCDB_BOARD_KEY"] = board_key(str(self.thread_id))
         env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
         return env
 

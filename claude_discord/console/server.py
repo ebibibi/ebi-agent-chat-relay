@@ -527,6 +527,7 @@ class ConsoleServer:
         r.add_get("/sw.js", self.service_worker)
         r.add_get(f"{API_PREFIX}/me", self.me)
         r.add_get(f"{API_PREFIX}/board", self.board)
+        r.add_post(f"{API_PREFIX}/board/share/{{thread}}", self.share_board)
         search_routes = SearchRoutes(self)
         r.add_get(f"{API_PREFIX}/search", search_routes.search)
         r.add_get(f"{API_PREFIX}/archive/{{thread_id}}", search_routes.archived)
@@ -1083,6 +1084,16 @@ class ConsoleServer:
             # Who spawned whom is garnish; the board still answers without it.
             logger.exception("console: could not read lineage")
             return {}
+
+    async def share_board(self, request: web.Request) -> web.Response:
+        thread = request.match_info["thread"]
+        if request[IDENTITY] == "token" or not thread.isascii() or not thread.isdecimal():
+            raise web.HTTPForbidden()
+        payload, _ = await self._board_payload(
+            all_done=request.query.get("done") == "all", lang="en"
+        )
+        self.api.board_shares.grant(thread, payload["items"])
+        return web.json_response({"shared": True})
 
     async def board(self, request: web.Request) -> web.Response:
         all_done = request.query.get("done") == "all"

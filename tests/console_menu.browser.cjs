@@ -62,5 +62,15 @@ test('mobile menu keeps the pressed destination through a board refresh', async 
     await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await page.waitForFunction(v => location.hash === '#'+v && !document.querySelector('#nav.open'),view);
   }
+  if (process.env.CONSOLE_MENU_LIVE === 'shared') {
+    const timing = await page.evaluate(() => {
+      const start = performance.now();
+      setView('recent');
+      const rows = document.querySelectorAll('#list .row').length;
+      void document.getElementById('list').scrollHeight;
+      return {rows, recentRenderMs:Math.round(performance.now()-start)};
+    });
+    t.diagnostic(JSON.stringify(timing));
+  }
   assert.equal(errors,0);
 });
