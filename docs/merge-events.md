@@ -55,6 +55,20 @@ Dependabot remains intentionally bot-attributed. Its lock-file updates do not
 restart the bot or create another version bump; they take effect on the next
 natural restart.
 
+## How the workflow checks an open bump PR
+
+When a later merge triggers a patch bump, the workflow looks for an open
+`auto/bump-*` PR from this repository targeting `main`. If it finds one, it
+uses `GITHUB_TOKEN` to check the latest `ci.yml` pull request run for that
+branch and its current head commit. It keeps the existing PR in all cases.
+
+- If CI is pending or successful, the workflow skips the bump. It treats a
+  missing run as pending.
+- If the first attempt was cancelled, the workflow reruns CI once.
+- If the retry was cancelled or CI finished with any other unsuccessful
+  result, the bump workflow fails. Its error identifies the PR and links
+  to the CI run to inspect.
+
 ## Why event-driven post-merge work replaced polling
 
 A polling job has to guess how long required checks will remain queued. The old
