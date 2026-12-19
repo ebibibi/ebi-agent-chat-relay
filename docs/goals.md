@@ -44,7 +44,7 @@ The dashboard shows reports prepared for display in Console threads with their t
 
 The collapsed **Dates and focus** section lists up to two active goals, prioritizing deadlines or suggested starts within seven days, then recorded focus, then overdue dates. For a next milestone named `7 consecutive days`, count back including the deadline. Check whether work has already begun.
 
-With automatic triage available, opening Goals uses the same AI and normal quota to suggest a next step per priority. It receives the goal title, next project and milestone, dates and excerpts from up to three tasks in that project, or recorded focus if there is no project. Suggestions stay in memory for an hour and never run automatically. Records appear while waiting or on failure. Set `CCDB_CONSOLE_GOAL_ADVICE=0` to disable suggestions.
+With automatic triage available, opening Goals uses the same AI and normal quota to review all active goals together, even when filtering the display. It receives titles, focus, outcomes, dates and constraints, metric excerpts (including partial monthly observations), upcoming milestones and up to three related task excerpts per goal. Suggestions stay in memory for an hour. The first visible suggestion appears above the list. **Discuss suggestion** opens an editable draft. Sending starts a conversation linked to that goal. Suggestions never execute automatically. While waiting or if unavailable, the board shows records. Set `CCDB_CONSOLE_GOAL_ADVICE=0` to disable suggestions.
 
 ## Enable daily follow-up
 

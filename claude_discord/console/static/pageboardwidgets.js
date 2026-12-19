@@ -189,7 +189,14 @@ window.ConsoleBoardWidgets = (() => {
       const id = `${scope}${s.id}`;
       // Keep secretary ranking across batches of ids (500 per widget).
       const widgets = s.widgets.length > 1 && s.widgets.every(w => w.type === "decisions" && !w.title)
-        ? [{...s.widgets[0], ids: s.widgets.flatMap(w => w.ids)}] : s.widgets;
+        ? [{...s.widgets[0], ids: s.widgets.flatMap(w => w.ids)}] : [...s.widgets];
+      if (s.id === "overview" && board.goalBoard) {
+        const activity = widgets.filter(w => w.type === "decisions" && w.id.startsWith("goal-activity-"));
+        if (activity.length > 1) {
+          widgets.splice(widgets.indexOf(activity[0]), activity.length,
+            {...activity[0], ids: [...new Set(activity.flatMap(w => w.ids))]});
+        }
+      }
       const closed = Boolean(s.title) && board.isFolded(id, Boolean(s.fold));
       return { ...plain(`s:${s.id}`, [s.title, s.hint, closed], () => h("section", { class: "pb-section", "data-section": s.id },
         s.title ? h("h2", { class: "pb-section-head" }, h("button", { type: "button", "aria-expanded": closed ? "false" : "true",
