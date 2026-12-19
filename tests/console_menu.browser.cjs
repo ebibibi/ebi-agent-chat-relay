@@ -72,5 +72,28 @@ test('mobile menu keeps the pressed destination through a board refresh', async 
     });
     t.diagnostic(JSON.stringify(timing));
   }
+  if (!process.env.CONSOLE_MENU_LIVE) {
+    board.items = Array.from({length:1000}, (_,i) => ({
+      id:'t'+i, thread_id:String(i), title:'Conversation '+i, status:'todo', bucket:'todo',
+      last_activity_at:new Date(Date.now()-i*3600000).toISOString()
+    }));
+    await page.evaluate(() => refresh());
+    await client.send('Emulation.setCPUThrottlingRate',{rate:4});
+    const timing = await page.evaluate(() => {
+      const start = performance.now();
+      setView('recent');
+      void document.getElementById('list').scrollHeight;
+      return {rows:document.querySelectorAll('#list .row').length, ms:Math.round(performance.now()-start)};
+    });
+    t.diagnostic(JSON.stringify(timing));
+    assert.equal(timing.rows,40);
+    await page.locator('#list .recent-more').tap();
+    const ids = () => page.locator('#list .row').evaluateAll(nodes => nodes.map(n => n.dataset.itemId));
+    assert.deepEqual(await ids(),Array.from({length:80},(_,i) => 't'+i));
+    await page.evaluate(() => { state.selected='t79'; move(1); });
+    assert.equal(await page.locator('#list .row.sel').getAttribute('data-item-id'),'t80');
+    await page.evaluate(() => { state.filter='Conversation 999'; renderList(); });
+    assert.deepEqual(await ids(),['t999']);
+  }
   assert.equal(errors,0);
 });

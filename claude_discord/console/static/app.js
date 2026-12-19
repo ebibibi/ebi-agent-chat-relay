@@ -679,9 +679,32 @@ function renderNav() {
   if (!window.ConsoleSolo.active()) document.title = hot ? `(${hot}) Ebi AI Console` : "Ebi AI Console";
 }
 
+// Keep filtering and keyboard navigation on the full timeline. Only build
+// controls and sync bulk actions for rows actually displayed on the phone.
+const RECENT_BATCH = 40;
+let recentLimit = RECENT_BATCH;
+function mobileRecentRows(rows) {
+  if (!chronologicalView() || !matchMedia("(max-width: 900px)").matches) {
+    recentLimit = RECENT_BATCH;
+    return rows;
+  }
+  let count = 0, end = 0;
+  for (const [index, row] of rows.entries()) {
+    if (!row.item) continue;
+    if (++count <= recentLimit) end = index + 1;
+  }
+  if (count <= recentLimit) return rows;
+  const more = h("button", {
+    class: "btn recent-more", type: "button",
+    text: LANG === "ja" ? `さらに表示（残り${count - recentLimit}件）` : `Show more (${count - recentLimit} remaining)`,
+    onclick: () => { recentLimit += RECENT_BATCH; renderList(); },
+  });
+  return [...rows.slice(0, end), { node: h("li", {}, more) }];
+}
+
 function renderList() {
   syncHideDone();
-  const rows = visibleRows();
+  const rows = mobileRecentRows(visibleRows());
   window.ConsoleBulk?.sync(rows);
   document.querySelector(".list-pane").classList.toggle("secretary-view", state.view === window.ConsoleSecretary.VIEW);
   document.querySelector(".list-pane").classList.toggle("board-view", window.ConsoleBoards.active());
@@ -1224,6 +1247,7 @@ function readHash() {
   if (item) { state.open = item; state.selected = item; }
 }
 function setView(view) {
+  recentLimit = RECENT_BATCH;
   if (matchMedia("(max-width: 900px)").matches) {
     markSeen(state.open); state.open = null; state.drawerOpen = false;
   }
@@ -1526,6 +1550,7 @@ function move(delta) {
   if (!rows.length) return;
   let i = rows.findIndex((r) => r.item.id === state.selected);
   i = i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + delta));
+  if (chronologicalView() && i >= recentLimit) recentLimit = i + RECENT_BATCH;
   state.selected = rows[i].item.id;
   if (state.open) openItem(state.selected);
   else { renderList(); revealSelection(); }
