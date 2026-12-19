@@ -66,6 +66,8 @@ question first: **"what do I do now?"**
 - **Answer in one tap** — when an agent needs you, it sends a decision card: options that say
   exactly what happens, a value to fill in (date, number…), several to check, or a free answer,
   plus a one-line note. The tap is a complete answer, so the agent proceeds without asking again.
+  Answer at the end of the conversation or in the situation panel. Both views show your note
+  as you type.
   The relay accepts every card and repairs what is malformed; agents send them with `ccdb-ask`.
   See [docs/decision-cards.md](docs/decision-cards.md).
 - **Act in place** — reply with files attached; preview images, Markdown, HTML, CSV and logs inline;
