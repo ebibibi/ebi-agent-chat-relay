@@ -53,6 +53,9 @@ question first: **"what do I do now?"**
   focus without calling AI.
   Open a goal to see its completion criteria, due date, milestones and linked Workspace tasks.
   You can open a task’s thread, delegate the task, check it off or add another task.
+  After you [import monthly totals](examples/monthly/README.md), open **Monthly results**
+  to compare the last 12 months, including this month. Set an optional target to add a
+  reference line. Expand a month to see each source’s value, coverage and estimate status.
   Goals can embed HTTPS dashboards from origins you allow. The 7- and 30-day breakdowns
   show the share of threads linked to goals, not time spent or progress toward completion.
 - **Focus view** — a cheap, tool-less model reads each thread with new activity and fills in
