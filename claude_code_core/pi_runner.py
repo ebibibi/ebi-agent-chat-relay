@@ -32,6 +32,7 @@ from collections.abc import AsyncGenerator
 from dataclasses import replace
 from typing import Any
 
+from .board_key import board_key
 from .child_env import STRIPPED_ENV_KEYS
 from .claude_plugins import plugin_skill_dirs
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
@@ -484,6 +485,7 @@ class PiRunner:
             env["CCDB_API_SECRET"] = self.api_secret
         if self.thread_id is not None:
             env["DISCORD_THREAD_ID"] = str(self.thread_id)
+            env["CCDB_BOARD_KEY"] = board_key(str(self.thread_id))
         return env
 
     def describe_api(self) -> str:

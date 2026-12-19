@@ -886,6 +886,21 @@ Run `node --test tests/console_menu.browser.cjs` with Node 22+, Playwright and C
 By default it uses one fictional conversation. On a trusted checkout you can set
 `CONSOLE_MENU_LIVE` for this command only to exercise the same UI with local data.
 
+- `shared` uses a single list approved in the signed-in Console. In the thread's
+  details choose **Share list with AI once**, check the destination and confirm.
+  Ask that thread to run `CONSOLE_MENU_LIVE=shared node --test tests/console_menu.browser.cjs`
+  within five minutes. It reports the visible row count and synchronous Recent render
+  time in Chromium, not network latency or the speed of your phone.
+  The relay shares the whole board scope (including other threads, even if a filter
+  hides them), limited to titles, IDs, parent links, timestamps, status, priority
+  and pin positions. Messages, notes, attachments and credentials are excluded.
+  Sharing does not send a prompt. A new grant replaces the previous snapshot.
+  The in-memory copy expires on restart, timeout or first retrieval, even if the
+  test fails. Retrieval cannot erase copies already made by the recipient.
+  Only a signed-in user can grant access, not a static bearer token. A local runner
+  needs its thread-specific key and any configured control-plane secret. Keep these
+  private. This assumes trusted local processes, not isolation between hostile
+  processes that can read one another's environment. SSH runners are unsupported.
 - `sessions` reads up to 100 recent sessions (plus live ones) from the loopback
   `CCDB_API_URL`. It approximates the Running and Idle buckets from session state.
 - `board` reads the actual board once using the existing `CCDB_CONSOLE_PORT` and

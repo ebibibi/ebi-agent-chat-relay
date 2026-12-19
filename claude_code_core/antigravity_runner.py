@@ -39,6 +39,7 @@ import signal
 from collections.abc import AsyncGenerator
 from typing import Any
 
+from .board_key import board_key
 from .child_env import STRIPPED_ENV_KEYS
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
 from .types import TOOL_CATEGORIES, ImageData, MessageType, StreamEvent, ToolCategory, ToolUseEvent
@@ -490,6 +491,7 @@ class AntigravityRunner:
             env["CCDB_API_SECRET"] = self.api_secret
         if self.thread_id is not None:
             env["DISCORD_THREAD_ID"] = str(self.thread_id)
+            env["CCDB_BOARD_KEY"] = board_key(str(self.thread_id))
         return env
 
     def describe_api(self) -> str:

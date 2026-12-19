@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
 from .account_pool import AccountBinding
+from .board_key import board_key
 from .child_env import STRIPPED_ENV_KEYS
 from .codex_transcript import codex_message_from_line
 from .connections import Connection, codex_args
@@ -657,6 +658,7 @@ class CodexRunner:
             env["CCDB_API_SECRET"] = self.api_secret
         if self.thread_id is not None:
             env["DISCORD_THREAD_ID"] = str(self.thread_id)
+            env["CCDB_BOARD_KEY"] = board_key(str(self.thread_id))
         return env
 
     def describe_api(self) -> str:
