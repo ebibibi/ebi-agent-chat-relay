@@ -8,8 +8,8 @@
     "6a77d7cd2296cdac3a9577c85ddc0db1fb6151ebdd92822924280d1952573710"
   ],
   "docs/es/goals.md": [
-    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
-    "4f943be2a32604a1ce6a250257f7f42579888189e44cd62cb345ccf1771a6aea"
+    "4e969f6013d5d66ae9c044b4ffeacbd04fdbfcacbc3ae64633af1cdab7249fea",
+    "60f15b85cd7a2a23c114a87a0a6c73afc4f21ff700eed2299b8b31542f02a361"
   ],
   "docs/es/guide/architecture.md": [
     "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
@@ -44,8 +44,8 @@
     "4d1042470e34290e07d40451666bd53e91223dbed5ae9cd648fb1062d82db42b"
   ],
   "docs/fr/goals.md": [
-    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
-    "9afda68b20c372b75740eb35cb7019941a216d25e08a933f348d75edc6726097"
+    "4e969f6013d5d66ae9c044b4ffeacbd04fdbfcacbc3ae64633af1cdab7249fea",
+    "3e6d6201f1c3b5efd4b7195e0dfb118fbf630b6675dc03a452c2aadc99efb1a7"
   ],
   "docs/fr/guide/architecture.md": [
     "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
@@ -80,8 +80,8 @@
     "4153bc6d59f04dbdb178963f72f8e4a3b14c2e907cf82cc18f456fcc5b457e9d"
   ],
   "docs/ja/goals.md": [
-    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
-    "800650060a55f429744e20d3fc5516300193d5bf9b488445994e0d2da950e12b"
+    "4e969f6013d5d66ae9c044b4ffeacbd04fdbfcacbc3ae64633af1cdab7249fea",
+    "8976ff7702c6f6882a5e43385ed418694169313d4f69d024fc00e57ae349d986"
   ],
   "docs/ja/guide/architecture.md": [
     "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
@@ -116,8 +116,8 @@
     "cd7e7faffdd1cad28635610bf8a76730c4d8ca7a8c35159fd50d763e6e5c0f29"
   ],
   "docs/ko/goals.md": [
-    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
-    "6566cdb37d0db83f1f6810ca4541b25aedeb5db9c277c2ff4c7a36ef7203a0d3"
+    "4e969f6013d5d66ae9c044b4ffeacbd04fdbfcacbc3ae64633af1cdab7249fea",
+    "2541d42d522d294ebe6e99f514b72e22a3d9a965fa5e45cd7f50d27daf2ca0e5"
   ],
   "docs/ko/guide/architecture.md": [
     "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
@@ -152,8 +152,8 @@
     "b33dd04f95884f5048bd1e04c7b7063f8b8a01a9f9bde1277b61feadb08cea75"
   ],
   "docs/pt-BR/goals.md": [
-    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
-    "0e7b2751ffd2754f52b019761fd3973cde8f5a81a4146a27baafb6f28c686570"
+    "4e969f6013d5d66ae9c044b4ffeacbd04fdbfcacbc3ae64633af1cdab7249fea",
+    "656623c0eae4cefbc73cf1fb590e1730baf607a09fea3523f1b569e2d588e65b"
   ],
   "docs/pt-BR/guide/architecture.md": [
     "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
@@ -188,8 +188,8 @@
     "054a0e065a19abc068e6757596a0e34bcc883a869ab1e9cc61dc5c8d485c05ac"
   ],
   "docs/zh-CN/goals.md": [
-    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
-    "a0f023872360c62f570ea3a3d377a6579e2755a32701cbf861201e9b4edcd030"
+    "4e969f6013d5d66ae9c044b4ffeacbd04fdbfcacbc3ae64633af1cdab7249fea",
+    "1b189a66213b6b3c46f0d3b379c2f1fd4f4ce0d97b5ec631f49af886ab10abfb"
   ],
   "docs/zh-CN/guide/architecture.md": [
     "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
