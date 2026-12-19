@@ -94,6 +94,7 @@ window.ConsoleSlots = (() => {
     const clock = (epoch) => new Date(epoch * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     let title = T.restart_waiting;
     let detail = r.quiet_at ? T.restart_after(clock(r.quiet_at)) : "";
+    if (r.idle_only) detail = T.restart_idle + (r.not_before ? " · " + clock(r.not_before) : "");
     if (r.phase === "draining") { title = T.restart_draining; detail = ""; }
     if (r.phase === "restarting") { title = T.restart_restarting; detail = ""; }
     const reason = r.reason ? ` — ${r.reason}` : "";
@@ -103,7 +104,7 @@ window.ConsoleSlots = (() => {
       btn(T.restart_now, "/restart/now", T.restart_now_toast),
       btn(T.restart_later, "/restart/later", T.restart_later_toast),
     ];
-    return h("div", { class: "restart-banner", role: "status", title: `${T.restart_hint}${r.reason || ""}` },
+    return h("div", { class: "restart-banner", role: "status", title: `${r.idle_only ? T.restart_idle + " — " : T.restart_hint}${r.reason || ""}` },
       h("div", { class: "restart-title", text: title }),
       detail ? h("div", { class: "restart-detail", text: detail + reason }) : null,
       actions.length ? h("div", { class: "restart-actions" }, ...actions) : null);
