@@ -40,6 +40,14 @@ Running several agents is easy; keeping track of them is the hard part. The cons
 question first: **"what do I do now?"**
 
 - **Goals** — **Goals and outcomes** lists each active goal’s success criteria before its metrics.
+  Use **Edit goal** to change the criteria, or open a goal and select **Refine with AI**
+  to review a proposed revision in a new thread.
+  To filter by axis, add `> **Axes** Work (1, 2), Leisure (3)` to the goals note using
+  your goal numbers. Select **All** to return to the full review.
+  Expand the counts to see running threads, completed threads updated since Monday
+  (**Done this week** is an estimate), and pending decision cards.
+  Under **Projects and decisions**, select **Check or delegate** on a linked project.
+  Edit the request and select **Send to AI** to start a thread for that project.
   Under **AI review and next steps**, select **Review goals with AI** and confirm to start
   a conversation using your normal AI allowance. The agent reviews recent work, suggests
   what to prioritize or defer, and asks for approval before editing your goals note.
