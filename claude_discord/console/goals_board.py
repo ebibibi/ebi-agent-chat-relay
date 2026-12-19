@@ -476,6 +476,11 @@ class View:
                 for n in nodes.values()
                 if n["kind"] == "pillar"
             ]
+        targets = {
+            f"{i}. {g['title'][:180]}": original["id"]
+            for i, g in enumerate(rows, 1)
+            if (original := self.by_pillar.get(g["id"]))
+        }
         axes = await self.axis_filter(rows)
         self.visible = {g["id"] for g in rows}
         self.linked_ids = self.linked(rows)
@@ -628,6 +633,22 @@ class View:
                 actions=actions,
             )
 
+        def mapped(g):
+            node = line(g, "map")
+            ids = self.linked([g])
+            if ids:
+                node["detail"] = [
+                    section(
+                        "goal-decisions",
+                        "",
+                        *[
+                            dict(type="decisions", ids=ids[i : i + 500])
+                            for i in range(0, len(ids), 500)
+                        ],
+                    )
+                ]
+            return node
+
         weekly = (
             [dict(type="tree", layout="cards", nodes=[line(g, "pick", by) for g, by in picks])]
             if picks
@@ -668,7 +689,7 @@ class View:
                         )
                         for i in range(0, max(1, len(self.linked_ids)), 500)
                     ],
-                    dict(type="tree", nodes=[line(g, "map") for g in rows]),
+                    dict(type="tree", nodes=[mapped(g) for g in rows]),
                 ),
             )
 
@@ -700,6 +721,23 @@ class View:
                 ),
             ),
         )
+
+        fields = [field("text", t("AIに仕事を依頼", "Ask AI to work"), "multiline", required=True)]
+        if targets:
+            fields.append(
+                field(
+                    "target", t("目標（任意）", "Goal (optional)"), "choice", options=list(targets)
+                )
+            )
+        request = self.add(
+            "goal-request",
+            t("AIに依頼", "Send to AI"),
+            signature(targets),
+            ("request", targets),
+            form=fields,
+            submit=t("AIに依頼", "Send to AI"),
+        )
+        self.sections.insert(0, section("request", "", dict(type="form", action=request)))
 
     async def main(self):
         t = self.t
@@ -786,12 +824,13 @@ class View:
                 fold=True,
             )
         )
-        ids = self.linked_ids if self.axis else list(self.items.values())
+        linked = set(self.linked_ids)
+        ids = [] if self.axis else [tid for tid in self.items.values() if tid not in linked]
         if ids:
             self.sections.append(
                 section(
                     "decisions",
-                    t("あなたの対応待ち", "Needs your attention"),
+                    t("目標未設定の判断待ち", "Unlinked decisions"),
                     *[
                         dict(type="decisions", ids=ids[i : i + 500])
                         for i in range(0, len(ids), 500)
@@ -845,7 +884,9 @@ class View:
         )
         if self.axis:
             self.sections = [
-                s for s in self.sections if s["id"] in ("overview", "week", "tree", "decisions")
+                s
+                for s in self.sections
+                if s["id"] in ("request", "overview", "week", "tree", "decisions")
             ]
         else:
             self.append_all()
@@ -1629,7 +1670,10 @@ class Goals:
                     str(result["item"]["thread_id"]),
                 )
             return opened(result["item"])
-        elif kind == "quick":
+        elif kind in ("quick", "request"):
+            if kind == "request":
+                goal = args.get(v.get("target"))
+                args = {"tags": ["goal:" + goal]} if goal else {}
             text = v["text"].strip()
             first, _, rest = text.partition("\n")
             args["title"] = first.strip()[:200]

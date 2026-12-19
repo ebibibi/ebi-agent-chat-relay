@@ -131,3 +131,11 @@ a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
     gap: 14px;
   }
 }
+
+[data-section="request"] .pb-field:first-child { flex-grow: 3; }
+[data-section="request"] .pb-field { grid-template-columns: minmax(0,1fr); }
+@media (max-width:600px) {
+  [data-section="request"] .pb-form { padding:8px; gap:6px; }
+  [data-section="request"] .pb-field + .pb-field { flex:1 1 120px; }
+  [data-section="request"] .pb-form > button { width:auto; }
+}
