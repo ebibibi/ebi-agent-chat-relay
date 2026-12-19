@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
-from datetime import date
+import time
+from datetime import date, datetime
 from typing import Any
 
 from ..database.board_actions import ConflictError
 from ..database.board_schema import BoardError, _url
-from . import goal_monthly, goal_report, goal_tasks, goals
+from . import goal_monthly, goal_report, goal_schedule, goal_tasks, goals
 from . import project_status as ps
 from .board_slots import BoardSlots, Placement
 from .goal_advice import Advice
@@ -420,6 +422,72 @@ class View:
                 keys.update(g.get("items", []))
         return self.ids(sorted(keys))
 
+    def related_notes(self, g, key, entries):
+        """Link only resolved Workspace entries, including inherited tree members."""
+        t = self.t
+        known = {e["path"]: e for e in entries if e.get("path")}
+        paths = dict.fromkeys(
+            p["path"] for p in g["contexts"] + g["projects"] + g["context_projects"]
+        )
+        if key in self.tree.get("nodes", {}):
+            for k in sorted(subtree(self.tree, key)):
+                if path := self.tree["nodes"][k].get("path"):
+                    paths[path] = None
+        for path in list(paths):
+            if parent := known.get(path, {}).get("context"):
+                paths[parent] = None
+        rows = []
+        inherited = {p["path"] for p in g["context_projects"] if p not in g["projects"]}
+        for path in paths:
+            if path not in known:
+                continue
+            project = known[path]["kind"] == "project"
+            name = "status.md" if project else "AGENTS.md"
+            idx = str(len(rows))
+            action = self.add(
+                "related-" + idx,
+                t("ノートを開く", "Open note"),
+                kind="note",
+                target=f"02_Contexts/{path}/{name}",
+            )
+            rows.append(
+                dict(
+                    id="related-" + idx,
+                    title=known[path]["name"][:200],
+                    sub=(
+                        t("コンテキスト経由", "Via context")
+                        if path in inherited
+                        else t("案件", "Project")
+                        if project
+                        else t("コンテキスト", "Context")
+                    )
+                    + " · "
+                    + path[:420],
+                    actions=[action],
+                )
+            )
+        widgets = [
+            dict(
+                type="text",
+                text=t(
+                    "ノートの「🤖 AIに頼む」で、その内容を引き継いだ新しいスレッドを始められます。",
+                    "Use Ask AI in a note to start a thread with its context.",
+                ),
+            ),
+            buttons("note"),
+        ]
+        if rows:
+            widgets.append(dict(type="tree", nodes=rows))
+        self.sections.insert(
+            0,
+            section(
+                "related-notes",
+                t("関連ノートを開く・AIに伝える", "Related notes and AI"),
+                *widgets,
+                fold=True,
+            ),
+        )
+
     def projects_panel(self, g, entries):
         t = self.t
         projects = {p["path"]: p for p in g["projects"] + g["context_projects"]}
@@ -484,8 +552,7 @@ class View:
                 ),
             )
 
-    async def overview(self, add):
-        t = self.t
+    def all_rows(self):
         nodes = self.tree.get("nodes", {})
         rows = list(self.goals.values())
         if self.tree:
@@ -494,17 +561,27 @@ class View:
                 for n in nodes.values()
                 if n["kind"] == "pillar"
             ]
-        targets = {
-            f"{i}. {g['title'][:180]}": original["id"]
-            for i, g in enumerate(rows, 1)
-            if (original := self.by_pillar.get(g["id"]))
-        }
-        active = [g for g in rows if g["state"] == "active"]
-        axes = await self.axis_filter(rows)
-        self.visible = {g["id"] for g in rows}
-        self.linked_ids = self.linked(rows)
+        return rows
+
+    def update_key(self, g):
+        return "advice.info." + signature(dict(path=self.d["note"]["path"], goal=g["id"]))
+
+    async def analyze(self, active, prefs, *, background=False):
         today = date.today()
-        picks = priorities(rows, today)
+        engine = self.advice
+        self.updates = {}
+        self.prefs = prefs
+        self.controls = []
+        t = self.t
+        ctx = self.ctx
+        links = {g["id"]: set(self.linked([g])) for g in active}
+        engine.observe(links, prefs)
+        if (
+            background
+            and not engine.pending
+            and (prefs["mode"] != "auto" or (engine.due(prefs) or 0) > time.time())
+        ):
+            return {}
         candidates = []
         ask = getattr(self.ctx.server, "goal_ask", None)
         if ask and active:
@@ -520,8 +597,65 @@ class View:
                 ).strip()
                 if not measure:
                     measure = " ".join(m["text"] for m in g.get("metrics", []))
-                candidates.append(dict(g, tasks=tasks, measure=measure[:450]))
-        advice = self.advice.read(ask, candidates, self.ctx.language)
+                update = (
+                    json.loads(await ctx.get(self.update_key(g)) or "{}")
+                    if ctx.server._settings_repo() is not None
+                    else {}
+                )
+                self.updates[g["id"]] = update
+                candidates.append(
+                    dict(
+                        g,
+                        tasks=tasks,
+                        measure=measure[:450],
+                        owner_update=update or None,
+                        recent_activity=engine.activity.get(g["id"]),
+                    )
+                )
+
+        self.candidates = candidates
+        advice = engine.read(
+            ask, candidates, ctx.language, prefs, start=not ctx.data.get("validating")
+        )
+        if not background and candidates:
+            controls = [
+                self.add(
+                    "analyze-now",
+                    t("🔄 今すぐ再分析", "🔄 Review now"),
+                    signature(prefs),
+                    ("analyze-now", {}),
+                )
+            ]
+            if ctx.server._settings_repo() is not None:
+                fields, choices = goal_schedule.settings(t, prefs)
+                controls.append(
+                    self.add(
+                        "analysis-settings",
+                        t("⚙️ 分析設定", "⚙️ Review settings"),
+                        signature(prefs),
+                        ("schedule", choices),
+                        form=fields,
+                        submit=t("保存", "Save"),
+                    )
+                )
+            self.controls = [dict(type="text", text=engine.status(t, prefs)), buttons(*controls)]
+        return advice
+
+    async def overview(self, add):
+        t = self.t
+        rows = self.all_rows()
+        targets = {
+            f"{i}. {g['title'][:180]}": original["id"]
+            for i, g in enumerate(rows, 1)
+            if (original := self.by_pillar.get(g["id"]))
+        }
+        active = [g for g in rows if g["state"] == "active"]
+        axes = await self.axis_filter(rows)
+        self.visible = {g["id"] for g in rows}
+        self.linked_ids = self.linked(rows)
+        today = date.today()
+        picks = priorities(rows, today)
+        advice = await self.analyze(active, await goal_schedule.load(self.ctx))
         title, note = review_request(self.d["note"]["path"], t)
         review = self.add(
             "review-week",
@@ -649,7 +783,7 @@ class View:
                             t("記録　", "Source · ") + step["project"] + " · " + step["name"]
                         )
             else:
-                if original := self.by_pillar.get(g["id"]):
+                if not self.controls and (original := self.by_pillar.get(g["id"])):
                     actions.append(self.goal_editor(original, "edit/" + key))
                 if g["state"] == "done":
                     parts.append(t("完了済み · 詳細で記録を確認", "Completed · see details"))
@@ -711,6 +845,38 @@ class View:
 
         def mapped(g):
             node = line(g, "map")
+            if g["id"] in self.updates and self.ctx.server._settings_repo() is not None:
+                update = self.updates[g["id"]]
+                if update:
+                    node["sub"] = (
+                        t("共有済み ", "Shared ")
+                        + update["at"]
+                        + " · "
+                        + update["text"][:75]
+                        + "\n"
+                        + node["sub"]
+                    )[:500]
+                node["actions"].append(
+                    self.add(
+                        "inform/" + g["id"],
+                        t("最新情報を伝える", "Share an update"),
+                        signature(dict(update=update, rev=self.rev)),
+                        ("inform", self.update_key(g)),
+                        form=[
+                            field(
+                                "text",
+                                g["title"][:45]
+                                + t(
+                                    " · AI分析用に保存（500字、空欄で削除）",
+                                    " · Saved for AI (500 chars, clear to remove)",
+                                ),
+                                "multiline",
+                                initial=update.get("text", ""),
+                            )
+                        ],
+                        submit=t("保存して再分析", "Save and review"),
+                    )
+                )
             ids = self.linked([g])
             if ids:
                 node["detail"] = [
@@ -787,6 +953,7 @@ class View:
                 ),
                 buttons("discuss/" + lead["id"], "detail/p:" + lead["id"]),
             ]
+        intro.extend(self.controls)
         pending = self.waiting(self.linked_ids)
         if pending:
             shown = min(5, len(pending))
@@ -817,10 +984,19 @@ class View:
                 t("AIの見立てと次の一手", "AI review and next steps"),
                 *intro,
                 *reports,
-                buttons(review, add),
+                *([] if self.controls else [buttons(review, add)]),
             ),
         )
 
+        if self.controls:
+            self.sections.append(
+                section(
+                    "manage-goals",
+                    t("目標の追加・見直し", "Manage goals"),
+                    buttons(review, add),
+                    fold=True,
+                )
+            )
         fields = [field("text", t("AIに仕事を依頼", "Ask AI to work"), "multiline", required=True)]
         if targets:
             fields.append(
@@ -1165,7 +1341,17 @@ class View:
             )
         note = self.d["note"] if n.get("pillar") else dict(path=n["file"], revision=n["revision"])
         if note["revision"]:
-            tools.append(self.add("note", t("ノート", "Note"), kind="note", target=note["path"]))
+            if g and key.startswith("p:"):
+                self.add(
+                    "note",
+                    t("目標ノートを開く", "Open goals note"),
+                    kind="note",
+                    target=note["path"],
+                )
+            else:
+                tools.append(
+                    self.add("note", t("ノート", "Note"), kind="note", target=note["path"])
+                )
             if self.tree:
                 tools.append(self.ask(note, n.get("pillar")))
         if n.get("path") and n.get("revision"):
@@ -1235,15 +1421,6 @@ class View:
                 )
             )
         if g:
-            # Only explicit links have an unlink action. Inherited projects are read-only.
-            inherited = [p["path"] for p in g["context_projects"] if p not in g["projects"]]
-            for label, paths in [
-                (t("プロジェクト", "Projects"), [p["path"] for p in g["projects"]]),
-                (t("コンテキスト", "Contexts"), [c["path"] for c in g["contexts"]]),
-                (t("コンテキスト経由", "Via context"), inherited),
-            ]:
-                if paths:
-                    widgets.append(dict(type="text", title=label, text=" · ".join(paths)[:10000]))
             self.edit(g, entries, tools)
             links = []
             for link in g["pages"] + g["deliverables"]:
@@ -1376,6 +1553,8 @@ class View:
             self.sections.insert(
                 0, section("attention", t("要対応の会話", "Needs your attention"), *live(waiting))
             )
+        if g and key.startswith("p:") and note["revision"]:
+            self.related_notes(g, key, entries)
         return self.result()
 
     def goal_editor(self, g, key):
@@ -1761,6 +1940,38 @@ class Goals:
         t = ctx.tr
         kind, args = ctx.data[a["id"]]
         v = a["values"]
+        if kind == "schedule":
+            await goal_schedule.save(ctx, args, v)
+            self.advice.clear_events()
+            self.advice.pending = False
+            return [RELOAD]
+        if kind in ("analyze-now", "inform"):
+            view = ctx.data["view"]
+            if kind == "inform":
+                text = v.get("text", "").strip()
+                if len(text) > 500:
+                    raise BoardError(t("500字以内で入力してください", "Use at most 500 characters"))
+                update = (
+                    dict(text=text, at=datetime.now().isoformat(timespec="minutes")) if text else {}
+                )
+                await ctx.set(args, json.dumps(update, ensure_ascii=False))
+                for row in view.candidates:
+                    if view.update_key(row) == args:
+                        row["owner_update"] = update or None
+                if self.advice.busy:
+                    self.advice.pending = True
+            self.advice.read(
+                ctx.server.goal_ask, view.candidates, ctx.language, view.prefs, force=True
+            )
+            return [
+                RELOAD,
+                dict(
+                    type="toast",
+                    text=t("最新情報を保存しました", "Update saved")
+                    if kind == "inform"
+                    else t("分析中です", "Review in progress"),
+                ),
+            ]
         if kind == "axis":
             await ctx.set(*args)
         elif kind == "goal":
@@ -1897,6 +2108,24 @@ class Goals:
                 undo=ctx.follow(ctx.tr("取り消す", "Undo"), undo),
             ),
         ]
+
+    async def review_tick(self, ctx):
+        if not getattr(ctx.server, "goal_ask", None) or self.advice.busy:
+            return
+        prefs = await goal_schedule.load(ctx)
+        if not self.advice.pending:
+            if prefs["mode"] != "auto":
+                return
+            if (self.advice.due(prefs) or 0) > time.time() and not (
+                0 < self.advice.event_at <= time.time()
+            ):
+                return
+        ctx.language = prefs["language"]
+        view = await self.view(ctx)
+        if view.d["available"]:
+            await view.analyze(
+                [g for g in view.all_rows() if g["state"] == "active"], prefs, background=True
+            )
 
     async def tick(self, ctx):
         await self.cycle.tick()

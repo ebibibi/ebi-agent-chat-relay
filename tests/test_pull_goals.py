@@ -417,6 +417,10 @@ async def test_inherited_projects_and_scoped_controls(console, notes, tmp_path, 
     panel = (await (await send("detail/" + node, "read")).json())["panel"]
     assert "Via context" in str(panel)
     actions = {a["id"]: a for a in panel["actions"]}
+    paths = {a["target"] for a in actions.values() if a["kind"] == "note"}
+    assert "02_Contexts/Work/Client/Website/status.md" in paths
+    assert "02_Contexts/Work/Client/AGENTS.md" in paths
+    assert "02_Contexts/Work/focus.md" in paths
     assert "unlink" not in actions
     assert (
         await send("unlink", actions["edit"]["token"], node, project="Work/Client/Website")
@@ -732,5 +736,83 @@ async def test_monthly_detail(console, notes, tmp_path, monkeypatch, tree):
         URL + "/actions?lang=en", headers=WRITE, json={"id": "detail/p:" + key, "token": "read"}
     )
     assert response.status == 200, await response.text()
-    stat = (await response.json())["panel"]["sections"][0]["widgets"][0]
+    panel = (await response.json())["panel"]
+    assert panel["sections"][0]["id"] == "related-notes" and panel["sections"][0]["fold"]
+    stat = next(s for s in panel["sections"] if s["id"] == "monthly")["widgets"][0]
     assert stat["history"][-1]["parts"] == [1234]
+
+
+async def test_review_controls(console, notes, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    await preview(console, False)
+    engine = server.providers.providers["goals-preview"].advice
+    ask = AsyncMock(
+        return_value=json.dumps([dict(index=i, why="ok", next="check") for i in range(2)])
+    )
+    server.goal_ask = ask
+
+    async def read():
+        response = await console.get(URL + "/board", headers=AUTH)
+        assert response.status == 200, await response.text()
+        return {a["id"]: a for a in (await response.json())["board"]["actions"]}
+
+    async def submit(a, values, status=200):
+        response = await console.post(
+            URL + "/actions", headers=WRITE, json=dict(id=a["id"], token=a["token"], values=values)
+        )
+        assert response.status == status, await response.text()
+
+    await server.providers.tick()
+    ask.assert_not_called()
+    actions = await read()
+    await engine.job
+    assert engine.last and ask.await_count == 1
+    cfg = actions["analysis-settings"]
+    vals = {f["id"]: f["initial"] for f in cfg["form"]}
+    await submit(cfg, dict(vals, morning="25:61"), 400)
+    await submit(cfg, dict(vals, mode="Off · manual only"))
+    await submit(cfg, vals, 409)
+    engine.last = engine.started = 0
+    await server.providers.tick()
+    actions = await read()
+    assert ask.await_count == 1
+    await submit(actions["analyze-now"], {})
+    await engine.job
+    assert ask.await_count == 2
+    info = next(a for k, a in actions.items() if k.startswith("inform/"))
+    await submit(info, dict(text="x" * 501), 400)
+    await submit(info, dict(text="Owner note"))
+    await engine.job
+    assert ask.call_args.args[0].count("Owner note") == 1
+    await submit(info, dict(text="Stale"), 409)
+    actions = await read()
+    assert actions[info["id"]]["form"][0]["initial"] == "Owner note"
+    await submit(actions[info["id"]], dict(text=""))
+    await engine.job
+    assert "Owner note" not in ask.call_args.args[0]
+    await submit(actions["analysis-settings"], dict(vals, mode="On · background", minutes="30 min"))
+    engine.started = engine.last = 0
+    await server.providers.tick()
+    await engine.job
+    assert ask.await_count == 5
+    assert engine.due(dict(mode="auto", wake=False, minutes=30)) == engine.last + 1800
+    goal = next(iter(engine.linked))
+    engine.linked[goal].add("321")
+    server.providers.goal_event(321, "answer")
+    server.providers.goal_event(321, "done")
+    await read()  # polling can remove a completed thread during the debounce window
+    await server.providers.tick()
+    assert ask.await_count == 5
+    engine.event_at = 1
+    await server.providers.tick()
+    await engine.job
+    assert "answer, done" in ask.call_args.args[0] and ask.await_count == 6
+    server.providers.goal_event(555, "answer")
+    engine.event_at = 1
+    await server.providers.tick()
+    assert ask.await_count == 6
+    server.goal_ask = None
+    assert "analysis-settings" not in await read()
