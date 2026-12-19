@@ -66,6 +66,9 @@ async function checkFamilies(page) {
         const card=page.locator('#page-board [data-node^="p:"]').first();
         const home=page.locator('#page-board');
         await home.locator('[data-node^="map:"]').first().waitFor();
+        assert.equal(await home.locator('[data-section="overview"] summary').count(),3);
+        await home.locator('[data-section="overview"] summary').first().click();
+        assert(await home.locator('[data-section="overview"] details').first().evaluate(el=>el.open));
         if (!flat) {
           const report=home.locator('[data-section="report"]');
           assert.equal((await report.innerText()).includes('6ページの制作'),name==='desktop');
@@ -236,7 +239,7 @@ async function checkFamilies(page) {
           }))});
           ConsoleBoards.reload();
         });
-        const cards=page.locator('#page-board .sec-title');
+        const cards=page.locator('#page-board .sec-title:visible');
         await cards.first().waitFor();
         assert.match(await cards.first().innerText(),/Decision 2/);
         const reply=page.waitForRequest('**/items/t2/reply');
