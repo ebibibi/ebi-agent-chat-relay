@@ -108,6 +108,7 @@ window.ConsoleSecretaryQuick = (() => {
     const scroller = sec ? sec.scrollerOf(button) : null;
     try {
       const message = await work();
+      if (message === false) { if (button) button.disabled = false; return; }
       if (!key.startsWith("goal:")) done.set(key, label);
       writing.delete(key);
       delete drafts[key];

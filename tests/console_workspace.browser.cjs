@@ -9,6 +9,7 @@ for (const available of [false, true]) {
     const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
     t.after(() => browser.close());
     const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
+    page.setDefaultTimeout(3500);
     const entry = {path:'Work/Website',name:'Website',kind:'project',context:'Work',file:'status.md',revision:'v1',
       tasks:[{line:3,text:'Ship the website',done:false}]};
     const writes = [];
@@ -37,7 +38,7 @@ for (const available of [false, true]) {
       return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
     });
     const loaded = page.waitForResponse(r=>r.url().endsWith('/workspace'));
-    await page.goto('http://console.test/');
+    await page.goto('http://console.test/#focus');
     await loaded;
     if (!available) {
       await page.locator('.workspace-offer').waitFor();
@@ -71,7 +72,7 @@ for (const available of [false, true]) {
     await page.locator('.ws-edit input').fill('Ship the updated website');
     await page.locator('.ws-edit button[type=submit]').click();
     await page.getByText('Ship the updated website',{exact:true}).waitFor();
-    await page.locator('.ws-task').first().getByRole('button',{name:'AIに実行',exact:true}).click();
+    await page.locator('.ws-task').first().getByRole('button',{name:'🤖 AIに実行',exact:true}).click();
     await page.waitForFunction(()=>state.open==='t1');
     assert.equal(writes.at(-1).path,'Work/Website');
     assert.match(await page.locator('.ws-bind-control .ws-bind').innerText(),/👤 📂 Work\/Website/);

@@ -16,7 +16,7 @@ repo = comparison.repo
 
 async def test_goal_task_pages(pair, notes, monkeypatch):
     status = notes / "02_Contexts/Work/Client/Website/status.md"
-    titles = ["Plan", "Design", "Review", "🧑 Sign", "⏳ Response", "Draft"]
+    titles = ["Plan", "Design", "Review", "⏳🧑 Sign", "⏳ Response", "Draft"]
     titles.extend(f"Work {i} " + "作" * 190 for i in range(6, 510))
     status.write_text(
         status.read_text().replace(

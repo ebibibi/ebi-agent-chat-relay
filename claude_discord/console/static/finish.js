@@ -39,15 +39,27 @@ window.ConsoleFinish = (() => {
       const item = state.byId.get(id);
       const related = goals?.filter(g => g.items?.includes(id)) || [];
       const rows = report?.tasks || [];
+      const role = row => row.text.includes("🧑") ? (ja ? "本人" : "You") :
+            row.text.includes("⏳") ? (ja ? "相手待ち" : "Waiting") :
+            row.text.includes("🤖") ? "AI" : (ja ? "担当未指定" : "Unassigned");
+      const counts = new Map();
+      for (const row of rows.filter(r => !r.done)) {
+        const key = role(row);
+        counts.set(key, (counts.get(key) || 0) + 1);
+        if (!row.due) {
+          const missing = ja ? "日付なし" : "No date";
+          counts.set(missing, (counts.get(missing) || 0) + 1);
+        }
+      }
       const summary = report?.open == null ? unknown :
         (ja ? `確認できたTODO ${rows.length}件 · 未完了 ${report.open}件 · 最短期限` :
           `Linked TODOs ${rows.length} · Open ${report.open} · Earliest due`) + " " + (report.earliest || "—");
       return h("section", {}, h("h3", {text:item?.title || item?.thread_name || id}),
-        h("div", {}, "🎯 ", related.length ? related.map(g => link("#goals/" + encodeURIComponent(g.id), g.title)) : unknown),
+        h("div", {}, "🎯 ", related.length ? related.map(g => link("#page/goals-preview/" + encodeURIComponent("p:" + g.id), g.title)) : unknown),
         h("strong", {text:summary}),
+        h("div", {text:[...counts].map(([k,n]) => k + " " + n + (ja ? "件" : "")).join(" · ")}),
         h("ul", {}, rows.map(row => {
-          const owner = row.text.includes("🧑") ? (ja ? "本人" : "You") :
-            row.text.includes("🤖") ? "AI" : (ja ? "担当未指定" : "Unassigned");
+          const owner = role(row);
           const path = ["02_Contexts", ...row.path.split("/"), row.file].map(encodeURIComponent).join("/");
           return h("li", {}, row.done ? "✅ " : "□ ", owner + " · " + row.text + " ",
             link("#note/" + path, row.path + "/" + row.file + " L" + row.line));
@@ -100,18 +112,19 @@ window.ConsoleFinish = (() => {
   }
   let finishing = false;
   async function finish(id) {
-    if (finishing) return;
+    if (finishing) return false;
     finishing = true;
     renderDetail();
     try {
       const name = state.byId.get(id)?.title || state.byId.get(id)?.thread_name || id;
       const result = await completeMany(targets([id]));
-      if (result.cancelled) return;
+      if (result.cancelled) return false;
       if (result.completed.includes(id) && state.open === id) closeItem();
       await refresh();
       if (result.errors.size) {
         toast([...result.errors].map(([key,error]) => `${state.byId.get(key)?.title || key}: ${error}`).join(' · '));
       } else if (result.completed.length) undoToast(id,result.completed,name,result.workspace);
+      return result.completed.includes(id) ? undefined : false;
     } finally { finishing = false; renderDetail(); }
   }
 

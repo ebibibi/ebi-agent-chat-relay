@@ -35,7 +35,7 @@ test("linked actions, goal and note appear before confirming a batch", async () 
   ctx.document.body = {append(){}};
   vm.runInNewContext(fs.readFileSync("claude_discord/console/static/finish.js","utf8"),ctx);
   await ctx.window.ConsoleFinish.completeMany(["t12","t13"]);
-  for(const text of ["本人","2030-01-01","未確認","Launch","#note/02_Contexts/Test%20A/status.md","未完了 1件"])
+  for(const text of ["本人 1件","日付なし 1件","2030-01-01","未確認","Launch","#page/goals-preview/p%3Ag123","#note/02_Contexts/Test%20A/status.md","未完了 1件"])
     assert.ok(dialog.includes(text),text);
   assert.deepEqual(calls.slice(2),["/items/t12/done","/items/t13/done"]);
 });

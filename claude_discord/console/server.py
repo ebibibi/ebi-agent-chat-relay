@@ -2706,7 +2706,7 @@ class ConsoleServer:
                 # Optional context must not block a turn or its completion follow-up.
                 logger.warning("console: Workspace brief unavailable for %s: %s", _q(item_id), exc)
         if brief:
-            brief += handoff.instruction(item_id)
+            brief += "\n" + handoff.instruction(item_id)
         parts = [brief, extra]
         routes = getattr(self, "goal_routes", None)
         if routes is not None:
