@@ -48,11 +48,11 @@ Desktop controls retain their existing layout.
 | **🧭 Goals** | (with an [Ebi Workspace](#optional-ebi-workspace)) What you are working toward, from your goals note, each goal with its done-when, due date, milestone progress and the threads that work toward it. See [Goals](#goals). Reachable with `g o` |
 | **Inbox** | The ball is on you: ❓ waiting for an answer, 👀 something to review, 📋 a task only you can do, ⚠️ a failed turn |
 | **Done?** | 🏁 Completion candidates: the agent believes the work is finished. Only you close an item — confirm it with Done (`e`) and it moves to Done; until then it stays listed and is never hidden by "✅ Done hidden". Reachable with `g c` |
-| **Running** | A turn is in flight (or queued for a slot) |
+| **Running / waiting** | Turns in progress, turns queued for a slot and threads waiting to resume automatically after a [registered wait](waits.md) |
 | **To do** | Work you wrote down that no agent has yet |
 | **Idle** | The agent stopped without saying whose move it is |
 | **Tree** | Everything open, grouped by project, children under their parent |
-| **Recent** | Every item, finished ones included, newest activity first, grouped by day. Each row names the list it lives in now, so a thread that moved from Running to Done is still easy to find |
+| **Recent** | Every item, finished ones included, newest activity first, grouped by day. Rows in Running / waiting show their specific status without a second list label |
 | **Snoozed / Done** | Hidden until the snooze ends / finished — by you: an agent's marker never moves an item here |
 
 The status chips above every list narrow it to the statuses you pick — ❓ your reply, 👀 to
@@ -902,7 +902,7 @@ By default it uses one fictional conversation. On a trusted checkout you can set
   private. This assumes trusted local processes, not isolation between hostile
   processes that can read one another's environment. SSH runners are unsupported.
 - `sessions` reads up to 100 recent sessions (plus live ones) from the loopback
-  `CCDB_API_URL`. It approximates the Running and Idle buckets from session state.
+  `CCDB_API_URL`. It approximates the Running / waiting and Idle lists from session state.
 - `board` reads the actual board once using the existing `CCDB_CONSOLE_PORT` and
   `CCDB_CONSOLE_TOKEN` on loopback. The token has full Console privileges. Keep it
   out of command lines and logs. Leave token login off if you do not already use it.
@@ -994,6 +994,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/passkeys` | Registered passkeys (names and dates, never key material) |
 | POST | `/console/api/passkeys/invite` | A single-use code for adding another device |
 | DELETE | `/console/api/passkeys/{id}` | Remove a passkey and its sessions |
+| POST | `/console/api/board/share/{thread}` | A signed-in user grants one local thread [one-time access](#test-menu-navigation-with-local-data) to selected fields from the whole board for five minutes. View filters do not limit the rows. Add `?done=all` to include older finished items. |
 | GET | `/console/api/board?done=all&since=<sig>&delta=1` | Items sorted for triage, plus slot usage, the Focus `guide` and the [secretary](#secretary-mode) summary. Finished items untouched for 7 days are left out unless `done=all` (`done_scope` says which); the response carries a content signature `sig`, and when `since` equals it only `{unchanged: true, sig, generated_at, pages}` is returned. With `delta=1` and a `since` the server still remembers, `items` is replaced by `delta: {changed: [{after, item}], removed: [id]}`: take the changed and removed items out of the list you hold, then put each changed one back after the item `after` names (`null`: first). Otherwise the full list comes. `pages` is there because a page that computes itself (Goals) moves its `board_version` on a clock, which does not count as new content. The board is rebuilt only when the database, a running or queued turn, or a Workspace file changed, and at least every 30 seconds |
 | GET | `/console/api/usage` | Per backend (or pool profile): `available`, `unavailable_until`, and `windows[]` of `{type, utilization, resets_at, status, reset}` |
 | GET | `/console/api/cli-login` | Per CLI: `logged_in` (`null` when unknown), `method`, and the sign-in in progress (`flow`: `state`, `url`, `user_code`, `needs_code`, `message`, `expires_at`) — never a credential |
@@ -1221,6 +1222,11 @@ before parents, and does not affect unrelated families.
 
 ## Saved views and the filter language
 
+Use `status:auto_resume` to find **⏳ Waiting to resume automatically** threads.
+The Console derives this status from a board item with `status: "idle"` and
+`awaiting_job: true` when the thread is neither running, queued nor paused.
+The board API keeps the original status.
+
 The filter box (`/`) reads rules, not only words. Terms are ANDed; a comma inside a value means OR;
 a leading `-` negates a term.
 
@@ -1228,7 +1234,7 @@ a leading `-` negates a term.
 |---|---|
 | `reply vendor`, `"login bug"` | every word (or the quoted phrase) in the title, project, Workspace entry, thread name or folder — the old search |
 | `tag:teams-exporter` | items carrying the tag (exact) |
-| `status:waiting,review` | the status (`waiting`, `review`, `action`, `error`, `candidate`, `running`, `idle`, `todo`, `someday`, `done`) |
+| `status:waiting,review` | the status (`waiting`, `review`, `action`, `error`, `candidate`, `running`, `auto_resume`, `idle`, `todo`, `someday`, `done`) |
 | `list:me` | the list an item lives in (`me`, `candidate`, `ai`, `todo`, `idle`, `snoozed`, `done`) |
 | `p:0`, `p:<=1`, `priority:>2` | the priority |
 | `project:`, `place:`, `model:`, `dir:`, `title:` | the value contains the text |
