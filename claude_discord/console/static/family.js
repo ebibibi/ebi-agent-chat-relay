@@ -62,12 +62,12 @@ window.ConsoleFamily = (() => {
     localStorage.setItem(EXPANDED_KEY, JSON.stringify([...expanded]));
     renderList();
   }
-  function groupRows(rows) {
+  function groupRows(rows, items = state.items) {
     const matching = new Set(rows.filter(r=>r.item).map(r=>r.item.id));
     const emitted = new Set(), out = [];
     for (const row of rows) {
       if (!row.item) { out.push(row); continue; }
-      const family = model(state.items,row.item.id);
+      const family = model(items,row.item.id);
       if (!family || emitted.has(family.root.id)) continue;
       emitted.add(family.root.id);
       const included = new Set([family.root.id]);
@@ -88,7 +88,7 @@ window.ConsoleFamily = (() => {
         if (folded && entry.depth > 0) continue;
         // Tree already applied the collapse state; other lists always group matches.
         out.push({...entry, ...(entry.depth === 0 && row.pinId ? {pinId:row.pinId} : {}), family: family.rows.length ? family : null, folded,
-          children:state.view==='tree' ? state.items.filter(i=>i.parent_id===entry.item.id).length : 0});
+          children:state.view==='tree' ? items.filter(i=>i.parent_id===entry.item.id).length : 0});
       }
     }
     return dropEmptyGroups(out);
