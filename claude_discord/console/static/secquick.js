@@ -14,8 +14,9 @@
 window.ConsoleSecretaryQuick = (() => {
   const STRINGS = {
     en: {
+      windows: { overdue: "Overdue", today: "Today", week: "Next 7 days", later: "Later or undated" },
       candidates: "🏁 Finished? Confirm", unexplained: "📭 Waiting on you, without a request",
-      idle: "⏸ Stopped — what next?", goals: "🎯 Goal tasks nobody has started",
+      idle: "⏸ Stopped — what next?", goals: "🎯 Goal tasks",
       unexplained_note: "The agent did not write what it needs. Its last words are below.",
       idle_note: "The agent ended its turn without saying whose move it is.",
       complete: "✓ Complete", keep: "Keep going", keep_ph: "Optional: what is still missing…",
@@ -28,8 +29,9 @@ window.ConsoleSecretaryQuick = (() => {
       status: { waiting: "❓ asked you", action: "📋 only you can do it", review: "👀 to review", error: "⚠️ failed" },
     },
     ja: {
+      windows: { overdue: "期限超過", today: "今日", week: "明日から7日以内", later: "それ以降・期限なし" },
       candidates: "🏁 終わった？確認だけ", unexplained: "📭 説明のない依頼",
-      idle: "⏸ 止まっているスレッド — 次はどうする？", goals: "🎯 まだ誰も始めていない目標のタスク",
+      idle: "⏸ 止まっているスレッド — 次はどうする？", goals: "🎯 目標のタスク",
       unexplained_note: "AIが判断依頼書を書いていません。最後の発言の冒頭を載せています。",
       idle_note: "AIが「誰の番か」を言わずに止まりました。",
       complete: "✓ 完了にする", keep: "まだ続ける", keep_ph: "一言添えるなら（足りないこと）…",
@@ -106,7 +108,7 @@ window.ConsoleSecretaryQuick = (() => {
     const scroller = sec ? sec.scrollerOf(button) : null;
     try {
       const message = await work();
-      done.set(key, label);
+      if (!key.startsWith("goal:")) done.set(key, label);
       writing.delete(key);
       delete drafts[key];
       if (message) toast(message);
@@ -201,25 +203,40 @@ window.ConsoleSecretaryQuick = (() => {
   }
   function goalTasks() {
     const out = [];
+    const seen = new Set();
     for (const goal of goals || []) {
       if (goal.state !== "active") continue;
-      for (const task of goal.tasks?.list || []) if (!task.thread) out.push({ goal, task });
+      for (const task of goal.tasks?.list || []) {
+        const id = task.path + ":" + task.line;
+        if (seen.has(id) || (task.thread && task.role !== "owner")) continue;
+        seen.add(id);
+        out.push({ goal, task });
+      }
     }
     return out;
   }
   function goalCard({ goal, task }) {
     const s = S();
-    const key = `goal:${task.path}:${task.line}`;
+    const key = `goal:${task.path}:${task.line}:${task.revision}`;
+    const label = window.ConsoleWorkspace.taskAction(task.text, s.start);
+    const ref = { path: task.path, line: task.line, revision: task.revision };
     return shell("goal", key, {},
       h("h3", { class: "sec-title", text: `🎯 ${task.text}` }),
-      h("div", { class: "sec-context dim", text: [s.goal(goal.title), task.name].filter(Boolean).join(" · ") }),
+      h("div", { class: "sec-context dim", text: [s.goal(goal.title), task.name, task.due].filter(Boolean).join(" · ") }),
       h("div", { class: "sec-buttons" },
-        h("button", { type: "button", class: "btn primary sq-start", text: s.start,
-          onclick: (e) => act(key, s.start, async () => {
-            await api("/workspace/run", { method: "POST",
-              body: { path: task.path, line: task.line, revision: task.revision, goal: goal.id } });
+        task.role === "owner" ? h("button", { type: "button", class: "btn", text: s.complete,
+          onclick: (e) => act(key, s.complete, async () => {
+            await api("/workspace/tasks", { method: "PATCH", body: { ...ref, done: true } });
             goalsAt = 0;
-            loadGoals();
+            await loadGoals();
+          }, e.currentTarget) }) : null,
+        task.thread ? h("button", { type: "button", class: "btn", text: "🧑 " + s.open,
+          onclick: () => openItem(task.thread) }) :
+        h("button", { type: "button", class: "btn primary sq-start", text: label,
+          onclick: (e) => act(key, label, async () => {
+            await api("/workspace/run", { method: "POST", body: { ...ref, goal: goal.id } });
+            goalsAt = 0;
+            await loadGoals();
             return s.started;
           }, e.currentTarget) })));
   }
@@ -259,12 +276,15 @@ window.ConsoleSecretaryQuick = (() => {
       const id = key.split(":")[1];
       if (!key.startsWith("goal:") && !live.has(id)) done.delete(key);
     }
+    const tasks = goalTasks();
     return [
       cardBlock("candidates", s.candidates, sum.candidates || [], sum.candidates_more, candidateCard),
       cardBlock("unexplained", s.unexplained, sum.unexplained || [], sum.unexplained_more,
         (e) => stoppedCard("unexplained", e), s.unexplained_note),
       cardBlock("idle", s.idle, sum.idle || [], sum.idle_more, (e) => stoppedCard("idle", e), s.idle_note),
-      cardBlock("goals", s.goals, goalTasks(), 0, goalCard),
+      ...Object.entries(s.windows).map(([period, name]) =>
+        cardBlock("goals-" + period, s.goals + " · " + name,
+          tasks.filter(({ task }) => (task.window || "later") === period), 0, goalCard)),
     ].filter(Boolean);
   }
 

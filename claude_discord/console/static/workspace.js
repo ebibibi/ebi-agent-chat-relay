@@ -166,6 +166,13 @@ window.ConsoleWorkspace = (() => {
       box.replaceChildren(h("pre",{text:result.text}));
     } catch(err){toast(err.message);}
   }
+  // Match goal_tasks.task_role for raw Workspace and Focus rows. The server
+  // checks the current Markdown independently on every run.
+  function taskAction(text, run) {
+    if (text?.includes("🧑")) return lang() ? "🧑 AIに準備だけ依頼" : "🧑 Prepare only";
+    if (text?.includes("⏳")) return lang() ? "⏳ 状況確認・催促案のみ" : "⏳ Check status / draft reminder";
+    return "🤖 " + run;
+  }
   function taskRow(selected,task) {
     const l=L();
     const row=h("div",{class:`ws-task${task.done?' done':''}`});
@@ -173,7 +180,7 @@ window.ConsoleWorkspace = (() => {
       onchange:e=>change(selected,{line:task.line,done:e.target.checked},"PATCH")});
     row.append(check,h("span",{class:"ws-task-text",text:task.text}),
       button(l.edit,()=>edit(row,selected,task)),
-      h("button",{type:"button",class:"btn",disabled:busy||task.done,text:l.run,
+      h("button",{type:"button",class:"btn",disabled:busy||task.done,text:taskAction(task.text,l.run),
         onclick:()=>run(selected,task)}));
     return row;
   }
@@ -207,6 +214,6 @@ window.ConsoleWorkspace = (() => {
   // Open the panel on one entry (Focus rows link here).
   function open(path) { if (path) browsing=path; show(); }
   function consumed() { if (chosen) { chosen=""; capturePicker(); } }
-  return {load,nav,open,consumed,path:()=>chosen||null,
+  return {taskAction,load,nav,open,consumed,path:()=>chosen||null,
     available:()=>Boolean(data.available),entries:()=>data.entries};
 })();
