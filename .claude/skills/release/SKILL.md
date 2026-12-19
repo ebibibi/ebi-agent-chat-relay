@@ -119,7 +119,8 @@ PR マージ（auto-approve.yml）
   「Expected」のまま永久に埋まらない（過去2回この理由で revert されている）
 - bump PR が既に開いているあいだの追加マージは、その1件に集約される
 - bump PR のマージでは release モードの dispatch だけを送る（新しい bump は開かないのでループしない）
-- えびログ（Discord）通知と全言語翻訳（docs-translate）はマイナー/メジャー（X.Y.0）のときだけ
+- えびログ（Discord）通知はマイナー/メジャー（X.Y.0）のときだけ
+- 翻訳は英語原文の変更時に起動し、毎日 main の反映状況も確認する（docs-translate）
 
 ---
 

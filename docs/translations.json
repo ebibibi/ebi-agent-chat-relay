@@ -1,0 +1,218 @@
+{
+  "docs/es/CONTRIBUTING.md": [
+    "1adebdb7d02731f319656694876439a8d981304a48ad9a0ba2e7bfae16f0d2c6",
+    "f2ef2273c4e8d33dee53d22c655a7d57e2ebf5f3fe7b04a82f0f03c57f8b8f1e"
+  ],
+  "docs/es/README.md": [
+    "dbffbcec14e9b4f70c2e5a9b362a6dba95d19a90de4c5f2d1aae1bf956eb2899",
+    "6a77d7cd2296cdac3a9577c85ddc0db1fb6151ebdd92822924280d1952573710"
+  ],
+  "docs/es/goals.md": [
+    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
+    "4f943be2a32604a1ce6a250257f7f42579888189e44cd62cb345ccf1771a6aea"
+  ],
+  "docs/es/guide/architecture.md": [
+    "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
+    "61d169b995864e2fcdcf98ebdebef7831618a803e10135b00fc5a177582dfcff"
+  ],
+  "docs/es/guide/automation.md": [
+    "9309cfd2c94e2a192f36440c5014dbbf86ecd4b6baeba94b72f61aea4db3c4ac",
+    "e92d2b075bc6cfcb9bb323087a425fa811ff083e8feb4768cb205cdeae713b65"
+  ],
+  "docs/es/guide/features.md": [
+    "c1207fc3c6d76ba470943378d77301c457f6f5ea8288d1d02a7620e54ec086bb",
+    "41a80dcecddcaefea72dce5eb53ce211d92bf20fb160bd77484c494f6a39abb2"
+  ],
+  "docs/es/guide/getting-started.md": [
+    "74305c10442c0127c965572bea8b30931a1c89e583076136d676e212e84d6eec",
+    "ac8f730200bd3bbc604ca4cbb59bf5c8e9bb01a80527ed58b2631dfcaa533562"
+  ],
+  "docs/es/guide/reference.md": [
+    "59d599e020fd62ead1e4637758ad7e5ff65bd4078d7a0c20d5d3419ea8ad6a71",
+    "91f9d3fa3106bbeea6d404a420d1bd484b60842ee9a987e2fbb6753d84080e43"
+  ],
+  "docs/es/merge-events.md": [
+    "3c40842c769b445ab684645de3a21bf011ba1c12a58a51fd09d52f28674600d8",
+    "ecd082eab2405042304015e24abeb6fdb0cb65ef65a409941feb6d06c7e53e63"
+  ],
+  "docs/fr/CONTRIBUTING.md": [
+    "1adebdb7d02731f319656694876439a8d981304a48ad9a0ba2e7bfae16f0d2c6",
+    "49e6cd067bc855d2fc14fc8ae7889d9c1bc7515355fe2a69b70dec1fbdaf18e5"
+  ],
+  "docs/fr/README.md": [
+    "dbffbcec14e9b4f70c2e5a9b362a6dba95d19a90de4c5f2d1aae1bf956eb2899",
+    "4d1042470e34290e07d40451666bd53e91223dbed5ae9cd648fb1062d82db42b"
+  ],
+  "docs/fr/goals.md": [
+    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
+    "9afda68b20c372b75740eb35cb7019941a216d25e08a933f348d75edc6726097"
+  ],
+  "docs/fr/guide/architecture.md": [
+    "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
+    "3a2ef44e41608b5ed8e9a432eec3af691fdbfa0f6516403b669a57bf21cd1afe"
+  ],
+  "docs/fr/guide/automation.md": [
+    "9309cfd2c94e2a192f36440c5014dbbf86ecd4b6baeba94b72f61aea4db3c4ac",
+    "bca525eb2a49255dcdbec537085c0447615c90d19b62a121bc76e26a8b221b33"
+  ],
+  "docs/fr/guide/features.md": [
+    "c1207fc3c6d76ba470943378d77301c457f6f5ea8288d1d02a7620e54ec086bb",
+    "fc03e15339091f694b3a4767f444aba0cd410555d7d342eaf0bdfcd26767a56b"
+  ],
+  "docs/fr/guide/getting-started.md": [
+    "74305c10442c0127c965572bea8b30931a1c89e583076136d676e212e84d6eec",
+    "3091ed1e6a988767fd0882c57cb394949fe09b37a9121c6c26b5d75855bb58b0"
+  ],
+  "docs/fr/guide/reference.md": [
+    "59d599e020fd62ead1e4637758ad7e5ff65bd4078d7a0c20d5d3419ea8ad6a71",
+    "ecabfba896ed587c8beb48e8e2d837b4a43b7a30b4a2075238f353b97b210236"
+  ],
+  "docs/fr/merge-events.md": [
+    "3c40842c769b445ab684645de3a21bf011ba1c12a58a51fd09d52f28674600d8",
+    "011b472ae43d6a37a37cac153558fb4707db3ee188237003ac4c0c9e6f3dd3bf"
+  ],
+  "docs/ja/CONTRIBUTING.md": [
+    "1adebdb7d02731f319656694876439a8d981304a48ad9a0ba2e7bfae16f0d2c6",
+    "141ecb9f3e6838b68b6c517607b45f6253d5d2de5603c3a2e7d6c1fd2e2bca21"
+  ],
+  "docs/ja/README.md": [
+    "dbffbcec14e9b4f70c2e5a9b362a6dba95d19a90de4c5f2d1aae1bf956eb2899",
+    "4153bc6d59f04dbdb178963f72f8e4a3b14c2e907cf82cc18f456fcc5b457e9d"
+  ],
+  "docs/ja/goals.md": [
+    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
+    "800650060a55f429744e20d3fc5516300193d5bf9b488445994e0d2da950e12b"
+  ],
+  "docs/ja/guide/architecture.md": [
+    "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
+    "d5a1effe48a66708e1ed2a20c715a66e397e20423e135882212d532b5e5b474c"
+  ],
+  "docs/ja/guide/automation.md": [
+    "9309cfd2c94e2a192f36440c5014dbbf86ecd4b6baeba94b72f61aea4db3c4ac",
+    "4abdf5f621eea47897effac862346be012aab0a3bbfbe23b92ad260e9c9320f2"
+  ],
+  "docs/ja/guide/features.md": [
+    "c1207fc3c6d76ba470943378d77301c457f6f5ea8288d1d02a7620e54ec086bb",
+    "b2a560635477d1eae830e7a25ec82b5d20913756f0238ec2b4c3d0c48fcc3b09"
+  ],
+  "docs/ja/guide/getting-started.md": [
+    "74305c10442c0127c965572bea8b30931a1c89e583076136d676e212e84d6eec",
+    "ed5d42fbb4e3fab1279c2204b780c6970eadbf7bd1f1b66ebe08a72b42db137f"
+  ],
+  "docs/ja/guide/reference.md": [
+    "59d599e020fd62ead1e4637758ad7e5ff65bd4078d7a0c20d5d3419ea8ad6a71",
+    "257fa05c6d1911be544e4f34764adc6a64b59e48b02e2ba26f08ecaaa6f4fcc8"
+  ],
+  "docs/ja/merge-events.md": [
+    "3c40842c769b445ab684645de3a21bf011ba1c12a58a51fd09d52f28674600d8",
+    "786f86d44f3b3f4d130835da7e9f23e89cb3bc561f0ffa100638691d3f64260d"
+  ],
+  "docs/ko/CONTRIBUTING.md": [
+    "1adebdb7d02731f319656694876439a8d981304a48ad9a0ba2e7bfae16f0d2c6",
+    "fc3e881abe6495c82e9773d1d9674b77c832591270e70b6d06f3c8d7ea1f03fd"
+  ],
+  "docs/ko/README.md": [
+    "dbffbcec14e9b4f70c2e5a9b362a6dba95d19a90de4c5f2d1aae1bf956eb2899",
+    "cd7e7faffdd1cad28635610bf8a76730c4d8ca7a8c35159fd50d763e6e5c0f29"
+  ],
+  "docs/ko/goals.md": [
+    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
+    "6566cdb37d0db83f1f6810ca4541b25aedeb5db9c277c2ff4c7a36ef7203a0d3"
+  ],
+  "docs/ko/guide/architecture.md": [
+    "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
+    "55c2eb1a923a592aaf43d6199aedbd27a54c7857b316827b2229f7d4e31f8a84"
+  ],
+  "docs/ko/guide/automation.md": [
+    "9309cfd2c94e2a192f36440c5014dbbf86ecd4b6baeba94b72f61aea4db3c4ac",
+    "737d8514bfae6d26ae8af7e7267e549068e391d5ec5ca7c62d9017a9dc6eb526"
+  ],
+  "docs/ko/guide/features.md": [
+    "c1207fc3c6d76ba470943378d77301c457f6f5ea8288d1d02a7620e54ec086bb",
+    "377693efb88467034f6af95bd79c3574cc4f38f4988180c482993538a518a7df"
+  ],
+  "docs/ko/guide/getting-started.md": [
+    "74305c10442c0127c965572bea8b30931a1c89e583076136d676e212e84d6eec",
+    "3d88ffcd0bd896ffb2cd7beac7556199a69cbf43136ca42a35e31983e26cf7d2"
+  ],
+  "docs/ko/guide/reference.md": [
+    "59d599e020fd62ead1e4637758ad7e5ff65bd4078d7a0c20d5d3419ea8ad6a71",
+    "d1c5b11e241c5d3e380a29760bcad9139c9061e51636044bcccb995a9074edff"
+  ],
+  "docs/ko/merge-events.md": [
+    "3c40842c769b445ab684645de3a21bf011ba1c12a58a51fd09d52f28674600d8",
+    "fe0c5d441b7077cdc7c124671cab8900ee1bc96dd096852d9ca3254e9b726f1f"
+  ],
+  "docs/pt-BR/CONTRIBUTING.md": [
+    "1adebdb7d02731f319656694876439a8d981304a48ad9a0ba2e7bfae16f0d2c6",
+    "3dd817e44abd8e9c5cd2564c8afd652ac022ff5df554df7e0176660d45fef75e"
+  ],
+  "docs/pt-BR/README.md": [
+    "dbffbcec14e9b4f70c2e5a9b362a6dba95d19a90de4c5f2d1aae1bf956eb2899",
+    "b33dd04f95884f5048bd1e04c7b7063f8b8a01a9f9bde1277b61feadb08cea75"
+  ],
+  "docs/pt-BR/goals.md": [
+    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
+    "0e7b2751ffd2754f52b019761fd3973cde8f5a81a4146a27baafb6f28c686570"
+  ],
+  "docs/pt-BR/guide/architecture.md": [
+    "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
+    "fb394861a6026373e9672ef9576fd326daf1476af4e106ad742949b5f2d3ae54"
+  ],
+  "docs/pt-BR/guide/automation.md": [
+    "9309cfd2c94e2a192f36440c5014dbbf86ecd4b6baeba94b72f61aea4db3c4ac",
+    "e3d5ce899be61e39b2aca6b4ac26288efc4b4ffc6243fc86b453ec242e12a811"
+  ],
+  "docs/pt-BR/guide/features.md": [
+    "c1207fc3c6d76ba470943378d77301c457f6f5ea8288d1d02a7620e54ec086bb",
+    "3bab92cbe842b4dd1f2adaed4707272bab16a6e5c0c91ae01131f6f031c64988"
+  ],
+  "docs/pt-BR/guide/getting-started.md": [
+    "74305c10442c0127c965572bea8b30931a1c89e583076136d676e212e84d6eec",
+    "3e1e4ef8e79c0c8e9d07043fd0c86457e942b433ca502c096494de4d3708a353"
+  ],
+  "docs/pt-BR/guide/reference.md": [
+    "59d599e020fd62ead1e4637758ad7e5ff65bd4078d7a0c20d5d3419ea8ad6a71",
+    "d067fd834e5a5a94cfbcf56bd65d4b3991d691a8922a9d59269f573a63213f19"
+  ],
+  "docs/pt-BR/merge-events.md": [
+    "3c40842c769b445ab684645de3a21bf011ba1c12a58a51fd09d52f28674600d8",
+    "7def8798ec3046a37d717fd91de482d9aac127fff25494f205ab9ea9f233367d"
+  ],
+  "docs/zh-CN/CONTRIBUTING.md": [
+    "1adebdb7d02731f319656694876439a8d981304a48ad9a0ba2e7bfae16f0d2c6",
+    "04408e0dfb244475cd595788950cd34ee2b9adbd82caca43bc9f7aaf2dd959cd"
+  ],
+  "docs/zh-CN/README.md": [
+    "dbffbcec14e9b4f70c2e5a9b362a6dba95d19a90de4c5f2d1aae1bf956eb2899",
+    "054a0e065a19abc068e6757596a0e34bcc883a869ab1e9cc61dc5c8d485c05ac"
+  ],
+  "docs/zh-CN/goals.md": [
+    "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
+    "a0f023872360c62f570ea3a3d377a6579e2755a32701cbf861201e9b4edcd030"
+  ],
+  "docs/zh-CN/guide/architecture.md": [
+    "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
+    "a46ad48bf81f9c9750945d5b9e8c5f08bbd4f73711e438713e7826c8771e23fe"
+  ],
+  "docs/zh-CN/guide/automation.md": [
+    "9309cfd2c94e2a192f36440c5014dbbf86ecd4b6baeba94b72f61aea4db3c4ac",
+    "ca9b3d9f6d7b6625984ddcfc17167433db4af866f7cac1ce489a24bc1ee3dbd2"
+  ],
+  "docs/zh-CN/guide/features.md": [
+    "c1207fc3c6d76ba470943378d77301c457f6f5ea8288d1d02a7620e54ec086bb",
+    "d3163462cfc58945ec107b303ca740c1f8fb0a862a85ebf5000735a86cd7308a"
+  ],
+  "docs/zh-CN/guide/getting-started.md": [
+    "74305c10442c0127c965572bea8b30931a1c89e583076136d676e212e84d6eec",
+    "e5a1b080a6ed15ba70898016db477f778f0e8a58f0db6c029c41cf5fcbf92577"
+  ],
+  "docs/zh-CN/guide/reference.md": [
+    "59d599e020fd62ead1e4637758ad7e5ff65bd4078d7a0c20d5d3419ea8ad6a71",
+    "8aebc5a7e885f4d5ba7169f0021f57811fda1a3b9684985b61a39f6e526b8ebd"
+  ],
+  "docs/zh-CN/merge-events.md": [
+    "3c40842c769b445ab684645de3a21bf011ba1c12a58a51fd09d52f28674600d8",
+    "97eed52544b852a7fc2f7b2264d0826ee52722b14496893c395ea4a3a36e7d8a"
+  ]
+}

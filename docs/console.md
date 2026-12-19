@@ -1372,7 +1372,7 @@ view in the address shows Goals unless you have chosen another available board a
 Use `#goals` or **g o** to return. Direct links such as `#focus` take precedence.
 The [built-in board](board-providers.md) keeps `#page/goals-preview` links and browser
 preferences. It appears once, above Secretary and Focus, even with Board pages off.
-[日本語](ja/goals.md)
+[Goals guide](goals.md) · [日本語](ja/goals.md) · [简体中文](zh-CN/goals.md) · [한국어](ko/goals.md) · [Español](es/goals.md) · [Português](pt-BR/goals.md) · [Français](fr/goals.md)
 
 What it counts is **your own time** ([ADR-0039](adr/0039-lead-the-goals-dashboard-with-outcomes-and-the-persons-time.md)):
 a thread counts for a goal when you wrote in it within the window — on Discord, in the Console

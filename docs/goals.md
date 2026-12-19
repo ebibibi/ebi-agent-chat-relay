@@ -1,0 +1,47 @@
+# Goals in the Console
+
+## Open and set up Goals
+
+Choose **🧭 Goals** at the top of the menu, press **g → o**, or visit `/#goals`. Old `/#page/goals-preview` links and saved browser preferences still work. Without a view in the URL, the Console opens your chosen home board. It falls back to Goals if the choice is missing or unavailable.
+
+Set up Ebi Workspace and enter the vault path to your [goals note](console.md#goals). **＋ Add goal** writes to that note. To filter by area, group goal numbers near the top of the note.
+
+```markdown
+> **Axes** Work (1, 2), Leisure (3)
+```
+
+Check the groups after renumbering. Select **All** to see the overall AI report again.
+
+## Define outcomes
+
+**Goals and outcomes** leads the list in note order. Even goals with metrics show your completion criteria. Choose **Open** for the full text. Use **Edit goal**, enter the criteria and select **Save changes**. Changing a deadline replaces the entire field, including annotations.
+
+For help, choose **Open** → **Refine with AI**. A new thread proposes before and after wording. If a metric contains `?`, use **Review metric with AI**. Approve changes in the thread.
+
+## Delegate and track work
+
+Enter a request in **Ask AI to work** at the top and select **Send to AI**. Selecting a goal links the new thread to it. In the thread header, choose a goal, **No goal** to block automatic placement or **Automatic** to restore placement by project and other rules. Answer cards below each outcome or in **Unlinked decisions**.
+
+Open **Projects and decisions** inside a goal to see milestones and open tasks. Use **Check or delegate** to edit the status or request, then **Send to AI** to start a project thread. Confirm **Check with AI** to have a new thread compare logs with conversations. **Open milestone note** appears when the project can be identified.
+
+Details show the first three tasks. Browse up to 500 more by project. Check the task before confirming **Done**. For your own tasks, **Ask for steps** requests preparation only. Secretary can also start untouched goal tasks.
+
+## Read the numbers
+
+Select a count to see running threads, threads done this week (approximately, based on finished threads updated since Monday) or pending decisions. **Thread activity and tools** shows the share of threads linked to goals over 7 and 30 days, counting threads you wrote in. These counts measure neither hours worked nor progress.
+
+With the optional [local importer](../examples/monthly/README.md), goal details show **Monthly results** by source and an optional target line. Expand a month for coverage and values. Anyone who can read the goal can see the results.
+
+## Review priorities
+
+Under **AI review and next steps**, confirm **Review goals with AI** to start a cross-project review using your usual AI quota. The agent checks records and proposes changes to the note. Approve, decline or request revisions in that thread. The agent checks approval and makes the edits there.
+
+The dashboard shows reports prepared for display in Console threads with their timestamps. Editing the note hides the previous overall report. Up to three daily follow-up reports appear, newest first. If no suitable reply appears in a thread’s last 40 messages, check the original thread.
+
+The collapsed **Dates and focus** section lists up to two active goals, prioritizing deadlines or suggested starts within seven days, then recorded focus, then overdue dates. For a next milestone named `7 consecutive days`, count back including the deadline. Check whether work has already begun.
+
+With automatic triage available, opening Goals uses the same AI and normal quota to suggest a next step per priority. It receives the goal title, next project and milestone, dates and excerpts from up to three tasks in that project, or recorded focus if there is no project. Suggestions stay in memory for an hour and never run automatically. Records appear while waiting or on failure. Set `CCDB_CONSOLE_GOAL_ADVICE=0` to disable suggestions.
+
+## Enable daily follow-up
+
+Goals works with **Board pages** off in developer previews. **Goal tree** shows the folder hierarchy. No schedule starts automatically. Turn on both previews and confirm **Enable daily follow-up** on an eligible goal with completion criteria. Daily research and drafting use normal permissions and quota. Turning off either preview pauses runs.
