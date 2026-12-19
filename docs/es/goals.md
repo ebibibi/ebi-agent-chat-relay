@@ -28,7 +28,9 @@ En la cabecera del hilo puedes elegir un objetivo, **No goal** para impedir la a
 
 Dentro del objetivo, abre **Projects and decisions** para ver hitos y tareas pendientes. Edita el estado o la petición en **Check or delegate** y pulsa **Send to AI** para iniciar un hilo del proyecto. Confirma **Check with AI** para contrastar registros y conversaciones en otro hilo. **Open milestone note** aparece cuando se identifica el proyecto.
 
-El detalle muestra las tres primeras tareas. Puedes consultar hasta 500 más agrupadas por proyecto. Comprueba la tarea antes de confirmar **Done**. Para tus propias tareas, **Ask for steps** solo pide preparar los pasos. Desde Secretary también puedes iniciar tareas de objetivos que nadie haya empezado.
+**Next actions** destaca tres tareas. Despliega **more · by project** y elige un proyecto para trabajar en cualquiera de las filas restantes. En las listas largas, usa **Next** y **Previous** para cambiar de página. En cada fila puedes cambiar la fecha límite, confirmar que has terminado la tarea o abrir una conversación existente. Si los datos cambian mientras editas, actualiza la página.
+
+Al iniciar una conversación, 🧑 solicita solo la preparación y ⏳ pide un borrador de recordatorio. Puedes encargar el resto de las tareas a la IA. La marca 🧑 de tarea personal tiene prioridad. Estas instrucciones orientan al agente y no cambian los permisos de las herramientas. Cuando termines tu parte, marca la tarea personal original como completada. Secretary agrupa las tareas pendientes por vencimiento en cuatro grupos: atrasadas, para hoy, para los próximos siete días y para más adelante o sin fecha.
 
 ## Interpretar las cifras
 

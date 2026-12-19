@@ -28,7 +28,9 @@ Dans l’en-tête du fil, choisissez un objectif, **No goal** pour bloquer l’a
 
 Dans un objectif, ouvrez **Projects and decisions** pour consulter les jalons et les tâches en cours ou à faire. Modifiez le point de situation ou la demande dans **Check or delegate**, puis lancez un fil pour le projet avec **Send to AI**. Confirmez **Check with AI** pour comparer les journaux et les conversations dans un nouveau fil. **Open milestone note** apparaît si le projet est identifiable.
 
-La vue détaillée affiche les trois premières tâches. Consultez jusqu’à 500 tâches supplémentaires regroupées par projet. Vérifiez la tâche avant de confirmer **Done**. Pour vos propres tâches, **Ask for steps** demande uniquement un travail préparatoire. Secretary permet aussi de lancer les tâches des objectifs que personne n’a encore commencées.
+**Next actions** met trois tâches en avant. Dépliez **more · by project** et choisissez un projet pour agir sur l’une des lignes restantes. Pour parcourir une longue liste, utilisez **Next** et **Previous**. Chaque ligne permet de modifier l’échéance, de confirmer que la tâche est terminée ou d’ouvrir une conversation existante. Si les données ont changé pendant la modification, actualisez la page.
+
+Dans une nouvelle conversation, 🧑 demande uniquement un travail préparatoire et ⏳ un brouillon de rappel. Vous pouvez confier les autres tâches à l’IA. Le symbole 🧑, qui indique une tâche à votre charge, est prioritaire. Ces consignes guident l’agent sans modifier les autorisations des outils. Une fois votre tâche effectuée, marquez la tâche d’origine comme terminée. Secretary répartit les tâches en attente en quatre groupes selon leur échéance : en retard, aujourd’hui, dans les sept prochains jours et plus tard ou sans date.
 
 ## Lire les chiffres
 

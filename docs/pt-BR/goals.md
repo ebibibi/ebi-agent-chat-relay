@@ -28,7 +28,9 @@ No cabeçalho da conversa, selecione uma meta, **No goal** para impedir a atribu
 
 Abra **Projects and decisions** na meta para ver marcos e tarefas pendentes. Edite a situação ou o pedido em **Check or delegate** e selecione **Send to AI** para iniciar uma conversa do projeto. Confirme **Check with AI** para comparar registros e conversas em uma nova conversa. **Open milestone note** aparece quando é possível identificar o projeto.
 
-Os detalhes mostram as três primeiras tarefas. Consulte até mais 500 agrupadas por projeto. Confira a tarefa antes de confirmar **Done**. Nas suas tarefas, **Ask for steps** pede apenas a preparação. Também é possível iniciar pelo Secretary tarefas das metas que ninguém começou.
+**Next actions** destaca três tarefas. Expanda **more · by project** e escolha um projeto para trabalhar em qualquer uma das linhas restantes. Em listas longas, use **Next** e **Previous** para mudar de página. Em cada linha, você pode alterar o prazo, confirmar a conclusão ou abrir uma conversa existente. Se os dados mudarem durante a edição, atualize a página.
+
+Ao iniciar uma conversa, 🧑 solicita apenas a preparação e ⏳ pede um rascunho de lembrete. Você pode delegar as demais tarefas à IA. A marca 🧑 de tarefa pessoal tem prioridade. Essas instruções orientam o agente e não alteram as permissões das ferramentas. Depois de realizar a tarefa que cabe a você, marque a tarefa original como concluída. O Secretary agrupa as tarefas pendentes por prazo em quatro grupos: atrasadas, para hoje, para os próximos sete dias e para mais tarde ou sem data.
 
 ## Interpretar os números
 
