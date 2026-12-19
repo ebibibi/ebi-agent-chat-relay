@@ -233,9 +233,8 @@ due = "+2"
 project = "社内勉強会"
 tags = ["video-idea"]
 
-# Secretary mode: start this one, then switch the menu's 表示モード to 秘書. The agent asks with a
-# decision request, so its card shows up under 🔴 今決めること: what to decide, the two choices with
-# one recommended, the deadline, a button per choice and the full request under 詳しく (docs/console.md).
+# Start this thread on a phone. Answer the decision at the end of the conversation
+# without switching tabs, or open the situation panel and answer the same request there.
 [[items]]
 title = "Teams の外部共有をどちらの方式にするか決めたい"
 note = "A案（ゲストは招待した人だけ）とB案（取引先ドメインの許可リスト）の違いを整理し、おすすめを添えて判断依頼書で私に聞いて。決まるまで設定は変えない。"

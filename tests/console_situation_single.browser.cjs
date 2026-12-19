@@ -51,6 +51,12 @@ const secretary = {decide: [card], decide_more: 0, review: [], review_more: 0, u
     assert.equal(await page.locator('#d-side').isVisible(), false, 'nothing to show, no panel');
 
     await page.evaluate(() => openItem('t41'));
+    const inline = page.locator('#msgs .sec-card');
+    await inline.waitFor();
+    assert.match(await inline.innerText(), /一時的に公開する方式を選ぶ/);
+    await inline.locator('.sec-comment').fill('確認済み');
+    await page.evaluate(() => fillMessages(document.getElementById('msgs'), {force: true}));
+    assert.equal(await inline.locator('.sec-comment').inputValue(), '確認済み');
     if (width <= 900) {
       // A phone: the panel is a tab with the count; the conversation keeps the screen until asked.
       const tab = page.locator('#d-tabs button', {hasText: '1'}).first();
@@ -65,8 +71,13 @@ const secretary = {decide: [card], decide_more: 0, review: [], review_more: 0, u
     assert.equal(await page.locator('#d-side .sit-section.decided').count(), 0, 'no empty decided');
     assert.equal(await page.locator('#d-side-reply').isVisible(), false, 'the conversation has its own reply box');
     if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/single-${width}.png`});
-    await asks.getByRole('button', {name: 'A Cloudflare Access'}).click();
-    await page.locator('#d-side .sec-card.sent').waitFor();
+    assert.equal(await asks.locator('.sec-comment').inputValue(), '確認済み');
+    if (width <= 900) await page.locator('#d-tabs button').first().click();
+    await (width <= 900 ? inline : asks).getByRole('button', {name: 'A Cloudflare Access'}).click();
+    await page.locator('#d-side .sec-card.sent').waitFor({state: 'attached'});
+    await page.locator('#msgs .sec-card.sent').waitFor({state: 'attached'});
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].choice.comment, '確認済み');
     assert.equal(sent.at(-1).request_id, 51);
     assert.deepEqual(errors, []);
     await page.close();
