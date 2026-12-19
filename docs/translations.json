@@ -1,7 +1,39 @@
 {
+  "docs/es/CONTRIBUTING.md": [
+    "1adebdb7d02731f319656694876439a8d981304a48ad9a0ba2e7bfae16f0d2c6",
+    "f2ef2273c4e8d33dee53d22c655a7d57e2ebf5f3fe7b04a82f0f03c57f8b8f1e"
+  ],
+  "docs/es/README.md": [
+    "dbffbcec14e9b4f70c2e5a9b362a6dba95d19a90de4c5f2d1aae1bf956eb2899",
+    "6a77d7cd2296cdac3a9577c85ddc0db1fb6151ebdd92822924280d1952573710"
+  ],
   "docs/es/goals.md": [
     "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
     "4f943be2a32604a1ce6a250257f7f42579888189e44cd62cb345ccf1771a6aea"
+  ],
+  "docs/es/guide/architecture.md": [
+    "eae5932efd2b86c452d6054118fc49db70a95b6106488dd5194c5ff717ebf76e",
+    "61d169b995864e2fcdcf98ebdebef7831618a803e10135b00fc5a177582dfcff"
+  ],
+  "docs/es/guide/automation.md": [
+    "9309cfd2c94e2a192f36440c5014dbbf86ecd4b6baeba94b72f61aea4db3c4ac",
+    "e92d2b075bc6cfcb9bb323087a425fa811ff083e8feb4768cb205cdeae713b65"
+  ],
+  "docs/es/guide/features.md": [
+    "c1207fc3c6d76ba470943378d77301c457f6f5ea8288d1d02a7620e54ec086bb",
+    "41a80dcecddcaefea72dce5eb53ce211d92bf20fb160bd77484c494f6a39abb2"
+  ],
+  "docs/es/guide/getting-started.md": [
+    "74305c10442c0127c965572bea8b30931a1c89e583076136d676e212e84d6eec",
+    "ac8f730200bd3bbc604ca4cbb59bf5c8e9bb01a80527ed58b2631dfcaa533562"
+  ],
+  "docs/es/guide/reference.md": [
+    "59d599e020fd62ead1e4637758ad7e5ff65bd4078d7a0c20d5d3419ea8ad6a71",
+    "91f9d3fa3106bbeea6d404a420d1bd484b60842ee9a987e2fbb6753d84080e43"
+  ],
+  "docs/es/merge-events.md": [
+    "3c40842c769b445ab684645de3a21bf011ba1c12a58a51fd09d52f28674600d8",
+    "ecd082eab2405042304015e24abeb6fdb0cb65ef65a409941feb6d06c7e53e63"
   ],
   "docs/fr/goals.md": [
     "d6b7c9335e73423d0f9ab8bd9c586046b0de7018998c6b973039cba4dc70122f",
