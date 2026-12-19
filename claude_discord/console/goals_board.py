@@ -140,7 +140,7 @@ class View:
                 "multiline",
                 initial=g.get("done_when") or "",
             ),
-            field("due", t("期限", "Due"), initial=g.get("due") or ""),
+            field("due", t("期限", "Due"), initial=g.get("due_source") or g.get("due") or ""),
         ]
 
     def ask(self, note, pillar=None, *, whole=False):
@@ -287,6 +287,10 @@ class View:
         focus = n.get("focus")
         if focus or nxt:
             out["sub"] = " · ".join(str(x)[:245] for x in (focus, nxt) if x)
+        if note := n.get("due_note"):
+            out["sub"] = "\n".join(
+                filter(None, [t("期限補足 · ", "Due note · ") + note, out.get("sub")])
+            )[:500]
         if cycle := self.tree.get("cycles", {}).get(key):
             status = cycle["status"]
             label = {
@@ -482,6 +486,8 @@ class View:
                     ]
                 if g.get("due"):
                     cells.append(chip(t("期限 ", "Due ") + g["due"]))
+                if note := g.get("due_note"):
+                    parts.insert(1, t("期限補足 · ", "Due note · ") + note)
                 if count := g["counts"].get("yours"):
                     cells.append(
                         chip(t(f"要対応 {count}件", f"Needs you · {count}"), tone="attention")
@@ -904,6 +910,7 @@ class View:
             for v in (
                 n.get("done_when"),
                 n.get("due"),
+                n.get("due_note"),
                 n.get("focus"),
                 (g or {}).get("why"),
                 n.get("status_note"),
