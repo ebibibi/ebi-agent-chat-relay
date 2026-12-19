@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import date
 from typing import Any
 
 from ..database.board_actions import ConflictError
 from ..database.board_schema import BoardError, _url
-from . import goal_report, goal_tasks, goals
+from . import goal_monthly, goal_report, goal_tasks, goals
 from . import project_status as ps
 from .board_slots import BoardSlots, Placement
 from .goal_advice import Advice
@@ -237,7 +238,11 @@ class View:
             cells.append(chip(t("休止", "Paused") if n["state"] == "paused" else t("完了", "Done")))
         if not self.tree and (due := n.get("due")):
             cells.append(chip(t(f"期限 {due}", f"Due {due}")))
-        if m := (n.get("metrics") or [None])[0]:
+        if n["kind"] == "pillar" and (w := self.d.get("monthly", {}).get(n.get("pillar"))):
+            cells.append(
+                {k: v for k, v in w.items() if k in ("type", "label", "value", "target", "hint")}
+            )
+        elif m := (n.get("metrics") or [None])[0]:
             cells.append(
                 dict(
                     type="stat",
@@ -593,6 +598,14 @@ class View:
                     actions.append(self.goal_editor(original, "edit/" + key))
                 if g["state"] == "done":
                     parts.append(t("完了済み · 詳細で記録を確認", "Completed · see details"))
+                elif series := self.d.get("monthly", {}).get(g["id"]):
+                    cells.append(
+                        {
+                            k: v
+                            for k, v in series.items()
+                            if k in ("type", "label", "value", "target", "hint")
+                        }
+                    )
                 elif metric := (g.get("metrics") or [None])[0]:
                     value = metric["text"][:155]
                     if "/" in value and "?" in value and " " in value.rsplit("/", 1)[0].strip():
@@ -1119,6 +1132,7 @@ class View:
         widgets: list[dict[str, Any]] = (
             [dict(type="text", text="\n\n".join(info)[:10000])] if info else []
         )
+        monthly = self.d.get("monthly", {}).get(n.get("pillar")) if key.startswith("p:") else None
         for m in n.get("metrics", []):
             widgets.append(
                 dict(
@@ -1266,6 +1280,8 @@ class View:
                         ],
                     ),
                 )
+        if monthly:
+            self.sections.insert(0, section("monthly", t("月別実績", "Monthly results"), monthly))
         return self.result()
 
     def goal_editor(self, g, key):
@@ -1624,6 +1640,9 @@ class Goals:
         tree = await ctx.call(routes.tree.read) if d.get("tree_preview") else {}
         if tree:
             await self.cycle.describe(tree)
+        d["monthly"] = await asyncio.to_thread(
+            goal_monthly.read, ctx.tr, root=ctx.server.workspace.root
+        )
         ctx.data["view"] = View(ctx, d, tree, await ctx.items(), self.advice)
         return ctx.data["view"]
 

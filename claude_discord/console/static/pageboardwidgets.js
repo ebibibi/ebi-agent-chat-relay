@@ -31,12 +31,28 @@ window.ConsoleBoardWidgets = (() => {
   }
 
   // -- simple widgets --------------------------------------------------------------------------
+  function monthly(w) {
+    const peak = Math.max(1, w.threshold || 0, ...w.history.map(r => r.parts.reduce((a,b) => a+b, 0)));
+    const colors = ["#158e85", "#e69a31", "#7283d9", "#c85d83", "#73ab51", "#9773c1"];
+    return h("div", {class:"pb-months"}, ...w.history.map(r =>
+      h("details", {},
+        h("summary", {},
+          h("span", {text:r.month}),
+          h("span", {class:"pb-track", "aria-hidden":"true"},
+            ...r.parts.map((v,i) => h("i", {style:{width:100*v/peak+"%", background:colors[i]}})),
+            w.threshold ? h("b", {style:{left:100*w.threshold/peak+"%"}}) : null),
+          h("strong", {text:r.value})),
+        ...r.details.split("\n").map((line,i) => h("div", {},
+          h("i", {style:{background:colors[i]}}), h("span", {text:line}))))));
+  }
+
   function stat(w) {
     const l = L();
     const facts = [w.target && `${l.target} ${w.target}`, w.previous && `${l.previous} ${w.previous}`, w.change, w.hint];
     return h("div", { class: `pb-stat${tone(w.tone)}` },
       h("div", { class: "pb-stat-label", text: w.label }),
       h("div", { class: "pb-stat-value", text: w.value }),
+      w.history?.length ? monthly(w) : null,
       w.bar ? bar(w.bar.done, w.bar.total, "wide") : null,
       facts.some(Boolean) ? h("div", { class: "pb-stat-more dim", text: facts.filter(Boolean).join(" · ") }) : null);
   }

@@ -223,7 +223,18 @@ class _Checker:
         return ids
 
     def _stat(self, raw: dict[str, Any], where: str, _depth: int) -> dict[str, Any]:
-        names = {"label", "value", "target", "previous", "change", "hint", "tone", "bar"}
+        names = {
+            "label",
+            "value",
+            "target",
+            "previous",
+            "change",
+            "hint",
+            "tone",
+            "bar",
+            "history",
+            "threshold",
+        }
         fields = _fields(raw, where, {"type", "id"} | names)
         stat: dict[str, Any] = {
             **_value_fields(fields, where, "previous", "change"),
@@ -232,6 +243,22 @@ class _Checker:
         if "bar" in fields:
             bar = _fields(fields["bar"], f"{where}.bar", {"done", "total"})
             stat["bar"] = _bar(bar, f"{where}.bar")
+        if "threshold" in fields:
+            stat["threshold"] = _number(fields, "threshold", where)
+        if "history" in fields:
+            history = []
+            for item in _list(fields, "history", 12, where):
+                row = _fields(item, where, {"month", "value", "details", "parts"})
+                parts = [_number({"v": v}, "v", where) for v in _list(row, "parts", 6, where)]
+                history.append(
+                    dict(
+                        month=_text(row, "month", 7, where, required=True),
+                        value=_text(row, "value", 60, where, required=True),
+                        details=_text(row, "details", 1000, where),
+                        parts=parts,
+                    )
+                )
+            stat["history"] = history
         return stat
 
     def _markdown(self, raw: dict[str, Any], where: str, _depth: int) -> dict[str, Any]:
