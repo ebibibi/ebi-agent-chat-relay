@@ -39,6 +39,7 @@ from claude_discord.database.frontend_thread_repo import FrontendThreadRepositor
 from claude_discord.database.models import init_db
 from claude_discord.frontend import DiscordFrontend
 from claude_discord.teams_integration import FrontendRouter, TeamsSessionHost
+from claude_discord.utils.tasks import drain_tasks
 from claude_teams.activity import parse_activity
 from claude_teams.frontend import TeamsFrontend
 from tests.test_teams_frontend import SERVICE_URL, Creator, FakeLedger
@@ -312,8 +313,7 @@ class ConsoleRig(ParityRig):
         return None if conversation is None else conversation.name
 
     async def drain(self) -> None:
-        while self.host._tasks:
-            await asyncio.gather(*tuple(self.host._tasks), return_exceptions=True)
+        await drain_tasks(self.host._tasks)
 
 
 # ---------------------------------------------------------------------------
