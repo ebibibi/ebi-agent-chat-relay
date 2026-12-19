@@ -45,7 +45,7 @@ const secretary = {
   decide_more: 0, review: [], review_more: 0,
   unexplained: [{id: 't5', title: 'Old thread', status: 'waiting', since: ago(600)}], unexplained_more: 0,
   working: [{id: 't3', title: 'Docs sync', since: ago(3)}], working_more: 0,
-  done_today: [{id: 't4', title: 'Weekly digest', since: ago(60), candidate: true}], calm: false,
+  done_today: [{id:'t6', title:'Closed report', candidate:false, since:ago(30)}, {id: 't4', title: 'Weekly digest', since: ago(60), candidate: true}], calm: false,
 };
 
 async function open(t, storage = {}, hash = '#secretary', home = secretary) {
@@ -124,6 +124,11 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   assert.match(await page.locator('.sec-unexplained').innerText(), /Old thread/);
   assert.match(await page.locator('.sec-working').innerText(), /Docs sync/);
   assert.match(await page.locator('.sec-done').innerText(), /Weekly digest/);
+  assert.match(await page.locator('.sec-done').innerText(), /Closed report/);
+  await page.evaluate(() => setHideDone(true));
+  assert.doesNotMatch(await page.locator('.sec-done').innerText(), /Closed report/);
+  assert.match(await page.locator('.sec-done').innerText(), /Weekly digest/);
+  await page.evaluate(() => setHideDone(false));
   assert.equal(await page.locator('#empty').isHidden(), true);
   await page.locator('.sec-decide').getByRole('button', {name: 'ほか 1 件を表示'}).click();
   assert.equal(await cards.count(), 4);

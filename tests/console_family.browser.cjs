@@ -78,6 +78,25 @@ const items = [fixture('p','サイト公開をまとめる'), fixture('c','画�
   await page.evaluate(() => openItem('x'));
   assert.equal(await page.locator('#d-family').isVisible(),false);
   assert.equal(await page.locator('form.reply').isVisible(),true);
+  // A folded, finished parent must not replace its unfinished descendants.
+  Object.assign(items[0], {status:'done', bucket:'done'});
+  await page.evaluate(async () => { await refresh(); setView('ai'); });
+  const ids = () => page.locator('#list .row').evaluateAll(rows => rows.map(r => r.dataset.itemId));
+  await page.locator('#hide-done').click();
+  assert.deepEqual(await ids(), ['c']);
+  await page.evaluate(() => setView('recent'));
+  assert.deepEqual(await ids(), ['c','w','x']);
+  await page.fill('#filter', 'is:done');
+  assert.deepEqual(await ids(), ['p','g']);
+  assert.equal(await page.locator('#hide-done').isDisabled(), true);
+  await page.fill('#filter', '');
+  assert.deepEqual(await ids(), ['c','w','x']);
+  await page.evaluate(() => setView('done'));
+  assert.equal(await page.locator('#hide-done').getAttribute('aria-pressed'), 'false');
+  await page.evaluate(() => setView('recent'));
+  assert.deepEqual(await ids(), ['c','w','x']);
+  await page.locator('#hide-done').click();
+  assert.deepEqual(await ids(), ['p','c','g','w','x']);
   assert.deepEqual(errors,[]);
   await browser.close();
   console.log('Desktop/mobile family flow, drafts, direct child reply, standalone flow: passed');

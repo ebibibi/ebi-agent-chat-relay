@@ -26,7 +26,7 @@ const I18N = {
     slots_down: "Allow one fewer at once", slots_set: (n) => `Up to ${n} at once`, restart_idle: "Accepting work until running, finishing and queued counts reach zero", restart_waiting: "🔄 Update waiting", restart_draining: "🔄 Restarting when the running turns finish", restart_restarting: "🔄 Restarting…", restart_after: (t) => `Restarts once nobody has used the bot for a while (after ${t})`, restart_now: "Restart now", restart_later: "In 1 hour", restart_now_toast: "Restarting as soon as the running turns finish", restart_later_toast: "Postponed by 1 hour", restart_hint: "A merged change needs a restart. It waits until nobody has used the bot for a while, so it never restarts under you. ", pinned_group: "📌 Working on now", standing_group: "📡 Always here", status_filter: "Status:", status_all: "All", pin: "Pin", unpin: "Pinned",
     pin_up: "Move pin up", pin_down: "Move pin down", pin_first: "Move pin to top", pin_last: "Move pin to bottom",
     pin_hint: "Pin as what you are working on now; pinned threads lead the work lists; Recent stays chronological (p)", capture_pin: "📌 Pin", capture_pin_hint: "Pin this request as what you are working on now (this one only)", hide_done_off: "✅ Showing done", hide_done_on: "✅ Done hidden",
-    hide_done_hint: "Hide or show finished items in every list (h)", hide_done_in_done: "The Done list always shows finished items", context_hint: (d) => `Context window used by the last turn: ${d}`, due_over: "overdue", due_in: (x) => `in ${x}`, u_min: "m", u_hour: "h", u_day: "d", focus_ready: "can do now", ready_now: "Can do now", ready_wait: "Waiting", ready_hint: "Whether you can act on this now (click to switch). Dashed: the AI's guess", ready_yours: "Your call. New activity in the conversation hands it back to the AI", ready_back_ai: "Back to the AI's call", focus_from: (d) => `from ${d}`, ai_guess: "AI guess", ai_set: "set by AI", series: (n) => `×${n}`, series_hint: (n) => `${n} items share this title; Focus shows only the newest`,
+    hide_done_hint: "Hide or show finished items in every list (h)", hide_done_in_done: "The Done list and explicit searches for finished items always show them", context_hint: (d) => `Context window used by the last turn: ${d}`, due_over: "overdue", due_in: (x) => `in ${x}`, u_min: "m", u_hour: "h", u_day: "d", focus_ready: "can do now", ready_now: "Can do now", ready_wait: "Waiting", ready_hint: "Whether you can act on this now (click to switch). Dashed: the AI's guess", ready_yours: "Your call. New activity in the conversation hands it back to the AI", ready_back_ai: "Back to the AI's call", focus_from: (d) => `from ${d}`, ai_guess: "AI guess", ai_set: "set by AI", series: (n) => `×${n}`, series_hint: (n) => `${n} items share this title; Focus shows only the newest`,
     guide_title: "🧭 Your next move", guide_unblocks: "▶ Once you answer, the agent carries on", guide_open: "Open",
     guide_reasons: { overdue: "overdue", due_soon: "due within 24h", priority: "high priority", asked: "the agent asked you", review: "a deliverable to review", action: "a step only you can do", error: "the last turn failed" },
     guide_calm: "🌿 Nothing needs you right now.", guide_calm_more: "You can stop here — what remains is moving on its own.",
@@ -82,7 +82,7 @@ const I18N = {
     slots_down: "同時に動かせる数を1つ減らす", slots_set: (n) => `同時実行の上限を ${n} にしました`, restart_idle: "通常受付中。実行中・結果送信中・順番待ちがすべてゼロで再起動", restart_waiting: "🔄 更新待ち", restart_draining: "🔄 実行中の処理が終わったら再起動します", restart_restarting: "🔄 再起動しています…", restart_after: (t) => `しばらく誰も使っていないときに再起動します（${t} 以降）`, restart_now: "今すぐ再起動", restart_later: "1時間後に", restart_now_toast: "実行中の処理が終わり次第、再起動します", restart_later_toast: "再起動を1時間延ばしました", restart_hint: "マージされた変更の反映に再起動が必要です。使っている最中には再起動せず、しばらく誰も使っていないときに行います。", pinned_group: "📌 いまやってる", standing_group: "📡 常設", status_filter: "ステータス：", status_all: "すべて", pin: "ピン留め", unpin: "ピン中",
     pin_up: "ピンを上へ移動", pin_down: "ピンを下へ移動", pin_first: "ピンを一番上へ移動", pin_last: "ピンを一番下へ移動",
     pin_hint: "いまやってる目印。ピン留めは作業一覧の先頭に表示。「更新順」は日時順のままです（p）", capture_pin: "📌 ピン留め", capture_pin_hint: "この依頼を「いまやってる」としてピン留めします（この1件だけ）", hide_done_off: "✅ 完了も表示", hide_done_on: "✅ 完了を隠す中",
-    hide_done_hint: "完了したタスクを全部の一覧で隠す／表示する（h）", hide_done_in_done: "「完了」の一覧では常に表示します", context_hint: (d) => `直近のターンで使ったコンテキスト：${d}`, due_over: "超過", due_in: (x) => `あと${x}`, u_min: "分", u_hour: "時間", u_day: "日", focus_ready: "今すぐできる", ready_now: "今できる", ready_wait: "待ち", ready_hint: "いま手を付けられるか（クリックで切り替え）。点線はAIの見立て", ready_yours: "あなたの判断。会話に新しい動きがあればAIの見立てに戻ります", ready_back_ai: "AIの見立てに戻す", focus_from: (d) => `${d}〜`, ai_guess: "AIの見立て", ai_set: "AIが推定", series: (n) => `×${n}`, series_hint: (n) => `同じ名前のスレッド${n}件を、いちばん新しいものにまとめています`,
+    hide_done_hint: "完了したタスクを全部の一覧で隠す／表示する（h）", hide_done_in_done: "「完了」一覧と完了を指定した検索では常に表示します", context_hint: (d) => `直近のターンで使ったコンテキスト：${d}`, due_over: "超過", due_in: (x) => `あと${x}`, u_min: "分", u_hour: "時間", u_day: "日", focus_ready: "今すぐできる", ready_now: "今できる", ready_wait: "待ち", ready_hint: "いま手を付けられるか（クリックで切り替え）。点線はAIの見立て", ready_yours: "あなたの判断。会話に新しい動きがあればAIの見立てに戻ります", ready_back_ai: "AIの見立てに戻す", focus_from: (d) => `${d}〜`, ai_guess: "AIの見立て", ai_set: "AIが推定", series: (n) => `×${n}`, series_hint: (n) => `同じ名前のスレッド${n}件を、いちばん新しいものにまとめています`,
     guide_title: "🧭 今やる一手", guide_unblocks: "▶ 返すとAIが続きを進めます", guide_open: "開く",
     guide_reasons: { overdue: "期限超過", due_soon: "24時間以内に期限", priority: "優先度が高い", asked: "AIが質問中", review: "成果物の確認待ち", action: "本人しかできない作業", error: "直前のターンが失敗" },
     guide_calm: "🌿 今はあなたの操作は要りません。", guide_calm_more: "残りは自動で進んでいます。今日は終えて大丈夫。",
@@ -435,7 +435,10 @@ function visibleRows() {
   if (window.ConsoleBoards.active()) return []; // a board page draws itself (pageboard.js)
   const ungrouped = ungroupedRows();
   // Recent is a timeline: family regrouping would pull an older parent above its child.
-  const rows = chronologicalView() ? ungrouped : window.ConsoleFamily.groupRows(ungrouped);
+  // Grouping adds ancestors for context. Exclude finished ancestors before
+  // finding roots so a folded group cannot hide its remaining active child.
+  const rows = chronologicalView() ? ungrouped : window.ConsoleFamily.groupRows(
+    ungrouped, hidingDone() ? state.items.filter(i => i.bucket !== "done") : state.items);
   const pins = rows.filter(r => r.pinId);
   pins.forEach((row, index) => {
     row.pinFirst = index > 0 ? pins[0].pinId : null;
@@ -455,7 +458,8 @@ function ungroupedRows() {
   const strip = standing.length
     ? [{ group: T.standing_group, cls: "group standing-group" }, ...standing.map((item) => ({ item, depth: 0 }))]
     : [];
-  const shown = state.items.filter((i) => !isStanding(i) && matches(i) && !(hidingDone() && i.bucket === "done"));
+  const hide = hidingDone();
+  const shown = state.items.filter((i) => !isStanding(i) && matches(i) && !(hide && i.bucket === "done"));
   // The Workspace chips count the view before either filter; the status chips, after it.
   const WF = window.ConsoleWsFilter;
   const inView = isWideView() ? shown : shown.filter((i) => i.bucket === state.view);
@@ -532,8 +536,10 @@ function treeRows(items) {
 // The Done view always shows its items, and so does a query that asks for finished ones;
 // everywhere else the switch decides.
 function hidingDone() {
-  if (!state.hideDone || state.view === "done") return false;
-  return !window.ConsoleQuery.wantsDone(`${window.ConsoleViews.query() || ""} ${state.filter}`);
+  return state.hideDone && !explicitDone();
+}
+function explicitDone() {
+  return state.view === "done" || window.ConsoleQuery.wantsDone(`${window.ConsoleViews.query() || ""} ${state.filter}`);
 }
 async function togglePin(id) {
   const item = state.byId.get(id);
@@ -567,10 +573,11 @@ function setHideDone(on) {
 function syncHideDone() {
   const btn = $("hide-done");
   if (!btn) return;
-  const inDone = state.view === "done";
-  btn.textContent = state.hideDone ? T.hide_done_on : T.hide_done_off;
-  btn.classList.toggle("on", state.hideDone);
-  btn.setAttribute("aria-pressed", state.hideDone ? "true" : "false");
+  const inDone = explicitDone();
+  const active = state.hideDone && !inDone;
+  btn.textContent = active ? T.hide_done_on : T.hide_done_off;
+  btn.classList.toggle("on", active);
+  btn.setAttribute("aria-pressed", active ? "true" : "false");
   btn.disabled = inDone;
   btn.title = inDone ? T.hide_done_in_done : T.hide_done_hint;
 }
@@ -578,7 +585,6 @@ function syncHideDone() {
 // ---------------------------------------------------------------- render
 function render() {
   syncHash();
-  syncHideDone();
   window.ConsoleViews.syncSaveButton();
   renderNav();
   renderList();
@@ -674,6 +680,7 @@ function renderNav() {
 }
 
 function renderList() {
+  syncHideDone();
   const rows = visibleRows();
   window.ConsoleBulk?.sync(rows);
   document.querySelector(".list-pane").classList.toggle("secretary-view", state.view === window.ConsoleSecretary.VIEW);
@@ -1545,7 +1552,7 @@ function wire() {
       case "1": case "2": case "3": case "4": if (id) patch(id, { priority: Number(e.key) - 1 }); break;
       case "s": if (id) patch(id, { snoozed_until: snoozeTarget("tomorrow").toISOString() }); break;
       case "c": $("capture-input").focus(); break;
-      case "h": setHideDone(!state.hideDone); break;
+      case "h": if (!explicitDone()) setHideDone(!state.hideDone); break;
       case "r": if ($("reply")) $("reply").focus(); break;
       case "z": window.ConsoleZen.toggle(); break;
       case "n": if (window.ConsoleZen.active() === "queue") window.ConsoleZen.skip(); else return; break;
