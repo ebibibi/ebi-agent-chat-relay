@@ -53,7 +53,7 @@ main (always releasable)
 4. **変更を加える** — コードを書き、テストを追加
 5. ブランチを **Push** し、説明に `Closes #<issue>` を書いて `main` 宛てに **PR を開く**
 6. メンテナーが承認すると **CI が実行**され、Python 3.12/3.13 でテスト、lint、型チェックと CodeQL セキュリティスキャンが行われます
-7. CI とレビューを通過すると `main` に **squash merge** されます
+7. CI とレビューを通過すると **main に squash merge** されます
 
 ### ブランチ命名
 

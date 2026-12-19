@@ -16,10 +16,12 @@
 スマートフォンでも使える専用の Web コンソール（Entra ID サインイン対応）、Discord、Microsoft Teams のどれからでも。賢いモデルに指揮を任せ、手を動かす
 作業は安いモデルに振り、人間は本当に自分が決めるべきところだけ判断します。
 
+**[English](../../README.md)** | **[简体中文](../zh-CN/README.md)** | **[한국어](../ko/README.md)** | **[Español](../es/README.md)** | **[Português](../pt-BR/README.md)** | **[Français](../fr/README.md)**
+
 ![Ebi AI Console: Claude Opus のマネージャーが Codex とローカルモデルの子エージェントを指揮している画面](../images/readme/ja/console-family.png)
 
 <sub>この README のスクリーンショットはすべて架空のサンプルデータです。
-[`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs) を `node scripts/readme_screenshots.cjs --lang ja` で実行すると再生成できます。</sub>
+[`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs) を実行すると再生成できます。</sub>
 
 ## 選ばれる理由
 
@@ -32,6 +34,8 @@
 | 🛡️ **並行しても衝突しない** | 各セッションは自分の git worktree で作業し、他のセッションの動きを見て、触るものを宣言（claim）します。10 体のエージェントが 1 つのリポジトリで動いても作業を壊し合いません。 |
 
 ---
+
+<a id="whats-new-in-v5"></a>
 
 ## 🖥️ Ebi AI Console — ターミナルの子守りではなく、監督を
 
@@ -94,6 +98,8 @@
 
 ---
 
+<a id="whats-new-in-v4"></a>
+
 ## 📱 マルチフロントエンド — いつもの場所からエージェントに話しかける
 
 「どこで話すか」と「どのエージェントが働くか」は独立した選択です。どのフロントエンドでもどのエージェントでも使え、
@@ -147,7 +153,8 @@
   あなたはマネージャーと話し、マネージャーが子をまとめます。
 - **サブスクリプションに負荷を分散。** Claude と Codex は利用枠が別です。マネージャーを片方、作業者を
   もう片方で動かせば、片方を使い切る代わりに 2 つの定額プランを並行して使えます。さらに
-  [アカウントプール](../account-pools.md)でバックエンドごとに複数ログインを回せます。
+  [アカウントプール](../account-pools.md)でログインを切り替えられますが、登録できるのはインスタンス所有者本人のアカウントだけです。
+  ある人のターンを別の人の利用枠で処理してはいけません（[ADR-0013](../adr/0013-keep-the-relay-an-interface-layer.md)）。
 - **雑務は最安モデルで。** コンソールのトリアージは、そのバックエンドで最も安いモデル（Claude なら Haiku、
   Codex ならカタログ上の最安モデル）を、ツールなし・1 回呼び出しで使います。
 - **定期ジョブをモデルに固定。** 夜間の監査やダイジェストは小さいモデルで、対話作業は大きいモデルのまま。
@@ -248,7 +255,7 @@ Claude Code や Codex でコントリビュートを試すのにぴったりの�
 Windows Server）を 14 年連続で受賞しています。部下を持つ代わりに AI エージェントのチームに仕事を任せる働き方に
 挑戦していて、このリレーはそのために毎日使っている道具です。
 
-- 📺 YouTube: [胡田昌彦 / Windows, Azure, M365, 生成AI](https://www.youtube.com/@ebibibi)（登録者 1.1 万人以上）
+- 📺 YouTube: [胡田昌彦 / Windows, Azure, M365, 生成AI](https://www.youtube.com/@ebibibi)（日本語、登録者 1.1 万人以上）
 - 🌐 Web サイト: [ebisuda.net](https://ebisuda.net)
 
 ---

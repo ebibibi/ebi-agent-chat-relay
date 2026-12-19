@@ -37,7 +37,8 @@ PR #758 では、手動マージではなく auto-merge の経路そのものを
 
 - **bot 名義のマージに `issues: write` を付与しても、リンクされた Issue のクローズは
   復活しません。** auto-merge は後から GitHub によって完了され、有効化した job の権限を
-  引き継ぎません。#743 では権限があっても Issue は open のままで、workflow が明示的に
+  引き継ぎません。#743 ではこの権限があり、`github-actions` がマージを完了しましたが、
+  リンクされた 2 件の Issue はどちらも開いたままで、ワークフローが明示的に
   閉じるまで変化しませんでした。
 - **`GITHUB_TOKEN` で作成した pull request でも、同じ問題が一段早く発生します。**
   `pull_request` イベントが発火しないため required checks が実行されず、マージできません。
