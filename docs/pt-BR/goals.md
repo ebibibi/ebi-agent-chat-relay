@@ -14,13 +14,17 @@ Confira os grupos depois de renumerar as metas. Selecione **All** para voltar ao
 
 ## Definir os critérios de conclusão
 
-**Goals and outcomes** aparece primeiro e segue a ordem da nota. Até as metas com métricas mostram os critérios que você escreveu. Use **Open** para ler o texto completo. Em **Edit goal**, digite os critérios e selecione **Save changes**. Alterar o prazo substitui todo o campo, inclusive as anotações.
+**Goals and outcomes** aparece primeiro e segue a ordem da nota. Até as metas com métricas mostram os critérios que você escreveu. Use **Open** para ler o texto completo. Selecione **Edit** no painel de detalhes, digite os critérios e selecione **Save changes**. Alterar o prazo substitui todo o campo, inclusive as anotações.
 
 Para pedir ajuda, escolha **Open** → **Refine with AI**. Uma nova conversa mostra o texto atual e a proposta de alteração. Se a métrica contiver `?`, use **Review metric with AI**. Aprove as alterações na conversa.
 
 ## Delegar e acompanhar o trabalho
 
-Use o mesmo campo de entrada do Focus. Escolha um espaço de trabalho ou mantenha a atribuição automática. Se quiser, fixe a tarefa ou anexe arquivos. Depois, pressione Ctrl+Enter (⌘+Enter no Mac). Ative o início imediato para delegar a tarefa à IA ou deixe essa opção desativada para salvá-la como pendente. Se escolher uma meta, a nova conversa ficará vinculada a ela. No cabeçalho da conversa, selecione uma meta, **No goal** para impedir a atribuição automática ou **Automatic** para voltar a usar o projeto e as demais regras. Responda aos cartões abaixo dos critérios de cada meta ou em **Unlinked decisions**.
+Goals e Focus compartilham o campo de entrada. Escolha um espaço de trabalho ou mantenha a atribuição automática. Você também pode fixar a tarefa, anexar arquivos e selecionar uma meta. Ao alternar entre as duas telas, o campo mantém o rascunho, os anexos e a meta selecionada. Se não quiser mais vincular a tarefa à meta, desmarque a meta antes de enviar.
+
+Marque **AI starts right away** para iniciar o trabalho ou deixe a opção desmarcada para salvar a tarefa como pendente. Pressione Ctrl+Enter (⌘+Enter no Mac) para enviar. Se o envio falhar, o rascunho fica no campo para você tentar de novo.
+
+No cabeçalho da conversa, selecione uma meta, **No goal** para impedir a atribuição automática ou **Automatic** para voltar a usar o projeto e as demais regras. Responda aos cartões abaixo dos critérios de cada meta ou em **Unlinked decisions**.
 
 Abra **Projects and decisions** na meta para ver marcos e tarefas pendentes. Edite a situação ou o pedido em **Check or delegate** e selecione **Send to AI** para iniciar uma conversa do projeto. Confirme **Check with AI** para comparar registros e conversas em uma nova conversa. **Open milestone note** aparece quando é possível identificar o projeto.
 
@@ -34,13 +38,25 @@ Com o [importador local opcional](../../examples/monthly/README.md), **Monthly r
 
 ## Rever as prioridades
 
-Em **AI review and next steps**, confirme **Review goals with AI** para iniciar uma conversa de revisão entre projetos usando sua cota habitual de IA. O agente consulta os registros e propõe alterações na nota. Aprove, recuse ou peça ajustes nessa conversa. O agente confere a aprovação e faz as edições.
+Em **Manage goals** (ou **AI review and next steps** quando as sugestões não estiverem disponíveis), confirme **Review goals with AI** para iniciar uma conversa de revisão entre projetos usando sua cota habitual de IA. O agente consulta os registros e propõe alterações na nota. Aprove, recuse ou peça ajustes nessa conversa. O agente confere a aprovação e faz as edições.
 
 O quadro mostra os relatórios preparados nas conversas do Console para essa tela, com data e hora. Editar a nota oculta o relatório geral anterior. Aparecem até três relatórios de acompanhamento diário, do mais recente ao mais antigo. Se as últimas 40 mensagens de uma conversa não incluírem uma resposta própria para exibição, consulte a conversa original.
 
 A seção recolhida **Dates and focus** lista até duas metas ativas. Primeiro vêm prazos ou inícios sugeridos nos próximos sete dias, depois prioridades registradas e por fim datas vencidas. Se o nome do próximo marco incluir `7 consecutive days`, a contagem regressiva inclui o dia do prazo. Confira se o trabalho já começou.
 
-Quando a triagem automática está disponível, abrir as metas usa a mesma IA e a cota habitual para sugerir um próximo passo por prioridade. A IA recebe o título da meta, o próximo projeto e marco, datas e trechos de até três tarefas desse projeto. Na falta de projeto, usa o foco registrado. As sugestões ficam na memória por uma hora e nunca são executadas automaticamente. Durante a espera ou em caso de falha, aparecem os registros. Use `CCDB_CONSOLE_GOAL_ADVICE=0` para desativar as sugestões.
+Quando a triagem automática está disponível, abrir Goals usa a mesma IA e a cota habitual para revisar todas as metas ativas em conjunto, mesmo com filtros na tela. A IA recebe títulos, focos, critérios de conclusão, datas e restrições, trechos de métricas (incluindo observações mensais parciais), próximos marcos e trechos de até três tarefas relacionadas por meta. As sugestões e os horários das análises ficam na memória até a reinicialização. Por padrão, ao visualizar o quadro após uma hora, você solicita uma nova revisão. A primeira sugestão visível aparece acima da lista. **Discuss suggestion** abre um rascunho editável. O envio inicia uma conversa vinculada à meta. As sugestões nunca são executadas automaticamente. Durante a espera ou se não houver sugestões disponíveis, o quadro exibe os registros. Use `CCDB_CONSOLE_GOAL_ADVICE=0` para desativar as sugestões.
+
+### Escolher quando revisar
+
+Abra **Review settings** abaixo da primeira sugestão. As configurações valem para todo o Console e persistem após a reinicialização. **While open** mantém o comportamento padrão. **Off** permite apenas revisões manuais. **On · background** usa a cota habitual de IA mesmo com o navegador fechado. Escolha um intervalo de 15 minutos a 24 horas e, se quiser, defina um horário diário de início na hora local do servidor. Salve as configurações no idioma desejado para as sugestões agendadas. A primeira verificação em segundo plano ocorre no próximo ciclo do Workspace, normalmente em até um minuto. Nos modos automáticos, se a revisão falhar ou ficar incompleta, haverá nova tentativa após 15 minutos.
+
+Em segundo plano, você também pode acionar uma revisão ao concluir uma conversa vinculada ou responder a um cartão de decisão vinculado no Console. Eventos ocorridos no intervalo de um minuto são agrupados. A revisão usa registros atualizados e tipos de evento sem encaminhar o texto da resposta. **Last review** indica quando foi obtido o último resultado completo. **Next review** mostra o início previsto, que pode ser antecipado após alguma atividade. **Review now** ignora o intervalo e aproveita a revisão em andamento, se houver. As revisões não iniciam tarefas nem editam notas.
+
+### Informar à IA o que mudou
+
+Use **Share an update** em uma meta ativa para substituir a última atualização datada (até 500 caracteres) e repetir a revisão. Para removê-la, apague o texto e salve. O texto é compartilhado neste Console, salvo nas configurações e incluído nas próximas revisões dessa meta. Seu cofre permanece intacto.
+
+Para trabalhar no próprio registro, escolha **Open → Related notes and AI**. Abra a nota de metas, o status de um projeto ou o AGENTS.md de um contexto. Com **Ask AI** no visualizador, o envio da mensagem inicia uma conversa com a nota como contexto. Você também pode continuar em uma conversa iniciada a partir da nota.
 
 ## Ativar o acompanhamento diário
 

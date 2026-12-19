@@ -14,13 +14,17 @@ Comprueba los grupos después de renumerar. Elige **All** para volver al informe
 
 ## Definir los criterios de cumplimiento
 
-**Goals and outcomes** encabeza la lista y respeta el orden de la nota. Incluso los objetivos con métricas muestran tus criterios. Pulsa **Open** para leer el texto completo. En **Edit goal**, escribe los criterios y pulsa **Save changes**. Cambiar la fecha límite sustituye todo el campo, incluidas las anotaciones.
+**Goals and outcomes** encabeza la lista y respeta el orden de la nota. Incluso los objetivos con métricas muestran tus criterios. Pulsa **Open** para leer el texto completo. Selecciona **Edit** en el panel de detalles, escribe los criterios y pulsa **Save changes**. Cambiar la fecha límite sustituye todo el campo, incluidas las anotaciones.
 
 Si necesitas ayuda, elige **Open** → **Refine with AI**. En un hilo nuevo verás la redacción actual y la propuesta. Si una métrica contiene `?`, usa **Review metric with AI**. Aprueba los cambios en el hilo.
 
 ## Delegar y seguir el trabajo
 
-Usa el mismo campo de entrada que en Focus. Elige un espacio de trabajo o deja que se asigne automáticamente. Si quieres, fija la tarea o adjunta archivos. Luego pulsa Ctrl+Enter (⌘+Enter en Mac). Activa el inicio inmediato para encargar la tarea a la IA o déjalo desactivado para guardarla como pendiente. Si eliges un objetivo, el nuevo hilo quedará vinculado a él. En la cabecera del hilo puedes elegir un objetivo, **No goal** para impedir la asignación automática o **Automatic** para volver a asignar por proyecto y otras reglas. Responde a las tarjetas bajo cada criterio o en **Unlinked decisions**.
+Goals y Focus comparten el campo de entrada. Elige un espacio de trabajo o deja que se asigne automáticamente. También puedes fijar la tarea, adjuntar archivos y elegir un objetivo. Al cambiar de vista se conservan el borrador, los adjuntos y el objetivo elegido. Si ya no quieres vincularle la tarea, desmarca el objetivo antes de enviar la petición.
+
+Marca **AI starts right away** para iniciar el trabajo o déjalo sin marcar para guardar la tarea como pendiente. Pulsa Ctrl+Enter (⌘+Enter en Mac) para enviar la petición. Si falla el envío, el borrador permanece en el campo para que puedas volver a intentarlo.
+
+En la cabecera del hilo puedes elegir un objetivo, **No goal** para impedir la asignación automática o **Automatic** para volver a asignar por proyecto y otras reglas. Responde a las tarjetas bajo cada criterio o en **Unlinked decisions**.
 
 Dentro del objetivo, abre **Projects and decisions** para ver hitos y tareas pendientes. Edita el estado o la petición en **Check or delegate** y pulsa **Send to AI** para iniciar un hilo del proyecto. Confirma **Check with AI** para contrastar registros y conversaciones en otro hilo. **Open milestone note** aparece cuando se identifica el proyecto.
 
@@ -34,13 +38,25 @@ Con el [importador local opcional](../../examples/monthly/README.md), **Monthly 
 
 ## Revisar las prioridades
 
-En **AI review and next steps**, confirma **Review goals with AI** para revisar varios proyectos en una conversación con tu cuota habitual de IA. El agente consulta los registros y propone cambios en la nota. Apruébalos, recházalos o pide ajustes en ese hilo. El agente comprueba la aprobación y edita la nota.
+En **Manage goals** (o **AI review and next steps** si no hay sugerencias disponibles), confirma **Review goals with AI** para revisar varios proyectos en una conversación con tu cuota habitual de IA. El agente consulta los registros y propone cambios en la nota. Apruébalos, recházalos o pide ajustes en ese hilo. El agente comprueba la aprobación y edita la nota.
 
 El tablero muestra los informes preparados para esta vista en los hilos de la consola, con fecha y hora. Al editar la nota se oculta el informe general anterior. Se muestran hasta tres informes de seguimiento diario, del más reciente al más antiguo. Si los últimos 40 mensajes de un hilo no contienen una respuesta apta para mostrar, consulta el hilo original.
 
 La sección contraída **Dates and focus** muestra hasta dos objetivos activos. Prioriza vencimientos o inicios recomendados en los próximos siete días, luego prioridades registradas y finalmente fechas vencidas. Si el nombre del siguiente hito incluye `7 consecutive days`, el cálculo retrocede contando el día de vencimiento. Comprueba si el trabajo ya empezó.
 
-Si está disponible la clasificación automática, abrir esta vista usa la misma IA y la cuota habitual para sugerir un paso por prioridad. La IA recibe el título del objetivo, el próximo proyecto e hito, fechas y extractos de hasta tres tareas de ese proyecto. Sin proyecto, usa la prioridad registrada. Las sugerencias permanecen en memoria una hora y nunca se ejecutan solas. Durante la espera o si hay un error se muestran los registros. Usa `CCDB_CONSOLE_GOAL_ADVICE=0` para desactivar las sugerencias.
+Si está disponible la clasificación automática, al abrir Goals se usa la misma IA y la cuota habitual para revisar juntos todos los objetivos activos, aunque filtres la vista. La IA recibe títulos, prioridades, criterios de cumplimiento, fechas y restricciones, extractos de métricas (incluidas observaciones mensuales parciales), próximos hitos y fragmentos de hasta tres tareas relacionadas por objetivo. Las sugerencias y las horas de análisis permanecen en memoria hasta el reinicio. Por defecto, al consultar el tablero pasada una hora se solicita otra revisión. La primera sugerencia visible aparece encima de la lista. **Discuss suggestion** abre un borrador editable. Al enviarlo, se inicia una conversación vinculada al objetivo. Las sugerencias nunca se ejecutan solas. Durante la espera o si no están disponibles, el tablero muestra los registros. Usa `CCDB_CONSOLE_GOAL_ADVICE=0` para desactivar las sugerencias.
+
+### Elegir cuándo revisar
+
+Abre **Review settings** bajo la primera sugerencia. Los ajustes se aplican a toda la consola y se conservan al reiniciar. **While open** mantiene el comportamiento predeterminado. **Off** solo permite revisiones manuales. **On · background** consume la cuota habitual de IA incluso con el navegador cerrado. Elige un intervalo de 15 minutos a 24 horas y, si quieres, una hora de inicio diaria en la hora local del servidor. Guarda los ajustes en el idioma que prefieras para las sugerencias programadas. La primera comprobación en segundo plano se realiza en el siguiente ciclo de Workspace, normalmente en menos de un minuto. En los modos automáticos, las revisiones fallidas o incompletas se reintentan a los 15 minutos.
+
+En segundo plano también puedes activar una revisión al completar un hilo vinculado o responder a una tarjeta de decisión vinculada en la consola. Se agrupan los eventos que ocurren en el plazo de un minuto. La revisión usa registros actualizados y tipos de eventos sin reenviar el texto de la respuesta. **Last review** indica cuándo se obtuvo el último resultado completo. **Next review** muestra la hora de inicio prevista, que puede adelantarse si hay actividad. **Review now** omite la espera y aprovecha la revisión en curso si ya hay una. Las revisiones no inician tareas ni editan notas.
+
+### Contar a la IA qué ha cambiado
+
+Usa **Share an update** en un objetivo activo para sustituir la última actualización fechada (hasta 500 caracteres) y repetir la revisión. Para eliminarla, borra el texto y guarda. El texto se comparte en esta consola, se guarda en su configuración y se incluye en futuras revisiones del objetivo. Tu bóveda no cambia.
+
+Para trabajar con el propio registro, elige **Open → Related notes and AI**. Abre la nota de objetivos, el estado de un proyecto o el archivo AGENTS.md de un contexto. Con **Ask AI** en el visor, al enviar el mensaje se inicia una conversación que usa esa nota como contexto. También puedes continuar en un hilo iniciado desde esa nota.
 
 ## Activar el seguimiento diario
 
