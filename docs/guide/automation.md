@@ -239,6 +239,7 @@ uv sync --extra api
 | POST | `/api/claims` | Claim a resource before working on it — 201 when acquired, 409 with the holder when taken |
 | GET | `/api/claims` | List live claims (optional `resource` filter) |
 | DELETE | `/api/claims` | Release a claim (`resource`, `thread_id`, optional `force=true`) |
+| POST | `/api/threads/{thread}/board-snapshot` | Retrieve a [Console list shared with this thread](../console.md#test-menu-navigation-with-local-data) once over loopback. Send the thread’s `CCDB_BOARD_KEY` in `X-Board-Key` alongside any required API authentication. Returns 403 for a nonlocal request or invalid key and 404 for a missing, expired or consumed snapshot. |
 | POST | `/api/waits` | End the turn while CI runs: register a probe (`thread_id`, `argv`, `pending_exit_codes` and/or `done_values`, optional `interval_seconds`, `timeout_seconds`, `label`, `note`, `cwd`); the thread is resumed when it says done, times out, or fails 5 times in a row. 201 created, 200 when the same probe is already waiting, 429 over the limit, 503 when waits are off. See [docs/waits.md](../waits.md) |
 | GET | `/api/waits` | Active waits with their last probe result (optional `thread_id`) |
 | DELETE | `/api/waits/{id}` | Cancel a wait (with `thread_id`, only if that thread owns it) |
