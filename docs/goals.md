@@ -20,7 +20,11 @@ For help, choose **Open** → **Refine with AI**. A new thread proposes before a
 
 ## Delegate and track work
 
-Use the same input as in Focus. Pick a workspace or leave placement automatic, optionally pin the task or attach files, then press Ctrl+Enter (⌘+Enter on Mac). Turn on immediate start to hand it to AI, or leave it off to save a to-do. Selecting a goal links the new thread to it. In the thread header, choose a goal, **No goal** to block automatic placement or **Automatic** to restore placement by project and other rules. Answer cards below each outcome or in **Unlinked decisions**.
+Goals and Focus share a capture box. Choose a workspace or leave placement automatic. You can also pin the task, attach files and select a goal. When you switch between Goals and Focus, your draft, attachments and selected goal stay in the box. Clear the goal before submitting if you no longer want to link the task to it.
+
+Check **AI starts right away** to start work or leave it unchecked to save a to-do. Press Ctrl+Enter (⌘+Enter on Mac) to submit. If submission fails, the draft stays in the box so you can retry.
+
+In the thread header, choose a goal, **No goal** to block automatic placement or **Automatic** to restore placement by project and other rules. Answer cards below each outcome or in **Unlinked decisions**.
 
 Open **Projects and decisions** inside a goal to see milestones and open tasks. Use **Check or delegate** to edit the status or request, then **Send to AI** to start a project thread. Confirm **Check with AI** to have a new thread compare logs with conversations. **Open milestone note** appears when the project can be identified.
 
