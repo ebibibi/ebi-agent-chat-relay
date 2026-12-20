@@ -267,27 +267,26 @@ class TaskRepository:
 
     async def delete_by_name(self, name: str) -> bool:
         """Delete a task by its unique name. Returns True if a row was deleted."""
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute("DELETE FROM scheduled_tasks WHERE name = ?", (name,))
-            await db.commit()
-            return cursor.rowcount > 0
+        changed = await sqlite_pool.execute_write(
+            self.db_path, "DELETE FROM scheduled_tasks WHERE name = ?", (name,)
+        )
+        return changed > 0
 
     async def delete(self, task_id: int) -> bool:
         """Delete a task. Returns True if a row was deleted."""
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute("DELETE FROM scheduled_tasks WHERE id = ?", (task_id,))
-            await db.commit()
-            return cursor.rowcount > 0
+        changed = await sqlite_pool.execute_write(
+            self.db_path, "DELETE FROM scheduled_tasks WHERE id = ?", (task_id,)
+        )
+        return changed > 0
 
     async def set_enabled(self, task_id: int, *, enabled: bool) -> bool:
         """Enable or disable a task. Returns True if updated."""
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute(
-                "UPDATE scheduled_tasks SET enabled = ? WHERE id = ?",
-                (1 if enabled else 0, task_id),
-            )
-            await db.commit()
-            return cursor.rowcount > 0
+        changed = await sqlite_pool.execute_write(
+            self.db_path,
+            "UPDATE scheduled_tasks SET enabled = ? WHERE id = ?",
+            (1 if enabled else 0, task_id),
+        )
+        return changed > 0
 
     async def update(
         self,
@@ -349,7 +348,5 @@ class TaskRepository:
             return False
         values.append(task_id)
         sql = f"UPDATE scheduled_tasks SET {', '.join(fields)} WHERE id = ?"  # noqa: S608
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute(sql, tuple(values))
-            await db.commit()
-            return cursor.rowcount > 0
+        changed = await sqlite_pool.execute_write(self.db_path, sql, tuple(values))
+        return changed > 0

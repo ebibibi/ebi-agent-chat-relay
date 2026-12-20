@@ -130,10 +130,12 @@ class PendingResumeRepository:
 
     async def delete(self, row_id: int) -> None:
         """Delete a pending resume by its row id (call after processing)."""
-        async with sqlite_pool.write(self._db_path) as db:
-            await db.execute("DELETE FROM pending_resumes WHERE id = ?", (row_id,))
+        await sqlite_pool.execute_write(
+            self._db_path, "DELETE FROM pending_resumes WHERE id = ?", (row_id,)
+        )
 
     async def delete_by_thread(self, thread_id: int) -> None:
         """Delete a pending resume by thread id (alternative cleanup path)."""
-        async with sqlite_pool.write(self._db_path) as db:
-            await db.execute("DELETE FROM pending_resumes WHERE thread_id = ?", (thread_id,))
+        await sqlite_pool.execute_write(
+            self._db_path, "DELETE FROM pending_resumes WHERE thread_id = ?", (thread_id,)
+        )

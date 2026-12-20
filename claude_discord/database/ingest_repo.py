@@ -162,31 +162,31 @@ class IngestResultRepository:
         self, result_id: str, thread_id: str, thread_name: str | None = None
     ) -> None:
         """Attach the spawned Discord thread info to an existing result row."""
-        async with sqlite_pool.write(self.db_path) as db:
-            await db.execute(
-                "UPDATE ingest_results SET thread_id = ?, thread_name = ?, "
-                "updated_at = datetime('now', 'localtime') WHERE result_id = ?",
-                (thread_id, thread_name, result_id),
-            )
+        await sqlite_pool.execute_write(
+            self.db_path,
+            "UPDATE ingest_results SET thread_id = ?, thread_name = ?, "
+            "updated_at = datetime('now', 'localtime') WHERE result_id = ?",
+            (thread_id, thread_name, result_id),
+        )
 
     async def set_result(self, result_id: str, result: str) -> None:
         """Mark a result done and store the session's final assistant reply."""
-        async with sqlite_pool.write(self.db_path) as db:
-            await db.execute(
-                "UPDATE ingest_results SET status = 'done', result = ?, "
-                "updated_at = datetime('now', 'localtime') WHERE result_id = ?",
-                (result, result_id),
-            )
+        await sqlite_pool.execute_write(
+            self.db_path,
+            "UPDATE ingest_results SET status = 'done', result = ?, "
+            "updated_at = datetime('now', 'localtime') WHERE result_id = ?",
+            (result, result_id),
+        )
         logger.info("Ingest result done: result_id=%s (%d chars)", result_id, len(result))
 
     async def set_error(self, result_id: str, error: str) -> None:
         """Mark a result failed and store the error message."""
-        async with sqlite_pool.write(self.db_path) as db:
-            await db.execute(
-                "UPDATE ingest_results SET status = 'error', error = ?, "
-                "updated_at = datetime('now', 'localtime') WHERE result_id = ?",
-                (error, result_id),
-            )
+        await sqlite_pool.execute_write(
+            self.db_path,
+            "UPDATE ingest_results SET status = 'error', error = ?, "
+            "updated_at = datetime('now', 'localtime') WHERE result_id = ?",
+            (error, result_id),
+        )
         logger.warning("Ingest result error: result_id=%s", result_id)
 
     async def count(self) -> int:

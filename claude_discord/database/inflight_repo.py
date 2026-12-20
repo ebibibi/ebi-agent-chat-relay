@@ -84,15 +84,15 @@ class InflightTurnRepository:
 
     async def heartbeat(self, boot_id: str) -> None:
         """Mark every turn of this process as still alive."""
-        async with sqlite_pool.write(self._db_path) as db:
-            await db.execute(
-                """
+        await sqlite_pool.execute_write(
+            self._db_path,
+            """
                 UPDATE inflight_turns
                 SET heartbeat_at = datetime('now', 'localtime')
                 WHERE boot_id = ?
                 """,
-                (boot_id,),
-            )
+            (boot_id,),
+        )
 
     async def take_orphans(self, boot_id: str) -> list[InflightTurn]:
         """Return and delete every row left by another process.

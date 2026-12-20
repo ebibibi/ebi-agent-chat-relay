@@ -109,12 +109,10 @@ class ThreadSummaryRepository:
 
     async def delete(self, summary_key: str) -> bool:
         """Delete a summary. Returns True if a row was removed."""
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute(
-                "DELETE FROM thread_summaries WHERE summary_key = ?", (summary_key,)
-            )
-            await db.commit()
-            removed = cursor.rowcount > 0
+        changed = await sqlite_pool.execute_write(
+            self.db_path, "DELETE FROM thread_summaries WHERE summary_key = ?", (summary_key,)
+        )
+        removed = changed > 0
         if removed:
             safe_summary_key = summary_key.replace("\r", " ").replace("\n", " ")
             logger.info("Thread summary deleted: key=%s", safe_summary_key)

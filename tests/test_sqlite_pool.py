@@ -256,3 +256,16 @@ async def test_standalone_reads_preserve_row_shape_and_bindings(tmp_path, monkey
         await sqlite_pool.fetch_rows(path, "SELECT * FROM missing_table")
     async with connect(path) as db:
         assert db.row_factory is None
+
+
+@pytest.mark.parametrize("pool", ["0", "1"])
+async def test_execute_write_commits_and_reports_affected_rows(tmp_path, monkeypatch, pool):
+    monkeypatch.setenv("CCDB_SQLITE_POOL", pool)
+    path = tmp_path / "count.db"
+    await sqlite_pool.apply_schema(path, "CREATE TABLE t (v TEXT UNIQUE);")
+    assert await sqlite_pool.execute_write(path, "INSERT INTO t VALUES (?), (?)", ["a", "b"]) == 2
+    with pytest.raises(aiosqlite.IntegrityError):
+        await sqlite_pool.execute_write(path, "UPDATE t SET v = ?", ("conflict",))
+    assert await sqlite_pool.execute_write(path, "DELETE FROM t WHERE v = ?", ("missing",)) == 0
+    async with aiosqlite.connect(path) as reader:
+        assert list(await reader.execute_fetchall("SELECT v FROM t ORDER BY v")) == [("a",), ("b",)]

@@ -83,8 +83,9 @@ class PendingAskRepository:
 
     async def delete(self, thread_id: int) -> None:
         """Remove the pending ask for *thread_id* (called after answer received)."""
-        async with sqlite_pool.write(self._db_path) as db:
-            await db.execute("DELETE FROM pending_asks WHERE thread_id = ?", (thread_id,))
+        await sqlite_pool.execute_write(
+            self._db_path, "DELETE FROM pending_asks WHERE thread_id = ?", (thread_id,)
+        )
         logger.debug("PendingAskRepository: deleted pending ask for thread %d", thread_id)
 
     async def list_all(self) -> list[PendingAskRecord]:
@@ -110,11 +111,9 @@ class PendingAskRepository:
 
     async def cleanup_old(self, hours: int = 48) -> int:
         """Delete pending asks older than *hours* hours. Returns count deleted."""
-        async with sqlite_pool.connect(self._db_path) as db:
-            cursor = await db.execute(
-                "DELETE FROM pending_asks "
-                "WHERE created_at < datetime('now', 'localtime', ? || ' hours')",
-                (f"-{hours}",),
-            )
-            await db.commit()
-            return cursor.rowcount
+        return await sqlite_pool.execute_write(
+            self._db_path,
+            "DELETE FROM pending_asks "
+            "WHERE created_at < datetime('now', 'localtime', ? || ' hours')",
+            (f"-{hours}",),
+        )

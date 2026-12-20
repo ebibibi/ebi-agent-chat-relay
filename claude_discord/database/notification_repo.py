@@ -90,32 +90,31 @@ class NotificationRepository:
 
     async def mark_sent(self, notification_id: int) -> None:
         """Mark a notification as sent."""
-        async with sqlite_pool.write(self.db_path) as db:
-            await db.execute(
-                """UPDATE scheduled_notifications
+        await sqlite_pool.execute_write(
+            self.db_path,
+            """UPDATE scheduled_notifications
                    SET status = 'sent', sent_at = datetime('now', 'localtime')
                    WHERE id = ?""",
-                (notification_id,),
-            )
+            (notification_id,),
+        )
 
     async def mark_failed(self, notification_id: int, error: str) -> None:
         """Mark a notification as failed."""
-        async with sqlite_pool.write(self.db_path) as db:
-            await db.execute(
-                """UPDATE scheduled_notifications
+        await sqlite_pool.execute_write(
+            self.db_path,
+            """UPDATE scheduled_notifications
                    SET status = 'failed', error_message = ?
                    WHERE id = ?""",
-                (error, notification_id),
-            )
+            (error, notification_id),
+        )
 
     async def cancel(self, notification_id: int) -> bool:
         """Cancel a pending notification. Returns True if cancelled."""
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute(
-                """UPDATE scheduled_notifications
+        changed = await sqlite_pool.execute_write(
+            self.db_path,
+            """UPDATE scheduled_notifications
                    SET status = 'cancelled'
                    WHERE id = ? AND status = 'pending'""",
-                (notification_id,),
-            )
-            await db.commit()
-            return cursor.rowcount > 0
+            (notification_id,),
+        )
+        return changed > 0

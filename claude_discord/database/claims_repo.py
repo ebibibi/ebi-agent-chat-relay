@@ -159,13 +159,9 @@ class ClaimRepository:
 
     async def release_all_for_thread(self, thread_id: int) -> int:
         """Drop every claim held by a thread.  Returns the number removed."""
-        async with sqlite_pool.connect(self._db_path) as db:
-            cursor = await db.execute(
-                "DELETE FROM resource_claims WHERE thread_id = ?",
-                (thread_id,),
-            )
-            await db.commit()
-            return cursor.rowcount
+        return await sqlite_pool.execute_write(
+            self._db_path, "DELETE FROM resource_claims WHERE thread_id = ?", (thread_id,)
+        )
 
     @staticmethod
     async def _delete_expired(db: aiosqlite.Connection) -> None:

@@ -73,9 +73,9 @@ class SessionRepository:
         not interoperable across backends, so callers must know who owns an ID
         before passing it to ``--resume`` / ``codex exec resume``.
         """
-        async with sqlite_pool.write(self.db_path) as db:
-            await db.execute(
-                """INSERT INTO sessions
+        await sqlite_pool.execute_write(
+            self.db_path,
+            """INSERT INTO sessions
                      (thread_id, session_id, working_dir, model, origin, summary, backend)
                    VALUES (?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(thread_id) DO UPDATE SET
@@ -86,8 +86,8 @@ class SessionRepository:
                      summary = COALESCE(excluded.summary, sessions.summary),
                      backend = COALESCE(excluded.backend, sessions.backend),
                      last_used_at = datetime('now', 'localtime')""",
-                (thread_id, session_id, working_dir, model, origin, summary, backend),
-            )
+            (thread_id, session_id, working_dir, model, origin, summary, backend),
+        )
 
         record = await self.get(thread_id)
         if record is None:
@@ -179,24 +179,18 @@ class SessionRepository:
 
     async def delete(self, thread_id: int) -> bool:
         """Delete a session mapping. Returns True if a row was deleted."""
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute(
-                "DELETE FROM sessions WHERE thread_id = ?",
-                (thread_id,),
-            )
-            await db.commit()
-            return cursor.rowcount > 0
+        changed = await sqlite_pool.execute_write(
+            self.db_path, "DELETE FROM sessions WHERE thread_id = ?", (thread_id,)
+        )
+        return changed > 0
 
     async def cleanup_old(self, days: int = 30) -> int:
         """Delete sessions older than N days. Returns count deleted."""
-        async with sqlite_pool.connect(self.db_path) as db:
-            query = (
-                "DELETE FROM sessions"
-                " WHERE julianday('now', 'localtime') - julianday(last_used_at) >= ?"
-            )
-            cursor = await db.execute(query, (days,))
-            await db.commit()
-            return cursor.rowcount
+        query = (
+            "DELETE FROM sessions"
+            " WHERE julianday('now', 'localtime') - julianday(last_used_at) >= ?"
+        )
+        return await sqlite_pool.execute_write(self.db_path, query, (days,))
 
     async def update_context_stats(
         self,
@@ -205,11 +199,11 @@ class SessionRepository:
         context_used: int | None,
     ) -> None:
         """Persist context stats, or clear both values when no current measurement exists."""
-        async with sqlite_pool.write(self.db_path) as db:
-            await db.execute(
-                "UPDATE sessions SET context_window = ?, context_used = ? WHERE thread_id = ?",
-                (context_window, context_used, thread_id),
-            )
+        await sqlite_pool.execute_write(
+            self.db_path,
+            "UPDATE sessions SET context_window = ?, context_used = ? WHERE thread_id = ?",
+            (context_window, context_used, thread_id),
+        )
 
 
 class UsageStatsRepository:
