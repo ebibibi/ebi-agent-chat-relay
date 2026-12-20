@@ -5,7 +5,7 @@
 // Run: NODE_PATH=<dir with playwright> node tests/console_decision_defaults.browser.cjs
 // SHOTS=<dir> also writes screenshots.
 const { chromium } = require('playwright');
-const {serveStatic} = require('./console_static.cjs');
+const {staticAsset} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
 const card = {request_id: 1, id: 't42', thread_id: '42', kind: 'waiting', item_title: 'Teams 通知の文面', reasons: [],
   since: '2026-12-04T09:00:00Z', detail: {about: '月曜の案内文'}, card: {title: 'Teams 通知の文面をどちらにするか',
@@ -32,7 +32,8 @@ async function open(browser, width, height, fileError) {
   await page.route('http://console.test/**', async (route) => {
     const req = route.request();
     const pathname = new URL(req.url()).pathname;
-    if (pathname === '/' || pathname.startsWith('/static/')) return serveStatic(route, pathname);
+    const asset = staticAsset(pathname, 'image/svg+xml');
+    if (asset) return route.fulfill(asset);
     if (pathname.endsWith('/defaults/decision-defaults')) {
       if (req.method() === 'POST') {
         const body = JSON.parse(req.postData());

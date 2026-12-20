@@ -2,29 +2,22 @@
 // The board is kept up to date from deltas (#2020), also when refreshes overlap.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 const item = (id, title) => ({ id, thread_id: id.slice(1), title, status: 'waiting', bucket: 'me', priority: 2, tags: [] });
 const full = (sig, items) => ({ items, slots: {}, places: [], pages: [], done_scope: 'recent', sig });
 const delta = (sig, changed, removed = []) => ({ delta: { changed, removed }, slots: {}, places: [], pages: [], done_scope: 'recent', sig });
 
 async function open(t) {
-  const browser = await chromium.launch({ headless: true,
-    executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox'] });
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({ locale: 'ja-JP' });
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
   const ctl = { page, asked: [], answer: () => full('s1', [item('t1', 'one'), item('t2', 'two'), item('t3', 'three')]) };
   await page.route('http://console.test/**', async (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/' || url.pathname.startsWith('/static/')) {
-      const file = url.pathname === '/' ? 'index.html' : path.basename(url.pathname);
-      return route.fulfill({ body: fs.readFileSync(path.join(root, file)),
-        contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html' });
-    }
+    const asset = staticAsset(url.pathname);
+    if (asset) return route.fulfill(asset);
     let data = {};
     if (url.pathname.endsWith('/console/api/board')) {
       const since = url.searchParams.get('since');

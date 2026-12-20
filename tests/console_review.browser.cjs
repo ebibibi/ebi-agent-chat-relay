@@ -2,9 +2,9 @@
 // reach the server as one submission. Agent content stays inert: Markdown is sanitized and
 // HTML sits in an empty sandbox. Run: NODE_PATH=<dir with playwright> node tests/console_review.browser.cjs
 const { chromium } = require('playwright');
+const {staticAsset} = require('./console_static.cjs');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 const shots = process.env.REVIEW_SHOTS || '';
 // A stored image needs the sign-in, so it is fetched and shown as data: (the CSP has no blob:).
 const STORED = '/console/api/reviews/files/' + 'a'.repeat(32) + '/shot.png';
@@ -32,12 +32,8 @@ const posts = [];
     await page.route('http://console.test/**', async (route) => {
       const request = route.request();
       const url = new URL(request.url());
-      if (url.pathname === '/') return route.fulfill({contentType: 'text/html', body: fs.readFileSync(root + 'index.html')});
-      if (url.pathname.startsWith('/static/')) {
-        const file = url.pathname.split('/').pop();
-        const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-        return route.fulfill({contentType: type, body: fs.readFileSync(root + file)});
-      }
+      const asset = staticAsset(url.pathname, 'image/svg+xml');
+      if (asset) return route.fulfill(asset);
       if (url.pathname === STORED) {
         assert.equal(request.headers()['authorization'], 'Bearer test-token');
         return route.fulfill({contentType: 'image/png', body: PNG});

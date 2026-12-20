@@ -1,14 +1,12 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 const path = require('node:path');
-const root = path.resolve(__dirname,'../claude_discord/console/static');
 const shots = process.env.FINDER_SHOTS;
 
 test('⚡ finder opens with Ctrl+K and the button, shows reasons and notices, and jumps', {timeout:30000}, async t=>{
-  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
-  t.after(()=>browser.close());
+  const browser = await launchBrowser(t);
   for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
     const page=await browser.newPage({viewport,locale:'ja-JP'});
     page.setDefaultTimeout(5000);
@@ -17,10 +15,8 @@ test('⚡ finder opens with Ctrl+K and the button, shows reasons and notices, an
     const finds=[], cancels=[];
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url()), p=url.pathname;
-      if(p==='/'||p.startsWith('/static/')){
-        const file=p==='/'?'index.html':path.basename(p);
-        return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-      }
+      const asset = staticAsset(p);
+      if (asset) return route.fulfill(asset);
       let data={};
       if(p.endsWith('/board'))data={items:[listed],slots:{},places:[]};
       if(p.endsWith('/messages'))data={messages:[{id:'m1',is_bot:true,content:'見積の本文'}]};
@@ -38,7 +34,7 @@ test('⚡ finder opens with Ctrl+K and the button, shows reasons and notices, an
       }
       return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
     });
-    await page.goto('http://console.test/');
+    await page.goto('http://console.test/#focus');
     await page.waitForFunction(()=>state.items.length===1);
     assert.equal(await page.locator('#find-thread').isVisible(),true);
     if(viewport.width>700){

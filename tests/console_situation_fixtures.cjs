@@ -1,5 +1,5 @@
 // Each scenario gets fresh data. The input test mutates cards during a board refresh.
-const {serveStatic} = require('./console_static.cjs');
+const {staticAsset} = require('./console_static.cjs');
 
 async function openDecisionPanel(browser) {
   const fixture = (id, title, parent_id, status) => ({id, title, parent_id, status, thread_id: id,
@@ -19,7 +19,8 @@ async function openDecisionPanel(browser) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route('http://console.test/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname === '/' || pathname.startsWith('/static/')) return serveStatic(route, pathname);
+    const asset = staticAsset(pathname, 'image/svg+xml');
+    if (asset) return route.fulfill(asset);
     const id = decodeURIComponent((pathname.match(/\/items\/([^/]+)\//) || [])[1] || '');
     let data = {};
     if (pathname.endsWith('/reply')) { sent.push({id, body: route.request().postDataJSON()}); data = {delivery: 'queued'}; }
@@ -74,7 +75,8 @@ async function openDeliverables(browser, width, height, {includeHtml = false} = 
   });
   await page.route('http://console.test/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname === '/' || pathname.startsWith('/static/')) return serveStatic(route, pathname);
+    const asset = staticAsset(pathname, 'image/svg+xml');
+    if (asset) return route.fulfill(asset);
     let data = {};
     if (pathname.endsWith('/secretary/events')) return route.fulfill({status: 204, body: ''});
     else if (pathname.endsWith('/t42/deliverables')) data = single;

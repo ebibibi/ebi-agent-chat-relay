@@ -1,8 +1,7 @@
 // Switches registered as data show in the menu, flip with one tap, and their text stays text.
 const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {staticAsset} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 const hostile = '<img src=x onerror="window.pwned=1">配信方法';
 let groups = [{slug:'delivery', title:hostile, description:'説明', updated_at:'', switches:[
   {id:'direct', label:'直接投稿', description:'今の仕組み', default:true, value:true, set:false, changed_at:'', changed_by:''},
@@ -18,12 +17,8 @@ const patches = [];
     await page.route('http://console.test/**', async (route) => {
       const request = route.request();
       const url = new URL(request.url());
-      if (url.pathname === '/') return route.fulfill({contentType:'text/html', body:fs.readFileSync(root + 'index.html')});
-      if (url.pathname.startsWith('/static/')) {
-        const file = url.pathname.split('/').pop();
-        const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-        return route.fulfill({contentType:type, body:fs.readFileSync(root + file)});
-      }
+      const asset = staticAsset(url.pathname, 'image/svg+xml');
+      if (asset) return route.fulfill(asset);
       let data = {};
       if (url.pathname.endsWith('/board')) data = {items:[], slots:{}, places:[], pages:[]};
       else if (url.pathname.endsWith('/switches')) data = {groups};

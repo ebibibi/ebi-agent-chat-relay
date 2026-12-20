@@ -1,5 +1,5 @@
 const { chromium } = require('playwright');
-const {serveStatic} = require('./console_static.cjs');
+const {staticAsset} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
 const fixture = (id, title, parent_id, status = 'idle') => ({id, title, parent_id, status,
   thread_id: id, bucket: status === 'done' ? 'done' : status === 'running' ? 'ai' : 'idle',
@@ -14,7 +14,8 @@ const items = [fixture('p','サイト公開をまとめる'), fixture('c','画�
   page.on('pageerror',e => errors.push(e.message));
   await page.route('http://console.test/**', async route => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname === '/' || pathname.startsWith('/static/')) return serveStatic(route, pathname);
+    const asset = staticAsset(pathname, 'image/svg+xml');
+    if (asset) return route.fulfill(asset);
     let data = {};
     // A parent's long record fills the panel beside the conversation.
     if (pathname.endsWith('/situation')) data = {situation:{asks:Array.from({length:4},(_, i) => `確認${i}: `+'長い質問文。'.repeat(20)),

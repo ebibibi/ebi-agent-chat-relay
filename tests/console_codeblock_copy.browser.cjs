@@ -2,14 +2,13 @@
 // without selecting it. navigator.clipboard is missing on plain http, so execCommand is the fallback.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
-const fs=require('node:fs'),path=require('node:path');
-const root=path.resolve(__dirname,'../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 const url='https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=abc&redirect_uri=http%3A%2F%2Flocalhost&scope=openid+offline_access&state='+'x'.repeat(300);
 const content='Open this:\n```\n'+url+'\n```\nand `inline` stays plain.\n```sh\necho  "two  spaces"\nexit 0\n```';
 
 async function open(t,{width,height,clipboard}){
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width,height},isMobile:width<900,hasTouch:width<900});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  await page.addInitScript(clipboard=>{
@@ -23,7 +22,8 @@ async function open(t,{width,height,clipboard}){
  const items=[{id:'t100',thread_id:'100',title:'Auth',status:'idle',bucket:'idle'}];
  await page.route('http://console.test/**',async route=>{
   const name=new URL(route.request().url()).pathname;
-  if(name==='/'||name.startsWith('/static/')){const file=name==='/'?'index.html':path.basename(name);return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});}
+  const asset = staticAsset(name);
+  if (asset) return route.fulfill(asset);
   const data=name.endsWith('/board')?{items,slots:{},places:[]}:name.endsWith('/messages')?{messages:[{id:'1',kind:'agent',is_bot:true,content}]}:{};
   return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
  });

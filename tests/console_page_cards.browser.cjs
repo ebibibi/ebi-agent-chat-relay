@@ -5,9 +5,8 @@
 // A card lists each file once at its top, saying which rows use it; rows only point at it, and a
 // file saved on this device says so (#1601).
 const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {staticAsset} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(64)]);
 const FILES = '/console/api/pages/out/files/' + 'b'.repeat(32);
@@ -51,12 +50,8 @@ async function open(browser, viewport) {
   await page.route('http://console.test/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.pathname === '/') return route.fulfill({contentType:'text/html', body:fs.readFileSync(root + 'index.html')});
-    if (url.pathname.startsWith('/static/')) {
-      const file = url.pathname.split('/').pop();
-      const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-      return route.fulfill({contentType:type, body:fs.readFileSync(root + file)});
-    }
+    const asset = staticAsset(url.pathname, 'image/svg+xml');
+    if (asset) return route.fulfill(asset);
     if (url.pathname.startsWith(FILES)) {
       fetched.push(url.pathname.split('/').pop());
       return route.fulfill({contentType:'video/mp4', body:MP4,

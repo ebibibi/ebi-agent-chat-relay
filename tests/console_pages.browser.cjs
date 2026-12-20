@@ -1,8 +1,7 @@
 // A page registered as data shows in the menu, opens as a list, and its text stays text.
 const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {staticAsset} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 const asCards = (list) => list.map((i) => ({group:'', title:i.title, state:i.state, created_at:i.created_at, items:[i]}));
 const hostile = '<img src=x onerror="window.pwned=1">本文 https://example.com/a';
 let open = [
@@ -25,12 +24,8 @@ const patches = [];
     await page.route('http://console.test/**', async (route) => {
       const request = route.request();
       const url = new URL(request.url());
-      if (url.pathname === '/') return route.fulfill({contentType:'text/html', body:fs.readFileSync(root + 'index.html')});
-      if (url.pathname.startsWith('/static/')) {
-        const file = url.pathname.split('/').pop();
-        const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-        return route.fulfill({contentType:type, body:fs.readFileSync(root + file)});
-      }
+      const asset = staticAsset(url.pathname, 'image/svg+xml');
+      if (asset) return route.fulfill(asset);
       let data = {};
       if (url.pathname.endsWith('/board')) data = {items:[], slots:{}, places:[], pages:definition()};
       else if (url.pathname.endsWith('/pages/posts/cards')) {

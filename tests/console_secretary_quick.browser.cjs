@@ -4,10 +4,8 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_secretary_quick.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 
 const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString().replace(/\.\d+Z$/, 'Z');
 const row = (id, title, status, bucket, extra = {}) =>
@@ -39,8 +37,7 @@ const goals = {goals: [{id: 'g12345678', title: 'Ship the AD check', state: 'act
   {path: 'P/ad', line: 13, text: 'Already running', revision: 'r1', thread: 't9', name: 'ad'}]}}]};
 
 async function open(t, {board = () => ({items, secretary}), onDone = () => {}, fail = new Set()} = {}) {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport: {width: 1280, height: 1400}, locale: 'ja-JP'});
   page.setDefaultTimeout(5000);
   const errors = [];
@@ -50,11 +47,8 @@ async function open(t, {board = () => ({items, secretary}), onDone = () => {}, f
   await page.route('http://console.test/**', async (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body: fs.readFileSync(path.join(root, file)), contentType:
-        file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
-    }
+    const asset = staticAsset(p);
+    if (asset) return route.fulfill(asset);
     if (req.method() !== 'GET') calls.push({method: req.method(), path: p, body: req.postDataJSON()});
     let data = {};
     if (p.endsWith('/board')) data = {slots: {}, places: [], views: [], ...board()};

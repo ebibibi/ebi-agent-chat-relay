@@ -1,9 +1,8 @@
 // A page as a posting queue for any network (#1518): targets to filter by, attachments to
 // preview and save, a character count, and a post URL pasted when marking an item done.
 const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {staticAsset} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 const asCards = (list) => list.map((i) => ({group:'', title:i.title, state:i.state, created_at:i.created_at, items:[i]}));
 
 const PNG = Buffer.from(
@@ -38,12 +37,8 @@ const definition = (n) => [{slug:'posts', title:'📣 投稿待ち', open_label:
     await page.route('http://console.test/**', async (route) => {
       const request = route.request();
       const url = new URL(request.url());
-      if (url.pathname === '/') return route.fulfill({contentType:'text/html', body:fs.readFileSync(root + 'index.html')});
-      if (url.pathname.startsWith('/static/')) {
-        const file = url.pathname.split('/').pop();
-        const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-        return route.fulfill({contentType:type, body:fs.readFileSync(root + file)});
-      }
+      const asset = staticAsset(url.pathname, 'image/svg+xml');
+      if (asset) return route.fulfill(asset);
       if (url.pathname.startsWith(FILES)) {
         fileRequests.push(url.pathname);
         if (url.searchParams.get('download') === '1') {
@@ -192,12 +187,8 @@ const definition = (n) => [{slug:'posts', title:'📣 投稿待ち', open_label:
     const open = fixtures();
     await page.route('http://console.test/**', async (route) => {
       const url = new URL(route.request().url());
-      if (url.pathname === '/') return route.fulfill({contentType:'text/html', body:fs.readFileSync(root + 'index.html')});
-      if (url.pathname.startsWith('/static/')) {
-        const file = url.pathname.split('/').pop();
-        const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-        return route.fulfill({contentType:type, body:fs.readFileSync(root + file)});
-      }
+      const asset = staticAsset(url.pathname, 'image/svg+xml');
+      if (asset) return route.fulfill(asset);
       if (url.pathname.startsWith(FILES)) {
         assert.equal(route.request().headers().authorization, 'Bearer tok', 'the token rides along');
         return route.fulfill({contentType:url.pathname.endsWith('.png') ? 'image/png' : 'video/mp4',

@@ -4,15 +4,11 @@
 // re-sent only when it changed (the server answers "unchanged" to the held signature).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 
 async function open(t, { running }) {
-  const browser = await chromium.launch({ headless: true,
-    executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox'] });
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'ja-JP' });
   const calls = { live: 0, messages: [], errors: [] };
   page.on('pageerror', e => calls.errors.push(e.message));
@@ -21,12 +17,8 @@ async function open(t, { running }) {
   await page.route('http://console.test/**', async route => {
     const url = new URL(route.request().url());
     const pathname = url.pathname;
-    if (pathname === '/' || pathname.startsWith('/static/')) {
-      const file = pathname === '/' ? 'index.html' : path.basename(pathname);
-      return route.fulfill({ body: fs.readFileSync(path.join(root, file)),
-        contentType: file.endsWith('.js') ? 'text/javascript' :
-          file.endsWith('.css') ? 'text/css' : 'text/html' });
-    }
+    const asset = staticAsset(pathname);
+    if (asset) return route.fulfill(asset);
     const item = { id: 'c1', thread_id: '1', title: 'A task', status: running ? 'running' : 'idle',
       running, bucket: running ? 'ai' : 'idle', priority: 2 };
     let data = {};

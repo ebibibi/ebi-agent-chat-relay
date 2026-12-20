@@ -5,9 +5,9 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const playwright = require('playwright');
 const engine = playwright[process.env.CONSOLE_TEST_ENGINE || 'chromium'];
+const {staticAsset} = require('./console_static.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
 const server = fs.readFileSync(path.resolve(__dirname, '../claude_discord/console/server.py'), 'utf8');
 // The policies exactly as server.py sends them (adjacent Python string literals joined).
 const policy = (block) => block.split('"Content-Security-Policy": (')[1].split('\n    ),')[0]
@@ -38,11 +38,10 @@ async function open(t, width, html = PAGE, name = 'report.html', {proxy = false}
     seen.push(req.url());
     if (u.host !== 'console.test') return route.abort();
     if (proxy && !((await req.allHeaders()).cookie || '').includes('CF_Authorization=')) return route.fulfill({status: 403, body: 'Forbidden'});
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body: fs.readFileSync(path.join(root, file)),
-        headers: {'Content-Security-Policy': file === 'html-frame.html' ? FRAME_CSP : CSP},
-        contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
+    const asset = staticAsset(p);
+    if (asset) {
+      const file = path.basename(p);
+      return route.fulfill({...asset, headers: {'Content-Security-Policy': file === 'html-frame.html' ? FRAME_CSP : CSP}});
     }
     const data = p.endsWith('/board') ? {items: [], slots: {}, places: []} : {};
     return route.fulfill({body: JSON.stringify(data), contentType: 'application/json'});
