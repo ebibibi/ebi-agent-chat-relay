@@ -51,7 +51,6 @@ class Comparison:
 @pytest.fixture
 async def pair(console, notes, tmp_path, monkeypatch):
     server = console.console_server
-    server.api.decision_repo = server.api.wait_repo = server.api.situation_repo = None
     setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
     monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
     note = notes / "02_Contexts/Work/focus.md"

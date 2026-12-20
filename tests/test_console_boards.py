@@ -43,6 +43,7 @@ async def console(tmp_path, repo, monkeypatch):
         )
         await db.commit()
     api = console_api()
+    api.decision_repo = api.wait_repo = api.situation_repo = None
     api.page_repo = repo
     api.components = SimpleNamespace(backend_settings=SimpleNamespace(repo=settings))
     server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
