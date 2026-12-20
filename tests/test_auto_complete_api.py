@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
-import tempfile
 from dataclasses import dataclass, field
 from unittest.mock import AsyncMock, MagicMock
 
@@ -22,8 +20,8 @@ from claude_discord.auto_complete import (
 from claude_discord.database.lineage_repo import ThreadLineageRepository
 from claude_discord.database.models import init_db
 from claude_discord.database.notification_repo import NotificationRepository
-from claude_discord.ext.api_server import ApiServer
 from claude_discord.ext.auto_complete_api import AutoCompleter
+from tests.marker_helpers import completion_server
 
 PARENT = 11
 THREAD = 12
@@ -230,20 +228,10 @@ class TestFinish:
 
 
 @pytest.fixture
-async def api_setup(monkeypatch: pytest.MonkeyPatch):
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    await init_db(path)
-    repo = NotificationRepository(path)
-    await repo.init_db()
-    lineage = ThreadLineageRepository(path)
+async def api_setup(monkeypatch: pytest.MonkeyPatch, api_notifications: NotificationRepository):
+    lineage = ThreadLineageRepository(api_notifications.db_path)
     await lineage.record(THREAD, PARENT, "AB")
-    bot = MagicMock()
-    bot.cogs = {"ClaudeChatCog": MagicMock(_active_runners={})}
-    bot.session_registry = None
-    api = ApiServer(
-        repo=repo, bot=bot, default_channel_id=1, host="127.0.0.1", port=0, lineage_repo=lineage
-    )
+    api = completion_server(api_notifications, lineage)
     api._apply_thread_outcome = AsyncMock(  # type: ignore[method-assign]
         return_value=__import__("aiohttp").web.json_response(
             {"status": "marked", "thread_name": CANDIDATE_TITLE}
@@ -251,11 +239,8 @@ async def api_setup(monkeypatch: pytest.MonkeyPatch):
     )
     scheduled: list[int] = []
     api.auto_completer.schedule = lambda tid, ev: scheduled.append(tid)  # type: ignore[method-assign]
-    client = TestClient(TestServer(api.app))
-    await client.start_server()
-    yield client, api, scheduled, monkeypatch
-    await client.close()
-    os.unlink(path)
+    async with TestClient(TestServer(api.app)) as client:
+        yield client, api, scheduled, monkeypatch
 
 
 async def test_candidate_without_evidence_is_unchanged_when_off(api_setup) -> None:

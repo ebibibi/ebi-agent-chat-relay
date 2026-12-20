@@ -7,24 +7,17 @@ and a human reply clears whichever one is there.
 from __future__ import annotations
 
 import asyncio
-import os
-import tempfile
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
+from aiohttp.test_utils import TestClient
 
-from claude_code_core.memory_surface import MemorySurface
 from claude_discord.claude.types import AskOption, AskQuestion, MessageType, StreamEvent
 from claude_discord.cogs import _run_helper
 from claude_discord.cogs._run_helper import _build_system_context, run_claude_with_config
 from claude_discord.cogs.claude_chat import ClaudeChatCog
 from claude_discord.cogs.run_config import RunConfig
-from claude_discord.database.models import init_db
-from claude_discord.database.notification_repo import NotificationRepository
-from claude_discord.discord_ui.chunker import DISCORD_CAPABILITIES
-from claude_discord.ext.api_server import ApiServer
 from claude_discord.thread_marker import (
     DEFAULT_DONE_MARKER,
     DEFAULT_ERROR_MARKER,
@@ -46,6 +39,9 @@ from claude_discord.thread_marker import (
     unmark_done_thread_name,
 )
 from claude_discord.thread_status import apply_thread_outcome, request_thread_outcome
+from tests.marker_helpers import api_client as api_client
+from tests.marker_helpers import bot as bot
+from tests.marker_helpers import editable_thread, marker_config
 
 from .conftest import make_async_gen
 
@@ -126,11 +122,7 @@ class TestRetitleDropsOutcomes:
 
 
 def _thread(name: str) -> MagicMock:
-    thread = MagicMock(spec=discord.Thread)
-    thread.id = 42
-    thread.name = name
-    thread.edit = AsyncMock()
-    return thread
+    return editable_thread(name, thread_id=42)
 
 
 class TestApplyThreadOutcome:
@@ -174,30 +166,6 @@ async def test_reply_clears_the_outcome(marker: str) -> None:
 # ---------------------------------------------------------------------------
 # POST /api/threads/{id}/waiting
 # ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def bot() -> MagicMock:
-    b = MagicMock()
-    b.cogs = {}
-    b.get_channel.return_value = None
-    b.fetch_channel = AsyncMock(side_effect=RuntimeError("Unknown Channel"))
-    return b
-
-
-@pytest.fixture
-async def api_client(bot: MagicMock):
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    await init_db(path)
-    repo = NotificationRepository(path)
-    await repo.init_db()
-    api = ApiServer(repo=repo, bot=bot, default_channel_id=1, host="127.0.0.1", port=0)
-    client = TestClient(TestServer(api.app))
-    await client.start_server()
-    yield client
-    await client.close()
-    os.unlink(path)
 
 
 async def test_waiting_endpoint_replaces_done(api_client: TestClient, bot: MagicMock) -> None:
@@ -340,19 +308,8 @@ async def test_answered_question_clears_waiting(thread: MagicMock, runner: Magic
 # ---------------------------------------------------------------------------
 
 
-def _prompt_runner() -> MagicMock:
-    runner = MagicMock()
-    runner.working_dir = "/tmp/example"
-    runner.api_port = 8080
-    return runner
-
-
 async def test_prompt_explains_the_waiting_endpoint() -> None:
-    config = RunConfig(
-        surface=MemorySurface(capabilities=DISCORD_CAPABILITIES),
-        runner=_prompt_runner(),
-        prompt="do it",
-    )
+    config = marker_config("do it")
     context = await _build_system_context(config) or ""
     assert "/api/threads/$DISCORD_THREAD_ID/waiting" in context
     assert WAIT in context
@@ -360,9 +317,5 @@ async def test_prompt_explains_the_waiting_endpoint() -> None:
 
 async def test_prompt_omits_waiting_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(WAITING_MARKER_ENV_VAR, "")
-    config = RunConfig(
-        surface=MemorySurface(capabilities=DISCORD_CAPABILITIES),
-        runner=_prompt_runner(),
-        prompt="do it",
-    )
+    config = marker_config("do it")
     assert "/waiting" not in (await _build_system_context(config) or "")

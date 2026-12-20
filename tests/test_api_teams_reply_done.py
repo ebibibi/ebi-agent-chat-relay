@@ -2,61 +2,26 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
-import discord
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
+from aiohttp.test_utils import TestClient
 
-from claude_discord.database.ingest_repo import IngestResultRepository
-from claude_discord.database.notification_repo import NotificationRepository
 from claude_discord.ext.api_server import ApiServer
+from tests.teams_reply_helpers import AUTH, ROOT, TEAM, link_run, reply_server
+from tests.teams_reply_helpers import client as client
 
-TOKEN = "test-ingest-token"  # noqa: S105 - test fixture, not a real credential
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
-TEAM = "3a2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
-THREAD = {"team": TEAM, "root_mid": "1784110000000", "title": "対象スレッド"}
+THREAD = {"team": TEAM, "root_mid": ROOT, "title": "対象スレッド"}
 OTHER = {"team": TEAM, "root_mid": "1784110000555", "title": "別のスレッド"}
 
 
 @pytest.fixture
 async def api(tmp_path: Path) -> ApiServer:
-    db = str(tmp_path / "t.db")
-    repo = NotificationRepository(db)
-    await repo.init_db()
-    ingest_repo = IngestResultRepository(db)
-    await ingest_repo.init_db()
-    bot = MagicMock()
-    bot.get_channel.return_value = MagicMock(spec=discord.TextChannel)
-    server = ApiServer(
-        repo=repo,
-        bot=bot,
-        default_channel_id=12345,
-        ingest_token=TOKEN,
-        ingest_repo=ingest_repo,
-        teams_vault_root=str(tmp_path / "vault"),
-        working_dir=str(tmp_path),
-    )
+    server = await reply_server(tmp_path)
     server._console = MagicMock()
     server._console.complete_item = AsyncMock(return_value=(MagicMock(), None))
     return server
-
-
-@pytest.fixture
-async def client(api: ApiServer) -> AsyncIterator[TestClient]:
-    async with TestClient(TestServer(api.app)) as c:
-        yield c
-
-
-async def link_run(api: ApiServer, thread: dict, thread_id: str) -> None:
-    from claude_discord.ext import teams_reply, teams_sync
-
-    key = teams_reply.thread_key(teams_sync.parse_thread_ref(thread))
-    await api.ingest_repo.create(  # type: ignore[union-attr]
-        result_id=f"r-{thread_id}", thread_id=thread_id, teams_thread_key=key
-    )
 
 
 async def done(client: TestClient, thread: dict = THREAD) -> tuple[int, dict]:
