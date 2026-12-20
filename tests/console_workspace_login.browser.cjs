@@ -3,7 +3,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 test('Workspace nav shows up after a 401 at startup once the user signs in', {timeout: 30000}, async t => {
   const browser = await launchBrowser(t);
@@ -15,10 +15,7 @@ test('Workspace nav shows up after a 401 at startup once the user signs in', {ti
     Object.defineProperty(window, 'ConsoleAuth', {configurable:true, get:() => auth,
       set:x => { auth = {...x, showLogin:done => { window.__signedIn = done; }}; }});
   });
-  await page.route('http://console.test/**', async route => {
-    const p = new URL(route.request().url()).pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname: p}) => {
     if (!signedIn) return route.fulfill({status:401,contentType:'application/json',body:'{"error":"unauthorized"}'});
     let data = {};
     if (p.endsWith('/board')) data = {items:[],slots:{},places:[]};

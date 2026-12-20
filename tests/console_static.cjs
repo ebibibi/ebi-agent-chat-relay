@@ -13,4 +13,14 @@ function staticAsset(pathname, fallback = 'text/html') {
   return {contentType, body: fs.readFileSync(path.join(root, file))};
 }
 
-module.exports = {staticAsset};
+function routeConsole(page, handle, fallback) {
+  return page.route('http://console.test/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const asset = staticAsset(url.pathname, fallback);
+    if (asset) return route.fulfill(asset);
+    return handle(route, {request, url, pathname: url.pathname});
+  });
+}
+
+module.exports = {staticAsset, routeConsole};

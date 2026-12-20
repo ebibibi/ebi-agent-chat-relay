@@ -3,7 +3,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 function planFixture() {
   return {available:true,date:'2026-10-16',total:3,lapsed:2,lapsed_days:14,
@@ -41,10 +41,7 @@ for (const mode of ['available','plugin-missing']) {
     let plan = mode === 'available' ? planFixture() : {available:false,reason:'plugin'};
     let planReads = 0;
     let items = [];
-    await page.route('http://console.test/**', async route => {
-      const p = new URL(route.request().url()).pathname;
-      const asset = staticAsset(p);
-      if (asset) return route.fulfill(asset);
+    await routeConsole(page, async (route, {pathname: p}) => {
       let data = {};
       if (p.endsWith('/board')) data = {items,slots:{},places:[]};
       else if (p.endsWith('/workspace/plan')) { planReads += 1; data = plan; }
@@ -158,10 +155,7 @@ test('Focus plan lines hand off to AI', {timeout: 30000}, async t => {
     {path:'Work/Website',name:'Website',kind:'project',revision:'v1',tasks:[]},
   ];
   let items = [];
-  await page.route('http://console.test/**', async route => {
-    const p = new URL(route.request().url()).pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname: p}) => {
     let data = {};
     if (p.endsWith('/board')) data = {items,slots:{},places:[]};
     else if (p.endsWith('/workspace/plan')) data = plan;
@@ -221,10 +215,7 @@ test('Focus re-date shows the new date, or says why not', {timeout: 30000}, asyn
   const writes = [];
   let plan = planFixture();
   let reply = 'apply';
-  await page.route('http://console.test/**', async route => {
-    const p = new URL(route.request().url()).pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname: p}) => {
     let data = {};
     let status = 200;
     if (p.endsWith('/board')) data = {items:[],slots:{},places:[]};

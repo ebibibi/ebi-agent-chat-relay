@@ -1,5 +1,5 @@
 // Each scenario gets fresh data. The input test mutates cards during a board refresh.
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 async function openDecisionPanel(browser) {
   const fixture = (id, title, parent_id, status) => ({id, title, parent_id, status, thread_id: id,
@@ -17,10 +17,7 @@ async function openDecisionPanel(browser) {
   const page = await browser.newPage({viewport: {width: 1440, height: 900}, locale: 'ja-JP'});
   const errors = [], sent = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.route('http://console.test/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const asset = staticAsset(pathname, 'image/svg+xml');
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname}) => {
     const id = decodeURIComponent((pathname.match(/\/items\/([^/]+)\//) || [])[1] || '');
     let data = {};
     if (pathname.endsWith('/reply')) { sent.push({id, body: route.request().postDataJSON()}); data = {delivery: 'queued'}; }
@@ -30,7 +27,7 @@ async function openDecisionPanel(browser) {
     else if (pathname.endsWith('/board')) data = {items, slots: {}, places: [], secretary};
     else if (pathname.endsWith('/messages')) data = {messages: []};
     return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
-  });
+  }, 'image/svg+xml');
   await page.goto('http://console.test/');
   await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.removeItem('situationHidden'); });
   await page.reload();
@@ -73,10 +70,7 @@ async function openDeliverables(browser, width, height, {includeHtml = false} = 
     if (name.endsWith('.md')) return route.fulfill({contentType: 'text/markdown', headers: cors, body: '# 試作の報告\n\n3本作りました。'});
     return route.fulfill({contentType: 'video/mp4', headers: cors, body: Buffer.alloc(16)});
   });
-  await page.route('http://console.test/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const asset = staticAsset(pathname, 'image/svg+xml');
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname}) => {
     let data = {};
     if (pathname.endsWith('/secretary/events')) return route.fulfill({status: 204, body: ''});
     else if (pathname.endsWith('/t42/deliverables')) data = single;
@@ -85,7 +79,7 @@ async function openDeliverables(browser, width, height, {includeHtml = false} = 
     else if (pathname.endsWith('/board')) data = {items, slots: {}, places: [], secretary};
     else if (pathname.endsWith('/messages')) data = {messages: [{id: 1, kind: 'agent', author: 'AI', content: '試作を作りました。', created_at: '2026-11-23T08:00:00Z'}]};
     return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
-  });
+  }, 'image/svg+xml');
   await page.goto('http://console.test/');
   await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.removeItem('situationHidden'); });
   await page.reload();

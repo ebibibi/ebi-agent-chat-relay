@@ -4,7 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
 const fixture = (id, title, parent_id, status = 'idle') => ({ id, title, parent_id, status, thread_id: id,
   bucket: status === 'running' ? 'ai' : 'idle', running: status === 'running', priority: 2,
@@ -23,10 +23,7 @@ for (const width of [1440, 1920, 1536, 390]) {
     let tail = '書きかけ';
     let report = '短い報告';
     const items = [fixture('p', '親'), fixture('c', '子', 'p', 'running'), fixture('d', '別の子', 'p', 'running')];
-    await page.route('http://console.test/**', async route => {
-      const pathname = new URL(route.request().url()).pathname;
-      const asset = staticAsset(pathname);
-      if (asset) return route.fulfill(asset);
+    await routeConsole(page, async (route, {pathname}) => {
       if (pathname.startsWith('/console/api/files/')) return route.fulfill({ body: PNG, contentType: 'application/octet-stream' });
       const id = decodeURIComponent((pathname.match(/\/items\/([^/]+)\//) || [])[1] || '');
       let data = {};
@@ -107,10 +104,7 @@ test('a parent\'s family list stays one steady line beside the panel', async (t)
   page.on('pageerror', e => errors.push(e.message));
   // Many children: their reports arrive three at a time, each batch a separate redraw.
   const items = [fixture('p', '親'), ...Array.from({ length: 9 }, (_, n) => fixture(`k${n}`, `子 ${n}`, 'p', 'running'))];
-  await page.route('http://console.test/**', async route => {
-    const pathname = new URL(route.request().url()).pathname;
-    const asset = staticAsset(pathname);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname}) => {
     const id = decodeURIComponent((pathname.match(/\/items\/([^/]+)\//) || [])[1] || '');
     let data = {};
     if (pathname.endsWith('/board')) data = { items, slots: {}, places: [] };

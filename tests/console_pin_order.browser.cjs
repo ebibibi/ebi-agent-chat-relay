@@ -1,15 +1,12 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 async function setup(t,width){
  const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width,height:900},hasTouch:width<600});page.setDefaultTimeout(4000);
  const items=['A','B','C'].map((title,i)=>({id:'t'+(100+i),thread_id:String(100+i),title,priority:2,status:'idle',bucket:'idle',pinned_at:`2026-11-12T00:00:0${3-i}Z`,pin_position:null}));
  const requests=[];let fail=false;
- await page.route('http://console.test/**',async route=>{
-  const req=route.request(),p=new URL(req.url()).pathname;
-  const asset = staticAsset(p);
-  if (asset) return route.fulfill(asset);
+ await routeConsole(page, async (route, {request: req, pathname: p}) => {
   if(p.endsWith('/pin-order')){
    requests.push(req.postDataJSON());if(fail)return route.fulfill({status:400,json:{error:'Pin no longer available'}});
    const sorted=items.filter(i=>i.pinned_at).sort((a,b)=>(a.pin_position??-1)-(b.pin_position??-1)||b.pinned_at.localeCompare(a.pinned_at));

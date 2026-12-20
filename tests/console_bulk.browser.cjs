@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const fixture = (id, extra = {}) => ({id, title: `Thread ${id}`, thread_id: id,
   status: 'idle', bucket: 'idle', priority: 2, ...extra});
 async function setup(t, items) {
@@ -13,10 +13,7 @@ async function setup(t, items) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
-  await page.route('http://console.test/**', async route => {
-    const pathname = new URL(route.request().url()).pathname;
-    const asset = staticAsset(pathname);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname}) => {
     const done = pathname.match(/\/items\/([^/]+)\/done$/);
     if (done) {
       const id = decodeURIComponent(done[1]); app.requests.push(id);

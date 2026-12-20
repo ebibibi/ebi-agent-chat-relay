@@ -3,7 +3,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 const NOTES = {
   'A/Home.md': {text: [
@@ -25,11 +25,7 @@ async function launch(t) {
   const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport:{width:1280,height:900},locale:'ja-JP'});
   page.setDefaultTimeout(10000);
-  await page.route('http://console.test/**', async route => {
-    const url = new URL(route.request().url());
-    const p = url.pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {url, pathname: p}) => {
     if (p.endsWith('/workspace/file')) return route.fulfill({body:PNG,contentType:'image/png'});
     let data = {}, status = 200;
     if (p.endsWith('/board')) data = {items:[],slots:{},places:[]};

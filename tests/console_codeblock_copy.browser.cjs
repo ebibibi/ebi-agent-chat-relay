@@ -3,7 +3,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const url='https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=abc&redirect_uri=http%3A%2F%2Flocalhost&scope=openid+offline_access&state='+'x'.repeat(300);
 const content='Open this:\n```\n'+url+'\n```\nand `inline` stays plain.\n```sh\necho  "two  spaces"\nexit 0\n```';
 
@@ -20,10 +20,7 @@ async function open(t,{width,height,clipboard}){
   }
  },clipboard);
  const items=[{id:'t100',thread_id:'100',title:'Auth',status:'idle',bucket:'idle'}];
- await page.route('http://console.test/**',async route=>{
-  const name=new URL(route.request().url()).pathname;
-  const asset = staticAsset(name);
-  if (asset) return route.fulfill(asset);
+ await routeConsole(page, async (route, {pathname: name}) => {
   const data=name.endsWith('/board')?{items,slots:{},places:[]}:name.endsWith('/messages')?{messages:[{id:'1',kind:'agent',is_bot:true,content}]}:{};
   return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
  });

@@ -3,7 +3,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const path = require('node:path');
 const shot = (name) => process.env.GOALS_SHOT_DIR ? path.join(process.env.GOALS_SHOT_DIR, name) : `/tmp/${name}`;
 
@@ -12,10 +12,7 @@ async function open(browser, viewport, {forced = false} = {}) {
   const posts = [];
   let chosen = null;
   const status = () => ({enabled: forced || chosen === true, forced, chosen, store: true});
-  await page.route('http://console.test/**', async (route) => {
-    const p = new URL(route.request().url()).pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname: p}) => {
     if (p.endsWith('/preview/goal-tree') && route.request().method() === 'POST') {
       const body = JSON.parse(route.request().postData());
       posts.push(body);

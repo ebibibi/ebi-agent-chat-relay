@@ -1,8 +1,8 @@
 // A review deck opens from the menu, is answered by swipe, buttons and keys, and the answers
 // reach the server as one submission. Agent content stays inert: Markdown is sanitized and
 // HTML sits in an empty sandbox. Run: NODE_PATH=<dir with playwright> node tests/console_review.browser.cjs
-const { chromium } = require('playwright');
-const {staticAsset} = require('./console_static.cjs');
+const {runBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const shots = process.env.REVIEW_SHOTS || '';
@@ -22,18 +22,13 @@ const deck = {
   ],
 };
 const posts = [];
-(async () => {
-  const browser = await chromium.launch({headless: true, executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox']});
+runBrowser(async browser => {
   for (const viewport of [{width: 390, height: 844}, {width: 1280, height: 900}]) {
     const page = await browser.newPage({viewport, locale: 'ja-JP', hasTouch: viewport.width < 640});
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     let state = 'open';
-    await page.route('http://console.test/**', async (route) => {
-      const request = route.request();
-      const url = new URL(request.url());
-      const asset = staticAsset(url.pathname, 'image/svg+xml');
-      if (asset) return route.fulfill(asset);
+    await routeConsole(page, async (route, {request, url}) => {
       if (url.pathname === STORED) {
         assert.equal(request.headers()['authorization'], 'Bearer test-token');
         return route.fulfill({contentType: 'image/png', body: PNG});
@@ -49,7 +44,7 @@ const posts = [];
         return route.fulfill({status: 202, contentType: 'application/json', body: JSON.stringify({status: 'delivered'})});
       }
       return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
-    });
+    }, 'image/svg+xml');
     await page.goto('http://console.test/');
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem('lang', 'ja'); localStorage.setItem('token', 'test-token'); });
     await page.reload();
@@ -156,6 +151,5 @@ const posts = [];
     assert.deepEqual(errors, []);
     await page.close();
   }
-  await browser.close();
-  console.log('console_review: ok');
-})().catch((err) => { console.error(err); process.exit(1); });
+  return 'console_review: ok';
+}, {executablePath: process.env.CONSOLE_TEST_CHROMIUM});

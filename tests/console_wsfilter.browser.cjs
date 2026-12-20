@@ -3,7 +3,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 test('Workspace context filter and grouping', {timeout: 30000}, async t => {
   const browser = await launchBrowser(t);
@@ -13,10 +13,7 @@ test('Workspace context filter and grouping', {timeout: 30000}, async t => {
     workspace_path:ws, workspace_source: ws ? 'pinned' : null});
   const items = [row('t1','Site fix','Work/Site'), row('t2','Site docs','Work/Site'), row('t3','Report','Work/Report'),
     row('t4','Garden','Home/Garden'), row('t5','Chat',null)];
-  await page.route('http://console.test/**', async route => {
-    const p = new URL(route.request().url()).pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname: p}) => {
     let data = {};
     if (p.endsWith('/board')) data = {items,slots:{},places:[]};
     else if (p.endsWith('/workspace/plan')) data = {available:false};

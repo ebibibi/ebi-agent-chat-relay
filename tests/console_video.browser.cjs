@@ -3,7 +3,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 test('the video tag lists ideas with their notes and opens the source thread', {timeout: 30000}, async t => {
   const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
@@ -17,10 +17,7 @@ test('the video tag lists ideas with their notes and opens the source thread', {
      tags:['video-idea'], tags_by_ai:['video-idea'], video_idea:idea},
     {id:'t2', thread_id:'2', title:'Plain', status:'waiting', bucket:'me', priority:2, tags:[]},
   ];
-  await page.route('http://console.test/**', async route => {
-    const p = new URL(route.request().url()).pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname: p}) => {
     let data = {};
     if (p.endsWith('/board')) data = {items,slots:{},places:[],views:[]};
     else if (p.endsWith('/workspace/plan')) data = {available:false};

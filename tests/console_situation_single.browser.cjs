@@ -3,8 +3,8 @@
 // see it. Only the cards, no empty "running" or "decided". A thread without a request shows
 // no panel. On a phone the panel is a tab, so the conversation keeps the screen.
 // Run: NODE_PATH=<dir with playwright> node tests/console_situation_single.browser.cjs
-const { chromium } = require('playwright');
-const {staticAsset} = require('./console_static.cjs');
+const {runBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
 const fixture = (id, title, status) => ({id, title, parent_id: null, status, thread_id: id.slice(1),
   bucket: 'me', running: false, priority: 2, focus: 100, last_activity_at: '2026-11-15T09:00:00Z'});
@@ -17,16 +17,12 @@ const card = {request_id: 51, id: 't41', thread_id: '41', item_title: items[0].t
   detail: {about: 'a', now: 'b', ask: 'c', choices: 'd', recommendation: 'e', materials: 'f', deadline: 'g'}};
 const secretary = {decide: [card], decide_more: 0, review: [], review_more: 0, unexplained: [], unexplained_more: 0,
   working: [], working_more: 0, done_today: [], calm: false};
-(async () => {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+runBrowser(async browser => {
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     const page = await browser.newPage({viewport: {width, height}, locale: 'ja-JP'});
     const errors = [], sent = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.route('http://console.test/**', async (route) => {
-      const pathname = new URL(route.request().url()).pathname;
-      const asset = staticAsset(pathname, 'image/svg+xml');
-      if (asset) return route.fulfill(asset);
+    await routeConsole(page, async (route, {pathname}) => {
       let data = {};
       if (pathname.endsWith('/reply')) { sent.push(route.request().postDataJSON()); data = {delivery: 'queued'}; }
       else if (pathname.endsWith('/secretary/events')) return route.fulfill({status: 204, body: ''});
@@ -34,7 +30,7 @@ const secretary = {decide: [card], decide_more: 0, review: [], review_more: 0, u
       else if (pathname.endsWith('/board')) data = {items, slots: {}, places: [], secretary};
       else if (pathname.endsWith('/messages')) data = {messages: [{id: 1, kind: 'agent', author: 'AI', content: '判断カードに追加しました。', created_at: '2026-11-15T08:00:00Z'}]};
       return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
-    });
+    }, 'image/svg+xml');
     await page.goto('http://console.test/');
     await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.removeItem('situationHidden'); });
     await page.reload();
@@ -77,6 +73,5 @@ const secretary = {decide: [card], decide_more: 0, review: [], review_more: 0, u
     assert.deepEqual(errors, []);
     await page.close();
   }
-  await browser.close();
-  console.log('A single thread shows its decision request beside the conversation: passed');
-})().catch((e) => { console.error(e); process.exit(1); });
+  return 'A single thread shows its decision request beside the conversation: passed';
+});

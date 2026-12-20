@@ -3,16 +3,13 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const item=(id,title,focus,effort,minutes,extra={})=>({id,thread_id:id.slice(1),title,status:'waiting',bucket:'me',priority:1,focus,actionable:true,effort,ai:{priority:1,minutes,next_step:'answer'},last_activity_at:'2026-10-24T01:00:00Z',...extra});
 async function open(t,width,items,replies){
  const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width,height:800},isMobile:width<900,hasTouch:width<900});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
- await page.route('http://console.test/**',async route=>{
-  const name=new URL(route.request().url()).pathname;
-  const asset = staticAsset(name);
-  if (asset) return route.fulfill(asset);
+ await routeConsole(page, async (route, {pathname: name}) => {
   if(name.endsWith('/reply')){const id=decodeURIComponent(name.split('/').slice(-2)[0]);replies.push(id);const it=items.find(i=>i.id===id);Object.assign(it,{status:'running',bucket:'ai',running:true,focus:null});return route.fulfill({contentType:'application/json',body:JSON.stringify({delivery:'started'})});}
   const data=name.endsWith('/board')?{items,slots:{},places:[]}:name.endsWith('/messages')?{messages:[{id:'1',kind:'agent',content:'Question for you.'}]}:{};
   return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});

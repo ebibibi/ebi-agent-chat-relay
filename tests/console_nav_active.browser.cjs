@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 test('the selected sidebar view is marked apart from hover', async t => {
   const browser = await launchBrowser(t);
@@ -12,10 +12,7 @@ test('the selected sidebar view is marked apart from hover', async t => {
   page.on('pageerror', e => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
   const items = [{id:'t1', title:'Thread 1', thread_id:'1', status:'idle', bucket:'me', priority:2}];
-  await page.route('http://console.test/**', async route => {
-    const pathname = new URL(route.request().url()).pathname;
-    const asset = staticAsset(pathname);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname}) => {
     const data = pathname.endsWith('/board') ? {items, slots:{}, places:[]} : {};
     return route.fulfill({contentType:'application/json', body:JSON.stringify(data)});
   });

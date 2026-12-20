@@ -1,7 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 for (const available of [false, true]) {
   test(`Workspace GUI with configured=${available}`, {timeout: 20000}, async t => {
     const browser = await launchBrowser(t);
@@ -11,10 +11,7 @@ for (const available of [false, true]) {
       tasks:[{line:3,text:'Ship the website',done:false}]};
     const writes = [];
     let items = [];
-    await page.route('http://console.test/**', async route => {
-      const p = new URL(route.request().url()).pathname;
-      const asset = staticAsset(p);
-      if (asset) return route.fulfill(asset);
+    await routeConsole(page, async (route, {pathname: p}) => {
       let data = {};
       if (p.endsWith('/board')) data = {items,slots:{},places:[]};
       else if (p.endsWith('/workspace')) data = {available,entries:available?[entry]:[]};

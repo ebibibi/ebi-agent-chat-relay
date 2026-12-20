@@ -3,7 +3,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 test('Note search and links in replies', {timeout: 30000}, async t => {
   const browser = await launchBrowser(t);
@@ -11,11 +11,7 @@ test('Note search and links in replies', {timeout: 30000}, async t => {
   page.setDefaultTimeout(10000);
   const opened = [];
   const items = [{id:'t1',thread_id:'1',title:'Chat',status:'waiting',bucket:'me',priority:2}];
-  await page.route('http://console.test/**', async route => {
-    const url = new URL(route.request().url());
-    const p = url.pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {url, pathname: p}) => {
     let data = {}, status = 200;
     if (p.endsWith('/board')) data = {items,slots:{},places:[]};
     else if (p.endsWith('/workspace/notes')) data = {notes:['A/Plan.md','B/Plan old.md'].filter(n => n.toLowerCase().includes(url.searchParams.get('q').toLowerCase()))};
