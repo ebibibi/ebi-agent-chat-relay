@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+
+import pytest
+from aiohttp import web
+
 from claude_discord.console import goal_tree as gt
 from claude_discord.console import goal_tree_preview as gtp
 from tests.console_sessions import AUTH, WRITE, settle
@@ -525,3 +530,59 @@ async def test_a_broad_refresh_starts_as_a_manager_in_parent_mode(
     assert "one child thread per project" in prompt
     assert "MANAGER" in prompt and "/api/spawn" in prompt and '"notify_parent": true' in prompt
     assert "done-when" in prompt and "ONE decision request" in prompt
+
+
+@pytest.mark.parametrize(("route", "other"), [(CHECK, REFRESH), (REFRESH, CHECK)])
+async def test_overlapping_starts_only_block_the_same_action_and_scope(
+    env, notes, tmp_path, monkeypatch, route, other
+):
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def hold_first(*args, **kwargs):
+        if not entered.is_set():
+            entered.set()
+            await release.wait()
+        return web.json_response({"error": "busy"}, status=503)
+
+    monkeypatch.setattr(env.console, "_start_guarded", hold_first)
+    body = {"node": "f:Work/Client/Website"}
+
+    async def post(url, data):
+        return await env.client.post(url, headers=WRITE, json=data)
+
+    async with asyncio.timeout(10):
+        first = asyncio.create_task(post(route, body))
+        try:
+            await entered.wait()
+            duplicate = await post(route, body)
+            action = route.rsplit("/", 1)[1]
+            assert duplicate.status == 409
+            assert await duplicate.json() == {"error": f"this {action} is already being started"}
+            assert (await post(other, body)).status == 503
+            assert (await post(route, {})).status == 503
+        finally:
+            release.set()
+            await first
+        assert first.result().status == 503
+        assert (await post(route, body)).status == 503
+
+
+async def test_cycle_blocks_both_manual_actions_after_validation(env, notes, tmp_path, monkeypatch):
+    from claude_discord.console.goal_tree_api import GoalTreeRoutes
+
+    setup(env, notes, tmp_path, monkeypatch)
+    preview(monkeypatch)
+    tree = GoalTreeRoutes(env.console)
+
+    async def parse(body):
+        return body, None
+
+    monkeypatch.setattr(env.console, "_json", parse)
+    async with tree.check.cycle_lock:
+        for action in (tree.check, tree.refresh):
+            assert (await action.start({"node": 42})).status == 404
+            with pytest.raises(web.HTTPConflict):
+                await action.start({})
+            assert not action._locks

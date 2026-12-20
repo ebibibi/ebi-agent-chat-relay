@@ -15,7 +15,6 @@ The table is created on first use, so a deployment gets it without any wiring.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -24,6 +23,7 @@ from aiohttp import web
 
 from claude_code_core.sqlite_pool import connect as pooled_connect
 
+from .thread_start import capture_fields, started_item_id
 from .uploads import with_attachments
 from .vault import VaultError
 from .work_repo import WorkItemError
@@ -228,23 +228,15 @@ class NoteAskRoutes:
         # The title names what was asked, not the attachment list under it.
         words = (text if heading_text is None else heading_text) or "📎"
         heading = _title(path, words) if title is None else _goal_title(title, words)
-        fields: dict[str, Any] = {"title": heading, "note": text}
-        if entry is not None:
-            # The person chose the note, so the thread belongs where the note lives.
-            fields |= {
-                "workspace_path": entry,
-                "workspace_source": "pinned",
-                "workspace_reason": REASON,
-            }
+        fields = capture_fields(heading, text, entry, REASON)
         try:
             item = await self.server.work_repo.create_capture(fields)
         except WorkItemError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         response = await self.server._start_guarded(item.id, {}, who, note=brief)
-        if response.status == 201:
-            started = _payload(response).get("item") or {}
-            if started.get("id"):
-                await self.links.link(path, started["id"])
+        started = started_item_id(response, logger, "note thread")
+        if started:
+            await self.links.link(path, started)
         return response
 
     async def threads(self, request: web.Request) -> web.Response:
@@ -270,12 +262,3 @@ class NoteAskRoutes:
                 for i in board[:MAX_LISTED]
             ]
         return web.json_response({"revision": note["revision"], "threads": listed})
-
-
-def _payload(response: web.Response) -> dict[str, Any]:
-    try:
-        data = json.loads(response.text or "{}")
-    except ValueError:
-        logger.warning("console: a started note thread answered without JSON")
-        return {}
-    return data if isinstance(data, dict) else {}
