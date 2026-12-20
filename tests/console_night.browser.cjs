@@ -60,11 +60,12 @@ runBrowser(async browser => {
     document.body.append(box);
     await window.ConsoleNight.insert(box);
     const first = {value: box.value, selected: box.value.slice(box.selectionStart, box.selectionEnd)};
-    box.value = '先に書いたこと';
+    box.value = '先に書いた［こと］  ';
     await window.ConsoleNight.insert(box);
-    return {...first, kept: box.value.startsWith('先に書いたこと\n\n目的')};
+    return {...first, appended: box.value, draftBlank: box.value.slice(box.selectionStart, box.selectionEnd)};
   });
-  assert.deepEqual(filled, {value: TEMPLATE, selected: '［成果］', kept: true});
+  assert.deepEqual(filled, {value: TEMPLATE, selected: '［成果］',
+    appended: '先に書いた［こと］\n\n' + TEMPLATE, draftBlank: '［こと］'});
 
   // Quiet hours: off by default, then a window covering now with an urgent keyword.
   const quiet = await page.evaluate(() => window.ConsoleNight.quietNow());

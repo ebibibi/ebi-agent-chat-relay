@@ -37,6 +37,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ..background import BackgroundWorker, repeat
+from .board import item_title
 from .console_state import ConsoleStateRepository
 from .night import NightSettings
 
@@ -269,10 +270,6 @@ class BoardMemory:
     requests: set[str] = field(default_factory=set)
 
 
-def _title(item: Mapping[str, Any]) -> str:
-    return str(item.get("title") or item.get("thread_name") or item.get("id") or "")
-
-
 def detect(
     memory: BoardMemory | None,
     items: Iterable[Mapping[str, Any]],
@@ -294,7 +291,7 @@ def detect(
             continue
         if item.get("bucket") == "snoozed":
             continue
-        events[item_id] = PushEvent(item_id, _title(item), status, status=status)
+        events[item_id] = PushEvent(item_id, item_title(item), status, status=status)
     for request in requests:
         if str(request.get("id")) in memory.requests:
             continue
@@ -304,7 +301,7 @@ def detect(
         item_id = str(item["id"])
         # A card says more than the status it came with: one message, about the card.
         events[item_id] = PushEvent(
-            item_id, _title(item), EVENT_DECISION, status=str(item.get("status") or "")
+            item_id, item_title(item), EVENT_DECISION, status=str(item.get("status") or "")
         )
     return list(events.values()), now
 

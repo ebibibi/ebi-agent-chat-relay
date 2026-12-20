@@ -20,20 +20,20 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, time
-from pathlib import Path
 from typing import Any
+
+from .templates import MAX_TEMPLATE_CHARS as MAX_TEMPLATE_CHARS
+from .templates import template_override
 
 logger = logging.getLogger(__name__)
 
 #: The Console state key the settings are stored under (JSON).
 STATE_NIGHT = "night"
 TEMPLATE_ENV = "CCDB_NIGHT_TEMPLATE_FILE"
-MAX_TEMPLATE_CHARS = 4000
 MAX_KEYWORDS = 20
 MAX_KEYWORD_CHARS = 40
 MAX_PLACE_CHARS = 200
@@ -73,19 +73,8 @@ TEMPLATES: dict[str, str] = {
 
 def night_template(lang: str = "ja", env: Mapping[str, str] | None = None) -> str:
     """The night-instruction text: the deployment's file when it is readable, else built in."""
-    env = os.environ if env is None else env
-    path = (env.get(TEMPLATE_ENV) or "").strip()
-    if path:
-        try:
-            text = Path(path).expanduser().read_text(encoding="utf-8").strip()
-        except (OSError, UnicodeDecodeError):
-            logger.warning(
-                "night: %s=%s is not readable; using the built-in template", TEMPLATE_ENV, path
-            )
-        else:
-            if text:
-                return text[:MAX_TEMPLATE_CHARS] + "\n"
-    return TEMPLATES.get(lang, TEMPLATES["en"])
+    override = template_override(env, TEMPLATE_ENV, logger, "night")
+    return override or TEMPLATES.get(lang, TEMPLATES["en"])
 
 
 class NightSettingsError(ValueError):

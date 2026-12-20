@@ -13,14 +13,14 @@ the same line labels the row. A deployment's own file follows the same conventio
 from __future__ import annotations
 
 import logging
-import os
 from collections.abc import Mapping
-from pathlib import Path
+
+from .templates import MAX_TEMPLATE_CHARS as MAX_TEMPLATE_CHARS
+from .templates import template_override
 
 logger = logging.getLogger(__name__)
 
 TEMPLATE_ENV = "CCDB_HTML_BRIEF_TEMPLATE_FILE"
-MAX_TEMPLATE_CHARS = 4000
 
 TEMPLATES = {
     "ja": (
@@ -52,16 +52,5 @@ TEMPLATES = {
 
 def html_brief_template(lang: str = "ja", env: Mapping[str, str] | None = None) -> str:
     """The 📄 text: the deployment's file when it is readable, else built in."""
-    env = os.environ if env is None else env
-    path = (env.get(TEMPLATE_ENV) or "").strip()
-    if path:
-        try:
-            text = Path(path).expanduser().read_text(encoding="utf-8").strip()
-        except (OSError, UnicodeDecodeError):
-            logger.warning(
-                "html brief: %s=%s is not readable; using the built-in template", TEMPLATE_ENV, path
-            )
-        else:
-            if text:
-                return text[:MAX_TEMPLATE_CHARS] + "\n"
-    return TEMPLATES.get(lang, TEMPLATES["en"])
+    override = template_override(env, TEMPLATE_ENV, logger, "html brief")
+    return override or TEMPLATES.get(lang, TEMPLATES["en"])

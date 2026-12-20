@@ -36,7 +36,9 @@ from typing import Any
 
 from ..background import repeat
 from ..timestamps import format_timestamp, parse_timestamp
+from .board import item_title
 from .console_state import ConsoleStateRepository
+from .night import DEFAULT_SHIFT_LIMIT
 
 logger = logging.getLogger(__name__)
 
@@ -58,8 +60,8 @@ DEFAULT_SCOPE = {
 }
 
 
-def _title(item: Mapping[str, Any]) -> str:
-    return str(item.get("title") or item.get("thread_name") or item.get("id") or "")
+def _asking_threads(requests: Iterable[Mapping[str, Any]]) -> set[str]:
+    return {str(r.get("thread_id")) for r in requests if not r.get("deferred_at")}
 
 
 def eligible(
@@ -106,7 +108,7 @@ def pick(
     now: datetime,
 ) -> list[Mapping[str, Any]]:
     """The items the night shift takes, most important first, at most *limit*."""
-    asking = {str(r.get("thread_id")) for r in requests if not r.get("deferred_at")}
+    asking = _asking_threads(requests)
     held = {str(w) for w in waiting}
     skip = set(recent)
     chosen = [
@@ -227,14 +229,14 @@ class NightShift:
         async with self._lock:
             now = self._clock()
             previous = await self.current() or {}
+            kept = [e for e in previous.get("items") or [] if e.get("state") == SENT]
             recent = {
                 str(e.get("id"))
-                for e in previous.get("items") or []
-                if e.get("state") == SENT
-                and (at := parse_timestamp(e.get("sent_at"))) is not None
+                for e in kept
+                if (at := parse_timestamp(e.get("sent_at"))) is not None
                 and now - at < timedelta(hours=REPEAT_HOURS)
             }
-            limit = await self._limit() if self._limit is not None else 8
+            limit = await self._limit() if self._limit is not None else DEFAULT_SHIFT_LIMIT
             chosen = pick(
                 await self._board(),
                 await self._requests(),
@@ -243,7 +245,6 @@ class NightShift:
                 limit=limit,
                 now=now,
             )
-            kept = [e for e in previous.get("items") or [] if e.get("state") == SENT]
             shift = {
                 "started_at": format_timestamp(now),
                 "dispatch_at": format_timestamp(now + timedelta(seconds=GRACE_SECONDS)),
@@ -253,7 +254,7 @@ class NightShift:
                 "limit": limit,
                 "items": kept
                 + [
-                    {"id": str(i["id"]), "title": _title(i), "state": PLANNED, "sent_at": None}
+                    {"id": str(i["id"]), "title": item_title(i), "state": PLANNED, "sent_at": None}
                     for i in chosen
                 ],
             }
@@ -285,8 +286,7 @@ class NightShift:
             if not planned or due is None or now < due:
                 return 0
             items = {str(i.get("id")): i for i in await self._board()}
-            requests = await self._requests()
-            asking = {str(r.get("thread_id")) for r in requests if not r.get("deferred_at")}
+            asking = _asking_threads(await self._requests())
             waiting = {str(t) for t in await self._held_threads()}
             lang = shift.get("lang") or "ja"
             labels = await self._scopes() if self._scopes is not None else ()
