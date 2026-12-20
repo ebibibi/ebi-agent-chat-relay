@@ -10,6 +10,8 @@ from pathlib import Path
 from .console.workspace import Workspace
 
 WARNINGS = {
+    "vault_queued": "All pending session tips have delivery requests. Integration is unverified.",
+    "vault_partial": "Only some pending branches have delivery requests. Check the others.",
     "vault_dirty": "A session checkout contains uncommitted notes.",
     "vault_unmerged": "A session branch has commits outside the configured Vault checkout.",
     "vault_unverified": "Git could not verify the session notes.",
@@ -34,22 +36,40 @@ def check_vault(thread_id: int) -> str | None:
     try:
         # %(worktreepath) also works on Git versions without worktree list -z.
         records = _git(
-            root, "for-each-ref", "--format=%(refname)%00%(worktreepath)%00", prefix, prefix + "-*"
+            root,
+            "for-each-ref",
+            "--format=%(refname)%00%(objectname)%00%(worktreepath)%00",
+            prefix,
+            prefix + "-*",
         )
         if not records:
             return None
         refs = []
-        for record in records.split(b"\0\n"):
-            ref, _, path = record.partition(b"\0")
+        for record in records.removesuffix(b"\0\n").split(b"\0\n"):
+            ref, oid, path = record.split(b"\0", 2)
             name = os.fsdecode(ref)
             if name == prefix or name.startswith(prefix + "-"):
-                refs.append(name)
+                refs.append(oid.decode("ascii"))
                 if path and _dirty(Path(os.fsdecode(path))):
                     return "vault_dirty"
         # Include refs whose worktrees have already disappeared.
-        if refs and _git(root, "rev-list", "-1", *refs, "^HEAD", "--"):
+        if refs:
+            head = _git(root, "rev-parse", "HEAD").strip().decode("ascii")
+            pending = {tip for tip in refs if _git(root, "rev-list", "-1", tip, "^" + head, "--")}
+            if not pending:
+                return None
+            requests = set(
+                _git(
+                    root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/vault-ready/"
+                ).splitlines()
+            )
+            queued = {
+                tip for tip in pending if f"refs/vault-ready/{tip} {tip}".encode() in requests
+            }
+            if queued:
+                return "vault_queued" if queued == pending else "vault_partial"
             return "vault_unmerged"
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, ValueError):
         return "vault_unverified"
     return None
 

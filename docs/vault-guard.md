@@ -26,3 +26,13 @@ in the primary checkout. A push alone does not clear the guard. Squash or
 cherry-pick can leave a warning because commit ancestry differs. Review these
 cases manually. The guard neither fetches nor merges. Remote-only branches and
 edits on unrelated branches are outside its scope.
+
+A local delivery service can advertise a submitted commit by setting
+`refs/vault-ready/<full-commit-id>` to that exact commit. The Relay reads
+these refs only. If every outstanding session tip has a request, the notice
+is informational (`vault_queued`). A mix of submitted and uncovered tips
+requires review (`vault_partial`). Both still block automatic completion
+and cleanup. A request proves neither service health nor integration.
+Check the consumer before registering a wait. For local-only repositories
+with Workspace managed delivery enabled, follow the installed SAVE.md
+instructions to deliver eligible commits directly and verify their contents.
