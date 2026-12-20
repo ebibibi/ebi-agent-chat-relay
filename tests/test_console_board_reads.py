@@ -13,7 +13,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from claude_code_core import sqlite_pool
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.board import ThreadSnapshot, trim_done
 from claude_discord.console.conversations import ConversationRepository
@@ -24,6 +23,7 @@ from claude_discord.console.triage import TriageRepository
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.lineage_repo import ThreadLineageRepository
 from claude_discord.database.models import init_db
+from tests.sqlite_helpers import transaction
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -65,7 +65,6 @@ async def console(tmp_path, monkeypatch):
     )
     yield server
     await server._db_version.close()
-    await sqlite_pool.close_all()
 
 
 def _talk(db: sqlite3.Connection, key: int, *, active: float, created: float = 100) -> None:
@@ -93,8 +92,8 @@ def _item(
     )
 
 
-def _connect(console: ConsoleServer) -> sqlite3.Connection:
-    return sqlite3.connect(console.work_repo.db_path)
+def _connect(console: ConsoleServer):
+    return transaction(console.work_repo.db_path)
 
 
 async def _recent_ids(console: ConsoleServer) -> set[str]:
@@ -265,19 +264,18 @@ async def test_version_moves_on_a_commit_and_on_a_replaced_file(tmp_path: Path) 
     version = DbVersion(path)
     assert await version.read() is None  # no database yet, and none is created
     assert not os.path.exists(path)
-    with sqlite3.connect(path) as db:
+    with transaction(path) as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TABLE t (x)")
     first = await version.read()
     assert first is not None
     assert await version.read() == first
-    with sqlite3.connect(path) as db:
+    with transaction(path) as db:
         db.execute("INSERT INTO t VALUES (1)")
     second = await version.read()
     assert second not in (None, first)
     other = str(tmp_path / "b.db")
-    sqlite3.connect(other).close()
-    with sqlite3.connect(other) as db:
+    with transaction(other) as db:
         db.execute("CREATE TABLE t (x)")
     os.replace(other, path)
     assert await version.read() not in (None, first, second)

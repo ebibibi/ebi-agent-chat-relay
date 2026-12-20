@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from claude_code_core import sqlite_pool
 from claude_discord.database.notification_repo import NotificationRepository
 from claude_discord.ext.api_server import ApiServer
 from claude_discord.thread_marker import family_code
@@ -19,8 +18,7 @@ from claude_discord.thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
 async def repo(tmp_path):
     repo = NotificationRepository(str(tmp_path / "notifications.db"))
     await repo.init_db()
-    yield repo
-    await sqlite_pool.close_all()
+    return repo
 
 
 @pytest.fixture

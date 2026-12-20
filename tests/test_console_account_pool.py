@@ -8,8 +8,6 @@ console host plans, records and fails over a turn the way a Discord thread does.
 
 from __future__ import annotations
 
-import asyncio
-import sqlite3
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -22,14 +20,8 @@ from claude_discord.console.host import ConsoleSessionHost
 from claude_discord.console.surface import ConsoleFrontend
 from claude_discord.database.frontend_thread_repo import FrontendThreadRepository
 from claude_discord.database.models import init_db
-
-
-class FakeSessions:
-    def __init__(self) -> None:
-        self.records: dict[int, SimpleNamespace] = {}
-
-    async def get(self, key: int) -> SimpleNamespace | None:
-        return self.records.get(key)
+from tests.console_sessions import FakeSessions, backend_settings, settle
+from tests.sqlite_helpers import transaction
 
 
 def _plan(profile: str, *, moved_from: str | None = None) -> TurnPlan:
@@ -41,11 +33,6 @@ def _plan(profile: str, *, moved_from: str | None = None) -> TurnPlan:
         session_id=None,
         moved_from=moved_from,
     )
-
-
-async def _settle(host: ConsoleSessionHost) -> None:
-    while host._tasks:
-        await asyncio.gather(*list(host._tasks), return_exceptions=True)
 
 
 @pytest.fixture
@@ -71,11 +58,7 @@ async def env(tmp_path, monkeypatch):
         )
         return f"s{len(runs)}"
 
-    settings = MagicMock()
-    settings.current_backend = AsyncMock(return_value="codex")
-    settings.current_model = AsyncMock(return_value="gpt-5.5")
-    settings.current_effort = AsyncMock(return_value=None)
-    settings.repo = None
+    settings = backend_settings("codex", "gpt-5.5")
     factory = MagicMock()
     factory.codex_command = "codex"
     factory.build.side_effect = lambda **kw: SimpleNamespace(
@@ -116,7 +99,7 @@ async def _transcript(env, key: int) -> list:
 async def test_console_turn_runs_on_the_pool_profile(env) -> None:
     host = env.make_host()
     key = await host.start(external_id="w1", title="t", prompt="hi", author="me")
-    await _settle(host)
+    await settle(host, return_exceptions=True)
 
     [run] = env.runs
     env.router.plan_turn.assert_awaited_once_with(backend="codex", thread_id=key, session_id=None)
@@ -131,7 +114,7 @@ async def test_console_turn_moved_to_another_profile_says_so(env) -> None:
     env.router.plan_turn.return_value = _plan("spare", moved_from="work")
     host = env.make_host()
     key = await host.start(external_id="w2", title="t", prompt="hi", author="me")
-    await _settle(host)
+    await settle(host, return_exceptions=True)
 
     texts = [m.content for m in await _transcript(env, key)]
     assert any("`work` → `spare`" in t for t in texts)
@@ -144,7 +127,7 @@ async def test_console_turn_retries_once_on_the_next_profile(env) -> None:
     ]
     host = env.make_host()
     key = await host.start(external_id="w3", title="t", prompt="hi", author="me")
-    await _settle(host)
+    await settle(host, return_exceptions=True)
 
     # The original turn and exactly one retry, both with the person's prompt.
     assert [r.prompt for r in env.runs] == ["hi", "hi"]
@@ -159,7 +142,7 @@ async def test_planning_failure_still_runs_the_turn(env) -> None:
     env.router.plan_turn.side_effect = RuntimeError("pool db locked")
     host = env.make_host()
     await host.start(external_id="w4", title="t", prompt="hi", author="me")
-    await _settle(host)
+    await settle(host, return_exceptions=True)
 
     [run] = env.runs
     assert run.account_turn is None
@@ -169,7 +152,7 @@ async def test_planning_failure_still_runs_the_turn(env) -> None:
 async def test_without_a_pool_nothing_changes(env) -> None:
     host = env.make_host(account_router=None)
     await host.start(external_id="w5", title="t", prompt="hi", author="me")
-    await _settle(host)
+    await settle(host, return_exceptions=True)
 
     [run] = env.runs
     assert run.account_turn is None
@@ -179,7 +162,7 @@ async def test_without_a_pool_nothing_changes(env) -> None:
 async def test_agent_messages_carry_the_model(env) -> None:
     host = env.make_host(account_router=None)
     key = await host.start(external_id="w6", title="t", prompt="hi", author="me")
-    await _settle(host)
+    await settle(host, return_exceptions=True)
 
     by_author = {m.author: m.as_dict()["model"] for m in await _transcript(env, key)}
     assert by_author == {"me": None, "agent": "gpt-5.5"}
@@ -189,7 +172,7 @@ async def test_without_a_model_the_backend_is_shown(env) -> None:
     env.settings.current_model.return_value = None
     host = env.make_host(account_router=None)
     key = await host.start(external_id="w7", title="t", prompt="hi", author="me")
-    await _settle(host)
+    await settle(host, return_exceptions=True)
 
     [agent] = [m for m in await _transcript(env, key) if m.is_bot]
     assert agent.model == "codex"
@@ -197,7 +180,7 @@ async def test_without_a_model_the_backend_is_shown(env) -> None:
 
 async def test_an_existing_transcript_gains_the_model_column(tmp_path) -> None:
     db = str(tmp_path / "old.db")
-    with sqlite3.connect(db) as conn:
+    with transaction(db) as conn:
         conn.executescript(
             "CREATE TABLE console_messages (id INTEGER PRIMARY KEY AUTOINCREMENT,"
             " thread_key INTEGER NOT NULL, author TEXT NOT NULL, is_bot INTEGER NOT NULL,"
@@ -231,12 +214,12 @@ async def test_backend_switch_reads_the_transcript_from_the_pool_profile(
     env.router.pinned_home.return_value = profile_home
     host = env.make_host()
     key = await host.start(external_id="w8", title="t", prompt="hi", author="me")
-    await _settle(host)
+    await settle(host, return_exceptions=True)
     env.sessions.records[key] = SimpleNamespace(
         session_id="s-claude", backend="claude", working_dir=None
     )
     await host.reply(key, "next", "me")
-    await _settle(host)
+    await settle(host, return_exceptions=True)
 
     env.router.pinned_home.assert_awaited_with(key, "claude")
     assert readers[-1]._claude_sessions_root == profile_home / "projects"

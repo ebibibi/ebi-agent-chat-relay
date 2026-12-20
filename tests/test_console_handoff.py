@@ -1,7 +1,7 @@
 from claude_discord.console.handoff import instruction, summarize
 from claude_discord.console.workspace import Workspace
-from tests.test_console_conversations import AUTH, WRITE
-from tests.test_console_conversations import env as conversation_env
+from tests.console_sessions import AUTH, WRITE
+from tests.console_sessions import env as env
 from tests.test_console_workspace import notes as workspace_notes
 
 
@@ -42,7 +42,6 @@ def test_started_task_requires_unique_full_text_and_provenance():
     )
 
 
-env = conversation_env
 notes = workspace_notes
 
 

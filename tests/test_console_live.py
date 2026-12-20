@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import re
 from pathlib import Path
 from urllib.parse import unquote
@@ -17,6 +16,7 @@ from claude_discord.console.messages import with_kind
 from claude_discord.console.surface import ConsoleFrontend
 from claude_discord.database.frontend_thread_repo import FrontendThreadRepository
 from claude_discord.database.models import init_db
+from tests.console_sessions import backend_settings, settle
 
 
 @pytest.fixture
@@ -169,11 +169,7 @@ async def test_the_host_clears_live_state_when_the_turn_ends(tmp_path) -> None:
         await config.surface.set_status(StatusKind.THINKING)
         seen.append(frontend.live.get(config.surface.thread_key).as_dict())
 
-    settings = MagicMock()
-    settings.current_backend = AsyncMock(return_value="claude")
-    settings.current_model = AsyncMock(return_value=None)
-    settings.current_effort = AsyncMock(return_value=None)
-    settings.repo = None
+    settings = backend_settings()
     sessions = MagicMock()
     sessions.get = AsyncMock(return_value=None)
     host = ConsoleSessionHost(
@@ -184,7 +180,6 @@ async def test_the_host_clears_live_state_when_the_turn_ends(tmp_path) -> None:
         run_session=run_session,
     )
     key = await host.start(external_id="c1", title="t", prompt="p", author="me")
-    while host._tasks:
-        await asyncio.gather(*list(host._tasks))
+    await settle(host)
     assert seen[0]["status"] == "thinking"
     assert frontend.live.get(key) is None

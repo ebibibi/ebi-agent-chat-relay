@@ -10,13 +10,11 @@ import pytest
 from aiohttp import web
 
 from tests.test_console_boards import API, AUTH, WRITE, preview
-from tests.test_console_boards import _close_pooled_connections as pooled
 from tests.test_console_boards import console as board_console
 from tests.test_console_boards import repo as pages
 from tests.test_console_goals_api import notes as vault_notes
 from tests.test_console_goals_api import setup
 
-close_connections = pooled
 console = board_console
 repo = pages
 notes = vault_notes

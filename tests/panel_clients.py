@@ -6,7 +6,6 @@ import aiosqlite
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from claude_code_core import sqlite_pool
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import ConsoleServer
 from claude_discord.console.work_repo import WorkItemRepository
@@ -23,8 +22,7 @@ WRITE = {**AUTH, "X-Console-Request": "1"}
 async def page_repo(tmp_path):
     pages = PageRepository(str(tmp_path / "sessions.db"))
     await pages.init_db()
-    yield pages
-    await sqlite_pool.close_all()
+    return pages
 
 
 def _api(repo: PageRepository | SwitchRepository) -> ApiServer:
@@ -85,5 +83,4 @@ async def legacy_page_repo(tmp_path):
         await conn.commit()
     pages = PageRepository(db)
     await pages.init_db()
-    yield pages
-    await sqlite_pool.close_all()
+    return pages

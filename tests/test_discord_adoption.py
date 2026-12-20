@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 from pathlib import Path
 
 import pytest
@@ -11,6 +10,7 @@ from claude_discord.console import discord_adoption as adoption
 from claude_discord.console.conversations import ConversationRepository
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.models import init_db
+from tests.sqlite_helpers import transaction
 
 DISCORD = 1580218870642507937
 CHILD = 1580218870642500001
@@ -24,45 +24,46 @@ async def db(tmp_path: Path) -> str:
     await init_db(path)
     await ConversationRepository(path).init_db()
     await WorkItemRepository(path).init_db()
-    con = sqlite3.connect(path)
-    con.executemany(
-        "INSERT INTO sessions (thread_id, session_id, origin) VALUES (?, ?, ?)",
-        [(DISCORD, "s-discord", "discord"), (CONSOLE, "s-console", "console"), (SMALL, "x", "d")],
-    )
-    con.execute(
-        "INSERT INTO frontend_threads (thread_key, frontend, external_id)"
-        " VALUES (?, 'console', 'c1')",
-        (CONSOLE,),
-    )
-    con.execute(
-        "INSERT INTO frontend_threads (thread_key, frontend, external_id) VALUES (?, 'discord', ?)",
-        (DISCORD, str(DISCORD)),
-    )
-    con.execute(
-        "INSERT INTO console_conversations VALUES (?, 'native', '2026-01-01T00:00:00Z', "
-        "'2026-01-01T00:00:00Z')",
-        (CONSOLE,),
-    )
-    con.execute(
-        "INSERT INTO thread_lineage (thread_id, parent_thread_id, family_code) VALUES (?, ?, 'AB')",
-        (CHILD, DISCORD),
-    )
-    con.execute(
-        "INSERT INTO work_items (id, thread_id, title, state, created_at, updated_at)"
-        " VALUES (?, ?, 'Known title', 'open', '2026-12-01', '2026-12-09T00:00:00Z')",
-        (f"t{DISCORD}", DISCORD),
-    )
-    con.commit()
-    con.close()
+    with transaction(path) as con:
+        con.executemany(
+            "INSERT INTO sessions (thread_id, session_id, origin) VALUES (?, ?, ?)",
+            [
+                (DISCORD, "s-discord", "discord"),
+                (CONSOLE, "s-console", "console"),
+                (SMALL, "x", "d"),
+            ],
+        )
+        con.execute(
+            "INSERT INTO frontend_threads (thread_key, frontend, external_id)"
+            " VALUES (?, 'console', 'c1')",
+            (CONSOLE,),
+        )
+        con.execute(
+            "INSERT INTO frontend_threads (thread_key, frontend, external_id)"
+            " VALUES (?, 'discord', ?)",
+            (DISCORD, str(DISCORD)),
+        )
+        con.execute(
+            "INSERT INTO console_conversations VALUES (?, 'native', '2026-01-01T00:00:00Z', "
+            "'2026-01-01T00:00:00Z')",
+            (CONSOLE,),
+        )
+        con.execute(
+            "INSERT INTO thread_lineage (thread_id, parent_thread_id, family_code)"
+            " VALUES (?, ?, 'AB')",
+            (CHILD, DISCORD),
+        )
+        con.execute(
+            "INSERT INTO work_items (id, thread_id, title, state, created_at, updated_at)"
+            " VALUES (?, ?, 'Known title', 'open', '2026-12-01', '2026-12-09T00:00:00Z')",
+            (f"t{DISCORD}", DISCORD),
+        )
     return path
 
 
 def _rows(path: str, sql: str, *args: object) -> list[tuple[object, ...]]:
-    con = sqlite3.connect(path)
-    try:
+    with transaction(path) as con:
         return con.execute(sql, args).fetchall()
-    finally:
-        con.close()
 
 
 class FakeReader:

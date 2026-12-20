@@ -14,13 +14,6 @@ from claude_code_core.sqlite_pool import connect
 from claude_discord.database.situation_repo import ThreadSituationRepository
 
 
-@pytest.fixture(autouse=True)
-async def _clean_pool():
-    await sqlite_pool.close_all()
-    yield
-    await sqlite_pool.close_all()
-
-
 async def _make(path: Path) -> str:
     async with aiosqlite.connect(path) as db:
         await db.execute("CREATE TABLE t (v TEXT)")

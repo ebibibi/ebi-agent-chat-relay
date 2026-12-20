@@ -306,6 +306,8 @@ async def test_turning_passkeys_off_ends_their_sessions(tmp_path, monkeypatch) -
     session = await store.create_session("passkey:laptop", ConsoleAuthConfig().session_lifetime)
     api = MagicMock()
     api.session_repo.db_path = db
+    api.decision_repo = None  # A bare MagicMock would start an unrelated board poll.
+    monkeypatch.setenv("CCDB_CONSOLE_TRIAGE", "0")  # Keep startup independent of local CLIs.
     monkeypatch.setenv("CCDB_CONSOLE_PORT", "0")
     monkeypatch.setenv("CCDB_CONSOLE_PASSKEYS", "0")
     monkeypatch.setenv("CCDB_CONSOLE_TOKEN", "t" * 40)

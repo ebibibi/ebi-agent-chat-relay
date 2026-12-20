@@ -22,11 +22,11 @@ from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.decision_repo import DecisionRequestRepository
 from claude_discord.decision_request import parse_request
 from claude_discord.thread_marker import OUTCOME_WAITING
-from tests.test_console_conversations import AUTH, WRITE, _settle, _start
-from tests.test_console_conversations import env as conversation_env
+from tests.console_sessions import AUTH, WRITE
+from tests.console_sessions import env as env
+from tests.console_sessions import settle as _settle
+from tests.console_sessions import start_conversation as _start
 from tests.test_decision_requests import _good
-
-env = conversation_env
 
 # 12:00 in Tokyo, so "today" is the same date in UTC and in local time for the fixtures.
 NOW = datetime(2026, 11, 14, 3, 0, tzinfo=UTC)

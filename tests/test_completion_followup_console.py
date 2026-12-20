@@ -10,12 +10,11 @@ import pytest
 from claude_discord.console import completion_followup as cf
 from claude_discord.console.work_repo import STATE_DONE
 from claude_discord.console.workspace import Workspace
+from tests.console_sessions import WRITE, settle
+from tests.console_sessions import env as env
 from tests.test_completion_followup import MemoryRepo
-from tests.test_console_conversations import WRITE, _settle
-from tests.test_console_conversations import env as conversation_env
 from tests.test_console_workspace import notes as workspace_notes
 
-env = conversation_env
 notes = workspace_notes
 
 
@@ -58,7 +57,7 @@ async def _started_item(env) -> str:
         json={"title": "Ship it", "workspace_path": "Work/Client/Website", "start": True},
     )
     item_id = (await created.json())["item"]["id"]
-    await _settle(env.host)
+    await settle(env.host)
     return item_id
 
 
@@ -78,7 +77,7 @@ async def test_done_starts_a_followup_that_closes_itself(env, followup_on) -> No
     assert "path" not in workspace
     assert env.console.workspace.entry("Work/Client/Website")["tasks"][0]["done"] is False
 
-    await _settle(env.host)
+    await settle(env.host)
     prompt = env.runs[-1].prompt
     assert "AUTOMATIC POST-COMPLETION NOTE UPDATE" in prompt
     assert "Work/Client/Website" in prompt and "ship the website" in prompt
@@ -104,7 +103,7 @@ async def test_archived_workspace_binding_does_not_block_completion_followup(
     workspace = await _done(env, item_id)
 
     assert workspace["followup"]["status"] == "started"
-    await _settle(env.host)
+    await settle(env.host)
     assert "AUTOMATIC POST-COMPLETION NOTE UPDATE" in env.runs[-1].prompt
     assert "Keep the goal context" in env.runs[-1].prompt
     # The transcript may still quote an old brief; newly gathered context omits it.
@@ -117,14 +116,14 @@ async def test_archived_workspace_binding_does_not_block_completion_followup(
 async def test_reopen_and_done_without_new_turns_uses_the_mirror(env, followup_on) -> None:
     item_id = await _started_item(env)
     await _done(env, item_id)
-    await _settle(env.host)
+    await settle(env.host)
     runs = len(env.runs)
     await env.client.post(f"/console/api/items/{item_id}/reopen", json={}, headers=WRITE)
 
     workspace = await _done(env, item_id)
     assert workspace["followup"] == {"status": "skipped", "reason": "no new turns"}
     assert workspace["path"] == "Work/Client/Website"
-    await _settle(env.host)
+    await settle(env.host)
     assert len(env.runs) == runs
 
 
@@ -167,7 +166,7 @@ async def test_open_session_files_a_fork_under_its_parent_and_reports_the_end(en
         lineage_repo=lineage,
         result_sink=sink,
     )
-    await _settle(env.host)
+    await settle(env.host)
     lineage.record.assert_awaited_once_with(key, 4242, family_code(4242))
     renamed = await env.conversations.get(4242)
     assert renamed is not None and renamed.name.startswith("✅ ")

@@ -2,27 +2,16 @@
 
 from __future__ import annotations
 
-import pytest
-
-from claude_code_core import sqlite_pool
 from claude_discord.console import goal_tree as gt
 from claude_discord.console import goal_tree_preview as gtp
-from tests.test_console_conversations import AUTH, WRITE
-from tests.test_console_conversations import env as conversation_env
+from tests.console_sessions import AUTH, WRITE, settle
+from tests.console_sessions import env as env
 from tests.test_console_goals_api import setup
 from tests.test_console_workspace import notes as workspace_notes
 
-env = conversation_env
 notes = workspace_notes
 
 TREE = "/console/api/goals/tree"
-
-
-@pytest.fixture(autouse=True)
-async def _close_pooled_connections():
-    # Settings reads go through the shared SQLite pool; close it with this test's loop.
-    yield
-    await sqlite_pool.close_all()
 
 
 def preview(monkeypatch, on: bool = True) -> None:
@@ -321,8 +310,6 @@ CHECK = f"{TREE}/check"
 async def test_the_check_lists_mismatches_and_starts_one_thread_per_scope(
     env, notes, tmp_path, monkeypatch
 ):
-    from tests.test_console_conversations import _settle
-
     setup(env, notes, tmp_path, monkeypatch)
     preview(monkeypatch)
     # A thread started from the open task "🤖 Ship it #auto" finished; the task is unchecked.
@@ -352,7 +339,7 @@ async def test_the_check_lists_mismatches_and_starts_one_thread_per_scope(
     )
     assert started.status == 201
     item = (await started.json())["item"]
-    await _settle(env.host)
+    await settle(env.host)
     [run] = env.runs
     assert run.prompt.startswith("🔍 Website\n\nCheck where the notes and the threads disagree")
     assert "[GOAL TREE CHECK]" in run.prompt and "task_open_thread_done" in run.prompt
@@ -379,7 +366,7 @@ async def test_the_check_lists_mismatches_and_starts_one_thread_per_scope(
     await env.console.work_repo.update(item["id"], {"state": "done"})
     whole = await env.client.post(CHECK, headers=WRITE, json={"node": None, "title": "🔍 All"})
     assert whole.status == 201
-    await _settle(env.host)
+    await settle(env.host)
     assert len(env.runs) == 2
     assert (await whole.json())["item"]["workspace_path"] is None
 
@@ -446,8 +433,6 @@ REFRESH = f"{TREE}/refresh"
 async def test_a_refresh_starts_one_thread_per_scope_apart_from_the_check(
     env, notes, tmp_path, monkeypatch
 ):
-    from tests.test_console_conversations import _settle
-
     setup(env, notes, tmp_path, monkeypatch)
     preview(monkeypatch)
     bound = await _bound(env, "Worked on the launch", "Work/Client/Website")
@@ -457,7 +442,7 @@ async def test_a_refresh_starts_one_thread_per_scope_apart_from_the_check(
     )
     assert started.status == 201
     item = (await started.json())["item"]
-    await _settle(env.host)
+    await settle(env.host)
     [run] = env.runs
     assert run.prompt.startswith("🔄 Website\n\nBring the notes of Website up to date")
     assert "[GOAL TREE REFRESH]" in run.prompt
@@ -480,7 +465,7 @@ async def test_a_refresh_starts_one_thread_per_scope_apart_from_the_check(
     # A check of the same branch is its own scope, and the refresh is not its mismatch.
     check = await env.client.post(CHECK, headers=WRITE, json={"node": "f:Work/Client/Website"})
     assert check.status == 201
-    await _settle(env.host)
+    await settle(env.host)
     assert len(env.runs) == 2
     assert item["id"] not in env.runs[1].prompt
 
@@ -490,7 +475,7 @@ async def test_a_refresh_starts_one_thread_per_scope_apart_from_the_check(
     ]
     whole = await env.client.post(REFRESH, headers=WRITE, json={"node": pillar["id"]})
     assert whole.status == 201
-    await _settle(env.host)
+    await settle(env.host)
     data = await whole.json()
     assert data["item"]["workspace_path"] is None
     assert data["item"]["title"].startswith("🔄 Bring up to date: Launch the website")
@@ -514,7 +499,6 @@ async def test_a_broad_refresh_starts_as_a_manager_in_parent_mode(
     env, notes, tmp_path, monkeypatch
 ):
     from claude_discord.parent_mode import ParentModeSettings
-    from tests.test_console_conversations import _settle
 
     setup(env, notes, tmp_path, monkeypatch)
     preview(monkeypatch)
@@ -524,7 +508,7 @@ async def test_a_broad_refresh_starts_as_a_manager_in_parent_mode(
     # One project: one agent, no parent mode, but it still checks the repositories.
     one = await env.client.post(REFRESH, headers=WRITE, json={"node": "f:Work/Client/Website"})
     assert one.status == 201
-    await _settle(env.host)
+    await settle(env.host)
     one_key = int((await one.json())["item"]["thread_id"])
     assert await settings.thread_override(one_key) is None
     assert "MANAGER" not in env.runs[0].prompt
@@ -533,7 +517,7 @@ async def test_a_broad_refresh_starts_as_a_manager_in_parent_mode(
     # The whole tree: the thread is a manager before its first turn.
     whole = await env.client.post(REFRESH, headers=WRITE, json={})
     assert whole.status == 201
-    await _settle(env.host)
+    await settle(env.host)
     data = await whole.json()
     key = int(data["item"]["thread_id"])
     assert await settings.thread_override(key) is True
