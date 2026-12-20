@@ -7,8 +7,7 @@ Covers:
 
 from __future__ import annotations
 
-import os
-import tempfile
+from collections.abc import AsyncIterator
 from unittest.mock import MagicMock
 
 import pytest
@@ -16,7 +15,6 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.concurrency import SessionRegistry
 from claude_discord.database.claims_repo import ClaimRepository, normalize_resource
-from claude_discord.database.models import init_db
 from claude_discord.database.notification_repo import NotificationRepository
 from claude_discord.ext.api_server import ApiServer
 
@@ -28,17 +26,8 @@ RESOURCE = "repo:ccdb#issue-123"
 
 
 @pytest.fixture
-async def db_path() -> str:
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    await init_db(path)
-    yield path
-    os.unlink(path)
-
-
-@pytest.fixture
-async def claims_repo(db_path: str) -> ClaimRepository:
-    return ClaimRepository(db_path)
+async def claims_repo(api_db_path: str) -> ClaimRepository:
+    return ClaimRepository(api_db_path)
 
 
 @pytest.fixture
@@ -51,20 +40,18 @@ def bot() -> MagicMock:
 
 
 @pytest.fixture
-async def api_client(db_path: str, bot: MagicMock) -> TestClient:
-    notif_repo = NotificationRepository(db_path)
-    await notif_repo.init_db()
+async def api_client(
+    api_notifications: NotificationRepository, bot: MagicMock
+) -> AsyncIterator[TestClient]:
     api = ApiServer(
-        repo=notif_repo,
+        repo=api_notifications,
         bot=bot,
         host="127.0.0.1",
         port=0,
-        claims_repo=ClaimRepository(db_path),
+        claims_repo=ClaimRepository(api_notifications.db_path),
     )
-    client = TestClient(TestServer(api.app))
-    await client.start_server()
-    yield client
-    await client.close()
+    async with TestClient(TestServer(api.app)) as client:
+        yield client
 
 
 # ---------------------------------------------------------------------------
@@ -238,15 +225,11 @@ async def test_delete_claim_requires_thread_id_unless_forced(api_client: TestCli
     assert resp.status == 400
 
 
-async def test_claims_endpoints_return_503_without_repo(db_path: str, bot: MagicMock) -> None:
-    notif_repo = NotificationRepository(db_path)
-    await notif_repo.init_db()
-    api = ApiServer(repo=notif_repo, bot=bot, host="127.0.0.1", port=0)
-    client = TestClient(TestServer(api.app))
-    await client.start_server()
-    try:
+async def test_claims_endpoints_return_503_without_repo(
+    api_notifications: NotificationRepository, bot: MagicMock
+) -> None:
+    api = ApiServer(repo=api_notifications, bot=bot, host="127.0.0.1", port=0)
+    async with TestClient(TestServer(api.app)) as client:
         assert (await client.get("/api/claims")).status == 503
         assert (await client.post("/api/claims", json={})).status == 503
         assert (await client.delete("/api/claims?resource=x")).status == 503
-    finally:
-        await client.close()

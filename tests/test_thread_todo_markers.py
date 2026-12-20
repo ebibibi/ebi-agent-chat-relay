@@ -5,21 +5,12 @@
 
 from __future__ import annotations
 
-import os
-import tempfile
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
-import discord
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
+from aiohttp.test_utils import TestClient
 
-from claude_code_core.memory_surface import MemorySurface
 from claude_discord.cogs._run_helper import _build_system_context
-from claude_discord.cogs.run_config import RunConfig
-from claude_discord.database.models import init_db
-from claude_discord.database.notification_repo import NotificationRepository
-from claude_discord.discord_ui.chunker import DISCORD_CAPABILITIES
-from claude_discord.ext.api_server import ApiServer
 from claude_discord.thread_marker import (
     ACTION_MARKER_ENV_VAR,
     DEFAULT_ACTION_MARKER,
@@ -33,6 +24,9 @@ from claude_discord.thread_marker import (
     retag_thread_name,
     set_outcome_thread_name,
 )
+from tests.marker_helpers import api_client as api_client
+from tests.marker_helpers import bot as bot
+from tests.marker_helpers import editable_thread, marker_config
 
 REVIEW = DEFAULT_REVIEW_MARKER
 ACTION = DEFAULT_ACTION_MARKER
@@ -72,40 +66,9 @@ class TestNames:
         assert set_outcome_thread_name("Fix", OUTCOME_ACTION) == "Fix"
 
 
-def _thread(name: str) -> MagicMock:
-    thread = MagicMock(spec=discord.Thread)
-    thread.name = name
-    thread.edit = AsyncMock()
-    return thread
-
-
-@pytest.fixture
-def bot() -> MagicMock:
-    b = MagicMock()
-    b.cogs = {}
-    b.get_channel.return_value = None
-    b.fetch_channel = AsyncMock(side_effect=RuntimeError("Unknown Channel"))
-    return b
-
-
-@pytest.fixture
-async def api_client(bot: MagicMock):
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    await init_db(path)
-    repo = NotificationRepository(path)
-    await repo.init_db()
-    api = ApiServer(repo=repo, bot=bot, default_channel_id=1, host="127.0.0.1", port=0)
-    client = TestClient(TestServer(api.app))
-    await client.start_server()
-    yield client
-    await client.close()
-    os.unlink(path)
-
-
 @pytest.mark.parametrize(("path", "marker"), [("review", REVIEW), ("action", ACTION)])
 async def test_endpoints(api_client: TestClient, bot: MagicMock, path: str, marker: str) -> None:
-    thread = _thread(f"{WAIT} Fix")
+    thread = editable_thread(f"{WAIT} Fix")
     bot.get_channel.return_value = thread
 
     resp = await api_client.post(f"/api/threads/42/{path}")
@@ -117,12 +80,7 @@ async def test_endpoints(api_client: TestClient, bot: MagicMock, path: str, mark
 
 
 async def test_prompt_explains_all_three() -> None:
-    runner = MagicMock()
-    runner.working_dir = "/tmp/example"
-    runner.api_port = 8080
-    config = RunConfig(
-        surface=MemorySurface(capabilities=DISCORD_CAPABILITIES), runner=runner, prompt="go"
-    )
+    config = marker_config("go")
     context = await _build_system_context(config) or ""
     for path, marker in (("waiting", WAIT), ("review", REVIEW), ("action", ACTION)):
         # With the closing quote: review decks live under ".../reviews" (ADR-0030).
@@ -132,12 +90,7 @@ async def test_prompt_explains_all_three() -> None:
 
 async def test_prompt_omits_a_disabled_one(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(REVIEW_MARKER_ENV_VAR, "")
-    runner = MagicMock()
-    runner.working_dir = "/tmp/example"
-    runner.api_port = 8080
-    config = RunConfig(
-        surface=MemorySurface(capabilities=DISCORD_CAPABILITIES), runner=runner, prompt="go"
-    )
+    config = marker_config("go")
     context = await _build_system_context(config) or ""
     # The marker call itself; the review deck guide's ".../reviews" is another endpoint.
     assert '/api/threads/$DISCORD_THREAD_ID/review"' not in context

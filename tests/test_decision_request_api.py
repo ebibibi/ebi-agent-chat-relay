@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import os
-import tempfile
+from functools import partial
 from unittest.mock import AsyncMock, MagicMock
 
-import discord
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 from aiohttp.web import Application
@@ -18,40 +16,26 @@ from claude_discord.database.situation_repo import ThreadSituationRepository
 from claude_discord.ext.api_server import ApiServer
 from claude_discord.ext.situation_api import handle_put_situation
 from claude_discord.thread_marker import DEFAULT_WAITING_MARKER
+from tests.marker_helpers import editable_thread
 from tests.test_decision_requests import THREAD, _good
 
 
-def _thread(name: str) -> MagicMock:
-    thread = MagicMock(spec=discord.Thread)
-    thread.name = name
-    thread.edit = AsyncMock()
-    return thread
-
-
 @pytest.fixture
-async def setup():
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    await init_db(path)
-    notifications = NotificationRepository(path)
-    await notifications.init_db()
+async def setup(api_notifications: NotificationRepository):
     bot = MagicMock()
     bot.cogs = {}
-    bot.get_channel.return_value = _thread("Fix the build")
-    decisions = DecisionRequestRepository(path)
+    bot.get_channel.return_value = editable_thread("Fix the build")
+    decisions = DecisionRequestRepository(api_notifications.db_path)
     api = ApiServer(
-        repo=notifications,
+        repo=api_notifications,
         bot=bot,
         default_channel_id=1,
         host="127.0.0.1",
         port=0,
         decision_repo=decisions,
     )
-    client = TestClient(TestServer(api.app))
-    await client.start_server()
-    yield client, decisions, bot
-    await client.close()
-    os.unlink(path)
+    async with TestClient(TestServer(api.app)) as client:
+        yield client, decisions, bot
 
 
 async def test_a_mark_with_a_request_keeps_it(setup) -> None:
@@ -117,7 +101,7 @@ async def test_a_bare_mark_still_works_and_leaves_the_cards_open(setup) -> None:
     client, decisions, bot = setup
     await client.post(f"/api/threads/{THREAD}/waiting", json=_good())
     await client.post(f"/api/threads/{THREAD}/waiting", json=_good(key="second"))
-    bot.get_channel.return_value = _thread(f"{DEFAULT_WAITING_MARKER} Fix the build")
+    bot.get_channel.return_value = editable_thread(f"{DEFAULT_WAITING_MARKER} Fix the build")
     resp = await client.post(f"/api/threads/{THREAD}/action")
     assert resp.status == 200
     body = await resp.json()
@@ -186,7 +170,7 @@ async def test_a_request_written_into_asks_is_pointed_at_the_markers(tmp_path) -
     app = Application()
     app.router.add_put(
         "/api/threads/{thread_id}/situation",
-        lambda request: handle_put_situation(request, situations),
+        partial(handle_put_situation, repo=situations),
     )
     async with TestClient(TestServer(app)) as client:
         url = f"/api/threads/{THREAD}/situation"
@@ -225,20 +209,17 @@ async def test_a_coercion_is_logged_with_codes_and_never_the_text(setup, caplog)
     assert secret not in line
 
 
-async def test_a_review_of_a_queued_file_is_accepted(tmp_path) -> None:
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    await init_db(path)
-    notifications = NotificationRepository(path)
-    await notifications.init_db()
+async def test_a_review_of_a_queued_file_is_accepted(
+    tmp_path, api_notifications: NotificationRepository
+) -> None:
     bot = MagicMock()
     bot.cogs = {}
-    bot.get_channel.return_value = _thread("Draft the slides")
+    bot.get_channel.return_value = editable_thread("Draft the slides")
     sessions = MagicMock()
     sessions.get = AsyncMock(return_value=MagicMock(working_dir=str(tmp_path)))
-    decisions = DecisionRequestRepository(path)
+    decisions = DecisionRequestRepository(api_notifications.db_path)
     api = ApiServer(
-        repo=notifications,
+        repo=api_notifications,
         bot=bot,
         default_channel_id=1,
         host="127.0.0.1",
@@ -256,4 +237,3 @@ async def test_a_review_of_a_queued_file_is_accepted(tmp_path) -> None:
         accepted = await client.post(f"/api/threads/{THREAD}/review", json=review)
         assert accepted.status == 200
     assert len(await decisions.list_open()) == 1
-    os.unlink(path)

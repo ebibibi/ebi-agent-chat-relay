@@ -6,8 +6,6 @@ and never a thread that is still running.
 
 from __future__ import annotations
 
-import os
-import tempfile
 from unittest.mock import AsyncMock, MagicMock
 
 import discord
@@ -16,10 +14,9 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.work_repo import WorkItemError
 from claude_discord.database.lineage_repo import ThreadLineageRepository
-from claude_discord.database.models import init_db
 from claude_discord.database.notification_repo import NotificationRepository
-from claude_discord.ext.api_server import ApiServer
 from claude_discord.ext.thread_complete_api import is_descendant
+from tests.marker_helpers import completion_server
 
 PARENT = 1001
 CHILD = 1002
@@ -29,33 +26,20 @@ REQUEST = "終わった子スレッドを完了にして"
 
 
 @pytest.fixture
-async def setup():
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    await init_db(path)
-    repo = NotificationRepository(path)
-    await repo.init_db()
-    lineage = ThreadLineageRepository(path)
+async def setup(api_notifications: NotificationRepository):
+    lineage = ThreadLineageRepository(api_notifications.db_path)
     await lineage.record(CHILD, PARENT, "AB")
     await lineage.record(GRANDCHILD, CHILD, "AB")
 
-    bot = MagicMock()
-    bot.cogs = {"ClaudeChatCog": MagicMock(_active_runners={})}
-    bot.session_registry = None
-    api = ApiServer(
-        repo=repo, bot=bot, default_channel_id=1, host="127.0.0.1", port=0, lineage_repo=lineage
-    )
+    api = completion_server(api_notifications, lineage)
     item = MagicMock()
     item.as_dict.return_value = {"id": "t0", "state": "done"}
     console = MagicMock()
     console.complete_item = AsyncMock(return_value=(item, None))
     api._console = console
 
-    client = TestClient(TestServer(api.app))
-    await client.start_server()
-    yield client, console, bot, lineage, api
-    await client.close()
-    os.unlink(path)
+    async with TestClient(TestServer(api.app)) as client:
+        yield client, console, api.bot, lineage, api
 
 
 async def _complete(client: TestClient, target: int, body: object):

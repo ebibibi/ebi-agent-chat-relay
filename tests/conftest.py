@@ -7,6 +7,8 @@ Class-level fixtures with the same name take precedence (pytest scoping rules).
 from __future__ import annotations
 
 import os
+import tempfile
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock
 
 import discord
@@ -59,6 +61,29 @@ def _isolate_operator_statusline(monkeypatch: pytest.MonkeyPatch) -> None:
         "read_statusline_command",
         lambda settings_path=None: original(settings_path) if settings_path else None,
     )
+
+
+@pytest.fixture
+async def api_db_path() -> AsyncIterator[str]:
+    """Give all repositories in a request the same fresh, file-backed database."""
+    from claude_discord.database.models import init_db
+
+    fd, path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    try:
+        await init_db(path)
+        yield path
+    finally:
+        os.unlink(path)
+
+
+@pytest.fixture
+async def api_notifications(api_db_path: str):
+    from claude_discord.database.notification_repo import NotificationRepository
+
+    notifications = NotificationRepository(api_db_path)
+    await notifications.init_db()
+    return notifications
 
 
 @pytest.fixture

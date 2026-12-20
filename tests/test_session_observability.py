@@ -8,8 +8,7 @@ Covers:
 
 from __future__ import annotations
 
-import os
-import tempfile
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
@@ -18,7 +17,6 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.concurrency import ActiveSession, SessionRegistry
 from claude_discord.database.lounge_repo import LoungeMessage, LoungeRepository
-from claude_discord.database.models import init_db
 from claude_discord.database.notification_repo import NotificationRepository
 from claude_discord.database.repository import SessionRecord, SessionRepository
 from claude_discord.ext.api_server import ApiServer
@@ -27,15 +25,6 @@ from claude_discord.session_view import build_session_views, latest_lounge_by_th
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-async def db_path() -> str:
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    await init_db(path)
-    yield path
-    os.unlink(path)
 
 
 def _record(thread_id: int, *, last_used_at: str, working_dir: str | None = None) -> SessionRecord:
@@ -102,23 +91,20 @@ def bot() -> MagicMock:
 
 
 @pytest.fixture
-async def api_client(db_path: str, bot: MagicMock) -> TestClient:
-    notif_repo = NotificationRepository(db_path)
-    await notif_repo.init_db()
+async def api_client(
+    api_notifications: NotificationRepository, bot: MagicMock
+) -> AsyncIterator[TestClient]:
     api = ApiServer(
-        repo=notif_repo,
+        repo=api_notifications,
         bot=bot,
         default_channel_id=12345,
         host="127.0.0.1",
         port=0,
-        session_repo=SessionRepository(db_path),
-        lounge_repo=LoungeRepository(db_path),
+        session_repo=SessionRepository(api_notifications.db_path),
+        lounge_repo=LoungeRepository(api_notifications.db_path),
     )
-    server = TestServer(api.app)
-    client = TestClient(server)
-    await client.start_server()
-    yield client
-    await client.close()
+    async with TestClient(TestServer(api.app)) as client:
+        yield client
 
 
 # ---------------------------------------------------------------------------
@@ -207,12 +193,12 @@ def test_session_without_lounge_note_reports_none() -> None:
 
 
 async def test_get_sessions_returns_live_and_stored_sessions(
-    api_client: TestClient, db_path: str, bot: MagicMock
+    api_client: TestClient, api_db_path: str, bot: MagicMock
 ) -> None:
-    await SessionRepository(db_path).save(
+    await SessionRepository(api_db_path).save(
         thread_id=111, session_id="s-111", working_dir="/home/ebi"
     )
-    await LoungeRepository(db_path).post(message="doing a thing", label="peer", thread_id=111)
+    await LoungeRepository(api_db_path).post(message="doing a thing", label="peer", thread_id=111)
     bot.session_registry.register(222, "reviewing a PR", "/home/ebi/wt-222")
 
     resp = await api_client.get("/api/sessions")
@@ -227,9 +213,9 @@ async def test_get_sessions_returns_live_and_stored_sessions(
 
 
 async def test_get_sessions_filters_by_state_and_excludes_caller(
-    api_client: TestClient, db_path: str, bot: MagicMock
+    api_client: TestClient, api_db_path: str, bot: MagicMock
 ) -> None:
-    await SessionRepository(db_path).save(thread_id=111, session_id="s-111")
+    await SessionRepository(api_db_path).save(thread_id=111, session_id="s-111")
     bot.session_registry.register(222, "busy", None)
     bot.session_registry.register(333, "also busy", None)
 
@@ -243,17 +229,13 @@ async def test_get_sessions_rejects_bad_limit(api_client: TestClient) -> None:
     assert resp.status == 400
 
 
-async def test_get_sessions_without_session_repo_returns_503(db_path: str, bot: MagicMock) -> None:
-    notif_repo = NotificationRepository(db_path)
-    await notif_repo.init_db()
-    api = ApiServer(repo=notif_repo, bot=bot, host="127.0.0.1", port=0)
-    client = TestClient(TestServer(api.app))
-    await client.start_server()
-    try:
+async def test_get_sessions_without_session_repo_returns_503(
+    api_notifications: NotificationRepository, bot: MagicMock
+) -> None:
+    api = ApiServer(repo=api_notifications, bot=bot, host="127.0.0.1", port=0)
+    async with TestClient(TestServer(api.app)) as client:
         resp = await client.get("/api/sessions")
         assert resp.status == 503
-    finally:
-        await client.close()
 
 
 # ---------------------------------------------------------------------------
