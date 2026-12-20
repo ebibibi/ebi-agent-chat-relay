@@ -16,6 +16,9 @@ It is **off by default**; nothing changes until the operator sets `CCDB_AUTO_CLO
 ccdb measures these itself, whatever the caller says:
 
 - a turn is running, an active wait, an open decision request, an unfinished child thread;
+- a [Vault check](vault-guard.md) that finds uncommitted session changes (`vault_dirty`),
+  commits missing from the configured checkout (`vault_unmerged`), or a Git check that
+  failed (`vault_unverified`). ccdb runs this check only if the thread otherwise qualifies;
 - a Teams reply draft (those are always completed by a human);
 - a sweep reports a human next step (`human_next_step: true`) without saying where it was recorded
   (`followup`). Put the promise, deadline, customer matter or payment in the task list first, then
