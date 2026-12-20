@@ -1442,13 +1442,11 @@ thread is counted as before and the screen says so.
 - The flat list shows the active count, optional limit and due dates. Goals with a
   current focus come first. Cards show progress and the first metric, when available.
 - **This week** picks up to two active goals by impending dates (within seven days), then recorded focus, then past dates. A next milestone named “7 consecutive days” counts back from its deadline inclusively, assuming work has yet to start. The overview keeps note order.
-- When automatic triage is available, opening Goals uses its configured AI backend and
-  normal allowance to suggest one check per pick. It receives the title, next project,
-  milestone, date and excerpts from up to three matching tasks, or the recorded focus
-  when there is no project. Set `CCDB_CONSOLE_GOAL_ADVICE=0` to disable this feature.
-  Suggestions are text only, cached in memory for an hour. The board works from records
-  while waiting or if generation fails. **Check with AI** opens a separate conversation
-  after confirmation to compare evidence in logs and conversations.
+- When automatic triage is available, **Discuss suggestion** opens a draft linked to
+  the suggested goal. You can still send your edits after the advice refreshes if the
+  discussion target stays the same. See [Review priorities](goals.md#review-priorities)
+  for review frequency, data use and how to recover a draft after a conflict.
+  Confirm **Check with AI** to start a separate conversation comparing logs and conversations.
 - Open a goal to act on the first three tasks or expand the rest by project.
   Each page offers due date changes, completion and conversation controls. When a project matches the milestone, open its source note.
   **Review metric with AI** starts a conversation for metrics marked with `?`.

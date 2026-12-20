@@ -80,6 +80,8 @@ def setup():
   Markdown path selected on the server. Use that note's revision as the action token.
   The server recomputes the declaration and checks fields before invoking `act(ctx, action)`.
   A stale token or conflicting save gives HTTP 409. Recheck at the point of mutation.
+  Board forms show submission errors inline and keep the entered values. On a 409,
+  the Console refreshes the board and asks the user to copy the draft and reopen the form.
   Use field `initial` for an edit form. Treat `action["values"]` as untrusted input.
 - `await ctx.start(title=..., note=..., tags=[...], workspace_path=...)` uses Console capture
   and guarded start. Start only on an explicit request or a separately authorized schedule.
