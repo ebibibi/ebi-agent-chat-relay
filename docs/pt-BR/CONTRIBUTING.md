@@ -22,7 +22,7 @@ Para corrigir um bug, adicionar um teste, corrigir a documentação ou traduzir,
 | 5. CI | `test (3.12)` e `test (3.13)`: `ruff check`, `ruff format --check`, `pyright` e `pytest` com cobertura de branches de pelo menos 75%. Também CodeQL (`Analyze`) e `require-linked-issue`. Todos devem passar | Automático |
 | 6. Revisão | Um mantenedor revisa cada pull request externo. Só os pull requests do proprietário recebem aprovação automática. Essa distinção é intencional. Espere perguntas ou pedidos de alteração | Mantenedor |
 | 7. Merge | Merge com squash em `main` | Mantenedor |
-| 8. Lançamento | Cada merge gera uma versão de patch automaticamente (veja [Versionamento](#versionamento)). Você nunca incrementa a versão | Automático |
+| 8. Lançamento | Quando há um PR de atualização aberto, os merges elegíveis são agrupados em um único lançamento automático de patch (veja [Versionamento](#versionamento)). Você nunca incrementa a versão | Automático |
 
 Se a CI falhar por algo sem relação com sua alteração, informe isso no pull request. Não desative verificações nem reduza a cobertura mínima para passar.
 
@@ -170,7 +170,7 @@ Quando um recurso realmente precisa de convenções de uma pessoa, aponte para e
 
 Este projeto utiliza o controle de versão automático — **Você nunca precisa incrementar a versão manualmente** para contribuições regulares.
 
-- **Lançamento automático de patch**: Cada PR integrado a `main` incrementa automaticamente a versão de patch (por exemplo, `1.3.0` → `1.3.1`). O merge dessa atualização publica uma versão no GitHub (`v1.3.1`) com notas geradas automaticamente. Publicamos anúncios de lançamento nas versões principais e secundárias. Edite a documentação em inglês. A [sincronização das traduções](../translation-sync.md) acompanha as alterações em inglês independentemente dos lançamentos. A atualização não entra diretamente em `main` — O conjunto de regras de `issue-driven-main` não admite exceções. O workflow abre um PR `auto/bump-v<version>` com sua própria issue (todo PR deve fechar uma) e ele é integrado como qualquer outro. Se já houver um PR de atualização aberto, os merges seguintes serão agrupados nele em vez de abrir outro.
+- **Lançamento automático de patch**: Cada merge elegível em `main` incrementa automaticamente a versão de patch (por exemplo, `1.3.0` → `1.3.1`). O merge dessa atualização publica uma versão no GitHub (`v1.3.1`) com notas geradas automaticamente. Publicamos anúncios de lançamento nas versões principais e secundárias. Edite a documentação em inglês. A [sincronização das traduções](../translation-sync.md) acompanha as alterações em inglês independentemente dos lançamentos. A atualização não entra diretamente em `main` — O conjunto de regras de `issue-driven-main` não admite exceções. O workflow abre um PR `auto/bump-v<version>` com sua própria issue (todo PR deve fechar uma) e ele é integrado como qualquer outro. Os merges seguintes compartilham o PR de atualização aberto. Se o lançamento travar, consulte [Como o workflow verifica um PR de atualização aberto](merge-events.md#como-o-workflow-verifica-um-pr-de-atualização-aberto).
 - **Lançamento manual de versão minor ou major**: Para lançar uma versão minor ou major (por exemplo, `1.4.0`), atualize `pyproject.toml` e `CHANGELOG.md` manualmente, execute `uv lock` para que a entrada editável em `uv.lock` tenha a mesma versão e inclua `[release]` no título do PR. Isso cria a tag e publica a versão atual no GitHub sem incrementar o patch.
 
 ## Como adicionar um novo Cog

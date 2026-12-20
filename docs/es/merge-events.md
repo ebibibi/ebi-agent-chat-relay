@@ -38,6 +38,14 @@ Es fácil equivocarse en dos consecuencias y se cometieron ambos errores.
 
 Dependabot mantiene deliberadamente la atribución al bot. Sus actualizaciones del archivo de bloqueo no reinician el bot ni generan otro incremento de versión. Surten efecto en el siguiente reinicio natural.
 
+## Cómo comprueba el flujo una PR de incremento abierta
+
+Cuando una fusión posterior activa un incremento de parche, el flujo busca una PR abierta de una rama `auto/bump-*` de este repositorio dirigida a `main`. Si la encuentra, usa `GITHUB_TOKEN` para comprobar la última ejecución de `ci.yml` para la PR de esa rama y su commit de cabecera actual. En todos los casos conserva la PR existente.
+
+- Si la CI está pendiente o ha tenido éxito, el flujo omite el incremento. Si no hay ninguna ejecución, la considera pendiente.
+- Si se canceló el primer intento, el flujo vuelve a ejecutar la CI una sola vez.
+- Si se cancela el reintento o la CI termina con cualquier otro resultado no satisfactorio, falla el flujo de incremento. El error identifica la PR e incluye un enlace a la ejecución de CI que hay que revisar.
+
 ## Por qué los eventos sustituyeron a las consultas periódicas tras la fusión
 
 Un trabajo de consulta periódica debe adivinar cuánto tiempo permanecerán en cola las comprobaciones obligatorias. El anterior esperaba primero 15 minutos y luego 40. Aun así la PR #749 se fusionó aproximadamente un minuto después del plazo más largo. Al terminar la espera se perdieron todas las operaciones posteriores. Un evento `push` evita estimar la duración porque solo existe tras la fusión y activa los consumidores inmediatamente.

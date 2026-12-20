@@ -39,6 +39,14 @@ Duas consequências dessa regra são fáceis de interpretar mal. Erramos nas dua
 
 Mantemos de propósito a atribuição dos merges do Dependabot ao bot. Suas alterações no arquivo de lock não reiniciam o bot nem geram outro incremento de versão. Entram em vigor na próxima reinicialização normal.
 
+## Como o workflow verifica um PR de atualização aberto
+
+Quando um merge posterior aciona um incremento de patch, o workflow procura um PR aberto de uma branch `auto/bump-*` deste repositório com destino a `main`. Se encontrar um, usa `GITHUB_TOKEN` para verificar a execução mais recente de `ci.yml` para o pull request dessa branch e seu commit de ponta atual. Em todos os casos, mantém o PR existente.
+
+- Se a CI estiver pendente ou tiver sido bem-sucedida, o workflow pula o incremento. Se não houver registro de execução, considera a CI pendente.
+- Se a primeira tentativa tiver sido cancelada, o workflow executa a CI novamente uma única vez.
+- Se a nova tentativa for cancelada ou a CI terminar com qualquer outro resultado sem sucesso, o workflow de incremento falha. O erro identifica o PR e inclui um link para a execução da CI que deve ser examinada.
+
 ## Por que adotamos eventos em vez de consultas periódicas após o merge
 
 Um job de consulta periódica precisa estimar quanto tempo as verificações obrigatórias ficarão na fila. O job antigo esperava 15 minutos e depois passou a esperar 40. Mesmo assim, o merge do PR #749 só ocorreu cerca de um minuto após o prazo maior. Quando a espera terminava, todas as operações subsequentes se perdiam. Um evento `push` dispensa essa estimativa. Só ocorre após o merge e aciona os consumidores imediatamente.
