@@ -13,6 +13,7 @@ import logging
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 
+from . import sqlite_pool
 from .attention import (
     GROUP_BY_DAY,
     SOURCE_LIVE,
@@ -23,7 +24,6 @@ from .attention import (
     local_day_bounds_utc,
 )
 from .human_activity import note_human_activity
-from .sqlite_pool import connect as pooled_connect
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +89,7 @@ class HumanActivityRepository:
         self.db_path = db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.write(self.db_path) as db:
             await db.executescript(HUMAN_ACTIVITY_SCHEMA)
             cursor = await db.execute("PRAGMA table_info(human_activity)")
             columns = {row[1] for row in await cursor.fetchall()}
@@ -99,7 +99,6 @@ class HumanActivityRepository:
                 )
             for statement in _MIGRATIONS:
                 await db.execute(statement)
-            await db.commit()
 
     async def record(self, activity: HumanActivity) -> bool:
         """Insert one activity. Returns ``False`` when the message was already recorded."""
@@ -124,7 +123,7 @@ class HumanActivityRepository:
             )
             for a in activities
         ]
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.write(self.db_path) as db:
             before = db.total_changes
             await db.executemany(
                 f"INSERT OR IGNORE INTO human_activity ({_COLUMNS}) "  # noqa: S608
@@ -132,14 +131,13 @@ class HumanActivityRepository:
                 rows,
             )
             inserted = db.total_changes - before
-            await db.commit()
         return inserted
 
     async def existing_message_ids(self, frontend: str, message_ids: Iterable[str]) -> set[str]:
         """Which of *message_ids* are already recorded on *frontend*, in any conversation."""
         wanted = list(dict.fromkeys(message_ids))
         found: set[str] = set()
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.connect(self.db_path) as db:
             for i in range(0, len(wanted), _ID_CHUNK):
                 chunk = wanted[i : i + _ID_CHUNK]
                 marks = ",".join("?" * len(chunk))
@@ -160,7 +158,7 @@ class HumanActivityRepository:
         if source is not None:
             query += " AND source = ?"
             params.append(source)
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.connect(self.db_path) as db:
             cursor = await db.execute(query, params)
             row = await cursor.fetchone()
         return int(row[0]) if row else 0
@@ -183,7 +181,7 @@ class HumanActivityRepository:
             query += " AND source = ?"
             params.append(SOURCE_LIVE)
         query += " ORDER BY occurred_at, id"
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.connect(self.db_path) as db:
             cursor = await db.execute(query, params)
             rows = await cursor.fetchall()
         return [
@@ -204,7 +202,7 @@ class HumanActivityRepository:
 
     async def latest_live_at(self) -> datetime | None:
         """When the latest live (not backfilled) human message was recorded, if any."""
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.connect(self.db_path) as db:
             cursor = await db.execute(
                 "SELECT MAX(occurred_at) FROM human_activity WHERE source = 'live'"
             )
@@ -214,7 +212,7 @@ class HumanActivityRepository:
         return datetime.fromisoformat(row[0])
 
     async def count(self) -> int:
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.connect(self.db_path) as db:
             cursor = await db.execute("SELECT COUNT(*) FROM human_activity")
             row = await cursor.fetchone()
         return int(row[0]) if row else 0

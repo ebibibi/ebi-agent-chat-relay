@@ -27,9 +27,7 @@ from __future__ import annotations
 
 import logging
 
-import aiosqlite
-
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 logger = logging.getLogger(__name__)
 
@@ -57,15 +55,12 @@ class ThreadSummaryRepository:
 
     async def init_db(self) -> None:
         """Create the thread_summaries schema if it does not exist."""
-        async with pooled_connect(self.db_path) as db:
-            await db.executescript(THREAD_SUMMARY_SCHEMA)
-            await db.commit()
+        await sqlite_pool.apply_schema(self.db_path, THREAD_SUMMARY_SCHEMA)
         logger.info("Thread summary DB initialized at %s", self.db_path)
 
     async def get(self, summary_key: str) -> dict | None:
         """Return the stored summary for a key, or None if unknown."""
-        async with pooled_connect(self.db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self.db_path) as db:
             cursor = await db.execute(
                 "SELECT * FROM thread_summaries WHERE summary_key = ?", (summary_key,)
             )
@@ -80,7 +75,7 @@ class ThreadSummaryRepository:
         not blank out a known marker). On first insert a ``None`` marker is stored
         as ``NULL``.
         """
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.write(self.db_path) as db:
             # COALESCE(excluded.marker, thread_summaries.marker): only advance the
             # marker when the caller supplies one; otherwise keep the old value.
             await db.execute(
@@ -101,7 +96,6 @@ class ThreadSummaryRepository:
                 "ORDER BY updated_at DESC, rowid DESC LIMIT ?)",
                 (self.MAX_STORED_SUMMARIES,),
             )
-            await db.commit()
         rec = await self.get(summary_key)
         if rec is None:
             raise RuntimeError(f"Failed to retrieve thread summary {summary_key} after upsert")
@@ -117,7 +111,7 @@ class ThreadSummaryRepository:
 
     async def delete(self, summary_key: str) -> bool:
         """Delete a summary. Returns True if a row was removed."""
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.connect(self.db_path) as db:
             cursor = await db.execute(
                 "DELETE FROM thread_summaries WHERE summary_key = ?", (summary_key,)
             )
@@ -130,7 +124,7 @@ class ThreadSummaryRepository:
 
     async def count(self) -> int:
         """Return the number of stored summaries."""
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.connect(self.db_path) as db:
             cursor = await db.execute("SELECT COUNT(*) FROM thread_summaries")
             row = await cursor.fetchone()
         return int(row[0]) if row else 0

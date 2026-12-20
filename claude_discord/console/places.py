@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import aiosqlite
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from ..timestamps import now_timestamp
 from .work_repo import MAX_PLACE_CHARS
@@ -54,45 +54,40 @@ class PlaceRepository:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
-            await db.executescript(_SCHEMA)
-            await db.commit()
+        await sqlite_pool.apply_schema(self._db_path, _SCHEMA)
 
     async def names(self) -> list[str]:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = await db.execute_fetchall("SELECT name FROM console_places ORDER BY name")
         return [r[0] for r in rows]
 
     async def add(self, value: object) -> str:
         """Register a place; adding one that exists is not an error."""
         name = clean_name(value)
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT OR IGNORE INTO console_places (name, created_at) VALUES (?, ?)",
                 (name, now_timestamp()),
             )
-            await db.commit()
         return name
 
     async def rename(self, old: str, value: object) -> str:
         """Rename *old* everywhere: the list, items a person tagged, and the model's guesses."""
         new = clean_name(value)
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute("DELETE FROM console_places WHERE name = ?", (old,))
             await db.execute(
                 "INSERT OR IGNORE INTO console_places (name, created_at) VALUES (?, ?)",
                 (new, now_timestamp()),
             )
             await self._relabel(db, old, new)
-            await db.commit()
         return new
 
     async def delete(self, name: str) -> None:
         """Forget *name*: off the list and off every item (which is then doable anywhere)."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute("DELETE FROM console_places WHERE name = ?", (name,))
             await self._relabel(db, name, None)
-            await db.commit()
 
     @staticmethod
     async def _relabel(db: aiosqlite.Connection, old: str, new: str | None) -> None:

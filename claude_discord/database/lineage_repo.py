@@ -15,9 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import aiosqlite
-
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 
 @dataclass(frozen=True)
@@ -43,7 +41,7 @@ class ThreadLineageRepository:
         duplicates — re-spawning into an existing thread ID (a test, a retry)
         must not leave two conflicting parents behind.
         """
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 """
                 INSERT INTO thread_lineage (thread_id, parent_thread_id, family_code)
@@ -54,11 +52,10 @@ class ThreadLineageRepository:
                 """,
                 (int(thread_id), int(parent_thread_id), family_code),
             )
-            await db.commit()
 
     async def parent_of(self, thread_id: int) -> int | None:
         """Return the thread that spawned *thread_id*, or None for a root thread."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT parent_thread_id FROM thread_lineage WHERE thread_id = ?",
                 (int(thread_id),),
@@ -68,7 +65,7 @@ class ThreadLineageRepository:
 
     async def children_of(self, thread_id: int) -> list[int]:
         """Return the threads *thread_id* spawned directly, oldest first."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT thread_id FROM thread_lineage WHERE parent_thread_id = ?"
                 " ORDER BY created_at, thread_id",
@@ -78,8 +75,7 @@ class ThreadLineageRepository:
 
     async def list_all(self, limit: int = 500) -> list[Lineage]:
         """Return the most recent links, newest first."""
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT * FROM thread_lineage ORDER BY created_at DESC, thread_id DESC LIMIT ?",
                 (max(1, int(limit)),),
@@ -100,7 +96,7 @@ class ThreadLineageRepository:
         Returns False when the relay recorded no parent for *thread_id*: the
         opt-in only ever follows a link the relay wrote itself.
         """
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             cursor = await db.execute(
                 "UPDATE thread_lineage SET notify_parent = ? WHERE thread_id = ?",
                 (1 if enabled else 0, int(thread_id)),
@@ -110,7 +106,7 @@ class ThreadLineageRepository:
 
     async def notify_target(self, thread_id: int) -> NotifyTarget | None:
         """Return where a report about *thread_id* goes, or None when it is not opted in."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT parent_thread_id, notified_outcome, notified_at, notified_count "
                 "FROM thread_lineage WHERE thread_id = ? AND notify_parent = 1",
@@ -129,13 +125,12 @@ class ThreadLineageRepository:
 
     async def record_notified(self, thread_id: int, outcome: str, at: float) -> None:
         """Remember that the parent was told *thread_id* reached *outcome*."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "UPDATE thread_lineage SET notified_outcome = ?, notified_at = ?, "
                 "notified_count = notified_count + 1 WHERE thread_id = ?",
                 (outcome, float(at), int(thread_id)),
             )
-            await db.commit()
 
 
 @dataclass(frozen=True)

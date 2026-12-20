@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from ..timestamps import now_timestamp
 
@@ -69,12 +69,10 @@ class SavedViewRepository:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
-            await db.executescript(_SCHEMA)
-            await db.commit()
+        await sqlite_pool.apply_schema(self._db_path, _SCHEMA)
 
     async def list(self) -> list[SavedView]:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT id, name, query, position FROM console_views ORDER BY position, created_at"
             )
@@ -92,13 +90,12 @@ class SavedViewRepository:
             query=clean_query,
             position=max((v.position for v in views), default=-1) + 1,
         )
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO console_views (id, name, query, position, created_at)"
                 " VALUES (?, ?, ?, ?, ?)",
                 (view.id, view.name, view.query, view.position, now_timestamp()),
             )
-            await db.commit()
         return view
 
     async def update(self, view_id: str, changes: dict[str, Any]) -> SavedView:
@@ -121,18 +118,16 @@ class SavedViewRepository:
             else current.query,
             position=position,
         )
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "UPDATE console_views SET name = ?, query = ?, position = ? WHERE id = ?",
                 (updated.name, updated.query, updated.position, updated.id),
             )
-            await db.commit()
         return updated
 
     async def delete(self, view_id: str) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             cursor = await db.execute("DELETE FROM console_views WHERE id = ?", (view_id,))
-            await db.commit()
         if cursor.rowcount == 0:
             raise ViewError("unknown view")
 

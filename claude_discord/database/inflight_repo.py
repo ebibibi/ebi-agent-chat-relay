@@ -26,9 +26,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-import aiosqlite
-
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +64,7 @@ class InflightTurnRepository:
         crash_count: int = 0,
     ) -> None:
         """Record that a turn started in *thread_id* (replacing any older row)."""
-        async with pooled_connect(self._db_path, timeout=self._timeout) as db:
+        async with sqlite_pool.write(self._db_path, timeout=self._timeout) as db:
             await db.execute(
                 """
                 INSERT OR REPLACE INTO inflight_turns
@@ -75,20 +73,18 @@ class InflightTurnRepository:
                 """,
                 (thread_id, boot_id, session_id, prompt, crash_count),
             )
-            await db.commit()
 
     async def end(self, thread_id: int, *, boot_id: str) -> None:
         """Forget the turn in *thread_id*, if this process recorded it."""
-        async with pooled_connect(self._db_path, timeout=self._timeout) as db:
+        async with sqlite_pool.write(self._db_path, timeout=self._timeout) as db:
             await db.execute(
                 "DELETE FROM inflight_turns WHERE thread_id = ? AND boot_id = ?",
                 (thread_id, boot_id),
             )
-            await db.commit()
 
     async def heartbeat(self, boot_id: str) -> None:
         """Mark every turn of this process as still alive."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 """
                 UPDATE inflight_turns
@@ -97,7 +93,6 @@ class InflightTurnRepository:
                 """,
                 (boot_id,),
             )
-            await db.commit()
 
     async def take_orphans(self, boot_id: str) -> list[InflightTurn]:
         """Return and delete every row left by another process.
@@ -105,8 +100,7 @@ class InflightTurnRepository:
         Deleting in the same call keeps recovery single-fire: whatever the
         caller does next, a second startup never sees the same row again.
         """
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             cursor = await db.execute(
                 """
                 SELECT thread_id, boot_id, session_id, prompt, crash_count,

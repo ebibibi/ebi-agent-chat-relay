@@ -187,3 +187,52 @@ async def test_connection_from_a_closed_loop_is_never_lent_or_awaited(tmp_path: 
             await db.execute_fetchall("SELECT 1")
     async with asyncio.timeout(5), connect(db_path) as db:
         assert list(await db.execute_fetchall("SELECT 1")) == [(1,)]
+
+
+@pytest.mark.parametrize("pool", ["0", "1"])
+async def test_write_and_named_rows_are_scoped_to_one_lease(tmp_path, monkeypatch, pool):
+    monkeypatch.setenv("CCDB_SQLITE_POOL", pool)
+    path = tmp_path / "scoped.db"
+    await sqlite_pool.apply_schema(path, "CREATE TABLE t (v TEXT UNIQUE);")
+    async with sqlite_pool.write(path, timeout=0.25) as db:
+        assert list(await db.execute_fetchall("PRAGMA busy_timeout")) == [(250,)]
+        await db.execute("INSERT INTO t VALUES (?)", ("kept",))
+    async with sqlite_pool.connect_rows(path) as db:
+        rows = await db.execute_fetchall("SELECT v FROM t")
+        assert [row["v"] for row in rows] == ["kept"]
+    async with connect(path) as db:
+        assert db.row_factory is None
+        assert list(await db.execute_fetchall("SELECT v FROM t")) == [("kept",)]
+
+
+@pytest.mark.parametrize("pool", ["0", "1"])
+@pytest.mark.parametrize("failure", [RuntimeError, asyncio.CancelledError])
+async def test_write_does_not_commit_a_failed_block(tmp_path, monkeypatch, pool, failure):
+    monkeypatch.setenv("CCDB_SQLITE_POOL", pool)
+    path = await _make(tmp_path / "rollback.db")
+    with pytest.raises(failure):
+        async with sqlite_pool.write(path) as db:
+            await db.execute("INSERT INTO t VALUES ('lost')")
+            raise failure()
+    async with connect(path) as db:
+        assert not db.in_transaction
+        assert list(await db.execute_fetchall("SELECT v FROM t")) == []
+
+
+@pytest.mark.parametrize("pool", ["0", "1"])
+async def test_commit_error_propagates_without_leaking_a_transaction(tmp_path, monkeypatch, pool):
+    monkeypatch.setenv("CCDB_SQLITE_POOL", pool)
+    path = tmp_path / "commit.db"
+    await sqlite_pool.apply_schema(
+        path,
+        "CREATE TABLE parent (id INTEGER PRIMARY KEY);"
+        "CREATE TABLE child (id INTEGER REFERENCES parent DEFERRABLE INITIALLY DEFERRED);",
+    )
+    with pytest.raises(aiosqlite.IntegrityError):
+        async with sqlite_pool.write(path) as db:
+            await db.execute("PRAGMA foreign_keys = ON")
+            await db.execute("INSERT INTO child VALUES (42)")
+            assert db.in_transaction
+    async with connect(path) as db:
+        assert not db.in_transaction
+        assert list(await db.execute_fetchall("SELECT id FROM child")) == []

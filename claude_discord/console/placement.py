@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from ..timestamps import now_timestamp, parse_timestamp
 from .goals import chosen_goal
@@ -205,12 +205,10 @@ class BackfillRepository:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
-            await db.executescript(_SCHEMA)
-            await db.commit()
+        await sqlite_pool.apply_schema(self._db_path, _SCHEMA)
 
     async def all(self) -> dict[str, Mark]:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT item_id, basis, answer, confidence, bound FROM workspace_backfill"
             )
@@ -226,7 +224,7 @@ class BackfillRepository:
         bound: bool,
         model: str,
     ) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO workspace_backfill"
                 " (item_id, basis, answer, confidence, bound, model, updated_at)"
@@ -236,7 +234,6 @@ class BackfillRepository:
                 " model = excluded.model, updated_at = excluded.updated_at",
                 (item_id, basis, answer, confidence, int(bound), model, now_timestamp()),
             )
-            await db.commit()
 
 
 Board = Callable[[], Awaitable[list[dict[str, Any]]]]

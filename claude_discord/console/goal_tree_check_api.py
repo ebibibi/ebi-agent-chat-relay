@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from . import goal_tree_check as gc
 from .goal_tasks import goal_tag
@@ -73,17 +73,16 @@ class GoalChecks:
             self._ready = True
 
     async def link(self, scope: str, item_id: str) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await self._ensure(db)
             await db.execute(
                 "INSERT OR REPLACE INTO goal_checks (scope, item_id, created_at) VALUES (?, ?, ?)",
                 (scope, item_id, time.time()),
             )
-            await db.commit()
 
     async def all(self) -> list[tuple[str, str]]:
         """``(scope, item id)`` of every check, newest first."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             await self._ensure(db)
             rows = await db.execute_fetchall(
                 "SELECT scope, item_id FROM goal_checks ORDER BY created_at DESC"

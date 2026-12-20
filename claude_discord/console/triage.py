@@ -39,9 +39,9 @@ from typing import Any
 
 import aiosqlite
 
+from claude_code_core import sqlite_pool
 from claude_code_core.child_env import strip_transport_credentials
 from claude_code_core.runner import resolve_cli_argv
-from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from ..timestamps import now_timestamp, parse_timestamp
 from .work_repo import DEFAULT_PRIORITY, READINESS_NOW, READINESS_WAITING
@@ -257,24 +257,21 @@ class TriageRepository:
         return self._db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.executescript(_SCHEMA)
             have = {row[1] for row in await db.execute_fetchall("PRAGMA table_info(ai_triage)")}
             for name, kind in _ADDED_COLUMNS:
                 if name not in have:
                     await db.execute(f"ALTER TABLE ai_triage ADD COLUMN {name} {kind}")
-            await db.commit()
 
     async def all(self) -> dict[str, Triage]:
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = await db.execute_fetchall("SELECT * FROM ai_triage")
         return {r["item_id"]: _to_triage(r) for r in rows}
 
     async def many(self, item_ids: Iterable[str]) -> dict[str, Triage]:
         """The rows of *item_ids* only: the board does not need the ones of old items."""
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT * FROM ai_triage WHERE item_id IN (SELECT value FROM json_each(?))",
                 (json.dumps(list(item_ids)),),
@@ -282,15 +279,14 @@ class TriageRepository:
         return {r["item_id"]: _to_triage(r) for r in rows}
 
     async def get(self, item_id: str) -> Triage | None:
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = list(
                 await db.execute_fetchall("SELECT * FROM ai_triage WHERE item_id = ?", (item_id,))
             )
         return _to_triage(rows[0]) if rows else None
 
     async def save(self, item_id: str, result: TriageResult, *, basis: str, model: str) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO ai_triage (item_id, priority, due_at, reason, next_step, ready,"
                 " ready_at, waiting_for, place, minutes, needs_human, video_idea, video_title,"
@@ -326,7 +322,6 @@ class TriageRepository:
                     now_timestamp(),
                 ),
             )
-            await db.commit()
 
     async def pin(
         self,
@@ -340,7 +335,7 @@ class TriageRepository:
         """A human set these fields: the model's guess no longer applies to them."""
         if not priority and not due and not place and not video:
             return
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO ai_triage (item_id, pinned_priority, pinned_due, pinned_place,"
                 " pinned_video) VALUES (?, ?, ?, ?, ?) ON CONFLICT(item_id) DO UPDATE SET"
@@ -350,7 +345,6 @@ class TriageRepository:
                 " pinned_video = MAX(pinned_video, excluded.pinned_video)",
                 (item_id, int(priority), int(due), int(place), int(video)),
             )
-            await db.commit()
 
 
 def _to_triage(row: aiosqlite.Row) -> Triage:

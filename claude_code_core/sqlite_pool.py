@@ -28,6 +28,8 @@ import asyncio
 import logging
 import os
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Any
@@ -220,6 +222,35 @@ def connect(database: str | os.PathLike[str], **kwargs: Any) -> _Lease | _Plain:
     if not _enabled() or not _poolable(path):
         return _Plain(path, kwargs)
     return _Lease(path, kwargs)
+
+
+@asynccontextmanager
+async def connect_rows(
+    database: str | os.PathLike[str], **kwargs: Any
+) -> AsyncIterator[aiosqlite.Connection]:
+    """Borrow a connection with column-name lookup for this lease only."""
+    async with connect(database, **kwargs) as db:
+        db.row_factory = aiosqlite.Row
+        yield db
+
+
+@asynccontextmanager
+async def write(
+    database: str | os.PathLike[str], **kwargs: Any
+) -> AsyncIterator[aiosqlite.Connection]:
+    """Commit once on normal exit, including return. A failed lease rolls back pending work.
+
+    Use connect() for conditional commits or when the precise commit point matters.
+    """
+    async with connect(database, **kwargs) as db:
+        yield db
+        await db.commit()
+
+
+async def apply_schema(database: str | os.PathLike[str], schema: str) -> None:
+    """Run a repository's standalone schema script with SQLite's executescript semantics."""
+    async with write(database) as db:
+        await db.executescript(schema)
 
 
 async def close_all() -> None:
