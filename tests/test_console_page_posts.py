@@ -225,9 +225,12 @@ async def test_an_uploaded_image_or_video_can_be_attached_and_served(
     assert shown.headers["Content-Type"] == served
     assert shown.headers["X-Content-Type-Options"] == "nosniff"
     assert "sandbox" in shown.headers["Content-Security-Policy"]
-    assert shown.headers["Content-Disposition"].startswith("inline")
+    assert shown.headers["Cache-Control"] == "private, max-age=300"
+    filename = "filename*=UTF-8''" + quote(file["name"])
+    assert shown.headers["Content-Disposition"] == f"inline; {filename}"
     saved = await console.get(file["url"] + "?download=1", headers=AUTH)
-    assert saved.headers["Content-Disposition"].startswith("attachment")
+    assert saved.headers["Content-Disposition"] == f"attachment; {filename}"
+    assert await saved.read() == data
     # Signed-in only.
     assert (await console.get(file["url"])).status == 401
 
@@ -292,6 +295,39 @@ async def test_a_stored_file_that_is_not_listed_is_not_served(console, repo) -> 
     base = "/console/api/pages/posts/files"
     for url in (f"{base}/{'0' * 32}/a.png", f"{base}/nothex/a.png", f"{base}/{'0' * 32}/..%2Fx"):
         assert (await console.get(url, headers=AUTH)).status == 404, url
+
+
+def test_file_lookup_rejects_invalid_components_instead_of_trimming_them(tmp_path: Path) -> None:
+    files = page_files.PageFiles(tmp_path)
+    token = "b" * 32
+    image = tmp_path / "posts" / token / "card.png"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(PNG)
+    assert files.resolve("posts", token, "card.png") == image.resolve()
+    assert files.resolve("nested/posts", token, "card.png") is None
+    assert files.resolve("posts", f"nested/{token}", "card.png") is None
+    for name in ("nested/card.png", "nested\\card.png", ".", "..", "", "\x00"):
+        assert files.resolve("posts", token, name) is None
+
+
+@pytest.mark.parametrize("part", ["page", "token", "file"])
+async def test_file_response_rejects_redirected_uploads(console, repo, part: str) -> None:
+    token = "a" * 32
+    page = repo.files.root / "posts"
+    image = page / token / "card.png"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(PNG)
+    url = page_files.file_url("posts", token, image.name)
+    assert (await console.get(url, headers=AUTH)).status == 200
+
+    original = {"page": page, "token": image.parent, "file": image}[part]
+    moved = original.rename(original.with_name("moved"))
+    try:
+        original.symlink_to(moved, target_is_directory=moved.is_dir())
+    except OSError as exc:
+        pytest.skip(f"Cannot create symlinks on this filesystem: {exc}")
+    assert (await console.get(url, headers=AUTH)).status == 404
+    assert repo.files.resolve("posts", token, image.name) is None
 
 
 async def test_deleting_a_page_removes_its_files(rest, repo) -> None:

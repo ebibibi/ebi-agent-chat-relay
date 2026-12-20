@@ -1,9 +1,13 @@
-"""Shared JSON responses and body validation for Console routes."""
+"""Shared responses and body validation for Console routes."""
 
+import asyncio
 import json
 from typing import Any
+from urllib.parse import quote
 
 from aiohttp import web
+
+from ..database.page_files import PageFiles
 
 
 def error_response(message: str, status: int, **extra: Any) -> web.Response:
@@ -41,3 +45,28 @@ async def preview_enabled(request: web.Request) -> bool | web.Response:
     if not isinstance(body, dict) or not isinstance(body.get("enabled"), bool):
         return error_response("enabled must be true or false", 400)
     return body["enabled"]
+
+
+async def stored_file_response(
+    request: web.Request, files: PageFiles, slug: str, *, images_only: bool, allow_download: bool
+) -> web.StreamResponse:
+    """Serve a stored upload with its detected type and the route's display policy."""
+    token, name = request.match_info["token"], request.match_info["name"]
+    result = await asyncio.to_thread(files.describe_with_path, slug, token, name)
+    if result is None:
+        return error_response("unknown file", 404)
+    found, path = result
+    if images_only and found.kind != "image":
+        return error_response("unknown file", 404)
+    download = allow_download and request.query.get("download") == "1"
+    disposition = "attachment" if download else "inline"
+    return web.FileResponse(
+        path,
+        headers={
+            "Content-Type": found.mime,
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(found.name)}",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Cache-Control": "private, max-age=300",
+        },
+    )

@@ -250,16 +250,31 @@ class PageFiles:
         """The stored file, or None for anything that is not one."""
         if not _SLUG.fullmatch(slug) or not _TOKEN.fullmatch(token):
             return None
-        if not name or name in (".", "..") or "/" in name or "\\" in name or "\x00" in name:
+        if not name or name in (".", "..") or "\\" in name or "\x00" in name:
             return None
-        page = (self.root / slug).resolve()
-        path = (page / token / name).resolve()
-        if not path.is_relative_to(page) or not path.is_file():
+        filename = os.path.basename(name)
+        if filename != name:
+            return None
+
+        # The configured root may itself be a symlink. Uploads beneath it must be
+        # exactly the three stored components, with no redirects at any level.
+        path = self.root.resolve() / os.path.basename(slug) / os.path.basename(token) / filename
+        try:
+            if path.resolve(strict=True) != path or not path.is_file():
+                return None
+        except (OSError, RuntimeError):  # Missing file or symlink loop on Python 3.12.
             return None
         return path
 
     def describe(self, slug: str, token: str, name: str) -> StoredFile | None:
         """What a stored file is, judged again by its bytes, or None."""
+        result = self.describe_with_path(slug, token, name)
+        return result[0] if result else None
+
+    def describe_with_path(
+        self, slug: str, token: str, name: str
+    ) -> tuple[StoredFile, Path] | None:
+        """Return the metadata and the exact validated path whose bytes were inspected."""
         path = self.resolve(slug, token, name)
         if path is None:
             return None
@@ -267,9 +282,10 @@ class PageFiles:
             mime = sniff(handle.read(_HEAD_BYTES))
         if mime is None:
             return None
-        return StoredFile(
+        stored = StoredFile(
             file_url(slug, token, path.name), path.name, mime, TYPES[mime][0], path.stat().st_size
         )
+        return stored, path
 
     async def save(
         self,
