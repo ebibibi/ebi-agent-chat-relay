@@ -101,6 +101,8 @@ Anything else is refused with `415`, a file whose bytes are not the type it clai
 larger one with `413`, and one the disk cannot take with `507`. The page must exist (`404`
 otherwise). The extension comes from the bytes. Files are kept under `page_files/<slug>/` next to
 the database and served only to a signed-in Console user, inert (`nosniff`, a sandboxing CSP).
+The storage root (`page_files/` by default) can be a symlink. The Console returns `404` if the
+page directory, token directory or file beneath that root is a symlink.
 
 #### Long videos
 
