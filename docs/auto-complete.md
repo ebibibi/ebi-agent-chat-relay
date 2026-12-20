@@ -17,8 +17,9 @@ It is **off by default**; nothing changes until the operator sets `CCDB_AUTO_COM
   - every child thread is finished (🏁 / ✅ / Done), not running, with no wait or open request.
 - **Workspace notes.** For an otherwise eligible candidate, ccdb runs the [Vault check](vault-guard.md)
   when it receives the evidence and again before completion. Uncommitted session changes
-  (`vault_dirty`), commits missing from the configured checkout (`vault_unmerged`) or a failed
-  Git check (`vault_unverified`) keep the thread open.
+  (`vault_dirty`), a failed Git check (`vault_unverified`) or any session tip missing from
+  the configured checkout keeps the thread open. Delivery requests can cover every pending
+  tip (`vault_queued`), some tips (`vault_partial`) or none (`vault_unmerged`).
 - **The agent's word only for what ccdb cannot see:** what it delivered, how it verified it, and
   that it stayed within what it was asked to do.
 - **External effects are never approved here.** Anything listed in `external_effects` (a send, a
