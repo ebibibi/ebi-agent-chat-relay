@@ -2,9 +2,8 @@
 // what was picked with a way to take threads out; the reply box's 🌙 fills in the template
 // without sending; inside the person's quiet hours only their urgent conditions ring.
 const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {staticAsset} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 const TEMPLATE = '目的：朝までに［成果］を［完了条件］まで進める\nやらないこと：送信・公開・課金・本番変更\n';
 (async () => {
   const browser = await chromium.launch({headless:true, executablePath:process.env.CONSOLE_TEST_CHROMIUM, args:['--no-sandbox']});
@@ -17,8 +16,8 @@ const TEMPLATE = '目的：朝までに［成果］を［完了条件］まで�
     page.on('pageerror', e => errors.push(e.message));
     await page.route('http://console.test/**', async route => {
       const path = new URL(route.request().url()).pathname;
-      if (path === '/') return route.fulfill({contentType:'text/html',body:fs.readFileSync(root+'index.html')});
-      if (path.startsWith('/static/')) return route.fulfill({contentType:path.endsWith('.css')?'text/css':'text/javascript',body:fs.readFileSync(root+path.split('/').pop())});
+      const asset = staticAsset(path, 'text/javascript');
+      if (asset) return route.fulfill(asset);
       if (path === '/console/api/night/shift') {
         const method = route.request().method();
         if (method === 'POST') {
@@ -38,7 +37,7 @@ const TEMPLATE = '目的：朝までに［成果］を［完了条件］まで�
       if (path === '/console/api/night') return route.fulfill({contentType:'application/json',body:JSON.stringify({template:TEMPLATE, settings})});
       return route.fulfill({contentType:'application/json',body:JSON.stringify(path.endsWith('/board')?{items:[],slots:{},places:[]}:{})});
     });
-    await page.goto('http://console.test/');
+    await page.goto('http://console.test/#focus');
     await page.evaluate(() => {localStorage.setItem('lang','ja'); localStorage.setItem('autostart','0');});
     await page.reload();
 

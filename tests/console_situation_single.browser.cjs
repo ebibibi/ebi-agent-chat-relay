@@ -4,7 +4,7 @@
 // no panel. On a phone the panel is a tab, so the conversation keeps the screen.
 // Run: NODE_PATH=<dir with playwright> node tests/console_situation_single.browser.cjs
 const { chromium } = require('playwright');
-const {serveStatic} = require('./console_static.cjs');
+const {staticAsset} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
 const fixture = (id, title, status) => ({id, title, parent_id: null, status, thread_id: id.slice(1),
   bucket: 'me', running: false, priority: 2, focus: 100, last_activity_at: '2026-11-15T09:00:00Z'});
@@ -25,7 +25,8 @@ const secretary = {decide: [card], decide_more: 0, review: [], review_more: 0, u
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route('http://console.test/**', async (route) => {
       const pathname = new URL(route.request().url()).pathname;
-      if (pathname === '/' || pathname.startsWith('/static/')) return serveStatic(route, pathname);
+      const asset = staticAsset(pathname, 'image/svg+xml');
+      if (asset) return route.fulfill(asset);
       let data = {};
       if (pathname.endsWith('/reply')) { sent.push(route.request().postDataJSON()); data = {delivery: 'queued'}; }
       else if (pathname.endsWith('/secretary/events')) return route.fulfill({status: 204, body: ''});

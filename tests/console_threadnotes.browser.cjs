@@ -2,14 +2,11 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_threadnotes.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 
 test('Notes a thread changed', {timeout: 30000}, async t => {
-  const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport:{width:1280,height:900},locale:'ja-JP'});
   page.setDefaultTimeout(10000);
   let reads = 0;
@@ -18,11 +15,8 @@ test('Notes a thread changed', {timeout: 30000}, async t => {
   await page.route('http://console.test/**', async route => {
     const url = new URL(route.request().url());
     const p = url.pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-        file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-    }
+    const asset = staticAsset(p);
+    if (asset) return route.fulfill(asset);
     let data = {};
     if (p.endsWith('/board')) data = {items,slots:{},places:[]};
     else if (p.endsWith('/items/t1/notes')) { reads += 1; data = {since:'2026-10-16T10:00:00Z', notes:[

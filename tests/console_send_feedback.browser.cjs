@@ -2,18 +2,18 @@
 // message, so the button must show "Sending…" before that answer arrives, not after (#1715).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
-const fs=require('node:fs'),path=require('node:path');
-const root=path.resolve(__dirname,'../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 test('Send shows a busy state at once and stays locked until the reply is accepted',async t=>{
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width:1280,height:800}});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  const items=[{id:'t100',thread_id:'100',title:'A thread',status:'idle',bucket:'idle'}];
  let release,replies=0;const held=new Promise(r=>{release=r;});
  await page.route('http://console.test/**',async route=>{
   const name=new URL(route.request().url()).pathname;
-  if(name==='/'||name.startsWith('/static/')){const file=name==='/'?'index.html':path.basename(name);return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});}
+  const asset = staticAsset(name);
+  if (asset) return route.fulfill(asset);
   if(name.endsWith('/reply')){replies++;await held;return route.fulfill({contentType:'application/json',body:'{"delivery":"queued"}'});}
   const data=name.endsWith('/board')?{items,slots:{},places:[]}:name.endsWith('/messages')?{messages:[]}:/\/(commands|children|defaults)$/.test(name)?{backend:'claude',model:'opus',effort:'high',backends:['claude'],models:[],efforts:['high'],skills:[],commands:[]}:{};
   return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});

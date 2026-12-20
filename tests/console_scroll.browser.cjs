@@ -1,30 +1,22 @@
 // Run with Playwright installed: node --test tests/console_scroll.browser.cjs
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 const fixture = (id) => ({ id, title: `Thread ${id}`, thread_id: id, status: 'idle',
   bucket: 'idle', priority: 2, last_activity_at: '2026-10-14T10:00:00Z' });
 
 for (const width of [1440, 390]) {
   test(`thread list preserves browsing position at width ${width}`, async (t) => {
-    const browser = await chromium.launch({ headless: true,
-      executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox'] });
-    t.after(() => browser.close());
+    const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
     const page = await browser.newPage({ viewport: { width, height: 844 } });
     let items = Array.from({ length: 100 }, (_, n) => fixture(String(n)));
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.route('http://console.test/**', async route => {
       const pathname = new URL(route.request().url()).pathname;
-      if (pathname === '/' || pathname.startsWith('/static/')) {
-        const file = pathname === '/' ? 'index.html' : path.basename(pathname);
-        return route.fulfill({ body: fs.readFileSync(path.join(root, file)),
-          contentType: file.endsWith('.js') ? 'text/javascript' :
-            file.endsWith('.css') ? 'text/css' : 'text/html' });
-      }
+      const asset = staticAsset(pathname);
+      if (asset) return route.fulfill(asset);
       const data = pathname.endsWith('/board') ? { items, slots: {}, places: [] } :
         pathname.endsWith('/messages') ? { messages: [] } : {};
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });

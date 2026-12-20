@@ -1,8 +1,7 @@
 // Capturing work with "AI starts right away" must not move the user off the view they are on.
 const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {staticAsset} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 (async () => {
   const browser = await chromium.launch({headless:true, executablePath:process.env.CONSOLE_TEST_CHROMIUM, args:['--no-sandbox']});
   try {
@@ -13,8 +12,8 @@ const root = require('node:path').resolve(__dirname, '../claude_discord/console/
       page.on('pageerror', e => errors.push(e.message));
       await page.route('http://console.test/**', async route => {
         const path = new URL(route.request().url()).pathname;
-        if (path === '/') return route.fulfill({contentType:'text/html',body:fs.readFileSync(root+'index.html')});
-        if (path.startsWith('/static/')) return route.fulfill({contentType:path.endsWith('.css')?'text/css':'text/javascript',body:fs.readFileSync(root+path.split('/').pop())});
+        const asset = staticAsset(path, 'text/javascript');
+        if (asset) return route.fulfill(asset);
         if (path === '/console/api/items' && route.request().method() === 'POST') {
           const item = {id:`n${board.length}`, title:route.request().postDataJSON().title, bucket:'ai', status:'running',
             running:true, thread_id:'123', priority:2};

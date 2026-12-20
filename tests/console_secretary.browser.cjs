@@ -3,10 +3,8 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_secretary.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 
 const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString().replace(/\.\d+Z$/, 'Z');
 const row = (id, title, status, bucket, extra = {}) =>
@@ -49,8 +47,7 @@ const secretary = {
 };
 
 async function open(t, storage = {}, hash = '#secretary', home = secretary) {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport: {width: 1280, height: 900}, locale: 'ja-JP'});
   page.setDefaultTimeout(5000);
   const errors = [];
@@ -60,11 +57,8 @@ async function open(t, storage = {}, hash = '#secretary', home = secretary) {
   await page.route('http://console.test/**', async (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body: fs.readFileSync(path.join(root, file)), contentType:
-        file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
-    }
+    const asset = staticAsset(p);
+    if (asset) return route.fulfill(asset);
     if (p.endsWith('.md')) { fetched.push(p); return route.fulfill({contentType: 'text/markdown', body: '# The plan\n\nLong draft.'}); }
     if (req.method() === 'POST') posted.push({path: p, body: req.postDataJSON()});
     let data = {};

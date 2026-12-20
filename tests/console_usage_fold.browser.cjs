@@ -4,22 +4,22 @@
 // whether the Auto line (aifold.js) is folded or open (#1938).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
-const fs=require('node:fs'),path=require('node:path');
-const root=path.resolve(__dirname,'../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 const win=(type,utilization)=>({type,utilization,resets_at:Math.floor(Date.now()/1000)+3600,status:'allowed',reset:false});
 const USAGE=(agy)=>({backends:[
  {backend:'claude',profile:null,available:true,unavailable_until:null,windows:[win('five_hour',.09),win('seven_day',.34)]},
  {backend:'codex',profile:null,available:true,unavailable_until:null,windows:[win('five_hour',.1)]},
  {backend:'antigravity',profile:null,available:true,unavailable_until:null,windows:[win('gemini',agy)]}]});
 for(const [width,height] of [[1280,800],[390,844]])test(`usage fold ${width}x${height}`,async t=>{
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width,height},isMobile:width<900,hasTouch:width<900});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  let def='claude',agy=.5;
  await page.route('http://console.test/**',async route=>{
   const name=new URL(route.request().url()).pathname;
-  if(name==='/'||name.startsWith('/static/')){const file=name==='/'?'index.html':path.basename(name);return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});}
+  const asset = staticAsset(name);
+  if (asset) return route.fulfill(asset);
   const data=name.endsWith('/board')?{items:[],slots:{},places:[]}
    :name.endsWith('/usage')?{now:Math.floor(Date.now()/1000),...USAGE(agy)}
    :name.endsWith('/defaults')?{backend:def,model:null,effort:null}

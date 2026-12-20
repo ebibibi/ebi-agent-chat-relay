@@ -2,10 +2,8 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_focus_workspace.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 
 function planFixture() {
   return {available:true,date:'2026-10-16',total:3,lapsed:2,lapsed_days:14,
@@ -37,8 +35,7 @@ function planFixture() {
 
 for (const mode of ['available','plugin-missing']) {
   test(`Focus with Ebi Workspace (${mode})`, {timeout: 30000}, async t => {
-    const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
-    t.after(() => browser.close());
+    const browser = await launchBrowser(t);
     const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
     const writes = [];
     let plan = mode === 'available' ? planFixture() : {available:false,reason:'plugin'};
@@ -46,11 +43,8 @@ for (const mode of ['available','plugin-missing']) {
     let items = [];
     await page.route('http://console.test/**', async route => {
       const p = new URL(route.request().url()).pathname;
-      if (p === '/' || p.startsWith('/static/')) {
-        const file = p === '/' ? 'index.html' : path.basename(p);
-        return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-          file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-      }
+      const asset = staticAsset(p);
+      if (asset) return route.fulfill(asset);
       let data = {};
       if (p.endsWith('/board')) data = {items,slots:{},places:[]};
       else if (p.endsWith('/workspace/plan')) { planReads += 1; data = plan; }
@@ -145,8 +139,7 @@ for (const mode of ['available','plugin-missing']) {
 // Every line of today's plan can be handed to an agent: a line that names a known task runs
 // that task (bound to its Markdown line), anything else becomes a new item that starts at once.
 test('Focus plan lines hand off to AI', {timeout: 30000}, async t => {
-  const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
   const runs = [];
   const created = [];
@@ -167,11 +160,8 @@ test('Focus plan lines hand off to AI', {timeout: 30000}, async t => {
   let items = [];
   await page.route('http://console.test/**', async route => {
     const p = new URL(route.request().url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-        file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-    }
+    const asset = staticAsset(p);
+    if (asset) return route.fulfill(asset);
     let data = {};
     if (p.endsWith('/board')) data = {items,slots:{},places:[]};
     else if (p.endsWith('/workspace/plan')) data = plan;
@@ -226,19 +216,15 @@ test('Focus plan lines hand off to AI', {timeout: 30000}, async t => {
 // A re-date must change what the row shows. A save that did not (or failed) is said out loud,
 // and a successful one shows the new date at once.
 test('Focus re-date shows the new date, or says why not', {timeout: 30000}, async t => {
-  const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
   const writes = [];
   let plan = planFixture();
   let reply = 'apply';
   await page.route('http://console.test/**', async route => {
     const p = new URL(route.request().url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-        file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-    }
+    const asset = staticAsset(p);
+    if (asset) return route.fulfill(asset);
     let data = {};
     let status = 200;
     if (p.endsWith('/board')) data = {items:[],slots:{},places:[]};

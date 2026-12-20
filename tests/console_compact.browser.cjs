@@ -1,15 +1,15 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {chromium}=require('playwright');
-const fs=require('node:fs'),path=require('node:path');
-const root=path.resolve(__dirname,'../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 async function setup(t,backend='codex',failure=false,width=1280){
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width,height:900}});page.setDefaultTimeout(3500);
  let finish;const pending=new Promise(r=>finish=r),requests=[];
  let context={used:339902,window:1000000,pct:34};
  await page.route('http://console.test/**',async route=>{
   const req=route.request(),p=new URL(req.url()).pathname;
-  if(p==='/'||p.startsWith('/static/')){const file=p==='/'?'index.html':path.basename(p);return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});}
+  const asset = staticAsset(p);
+  if (asset) return route.fulfill(asset);
   if(p.endsWith('/command')){requests.push(req.postDataJSON());await pending;if(failure)return route.fulfill({status:502,contentType:'application/json',body:JSON.stringify({error:'Compact failed'})});context=null;return route.fulfill({contentType:'application/json',body:JSON.stringify({message:'Conversation compacted'})});}
   let data={};
   if(p.endsWith('/board'))data={items:[{id:'t100',thread_id:'100',title:'Codex work',status:'idle',bucket:'idle',context}],slots:{},places:[]};

@@ -2,15 +2,11 @@
 // Every text box sends on Ctrl/Cmd+Enter only, and a burst of sends posts once.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 
 async function openConsole(t, held) {
-  const browser = await chromium.launch({ headless: true,
-    executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox'] });
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'ja-JP' });
   const posts = [];
   const errors = [];
@@ -18,12 +14,8 @@ async function openConsole(t, held) {
   await page.route('http://console.test/**', async route => {
     const req = route.request();
     const pathname = new URL(req.url()).pathname;
-    if (pathname === '/' || pathname.startsWith('/static/')) {
-      const file = pathname === '/' ? 'index.html' : path.basename(pathname);
-      return route.fulfill({ body: fs.readFileSync(path.join(root, file)),
-        contentType: file.endsWith('.js') ? 'text/javascript' :
-          file.endsWith('.css') ? 'text/css' : 'text/html' });
-    }
+    const asset = staticAsset(pathname);
+    if (asset) return route.fulfill(asset);
     if (req.method() === 'POST' && (pathname.endsWith('/items') || pathname.endsWith('/reply'))) {
       posts.push({ pathname, body: req.postDataJSON() });
       held.push(route);
@@ -35,7 +27,7 @@ async function openConsole(t, held) {
       pathname.endsWith('/messages') ? { messages: [] } : {};
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
   });
-  await page.goto('http://console.test/');
+  await page.goto('http://console.test/#focus');
   await page.waitForFunction(() => state.items.length === 1);
   return { page, posts, errors };
 }

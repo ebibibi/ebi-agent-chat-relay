@@ -1,6 +1,6 @@
 // The situation panel can be read and answered on its own, and folded away.
 const { chromium } = require('playwright');
-const {serveStatic} = require('./console_static.cjs');
+const {staticAsset} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
 const fixture = (id, title, parent_id, status = 'idle') => ({id, title, parent_id, status,
   thread_id: id, bucket: status === 'done' ? 'done' : status === 'running' ? 'ai' : 'idle',
@@ -16,7 +16,8 @@ const reportOf = {p:'親の報告です。', c:'画面の実装が完了。ス�
   await page.route('http://console.test/**', async route => {
     const url = new URL(route.request().url());
     const pathname = url.pathname;
-    if (pathname === '/' || pathname.startsWith('/static/')) return serveStatic(route, pathname);
+    const asset = staticAsset(pathname, 'image/svg+xml');
+    if (asset) return route.fulfill(asset);
     const id = decodeURIComponent((pathname.match(/\/items\/([^/]+)\//) || [])[1] || '');
     let data = {};
     if (pathname.endsWith('/reply')) { sent.push({id, body: route.request().postDataJSON()}); data = {delivery:'queued'}; }

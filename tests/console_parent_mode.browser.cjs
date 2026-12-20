@@ -1,15 +1,12 @@
 // Run with Playwright installed: node --test tests/console_parent_mode.browser.cjs
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 const fixture = (id) => ({id, title: `Thread ${id}`, thread_id: id, status: 'idle', bucket: 'idle', priority: 2});
 
 for (const width of [1440, 390]) test(`parent mode per thread and default at width ${width}`, async t => {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport: {width, height: 844}});
   page.setDefaultTimeout(4000);
   const errors = [];
@@ -20,11 +17,8 @@ for (const width of [1440, 390]) test(`parent mode per thread and default at wid
   await page.route('http://console.test/**', async route => {
     const url = new URL(route.request().url());
     const p = url.pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body: fs.readFileSync(path.join(root, file)),
-        contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
-    }
+    const asset = staticAsset(p);
+    if (asset) return route.fulfill(asset);
     const post = route.request().method() === 'POST' ? route.request().postDataJSON() : null;
     let data = {};
     if (p.endsWith('/defaults/parent-mode')) {
@@ -66,8 +60,7 @@ for (const width of [1440, 390]) test(`parent mode per thread and default at wid
 // #1646: a response without the parent-mode fields (an older relay, a stub) must not print
 // "undefined" — the nav line and the per-thread select are left out instead.
 test('incomplete parent mode responses are not rendered', async t => {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport: {width: 1440, height: 844}});
   page.setDefaultTimeout(4000);
   const errors = [];
@@ -75,11 +68,8 @@ test('incomplete parent mode responses are not rendered', async t => {
   t.after(() => assert.deepEqual(errors, []));
   await page.route('http://console.test/**', async route => {
     const p = new URL(route.request().url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body: fs.readFileSync(path.join(root, file)),
-        contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
-    }
+    const asset = staticAsset(p);
+    if (asset) return route.fulfill(asset);
     let data = {};
     if (p.endsWith('/board')) data = {items: [fixture('t100')], slots: {}, places: []};
     else if (p.endsWith('/messages')) data = {messages: []};
