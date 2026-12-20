@@ -26,11 +26,12 @@ the loss is a fact someone can look up rather than a gap.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from typing import Any
+
+from claude_code_core.async_tasks import cancel_and_wait
 
 from ..activity import InboundActivity, parse_activity
 from .envelope import Envelope
@@ -117,9 +118,7 @@ class ActivityPuller:
         self._running = False
         task, self._task = self._task, None
         if task is not None and not task.done():
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+            await cancel_and_wait(task)
 
     async def run(self) -> None:
         while self._running:

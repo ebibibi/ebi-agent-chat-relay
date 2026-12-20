@@ -21,8 +21,6 @@ See ADR-0034.
 from __future__ import annotations
 
 import asyncio
-import contextlib
-import json
 import logging
 import os
 import time
@@ -32,18 +30,20 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from claude_code_core import sqlite_pool
+from claude_code_core.async_tasks import map_limited
 
+from ..background import BackgroundWorker, repeat
 from ..timestamps import now_timestamp, parse_timestamp
 from .goals import chosen_goal
 from .triage import (
-    _JSON_OBJECT,
-    MAX_MESSAGE_CHARS,
-    MAX_MESSAGES,
-    MAX_PROMPT_CHARS,
     WORKSPACE_CONFIDENCE,
+    Ask,
+    ReadMessages,
     _confidence,
     _workspace_answer,
     _workspace_lines,
+    prompt_messages,
+    reply_object,
 )
 
 logger = logging.getLogger(__name__)
@@ -154,35 +154,21 @@ def build_prompt(
     first: Iterable[str] = (),
 ) -> str:
     """The question for one thread; entries in *first* are listed ahead of the rest."""
-    lines = [
-        f"[{who}] {' '.join(text.split())[:MAX_MESSAGE_CHARS]}"
-        for who, text in messages[-MAX_MESSAGES:]
-        if text.strip()
-    ]
-    body = "\n".join(lines)
-    if len(body) > MAX_PROMPT_CHARS:
-        body = "…" + body[-MAX_PROMPT_CHARS:]
-    leading = list(dict.fromkeys(first))
+    leading = dict.fromkeys(first)
     ordered = [e for p in leading for e in workspace if e[0] == p]
-    ordered += [e for e in workspace if e[0] not in set(leading)]
+    ordered += [e for e in workspace if e[0] not in leading]
     return _PROMPT.format(
         title=" ".join(title.split())[:200] or "(untitled)",
         current=_CURRENT_CONTEXT.format(context=context) if context else "It is not filed yet.",
-        messages=body or "(no messages)",
+        messages=prompt_messages(messages),
         entries=_workspace_lines(ordered),
     )
 
 
 def parse_answer(raw: str) -> tuple[str | None, float] | None:
     """(entry path or None, confidence) from the model's JSON; None when unusable."""
-    match = _JSON_OBJECT.search(raw or "")
-    if not match:
-        return None
-    try:
-        data = json.loads(match.group(0))
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(data, dict) or "workspace" not in data:
+    data = reply_object(raw)
+    if data is None or "workspace" not in data:
         return None
     return _workspace_answer(data.get("workspace")), _confidence(data.get("workspace_confidence"))
 
@@ -237,14 +223,12 @@ class BackfillRepository:
 
 
 Board = Callable[[], Awaitable[list[dict[str, Any]]]]
-Ask = Callable[[str], Awaitable[str | None]]
-ReadMessages = Callable[[dict[str, Any]], Awaitable[list[tuple[str, str]]]]
 Index = Callable[[], Awaitable[list[tuple[str, str]]]]
 Kinds = Callable[[], Awaitable[dict[str, str]]]
 Bind = Callable[[dict[str, Any], str], Awaitable[None]]
 
 
-class PlacementBackfill:
+class PlacementBackfill(BackgroundWorker):
     """Asks about a few unplaced threads per pass, in the background, and binds the sure ones."""
 
     def __init__(
@@ -272,7 +256,6 @@ class PlacementBackfill:
         self._concurrency = concurrency
         self._window_days = window_days
         self._failed: dict[str, tuple[str, float]] = {}
-        self._task: asyncio.Task[None] | None = None
 
     def due(
         self,
@@ -311,13 +294,10 @@ class PlacementBackfill:
         if not batch:
             return 0
         workspace = await self._index()
-        gate = asyncio.Semaphore(self._concurrency)
-
-        async def one(item: dict[str, Any]) -> bool:
-            async with gate:
-                return await self._place(item, workspace, kinds)
-
-        return sum(await asyncio.gather(*(one(i) for i in batch)))
+        results = await map_limited(
+            batch, self._concurrency, lambda item: self._place(item, workspace, kinds)
+        )
+        return sum(results)
 
     async def _place(
         self, item: dict[str, Any], workspace: Sequence[tuple[str, str]], kinds: dict[str, str]
@@ -363,20 +343,12 @@ class PlacementBackfill:
         return usable
 
     def start(self, board: Board, interval: float = INTERVAL_SECONDS) -> None:
+        async def run() -> None:
+            await self.run_once(await board())
+
         async def loop() -> None:
             await self.repo.init_db()
-            while True:
-                await asyncio.sleep(interval)
-                try:
-                    await self.run_once(await board())
-                except Exception:
-                    logger.exception("console placement: pass failed")
+            await asyncio.sleep(interval)
+            await repeat(run, lambda: interval, logger, "console placement: pass failed")
 
         self._task = asyncio.ensure_future(loop())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None

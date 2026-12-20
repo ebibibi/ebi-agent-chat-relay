@@ -40,9 +40,11 @@ from typing import Any
 import aiosqlite
 
 from claude_code_core import sqlite_pool
+from claude_code_core.async_tasks import map_limited
 from claude_code_core.child_env import strip_transport_credentials
 from claude_code_core.runner import resolve_cli_argv
 
+from ..background import BackgroundWorker, repeat
 from ..timestamps import now_timestamp, parse_timestamp
 from .work_repo import DEFAULT_PRIORITY, READINESS_NOW, READINESS_WAITING
 
@@ -386,6 +388,19 @@ def _load_points(raw: str | None) -> tuple[str, ...]:
 # -- the model -------------------------------------------------------------
 
 
+def prompt_messages(messages: Sequence[tuple[str, str]]) -> str:
+    """Keep the most recent conversation within the shared prompt budget."""
+    lines = [
+        f"[{who}] {' '.join(text.split())[:MAX_MESSAGE_CHARS]}"
+        for who, text in messages[-MAX_MESSAGES:]
+        if text.strip()
+    ]
+    body = "\n".join(lines)
+    if len(body) > MAX_PROMPT_CHARS:
+        body = "…" + body[-MAX_PROMPT_CHARS:]
+    return body or "(no messages)"
+
+
 def build_prompt(
     *,
     title: str,
@@ -400,20 +415,12 @@ def build_prompt(
     *workspace* lists Ebi Workspace entries as (path, one-line description); when given,
     the model also says which entry the work belongs to.
     """
-    lines = [
-        f"[{who}] {' '.join(text.split())[:MAX_MESSAGE_CHARS]}"
-        for who, text in messages[-MAX_MESSAGES:]
-        if text.strip()
-    ]
-    body = "\n".join(lines)
-    if len(body) > MAX_PROMPT_CHARS:
-        body = "…" + body[-MAX_PROMPT_CHARS:]
     return _PROMPT.format(
         now=now.astimezone().strftime("%Y-%m-%d %H:%M (%a)"),
         title=" ".join(title.split())[:200] or "(untitled)",
         status=status,
         places=", ".join(sorted({p for p in places if p})[:MAX_KNOWN_PLACES]) or "(none yet)",
-        messages=body or "(no messages)",
+        messages=prompt_messages(messages),
     ) + (_WORKSPACE_PROMPT.format(entries=_workspace_lines(workspace)) if workspace else "")
 
 
@@ -448,8 +455,8 @@ def _short(value: Any) -> str:
     return " ".join(str(value or "").split())[:MAX_NOTE_CHARS]
 
 
-def parse_reply(raw: str, *, now: datetime) -> TriageResult | None:
-    """The model's JSON, validated; None when it is not usable."""
+def reply_object(raw: str) -> dict[str, Any] | None:
+    """Extract the model's JSON object even when it is wrapped in prose."""
     match = _JSON_OBJECT.search(raw or "")
     if not match:
         return None
@@ -457,7 +464,13 @@ def parse_reply(raw: str, *, now: datetime) -> TriageResult | None:
         data = json.loads(match.group(0))
     except json.JSONDecodeError:
         return None
-    if not isinstance(data, dict):
+    return data if isinstance(data, dict) else None
+
+
+def parse_reply(raw: str, *, now: datetime) -> TriageResult | None:
+    """The model's JSON, validated; None when it is not usable."""
+    data = reply_object(raw)
+    if data is None:
         return None
     priority = data.get("priority")
     if isinstance(priority, bool) or not isinstance(priority, int | float):
@@ -806,7 +819,7 @@ def _basis(item: dict[str, Any]) -> str:
     return f"{PROMPT_VERSION}|{stamp}|{item.get('status')}"
 
 
-class Triager:
+class Triager(BackgroundWorker):
     """Triages items with new activity, a few per pass, in the background."""
 
     def __init__(
@@ -834,7 +847,6 @@ class Triager:
         self._on_workspace = on_workspace
         self._review_requests = review_requests
         self._failed: dict[str, tuple[str, float]] = {}
-        self._task: asyncio.Task[None] | None = None
 
     def due(self, items: Iterable[dict[str, Any]], rows: dict[str, Triage]) -> list[dict[str, Any]]:
         """The items to triage this pass, most recently active first."""
@@ -866,13 +878,9 @@ class Triager:
                 workspace = await self._workspace_index()
             except Exception:
                 logger.exception("console triage: Workspace index unavailable")
-        gate = asyncio.Semaphore(self._concurrency)
-
-        async def one(item: dict[str, Any]) -> bool:
-            async with gate:
-                return await self._triage(item, places, workspace)
-
-        results = await asyncio.gather(*(one(i) for i in batch))
+        results = await map_limited(
+            batch, self._concurrency, lambda item: self._triage(item, places, workspace)
+        )
         if self._review_requests is not None:
             try:
                 await self._review_requests(items)
@@ -921,19 +929,9 @@ class Triager:
         return True
 
     def start(self, board: Callable[[], Awaitable[list[dict[str, Any]]]], interval: float) -> None:
-        async def loop() -> None:
-            while True:
-                try:
-                    await self.run_once(await board())
-                except Exception:
-                    logger.exception("console triage: pass failed")
-                await asyncio.sleep(interval)
+        async def run() -> None:
+            await self.run_once(await board())
 
-        self._task = asyncio.ensure_future(loop())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
+        self._task = asyncio.ensure_future(
+            repeat(run, lambda: interval, logger, "console triage: pass failed")
+        )

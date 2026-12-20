@@ -34,6 +34,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from ..background import repeat
 from ..timestamps import format_timestamp, parse_timestamp
 from .console_state import ConsoleStateRepository
 
@@ -322,11 +323,4 @@ class NightShift:
             self._task = None
 
     async def _loop(self) -> None:
-        while True:
-            try:
-                await self.tick()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.exception("night shift: tick failed")
-            await asyncio.sleep(TICK_SECONDS)
+        await repeat(lambda: self.tick(), lambda: TICK_SECONDS, logger, "night shift: tick failed")

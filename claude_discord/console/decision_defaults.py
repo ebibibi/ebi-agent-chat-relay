@@ -14,12 +14,12 @@ card per thread per pass: the notice starts a turn, and the next card waits for 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from ..background import BackgroundWorker, repeat
 from ..database.decision_repo import DecisionRequest, DecisionRequestRepository
 from ..decision_default import DefaultPolicy
 
@@ -61,7 +61,7 @@ def _idle(item: dict[str, Any] | None) -> bool:
     return item.get("status") not in _IDLE_STATUSES_EXCLUDED
 
 
-class DecisionDefaulter:
+class DecisionDefaulter(BackgroundWorker):
     """Runs :meth:`run_once` over the board; *policy* is re-read every pass."""
 
     def __init__(
@@ -74,7 +74,6 @@ class DecisionDefaulter:
         self.repo = repo
         self.policy = policy
         self.deliver = deliver
-        self._task: asyncio.Task[None] | None = None
 
     async def run_once(
         self, items: Sequence[dict[str, Any]], *, now: datetime | None = None
@@ -131,19 +130,9 @@ class DecisionDefaulter:
         if self._task is not None:
             return
 
-        async def loop() -> None:
-            while True:
-                try:
-                    await self.run_once(await board())
-                except Exception:
-                    logger.exception("decision default: pass failed")
-                await asyncio.sleep(INTERVAL_SECONDS)
+        async def run() -> None:
+            await self.run_once(await board())
 
-        self._task = asyncio.ensure_future(loop())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
+        self._task = asyncio.ensure_future(
+            repeat(run, lambda: INTERVAL_SECONDS, logger, "decision default: pass failed")
+        )

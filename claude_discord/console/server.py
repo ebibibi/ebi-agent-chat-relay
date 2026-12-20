@@ -14,7 +14,6 @@ one consumer of it; a terminal or desktop client can be another.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import hashlib
 import json
 import logging
@@ -32,6 +31,7 @@ import discord
 from aiohttp import web
 
 from claude_code_core.account_pool import HOME_ENV_VAR
+from claude_code_core.async_tasks import cancel_and_wait
 from claude_code_core.attention_repo import AttentionRecorder
 
 from ..account_turns import session_home
@@ -875,9 +875,7 @@ class ConsoleServer:
             await self._defaulter.stop()
             self._defaulter = None
         if self._records_task is not None:
-            self._records_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._records_task
+            await cancel_and_wait(self._records_task)
             self._records_task = None
         if self._triager is not None:
             await self._triager.stop()
