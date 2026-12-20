@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -26,6 +26,7 @@ from claude_code_core.antigravity_runner import (
 )
 from claude_code_core.backend import SessionBackend, create_backend
 from claude_code_core.types import MessageType, ToolCategory
+from tests.subprocess_helpers import StreamingProcess
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CONVERSATION = "e4218aba-608e-4ce8-b155-651bd45b47c7"
@@ -40,41 +41,7 @@ def _parse(name: str) -> list:
     return [event for line in _lines(name) for event in parser.feed(line)]
 
 
-class _FakeStream:
-    def __init__(self, lines: list[bytes] | None = None, read_data: bytes = b"") -> None:
-        self._lines = list(lines or [])
-        self._read_data = read_data
-
-    async def readline(self) -> bytes:
-        return self._lines.pop(0) if self._lines else b""
-
-    async def read(self) -> bytes:
-        return self._read_data
-
-
-class _FakeProcess:
-    def __init__(
-        self, *, stdout_lines: list[bytes] | None = None, stderr: bytes = b"", returncode: int = 0
-    ) -> None:
-        self.stdout = _FakeStream(stdout_lines)
-        self.stderr = _FakeStream(read_data=stderr)
-        self.stdin = MagicMock()
-        self.stdin.drain = AsyncMock()
-        self.stdin.wait_closed = AsyncMock()
-        self.returncode = returncode
-        self.pid = 4242
-
-    async def wait(self) -> int:
-        return self.returncode
-
-    def terminate(self) -> None:
-        self.returncode = -15
-
-    def kill(self) -> None:
-        self.returncode = -9
-
-
-async def _collect(runner: AntigravityRunner, process: _FakeProcess, session_id=None) -> list:
+async def _collect(runner: AntigravityRunner, process: StreamingProcess, session_id=None) -> list:
     with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=process)) as spawn:
         events = [event async for event in runner.run("do a thing", session_id)]
     runner.last_spawn = spawn  # type: ignore[attr-defined]
@@ -238,7 +205,7 @@ class TestBuildArgs:
 class TestRun:
     async def test_prompt_goes_over_stdin_as_a_stream_input_message(self) -> None:
         lines = [(line + "\n").encode() for line in _lines("agy_turn_resumed.jsonl")]
-        process = _FakeProcess(stdout_lines=lines)
+        process = StreamingProcess(stdout_lines=lines)
         runner = AntigravityRunner(command="agy")
         events = await _collect(runner, process, CONVERSATION)
         written = process.stdin.write.call_args[0][0].decode()
@@ -249,7 +216,7 @@ class TestRun:
     async def test_unenforceable_tool_allowlist_is_refused(self) -> None:
         """agy has no tool allowlist flag; skipping permissions would run every tool."""
         runner = AntigravityRunner(dangerously_skip_permissions=True, allowed_tools=["Read"])
-        events = await _collect(runner, _FakeProcess())
+        events = await _collect(runner, StreamingProcess())
         assert len(events) == 1
         assert events[0].error is not None and "CCDB_ALLOWED_TOOLS" in events[0].error
         runner.last_spawn.assert_not_called()  # type: ignore[attr-defined]
@@ -258,7 +225,7 @@ class TestRun:
     async def test_allowlist_is_refused_when_agy_approves_on_its_own(self, mode: str) -> None:
         """`--mode auto` / `accept-edits` let agy approve tools itself, bypassing the list."""
         runner = AntigravityRunner(permission_mode=mode, allowed_tools=["Read"])
-        events = await _collect(runner, _FakeProcess())
+        events = await _collect(runner, StreamingProcess())
         assert len(events) == 1
         assert events[0].error is not None and "CCDB_ALLOWED_TOOLS" in events[0].error
         runner.last_spawn.assert_not_called()  # type: ignore[attr-defined]
@@ -268,12 +235,12 @@ class TestRun:
         """Default (auto-deny) and plan approve nothing, so the list cannot be exceeded."""
         lines = [(line + "\n").encode() for line in _lines("agy_turn_resumed.jsonl")]
         runner = AntigravityRunner(permission_mode=mode, allowed_tools=["Read"])
-        events = await _collect(runner, _FakeProcess(stdout_lines=lines))
+        events = await _collect(runner, StreamingProcess(stdout_lines=lines))
         runner.last_spawn.assert_called_once()  # type: ignore[attr-defined]
         assert events[-1].is_complete and events[-1].error is None
 
     async def test_exit_without_result_is_an_error(self) -> None:
-        process = _FakeProcess(stdout_lines=[], stderr=b"boom", returncode=2)
+        process = StreamingProcess(stdout_lines=[], stderr=b"boom", returncode=2)
         events = await _collect(AntigravityRunner(), process)
         assert events[-1].is_complete
         assert "code 2" in (events[-1].error or "")

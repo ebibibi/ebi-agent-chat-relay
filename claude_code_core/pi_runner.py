@@ -27,11 +27,10 @@ import json
 import logging
 import os
 from collections.abc import AsyncGenerator
-from dataclasses import replace
 from typing import Any
 
 from .claude_plugins import plugin_skill_dirs
-from .cli_process import _UNSET, SinglePromptProcess
+from .cli_process import _UNSET, SinglePromptProcess, TurnUsage
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
 from .types import (
     TOOL_CATEGORIES,
@@ -405,15 +404,11 @@ class PiRunner(SinglePromptProcess):
     async def _read_stream(self) -> AsyncGenerator[StreamEvent, None]:
         """Read and parse stdout line by line.
 
-        Token usage is reported by pi per assistant message, not once per turn,
-        so it is accumulated here and attached to the terminal event: the
-        largest ``input`` seen (context is re-sent each step, so summing it
-        would multiply the same tokens) and the sum of ``output``.
+        Pi reports usage per assistant message. Attach the turn totals
+        to the terminal event, keeping each message's own counts.
         """
         saw_terminal_event = False
-        input_tokens: int | None = None
-        output_tokens = 0
-        cache_read_tokens = 0
+        usage = TurnUsage()
 
         while True:
             line = await self._read_line(
@@ -429,19 +424,10 @@ class PiRunner(SinglePromptProcess):
             if event is None:
                 continue
 
-            if event.input_tokens is not None:
-                input_tokens = max(input_tokens or 0, event.input_tokens)
-            output_tokens += event.output_tokens or 0
-            cache_read_tokens += event.cache_read_tokens or 0
-
+            usage.add(event)
             if event.is_complete:
                 saw_terminal_event = True
-                event = replace(
-                    event,
-                    input_tokens=input_tokens,
-                    output_tokens=output_tokens or None,
-                    cache_read_tokens=cache_read_tokens or None,
-                )
+                event = usage.with_totals(event)
             yield event
 
         if saw_terminal_event:
