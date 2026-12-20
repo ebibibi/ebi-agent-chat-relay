@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -14,11 +15,10 @@ from claude_discord.console.auth import (
     ConsoleAuthenticator,
     ConsoleAuthError,
 )
-from claude_discord.console.passkey_store import PasskeyStore
+from claude_discord.console.night_shift import NightShift
 from claude_discord.console.passkeys import PasskeyError, PasskeyService
 from claude_discord.console.server import CSRF_HEADER, ConsoleServer
-from claude_discord.console.work_repo import WorkItemRepository
-from tests.console_http import console_api, console_http
+from tests.console_http import auth_repositories, console_api, console_http, passkey_store
 
 from .soft_authenticator import SoftAuthenticator
 
@@ -63,11 +63,7 @@ class Console:
 
 @pytest.fixture
 async def console(tmp_path):
-    db = str(tmp_path / "sessions.db")
-    repo = WorkItemRepository(db)
-    await repo.init_db()
-    store = PasskeyStore(db)
-    await store.init_db()
+    repo, store = await auth_repositories(tmp_path)
     api = console_api()
     service = PasskeyService(store)
     authenticator = ConsoleAuthenticator(ConsoleAuthConfig(), sessions=store)
@@ -216,8 +212,7 @@ async def test_a_new_setup_code_is_refused_once_a_passkey_exists(console) -> Non
 
 
 async def test_wrong_guesses_do_not_burn_the_owners_code(tmp_path) -> None:
-    service = PasskeyService(PasskeyStore(str(tmp_path / "db")))
-    await service.store.init_db()
+    service = PasskeyService(await passkey_store(tmp_path / "db"))
     code = service.issue_code()
     for _ in range(50):
         with pytest.raises(PasskeyError):
@@ -227,8 +222,7 @@ async def test_wrong_guesses_do_not_burn_the_owners_code(tmp_path) -> None:
 
 async def test_codes_expire(tmp_path) -> None:
     now = [0.0]
-    service = PasskeyService(PasskeyStore(str(tmp_path / "db")), clock=lambda: now[0])
-    await service.store.init_db()
+    service = PasskeyService(await passkey_store(tmp_path / "db"), clock=lambda: now[0])
     code = service.issue_code()
     now[0] += 16 * 60
     with pytest.raises(PasskeyError):
@@ -236,8 +230,7 @@ async def test_codes_expire(tmp_path) -> None:
 
 
 async def test_enrollment_is_logged_only_while_no_passkey_exists(tmp_path, caplog) -> None:
-    store = PasskeyStore(str(tmp_path / "db"))
-    await store.init_db()
+    store = await passkey_store(tmp_path / "db")
     service = PasskeyService(store)
     assert await service.open_enrollment() is not None
     await store.add(credential_id=b"x", public_key=b"k", sign_count=0, rp_id="h", name="n")
@@ -263,8 +256,7 @@ async def test_setup_code_guessing_is_rate_limited(console) -> None:
 
 
 async def test_only_one_logged_setup_code_is_live(tmp_path) -> None:
-    service = PasskeyService(PasskeyStore(str(tmp_path / "db")))
-    await service.store.init_db()
+    service = PasskeyService(await passkey_store(tmp_path / "db"))
     first = await service.open_enrollment()
     second = await service.open_enrollment()
     assert first and second and first != second
@@ -274,8 +266,7 @@ async def test_only_one_logged_setup_code_is_live(tmp_path) -> None:
 
 
 async def test_a_stale_token_does_not_hide_a_passkey_session(tmp_path) -> None:
-    store = PasskeyStore(str(tmp_path / "db"))
-    await store.init_db()
+    store = await passkey_store(tmp_path / "db")
     auth = ConsoleAuthenticator(ConsoleAuthConfig(token="t" * 40), sessions=store)
     session = await store.create_session("passkey:laptop", ConsoleAuthConfig().session_lifetime)
     headers = {"Authorization": "Bearer stale-token"}
@@ -283,8 +274,7 @@ async def test_a_stale_token_does_not_hide_a_passkey_session(tmp_path) -> None:
 
 
 async def test_the_last_passkey_can_go_when_another_way_in_exists(tmp_path) -> None:
-    store = PasskeyStore(str(tmp_path / "db"))
-    await store.init_db()
+    store = await passkey_store(tmp_path / "db")
     only = await store.add(credential_id=b"x", public_key=b"k", sign_count=0, rp_id="h", name="n")
     assert await store.delete(only.id, keep_one=True) == "last"
     assert await store.delete("nope", keep_one=False) == "missing"
@@ -295,56 +285,66 @@ async def test_the_last_passkey_can_go_when_another_way_in_exists(tmp_path) -> N
 async def test_turning_passkeys_off_ends_their_sessions(tmp_path, monkeypatch) -> None:
     from claude_discord.console.server import maybe_start_console
 
-    db = str(tmp_path / "sessions.db")
-    store = PasskeyStore(db)
-    await store.init_db()
+    db = tmp_path / "sessions.db"
+    store = await passkey_store(db)
     session = await store.create_session("passkey:laptop", ConsoleAuthConfig().session_lifetime)
     api = MagicMock()
-    api.session_repo.db_path = db
+    api.session_repo.db_path = str(db)
     api.decision_repo = None  # A bare MagicMock would start an unrelated board poll.
     monkeypatch.setenv("CCDB_CONSOLE_TRIAGE", "0")  # Keep startup independent of local CLIs.
     monkeypatch.setenv("CCDB_CONSOLE_PORT", "0")
     monkeypatch.setenv("CCDB_CONSOLE_PASSKEYS", "0")
     monkeypatch.setenv("CCDB_CONSOLE_TOKEN", "t" * 40)
+
+    # Stopping during the first night shift read can cancel aiosqlite mid-connect.
+    first_read = asyncio.Event()
+    tick = NightShift.tick
+
+    async def observe_tick(shift):
+        result = await tick(shift)
+        first_read.set()
+        return result
+
+    monkeypatch.setattr(NightShift, "tick", observe_tick)
     console = await maybe_start_console(api)
     assert console is not None
     try:
         with pytest.raises(ConsoleAuthError):
             await console.auth.identify({}, {SESSION_COOKIE: session})
+        await asyncio.wait_for(first_read.wait(), timeout=5)
     finally:
         await console.stop()
+
+
+async def _signed_in_console(tmp_path, config: ConsoleAuthConfig, identity: str, *, rp_id="h"):
+    repo, store = await auth_repositories(tmp_path)
+    only = await store.add(credential_id=b"x", public_key=b"k", sign_count=0, rp_id=rp_id, name="n")
+    authenticator = ConsoleAuthenticator(config, sessions=store)
+    authenticator.identify = AsyncMock(return_value=identity)
+    server = ConsoleServer(MagicMock(), repo, authenticator, port=0, passkeys=PasskeyService(store))
+    return store, only, server
 
 
 async def test_only_a_passkey_or_the_token_manages_passkeys(tmp_path) -> None:
     """An Access (or OIDC) identity must not mint itself a way in that outlives
     its place on the allowlist."""
-    db = str(tmp_path / "sessions.db")
-    repo = WorkItemRepository(db)
-    await repo.init_db()
-    store = PasskeyStore(db)
-    await store.init_db()
-    await store.add(credential_id=b"x", public_key=b"k", sign_count=0, rp_id="localhost", name="n")
-    api = MagicMock()
-    service = PasskeyService(store)
-    authenticator = ConsoleAuthenticator(ConsoleAuthConfig(), sessions=store)
-    authenticator.identify = AsyncMock(return_value="owner@example.com")  # an Access identity
-    server = ConsoleServer(api, repo, authenticator, port=0, passkeys=service)
+    store, _, server = await _signed_in_console(
+        tmp_path, ConsoleAuthConfig(), "owner@example.com", rp_id="localhost"
+    )
     async with console_http(server) as client:
-        headers = {"Host": HOST, CSRF_HEADER: "1"}
-        assert (await client.post("/console/api/passkeys/invite", headers=headers)).status == 403
-        assert (await client.get("/console/api/passkeys", headers=headers)).status == 403
+        assert (await client.post("/console/api/passkeys/invite", headers=HEADERS)).status == 403
+        assert (await client.get("/console/api/passkeys", headers=HEADERS)).status == 403
         listed = await store.list_all()
-        gone = await client.delete(f"/console/api/passkeys/{listed[0].id}", headers=headers)
+        gone = await client.delete(f"/console/api/passkeys/{listed[0].id}", headers=HEADERS)
         assert gone.status == 403
         options = await client.post(
-            "/console/api/auth/passkey/register/options", json={}, headers=headers
+            "/console/api/auth/passkey/register/options", json={}, headers=HEADERS
         )
         assert options.status == 400  # treated as not signed in: a code is required
 
 
 async def test_passkey_names_drop_control_characters(tmp_path) -> None:
-    store = PasskeyStore(str(tmp_path / "db"))
-    await store.init_db()
+    store = await passkey_store(tmp_path / "db")
     added = await store.add(
         credential_id=b"x", public_key=b"k", sign_count=0, rp_id="h", name="pho\x1bne\n 2"
     )
@@ -369,15 +369,7 @@ OIDC_ONLY = ConsoleAuthConfig(
 async def test_the_last_passkey_can_go_when_oidc_is_another_way_in(
     tmp_path, config, status
 ) -> None:
-    db = str(tmp_path / "sessions.db")
-    repo = WorkItemRepository(db)
-    await repo.init_db()
-    store = PasskeyStore(db)
-    await store.init_db()
-    only = await store.add(credential_id=b"x", public_key=b"k", sign_count=0, rp_id="h", name="n")
-    authenticator = ConsoleAuthenticator(config, sessions=store)
-    authenticator.identify = AsyncMock(return_value="passkey:laptop")
-    server = ConsoleServer(MagicMock(), repo, authenticator, port=0, passkeys=PasskeyService(store))
+    _, only, server = await _signed_in_console(tmp_path, config, "passkey:laptop")
     async with console_http(server) as client:
         gone = await client.delete(f"/console/api/passkeys/{only.id}", headers=HEADERS)
         assert gone.status == status
@@ -391,21 +383,8 @@ def test_missing_passkey_extra_degrades_to_oidc(monkeypatch) -> None:
     assert ConsoleAuthConfig().effective().passkeys is True  # no other way in: report it
 
 
-async def _oidc_console(tmp_path, config: ConsoleAuthConfig):
-    db = str(tmp_path / "sessions.db")
-    repo = WorkItemRepository(db)
-    await repo.init_db()
-    store = PasskeyStore(db)
-    await store.init_db()
-    await store.add(credential_id=b"x", public_key=b"k", sign_count=0, rp_id="h", name="n")
-    authenticator = ConsoleAuthenticator(config, sessions=store)
-    authenticator.identify = AsyncMock(return_value="oidc:owner@example.com")
-    server = ConsoleServer(MagicMock(), repo, authenticator, port=0, passkeys=PasskeyService(store))
-    return store, server
-
-
 async def test_an_oidc_session_cannot_add_devices_by_default(tmp_path) -> None:
-    _, server = await _oidc_console(tmp_path, OIDC_ONLY)
+    _, _, server = await _signed_in_console(tmp_path, OIDC_ONLY, "oidc:owner@example.com")
     async with console_http(server) as client:
         invite = await client.post("/console/api/passkeys/invite", headers=HEADERS)
         assert invite.status == 403
@@ -416,7 +395,7 @@ async def test_an_opted_in_oidc_session_adds_devices_but_cannot_remove_them(tmp_
     let in (no device management) can still get a passkey, invited from an
     OIDC session. Removing passkeys stays with a passkey session."""
     config = replace(OIDC_ONLY, oidc_adds_passkeys=True)
-    store, server = await _oidc_console(tmp_path, config)
+    store, _, server = await _signed_in_console(tmp_path, config, "oidc:owner@example.com")
     async with console_http(server) as client:
         invite = await client.post("/console/api/passkeys/invite", headers=HEADERS)
         assert invite.status == 200
@@ -429,8 +408,7 @@ async def test_an_opted_in_oidc_session_adds_devices_but_cannot_remove_them(tmp_
 
 async def test_the_opt_in_does_not_extend_to_access_identities(tmp_path) -> None:
     config = replace(OIDC_ONLY, oidc_adds_passkeys=True)
-    _, server = await _oidc_console(tmp_path, config)
-    server.auth.identify = AsyncMock(return_value="owner@example.com")  # Cloudflare Access
+    _, _, server = await _signed_in_console(tmp_path, config, "owner@example.com")
     async with console_http(server) as client:
         invite = await client.post("/console/api/passkeys/invite", headers=HEADERS)
         assert invite.status == 403

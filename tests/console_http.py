@@ -1,10 +1,27 @@
 """Build an isolated Console API double and an aiohttp client for a real Console."""
 
+from pathlib import Path
 from unittest.mock import MagicMock
 
 from aiohttp.test_utils import TestClient, TestServer
 
+from claude_discord.console.passkey_store import PasskeyStore
 from claude_discord.console.server import ConsoleServer
+from claude_discord.console.work_repo import WorkItemRepository
+
+
+async def passkey_store(path: Path) -> PasskeyStore:
+    store = PasskeyStore(str(path))
+    await store.init_db()
+    return store
+
+
+async def auth_repositories(tmp_path: Path) -> tuple[WorkItemRepository, PasskeyStore]:
+    """Use the same session database for the board and sign-in."""
+    path = tmp_path / "sessions.db"
+    repo = WorkItemRepository(str(path))
+    await repo.init_db()
+    return repo, await passkey_store(path)
 
 
 def console_api() -> MagicMock:

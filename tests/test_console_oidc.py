@@ -24,10 +24,8 @@ from claude_discord.console.oidc import (
     OidcError,
     provider_name,
 )
-from claude_discord.console.passkey_store import PasskeyStore
 from claude_discord.console.server import ConsoleServer
-from claude_discord.console.work_repo import WorkItemRepository
-from tests.console_http import console_api, console_http
+from tests.console_http import auth_repositories, console_api, console_http, passkey_store
 
 ISSUER = "https://accounts.google.com"
 CLIENT = "client-123.apps.googleusercontent.com"
@@ -229,8 +227,7 @@ def test_oidc_configuration_problems() -> None:
 
 
 async def test_sessions_end_when_the_email_or_the_issuer_changes(tmp_path) -> None:
-    store = PasskeyStore(str(tmp_path / "db"))
-    await store.init_db()
+    store = await passkey_store(tmp_path / "db")
     session = await store.create_session(
         oidc_session_identity(ISSUER, OWNER), ConsoleAuthConfig().session_lifetime
     )
@@ -300,26 +297,32 @@ async def test_a_failed_discovery_is_not_retried_on_every_request(key) -> None:
     assert len(calls) == 1
 
 
-async def test_the_http_flow_ends_in_a_session(tmp_path, key) -> None:
-    db = str(tmp_path / "sessions.db")
-    repo = WorkItemRepository(db)
-    await repo.init_db()
-    store = PasskeyStore(db)
-    await store.init_db()
-    api = console_api()
+async def _http_console(
+    tmp_path, provider: FakeProvider, origins: tuple[str, ...]
+) -> ConsoleServer:
+    repo, store = await auth_repositories(tmp_path)
     config = ConsoleAuthConfig(
         passkeys=False,
         oidc_issuer=ISSUER,
         oidc_client_id=CLIENT,
         allowed_emails=frozenset({OWNER}),
-        origins=("http://localhost:8100",),
+        origins=origins,
     )
+    oidc = make_client(provider, origin=origins[0])
+    return ConsoleServer(
+        console_api(),
+        repo,
+        ConsoleAuthenticator(config, sessions=store),
+        port=0,
+        oidc=oidc,
+        store=store,
+    )
+
+
+async def test_the_http_flow_ends_in_a_session(tmp_path, key) -> None:
     provider = FakeProvider(key)
     # http, because the test client is: a Secure cookie would not come back.
-    oidc = make_client(provider, origin="http://localhost:8100")
-    server = ConsoleServer(
-        api, repo, ConsoleAuthenticator(config, sessions=store), port=0, oidc=oidc, store=store
-    )
+    server = await _http_console(tmp_path, provider, ("http://localhost:8100",))
     async with console_http(server) as client:
         status = await (await client.get("/console/api/auth/status")).json()
         assert status["methods"]["oidc"] == "Google"
@@ -361,18 +364,6 @@ async def test_the_redirect_uri_is_sealed_into_the_flow(key) -> None:
     assert provider.last_form["redirect_uri"] == other
 
 
-def _http_console(tmp_path, provider: FakeProvider, origins: tuple[str, ...]):
-    api = console_api()
-    config = ConsoleAuthConfig(
-        passkeys=False,
-        oidc_issuer=ISSUER,
-        oidc_client_id=CLIENT,
-        allowed_emails=frozenset({OWNER}),
-        origins=origins,
-    )
-    return api, config, make_client(provider, origin=origins[0])
-
-
 @pytest.mark.parametrize(
     ("host", "expected"),
     [
@@ -385,18 +376,9 @@ def _http_console(tmp_path, provider: FakeProvider, origins: tuple[str, ...]):
 async def test_sign_in_returns_to_the_origin_it_started_from(
     tmp_path, key, host: str, expected: str
 ) -> None:
-    db = str(tmp_path / "sessions.db")
-    repo = WorkItemRepository(db)
-    await repo.init_db()
-    store = PasskeyStore(db)
-    await store.init_db()
     provider = FakeProvider(key)
-    api, config, oidc = _http_console(
-        tmp_path, provider, ("http://localhost:8100", "http://proxy.localhost:8200")
-    )
-    server = ConsoleServer(
-        api, repo, ConsoleAuthenticator(config, sessions=store), port=0, oidc=oidc, store=store
-    )
+    origins = ("http://localhost:8100", "http://proxy.localhost:8200")
+    server = await _http_console(tmp_path, provider, origins)
     async with console_http(server) as client:
         start = await client.get(
             "/console/api/auth/oidc/start", headers={"Host": host}, allow_redirects=False
