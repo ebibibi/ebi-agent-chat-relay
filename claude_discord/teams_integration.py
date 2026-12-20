@@ -18,14 +18,12 @@ from claude_code_core.attention import HumanActivity
 from claude_code_core.attention_repo import AttentionRecorder
 from claude_code_core.frontend import ConversationSurface, SessionFrontend, ThreadKey
 
-from .backend_settings import session_is_resumable
 from .cogs._run_helper import run_claude_with_config
 from .cogs.run_config import RunConfig
 from .commands import TEAMS, CommandContext, CommandRegistry, default_registry
-from .connection_choice import apply_connection
 from .conversation_reach import ResumeSession
-from .cross_backend_handoff import ConversationHistoryReader, carry_history_across_backends
-from .execution_settings import apply_thread_execution_mode
+from .cross_backend_handoff import ConversationHistoryReader
+from .session_turns import SessionTurns
 from .utils.tasks import drain_tasks
 
 if TYPE_CHECKING:
@@ -178,7 +176,7 @@ class FrontendRouter:
         self._primary = frontend
 
 
-class TeamsSessionHost:
+class TeamsSessionHost(SessionTurns):
     """Turn trusted relayed activities into ordinary ccdb session turns."""
 
     def __init__(
@@ -207,29 +205,26 @@ class TeamsSessionHost:
         # Where this host keeps the name and outcome marker of a conversation
         # Teams gives no title (ConversationLabelRepository); None keeps none.
         self._labels = labels
-        self._locks: dict[int, asyncio.Lock] = {}
-        # Strong references to injected turns: the loop keeps only weak ones.
-        self._tasks: set[asyncio.Task[Any]] = set()
-        # Conversations whose next turn branches the session they resume (/fork).
-        self._forks: set[int] = set()
         # The shared command registry (#1845): a message that names one of its
         # commands is answered here instead of going to the agent.
         self._commands = commands if commands is not None else default_registry()
         self._allowed_user_ids = allowed_user_ids
         self._operator_restricted = operator_restricted
-        self._conversation_history = conversation_history or ConversationHistoryReader()
         self._attention_recorder = attention_recorder
         self._frontend = frontend
         self._ledger = ledger
-        self._session_repo = session_repo
-        self._factory = backend_factory
-        self._settings = backend_settings
-        self._run_session = run_session
-        self._lounge_repo = lounge_repo
-        self._ask_repo = ask_repo
-        self._usage_repo = usage_repo
-        self._registry = registry
-        self._worktree_manager = worktree_manager
+        super().__init__(
+            session_repo=session_repo,
+            backend_factory=backend_factory,
+            backend_settings=backend_settings,
+            run_session=run_session,
+            lounge_repo=lounge_repo,
+            ask_repo=ask_repo,
+            usage_repo=usage_repo,
+            registry=registry,
+            worktree_manager=worktree_manager,
+            conversation_history=conversation_history,
+        )
 
     async def handle(self, activity: InboundActivity) -> None:
         """Route one already-verified activity from the relay queue."""
@@ -276,56 +271,9 @@ class TeamsSessionHost:
         async with self._lock(thread_key):
             await self._run_turn(thread_key, surface, prompt)
 
-    def _lock(self, thread_key: int) -> asyncio.Lock:
-        """One turn at a time per conversation, whether a person or a wait started it."""
-        return self._locks.setdefault(thread_key, asyncio.Lock())
-
     async def _run_turn(self, thread_key: int, surface: ConversationSurface, prompt: str) -> None:
-        record = await self._session_repo.get(thread_key)
-        backend = await self._settings.current_backend(thread_key)
-        model = await self._settings.current_model(backend, thread_key)
-        runner = self._factory.build(backend=backend, model=model, thread_id=thread_key)
-        await apply_thread_execution_mode(runner, getattr(self._settings, "repo", None), thread_key)
-
-        session_id = None
-        if record is not None and session_is_resumable(record.backend, backend):
-            session_id = record.session_id
-            if record.working_dir:
-                runner.working_dir = record.working_dir
-            if thread_key in self._forks and hasattr(runner, "fork_session"):
-                runner.fork_session = True
-        else:
-            # A new backend cannot resume the old session natively; carry its
-            # text so the conversation continues instead of starting blank.
-            prompt = await carry_history_across_backends(
-                self._conversation_history, record, backend, prompt
-            )
-
-        # Only the first turn branches; the next ones continue the branch it made.
-        self._forks.discard(thread_key)
-        effort = await self._settings.current_effort(backend, thread_key)
-        if effort is not None and hasattr(runner, "effort"):
-            runner.effort = effort
-        await apply_connection(runner, self._settings, backend, thread_key)
-
-        await self._run_session(
-            RunConfig(
-                surface=surface,
-                runner=runner,
-                repo=self._session_repo,
-                prompt=prompt,
-                session_id=session_id,
-                lounge_repo=self._lounge_repo,
-                ask_repo=self._ask_repo,
-                usage_repo=self._usage_repo,
-                registry=self._registry,
-                worktree_manager=self._worktree_manager,
-                backend_settings=self._settings,
-                codex_command=self._factory.codex_command,
-                claude_command=runner.command,
-                session_origin="teams",
-            )
-        )
+        turn = await self._prepare_turn(thread_key, prompt)
+        await self._run_prepared(surface, turn, origin="teams")
 
     # -- turns that no person typed (#1846) ------------------------------------
 
@@ -431,14 +379,7 @@ class TeamsSessionHost:
             )
         surface = await self._frontend.create_surface(parent_id=parent_id, title=title)
         key = int(surface.thread_key)
-        await self._session_repo.save(
-            thread_id=key,
-            session_id=resume.session_id,
-            working_dir=resume.working_dir,
-            origin=resume.origin,
-            summary=resume.summary,
-            backend=resume.backend,
-        )
+        await self._save_resume(key, resume)
         if self._labels is not None:
             await self._labels.set(key, title)
         await self._pin_child_ai(key, ai, None)

@@ -11,6 +11,8 @@ import pytest
 
 from claude_discord.cogs.claude_chat import ClaudeChatCog
 from claude_discord.concurrency import SessionRegistry
+from tests.chat_commands import make_cog as _make_cog
+from tests.chat_commands import make_thread_interaction as _make_thread_interaction
 
 
 class _StubStatus:
@@ -32,30 +34,6 @@ class _StubStopView:
         return None
 
 
-def _make_cog() -> ClaudeChatCog:
-    """Return a ClaudeChatCog with minimal mocked dependencies."""
-    bot = MagicMock()
-    bot.channel_id = 999
-    repo = MagicMock()
-    repo.get = AsyncMock(return_value=None)
-    repo.save = AsyncMock()
-    repo.delete = AsyncMock(return_value=True)
-    runner = MagicMock()
-    runner.clone = MagicMock(return_value=MagicMock())
-    return ClaudeChatCog(bot=bot, repo=repo, runner=runner)
-
-
-def _make_thread_interaction(thread_id: int = 12345) -> MagicMock:
-    """Return an Interaction whose channel is a discord.Thread."""
-    interaction = MagicMock(spec=discord.Interaction)
-    thread = MagicMock(spec=discord.Thread)
-    thread.id = thread_id
-    interaction.channel = thread
-    interaction.response = MagicMock()
-    interaction.response.send_message = AsyncMock()
-    return interaction
-
-
 def _make_channel_interaction() -> MagicMock:
     """Return an Interaction whose channel is NOT a thread."""
     interaction = MagicMock(spec=discord.Interaction)
@@ -65,19 +43,34 @@ def _make_channel_interaction() -> MagicMock:
     return interaction
 
 
+@pytest.mark.parametrize("command", ["stop", "clear", "compact", "goal", "rewind", "fork"])
+async def test_session_command_outside_thread(command: str) -> None:
+    cog = _make_cog()
+    interaction = _make_channel_interaction()
+    await getattr(cog, f"{command}_session").callback(cog, interaction)
+
+    interaction.response.send_message.assert_awaited_once_with(
+        "This command can only be used in an agent chat thread.", ephemeral=True
+    )
+    cog.repo.get.assert_not_called()
+    cog.repo.delete.assert_not_called()
+
+
+@pytest.mark.parametrize("command", ["compact", "goal", "rewind", "fork"])
+async def test_session_command_without_record(command: str) -> None:
+    cog = _make_cog()
+    interaction = _make_thread_interaction()
+    await getattr(cog, f"{command}_session").callback(cog, interaction)
+
+    message = "No active session found for this thread."
+    if command == "fork":
+        message += " Start a conversation first, then use /fork to branch it."
+    interaction.response.send_message.assert_awaited_once_with(message, ephemeral=True)
+    cog.repo.get.assert_awaited_once_with(interaction.channel.id)
+    interaction.response.defer.assert_not_called()
+
+
 class TestStopCommand:
-    @pytest.mark.asyncio
-    async def test_stop_outside_thread_sends_ephemeral(self) -> None:
-        """Using /stop outside a thread sends an ephemeral error."""
-        cog = _make_cog()
-        interaction = _make_channel_interaction()
-
-        await cog.stop_session.callback(cog, interaction)
-
-        interaction.response.send_message.assert_called_once()
-        call_kwargs = interaction.response.send_message.call_args.kwargs
-        assert call_kwargs.get("ephemeral") is True
-
     @pytest.mark.asyncio
     async def test_stop_no_active_runner_sends_ephemeral(self) -> None:
         """Using /stop when nothing is running sends an ephemeral notice."""
@@ -2313,29 +2306,6 @@ class TestCompactCommand:
     """Tests for /compact slash command."""
 
     @pytest.mark.asyncio
-    async def test_compact_outside_thread_sends_ephemeral(self) -> None:
-        cog = _make_cog()
-        interaction = _make_channel_interaction()
-
-        await cog.compact_session.callback(cog, interaction)
-
-        interaction.response.send_message.assert_called_once()
-        call_kwargs = interaction.response.send_message.call_args.kwargs
-        assert call_kwargs.get("ephemeral") is True
-
-    @pytest.mark.asyncio
-    async def test_compact_no_session_sends_ephemeral(self) -> None:
-        cog = _make_cog()
-        interaction = _make_thread_interaction(thread_id=12345)
-        cog.repo.get = AsyncMock(return_value=None)
-
-        await cog.compact_session.callback(cog, interaction)
-
-        interaction.response.send_message.assert_called_once()
-        call_kwargs = interaction.response.send_message.call_args.kwargs
-        assert call_kwargs.get("ephemeral") is True
-
-    @pytest.mark.asyncio
     async def test_compact_while_running_sends_ephemeral(self) -> None:
         cog = _make_cog()
         thread_id = 12345
@@ -2380,29 +2350,6 @@ class TestCompactCommand:
 
 class TestGoalCommand:
     """Tests for /goal slash command."""
-
-    @pytest.mark.asyncio
-    async def test_goal_outside_thread_sends_ephemeral(self) -> None:
-        cog = _make_cog()
-        interaction = _make_channel_interaction()
-
-        await cog.goal_session.callback(cog, interaction, condition=None)
-
-        interaction.response.send_message.assert_called_once()
-        call_kwargs = interaction.response.send_message.call_args.kwargs
-        assert call_kwargs.get("ephemeral") is True
-
-    @pytest.mark.asyncio
-    async def test_goal_no_session_sends_ephemeral(self) -> None:
-        cog = _make_cog()
-        interaction = _make_thread_interaction(thread_id=12345)
-        cog.repo.get = AsyncMock(return_value=None)
-
-        await cog.goal_session.callback(cog, interaction, condition="all tests pass")
-
-        interaction.response.send_message.assert_called_once()
-        call_kwargs = interaction.response.send_message.call_args.kwargs
-        assert call_kwargs.get("ephemeral") is True
 
     @pytest.mark.asyncio
     async def test_goal_while_running_sends_ephemeral(self) -> None:

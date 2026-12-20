@@ -163,6 +163,38 @@ class TestTeamsSessionHost:
         assert deps["calls"][0].session_id == "session-old"
         assert deps["calls"][0].runner.working_dir == "/work"
 
+    async def test_backend_change_carries_history_without_reusing_native_state(self) -> None:
+        host, deps = make_host(record=Record("old", backend="codex", working_dir="/old"))
+        reader = MagicMock()
+        reader.read.return_value = "Prior answer"
+        host._conversation_history = reader
+        deps["settings"].current_effort.return_value = "high"
+        runner = deps["runner"]
+        runner.effort = None
+        runner.fork_session = False
+        host._forks.add(42)
+
+        await host.handle(activity("continue"))
+
+        [config] = deps["calls"]
+        reader.read.assert_called_once_with("codex", "old")
+        assert config.session_id is None
+        assert config.prompt.endswith("Current user message:\ncontinue")
+        assert "Prior answer" in config.prompt
+        assert runner.working_dir == "/work"
+        assert runner.effort == "high"
+        assert not runner.fork_session
+        assert 42 not in host._forks
+
+    async def test_legacy_session_restores_the_working_directory(self) -> None:
+        host, deps = make_host(record=Record("old", backend=None, working_dir="/saved"))
+        await host.handle(activity())
+        [config] = deps["calls"]
+        assert config.session_id == "old"
+        assert config.runner.working_dir == "/saved"
+        assert config.repo is deps["repo"]
+        assert config.backend_settings is deps["settings"]
+
     async def test_channel_message_without_a_bot_mention_is_ignored(self) -> None:
         host, deps = make_host()
         await host.handle(activity(mentioned=False))

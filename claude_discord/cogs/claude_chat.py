@@ -76,6 +76,7 @@ from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES, initial_thread_name
 from ..thread_status import schedule_thread_outcome
 from ..turn_ai import TurnAI
 from ._run_helper import run_claude_with_config
+from ._session_command import require_session, require_thread
 from .prompt_builder import build_prompt_and_images, wants_file_attachment
 from .run_config import RunConfig
 
@@ -545,18 +546,14 @@ class ClaudeChatCog(commands.Cog):
         Unlike /clear, this preserves the session ID so the user can
         resume by sending a new message.
         """
-        if not isinstance(interaction.channel, discord.Thread):
-            await interaction.response.send_message(
-                "This command can only be used in an agent chat thread.", ephemeral=True
-            )
+        thread = await require_thread(interaction)
+        if thread is None:
             return
 
         # The live run holds the runner that owns the process; the registered
         # one may be the template it was cloned from, which has none.
-        live = live_runs.get(interaction.channel.id)
-        runner = (
-            live.runner if live is not None else self._active_runners.get(interaction.channel.id)
-        )
+        live = live_runs.get(thread.id)
+        runner = live.runner if live is not None else self._active_runners.get(thread.id)
         if not runner:
             await interaction.response.send_message(
                 "No active session is running in this thread.", ephemeral=True
@@ -574,21 +571,12 @@ class ClaudeChatCog(commands.Cog):
     )
     async def compact_session(self, interaction: discord.Interaction) -> None:
         """Trigger manual context compaction via the CLI's /compact command."""
-        if not isinstance(interaction.channel, discord.Thread):
-            await interaction.response.send_message(
-                "This command can only be used in an agent chat thread.", ephemeral=True
-            )
+        session = await require_session(interaction, self.repo)
+        if session is None:
             return
+        thread, record = session
 
-        thread_id = interaction.channel.id
-        record = await self.repo.get(thread_id)
-        if record is None:
-            await interaction.response.send_message(
-                "No active session found for this thread.", ephemeral=True
-            )
-            return
-
-        if thread_id in self._active_runners:
+        if thread.id in self._active_runners:
             await interaction.response.send_message(
                 "A session is currently running. Wait for it to finish before compacting.",
                 ephemeral=True,
@@ -601,7 +589,7 @@ class ClaudeChatCog(commands.Cog):
 
         await self._run_claude(
             user_message=seed_message,
-            thread=interaction.channel,
+            thread=thread,
             prompt="/compact",
             session_id=record.session_id,
             working_dir_override=record.working_dir,
@@ -619,21 +607,12 @@ class ClaudeChatCog(commands.Cog):
         condition: str | None = None,
     ) -> None:
         """Set, check, or clear a goal via the CLI's /goal command."""
-        if not isinstance(interaction.channel, discord.Thread):
-            await interaction.response.send_message(
-                "This command can only be used in an agent chat thread.", ephemeral=True
-            )
+        session = await require_session(interaction, self.repo)
+        if session is None:
             return
+        thread, record = session
 
-        thread_id = interaction.channel.id
-        record = await self.repo.get(thread_id)
-        if record is None:
-            await interaction.response.send_message(
-                "No active session found for this thread.", ephemeral=True
-            )
-            return
-
-        if thread_id in self._active_runners:
+        if thread.id in self._active_runners:
             await interaction.response.send_message(
                 "A session is currently running. Use /stop to interrupt it first.",
                 ephemeral=True,
@@ -662,7 +641,7 @@ class ClaudeChatCog(commands.Cog):
 
         await self._run_claude(
             user_message=seed_message,
-            thread=interaction.channel,
+            thread=thread,
             prompt=prompt,
             session_id=record.session_id,
             working_dir_override=record.working_dir,
@@ -671,24 +650,22 @@ class ClaudeChatCog(commands.Cog):
     @app_commands.command(name="clear", description="Reset the agent session for this thread")
     async def clear_session(self, interaction: discord.Interaction) -> None:
         """Reset the session for the current thread."""
-        if not isinstance(interaction.channel, discord.Thread):
-            await interaction.response.send_message(
-                "This command can only be used in an agent chat thread.", ephemeral=True
-            )
+        thread = await require_thread(interaction)
+        if thread is None:
             return
 
         # Kill active runner if any
-        runner = self._active_runners.get(interaction.channel.id)
+        runner = self._active_runners.get(thread.id)
         if runner:
             await runner.kill()
-            del self._active_runners[interaction.channel.id]
+            del self._active_runners[thread.id]
 
         # The thread starts over, so its drift history is about a conversation
         # that no longer exists — keeping it would judge the new subject against
         # the old one's messages.
-        self._retitle_tracker.forget(interaction.channel.id)
+        self._retitle_tracker.forget(thread.id)
 
-        deleted = await self.repo.delete(interaction.channel.id)
+        deleted = await self.repo.delete(thread.id)
         if deleted:
             await interaction.response.send_message(
                 "\U0001f504 Session cleared. Next message will start a fresh session."
@@ -715,19 +692,11 @@ class ClaudeChatCog(commands.Cog):
 
         Working files created by Claude are always preserved.
         """
-        if not isinstance(interaction.channel, discord.Thread):
-            await interaction.response.send_message(
-                "This command can only be used in an agent chat thread.", ephemeral=True
-            )
+        session = await require_session(interaction, self.repo)
+        if session is None:
             return
-
-        thread_id = interaction.channel.id
-        record = await self.repo.get(thread_id)
-        if record is None:
-            await interaction.response.send_message(
-                "No active session found for this thread.", ephemeral=True
-            )
-            return
+        thread, record = session
+        thread_id = thread.id
 
         # Rewind truncates a Claude session JSONL. Other backends keep their
         # history elsewhere, so the lookup below would miss and fall through to
@@ -789,22 +758,17 @@ class ClaudeChatCog(commands.Cog):
         Useful when you want to try an alternative approach while keeping the current
         thread intact.
         """
-        if not isinstance(interaction.channel, discord.Thread):
-            await interaction.response.send_message(
-                "This command can only be used in an agent chat thread.", ephemeral=True
-            )
+        session = await require_session(
+            interaction,
+            self.repo,
+            missing="No active session found for this thread. "
+            "Start a conversation first, then use /fork to branch it.",
+        )
+        if session is None:
             return
+        thread, record = session
 
-        record = await self.repo.get(interaction.channel.id)
-        if record is None:
-            await interaction.response.send_message(
-                "No active session found for this thread. "
-                "Start a conversation first, then use /fork to branch it.",
-                ephemeral=True,
-            )
-            return
-
-        parent_channel = getattr(interaction.channel, "parent", None)
+        parent_channel = getattr(thread, "parent", None)
         if not isinstance(parent_channel, discord.TextChannel):
             await interaction.response.send_message(
                 "Cannot create a fork: unable to find the parent channel.", ephemeral=True
@@ -814,7 +778,7 @@ class ClaudeChatCog(commands.Cog):
         # Defer so we have time to create the thread before Discord's 3-second limit.
         await interaction.response.defer(ephemeral=False)
 
-        fork_name = f"🔀 Fork of {interaction.channel.name}"[:100]
+        fork_name = f"🔀 Fork of {thread.name}"[:100]
         new_thread = await self.spawn_session(
             channel=parent_channel,
             prompt=(

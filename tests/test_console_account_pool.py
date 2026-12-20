@@ -226,7 +226,7 @@ async def test_backend_switch_reads_the_transcript_from_the_pool_profile(
         readers.append(reader)
         return prompt
 
-    monkeypatch.setattr("claude_discord.console.host.carry_history_across_backends", carry)
+    monkeypatch.setattr("claude_discord.session_turns.carry_history_across_backends", carry)
     profile_home = tmp_path / "claude-work"
     env.router.pinned_home.return_value = profile_home
     host = env.make_host()
