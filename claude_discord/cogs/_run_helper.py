@@ -49,6 +49,7 @@ from ..turn_context import (
     build_turn_context,
     is_slash_command,
 )
+from ..vault_guard import WARNINGS, vault_blocker
 from .event_processor import EventProcessor, _backend_name_from_runner
 from .run_config import RunConfig
 
@@ -465,6 +466,21 @@ async def _build_system_context(config: RunConfig) -> str | None:
     return "\n\n".join(parts) if parts else None
 
 
+async def _warn_vault(config: RunConfig) -> None:
+    thread_id = config.surface.thread_key
+    if reason := await vault_blocker(thread_id):
+        logger.warning("Vault check for thread %s: %s", thread_id, reason)
+        with contextlib.suppress(Exception):
+            await config.surface.send_notice(
+                Notice(
+                    level=NoticeLevel.WARNING,
+                    title="Vault review required",
+                    body=f"{WARNINGS[reason]} Check session/{thread_id} and its labelled branches. "
+                    "Verify integration before closing or removing worktrees.",
+                )
+            )
+
+
 async def _cleanup_session_worktree(config: RunConfig) -> None:
     """Remove the session worktree for this thread if it is clean.
 
@@ -834,6 +850,7 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
         await processor.finalize()
         if config.registry is not None:
             config.registry.unregister(config.surface.thread_key)
+        await _warn_vault(config)
         if config.worktree_manager is not None:
             await _cleanup_session_worktree(config)
 

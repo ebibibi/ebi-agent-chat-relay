@@ -44,6 +44,7 @@ from ..auto_close import (
     thread_message,
 )
 from ..thread_marker import OUTCOME_CANDIDATE, OUTCOME_DONE, thread_outcome
+from ..vault_guard import vault_blocker
 from .auto_complete_api import ApiCompletionHost
 
 __all__ = [
@@ -129,6 +130,8 @@ class AutoCloser:
     async def close(self, thread_id: int, closure: Closure) -> CloseVerdict:
         policy = self._policy()
         verdict = evaluate_close(policy, closure, await self.facts(thread_id))
+        if verdict.eligible and (reason := await vault_blocker(thread_id)):
+            verdict = CloseVerdict(policy.mode, False, False, (reason,))
         logger.info(
             "auto-close %s of thread %d (%s): close=%s reasons=%s",
             policy.mode,

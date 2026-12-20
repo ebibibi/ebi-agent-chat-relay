@@ -1,0 +1,28 @@
+# Protect session notes at turn end
+
+The Relay uses the Console's Workspace discovery. Set `EBI_WORKSPACE_NOTES_FOLDER`
+to the absolute path of the primary Git checkout containing `02_Contexts/`, or use
+the existing Workspace notes-folder setting under the service account. Install the
+updated Relay and restart it during a maintenance window. No migration is needed.
+An unconfigured Workspace, a non-Git folder and unrelated repositories need no changes.
+
+At turn end the Relay checks local `session/<thread-id>` and
+`session/<thread-id>-<label>` branches, including those without a checkout.
+It compares their history with the configured checkout's HEAD. It also checks
+linked checkouts for staged, unstaged and non-ignored untracked files.
+The thread gets a warning even if worktree cleanup is disabled. Evidence completion
+and automatic closure refuse with `vault_dirty`, `vault_unmerged` or
+`vault_unverified`. Cleanup keeps affected checkouts. Manual completion remains available.
+
+To verify, use a disposable configured Workspace and a test thread. Create a
+labelled session checkout, add a note and end a turn. Expect a warning. Commit
+there and expect another warning until the primary checkout contains the commit.
+After integration a clean checkout should no longer block completion.
+
+For recovery, inspect `git worktree list`, `git status` in the linked checkout,
+and `git log HEAD..session/<thread-id>` in the primary checkout (include the
+label where applicable). Preserve edits before integrating and verify the notes
+in the primary checkout. A push alone does not clear the guard. Squash or
+cherry-pick can leave a warning because commit ancestry differs. Review these
+cases manually. The guard neither fetches nor merges. Remote-only branches and
+edits on unrelated branches are outside its scope.
