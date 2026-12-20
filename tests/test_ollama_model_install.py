@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import json
-import tempfile
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
-import aiosqlite
 import pytest
 from discord import app_commands
 
@@ -17,10 +15,8 @@ from claude_code_core.local_backend import (
     pull_ollama_model,
     validate_ollama_model_name,
 )
-from claude_discord.backend_factory import BackendFactory
-from claude_discord.backend_settings import BackendSettings
 from claude_discord.cogs.backend_command import BackendCommandCog
-from claude_discord.database.settings_repo import SettingsRepository
+from tests.backend_helpers import make_backend_command
 
 MODEL = "qwen3.6:35b-a3b-mtp-q4_K_M"
 
@@ -98,42 +94,6 @@ class TestOllamaPull:
             await pull_ollama_model(MODEL, config=local_config)
 
 
-async def _new_settings_repo() -> SettingsRepository:
-    tmp = Path(tempfile.mkdtemp()) / "settings.db"
-    async with aiosqlite.connect(str(tmp)) as db:
-        await db.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        await db.commit()
-    return SettingsRepository(str(tmp))
-
-
-async def _settings() -> BackendSettings:
-    repo = await _new_settings_repo()
-    return BackendSettings(
-        repo,
-        env_backend="claude",
-        env_model_for_claude="sonnet",
-        env_model_for_codex="",
-    )
-
-
-def _make_cog(settings: BackendSettings) -> tuple[BackendCommandCog, MagicMock]:
-    factory = BackendFactory(
-        claude_command="claude",
-        codex_command="codex",
-        permission_mode="acceptEdits",
-        working_dir=None,
-        timeout_seconds=300,
-        dangerously_skip_permissions=False,
-        allowed_tools=None,
-        append_system_prompt=None,
-        effort=None,
-    )
-    chat_cog = MagicMock()
-    chat_cog.runner = MagicMock()
-    cog = BackendCommandCog(MagicMock(), settings=settings, factory=factory, chat_cog=chat_cog)
-    return cog, chat_cog
-
-
 def _model_subcommand(cog: BackendCommandCog, name: str) -> app_commands.Command:
     group = next(command for command in cog.get_app_commands() if command.name == "model")
     assert isinstance(group, app_commands.Group)
@@ -154,9 +114,8 @@ def _channel_interaction() -> MagicMock:
 
 
 class TestModelDiscordCommandShape:
-    async def test_model_is_a_group_with_visible_subcommands(self) -> None:
-        settings = await _settings()
-        cog, _ = _make_cog(settings)
+    async def test_model_is_a_group_with_visible_subcommands(self, backend_settings) -> None:
+        cog, _ = make_backend_command(backend_settings)
 
         roots = {command.name: command for command in cog.get_app_commands()}
         model = roots["model"]
@@ -169,15 +128,14 @@ class TestModelDiscordCommandShape:
             "model install",
         ]
 
-    async def test_set_subcommand_selects_model(self) -> None:
-        settings = await _settings()
-        cog, chat_cog = _make_cog(settings)
+    async def test_set_subcommand_selects_model(self, backend_settings) -> None:
+        cog, chat_cog = make_backend_command(backend_settings)
         interaction = _channel_interaction()
 
         command = _model_subcommand(cog, "set")
         await command.callback(cog, interaction, name="opus", scope="global")
 
-        assert await settings.current_model("claude") == "opus"
+        assert await backend_settings.current_model("claude") == "opus"
         assert chat_cog.runner.model == "opus"
         message = interaction.response.send_message.await_args.args[0]
         assert "Model set" in message
@@ -185,11 +143,10 @@ class TestModelDiscordCommandShape:
 
 class TestModelInstallCommand:
     async def test_local_install_pulls_then_selects_model(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, backend_settings
     ) -> None:
-        settings = await _settings()
-        await settings.set_backend("local")
-        cog, chat_cog = _make_cog(settings)
+        await backend_settings.set_backend("local")
+        cog, chat_cog = make_backend_command(backend_settings)
         interaction = _channel_interaction()
         pull = AsyncMock()
         monkeypatch.setattr("claude_discord.cogs.backend_command.pull_ollama_model", pull)
@@ -198,7 +155,7 @@ class TestModelInstallCommand:
         await command.callback(cog, interaction, name=MODEL, scope="global")
 
         pull.assert_awaited_once_with(MODEL)
-        assert await settings.current_model("local") == MODEL
+        assert await backend_settings.current_model("local") == MODEL
         assert chat_cog.runner.model == MODEL
         started = interaction.response.send_message.await_args.args[0]
         assert "Installing" in started
@@ -207,10 +164,9 @@ class TestModelInstallCommand:
         assert MODEL in completed
 
     async def test_install_is_rejected_for_non_local_backend(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, backend_settings
     ) -> None:
-        settings = await _settings()
-        cog, _ = _make_cog(settings)
+        cog, _ = make_backend_command(backend_settings)
         interaction = _channel_interaction()
         pull = AsyncMock()
         monkeypatch.setattr("claude_discord.cogs.backend_command.pull_ollama_model", pull)
@@ -219,14 +175,15 @@ class TestModelInstallCommand:
         await command.callback(cog, interaction, name=MODEL, scope="global")
 
         pull.assert_not_awaited()
-        assert await settings.explicit_model("claude") is None
+        assert await backend_settings.explicit_model("claude") is None
         message = interaction.response.send_message.await_args.args[0]
         assert "local" in message.lower()
 
-    async def test_failed_pull_does_not_select_model(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        settings = await _settings()
-        await settings.set_backend("local")
-        cog, _ = _make_cog(settings)
+    async def test_failed_pull_does_not_select_model(
+        self, monkeypatch: pytest.MonkeyPatch, backend_settings
+    ) -> None:
+        await backend_settings.set_backend("local")
+        cog, _ = make_backend_command(backend_settings)
         interaction = _channel_interaction()
         pull = AsyncMock(side_effect=RuntimeError("offline"))
         monkeypatch.setattr("claude_discord.cogs.backend_command.pull_ollama_model", pull)
@@ -234,6 +191,6 @@ class TestModelInstallCommand:
         command = _model_subcommand(cog, "install")
         await command.callback(cog, interaction, name=MODEL, scope="global")
 
-        assert await settings.explicit_model("local") is None
+        assert await backend_settings.explicit_model("local") is None
         completed = interaction.channel.send.await_args.args[0]
         assert "failed" in completed.lower()

@@ -30,6 +30,12 @@ EFFORT_THREAD_PREFIX = "effort.thread."  # + thread_id + "." + backend
 CONNECTION_GLOBAL_PREFIX = "connection.global."  # + backend
 CONNECTION_THREAD_PREFIX = "connection.thread."  # + thread_id + "." + backend
 
+_OVERRIDE_PREFIXES = {
+    "model": (MODEL_GLOBAL_PREFIX, MODEL_THREAD_PREFIX),
+    "effort": (EFFORT_GLOBAL_PREFIX, EFFORT_THREAD_PREFIX),
+    "connection": (CONNECTION_GLOBAL_PREFIX, CONNECTION_THREAD_PREFIX),
+}
+
 # Codex status footer toggle (2-layer: global default + per-thread override).
 #   "auto" — show the Codex status line only when it can actually be fetched
 #            (codex installed + logged in). Invisible for Claude-only users.
@@ -39,6 +45,13 @@ CODEX_STATUS_GLOBAL = "status.codex.global"
 CODEX_STATUS_THREAD_PREFIX = "status.codex.thread."  # + thread_id
 CODEX_STATUS_MODES = ("auto", "on", "off")
 CODEX_STATUS_DEFAULT = "auto"
+
+
+def _override_key(name: str, backend: str, thread_id: int | None) -> str:
+    global_prefix, thread_prefix = _OVERRIDE_PREFIXES[name]
+    if thread_id is None:
+        return f"{global_prefix}{backend}"
+    return f"{thread_prefix}{thread_id}.{backend}"
 
 
 def session_is_resumable(stored_backend: str | None, current_backend: str) -> bool:
@@ -126,6 +139,16 @@ class BackendSettings:
             return v
         return self._env_backend
 
+    async def _get_override(self, name: str, backend: str, thread_id: int | None) -> str | None:
+        """Resolve a nonempty thread preference before the global one."""
+        if backend not in ALL_BACKENDS:
+            return None
+        if thread_id is not None:
+            value = await self.repo.get(_override_key(name, backend, thread_id))
+            if value:
+                return value
+        return await self.repo.get(_override_key(name, backend, None)) or None
+
     async def explicit_model(self, backend: str, thread_id: int | None = None) -> str | None:
         """Return only the EXPLICITLY-stored model — env fallback is NOT consulted.
 
@@ -136,14 +159,7 @@ class BackendSettings:
 
         Resolution: thread > global > None.
         """
-        if backend not in ALL_BACKENDS:
-            return None
-        if thread_id is not None:
-            v = await self.repo.get(f"{MODEL_THREAD_PREFIX}{thread_id}.{backend}")
-            if v:
-                return v
-        v = await self.repo.get(f"{MODEL_GLOBAL_PREFIX}{backend}")
-        return v if v else None
+        return await self._get_override("model", backend, thread_id)
 
     async def current_model(self, backend: str, thread_id: int | None = None) -> str | None:
         """Return the model for the given backend, or None if no override.
@@ -153,14 +169,7 @@ class BackendSettings:
         """
         if backend not in ALL_BACKENDS:
             return None
-        if thread_id is not None:
-            v = await self.repo.get(f"{MODEL_THREAD_PREFIX}{thread_id}.{backend}")
-            if v:
-                return v
-        v = await self.repo.get(f"{MODEL_GLOBAL_PREFIX}{backend}")
-        if v:
-            return v
-        return self._env_model.get(backend) or None
+        return await self.explicit_model(backend, thread_id) or self._env_model.get(backend) or None
 
     async def current_effort(self, backend: str, thread_id: int | None = None) -> str | None:
         """Return the reasoning-effort override for ``backend``, or None.
@@ -169,25 +178,11 @@ class BackendSettings:
         backend CLI use its own default (e.g. Codex's ``model_reasoning_effort``
         in config.toml). Resolution: thread > global > None.
         """
-        if backend not in ALL_BACKENDS:
-            return None
-        if thread_id is not None:
-            v = await self.repo.get(f"{EFFORT_THREAD_PREFIX}{thread_id}.{backend}")
-            if v:
-                return v
-        v = await self.repo.get(f"{EFFORT_GLOBAL_PREFIX}{backend}")
-        return v if v else None
+        return await self._get_override("effort", backend, thread_id)
 
     async def chosen_connection(self, backend: str, thread_id: int | None = None) -> str | None:
         """The connection id chosen for ``backend`` (thread > global), or None = as deployed."""
-        if backend not in ALL_BACKENDS:
-            return None
-        if thread_id is not None:
-            v = await self.repo.get(f"{CONNECTION_THREAD_PREFIX}{thread_id}.{backend}")
-            if v:
-                return v
-        v = await self.repo.get(f"{CONNECTION_GLOBAL_PREFIX}{backend}")
-        return v if v else None
+        return await self._get_override("connection", backend, thread_id)
 
     async def codex_status_mode(self, thread_id: int | None = None) -> str:
         """Return the Codex status footer mode for this thread (or globally).
@@ -225,45 +220,29 @@ class BackendSettings:
             await self.repo.set(BACKEND_GLOBAL, backend)
             logger.info("backend set: global -> %s", backend)
 
-    async def set_model(self, backend: str, model: str, *, thread_id: int | None = None) -> None:
+    async def _set_override(
+        self, name: str, backend: str, value: str, thread_id: int | None
+    ) -> None:
         if backend not in ALL_BACKENDS:
             raise ValueError(f"unknown backend {backend!r}")
-        if not model:
-            raise ValueError("model must not be empty")
+        if not value:
+            raise ValueError(f"{name} must not be empty")
+        await self.repo.set(_override_key(name, backend, thread_id), value)
         if thread_id is not None:
-            await self.repo.set(f"{MODEL_THREAD_PREFIX}{thread_id}.{backend}", model)
-            logger.info("model set: thread=%d backend=%s -> %s", thread_id, backend, model)
+            logger.info("%s set: thread=%d backend=%s -> %s", name, thread_id, backend, value)
         else:
-            await self.repo.set(f"{MODEL_GLOBAL_PREFIX}{backend}", model)
-            logger.info("model set: global backend=%s -> %s", backend, model)
+            logger.info("%s set: global backend=%s -> %s", name, backend, value)
+
+    async def set_model(self, backend: str, model: str, *, thread_id: int | None = None) -> None:
+        await self._set_override("model", backend, model, thread_id)
 
     async def set_effort(self, backend: str, effort: str, *, thread_id: int | None = None) -> None:
-        if backend not in ALL_BACKENDS:
-            raise ValueError(f"unknown backend {backend!r}")
-        if not effort:
-            raise ValueError("effort must not be empty")
-        if thread_id is not None:
-            await self.repo.set(f"{EFFORT_THREAD_PREFIX}{thread_id}.{backend}", effort)
-            logger.info("effort set: thread=%d backend=%s -> %s", thread_id, backend, effort)
-        else:
-            await self.repo.set(f"{EFFORT_GLOBAL_PREFIX}{backend}", effort)
-            logger.info("effort set: global backend=%s -> %s", backend, effort)
+        await self._set_override("effort", backend, effort, thread_id)
 
     async def set_connection(
         self, backend: str, connection: str, *, thread_id: int | None = None
     ) -> None:
-        if backend not in ALL_BACKENDS:
-            raise ValueError(f"unknown backend {backend!r}")
-        if not connection:
-            raise ValueError("connection must not be empty")
-        if thread_id is not None:
-            await self.repo.set(f"{CONNECTION_THREAD_PREFIX}{thread_id}.{backend}", connection)
-            logger.info(
-                "connection set: thread=%d backend=%s -> %s", thread_id, backend, connection
-            )
-        else:
-            await self.repo.set(f"{CONNECTION_GLOBAL_PREFIX}{backend}", connection)
-            logger.info("connection set: global backend=%s -> %s", backend, connection)
+        await self._set_override("connection", backend, connection, thread_id)
 
     async def pin_thread(
         self,
@@ -291,22 +270,17 @@ class BackendSettings:
         """Remove a stored effort override. Returns True if something was deleted."""
         if backend not in ALL_BACKENDS:
             raise ValueError(f"unknown backend {backend!r}")
-        if thread_id is not None:
-            return await self.repo.delete(f"{EFFORT_THREAD_PREFIX}{thread_id}.{backend}")
-        return await self.repo.delete(f"{EFFORT_GLOBAL_PREFIX}{backend}")
+        return await self.repo.delete(_override_key("effort", backend, thread_id))
 
     async def clear_thread_overrides(self, thread_id: int) -> int:
         """Remove all thread-scoped overrides. Returns count deleted."""
         deleted = 0
         if await self.repo.delete(f"{BACKEND_THREAD_PREFIX}{thread_id}"):
             deleted += 1
-        for b in ALL_BACKENDS:
-            if await self.repo.delete(f"{MODEL_THREAD_PREFIX}{thread_id}.{b}"):
-                deleted += 1
-            if await self.repo.delete(f"{EFFORT_THREAD_PREFIX}{thread_id}.{b}"):
-                deleted += 1
-            if await self.repo.delete(f"{CONNECTION_THREAD_PREFIX}{thread_id}.{b}"):
-                deleted += 1
+        for backend in ALL_BACKENDS:
+            for name in _OVERRIDE_PREFIXES:
+                if await self.repo.delete(_override_key(name, backend, thread_id)):
+                    deleted += 1
         if await self.repo.delete(f"{CODEX_STATUS_THREAD_PREFIX}{thread_id}"):
             deleted += 1
         return deleted

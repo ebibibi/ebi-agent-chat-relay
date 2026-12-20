@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import tempfile
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import aiosqlite
 import pytest
 
 from claude_code_core.codex_runner import CodexRunner
@@ -22,14 +19,6 @@ from claude_discord.execution_settings import (
     ExecutionSettings,
     apply_thread_execution_mode,
 )
-
-
-async def _repo() -> SettingsRepository:
-    path = Path(tempfile.mkdtemp()) / "settings.db"
-    async with aiosqlite.connect(str(path)) as db:
-        await db.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        await db.commit()
-    return SettingsRepository(str(path))
 
 
 @pytest.fixture
@@ -128,30 +117,30 @@ class TestCloneCarriesMode:
 
 
 class TestExecutionSettings:
-    async def test_refuses_mode_outside_allowlist(self) -> None:
-        settings = ExecutionSettings(await _repo())
+    async def test_refuses_mode_outside_allowlist(self, settings_repo) -> None:
+        settings = ExecutionSettings(settings_repo)
         with pytest.raises(ExecutionModeNotAllowedError, match="not enabled"):
             await settings.set_thread_mode(1, "bwrap")
         assert await settings.stored_mode(1) is None
 
-    async def test_set_and_resolve(self, allow_bwrap: None) -> None:
-        settings = ExecutionSettings(await _repo())
+    async def test_set_and_resolve(self, allow_bwrap: None, settings_repo) -> None:
+        settings = ExecutionSettings(settings_repo)
         await settings.set_thread_mode(1, "bwrap")
         assert await settings.effective_mode(1) == "bwrap"
         assert await settings.effective_mode(2) == "host"
 
     async def test_choice_removed_from_allowlist_falls_back_to_default(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, settings_repo
     ) -> None:
         monkeypatch.setenv("CCDB_EXECUTION_ALLOWED_MODES", "bwrap")
-        settings = ExecutionSettings(await _repo())
+        settings = ExecutionSettings(settings_repo)
         await settings.set_thread_mode(1, "bwrap")
         monkeypatch.delenv("CCDB_EXECUTION_ALLOWED_MODES")
         assert await settings.thread_mode(1) is None
         assert await settings.effective_mode(1) == "host"
 
-    async def test_apply_sets_runner_mode(self, allow_bwrap: None) -> None:
-        repo = await _repo()
+    async def test_apply_sets_runner_mode(self, allow_bwrap: None, settings_repo) -> None:
+        repo = settings_repo
         await ExecutionSettings(repo).set_thread_mode(5, "bwrap")
         runner = ClaudeRunner()
         await apply_thread_execution_mode(runner, repo, 5)
@@ -170,41 +159,43 @@ class TestExecutionSettings:
 
 
 class TestSandboxCommand:
-    async def _cog(self) -> SandboxCommandCog:
-        return SandboxCommandCog(MagicMock(), settings_repo=await _repo())
+    def _cog(self, settings_repo: SettingsRepository) -> SandboxCommandCog:
+        return SandboxCommandCog(MagicMock(), settings_repo=settings_repo)
 
-    async def test_refusal_path(self) -> None:
-        cog = await self._cog()
+    async def test_refusal_path(self, settings_repo) -> None:
+        cog = self._cog(settings_repo)
         reply, ephemeral = await cog.handle(10, "ssh")
         assert reply.startswith("🚫") and "not enabled" in reply
         assert ephemeral
         assert await cog._settings.stored_mode(10) is None
 
-    async def test_choose_allowed_mode(self, allow_bwrap: None) -> None:
-        cog = await self._cog()
+    async def test_choose_allowed_mode(self, allow_bwrap: None, settings_repo) -> None:
+        cog = self._cog(settings_repo)
         reply, ephemeral = await cog.handle(10, "bwrap")
         assert "`bwrap`" in reply and not ephemeral
         assert await cog._settings.effective_mode(10) == "bwrap"
 
-    async def test_reset(self, allow_bwrap: None) -> None:
-        cog = await self._cog()
+    async def test_reset(self, allow_bwrap: None, settings_repo) -> None:
+        cog = self._cog(settings_repo)
         await cog.handle(10, "bwrap")
         await cog.handle(10, "default")
         assert await cog._settings.stored_mode(10) is None
 
-    async def test_needs_a_thread(self, allow_bwrap: None) -> None:
-        cog = await self._cog()
+    async def test_needs_a_thread(self, allow_bwrap: None, settings_repo) -> None:
+        cog = self._cog(settings_repo)
         reply, _ = await cog.handle(None, "bwrap")
         assert "inside a thread" in reply
 
-    async def test_show(self, allow_bwrap: None) -> None:
-        cog = await self._cog()
+    async def test_show(self, allow_bwrap: None, settings_repo) -> None:
+        cog = self._cog(settings_repo)
         reply, ephemeral = await cog.handle(10, None)
         assert "Deployment default" in reply and "`bwrap`" in reply and ephemeral
 
-    async def test_misconfiguration_is_reported(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def test_misconfiguration_is_reported(
+        self, monkeypatch: pytest.MonkeyPatch, settings_repo
+    ) -> None:
         monkeypatch.setenv("CCDB_EXECUTION_MODE", "nope")
-        cog = await self._cog()
+        cog = self._cog(settings_repo)
         reply, _ = await cog.handle(10, None)
         assert "misconfigured" in reply
 
@@ -232,12 +223,14 @@ class TestCompletionFields:
 
 
 class TestSkillCommandHonoursSandbox:
-    async def test_skill_in_thread_runs_in_thread_mode(self, allow_bwrap: None) -> None:
+    async def test_skill_in_thread_runs_in_thread_mode(
+        self, allow_bwrap: None, settings_repo
+    ) -> None:
         import discord
 
         from claude_discord.cogs.skill_command import SkillCommandCog
 
-        repo = await _repo()
+        repo = settings_repo
         await ExecutionSettings(repo).set_thread_mode(77, "bwrap")
         cog = SkillCommandCog(
             MagicMock(),
@@ -267,17 +260,23 @@ class TestSkillCommandHonoursSandbox:
 
 
 class TestSandboxAuthorization:
-    async def _cog(self, allowed: set[int] | None) -> SandboxCommandCog:
-        return SandboxCommandCog(MagicMock(), settings_repo=await _repo(), allowed_user_ids=allowed)
+    def _cog(
+        self, settings_repo: SettingsRepository, allowed: set[int] | None
+    ) -> SandboxCommandCog:
+        return SandboxCommandCog(MagicMock(), settings_repo=settings_repo, allowed_user_ids=allowed)
 
-    async def test_unauthorized_user_cannot_change_mode(self, allow_bwrap: None) -> None:
-        cog = await self._cog({1})
+    async def test_unauthorized_user_cannot_change_mode(
+        self, allow_bwrap: None, settings_repo
+    ) -> None:
+        cog = self._cog(settings_repo, {1})
         reply, ephemeral = await cog.handle(10, "bwrap", user_id=2)
         assert "permission" in reply and ephemeral
         assert await cog._settings.stored_mode(10) is None
 
-    async def test_unauthorized_user_cannot_reset_or_show(self, allow_bwrap: None) -> None:
-        cog = await self._cog({1})
+    async def test_unauthorized_user_cannot_reset_or_show(
+        self, allow_bwrap: None, settings_repo
+    ) -> None:
+        cog = self._cog(settings_repo, {1})
         await cog.handle(10, "bwrap", user_id=1)
         reply, _ = await cog.handle(10, "default", user_id=2)
         assert "permission" in reply
@@ -285,20 +284,24 @@ class TestSandboxAuthorization:
         reply, _ = await cog.handle(10, None, user_id=2)
         assert "permission" in reply
 
-    async def test_missing_user_is_refused_when_restricted(self, allow_bwrap: None) -> None:
-        cog = await self._cog({1})
+    async def test_missing_user_is_refused_when_restricted(
+        self, allow_bwrap: None, settings_repo
+    ) -> None:
+        cog = self._cog(settings_repo, {1})
         reply, _ = await cog.handle(10, "bwrap")
         assert "permission" in reply
 
-    async def test_authorized_user_allowed(self, allow_bwrap: None) -> None:
-        cog = await self._cog({1})
+    async def test_authorized_user_allowed(self, allow_bwrap: None, settings_repo) -> None:
+        cog = self._cog(settings_repo, {1})
         reply, _ = await cog.handle(10, "bwrap", user_id=1)
         assert "set to `bwrap`" in reply
 
-    async def test_slash_command_passes_the_invoking_user(self, allow_bwrap: None) -> None:
+    async def test_slash_command_passes_the_invoking_user(
+        self, allow_bwrap: None, settings_repo
+    ) -> None:
         import discord
 
-        cog = await self._cog({1})
+        cog = self._cog(settings_repo, {1})
         thread = MagicMock(spec=discord.Thread)
         thread.id = 10
         interaction = MagicMock()
