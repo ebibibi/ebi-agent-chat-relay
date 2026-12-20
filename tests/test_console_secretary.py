@@ -6,6 +6,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
+import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
@@ -372,9 +373,26 @@ async def test_the_events_endpoint_validates_and_records(tmp_path) -> None:
 # -- the Console: cards on the board, closed by an answer --------------------
 
 
-async def test_a_card_is_on_the_board_and_an_answer_closes_it(env, tmp_path) -> None:
+@pytest.fixture
+def decisions(env, tmp_path) -> DecisionRequestRepository:
     decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
     env.console.api.decision_repo = decisions
+    return decisions
+
+
+async def _two_cards(decisions, thread):
+    async def put(key):
+        return await decisions.put(
+            thread,
+            parse_request(_good(key=key), kind="waiting"),
+            origin="mark",
+            source_thread_id=thread,
+        )
+
+    return await put("a"), await put("b")
+
+
+async def test_a_card_is_on_the_board_and_an_answer_closes_it(env, decisions) -> None:
     item_id = await _start(env)
     key = int(item_id[1:])
     await apply_outcome(env.conversations, key, OUTCOME_WAITING)
@@ -405,23 +423,20 @@ async def test_a_card_is_on_the_board_and_an_answer_closes_it(env, tmp_path) -> 
     assert [r.key for r in await decisions.list_open()] == ["b"]
 
 
-async def test_dismiss_one_card_without_sending_an_answer(env, tmp_path) -> None:
-    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
-    env.console.api.decision_repo = decisions
+async def test_card_actions_validate_the_id_before_looking_up_the_item(env) -> None:
+    for rid in ("0", "-1", str(2**63), "abc"):
+        path = f"/console/api/items/t999/decisions/{rid}"
+        dismissed = await env.client.delete(path, headers=WRITE)
+        deferred = await env.client.post(path + "/defer", headers=WRITE, json={"deferred": True})
+        for response in (dismissed, deferred):
+            assert response.status == 400
+            assert (await response.json())["error"] == "Invalid request_id"
+
+
+async def test_dismiss_one_card_without_sending_an_answer(env, decisions) -> None:
     item_id = await _start(env)
     thread = int(item_id[1:])
-    first = await decisions.put(
-        thread,
-        parse_request(_good(key="a"), kind="waiting"),
-        origin="mark",
-        source_thread_id=thread,
-    )
-    second = await decisions.put(
-        thread,
-        parse_request(_good(key="b"), kind="waiting"),
-        origin="mark",
-        source_thread_id=thread,
-    )
+    first, second = await _two_cards(decisions, thread)
     history = await env.conversations.history(thread, 100)
     path = f"/console/api/items/{item_id}/decisions/{first.id}"
     assert (await env.client.delete(path)).status == 401
@@ -440,23 +455,10 @@ async def test_dismiss_one_card_without_sending_an_answer(env, tmp_path) -> None
     ).status == 400
 
 
-async def test_defer_and_restore_card_without_delivering_a_reply(env, tmp_path) -> None:
-    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
-    env.console.api.decision_repo = decisions
+async def test_defer_and_restore_card_without_delivering_a_reply(env, decisions) -> None:
     item_id = await _start(env)
     thread = int(item_id[1:])
-    a = await decisions.put(
-        thread,
-        parse_request(_good(key="a"), kind="waiting"),
-        origin="mark",
-        source_thread_id=thread,
-    )
-    b = await decisions.put(
-        thread,
-        parse_request(_good(key="b"), kind="waiting"),
-        origin="mark",
-        source_thread_id=thread,
-    )
+    a, b = await _two_cards(decisions, thread)
     history = await env.conversations.history(thread, 100)
     path = f"/console/api/items/{item_id}/decisions/{a.id}/defer"
     assert (await env.client.post(path, json={"deferred": True})).status == 401
@@ -502,10 +504,8 @@ async def test_the_console_serves_the_night_template_and_settings(tmp_path) -> N
         await client.close()
 
 
-async def test_done_closes_the_items_open_cards(env, tmp_path) -> None:
+async def test_done_closes_the_items_open_cards(env, decisions) -> None:
     """Finishing an item in the Console closes its cards, as 🏁/✅ do (#1478)."""
-    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
-    env.console.api.decision_repo = decisions
     item_id = await _start(env)
     key = int(item_id[1:])
     await decisions.put(
@@ -519,10 +519,8 @@ async def test_done_closes_the_items_open_cards(env, tmp_path) -> None:
     assert [r.id for r in await decisions.list_open()] == [other.id]
 
 
-async def test_an_answer_tells_the_agent_its_card_closed(env, tmp_path) -> None:
+async def test_an_answer_tells_the_agent_its_card_closed(env, decisions) -> None:
     """A partial answer must not leave the agent believing the card still stands (#1871)."""
-    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
-    env.console.api.decision_repo = decisions
     item_id = await _start(env)
     key = int(item_id[1:])
     spec = parse_request(_good(key="dc"), kind="waiting")
@@ -547,9 +545,7 @@ async def test_an_answer_tells_the_agent_its_card_closed(env, tmp_path) -> None:
     assert "[CARD CLOSED]" not in env.runs[-1].prompt
 
 
-async def test_a_card_of_another_thread_adds_no_note(env, tmp_path) -> None:
-    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
-    env.console.api.decision_repo = decisions
+async def test_a_card_of_another_thread_adds_no_note(env, decisions) -> None:
     item_id = await _start(env)
     spec = parse_request(_good(), kind="waiting")
     other = await decisions.put(999, spec, origin="mark", source_thread_id=999)
@@ -563,12 +559,10 @@ async def test_a_card_of_another_thread_adds_no_note(env, tmp_path) -> None:
     assert "[CARD CLOSED]" not in env.runs[-1].prompt
 
 
-async def test_answering_a_notice_card_closes_it_without_a_turn(env, tmp_path) -> None:
+async def test_answering_a_notice_card_closes_it_without_a_turn(env, decisions) -> None:
     """An ``action`` notice's card lives in a feed: "Done" must not start an agent there."""
     from claude_discord.notice_kinds import NOTICE_ORIGIN, Notice, action_spec
 
-    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
-    env.console.api.decision_repo = decisions
     item_id = await _start(env)
     key = int(item_id[1:])
     await _settle(env.host)
@@ -590,10 +584,8 @@ async def test_answering_a_notice_card_closes_it_without_a_turn(env, tmp_path) -
     assert await env.conversations.history(key, 100) == history
 
 
-async def test_a_tap_sends_the_whole_choice_and_says_not_to_ask_again(env, tmp_path) -> None:
+async def test_a_tap_sends_the_whole_choice_and_says_not_to_ask_again(env, decisions) -> None:
     """A button sends what was chosen; the relay writes the complete answer (#1946)."""
-    decisions = DecisionRequestRepository(str(tmp_path / "sessions.db"))
-    env.console.api.decision_repo = decisions
     item_id = await _start(env)
     key = int(item_id[1:])
     body = _good(

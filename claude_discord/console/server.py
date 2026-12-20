@@ -153,6 +153,7 @@ WorkspaceState = tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]
 if TYPE_CHECKING:
     from claude_code_core.account_router import AccountRouter
 
+    from ..database.decision_repo import DecisionRequest, DecisionRequestRepository
     from ..ext.api_server import ApiServer
     from .host import ConsoleSessionHost
 
@@ -1208,6 +1209,25 @@ class ConsoleServer:
         )
         return files
 
+    async def _decision_target(
+        self, request: web.Request
+    ) -> tuple[DecisionRequestRepository, int, int] | web.Response:
+        """Resolve a card action against the visible board before changing the card."""
+        item_id = request.match_info["item_id"]
+        thread = _thread_of(item_id)
+        try:
+            rid = int(request.match_info["request_id"])
+        except ValueError:
+            return _error("Invalid request_id", 400)
+        if not 0 < rid <= 2**63 - 1:
+            return _error("Invalid request_id", 400)
+        if thread is None or not any(i["id"] == item_id for i in await self._board_items()):
+            return _error("Item not found", 404)
+        repo = getattr(self.api, "decision_repo", None)
+        if repo is None:
+            return _error("Decision requests unavailable", 503)
+        return repo, thread, rid
+
     async def defer_request(self, request: web.Request) -> web.Response:
         """Persist a per-card Later/Restore action without sending a reply."""
         body, err = await self._json(request)
@@ -1215,37 +1235,19 @@ class ConsoleServer:
             return err
         if type(body.get("deferred")) is not bool:
             return _error("deferred must be a boolean", 400)
-        item_id = request.match_info["item_id"]
-        thread = _thread_of(item_id)
-        try:
-            rid = int(request.match_info["request_id"])
-        except ValueError:
-            return _error("Invalid request_id", 400)
-        if not 0 < rid <= 2**63 - 1:
-            return _error("Invalid request_id", 400)
-        if thread is None or not any(i["id"] == item_id for i in await self._board_items()):
-            return _error("Item not found", 404)
-        repo = getattr(self.api, "decision_repo", None)
-        if repo is None:
-            return _error("Decision requests unavailable", 503)
+        target = await self._decision_target(request)
+        if isinstance(target, web.Response):
+            return target
+        repo, thread, rid = target
         changed = await repo.defer(thread, rid, deferred=body["deferred"])
         return web.json_response({"changed": changed})
 
     async def dismiss_request(self, request: web.Request) -> web.Response:
         """Dismiss this exact card without replying or changing the thread's state."""
-        item_id = request.match_info["item_id"]
-        thread = _thread_of(item_id)
-        try:
-            rid = int(request.match_info["request_id"])
-        except ValueError:
-            return _error("Invalid request_id", 400)
-        if not 0 < rid <= 2**63 - 1:
-            return _error("Invalid request_id", 400)
-        if thread is None or not any(i["id"] == item_id for i in await self._board_items()):
-            return _error("Item not found", 404)
-        repo = getattr(self.api, "decision_repo", None)
-        if repo is None:
-            return _error("Decision requests unavailable", 503)
+        target = await self._decision_target(request)
+        if isinstance(target, web.Response):
+            return target
+        repo, thread, rid = target
         closed = await repo.close(thread, reason="dismissed", request_id=rid)
         return web.json_response({"closed": closed})
 
@@ -1265,6 +1267,18 @@ class ConsoleServer:
             # The item is done; a card left open is hidden while it stays done.
             logger.exception("console: could not close the cards of %s", item_id)
 
+    def _reply_target(
+        self, item_id: str, request_id: Any
+    ) -> tuple[DecisionRequestRepository, int] | None:
+        """Plain replies have no card. JSON booleans must never select a numeric ID."""
+        repo = getattr(self.api, "decision_repo", None)
+        thread_id = _thread_of(item_id)
+        if repo is None or thread_id is None:
+            return None
+        if not isinstance(request_id, int) or isinstance(request_id, bool):
+            return None
+        return repo, thread_id
+
     async def _close_requests(self, item_id: str, request_id: Any) -> None:
         """A person answered a card: that one request is settled.
 
@@ -1272,12 +1286,10 @@ class ConsoleServer:
         and a word about something else must not take them all away. The agent closes a card
         its chat settled (``DELETE /api/threads/{id}/decisions/{key}``).
         """
-        repo = getattr(self.api, "decision_repo", None)
-        thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None:
+        target = self._reply_target(item_id, request_id)
+        if target is None:
             return
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return
+        repo, thread_id = target
         try:
             if await repo.close(thread_id, reason="answered", request_id=request_id):
                 self.providers.goal_event(thread_id, "answer")
@@ -2024,9 +2036,10 @@ class ConsoleServer:
             return err
         text = str(body.get("text") or "").strip()
         item_id = request.match_info["item_id"]
+        request_id = body.get("request_id")
         # A tap on a card sends what was chosen; the relay writes the answer from the
         # stored card, so it is complete and the agent need not ask again (#1946).
-        answered = await self._card_answer(item_id, body.get("request_id"), body.get("choice"))
+        answered = await self._card_answer(item_id, request_id, body.get("choice"))
         if answered is not None:
             text = answered
         retitle_text = text
@@ -2044,9 +2057,9 @@ class ConsoleServer:
             ai = parse_turn_ai(body.get("ai"))
         except TurnAIError as exc:
             return _error(str(exc), 400)
-        if await self._close_notice_card(item_id, body.get("request_id")):
+        if await self._close_notice_card(item_id, request_id):
             return web.json_response({"status": "closed", "closed": 1})
-        note = await self._card_closed_note(item_id, body.get("request_id"))
+        note = await self._card_closed_note(item_id, request_id)
         if note is not None and answered is not None:
             note += COMPLETE_ANSWER_NOTE
         response = await self._deliver(
@@ -2059,8 +2072,8 @@ class ConsoleServer:
             note=note,
         )
         if response.status < 300:
-            await self._close_requests(item_id, body.get("request_id"))
-            await self._answer_covered(item_id, body.get("request_id"), text)
+            await self._close_requests(item_id, request_id)
+            await self._answer_covered(item_id, request_id, text)
         return response
 
     async def _close_notice_card(self, item_id: str, request_id: Any) -> bool:
@@ -2069,12 +2082,10 @@ class ConsoleServer:
         Such a card lives in the standing Notifications conversation, which is a feed:
         delivering "Done" there would start a turn nobody asked for.
         """
-        repo = getattr(self.api, "decision_repo", None)
-        thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None:
+        target = self._reply_target(item_id, request_id)
+        if target is None:
             return False
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return False
+        repo, thread_id = target
         try:
             card = await repo.find(request_id)
             if card is None or card.thread_id != thread_id or card.origin != NOTICE_ORIGIN:
@@ -2086,20 +2097,26 @@ class ConsoleServer:
             return False
         return True
 
+    async def _reply_card(
+        self, item_id: str, request_id: Any, purpose: str
+    ) -> DecisionRequest | None:
+        target = self._reply_target(item_id, request_id)
+        if target is None:
+            return None
+        repo, thread_id = target
+        try:
+            card = await repo.find(request_id)
+        except Exception:
+            logger.exception("console: card %s unreadable for %s", request_id, purpose)
+            return None
+        return card if card is not None and card.thread_id == thread_id else None
+
     async def _card_answer(self, item_id: str, request_id: Any, raw_choice: Any) -> str | None:
         """The answer text for a choice made on card *request_id*, or None to keep the text."""
-        repo = getattr(self.api, "decision_repo", None)
-        thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None or raw_choice is None:
+        if raw_choice is None:
             return None
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return None
-        try:
-            stored = await repo.find(request_id)
-        except Exception:
-            logger.exception("console: card %s unreadable for its answer", request_id)
-            return None
-        if stored is None or stored.thread_id != thread_id:
+        stored = await self._reply_card(item_id, request_id, "its answer")
+        if stored is None:
             return None
         card = stored.as_dict()["card"]
         choice = read_choice(raw_choice, card)
@@ -2111,20 +2128,8 @@ class ConsoleServer:
         The answer reaches the agent as ordinary text, so without this an agent whose
         card was only partly answered says the card "still stands" while it is gone.
         """
-        repo = getattr(self.api, "decision_repo", None)
-        thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None:
-            return None
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return None
-        try:
-            card = await repo.find(request_id)
-        except Exception:
-            logger.exception("console: card %s unreadable for the closed note", request_id)
-            return None
-        if card is None or card.thread_id != thread_id:
-            return None
-        return card_closed_note(card.title, card.key)
+        card = await self._reply_card(item_id, request_id, "the closed note")
+        return card_closed_note(card.title, card.key) if card is not None else None
 
     async def _answer_covered(self, item_id: str, request_id: Any, text: str) -> None:
         """Give the answer to a combined card to every child question it covers (#1493).
@@ -2132,12 +2137,10 @@ class ConsoleServer:
         Best-effort per child: the person's answer reached the card's own thread, and a
         delivery that fails here is logged rather than turned into an error for the reply.
         """
-        repo = getattr(self.api, "decision_repo", None)
-        parent = _thread_of(item_id)
-        if repo is None or parent is None:
+        target = self._reply_target(item_id, request_id)
+        if target is None:
             return
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return
+        repo, parent = target
         try:
             covered = await repo.covered_by(request_id)
         except Exception:
