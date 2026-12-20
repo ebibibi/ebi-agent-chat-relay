@@ -52,9 +52,11 @@ async def stored_file_response(
 ) -> web.StreamResponse:
     """Serve a stored upload with its detected type and the route's display policy."""
     token, name = request.match_info["token"], request.match_info["name"]
-    found = await asyncio.to_thread(files.describe, slug, token, name)
-    path = None if found is None else files.resolve(slug, token, found.name)
-    if found is None or path is None or (images_only and found.kind != "image"):
+    result = await asyncio.to_thread(files.describe_with_path, slug, token, name)
+    if result is None:
+        return error_response("unknown file", 404)
+    found, path = result
+    if images_only and found.kind != "image":
         return error_response("unknown file", 404)
     download = allow_download and request.query.get("download") == "1"
     disposition = "attachment" if download else "inline"
