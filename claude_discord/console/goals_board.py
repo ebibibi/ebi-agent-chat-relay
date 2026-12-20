@@ -178,19 +178,24 @@ class View:
             ("check", t("🔍 照合", "🔍 Check"), "checks"),
             ("refresh", t("🔄 更新", "🔄 Update"), "refreshes"),
         ]:
+            whole_refresh = name == "refresh" and not key
+            if whole_refresh:
+                label = t("🔄 全目標の整合性をとる", "🔄 Reconcile all goals")
             running = self.tree[group].get(key)
             if running and running.get("thread_id"):
                 actions.append(
                     self.add(
                         name,
-                        label + t("を開く", " · Open"),
+                        t("🔄 全目標の整合性チェックを開く", "🔄 Open goals reconciliation")
+                        if whole_refresh
+                        else label + t("を開く", " · Open"),
                         kind="thread",
                         target=str(running["thread_id"]),
                     )
                 )
             else:
                 options = {}
-                if name == "refresh":
+                if name == "refresh" and not whole_refresh:
                     options["confirm"] = t(
                         f"「{title[:200]}」を最新の状態にアップデートしますか？"
                         "AIがノート・紐づくスレッド・リポジトリ・"
@@ -957,6 +962,18 @@ class View:
                 ),
                 buttons("discuss/" + lead["id"], "detail/p:" + lead["id"]),
             ]
+        if self.tree:
+            intro.append(buttons("refresh"))
+            if not self.tree["refreshes"].get(""):
+                intro.append(
+                    dict(
+                        type="text",
+                        text=t(
+                            "AIがログ・会話・リポジトリを基に進捗とTo Doを更新します。",
+                            "AI updates progress and tasks using logs, chats and repositories.",
+                        ),
+                    )
+                )
         intro.extend(self.controls)
         pending = self.waiting(self.linked_ids)
         if pending:
@@ -1079,7 +1096,10 @@ class View:
         ]
         if self.tree:
             tools.append(self.ask(d["note"], whole=True))
-            tools.extend(self.tools("", t("目標の木全体", "All goals")))
+            # Whole-tree refresh is visible in the report, outside the folded tools.
+            tools.extend(
+                a for a in self.tools("", t("目標の木全体", "All goals")) if a != "refresh"
+            )
             for key, row in self.tree["cycles"].items():
                 if key not in self.tree["nodes"]:
                     self.sections.append(

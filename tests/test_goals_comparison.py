@@ -126,6 +126,16 @@ async def test_scopes(pair, monkeypatch):
         follow = {"actions": [confirm["action"]]}
         await pair.send(follow, "follow")
         await pair.send(follow, "follow", status=409)
+        refresh = next(a for a in source.get("panel", source)["actions"] if a["id"] == "refresh")
+        if scope is None:
+            assert "confirm" not in refresh
+            assert "Reconcile all goals" in refresh["label"]
+            sections = {s["id"]: s for s in board["sections"]}
+            assert not sections["report"].get("fold")
+            assert any(w.get("actions") == ["refresh"] for w in sections["report"]["widgets"])
+            assert "refresh" not in str(sections["summary"]["widgets"])
+        else:
+            assert refresh["confirm"]
         await pair.send(source, "refresh")
         assert [c["node"] for c in calls[before:]] == [scope, scope]
         assert "🔍" in calls[-2]["title"] and "🔄" in calls[-1]["title"]

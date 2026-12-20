@@ -45,9 +45,15 @@ MAX_BRIEF_JSON = 30_000
 
 
 def fit(report: dict[str, Any], limit: int = MAX_BRIEF_JSON) -> str:
-    """The scope as JSON for the agent, folders dropped from the end (the freshest records)
-    until it fits."""
+    """Prefer complete folder coverage over a partial list of detailed records."""
     data = {k: report[k] for k in ("node", "title", "kind", "pillars", "folders", "truncated")}
+    if report.get("paths") and (
+        data["truncated"] or len(json.dumps(data, ensure_ascii=False, indent=1).encode()) > limit
+    ):
+        compact = dict(data, folders=[], paths=report["paths"], truncated=True)
+        text = json.dumps(compact, ensure_ascii=False)
+        if len(text.encode()) <= limit:
+            return text
     while True:
         text = json.dumps(data, ensure_ascii=False, indent=1)
         if len(text.encode()) <= limit or not data["folders"]:

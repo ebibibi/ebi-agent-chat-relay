@@ -1561,9 +1561,10 @@ API: `GET /console/api/goals`, `POST /console/api/goals` (`revision` and `op`: `
 ### Goal tree (preview)
 
 With the goal tree preview on ([ADR-0042](adr/0042-build-the-goal-tree-from-the-workspace-folders.md)),
-each pillar, context and folder row has two AI buttons, and the heading has the same two for the
-whole tree. Each starts one ordinary conversation; while it is open the button becomes a link to
-it, so a second tap never starts a second one.
+choose **🔄 Reconcile all goals** in **AI review and next steps**. One tap starts the update
+across all goals, even when a filter is active. Tap again to open the existing conversation.
+**Thread activity and tools** contains the whole-tree check. Each pillar, context and folder
+also has its own Check and Update actions. Updating an individual scope asks for confirmation.
 
 - **🔍 Check** ([ADR-0043](adr/0043-check-the-goal-tree-for-notes-and-threads-that-disagree.md)):
   rules find where the notes and the threads disagree (📋 lists them without AI); the agent fixes
@@ -1573,7 +1574,9 @@ it, so a second tap never starts a second one.
   scope, the threads bound to them, the repositories the notes name (read only) and recent daily
   notes, and rewrites what the tree reads — the `## マイルストーン` table (a row counts as done
   only with ✅), the next actions, `最終更新:` and the current position — from evidence only, with
-  one log.md entry per folder. It writes only the notes; anything that needs a decision comes as
+  one log.md entry per changed folder. It reviews context tasks in `single-actions.md` and
+  project summaries too. When the detailed list is too large, the agent gets folder paths
+  first and reports any gaps in coverage or delivery. It writes only the notes; anything that needs a decision comes as
   one decision card. A scope with one folder is one agent. A scope with more than one — usually a
   pillar or the whole tree, and a context with even one project, because the context's own folder
   counts — starts as a manager in 👪 parent mode: it hands each project (or two
