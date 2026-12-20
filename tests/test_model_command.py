@@ -16,10 +16,13 @@ from unittest.mock import MagicMock
 import discord
 import pytest
 
-from claude_discord.cogs.backend_command import (
+from claude_discord import model_catalog
+from claude_discord.backend_options import (
     SUGGESTED_MODELS,
     VALID_EFFORTS,
 )
+from claude_discord.backend_settings import ALL_BACKENDS
+from claude_discord.console import commands as console
 from tests.backend_helpers import make_backend_command
 
 
@@ -34,7 +37,7 @@ def _offline_model_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
     async def _fallback_only(*, fallback: list[tuple[str, str]]) -> list[tuple[str, str]]:
         return fallback
 
-    monkeypatch.setattr("claude_discord.cogs.backend_command.claude_model_choices", _fallback_only)
+    monkeypatch.setattr(model_catalog, "claude_model_choices", _fallback_only)
     # Codex discovery reads the host's own ~/.codex catalog, so leaving it on
     # would make these assertions depend on whoever ran the suite.
     monkeypatch.setenv("CCDB_MODEL_DISCOVERY", "0")
@@ -74,7 +77,7 @@ class TestModelAutocomplete:
         async def _discovered(*, fallback: list[tuple[str, str]]) -> list[tuple[str, str]]:
             return [("opus", "Claude Opus 5 (alias)"), ("claude-opus-5", "Claude Opus 5")]
 
-        monkeypatch.setattr("claude_discord.cogs.backend_command.claude_model_choices", _discovered)
+        monkeypatch.setattr(model_catalog, "claude_model_choices", _discovered)
         cog, _ = make_backend_command(backend_settings)
 
         choices = await cog._model_name_autocomplete(_channel_interaction(), "")
@@ -89,7 +92,7 @@ class TestModelAutocomplete:
         async def _discovered(*, fallback: list[tuple[str, str]]) -> list[tuple[str, str]]:
             raise AssertionError("Claude discovery must not run for the Codex backend")
 
-        monkeypatch.setattr("claude_discord.cogs.backend_command.claude_model_choices", _discovered)
+        monkeypatch.setattr(model_catalog, "claude_model_choices", _discovered)
         await backend_settings.set_backend("codex")
         cog, _ = make_backend_command(backend_settings)
 
@@ -166,32 +169,41 @@ class TestModelAutocomplete:
         values = {c.value for c in choices}
         assert values == {m for m, _ in SUGGESTED_MODELS["codex"]}
 
-    async def test_caps_at_25_choices(self, backend_settings) -> None:
+    async def test_caps_at_25_choices(self, monkeypatch, backend_settings) -> None:
+        models = [(f"model-{i}", "x" * 110) for i in range(30)]
+
+        async def discover(*, fallback):
+            return models
+
+        monkeypatch.setattr(model_catalog, "claude_model_choices", discover)
         cog, _ = make_backend_command(backend_settings)
-        interaction = _channel_interaction()
+        choices = await cog._model_name_autocomplete(_channel_interaction(), "")
 
-        choices = await cog._model_name_autocomplete(interaction, "")
+        assert [c.value for c in choices] == [value for value, _ in models[:25]]
+        assert all(len(c.name) == 100 for c in choices)
+        assert await console.model_choices("claude") == [
+            {"value": value, "label": label} for value, label in models
+        ]
 
-        assert len(choices) <= 25
+    async def test_console_falls_back_if_discovery_raises(self, monkeypatch) -> None:
+        def fail(*, fallback):
+            raise RuntimeError("unavailable")
+
+        monkeypatch.setattr(model_catalog, "pi_model_choices", fail)
+        assert await console.model_choices("pi") == [
+            {"value": value, "label": label} for value, label in SUGGESTED_MODELS["pi"]
+        ]
 
 
 class TestEffortAutocomplete:
-    async def test_claude_backend_lists_claude_levels(self, backend_settings) -> None:
+    @pytest.mark.parametrize("backend", ALL_BACKENDS)
+    async def test_backend_levels(self, backend_settings, backend: str) -> None:
+        await backend_settings.set_backend(backend)
         cog, _ = make_backend_command(backend_settings)
-        interaction = _channel_interaction()
-
-        choices = await cog._effort_level_autocomplete(interaction, "")
-
-        assert {c.value for c in choices} == set(VALID_EFFORTS["claude"])
-
-    async def test_codex_backend_lists_codex_levels(self, backend_settings) -> None:
-        await backend_settings.set_backend("codex")
-        cog, _ = make_backend_command(backend_settings)
-        interaction = _channel_interaction()
-
-        choices = await cog._effort_level_autocomplete(interaction, "")
-
-        assert {c.value for c in choices} == set(VALID_EFFORTS["codex"])
+        choices = await cog._effort_level_autocomplete(_channel_interaction(), "")
+        levels = [c.value for c in choices]
+        assert set(levels) == VALID_EFFORTS.get(backend, frozenset())
+        assert levels == console.effort_levels(backend)
 
     async def test_effort_filters_by_substring(self, backend_settings) -> None:
         await backend_settings.set_backend("codex")
@@ -234,7 +246,7 @@ class TestPiModelAutocomplete:
         def _discovered(*, fallback: list[tuple[str, str]]) -> list[tuple[str, str]]:
             return [("ollama/gpt-oss:120b", "gpt-oss 120B")]
 
-        monkeypatch.setattr("claude_discord.cogs.backend_command.pi_model_choices", _discovered)
+        monkeypatch.setattr(model_catalog, "pi_model_choices", _discovered)
         await backend_settings.set_backend("pi")
         cog, _ = make_backend_command(backend_settings)
 
@@ -248,7 +260,7 @@ class TestPiModelAutocomplete:
         async def _discovered(*, fallback: list[tuple[str, str]]) -> list[tuple[str, str]]:
             raise AssertionError("Claude discovery must not run for the pi backend")
 
-        monkeypatch.setattr("claude_discord.cogs.backend_command.claude_model_choices", _discovered)
+        monkeypatch.setattr(model_catalog, "claude_model_choices", _discovered)
         await backend_settings.set_backend("pi")
         cog, _ = make_backend_command(backend_settings)
 
