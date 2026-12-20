@@ -15,7 +15,13 @@ import discord
 
 from ..database.repository import SessionRepository
 from ..discord_ui.embeds import COLOR_INFO
-from ..session_sync import CliSession, extract_recent_messages, scan_cli_sessions
+from ..session_sync import (
+    THREAD_STYLE_CHANNEL,
+    THREAD_STYLE_MESSAGE,
+    CliSession,
+    extract_recent_messages,
+    scan_cli_sessions,
+)
 from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
 
 logger = logging.getLogger(__name__)
@@ -68,7 +74,7 @@ async def create_sync_thread(
     - message: Posts a summary embed, then creates a thread from it.
     """
     name = f"\U0001f5a5 {thread_name}"
-    if style == "message":
+    if style == THREAD_STYLE_MESSAGE:
         summary_msg = await channel.send(embed=_session_embed(cli_session, thread_name=thread_name))
         return await summary_msg.create_thread(
             name=name,
@@ -160,7 +166,7 @@ async def sync_cli_sessions(
             summary=cli_session.summary,
         )
 
-        if thread_style == "channel":
+        if thread_style == THREAD_STYLE_CHANNEL:
             await thread.send(embed=_session_embed(cli_session))
 
         # Post recent conversation messages for context
