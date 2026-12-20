@@ -133,17 +133,13 @@ class ConversationRepository:
         return conversation
 
     async def get(self, thread_key: int) -> Conversation | None:
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = list(
-                await db.execute_fetchall(
-                    "SELECT * FROM console_conversations WHERE thread_key = ?", (thread_key,)
-                )
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path, "SELECT * FROM console_conversations WHERE thread_key = ?", (thread_key,)
+        )
         return row_to_conversation(rows[0]) if rows else None
 
     async def list_all(self) -> list[Conversation]:
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = await db.execute_fetchall("SELECT * FROM console_conversations")
+        rows = await sqlite_pool.fetch_rows(self._db_path, "SELECT * FROM console_conversations")
         return [row_to_conversation(r) for r in rows]
 
     async def set_name(self, thread_key: int, name: str) -> None:
@@ -180,14 +176,14 @@ class ConversationRepository:
 
     async def search(self, query: str, limit: int = 50) -> list[dict[str, Any]]:
         """Latest matching message per conversation; literal substring, including % and _."""
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT m.thread_key, m.content FROM console_messages m "
-                "JOIN (SELECT thread_key, MAX(id) AS id FROM console_messages "
-                "WHERE instr(lower(content), lower(?)) > 0 GROUP BY thread_key) hit "
-                "ON m.id = hit.id ORDER BY m.id DESC LIMIT ?",
-                (query, limit),
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path,
+            "SELECT m.thread_key, m.content FROM console_messages m "
+            "JOIN (SELECT thread_key, MAX(id) AS id FROM console_messages "
+            "WHERE instr(lower(content), lower(?)) > 0 GROUP BY thread_key) hit "
+            "ON m.id = hit.id ORDER BY m.id DESC LIMIT ?",
+            (query, limit),
+        )
         return [dict(row) for row in rows]
 
     async def openings(
@@ -218,15 +214,15 @@ class ConversationRepository:
 
     async def history(self, thread_key: int, limit: int) -> list[ConsoleMessage]:
         """The latest *limit* messages, oldest first."""
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                # By time, then id: history copied from Discord (#adoption) is
-                # inserted after newer rows but belongs before them.
-                "SELECT * FROM console_messages WHERE thread_key = ?"
-                " ORDER BY created_at DESC, id DESC LIMIT ?",
-                (thread_key, limit),
-            )
-        return [_to_message(r) for r in reversed(list(rows))]
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path,
+            # By time, then id: history copied from Discord (#adoption) is
+            # inserted after newer rows but belongs before them.
+            "SELECT * FROM console_messages WHERE thread_key = ?"
+            " ORDER BY created_at DESC, id DESC LIMIT ?",
+            (thread_key, limit),
+        )
+        return [_to_message(r) for r in reversed(rows)]
 
 
 def row_to_conversation(row: aiosqlite.Row) -> Conversation:

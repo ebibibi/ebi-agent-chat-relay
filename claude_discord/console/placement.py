@@ -194,10 +194,10 @@ class BackfillRepository:
         await sqlite_pool.apply_schema(self._db_path, _SCHEMA)
 
     async def all(self) -> dict[str, Mark]:
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT item_id, basis, answer, confidence, bound FROM workspace_backfill"
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            "SELECT item_id, basis, answer, confidence, bound FROM workspace_backfill",
+        )
         return {r[0]: Mark(r[0], r[1], r[2], r[3], bool(r[4])) for r in rows}
 
     async def save(

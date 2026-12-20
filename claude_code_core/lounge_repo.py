@@ -94,15 +94,15 @@ class LoungeRepository:
         Args:
             limit: Maximum number of messages to return (default 10).
         """
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            # Pick the N newest via subquery, then sort ascending for display
-            rows = await db.execute_fetchall(
-                "SELECT id, label, message, thread_id, posted_at FROM ("
-                "  SELECT id, label, message, thread_id, posted_at FROM lounge_messages"
-                "  ORDER BY id DESC LIMIT ?"
-                ") ORDER BY id ASC",
-                (limit,),
-            )
+        # Pick the N newest via subquery, then sort ascending for display
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path,
+            "SELECT id, label, message, thread_id, posted_at FROM ("
+            "  SELECT id, label, message, thread_id, posted_at FROM lounge_messages"
+            "  ORDER BY id DESC LIMIT ?"
+            ") ORDER BY id ASC",
+            (limit,),
+        )
 
         return [
             LoungeMessage(
@@ -117,7 +117,5 @@ class LoungeRepository:
 
     async def count(self) -> int:
         """Return the total number of stored lounge messages."""
-        async with sqlite_pool.connect(self._db_path) as db:
-            cur = await db.execute("SELECT COUNT(*) FROM lounge_messages")
-            row = await cur.fetchone()
+        row = await sqlite_pool.fetch_tuple(self._db_path, "SELECT COUNT(*) FROM lounge_messages")
         return row[0] if row else 0

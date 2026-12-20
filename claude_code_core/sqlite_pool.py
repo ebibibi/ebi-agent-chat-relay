@@ -28,11 +28,11 @@ import asyncio
 import logging
 import os
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from types import TracebackType
-from typing import Any
+from typing import Any, cast
 
 import aiosqlite
 
@@ -232,6 +232,42 @@ async def connect_rows(
     async with connect(database, **kwargs) as db:
         db.row_factory = aiosqlite.Row
         yield db
+
+
+# aiosqlite annotates every result as Row and fetchall as Iterable. The SQLite
+# cursor returns a list, with tuples on a plain connection and Row on connect_rows.
+async def fetch_tuples(
+    database: str | os.PathLike[str], sql: str, params: Iterable[Any] = ()
+) -> list[tuple[Any, ...]]:
+    """Run one standalone query. Keep related reads on an explicit connection."""
+    async with connect(database) as db:
+        return cast(list[tuple[Any, ...]], await db.execute_fetchall(sql, params))
+
+
+async def fetch_rows(
+    database: str | os.PathLike[str], sql: str, params: Iterable[Any] = ()
+) -> list[aiosqlite.Row]:
+    """Run one standalone query with column-name lookup."""
+    async with connect_rows(database) as db:
+        return cast(list[aiosqlite.Row], await db.execute_fetchall(sql, params))
+
+
+async def fetch_tuple(
+    database: str | os.PathLike[str], sql: str, params: Iterable[Any] = ()
+) -> tuple[Any, ...] | None:
+    """Fetch only the first tuple, or None for an empty result."""
+    async with connect(database) as db:
+        cursor = await db.execute(sql, params)
+        return cast(tuple[Any, ...] | None, await cursor.fetchone())
+
+
+async def fetch_row(
+    database: str | os.PathLike[str], sql: str, params: Iterable[Any] = ()
+) -> aiosqlite.Row | None:
+    """Fetch only the first named row, or None for an empty result."""
+    async with connect_rows(database) as db:
+        cursor = await db.execute(sql, params)
+        return await cursor.fetchone()
 
 
 @asynccontextmanager

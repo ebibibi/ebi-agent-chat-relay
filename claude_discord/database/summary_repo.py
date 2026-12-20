@@ -60,11 +60,9 @@ class ThreadSummaryRepository:
 
     async def get(self, summary_key: str) -> dict | None:
         """Return the stored summary for a key, or None if unknown."""
-        async with sqlite_pool.connect_rows(self.db_path) as db:
-            cursor = await db.execute(
-                "SELECT * FROM thread_summaries WHERE summary_key = ?", (summary_key,)
-            )
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_row(
+            self.db_path, "SELECT * FROM thread_summaries WHERE summary_key = ?", (summary_key,)
+        )
         return dict(row) if row is not None else None
 
     async def upsert(self, summary_key: str, *, summary: str, marker: str | None = None) -> dict:
@@ -124,7 +122,5 @@ class ThreadSummaryRepository:
 
     async def count(self) -> int:
         """Return the number of stored summaries."""
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute("SELECT COUNT(*) FROM thread_summaries")
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_tuple(self.db_path, "SELECT COUNT(*) FROM thread_summaries")
         return int(row[0]) if row else 0

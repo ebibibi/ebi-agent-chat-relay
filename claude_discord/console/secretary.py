@@ -374,12 +374,12 @@ class SecretaryEventRepository:
         """Per local day, oldest first, only days with events."""
         now = now or datetime.now(UTC)
         since = format_timestamp(now - timedelta(days=days))
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT at, kind, item_id, mode, waited_seconds FROM console_secretary_events"
-                " WHERE at >= ? ORDER BY at",
-                (since,),
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            "SELECT at, kind, item_id, mode, waited_seconds FROM console_secretary_events"
+            " WHERE at >= ? ORDER BY at",
+            (since,),
+        )
         per_day: dict[date, dict[str, Any]] = {}
         for at, kind, item_id, mode, waited in rows:
             day = _local_day(at)

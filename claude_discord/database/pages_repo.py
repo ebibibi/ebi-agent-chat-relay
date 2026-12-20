@@ -491,9 +491,9 @@ class PageRepository:
     async def _pages(self, now: datetime | None = None) -> list[Page]:
         # An automatic item counts once it has waited too long for its outcome.
         cutoff = _stamp((now or datetime.now(UTC)) - AUTO_RESULT_WAIT)
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                f"""
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            f"""
                 SELECT {_PAGE_COLUMNS},
                        (SELECT COUNT(*) FROM console_page_items i
                          WHERE i.page_slug = p.slug AND i.state = 'open'
@@ -504,8 +504,8 @@ class PageRepository:
                   LEFT JOIN console_page_boards b ON b.page_slug = p.slug
                  ORDER BY p.position, p.created_at
                 """,  # noqa: S608 (constants)
-                (cutoff,),
-            )
+            (cutoff,),
+        )
         return [
             Page(
                 *row[:6],
@@ -624,11 +624,11 @@ class PageRepository:
         if days <= 0:
             return 0
         cutoff = ((now or datetime.now(UTC)) - timedelta(days=days)).strftime(_TIME_FORMAT)
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT state, resolved_at, attachments FROM console_page_items"
-                " WHERE attachments != ''"
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            "SELECT state, resolved_at, attachments FROM console_page_items"
+            " WHERE attachments != ''",
+        )
         keep: set[tuple[str, str]] = set()
         stale: set[tuple[str, str]] = set()
         for state, resolved_at, attachments in rows:
@@ -653,11 +653,11 @@ class PageRepository:
         and a copy no item lists any more is deleted. Answers the bytes freed. Running it again
         changes nothing.
         """
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT page_slug, key, attachments FROM console_page_items"
-                " WHERE attachments != '' ORDER BY created_at, key"
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            "SELECT page_slug, key, attachments FROM console_page_items"
+            " WHERE attachments != '' ORDER BY created_at, key",
+        )
         digests: dict[tuple[str, str, str], str | None] = {}
         canonical: dict[tuple[str, str], StoredFile] = {}
         dropped: set[tuple[str, str]] = set()
@@ -722,10 +722,9 @@ class PageRepository:
         """Delete the copies in *candidates* that no item lists; answer the bytes freed."""
         if not candidates:
             return 0
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT attachments FROM console_page_items WHERE attachments != ''"
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path, "SELECT attachments FROM console_page_items WHERE attachments != ''"
+        )
         listed = {
             stored[:2]
             for (raw,) in rows
@@ -922,13 +921,12 @@ class PageRepository:
 
     async def _require_item(self, slug: str, key: str) -> PageItem:
         page = await self._require_page(slug)
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                f"SELECT {ITEM_COLUMNS} FROM console_page_items"  # noqa: S608 (constants)
-                " WHERE page_slug = ? AND key = ?",
-                (slug, key),
-            )
-        rows = list(rows)
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            f"SELECT {ITEM_COLUMNS} FROM console_page_items"  # noqa: S608 (constants)
+            " WHERE page_slug = ? AND key = ?",
+            (slug, key),
+        )
         if not rows:
             raise PageNotFoundError(f"unknown item: {key}")
         return make_item(tuple(rows[0]), page)

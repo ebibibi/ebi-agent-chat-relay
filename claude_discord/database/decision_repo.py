@@ -211,10 +211,9 @@ class DecisionRequestRepository:
         return [_row(r) for r in rows]
 
     async def list_open(self) -> list[DecisionRequest]:
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT * FROM decision_requests WHERE closed_at IS NULL ORDER BY id"
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path, "SELECT * FROM decision_requests WHERE closed_at IS NULL ORDER BY id"
+        )
         return [_row(r) for r in rows]
 
     async def _put(
@@ -263,10 +262,7 @@ class DecisionRequestRepository:
         return cursor.lastrowid
 
     async def _get(self, request_id: int) -> DecisionRequest:
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = list(
-                await db.execute_fetchall(
-                    "SELECT * FROM decision_requests WHERE id = ?", (request_id,)
-                )
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path, "SELECT * FROM decision_requests WHERE id = ?", (request_id,)
+        )
         return _row(rows[0])

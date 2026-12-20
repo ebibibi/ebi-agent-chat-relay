@@ -75,12 +75,11 @@ async def put_board(repo: PageRepository, slug: str, raw: Any) -> tuple[Page, tu
 
 async def get_board(repo: PageRepository, slug: str) -> StoredBoard:
     page = await _board_page(repo, slug)
-    async with sqlite_pool.connect(repo.db_path) as db:
-        rows = list(
-            await db.execute_fetchall(
-                "SELECT body, updated_at FROM console_page_boards WHERE page_slug = ?", (slug,)
-            )
-        )
+    rows = await sqlite_pool.fetch_tuples(
+        repo.db_path,
+        "SELECT body, updated_at FROM console_page_boards WHERE page_slug = ?",
+        (slug,),
+    )
     if not rows:
         return StoredBoard(page, None, "")
     return StoredBoard(page, json.loads(rows[0][0]), rows[0][1])

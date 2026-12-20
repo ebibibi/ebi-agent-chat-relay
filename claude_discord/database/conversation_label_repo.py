@@ -20,11 +20,11 @@ class ConversationLabelRepository:
         self.db_path = db_path
 
     async def get(self, thread_key: int) -> str | None:
-        async with sqlite_pool.connect(self.db_path) as conn:
-            cursor = await conn.execute(
-                "SELECT label FROM conversation_labels WHERE thread_key = ?", (thread_key,)
-            )
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_tuple(
+            self.db_path,
+            "SELECT label FROM conversation_labels WHERE thread_key = ?",
+            (thread_key,),
+        )
         return str(row[0]) if row is not None else None
 
     async def set(self, thread_key: int, label: str) -> None:

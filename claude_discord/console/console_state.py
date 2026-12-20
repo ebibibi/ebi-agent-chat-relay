@@ -28,10 +28,9 @@ class ConsoleStateRepository:
         await sqlite_pool.apply_schema(self._db_path, _SCHEMA)
 
     async def get_state(self, name: str) -> str | None:
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = list(
-                await db.execute_fetchall("SELECT value FROM canvas_state WHERE name = ?", (name,))
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path, "SELECT value FROM canvas_state WHERE name = ?", (name,)
+        )
         return rows[0][0] if rows else None
 
     async def set_state(self, name: str, value: str | None) -> None:

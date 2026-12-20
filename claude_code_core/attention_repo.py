@@ -158,9 +158,7 @@ class HumanActivityRepository:
         if source is not None:
             query += " AND source = ?"
             params.append(source)
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute(query, params)
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_tuple(self.db_path, query, params)
         return int(row[0]) if row else 0
 
     async def list_between(
@@ -202,19 +200,15 @@ class HumanActivityRepository:
 
     async def latest_live_at(self) -> datetime | None:
         """When the latest live (not backfilled) human message was recorded, if any."""
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute(
-                "SELECT MAX(occurred_at) FROM human_activity WHERE source = 'live'"
-            )
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_tuple(
+            self.db_path, "SELECT MAX(occurred_at) FROM human_activity WHERE source = 'live'"
+        )
         if not row or not row[0]:
             return None
         return datetime.fromisoformat(row[0])
 
     async def count(self) -> int:
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute("SELECT COUNT(*) FROM human_activity")
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_tuple(self.db_path, "SELECT COUNT(*) FROM human_activity")
         return int(row[0]) if row else 0
 
 

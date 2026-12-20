@@ -168,18 +168,17 @@ class ReviewDeckRepository:
         return deck
 
     async def get(self, deck_id: str) -> ReviewDeck | None:
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = list(
-                await db.execute_fetchall("SELECT * FROM review_decks WHERE id = ?", (deck_id,))
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path, "SELECT * FROM review_decks WHERE id = ?", (deck_id,)
+        )
         return _row(rows[0]) if rows else None
 
     async def list_open(self) -> list[ReviewDeck]:
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT * FROM review_decks WHERE state = ? ORDER BY created_at, rowid",
-                (STATE_OPEN,),
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path,
+            "SELECT * FROM review_decks WHERE state = ? ORDER BY created_at, rowid",
+            (STATE_OPEN,),
+        )
         return [_row(r) for r in rows]
 
     async def list_for_thread(self, thread_id: int, *, limit: int = 20) -> list[ReviewDeck]:

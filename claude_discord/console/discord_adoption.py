@@ -317,14 +317,14 @@ class DiscordReader:
 
 async def _pending_copies(db_path: str) -> list[int]:
     """Adopted conversations still waiting for their Discord name and history, busiest first."""
-    async with sqlite_pool.connect(db_path) as conn:
-        rows = await conn.execute_fetchall(
-            "SELECT a.thread_key FROM discord_adoption a"
-            " LEFT JOIN console_conversations c ON c.thread_key = a.thread_key"
-            " LEFT JOIN work_items w ON w.thread_id = a.thread_key"
-            " WHERE a.released_at IS NULL AND a.history_at IS NULL"
-            " ORDER BY (COALESCE(w.state, 'done') = 'done'), c.last_activity_at DESC"
-        )
+    rows = await sqlite_pool.fetch_tuples(
+        db_path,
+        "SELECT a.thread_key FROM discord_adoption a"
+        " LEFT JOIN console_conversations c ON c.thread_key = a.thread_key"
+        " LEFT JOIN work_items w ON w.thread_id = a.thread_key"
+        " WHERE a.released_at IS NULL AND a.history_at IS NULL"
+        " ORDER BY (COALESCE(w.state, 'done') = 'done'), c.last_activity_at DESC",
+    )
     return [int(r[0]) for r in rows]
 
 

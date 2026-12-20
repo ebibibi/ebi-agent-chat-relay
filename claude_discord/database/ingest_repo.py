@@ -127,22 +127,19 @@ class IngestResultRepository:
 
     async def get(self, result_id: str) -> dict | None:
         """Return a single ingest result by id, or None if not found."""
-        async with sqlite_pool.connect_rows(self.db_path) as db:
-            cursor = await db.execute(
-                "SELECT * FROM ingest_results WHERE result_id = ?", (result_id,)
-            )
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_row(
+            self.db_path, "SELECT * FROM ingest_results WHERE result_id = ?", (result_id,)
+        )
         return dict(row) if row is not None else None
 
     async def latest_for_teams_thread(self, teams_thread_key: str) -> dict | None:
         """Return the newest run linked to a Teams thread, or None."""
-        async with sqlite_pool.connect_rows(self.db_path) as db:
-            cursor = await db.execute(
-                "SELECT * FROM ingest_results WHERE teams_thread_key = ? "
-                "ORDER BY created_at DESC, rowid DESC LIMIT 1",
-                (teams_thread_key,),
-            )
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_row(
+            self.db_path,
+            "SELECT * FROM ingest_results WHERE teams_thread_key = ? "
+            "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (teams_thread_key,),
+        )
         return dict(row) if row is not None else None
 
     async def thread_ids_for_teams_thread(self, teams_thread_key: str) -> list[int]:
@@ -194,7 +191,5 @@ class IngestResultRepository:
 
     async def count(self) -> int:
         """Return the number of stored ingest results."""
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute("SELECT COUNT(*) FROM ingest_results")
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_tuple(self.db_path, "SELECT COUNT(*) FROM ingest_results")
         return int(row[0]) if row else 0
