@@ -29,6 +29,17 @@ def allow_bwrap(monkeypatch: pytest.MonkeyPatch) -> None:
 # ---------------------------------------------------------------- runners
 
 
+async def _spawn_without_stdin(runner: ClaudeRunner | CodexRunner) -> AsyncMock:
+    process = MagicMock()
+    process.stdin = None
+    process.stdout.readline = AsyncMock(return_value=b"")
+    process.returncode = 0
+    process.wait = AsyncMock(return_value=0)
+    with patch("asyncio.create_subprocess_exec", new=AsyncMock(return_value=process)) as spawn:
+        _ = [event async for event in runner.run("hi")]
+    return spawn
+
+
 class TestRunnersRefuseWithoutSpawning:
     @pytest.mark.parametrize(
         "runner",
@@ -69,13 +80,7 @@ class TestRunnersRefuseWithoutSpawning:
     ) -> None:
         monkeypatch.setenv("CCDB_EXECUTION_MODE", "native")
         runner = CodexRunner(command="codex", working_dir="/tmp", dangerously_skip_permissions=True)
-        process = MagicMock()
-        process.stdin = None
-        process.stdout.readline = AsyncMock(return_value=b"")
-        process.returncode = 0
-        process.wait = AsyncMock(return_value=0)
-        with patch("asyncio.create_subprocess_exec", new=AsyncMock(return_value=process)) as spawn:
-            _ = [event async for event in runner.run("hi")]
+        spawn = await _spawn_without_stdin(runner)
         argv = spawn.await_args.args
         assert argv[:4] == ("codex", "exec", "--sandbox", "workspace-write")
         assert "--dangerously-bypass-approvals-and-sandbox" not in argv
@@ -84,13 +89,7 @@ class TestRunnersRefuseWithoutSpawning:
     async def test_host_spawn_is_unchanged(self) -> None:
         runner = ClaudeRunner(command="claude", working_dir="/tmp")
         expected = runner._build_args("hi", None)
-        process = MagicMock()
-        process.stdin = None
-        process.stdout.readline = AsyncMock(return_value=b"")
-        process.returncode = 0
-        process.wait = AsyncMock(return_value=0)
-        with patch("asyncio.create_subprocess_exec", new=AsyncMock(return_value=process)) as spawn:
-            _ = [event async for event in runner.run("hi")]
+        spawn = await _spawn_without_stdin(runner)
         assert list(spawn.await_args.args) == expected
         assert spawn.await_args.kwargs["cwd"] == "/tmp"
         assert runner.execution_served == "host"

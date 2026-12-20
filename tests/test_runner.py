@@ -14,6 +14,7 @@ import pytest
 from claude_code_core.codex_runner import CodexRunner
 from claude_discord.claude.runner import ClaudeRunner, _resolve_windows_cmd
 from claude_discord.claude.types import ImageData
+from tests.subprocess_helpers import running_process
 
 
 class TestBuildArgs:
@@ -359,20 +360,6 @@ class TestClone:
         assert cloned._process is None
 
 
-def _running_process() -> MagicMock:
-    """Mirror synchronous writes/signals and asynchronous reads/drains."""
-    proc = MagicMock(spec=asyncio.subprocess.Process)
-    proc.pid = 42
-    proc.returncode = None
-    proc.stdin = MagicMock(spec=asyncio.StreamWriter)
-    proc.stdout = MagicMock(spec=asyncio.StreamReader)
-    proc.stderr = MagicMock(spec=asyncio.StreamReader)
-    proc.stdout.readline.return_value = b""
-    proc.stderr.read.return_value = b""
-    proc.wait.return_value = 0
-    return proc
-
-
 def _stdin_payload(proc: MagicMock) -> dict:
     proc.stdin.write.assert_called_once()
     proc.stdin.drain.assert_awaited_once()
@@ -380,7 +367,7 @@ def _stdin_payload(proc: MagicMock) -> dict:
 
 
 async def _run_and_read_prompt(runner: ClaudeRunner, prompt: str) -> dict:
-    proc = _running_process()
+    proc = running_process()
     with (
         patch("asyncio.create_subprocess_exec", return_value=proc) as spawn,
         patch.object(runner, "_cleanup", new_callable=AsyncMock),
@@ -415,7 +402,7 @@ class TestInterrupt:
     async def test_interrupt_sends_sigint(self) -> None:
         """interrupt() sends SIGINT (Unix) or terminate (Windows) to the running process."""
         runner = ClaudeRunner()
-        mock_process = _running_process()
+        mock_process = running_process()
         runner._process = mock_process
 
         await runner.interrupt()
@@ -429,7 +416,7 @@ class TestInterrupt:
     async def test_interrupt_falls_back_to_kill_on_timeout(self) -> None:
         """interrupt() calls kill() if the process doesn't stop within the timeout."""
         runner = ClaudeRunner()
-        mock_process = _running_process()
+        mock_process = running_process()
         runner._process = mock_process
 
         mock_process.wait.side_effect = TimeoutError
@@ -452,7 +439,7 @@ class TestInterrupt:
         """
 
         runner = ClaudeRunner()
-        mock_process = _running_process()
+        mock_process = running_process()
         runner._process = mock_process
 
         mock_process.wait.side_effect = asyncio.TimeoutError
@@ -479,7 +466,7 @@ class TestKill:
         """
 
         runner = ClaudeRunner()
-        mock_process = _running_process()
+        mock_process = running_process()
         runner._process = mock_process
 
         mock_process.wait.side_effect = [asyncio.TimeoutError, 0]
@@ -503,7 +490,7 @@ class TestRunTimeout:
 
         runner = ClaudeRunner(timeout_seconds=5)
 
-        mock_process = _running_process()
+        mock_process = running_process()
 
         async def _stream_raises():
             raise TimeoutError
@@ -529,7 +516,7 @@ class TestSignalKillSuppression:
     async def test_signal_kill_does_not_yield_error_event(self) -> None:
         """A process killed by signal (returncode < 0) exits silently — no error embed."""
         runner = ClaudeRunner()
-        mock_process = _running_process()
+        mock_process = running_process()
         mock_process.returncode = -2  # SIGINT kill
         mock_process.stderr.read.return_value = b""
         mock_process.wait.return_value = -2
@@ -543,7 +530,7 @@ class TestSignalKillSuppression:
     async def test_positive_nonzero_returncode_yields_error(self) -> None:
         """A process that exits with a positive non-zero code yields an error event."""
         runner = ClaudeRunner()
-        mock_process = _running_process()
+        mock_process = running_process()
         mock_process.returncode = 1
         mock_process.stderr.read.return_value = b"error details"
         mock_process.wait.return_value = 1
@@ -640,7 +627,7 @@ class TestImageStreamJson:
         img = ImageData(data="aW1hZ2VkYXRh", media_type="image/png")
         runner = ClaudeRunner(images=[img])
 
-        proc = _running_process()
+        proc = running_process()
         runner._process = proc
         await runner._send_stream_json_message("describe this image")
         payload = _stdin_payload(proc)
@@ -665,7 +652,7 @@ class TestImageStreamJson:
         img = ImageData(data="aW1hZ2VkYXRh", media_type="image/jpeg")
         runner = ClaudeRunner(images=[img])
 
-        proc = _running_process()
+        proc = running_process()
         runner._process = proc
         await runner._send_stream_json_message("")
         payload = _stdin_payload(proc)
@@ -710,7 +697,7 @@ class TestImageStreamJson:
         ]
         runner = ClaudeRunner(images=imgs)
 
-        proc = _running_process()
+        proc = running_process()
         runner._process = proc
         await runner._send_stream_json_message("compare these")
         payload = _stdin_payload(proc)

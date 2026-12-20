@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -26,7 +26,7 @@ from claude_code_core.pi_runner import (
     parse_pi_line,
 )
 from claude_code_core.types import MessageType, ToolCategory
-from tests.subprocess_helpers import StreamingProcess
+from tests.subprocess_helpers import StreamingProcess, running_process
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -335,10 +335,8 @@ class TestProcessLifecycle:
     @pytest.mark.asyncio
     async def test_interrupt_sends_sigint(self) -> None:
         runner = PiRunner(command="pi")
-        process = StreamingProcess(returncode=None)  # type: ignore[arg-type]
-        process.send_signal = MagicMock()  # type: ignore[attr-defined]
-        process.wait = AsyncMock(return_value=0)  # type: ignore[method-assign]
-        runner._process = process  # type: ignore[assignment]
+        process = running_process(pid=4242)
+        runner._process = process
         await runner.interrupt()
         assert runner._interrupt_requested
         process.send_signal.assert_called_once()
