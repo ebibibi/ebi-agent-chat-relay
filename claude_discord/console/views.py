@@ -73,10 +73,10 @@ class SavedViewRepository:
         await sqlite_pool.apply_schema(self._db_path, _SCHEMA)
 
     async def list(self) -> list[SavedView]:
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT id, name, query, position FROM console_views ORDER BY position, created_at"
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            "SELECT id, name, query, position FROM console_views ORDER BY position, created_at",
+        )
         return [SavedView(*row) for row in rows]
 
     async def add(self, name: object, query: object) -> SavedView:

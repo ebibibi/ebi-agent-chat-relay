@@ -57,8 +57,9 @@ class PlaceRepository:
         await sqlite_pool.apply_schema(self._db_path, _SCHEMA)
 
     async def names(self) -> list[str]:
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = await db.execute_fetchall("SELECT name FROM console_places ORDER BY name")
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path, "SELECT name FROM console_places ORDER BY name"
+        )
         return [r[0] for r in rows]
 
     async def add(self, value: object) -> str:

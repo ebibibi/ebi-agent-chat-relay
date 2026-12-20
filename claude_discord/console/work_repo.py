@@ -368,15 +368,13 @@ class WorkItemRepository:
                 await db.execute("ALTER TABLE work_items ADD COLUMN tags TEXT")
 
     async def list_all(self) -> list[WorkItem]:
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = await db.execute_fetchall("SELECT * FROM work_items")
+        rows = await sqlite_pool.fetch_rows(self._db_path, "SELECT * FROM work_items")
         return [row_to_item(r) for r in rows]
 
     async def get(self, item_id: str) -> WorkItem | None:
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = list(
-                await db.execute_fetchall("SELECT * FROM work_items WHERE id = ?", (item_id,))
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path, "SELECT * FROM work_items WHERE id = ?", (item_id,)
+        )
         return row_to_item(rows[0]) if rows else None
 
     async def create_capture(self, changes: dict[str, Any]) -> WorkItem:

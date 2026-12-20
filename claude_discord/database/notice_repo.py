@@ -94,11 +94,11 @@ class NoticeRepository:
             return int(cursor.lastrowid or 0)
 
     async def pending_fyi(self) -> list[FyiNotice]:
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT id, notice_key, title, message, created_at FROM notice_fyi"
-                " WHERE digested_at IS NULL ORDER BY id"
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            "SELECT id, notice_key, title, message, created_at FROM notice_fyi"
+            " WHERE digested_at IS NULL ORDER BY id",
+        )
         return [FyiNotice(int(r[0]), r[1], r[2], r[3], r[4]) for r in rows]
 
     async def mark_digested(self, ids: list[int]) -> None:
@@ -112,12 +112,9 @@ class NoticeRepository:
             )
 
     async def last_digest_day(self) -> str | None:
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = list(
-                await db.execute_fetchall(
-                    "SELECT value FROM notice_state WHERE name = ?", (_LAST_DIGEST,)
-                )
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path, "SELECT value FROM notice_state WHERE name = ?", (_LAST_DIGEST,)
+        )
         return rows[0][0] if rows else None
 
     async def set_last_digest_day(self, day: str) -> None:
@@ -131,14 +128,12 @@ class NoticeRepository:
     # -- incident --------------------------------------------------------------------
 
     async def incident(self, key: str) -> IncidentRecord | None:
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = list(
-                await db.execute_fetchall(
-                    "SELECT notice_key, thread_id, opened_at, last_sent_at, held"
-                    " FROM notice_incidents WHERE notice_key = ?",
-                    (key,),
-                )
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            "SELECT notice_key, thread_id, opened_at, last_sent_at, held"
+            " FROM notice_incidents WHERE notice_key = ?",
+            (key,),
+        )
         if not rows:
             return None
         r = rows[0]
@@ -171,6 +166,7 @@ class NoticeRepository:
             )
 
     async def incident_threads(self) -> list[int]:
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = await db.execute_fetchall("SELECT thread_id FROM notice_incidents")
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path, "SELECT thread_id FROM notice_incidents"
+        )
         return [int(r[0]) for r in rows]

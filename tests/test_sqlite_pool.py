@@ -229,3 +229,30 @@ async def test_commit_error_propagates_without_leaking_a_transaction(tmp_path, m
     async with connect(path) as db:
         assert not db.in_transaction
         assert list(await db.execute_fetchall("SELECT id FROM child")) == []
+
+
+@pytest.mark.parametrize("pool", ["0", "1"])
+async def test_standalone_reads_preserve_row_shape_and_bindings(tmp_path, monkeypatch, pool):
+    monkeypatch.setenv("CCDB_SQLITE_POOL", pool)
+    path = tmp_path / "reads.db"
+    sql = "SELECT ? AS v UNION ALL SELECT NULL UNION ALL SELECT ?"
+    values = ["'?", b"data"]
+    row = await sqlite_pool.fetch_row(path, sql, values)
+    assert isinstance(row, aiosqlite.Row) and row["v"] == values[0]
+    assert await sqlite_pool.fetch_tuple(path, sql, values) == (values[0],)
+    rows = await sqlite_pool.fetch_rows(path, sql, values)
+    assert [r["v"] for r in rows] == [values[0], None, values[1]]
+    assert await sqlite_pool.fetch_tuples(path, sql, values) == [
+        (values[0],),
+        (None,),
+        (values[1],),
+    ]
+    empty = "SELECT 1 WHERE 0"
+    assert await sqlite_pool.fetch_row(path, empty) is None
+    assert await sqlite_pool.fetch_tuple(path, empty) is None
+    assert await sqlite_pool.fetch_rows(path, empty) == []
+    assert await sqlite_pool.fetch_tuples(path, empty) == []
+    with pytest.raises(aiosqlite.OperationalError):
+        await sqlite_pool.fetch_rows(path, "SELECT * FROM missing_table")
+    async with connect(path) as db:
+        assert db.row_factory is None

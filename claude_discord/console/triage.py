@@ -267,8 +267,7 @@ class TriageRepository:
                     await db.execute(f"ALTER TABLE ai_triage ADD COLUMN {name} {kind}")
 
     async def all(self) -> dict[str, Triage]:
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = await db.execute_fetchall("SELECT * FROM ai_triage")
+        rows = await sqlite_pool.fetch_rows(self._db_path, "SELECT * FROM ai_triage")
         return {r["item_id"]: _to_triage(r) for r in rows}
 
     async def many(self, item_ids: Iterable[str]) -> dict[str, Triage]:
@@ -281,10 +280,9 @@ class TriageRepository:
         return {r["item_id"]: _to_triage(r) for r in rows}
 
     async def get(self, item_id: str) -> Triage | None:
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = list(
-                await db.execute_fetchall("SELECT * FROM ai_triage WHERE item_id = ?", (item_id,))
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path, "SELECT * FROM ai_triage WHERE item_id = ?", (item_id,)
+        )
         return _to_triage(rows[0]) if rows else None
 
     async def save(self, item_id: str, result: TriageResult, *, basis: str, model: str) -> None:

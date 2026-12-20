@@ -93,23 +93,21 @@ class FrontendThreadRepository:
 
     async def resolve(self, thread_key: ThreadKey) -> FrontendThread | None:
         """Find where to post, given the key ccdb stores. None if unknown."""
-        async with sqlite_pool.connect_rows(self.db_path) as conn:
-            cursor = await conn.execute(
-                "SELECT thread_key, frontend, external_id, parent_external_id "
-                "FROM frontend_threads WHERE thread_key = ?",
-                (thread_key,),
-            )
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_row(
+            self.db_path,
+            "SELECT thread_key, frontend, external_id, parent_external_id "
+            "FROM frontend_threads WHERE thread_key = ?",
+            (thread_key,),
+        )
         return _to_record(row) if row is not None else None
 
     async def key_for(self, frontend: str, external_id: str) -> ThreadKey | None:
         """The reverse lookup: what key did this conversation get, if any."""
-        async with sqlite_pool.connect(self.db_path) as conn:
-            cursor = await conn.execute(
-                "SELECT thread_key FROM frontend_threads WHERE frontend = ? AND external_id = ?",
-                (frontend, external_id),
-            )
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_tuple(
+            self.db_path,
+            "SELECT thread_key FROM frontend_threads WHERE frontend = ? AND external_id = ?",
+            (frontend, external_id),
+        )
         return int(row[0]) if row is not None else None
 
     async def backfill_discord(self) -> int:

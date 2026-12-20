@@ -7,6 +7,7 @@ The scheduler Cog polls this table every 30 seconds and runs due tasks.
 from __future__ import annotations
 
 import logging
+import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -58,6 +59,13 @@ _MIGRATION_BACKEND = """
 ALTER TABLE scheduled_tasks ADD COLUMN backend TEXT;
 ALTER TABLE scheduled_tasks ADD COLUMN model TEXT;
 """
+
+
+def _task(row: sqlite3.Row) -> dict:
+    task = dict(row)
+    task["enabled"] = bool(task["enabled"])
+    task["one_shot"] = bool(task.get("one_shot", 0))
+    return task
 
 
 class TaskRepository:
@@ -124,28 +132,17 @@ class TaskRepository:
 
     async def get(self, task_id: int) -> dict | None:
         """Return a single task by ID, or None if not found."""
-        async with sqlite_pool.connect_rows(self.db_path) as db:
-            cursor = await db.execute("SELECT * FROM scheduled_tasks WHERE id = ?", (task_id,))
-            row = await cursor.fetchone()
-        if row is None:
-            return None
-        d = dict(row)
-        d["enabled"] = bool(d["enabled"])
-        d["one_shot"] = bool(d.get("one_shot", 0))
-        return d
+        row = await sqlite_pool.fetch_row(
+            self.db_path, "SELECT * FROM scheduled_tasks WHERE id = ?", (task_id,)
+        )
+        return _task(row) if row is not None else None
 
     async def get_all(self) -> list[dict]:
         """Return all tasks (enabled and disabled)."""
         async with sqlite_pool.connect_rows(self.db_path) as db:
             cursor = await db.execute("SELECT * FROM scheduled_tasks ORDER BY created_at")
             rows = await cursor.fetchall()
-        result = []
-        for row in rows:
-            d = dict(row)
-            d["enabled"] = bool(d["enabled"])
-            d["one_shot"] = bool(d.get("one_shot", 0))
-            result.append(d)
-        return result
+        return [_task(row) for row in rows]
 
     async def get_due(self, now: float | None = None) -> list[dict]:
         """Return enabled tasks whose next_run_at is in the past."""
@@ -158,13 +155,7 @@ class TaskRepository:
                 (ts,),
             )
             rows = await cursor.fetchall()
-        result = []
-        for row in rows:
-            d = dict(row)
-            d["enabled"] = bool(d["enabled"])
-            d["one_shot"] = bool(d.get("one_shot", 0))
-            result.append(d)
-        return result
+        return [_task(row) for row in rows]
 
     # ------------------------------------------------------------------
     # Mutations

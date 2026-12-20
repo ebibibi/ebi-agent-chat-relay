@@ -100,22 +100,23 @@ class PasskeyStore:
 
     # -- passkeys ----------------------------------------------------------
     async def count(self) -> int:
-        async with sqlite_pool.connect(self._db_path) as db:
-            rows = list(await db.execute_fetchall("SELECT COUNT(*) FROM console_passkeys"))
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path, "SELECT COUNT(*) FROM console_passkeys"
+        )
         return int(rows[0][0])
 
     async def list_all(self) -> list[Passkey]:
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = await db.execute_fetchall("SELECT * FROM console_passkeys ORDER BY created_at")
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path, "SELECT * FROM console_passkeys ORDER BY created_at"
+        )
         return [_row_to_passkey(r) for r in rows]
 
     async def by_credential_id(self, credential_id: bytes) -> Passkey | None:
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = list(
-                await db.execute_fetchall(
-                    "SELECT * FROM console_passkeys WHERE credential_id = ?", (credential_id,)
-                )
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path,
+            "SELECT * FROM console_passkeys WHERE credential_id = ?",
+            (credential_id,),
+        )
         return _row_to_passkey(rows[0]) if rows else None
 
     async def add(
