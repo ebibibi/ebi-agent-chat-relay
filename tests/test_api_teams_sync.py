@@ -514,6 +514,21 @@ async def test_pending_merge_prefers_a_real_link_over_a_provisional_failure(
     ]
 
 
+def test_redeclared_attachment_needs_fresh_evidence_to_stay_unavailable(vault: Path) -> None:
+    store = TeamsVaultStore(vault)
+    gap = {"mid": ROOT, "name": "a.txt"}
+    previous = {**gap, "url": "https://example.org/a.txt"}
+    (vault / "thread.json").write_text(json.dumps({"unavailable_attachments": [previous]}))
+    pushed = [teams_sync.IncomingMessage(ROOT, "h1", (teams_sync.AttachmentRef("a.txt"),))]
+
+    assert store.merge_unavailable(vault, []) == [previous]
+    assert store.merge_unavailable(vault, [], pushed=pushed) == []
+    # Terminal reports keep the last entry. Only retryable gaps prefer URLs.
+    assert store.merge_unavailable(vault, [gap], pushed=pushed) == [gap]
+    assert store.merge_pending(vault, [previous, gap], pushed=pushed) == [previous]
+    assert store.merge_pending(vault, [previous], pushed=pushed, unavailable=[gap]) == []
+
+
 async def test_plan_requests_a_message_with_obsolete_pending_metadata(
     client: TestClient,
 ) -> None:

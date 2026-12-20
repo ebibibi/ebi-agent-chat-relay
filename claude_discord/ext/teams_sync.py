@@ -608,24 +608,18 @@ def render_readme(meta: dict, chain: list[dict]) -> str:
         "4. 編集前の版は `_history/` にある",
         "",
     ]
-    if pending:
-        lines += ["## ⚠️ 未取得の添付", ""]
-        for item in pending:
-            lines.append(
-                f"- `{item.get('name', '')}`（{item.get('mid', '')}）— {item.get('reason', '')}"
-            )
-        lines.append("")
-    if unavailable:
-        lines += ["## 取得元で利用できない添付", ""]
-        for item in unavailable:
-            lines.append(
-                f"- `{item.get('name', '')}`（{item.get('mid', '')}）— {item.get('reason', '')}"
-            )
-        lines.append("")
-    ignored = meta.get("ignored_attachments") or []
-    if ignored:
-        lines += ["## 無視した添付（利用者が追跡をやめたもの。内容は不明）", ""]
-        for item in ignored:
+    for items, heading in (
+        (pending, "## ⚠️ 未取得の添付"),
+        (unavailable, "## 取得元で利用できない添付"),
+        (
+            meta.get("ignored_attachments"),
+            "## 無視した添付（利用者が追跡をやめたもの。内容は不明）",
+        ),
+    ):
+        if not items:
+            continue
+        lines += [heading, ""]
+        for item in items:
             lines.append(
                 f"- `{item.get('name', '')}`（{item.get('mid', '')}）— {item.get('reason', '')}"
             )

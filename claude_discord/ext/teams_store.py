@@ -61,6 +61,15 @@ def default_vault_root(working_dir: str | Path | None = None) -> Path:
     return Path(working_dir or os.getcwd()) / DEFAULT_SYNC_SUBDIR
 
 
+def _gap_key(item: dict) -> tuple[str, str]:
+    return str(item.get("mid") or ""), str(item.get("name") or "")
+
+
+def _pending_priority(item: dict) -> tuple[bool, bool]:
+    """Prefer a usable link, then an explanation. Later entries win ties."""
+    return bool(item.get("url")), bool(item.get("reason"))
+
+
 class TeamsVaultStore:
     """Reads and writes one thread folder per Teams thread."""
 
@@ -684,41 +693,7 @@ class TeamsVaultStore:
         pending names it no longer declares came from an older client and must
         not survive forever.
         """
-        declared_by_mid = {
-            msg.mid: {teams_sync.safe_attachment_name(att.name) for att in msg.attachments}
-            for msg in pushed or []
-        }
-        merged: dict[tuple[str, str], dict] = {}
-        meta = self.read_meta(thread_dir)
-        excluded_keys = {
-            (str(item.get("mid") or ""), str(item.get("name") or ""))
-            for item in (unavailable or []) + (meta.get("ignored_attachments") or [])
-        }
-        for item in (meta.get("pending_attachments") or []) + fresh:
-            mid = str(item.get("mid") or "")
-            name = str(item.get("name") or "")
-            if not mid or not name:
-                continue
-            if (mid, name) in excluded_keys:
-                continue
-            if mid in declared_by_mid and name not in declared_by_mid[mid]:
-                continue
-            if name in self._attachments_present(thread_dir, mid):
-                continue
-            candidate = {**item, "mid": mid, "name": name}
-            key = (mid, name)
-            current = merged.get(key)
-            candidate_priority = (
-                bool(candidate.get("url")),
-                bool(candidate.get("reason")),
-            )
-            current_priority = (
-                bool(current and current.get("url")),
-                bool(current and current.get("reason")),
-            )
-            if current is None or candidate_priority >= current_priority:
-                merged[key] = candidate
-        return sorted(merged.values(), key=lambda i: (i["mid"], i["name"]))
+        return self._merge_gaps(thread_dir, fresh, pushed, terminal=False, unavailable=unavailable)
 
     def merge_unavailable(
         self,
@@ -728,30 +703,45 @@ class TeamsVaultStore:
         pushed: list[IncomingMessage] | None = None,
     ) -> list[dict]:
         """Carry forward terminal source gaps until bytes arrive or inventory changes."""
+        return self._merge_gaps(thread_dir, fresh, pushed, terminal=True)
+
+    def _merge_gaps(
+        self,
+        thread_dir: Path,
+        fresh: list[dict],
+        pushed: list[IncomingMessage] | None,
+        *,
+        terminal: bool,
+        unavailable: list[dict] | None = None,
+    ) -> list[dict]:
         declared_by_mid = {
             msg.mid: {teams_sync.safe_attachment_name(att.name) for att in msg.attachments}
             for msg in pushed or []
         }
-        fresh_keys = {(str(item.get("mid") or ""), str(item.get("name") or "")) for item in fresh}
-        merged: dict[tuple[str, str], dict] = {}
+        fresh_keys = {_gap_key(item) for item in fresh} if terminal else set()
         meta = self.read_meta(thread_dir)
-        ignored_keys = {
-            (str(item.get("mid") or ""), str(item.get("name") or ""))
-            for item in meta.get("ignored_attachments") or []
-        }
-        for item in (meta.get("unavailable_attachments") or []) + fresh:
-            mid = str(item.get("mid") or "")
-            name = str(item.get("name") or "")
-            if not mid or not name or (mid, name) in ignored_keys:
+        ignored = meta.get("ignored_attachments") or []
+        excluded = ignored if terminal else (unavailable or []) + ignored
+        excluded_keys = {_gap_key(item) for item in excluded}
+        field = "unavailable_attachments" if terminal else "pending_attachments"
+        merged: dict[tuple[str, str], dict] = {}
+        for item in (meta.get(field) or []) + fresh:
+            key = _gap_key(item)
+            mid, name = key
+            if not mid or not name or key in excluded_keys:
                 continue
             if mid in declared_by_mid and name not in declared_by_mid[mid]:
                 continue
             if name in self._attachments_present(thread_dir, mid):
                 continue
-            if mid in declared_by_mid and (mid, name) not in fresh_keys:
+            if terminal:
+                # A pushed message must still report this file as unavailable.
+                if mid in declared_by_mid and key not in fresh_keys:
+                    continue
+            elif key in merged and _pending_priority(item) < _pending_priority(merged[key]):
                 continue
-            merged[(mid, name)] = {**item, "mid": mid, "name": name}
-        return sorted(merged.values(), key=lambda i: (i["mid"], i["name"]))
+            merged[key] = {**item, "mid": mid, "name": name}
+        return [merged[key] for key in sorted(merged)]
 
     def set_ignored(
         self,
