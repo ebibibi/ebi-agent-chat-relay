@@ -38,6 +38,12 @@ Sélectionnez un compteur pour voir les fils actifs, ceux terminés cette semain
 
 Avec l’[outil local d’importation facultatif](../../examples/monthly/README.md), **Monthly results** affiche dans le détail les résultats mensuels par source et, au choix, une ligne cible. Dépliez un mois pour voir la période couverte et les valeurs. Toute personne ayant accès à l’objectif peut consulter les résultats.
 
+## Mettre à jour la progression et les tâches
+
+Lorsque l’[aperçu de l’arborescence des objectifs](../console.md#goal-tree-preview) est activé, sélectionnez **Reconcile all goals** sous **AI review and next steps**. Une simple pression lance la mise à jour sans demander de confirmation. Elle couvre tous les objectifs, même ceux qu’un filtre masque. L’IA utilise les journaux, les conversations et les dépôts pour mettre à jour les notes de votre espace de travail. Pendant la mise à jour, sélectionnez **Open goals reconciliation** pour suivre la même conversation.
+
+Pour limiter la mise à jour à un seul pilier, contexte ou dossier, sélectionnez **Update** sur la ligne correspondante et confirmez.
+
 ## Revoir les priorités
 
 Dans **Manage goals** (ou **AI review and next steps** si les suggestions sont indisponibles), confirmez **Review goals with AI** pour lancer un examen transversal des projets dans un fil utilisant votre quota habituel d’IA. L’agent consulte les dossiers et propose des modifications de la note. Acceptez, refusez ou demandez des ajustements dans ce fil. L’agent vérifie votre accord et effectue les modifications.

@@ -38,6 +38,12 @@ Selecione uma contagem para ver as conversas em andamento, as concluídas nesta 
 
 Com o [importador local opcional](../../examples/monthly/README.md), **Monthly results** mostra nos detalhes os resultados mensais por fonte e uma linha de meta opcional. Expanda um mês para ver o período coberto e os valores. Quem pode ler a meta também pode ver os resultados.
 
+## Atualizar o progresso e as tarefas
+
+Com a [prévia da árvore de metas](../console.md#goal-tree-preview) ativada, selecione **Reconcile all goals** em **AI review and next steps**. Um toque inicia a atualização sem pedir confirmação. Ela abrange todas as metas, inclusive as ocultas por filtros. A IA usa logs, conversas e repositórios para atualizar as notas do espaço de trabalho. Durante a atualização, selecione **Open goals reconciliation** para acompanhar a mesma conversa.
+
+Para limitar a atualização a um único eixo, contexto ou pasta, selecione **Update** na linha correspondente e confirme.
+
 ## Rever as prioridades
 
 Em **Manage goals** (ou **AI review and next steps** quando as sugestões não estiverem disponíveis), confirme **Review goals with AI** para iniciar uma conversa de revisão entre projetos usando sua cota habitual de IA. O agente consulta os registros e propõe alterações na nota. Aprove, recuse ou peça ajustes nessa conversa. O agente confere a aprovação e faz as edições.
