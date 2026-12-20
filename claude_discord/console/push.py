@@ -23,7 +23,6 @@ Generate a key with ``python -m claude_discord.console.push keygen <path>``.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import os
@@ -37,6 +36,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from ..background import BackgroundWorker, repeat
 from .console_state import ConsoleStateRepository
 from .night import NightSettings
 
@@ -372,7 +372,7 @@ def webpush_sender(config: VapidConfig) -> Send:
     return send
 
 
-class PushNotifier:
+class PushNotifier(BackgroundWorker):
     """Watches the board and pushes what needs the person to every subscribed device."""
 
     def __init__(
@@ -395,7 +395,6 @@ class PushNotifier:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._memory: BoardMemory | None = None
         self._alerted: dict[str, float] = {}
-        self._task: asyncio.Task[None] | None = None
 
     @property
     def public_key(self) -> str:
@@ -405,20 +404,13 @@ class PushNotifier:
         if self._task is None:
             self._task = asyncio.ensure_future(self._loop())
 
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
-
     async def _loop(self) -> None:
-        while True:
-            try:
-                await self.tick()
-            except Exception:
-                logger.exception("push: a pass failed; trying again next time")
-            await asyncio.sleep(INTERVAL_SECONDS)
+        await repeat(
+            lambda: self.tick(),
+            lambda: INTERVAL_SECONDS,
+            logger,
+            "push: a pass failed; trying again next time",
+        )
 
     async def tick(self) -> int:
         """One pass: diff the board, push what is new. Answers how many messages were sent."""

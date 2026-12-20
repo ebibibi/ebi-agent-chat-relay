@@ -34,6 +34,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from claude_code_core.async_tasks import cancel_and_wait
+
 from ..auto_close import KIND_UPGRADE, Closure, close_system_thread
 from ..core_events import (
     KIND_UPGRADE_REQUESTED,
@@ -1096,9 +1098,7 @@ class AutoUpgradeCog(commands.Cog):
             message_actions.clear(*offered)
 
         for task in pending:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+            await cancel_and_wait(task)
 
         # Propagate unexpected exceptions from finished tasks.
         for task in done:

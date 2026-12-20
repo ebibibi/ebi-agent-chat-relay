@@ -8,7 +8,6 @@ conversation, or sent on a deployment with a Discord channel, is delivered as be
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import time as _time
@@ -17,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from aiohttp import web
 
+from ..background import BackgroundWorker, repeat
 from ..incident_ledger import incident_ledger
 from ..notice_kinds import (
     ACTION,
@@ -63,14 +63,13 @@ class NoticeHost(Protocol):
     async def thread_finished(self, thread_id: int) -> bool: ...
 
 
-class NoticeRouter:
+class NoticeRouter(BackgroundWorker):
     """Routes one ``kind`` notice, and posts the daily ``fyi`` digest."""
 
     def __init__(self, host: NoticeHost, config: NoticeConfig | None = None) -> None:
         self.host = host
         self.config = config or NoticeConfig.from_env()
         self._lock = asyncio.Lock()
-        self._task: asyncio.Task[None] | None = None
 
     async def route(self, notice: Notice) -> web.Response:
         surface = await self.host.notifications_surface()
@@ -229,20 +228,13 @@ class NoticeRouter:
         if self._task is None:
             self._task = asyncio.create_task(self._digest_loop())
 
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
-
     async def _digest_loop(self) -> None:
-        while True:
-            try:
-                await self.post_digest()
-            except Exception:
-                logger.exception("notify: the daily digest failed; trying again later")
-            await asyncio.sleep(DIGEST_POLL_SECONDS)
+        await repeat(
+            lambda: self.post_digest(),
+            lambda: DIGEST_POLL_SECONDS,
+            logger,
+            "notify: the daily digest failed; trying again later",
+        )
 
     # -- fallback --------------------------------------------------------------------
 
