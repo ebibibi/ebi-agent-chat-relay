@@ -3,7 +3,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 for(const [width,height,workspace,expected] of [
  [390,844,{path:'Work/Site',task:'Ship it',changed:true},'Obsidian task checked'],
  [1280,800,null,null],
@@ -12,10 +12,7 @@ for(const [width,height,workspace,expected] of [
  const page=await browser.newPage({viewport:{width,height},isMobile:width<900,hasTouch:width<900});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  const items=[{id:'t100',thread_id:'100',title:'Ship it',status:'idle',bucket:'idle'}];
- await page.route('http://console.test/**',async route=>{
-  const name=new URL(route.request().url()).pathname;
-  const asset = staticAsset(name);
-  if (asset) return route.fulfill(asset);
+ await routeConsole(page, async (route, {pathname: name}) => {
   if(name.endsWith('/done')){items[0].bucket='done';items[0].status='done';return route.fulfill({contentType:'application/json',body:JSON.stringify({item:items[0],workspace})});}
   const data=name.endsWith('/board')?{items,slots:{},places:[]}:name.endsWith('/messages')?{messages:[{id:'1',kind:'agent',content:'Finished.'}]}:{};
   return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
@@ -37,10 +34,7 @@ test('a double-click finishes once',async t=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  const items=[{id:'t100',thread_id:'100',title:'Ship it',status:'idle',bucket:'idle'}];
  let done=0,reopened=0;
- await page.route('http://console.test/**',async route=>{
-  const name=new URL(route.request().url()).pathname;
-  const asset = staticAsset(name);
-  if (asset) return route.fulfill(asset);
+ await routeConsole(page, async (route, {pathname: name}) => {
   if(name.endsWith('/done')){done++;items[0].bucket='done';items[0].status='done';return route.fulfill({contentType:'application/json',body:JSON.stringify({item:items[0]})});}
   if(name.endsWith('/reopen')){reopened++;items[0].bucket='idle';items[0].status='idle';return route.fulfill({contentType:'application/json',body:'{}'});}
   const data=name.endsWith('/board')?{items,slots:{},places:[]}:name.endsWith('/messages')?{messages:[{id:'1',kind:'agent',content:'Finished.'}]}:{};

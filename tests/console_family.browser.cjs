@@ -1,5 +1,5 @@
-const { chromium } = require('playwright');
-const {staticAsset} = require('./console_static.cjs');
+const {runBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
 const fixture = (id, title, parent_id, status = 'idle') => ({id, title, parent_id, status,
   thread_id: id, bucket: status === 'done' ? 'done' : status === 'running' ? 'ai' : 'idle',
@@ -7,15 +7,11 @@ const fixture = (id, title, parent_id, status = 'idle') => ({id, title, parent_i
 const items = [fixture('p','サイト公開をまとめる'), fixture('c','画面を改善','p','running'),
   fixture('g','スマートフォンを確認','c','done'), fixture('w','レビュー結果を確認','p','waiting'),
   fixture('x','単独の会話')];
-(async () => {
-  const browser = await chromium.launch({headless:true, executablePath:process.env.CONSOLE_TEST_CHROMIUM, args:['--no-sandbox']});
+runBrowser(async browser => {
   const page = await browser.newPage({viewport:{width:1440,height:1000},locale:'ja-JP'});
   const errors = [];
   page.on('pageerror',e => errors.push(e.message));
-  await page.route('http://console.test/**', async route => {
-    const pathname = new URL(route.request().url()).pathname;
-    const asset = staticAsset(pathname, 'image/svg+xml');
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname}) => {
     let data = {};
     // A parent's long record fills the panel beside the conversation.
     if (pathname.endsWith('/situation')) data = {situation:{asks:Array.from({length:4},(_, i) => `確認${i}: `+'長い質問文。'.repeat(20)),
@@ -23,7 +19,7 @@ const items = [fixture('p','サイト公開をまとめる'), fixture('c','画�
     else if (pathname.endsWith('/board')) data = {items,slots:{},places:[]};
     else if (pathname.endsWith('/messages')) data = {messages:[{id:'m1',kind:'agent',is_bot:true,content:'画面の実装が完了。スマートフォン表示を確認しています。',created_at:'2026-10-13T11:00:00Z'}]};
     return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
-  });
+  }, 'image/svg+xml');
   await page.goto('http://console.test/');
   // The family list itself: with the situation panel folded it stays in the conversation column.
   await page.evaluate(() => { localStorage.setItem('lang','ja'); localStorage.setItem('situationHidden','1'); });
@@ -93,6 +89,5 @@ const items = [fixture('p','サイト公開をまとめる'), fixture('c','画�
   await page.locator('#hide-done').click();
   assert.deepEqual(await ids(), ['p','c','g','w','x']);
   assert.deepEqual(errors,[]);
-  await browser.close();
-  console.log('Desktop/mobile family flow, drafts, direct child reply, standalone flow: passed');
-})().catch(e => {console.error(e);process.exit(1)});
+  return 'Desktop/mobile family flow, drafts, direct child reply, standalone flow: passed';
+}, {executablePath: process.env.CONSOLE_TEST_CHROMIUM});

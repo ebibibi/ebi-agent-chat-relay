@@ -3,7 +3,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 test('Exclusion list editor', {timeout: 30000}, async t => {
   const browser = await launchBrowser(t);
@@ -11,11 +11,7 @@ test('Exclusion list editor', {timeout: 30000}, async t => {
   page.setDefaultTimeout(5000);
   let text = '# default\n';
   const puts = [];
-  await page.route('http://console.test/**', async route => {
-    const req = route.request();
-    const p = new URL(req.url()).pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {request: req, pathname: p}) => {
     let data = {};
     if (p.endsWith('/board')) data = {items:[],slots:{},places:[]};
     else if (p.endsWith('/workspace/exclude')) {

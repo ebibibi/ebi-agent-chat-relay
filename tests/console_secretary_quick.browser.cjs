@@ -5,7 +5,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString().replace(/\.\d+Z$/, 'Z');
 const row = (id, title, status, bucket, extra = {}) =>
@@ -44,11 +44,7 @@ async function open(t, {board = () => ({items, secretary}), onDone = () => {}, f
   page.on('pageerror', (e) => errors.push(e.message));
   const calls = [];
   const snapshot = structuredClone(goals);
-  await page.route('http://console.test/**', async (route) => {
-    const req = route.request();
-    const p = new URL(req.url()).pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {request: req, pathname: p}) => {
     if (req.method() !== 'GET') calls.push({method: req.method(), path: p, body: req.postDataJSON()});
     let data = {};
     if (p.endsWith('/board')) data = {slots: {}, places: [], views: [], ...board()};

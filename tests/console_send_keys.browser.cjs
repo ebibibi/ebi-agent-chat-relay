@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 async function openConsole(t, held) {
   const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
@@ -11,11 +11,7 @@ async function openConsole(t, held) {
   const posts = [];
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.route('http://console.test/**', async route => {
-    const req = route.request();
-    const pathname = new URL(req.url()).pathname;
-    const asset = staticAsset(pathname);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {request: req, pathname}) => {
     if (req.method() === 'POST' && (pathname.endsWith('/items') || pathname.endsWith('/reply'))) {
       posts.push({ pathname, body: req.postDataJSON() });
       held.push(route);

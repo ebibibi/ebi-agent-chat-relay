@@ -5,7 +5,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const win=(type,utilization)=>({type,utilization,resets_at:Math.floor(Date.now()/1000)+3600,status:'allowed',reset:false});
 const USAGE=(agy)=>({backends:[
  {backend:'claude',profile:null,available:true,unavailable_until:null,windows:[win('five_hour',.09),win('seven_day',.34)]},
@@ -16,10 +16,7 @@ for(const [width,height] of [[1280,800],[390,844]])test(`usage fold ${width}x${h
  const page=await browser.newPage({viewport:{width,height},isMobile:width<900,hasTouch:width<900});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  let def='claude',agy=.5;
- await page.route('http://console.test/**',async route=>{
-  const name=new URL(route.request().url()).pathname;
-  const asset = staticAsset(name);
-  if (asset) return route.fulfill(asset);
+ await routeConsole(page, async (route, {pathname: name}) => {
   const data=name.endsWith('/board')?{items:[],slots:{},places:[]}
    :name.endsWith('/usage')?{now:Math.floor(Date.now()/1000),...USAGE(agy)}
    :name.endsWith('/defaults')?{backend:def,model:null,effort:null}

@@ -3,7 +3,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const items=[
  {id:'t100',thread_id:'100',title:'Short',status:'idle',bucket:'idle'},
  {id:'n1',thread_id:null,title:'A note with a much longer title that pushes the controls around',status:'todo',bucket:'todo',
@@ -14,10 +14,7 @@ async function open(t,width,height){
  const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width,height},isMobile:width<900,hasTouch:width<900});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
- await page.route('http://console.test/**',async route=>{
-  const name=new URL(route.request().url()).pathname;
-  const asset = staticAsset(name);
-  if (asset) return route.fulfill(asset);
+ await routeConsole(page, async (route, {pathname: name}) => {
   const data=name.endsWith('/board')?{items,slots:{},places:[]}:name.endsWith('/messages')?{messages:[{id:'1',kind:'agent',content:'Hi.'}]}:{};
   return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
  });

@@ -4,11 +4,10 @@
 // away; a document opens in the preview. A thread on its own with deliverables and no request
 // still gets the panel, without an empty "needed from you". On a phone it is the panel tab.
 // Run: NODE_PATH=<dir with playwright> node tests/console_situation_deliverables.browser.cjs
-const { chromium } = require('playwright');
+const {runBrowser} = require('./console_browser.cjs');
 const {openDeliverables} = require('./console_situation_fixtures.cjs');
 const assert = require('node:assert/strict');
-(async () => {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required']});
+runBrowser(async browser => {
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     const {page, errors} = await openDeliverables(browser, width, height);
 
@@ -70,6 +69,5 @@ const assert = require('node:assert/strict');
     assert.deepEqual(errors, []);
     await page.close();
   }
-  await browser.close();
-  console.log('The situation panel lists what the family produced: passed');
-})().catch((e) => { console.error(e); process.exit(1); });
+  return 'The situation panel lists what the family produced: passed';
+}, {args: ['--autoplay-policy=no-user-gesture-required']});

@@ -3,7 +3,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const JOBS={default:{mode:'backend',backend:'codex',model:null,effort:null},master:{backend:'claude',model:'opus',effort:'high'},
  configured:false,jobs_error:null,backends:{codex:{efforts:['low','medium','high'],models:['gpt-5.5']},claude:{efforts:['low','high'],models:['opus','sonnet']}},
  jobs:[
@@ -14,10 +14,7 @@ for(const [width,height] of [[1280,800],[390,844]])test(`automation AI ${width}x
  const page=await browser.newPage({viewport:{width,height},isMobile:width<900,hasTouch:width<900});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  const puts=[];
- await page.route('http://console.test/**',async route=>{
-  const req=route.request();const name=new URL(req.url()).pathname;
-  const asset = staticAsset(name);
-  if (asset) return route.fulfill(asset);
+ await routeConsole(page, async (route, {request: req, pathname: name}) => {
   if(name==='/console/api/automation/jobs')return route.fulfill({contentType:'application/json',body:JSON.stringify(JOBS)});
   if(name==='/console/api/automation/ai-policy'&&req.method()==='PUT'){puts.push({body:JSON.parse(req.postData()),csrf:req.headers()['x-console-request']});return route.fulfill({contentType:'application/json',body:'{}'});}
   const data=name.endsWith('/board')?{items:[],slots:{},places:[]}:name.endsWith('/usage')?{now:Math.floor(Date.now()/1000),backends:[]}:{};

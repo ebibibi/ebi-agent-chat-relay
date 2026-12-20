@@ -5,7 +5,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 async function open(t, { running }) {
   const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
@@ -14,11 +14,7 @@ async function open(t, { running }) {
   page.on('pageerror', e => calls.errors.push(e.message));
   const messages = [{ id: '1', is_bot: false, content: 'Plan Sunday', kind: 'message' },
     { id: '2', is_bot: true, content: 'Here is the plan', kind: 'message' }];
-  await page.route('http://console.test/**', async route => {
-    const url = new URL(route.request().url());
-    const pathname = url.pathname;
-    const asset = staticAsset(pathname);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {url, pathname}) => {
     const item = { id: 'c1', thread_id: '1', title: 'A task', status: running ? 'running' : 'idle',
       running, bucket: running ? 'ai' : 'idle', priority: 2 };
     let data = {};

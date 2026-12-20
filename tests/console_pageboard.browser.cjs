@@ -5,7 +5,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const path = require('node:path');
 const SHOTS = process.env.BOARD_SHOT_DIR;
 
@@ -46,11 +46,7 @@ async function open(browser, viewport, {hash = '', board = sample(), pages, star
       {slug: 'plan', title: '🗂 企画ボード', open_count: 2, kind: 'board', board_version: `v/${server.version}`}])};
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.route('http://console.test/**', async (route) => {
-    const url = new URL(route.request().url());
-    const p = url.pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {url, pathname: p}) => {
     let data = {};
     if (p.endsWith('/pages/plan/board')) {
       server.gets.push(url.search);

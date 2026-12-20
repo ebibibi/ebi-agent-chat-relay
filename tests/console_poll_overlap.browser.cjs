@@ -4,7 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 test('polls wait for the unanswered one, then resume', async (t) => {
   const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
@@ -12,10 +12,7 @@ test('polls wait for the unanswered one, then resume', async (t) => {
   await page.clock.install();
   let boards = 0, hold = false;
   const held = [];
-  await page.route('http://console.test/**', async route => {
-    const { pathname } = new URL(route.request().url());
-    const asset = staticAsset(pathname);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname}) => {
     const board = pathname.endsWith('/board');
     const answer = () => route.fulfill({ contentType: 'application/json',
       body: JSON.stringify(board ? { items: [], slots: {}, places: [] } : {}) });
@@ -40,10 +37,7 @@ test('an unchanged board still tells an open pull page to read itself again', as
   const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({ locale: 'ja-JP' });
   let polls = 0, reads = 0;
-  await page.route('http://console.test/**', async route => {
-    const { pathname } = new URL(route.request().url());
-    const asset = staticAsset(pathname);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname}) => {
     let data = {};
     if (pathname.endsWith('/pages/goals/board')) {
       reads++;

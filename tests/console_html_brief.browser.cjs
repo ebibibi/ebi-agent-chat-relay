@@ -6,7 +6,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const TEMPLATE = 'Brief for {{project}}\n\nScope: [everything / one topic]\nReader：［自分用／チーム］\n' +
   'Save to: [project {{project}} / here]\nNote: [what to add]\nKeep [src/app] as is.\n';
 
@@ -16,10 +16,7 @@ async function openThread(t, {width, project = null, template = TEMPLATE}) {
   const seen = {posts: 0, fetched: 0};
   const item = {id: 'c1', thread_id: '1', title: 'Thread', status: 'idle', running: false, bucket: 'idle', priority: 2,
     workspace_path: project};
-  await page.route('http://console.test/**', async (route) => {
-    const p = new URL(route.request().url()).pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname: p}) => {
     if (route.request().method() === 'POST') seen.posts++;
     if (p.endsWith('/html-brief')) { seen.fetched++; return route.fulfill({contentType: 'application/json', body: JSON.stringify({template})}); }
     const data = p.endsWith('/board') ? {items: [item], slots: {}, places: []} : p.endsWith('/messages') ? {messages: []} : {};

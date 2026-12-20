@@ -2,7 +2,7 @@
 // the next item's button, and a board poll does not swap the button out from under a click.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
+const {launchBrowser} = require('./console_browser.cjs');
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'../claude_discord/console/static');
 const items=[
@@ -10,7 +10,7 @@ const items=[
  {id:'n1',thread_id:null,title:'Next',status:'todo',bucket:'todo'},
 ];
 async function open(t){
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width:980,height:800}});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  await page.route('http://console.test/**',async route=>{

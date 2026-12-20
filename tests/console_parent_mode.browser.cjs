@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const fixture = (id) => ({id, title: `Thread ${id}`, thread_id: id, status: 'idle', bucket: 'idle', priority: 2});
 
 for (const width of [1440, 390]) test(`parent mode per thread and default at width ${width}`, async t => {
@@ -14,11 +14,7 @@ for (const width of [1440, 390]) test(`parent mode per thread and default at wid
   t.after(() => assert.deepEqual(errors, []));
   const store = {def: {enabled: false, max_children: 5, max_children_limit: 50}, mode: 'default'};
   const posts = [];
-  await page.route('http://console.test/**', async route => {
-    const url = new URL(route.request().url());
-    const p = url.pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {url, pathname: p}) => {
     const post = route.request().method() === 'POST' ? route.request().postDataJSON() : null;
     let data = {};
     if (p.endsWith('/defaults/parent-mode')) {
@@ -66,10 +62,7 @@ test('incomplete parent mode responses are not rendered', async t => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
-  await page.route('http://console.test/**', async route => {
-    const p = new URL(route.request().url()).pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname: p}) => {
     let data = {};
     if (p.endsWith('/board')) data = {items: [fixture('t100')], slots: {}, places: []};
     else if (p.endsWith('/messages')) data = {messages: []};

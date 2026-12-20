@@ -3,7 +3,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 test('Notes a thread changed', {timeout: 30000}, async t => {
   const browser = await launchBrowser(t);
@@ -12,11 +12,7 @@ test('Notes a thread changed', {timeout: 30000}, async t => {
   let reads = 0;
   const items = [{id:'t1',thread_id:'1',title:'Work',status:'waiting',bucket:'me',priority:2},
     {id:'c1',title:'Capture',status:'open',bucket:'todo',priority:2}];
-  await page.route('http://console.test/**', async route => {
-    const url = new URL(route.request().url());
-    const p = url.pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {url, pathname: p}) => {
     let data = {};
     if (p.endsWith('/board')) data = {items,slots:{},places:[]};
     else if (p.endsWith('/items/t1/notes')) { reads += 1; data = {since:'2026-10-16T10:00:00Z', notes:[

@@ -1,10 +1,9 @@
 // The focused custom-answer editor stays connected across real board refreshes.
 // Run: NODE_PATH=<dir with playwright> node tests/console_situation_input.browser.cjs
-const { chromium } = require('playwright');
+const {runBrowser} = require('./console_browser.cjs');
 const {openDecisionPanel} = require('./console_situation_fixtures.cjs');
 const assert = require('node:assert/strict');
-(async () => {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+runBrowser(async browser => {
   const {page, asks, errors, sent, items, card, secretary} = await openDecisionPanel(browser);
   assert.equal(await asks.locator('.sec-card').count(), 1, 'one card for the child question');
   assert.match(await asks.locator('.sec-card').innerText(), /移行前に旧データを書き出すか/);
@@ -111,6 +110,5 @@ const assert = require('node:assert/strict');
   await page.locator('#list .sec-card.sent').waitFor();
   assert.deepEqual(sent.at(-1), {id: 'c', body: {text: '「移行前に旧データを書き出すか」への回答: ホームの回答', request_id: 21}});
   assert.deepEqual(errors, []);
-  await browser.close();
-  console.log('Situation comment input: refresh, IME, selection, mobile, home, removal and sending: passed');
-})().catch((e) => { console.error(e); process.exit(1); });
+  return 'Situation comment input: refresh, IME, selection, mobile, home, removal and sending: passed';
+});

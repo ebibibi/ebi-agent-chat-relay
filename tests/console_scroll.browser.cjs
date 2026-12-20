@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const fixture = (id) => ({ id, title: `Thread ${id}`, thread_id: id, status: 'idle',
   bucket: 'idle', priority: 2, last_activity_at: '2026-10-14T10:00:00Z' });
 
@@ -13,10 +13,7 @@ for (const width of [1440, 390]) {
     let items = Array.from({ length: 100 }, (_, n) => fixture(String(n)));
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.route('http://console.test/**', async route => {
-      const pathname = new URL(route.request().url()).pathname;
-      const asset = staticAsset(pathname);
-      if (asset) return route.fulfill(asset);
+    await routeConsole(page, async (route, {pathname}) => {
       const data = pathname.endsWith('/board') ? { items, slots: {}, places: [] } :
         pathname.endsWith('/messages') ? { messages: [] } : {};
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });

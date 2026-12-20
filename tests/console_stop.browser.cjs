@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 for (const target of ['#list .stop', '#d-head .stop', '.live-stop']) {
   test(`Stop acknowledges ${target} before the response and survives redraws`, async (t) => {
@@ -13,10 +13,7 @@ for (const target of ['#list .stop', '#d-head .stop', '.live-stop']) {
     let stopRoute;
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.route('http://console.test/**', async route => {
-      const pathname = new URL(route.request().url()).pathname;
-      const asset = staticAsset(pathname);
-      if (asset) return route.fulfill(asset);
+    await routeConsole(page, async (route, {pathname}) => {
       if (pathname.endsWith('/stop')) { calls++; stopRoute = route; return; }
       const item = { id: 'c1', thread_id: '1', title: 'Running task', status: running ? 'running' : 'idle',
         running, bucket: running ? 'ai' : 'idle', priority: 2 };

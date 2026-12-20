@@ -3,8 +3,8 @@
 // limits the list, so the cards shown are the ones at the front of the chosen order.
 // Run: NODE_PATH=<dir with playwright> node tests/console_page_order.browser.cjs
 // Set CONSOLE_TEST_SHOTS=<dir> to save desktop and phone screenshots of both orders.
-const { chromium } = require('playwright');
-const {staticAsset} = require('./console_static.cjs');
+const {runBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 
@@ -40,10 +40,7 @@ async function open(browser, viewport, stored, {oldServer = false} = {}) {
   const errors = [];
   const asked = []; // the order each card request asked for
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.route('http://console.test/**', async (route) => {
-    const url = new URL(route.request().url());
-    const asset = staticAsset(url.pathname, 'image/svg+xml');
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {url}) => {
     let data = {};
     if (url.pathname.endsWith('/board')) data = {items:[], slots:{}, places:[], pages:definition};
     else if (url.pathname.endsWith('/pages/out/cards')) {
@@ -53,7 +50,7 @@ async function open(browser, viewport, stored, {oldServer = false} = {}) {
       data = {cards: url.searchParams.get('state') === 'open' ? cardsOf(asks) : []};
     }
     return route.fulfill({contentType:'application/json', body:JSON.stringify(data)});
-  });
+  }, 'image/svg+xml');
   await page.goto('http://console.test/');
   await page.evaluate((saved) => {
     localStorage.setItem('lang', 'ja');
@@ -69,8 +66,7 @@ async function open(browser, viewport, stored, {oldServer = false} = {}) {
 
 const titles = (page) => page.locator('.page-card-title').allTextContents();
 
-(async () => {
-  const browser = await chromium.launch({headless:true, executablePath:process.env.CONSOLE_TEST_CHROMIUM, args:['--no-sandbox']});
+runBrowser(async browser => {
   const shots = process.env.CONSOLE_TEST_SHOTS;
   for (const viewport of [{width:1280, height:900}, {width:390, height:844}]) {
     const name = viewport.width < 640 ? 'phone' : 'desktop';
@@ -127,6 +123,5 @@ const titles = (page) => page.locator('.page-card-title').allTextContents();
     assert.deepEqual(odd.asked, ['newest']);
     await odd.context.close();
   }
-  await browser.close();
-  console.log('console_page_order.browser.cjs: ok');
-})().catch((err) => { console.error(err); process.exit(1); });
+  return 'console_page_order.browser.cjs: ok';
+}, {executablePath: process.env.CONSOLE_TEST_CHROMIUM});

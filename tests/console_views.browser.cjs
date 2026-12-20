@@ -3,7 +3,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {staticAsset, routeConsole} = require('./console_static.cjs');
 
 test('a rule saved as a view selects threads across lists', {timeout: 30000}, async t => {
   const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
@@ -16,11 +16,7 @@ test('a rule saved as a view selects threads across lists', {timeout: 30000}, as
     row('t3','Old reply','done','done',['teams-exporter']), row('t4','Fix bug','waiting','me',[])];
   let views = [];
   const posted = [];
-  await page.route('http://console.test/**', async route => {
-    const req = route.request();
-    const p = new URL(req.url()).pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {request: req, pathname: p}) => {
     let data = {};
     if (p.endsWith('/board')) data = {items,slots:{},places:[],views};
     else if (p.endsWith('/views') && req.method() === 'POST') {

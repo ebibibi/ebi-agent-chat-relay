@@ -3,16 +3,13 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 async function open(t, view) {
   const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport: {width: 1280, height: 900}, locale: 'ja-JP'});
   await page.addInitScript((v) => localStorage.setItem('view', v), view);
-  await page.route('http://console.test/**', async route => {
-    const p = new URL(route.request().url()).pathname;
-    const asset = staticAsset(p);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname: p}) => {
     let data = {};
     if (p.endsWith('/board')) data = board();
     else if (p.endsWith('/workspace')) data = {available: false, entries: []};

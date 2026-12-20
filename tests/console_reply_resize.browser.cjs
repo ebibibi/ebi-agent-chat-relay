@@ -4,17 +4,14 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 async function openThread(t, viewport, opts = {}) {
   const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({ viewport, locale: 'ja-JP', ...opts });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.route('http://console.test/**', async route => {
-    const pathname = new URL(route.request().url()).pathname;
-    const asset = staticAsset(pathname);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {pathname}) => {
     const item = { id: 'c1', thread_id: '1', title: 'Thread', status: 'idle', running: false,
       bucket: 'idle', priority: 2 };
     const data = pathname.endsWith('/board') ? { items: [item], slots: {}, places: [] } :

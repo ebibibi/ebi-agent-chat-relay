@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const item = (id, title) => ({ id, thread_id: id.slice(1), title, status: 'waiting', bucket: 'me', priority: 2, tags: [] });
 const full = (sig, items) => ({ items, slots: {}, places: [], pages: [], done_scope: 'recent', sig });
 const delta = (sig, changed, removed = []) => ({ delta: { changed, removed }, slots: {}, places: [], pages: [], done_scope: 'recent', sig });
@@ -14,10 +14,7 @@ async function open(t) {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
   const ctl = { page, asked: [], answer: () => full('s1', [item('t1', 'one'), item('t2', 'two'), item('t3', 'three')]) };
-  await page.route('http://console.test/**', async (route) => {
-    const url = new URL(route.request().url());
-    const asset = staticAsset(url.pathname);
-    if (asset) return route.fulfill(asset);
+  await routeConsole(page, async (route, {url}) => {
     let data = {};
     if (url.pathname.endsWith('/console/api/board')) {
       const since = url.searchParams.get('since');
