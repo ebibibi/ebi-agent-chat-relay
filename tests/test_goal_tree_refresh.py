@@ -67,7 +67,9 @@ def test_the_brief_names_the_sources_the_limits_and_fits_the_command_line():
     assert report["folder_count"] == 200 and len(report["folders"]) == gr.MAX_FOLDERS
     data = fit(report, limit=4000)
     assert len(data.encode()) <= 4000 and json.loads(data)["truncated"] is True
+    assert len(json.loads(fit(report))["paths"]) == 200
     text = gr.brief(report, "/vault", "02_Contexts/goals.md", data)
+    assert "single-actions.md" in text and "active Workspace" in text
     assert text.startswith("[GOAL TREE REFRESH]")
     assert "the whole goal tree" in text and "02_Contexts/goals.md" in text
     for must in ("## マイルストーン", "✅", "最終更新", "/api/threads/", "ONE decision"):

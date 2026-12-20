@@ -127,7 +127,9 @@ async function checkFamilies(page) {
         await page.route('**/api/items',capture);
         const picker=page.locator('#workspace-capture select');
         const workspace=(await picker.selectOption({index:1}))[0];
-        await page.locator('#capture-pin').check();
+        const pin=page.locator('#capture-pin');
+        if(!await pin.isChecked()) await pin.press('Space');
+        assert(await pin.isChecked());
         await page.locator('#capture-start').uncheck();
         await request.press('Control+Enter');
         await page.waitForFunction(()=>!document.querySelector('#capture-input').readOnly);
@@ -161,6 +163,12 @@ async function checkFamilies(page) {
         assert(await intro.evaluate(el=>el.getBoundingClientRect().top<innerHeight));
         assert(await intro.evaluate(el=>el.getBoundingClientRect().top) <
           await firstGoal.evaluate(el=>el.getBoundingClientRect().top));
+        if(!flat){
+          const button=intro.getByRole('button',{name:'🔄 全目標の整合性をとる',exact:true});
+          assert(await button.isVisible());
+          assert(await button.evaluate(el=>el.scrollWidth<=el.clientWidth));
+          await page.screenshot({path:path.join(process.env.GOAL_SHOTS,name+'-reconcile.png')});
+        }
         await intro.locator(".pb-widget").first().click();
         assert(!(await goal.isVisible()));
         await firstGoal.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
@@ -198,7 +206,13 @@ async function checkFamilies(page) {
           assert.match(message,scope);
           assert.equal(actions.length,before);
         }
-        await cancelRefresh(page.locator('#page-board'), /目標の木全体/);
+        const reconcile=intro.getByRole('button',{name:'🔄 全目標の整合性をとる',exact:true});
+        assert(await reconcile.isVisible());
+        const stub=route=>route.fulfill({json:{effects:[]}});
+        await page.route('**/goals-preview/actions*',stub);
+        await Promise.all([page.waitForResponse(r=>r.url().includes('/goals-preview/actions')),reconcile.click()]);
+        await page.unroute('**/goals-preview/actions*',stub);
+        assert.deepEqual(actions.splice(0),['refresh']);
         const quick=page.locator('#page-board').getByRole('button',{name:'＋ タスク'});
         assert.equal(await quick.count(),2);
         await quick.first().click();
@@ -268,6 +282,7 @@ async function checkFamilies(page) {
         assert(await list.locator('details .row[data-item-id="t2"] select.pb-place').isVisible());
         assert(await list.locator('details .row[data-item-id="t2"]').evaluate(el=>
           el.clientWidth>el.closest('details').parentElement.clientWidth*0.7));
+        const acceptHandoff=()=>page.getByRole('button',{name:'確認して完了',exact:true}).click();
         await checkFamilies(page);
         assert(await list.evaluate(el=>el.scrollWidth<=el.clientWidth));
         for(const [label,ids] of [['完了',['t5']],['一括完了 1–2',['t5','t6']]]){
@@ -283,6 +298,7 @@ async function checkFamilies(page) {
               const prompt=await dialog;
               await (accept?prompt.accept():prompt.dismiss());
               await click;
+              if(accept) await acceptHandoff();
               await manage.locator('button:disabled').waitFor({state:'detached'});
               assert(await finish.isVisible());
               assert.equal(await page.locator('.toast.undo').count(),0);
@@ -296,6 +312,7 @@ async function checkFamilies(page) {
           }
           page.once('dialog',d=>d.accept());
           await finish.click();
+          await acceptHandoff();
           const undo=page.locator('.toast.undo button.btn');
           await undo.waitFor();
           assert.equal(await manage.count(),0);
@@ -309,6 +326,7 @@ async function checkFamilies(page) {
         await page.locator('#page-board [data-node="lost0"]').getByText('アーカイブ済み').click();
         page.once('dialog',d=>d.accept());
         await manage.getByRole('button',{name:'完了',exact:true}).first().click();
+        await acceptHandoff();
         const route=await pending;
         await manage.getByRole('button',{name:'閉じる'}).click();
         await card.getByText(/^開く$|^Open$/).first().click();

@@ -1,3 +1,10 @@
+# Reconcile all goals in one tap
+
+With the goal tree enabled, open 🧭 目標 on a phone or desktop. In AIの見立てと次の一手,
+find 🔄 全目標の整合性をとる without expanding 会話の配分と管理. Tap once to start
+the whole-tree refresh. Return to Goals and open the same conversation from that button.
+In a project panel, 🔄 更新 still asks for confirmation and names just that project.
+
 # Focus navigation check
 
 In the bundled IT-admin scenario, pin two requests and open Focus. The next-move guide
