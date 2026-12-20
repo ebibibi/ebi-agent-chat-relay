@@ -116,20 +116,25 @@ chosen for you: "Auto" means "as currently set", and the summary names what that
 
 ## Post to social networks
 
-In the sidebar, open **Social destinations**, select the networks you want and choose
-**Save**. You can also use the gear beside **Post to social networks** in the capture box.
-This browser remembers the destinations. The agent needs posting access to each network
+Open **Social destinations** in the sidebar or use the gear beside **Post to social networks**
+in the capture box. Check the networks you want. For each one, keep **Original** (the default)
+to post the text unchanged or choose **Japanese** or **English** to request a translation.
+Choose **Save** to remember the networks and language settings in this browser.
+
+Attachments stay unchanged. The agent needs posting access to each network
 through its existing integrations.
 
-1. Enter the post exactly as you want it published, including the first line, and attach any files.
+1. Enter the full post, including the first line, and attach any files.
 2. Check **Post to social networks** for this request. If you have no saved destinations,
    the picker opens automatically.
-3. Submit the request and review the text, attachment count and destinations. Cancel to
-   make changes. Confirm to authorize publication when the task starts.
+3. Submit the request and review the original text, attachment count and destinations.
+   If you requested a translation, the confirmation shows the language for each selected
+   network. You won’t see a preview of the translated text. Cancel to make changes or
+   confirm to authorize publication when the task starts.
 
 With **AI starts right away** off, the saved task still carries that authorization.
-Starting it later asks the agent to publish to the destinations you confirmed, even if
-you have since changed your browser settings. Check the thread for each network’s result.
+Starting it later asks the agent to publish using the destinations and languages you confirmed,
+even if you have since changed your browser settings. Check the thread for each network’s result.
 The posting checkbox clears after a successful submission.
 
 ## Focus modes: one thread, or one after another

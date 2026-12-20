@@ -43,8 +43,9 @@ question first: **"what do I do now?"**
   the task to it. Check **AI starts right away** to start work on submission, or leave
   it unchecked to save a to-do.
   Choose **Social destinations** in the sidebar or with the gear next to **Post to social networks**.
-  Destinations are saved in this browser. Check the box for one request and confirm the text,
-  attachment count and destinations before submitting. When work starts, the agent uses its
+  This browser saves each network’s language choice (**Original**, **Japanese** or **English**).
+  Check the box for one request and confirm the original text, attachment count,
+  destinations and any language choices. When work starts, the agent uses its
   existing integrations to publish. Check the thread for results.
   In **Goals and outcomes**, answer decision cards directly below each goal’s success criteria.
   Select **All** in the axis filter to see **Unlinked decisions** for work without a goal.
