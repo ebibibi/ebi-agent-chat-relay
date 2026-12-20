@@ -39,6 +39,14 @@ Deux conséquences ont prêté à confusion dans les deux cas suivants.
 
 Les fusions de Dependabot restent volontairement attribuées au bot. Ses mises à jour du fichier de verrouillage ne redémarrent pas le bot et ne provoquent pas d’autre incrément de version. Elles prennent effet au prochain redémarrage normal.
 
+## Comment le workflow vérifie une PR d’incrément ouverte
+
+Lorsqu’une fusion ultérieure déclenche un incrément correctif, le workflow recherche une PR ouverte depuis une branche `auto/bump-*` de ce dépôt vers `main`. S’il en trouve une, il utilise `GITHUB_TOKEN` pour vérifier la dernière exécution de `ci.yml` pour la demande de fusion de cette branche et son commit de tête actuel. Dans tous les cas, il conserve la PR existante.
+
+- Si la CI est en attente ou a réussi, le workflow saute l’incrément. Une exécution manquante est considérée comme en attente.
+- Si la première tentative a été annulée, le workflow relance la CI une seule fois.
+- Si cette nouvelle tentative est annulée ou si la CI se termine sans succès pour toute autre raison, le workflow d’incrément échoue. Le message d’erreur indique la PR et fournit un lien vers l’exécution de CI à examiner.
+
 ## Pourquoi les événements ont remplacé les interrogations périodiques après fusion
 
 Une tâche qui interroge régulièrement GitHub doit estimer la durée de mise en attente des vérifications obligatoires. L’ancienne tâche attendait d’abord 15 minutes, puis 40. La fusion de la PR #749 est tout de même survenue environ une minute après l’expiration du délai prolongé. À l’expiration, toutes les opérations suivantes étaient perdues. Un événement `push` évite cette estimation, car il survient uniquement après la fusion et lance immédiatement les traitements associés.
