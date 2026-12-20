@@ -118,12 +118,12 @@ class NoticeRepository:
         return rows[0][0] if rows else None
 
     async def set_last_digest_day(self, day: str) -> None:
-        async with sqlite_pool.write(self._db_path) as db:
-            await db.execute(
-                "INSERT INTO notice_state (name, value) VALUES (?, ?)"
-                " ON CONFLICT(name) DO UPDATE SET value = excluded.value",
-                (_LAST_DIGEST, day),
-            )
+        await sqlite_pool.execute_write(
+            self._db_path,
+            "INSERT INTO notice_state (name, value) VALUES (?, ?)"
+            " ON CONFLICT(name) DO UPDATE SET value = excluded.value",
+            (_LAST_DIGEST, day),
+        )
 
     # -- incident --------------------------------------------------------------------
 
@@ -153,17 +153,18 @@ class NoticeRepository:
 
     async def incident_sent(self, key: str, at: float) -> None:
         """The thread heard about *key* again: the held repeats were told with it."""
-        async with sqlite_pool.write(self._db_path) as db:
-            await db.execute(
-                "UPDATE notice_incidents SET last_sent_at = ?, held = 0 WHERE notice_key = ?",
-                (at, key),
-            )
+        await sqlite_pool.execute_write(
+            self._db_path,
+            "UPDATE notice_incidents SET last_sent_at = ?, held = 0 WHERE notice_key = ?",
+            (at, key),
+        )
 
     async def incident_held(self, key: str) -> None:
-        async with sqlite_pool.write(self._db_path) as db:
-            await db.execute(
-                "UPDATE notice_incidents SET held = held + 1 WHERE notice_key = ?", (key,)
-            )
+        await sqlite_pool.execute_write(
+            self._db_path,
+            "UPDATE notice_incidents SET held = held + 1 WHERE notice_key = ?",
+            (key,),
+        )
 
     async def incident_threads(self) -> list[int]:
         rows = await sqlite_pool.fetch_tuples(

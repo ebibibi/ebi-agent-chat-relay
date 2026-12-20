@@ -144,10 +144,7 @@ class DecisionRequestRepository:
         if key is not None:
             sql += " AND req_key = ?"
             args.append(key)
-        async with sqlite_pool.connect(self._db_path) as db:
-            cursor = await db.execute(sql, args)
-            await db.commit()
-            return cursor.rowcount
+        return await sqlite_pool.execute_write(self._db_path, sql, args)
 
     async def defer(self, thread_id: int, request_id: int, *, deferred: bool) -> int:
         """Move one open request to Later, or restore it; never close or answer it."""

@@ -211,12 +211,12 @@ class ReviewDeckRepository:
 
     async def release_submission(self, deck_id: str) -> None:
         """Open a claimed deck again: its result could not be delivered."""
-        async with sqlite_pool.write(self._db_path) as db:
-            await db.execute(
-                "UPDATE review_decks SET state = ?, closed_at = NULL, result = NULL,"
-                " submitted_by = NULL WHERE id = ? AND state = ?",
-                (STATE_OPEN, deck_id, STATE_SUBMITTED),
-            )
+        await sqlite_pool.execute_write(
+            self._db_path,
+            "UPDATE review_decks SET state = ?, closed_at = NULL, result = NULL,"
+            " submitted_by = NULL WHERE id = ? AND state = ?",
+            (STATE_OPEN, deck_id, STATE_SUBMITTED),
+        )
 
     async def withdraw(self, thread_id: int, deck_id: str) -> bool:
         """The agent takes back one of its open decks."""

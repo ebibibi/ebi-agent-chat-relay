@@ -579,9 +579,9 @@ class PageRepository:
         if existing is None and len(await self._pages()) >= MAX_PAGES:
             raise PageError(f"at most {MAX_PAGES} pages")
         now = now_stamp()
-        async with sqlite_pool.write(self._db_path) as db:
-            await db.execute(
-                """
+        await sqlite_pool.execute_write(
+            self._db_path,
+            """
                 INSERT INTO console_pages (slug, title, open_label, done_label, skip_label,
                                            position, created_at, updated_at, max_chars, count,
                                            fade_days, expire_days, kind)
@@ -593,8 +593,8 @@ class PageRepository:
                     max_chars = excluded.max_chars, count = excluded.count,
                     fade_days = excluded.fade_days, expire_days = excluded.expire_days
                 """,
-                (slug, title, *labels, position, now, now, max_chars, rule, *days, kind),
-            )
+            (slug, title, *labels, position, now, now, max_chars, rule, *days, kind),
+        )
         page = await self.get_page(slug)
         if page is None:
             raise RuntimeError(f"page {slug} was not stored")

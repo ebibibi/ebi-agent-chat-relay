@@ -283,6 +283,16 @@ async def write(
         await db.commit()
 
 
+async def execute_write(
+    database: str | os.PathLike[str], sql: str, params: Iterable[Any] = ()
+) -> int:
+    """Commit one standalone statement and return its affected row count."""
+    async with connect(database) as db:
+        cursor = await db.execute(sql, params)
+        await db.commit()
+        return cursor.rowcount
+
+
 async def apply_schema(database: str | os.PathLike[str], schema: str) -> None:
     """Run a repository's standalone schema script with SQLite's executescript semantics."""
     async with write(database) as db:

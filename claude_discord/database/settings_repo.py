@@ -27,19 +27,19 @@ class SettingsRepository:
 
     async def set(self, key: str, value: str) -> None:
         """Set a setting value. Creates or overwrites."""
-        async with sqlite_pool.write(self.db_path) as db:
-            await db.execute(
-                "INSERT INTO settings (key, value) VALUES (?, ?)"
-                " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                (key, value),
-            )
+        await sqlite_pool.execute_write(
+            self.db_path,
+            "INSERT INTO settings (key, value) VALUES (?, ?)"
+            " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
 
     async def delete(self, key: str) -> bool:
         """Delete a setting. Returns True if a row was deleted."""
-        async with sqlite_pool.connect(self.db_path) as db:
-            cursor = await db.execute("DELETE FROM settings WHERE key = ?", (key,))
-            await db.commit()
-            return cursor.rowcount > 0
+        changed = await sqlite_pool.execute_write(
+            self.db_path, "DELETE FROM settings WHERE key = ?", (key,)
+        )
+        return changed > 0
 
     async def get_all(self) -> dict[str, str]:
         """Get all settings as a dict."""

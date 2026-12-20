@@ -41,9 +41,9 @@ class ThreadInboxRepository:
         last_message_url: str | None = None,
     ) -> None:
         """Insert or replace an inbox entry."""
-        async with sqlite_pool.write(self._db_path) as db:
-            await db.execute(
-                """
+        await sqlite_pool.execute_write(
+            self._db_path,
+            """
                 INSERT INTO thread_inbox (thread_id, status, confidence, last_message_url,
                                           updated_at)
                 VALUES (?, ?, ?, ?, datetime('now', 'localtime'))
@@ -53,16 +53,16 @@ class ThreadInboxRepository:
                     last_message_url = excluded.last_message_url,
                     updated_at = excluded.updated_at
                 """,
-                (thread_id, status, confidence, last_message_url),
-            )
+            (thread_id, status, confidence, last_message_url),
+        )
         logger.debug("inbox upsert thread_id=%d status=%s", thread_id, status)
 
     async def remove(self, thread_id: int) -> bool:
         """Delete an inbox entry. Returns True if a row was deleted."""
-        async with sqlite_pool.connect(self._db_path) as db:
-            cursor = await db.execute("DELETE FROM thread_inbox WHERE thread_id = ?", (thread_id,))
-            await db.commit()
-            deleted = cursor.rowcount > 0
+        changed = await sqlite_pool.execute_write(
+            self._db_path, "DELETE FROM thread_inbox WHERE thread_id = ?", (thread_id,)
+        )
+        deleted = changed > 0
         if deleted:
             logger.debug("inbox remove thread_id=%d", thread_id)
         return deleted
