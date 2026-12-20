@@ -14,9 +14,31 @@ import time
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .database.settings_repo import SettingsRepository
 
 logger = logging.getLogger(__name__)
+
+SETTING_SYNC_THREAD_STYLE = "sync_thread_style"
+THREAD_STYLE_CHANNEL = "channel"
+THREAD_STYLE_MESSAGE = "message"
+VALID_THREAD_STYLES = {THREAD_STYLE_CHANNEL, THREAD_STYLE_MESSAGE}
+
+SETTING_SYNC_SINCE_HOURS = "sync_since_hours"
+SETTING_SYNC_MIN_RESULTS = "sync_min_results"
+
+
+async def sync_limits(repo: SettingsRepository | None) -> tuple[int, int]:
+    """Read the command defaults for (hours, minimum). Zero disables either filter."""
+
+    async def number(key: str, default: int) -> int:
+        raw = await repo.get(key) if repo is not None else None
+        return int(raw) if raw is not None and raw.isdigit() else default
+
+    return await number(SETTING_SYNC_SINCE_HOURS, 24), await number(SETTING_SYNC_MIN_RESULTS, 10)
+
 
 # UUID pattern for session JSONL files
 _SESSION_FILE_PATTERN = re.compile(r"^[a-f0-9\-]{36}\.jsonl$")

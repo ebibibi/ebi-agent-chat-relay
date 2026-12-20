@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
+from claude_discord.commands import CONSOLE, CommandContext
+from claude_discord.commands.resume import sync_settings_command
+
 from .session_helpers import channel_interaction, make_record, make_sync_cog, write_cli_session
 
 
@@ -46,6 +49,24 @@ class TestSyncSettings:
         embed = call_args.kwargs.get("embed")
         assert embed is not None
         assert "message" in embed.description.lower()
+
+    async def test_invalid_stored_style_only_falls_back_on_discord(self):
+        cog = _make_cog()
+        stored = {"sync_thread_style": "legacy", "sync_since_hours": "0", "sync_min_results": "-1"}
+        cog.settings_repo.get.side_effect = stored.get
+        interaction = channel_interaction()
+        await cog.sync_settings.callback(cog, interaction)
+        description = interaction.response.send_message.call_args.kwargs["embed"].description
+        assert "**Thread style**: channel" in description
+        assert "**Since hours**: 0" in description
+        assert "**Min results**: 10" in description
+
+        ctx = CommandContext(CONSOLE, None, True, extras={"settings_repo": cog.settings_repo})
+        shown = await sync_settings_command(ctx, "")
+        assert "Thread style: **legacy**" in shown.text
+        assert "Since hours: **no time filter**" in shown.text
+        assert "Min results: **10**" in shown.text
+        cog.settings_repo.set.assert_not_called()
 
 
 class TestSyncThreadStyleChannel:
