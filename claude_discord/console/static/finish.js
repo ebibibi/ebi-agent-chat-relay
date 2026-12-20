@@ -67,11 +67,11 @@ window.ConsoleFinish = (() => {
     }
     return new Promise(resolve => {
       const end = value => { dialog.remove(); resolve(value); };
-      const dialog = h("dialog", {class:"pb-dialog", "aria-label":title, style:{overflowWrap:"anywhere"},
+      const dialog = h("dialog", {class:"handoff-dialog", "aria-label":title, style:{overflowWrap:"anywhere"},
         onkeydown:event=>{
           event.stopPropagation();
           if (event.key === "Escape") { event.preventDefault(); end(false); }
-        }, oncancel:()=>end(false)},
+        }, oncancel:()=>end(false), onclose:()=>end(false)},
         h("button", {type:"button", class:"btn", text:ja ? "戻る" : "Go back", onclick:()=>end(false)}),
         h("h2", {text:title}),
         h("p", {text:ja ? "⚠️ 会話との関連を確認できた行だけを表示しています。登録漏れや担当・期限の抜けがあれば、戻って追記してください。" :
