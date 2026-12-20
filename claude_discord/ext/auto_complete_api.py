@@ -34,6 +34,7 @@ from ..auto_complete import (
     evaluate,
 )
 from ..thread_marker import OUTCOME_CANDIDATE, OUTCOME_DONE, thread_outcome
+from ..vault_guard import vault_blocker
 
 __all__ = ["ApiCompletionHost", "AutoCompleter", "CompletionHost", "auto_completion_pending"]
 
@@ -147,6 +148,8 @@ class AutoCompleter:
         if policy.mode == MODE_OFF:
             return evaluate(policy, evidence, ThreadFacts(False, False, 0, 0))
         verdict = evaluate(policy, evidence, await self.facts(thread_id))
+        if verdict.eligible and (reason := await vault_blocker(thread_id)):
+            verdict = Verdict(policy.mode, False, False, (reason,))
         logger.info(
             "auto-complete %s for thread %d: eligible=%s reasons=%s",
             policy.mode,
@@ -216,7 +219,7 @@ class AutoCompleter:
             await asyncio.sleep(self._poll)
 
     async def _complete_if_still_eligible(self, thread_id: int, evidence: Evidence) -> None:
-        verdict = evaluate(self._policy(), evidence, await self.facts(thread_id))
+        verdict = await self.assess(thread_id, evidence)
         if not verdict.complete:
             logger.info(
                 "auto-complete: thread %d no longer qualifies: %s",

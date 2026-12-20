@@ -393,3 +393,19 @@ async def test_host_complete_reports_to_an_opted_in_parent() -> None:
 
     api._apply_thread_outcome.assert_awaited_once_with(THREAD, OUTCOME_DONE)
     api.notify_parent_of_outcome.assert_awaited_once_with(THREAD, OUTCOME_DONE, "✅ Audit DNS")
+
+
+async def test_vault_rechecked_after_candidate():
+    from unittest.mock import patch
+
+    host = FakeHost(titles={THREAD: CANDIDATE_TITLE})
+    completer = _completer(host)
+    with patch(
+        "claude_discord.ext.auto_complete_api.vault_blocker",
+        side_effect=[None, "vault_dirty", "vault_dirty"],
+    ):
+        assert (await completer.assess(THREAD, EVIDENCE)).complete
+        completer.schedule(THREAD, EVIDENCE)
+        await _drain(completer)
+        assert not host.completed and not host.notes
+        assert (await completer.assess(THREAD, EVIDENCE)).reasons == ("vault_dirty",)
