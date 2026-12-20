@@ -179,13 +179,23 @@ async def test_edit_and_order(pair):
 )
 @pytest.mark.parametrize("device,width,height", [("desktop", 1440, 1000), ("phone", 390, 844)])
 async def test_browser(pair, notes, mode, monkeypatch, device, width, height):
-    from claude_discord.console import goals
+    from claude_discord.backend_settings import BackendSettings
+    from claude_discord.console import commands, goals
 
     monkeypatch.setenv(
         "CCDB_CONSOLE_GOAL_TREE", "1" if mode in ("tree", "archive", "structure") else "0"
     )
     path = "02_Contexts/Work/focus.md"
     server = pair.client.console_server
+    # A browser also loads the command defaults. Keep model discovery local to the fixture.
+    components = server.api.components
+    components.backend_settings = BackendSettings(
+        components.backend_settings.repo,
+        env_backend="claude",
+        env_model_for_claude="",
+        env_model_for_codex="",
+    )
+    monkeypatch.setattr(commands, "claude_model_choices", AsyncMock(return_value=[]))
     captured = []
 
     async def intercept(item_id, *args):
