@@ -1624,6 +1624,16 @@ tasks, owners and earliest open deadline. **Unverified** means the Console could
 verify a link. Open the source notes to check for missing work. Choose **Go back** to
 correct omissions or **Confirm and finish** to proceed.
 
+To ask the agent to wrap up first, choose **Insert wrap-up prompt** in the relevant
+thread’s section. The dialog closes without finishing any threads. The Console opens
+that thread and appends an English request to its reply box. Choosing a child leaves
+the parent’s draft intact. Repeating the action skips an identical request already
+in the draft.
+
+The request asks the agent to update Obsidian, verify CI and integration, preserve
+uncommitted and untracked files and safely remove the thread’s worktrees before proposing completion.
+You can edit the draft before sending it. Nothing is sent automatically.
+
 **Finishing follows into the notes.** When a human marks an associated item done (the
 ✅ button, `e`, or bulk complete), Console checks off the one open task whose text equals the
 item's note or title — the task a **Run with AI** conversation came from — and records it in
