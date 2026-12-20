@@ -25,6 +25,7 @@ from ..database.settings_repo import SettingsRepository
 from ..discord_ui.embeds import COLOR_ERROR, COLOR_INFO, COLOR_SUCCESS, COLOR_TOOL
 from ..discord_ui.views import ResumeSelectView, ToolSelectView
 from ..worktree import WorktreeManager
+from ._session_command import require_thread
 from .session_sync import sync_cli_sessions
 
 if TYPE_CHECKING:
@@ -482,14 +483,10 @@ class SessionManageCog(commands.Cog):
     )
     async def resume_info(self, interaction: discord.Interaction) -> None:
         """Show the claude --resume command for the current thread."""
-        if not isinstance(interaction.channel, discord.Thread):
-            await interaction.response.send_message(
-                "This command can only be used in an agent chat thread.",
-                ephemeral=True,
-            )
+        thread = await require_thread(interaction)
+        if thread is None:
             return
-
-        record = await self.repo.get(interaction.channel.id)
+        record = await self.repo.get(thread.id)
         if not record:
             await interaction.response.send_message(
                 "No session found for this thread.",
@@ -836,13 +833,10 @@ class SessionManageCog(commands.Cog):
     )
     async def context_show(self, interaction: discord.Interaction) -> None:
         """Display context window usage (%) with a progress bar and autocompact distance."""
-        if not isinstance(interaction.channel, discord.Thread):
-            await interaction.response.send_message(
-                "This command can only be used in an agent chat thread.", ephemeral=True
-            )
+        thread = await require_thread(interaction)
+        if thread is None:
             return
-
-        record = await self.repo.get(interaction.channel.id)
+        record = await self.repo.get(thread.id)
         if record is None or record.context_window is None or record.context_used is None:
             await interaction.response.send_message(
                 "ℹ️ No context data yet — stats are recorded after the first session completes.",
@@ -873,7 +867,7 @@ class SessionManageCog(commands.Cog):
         lines.append("💡 Use `/rewind` to recover context headroom")
 
         embed = discord.Embed(
-            title=f"📊 Context Window — #{interaction.channel.name}",
+            title=f"📊 Context Window — #{thread.name}",
             description="\n".join(lines),
             color=color,
         )
