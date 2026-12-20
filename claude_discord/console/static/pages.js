@@ -61,7 +61,8 @@ window.ConsolePages = (() => {
   const STORED = "/console/api/pages/";
 
   let pages = [];
-  let panel = null;
+  const dialog = window.ConsolePanels.page("page-panel");
+  const { hide } = dialog;
   let current = null;
   let tab = "open";
   let cards = []; // the tab's cards; a card is a group of items, or one item without a group
@@ -71,7 +72,7 @@ window.ConsolePages = (() => {
 
   function onBoard(list) {
     pages = Array.isArray(list) ? list : [];
-    if (!panel || panel.hidden || !current) return;
+    if (!dialog.visible || !current) return;
     const fresh = pages.find((p) => p.slug === current.slug);
     if (!fresh) { hide(); return; }
     const changed = fresh.open_count !== current.open_count;
@@ -97,14 +98,6 @@ window.ConsolePages = (() => {
       }))));
   }
 
-  function ensurePanel() {
-    if (panel) return;
-    panel = h("section", { id: "page-panel", class: "workspace-panel page-panel", role: "dialog", "aria-modal": "true", tabindex: "-1" });
-    panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); hide(); } });
-    panel.addEventListener("click", (e) => { if (e.target === panel) hide(); });
-    document.body.append(panel);
-  }
-
   const targetKey = (slug) => `page-target:${slug}`;
   const orderKey = (slug) => `page-order:${slug}`;
   const ORDERS = ["newest", "oldest"];
@@ -117,21 +110,15 @@ window.ConsolePages = (() => {
   function show(slug) {
     const page = pages.find((p) => p.slug === slug);
     if (!page) return;
-    ensurePanel();
+    dialog.ensure();
     current = page;
     tab = "open";
     cards = [];
     target = localStorage.getItem(targetKey(slug));
     order = storedOrder(slug);
-    panel.hidden = false;
-    panel.setAttribute("aria-label", page.title);
-    $("nav").classList.remove("open");
-    draw();
-    panel.focus();
+    dialog.show(page.title, draw);
     load();
   }
-
-  function hide() { if (panel) panel.hidden = true; }
 
   async function load() {
     const slug = current.slug;
@@ -405,7 +392,7 @@ window.ConsolePages = (() => {
   }
 
   function draw() {
-    if (!panel || !current) return;
+    if (!current) return;
     const l = L();
     const counts = targetCounts();
     // A remembered target with nothing in this list shows everything rather than an empty page.
@@ -413,10 +400,7 @@ window.ConsolePages = (() => {
     const matches = (i) => active === null || ((i.target || "") === active && counted(i));
     const shown = cards.map((c) => ({ card: c, rows: c.items.filter(matches) })).filter((c) => c.rows.length);
     const count = tab === "open" && current.open_count ? ` · ${current.open_count}` : "";
-    panel.replaceChildren(h("div", { class: "ws-shell page-shell" },
-      h("div", { class: "ws-head" },
-        h("h1", { text: current.title + count }),
-        button(l.close, hide)),
+    dialog.render(current.title + count, l.close,
       h("div", { class: "page-tabs" },
           tabButton("open", l.tab_open), tabButton("done", l.tab_done), tabButton("skipped", l.tab_skipped),
           orderButton()),
@@ -424,9 +408,7 @@ window.ConsolePages = (() => {
       shown.length
         ? h("ul", { class: "page-items" }, shown.map(({ card, rows }) => card.group
           ? window.ConsolePageCards.card(card, rows, kit) : row(rows[0])))
-        : h("p", { class: "empty page-empty", text: l.empty })));
-    // Redrawing removes the focused button; keep focus inside so Escape still closes the panel.
-    if (!panel.hidden && !panel.contains(document.activeElement)) panel.focus();
+        : h("p", { class: "empty page-empty", text: l.empty }));
   }
 
   return { onBoard, nav, show, hide };

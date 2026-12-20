@@ -7,19 +7,10 @@
 
 window.ConsoleBackend = (() => {
   const LABELS = { claude: "Claude", codex: "Codex", local: "Local", agui: "AG-UI", pi: "pi", antigravity: "Antigravity" };
-  let panel = null;
+  const picker = window.ConsolePanels.picker();
+  const { close } = picker;
   let defaults = null; // the default catalog, for the nav line
   let parentDefaults = null; // parent mode default and cap, for the nav line (#1489)
-
-  function close() {
-    if (!panel) return;
-    panel.remove();
-    panel = null;
-    document.removeEventListener("keydown", onKey, true);
-    document.removeEventListener("click", onOutside, true);
-  }
-  function onKey(e) { if (e.key === "Escape") { e.stopPropagation(); close(); } }
-  function onOutside(e) { if (panel && !panel.contains(e.target)) close(); }
 
   // Which route a backend takes decides what a turn costs, so it is always named.
   const ICONS = { subscription: "💳", foundry: "☁️", bedrock: "☁️", vertex: "☁️", api: "🔑" };
@@ -32,24 +23,12 @@ window.ConsoleBackend = (() => {
 
   // *scope*: { title, load() -> catalog, apply(name, arg) -> { message, catalog }, onChange(catalog) }
   async function open(scope, anchor) {
-    close();
-    panel = h("div", { class: "backend-picker", role: "dialog", "aria-label": scope.title });
-    document.body.append(panel);
-    const r = anchor.getBoundingClientRect();
-    const place = () => {
-      const top = r.bottom + 6 + panel.offsetHeight > window.innerHeight ? r.top - panel.offsetHeight - 6 : r.bottom + 6;
-      panel.style.top = `${Math.max(8, top)}px`;
-      panel.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8))}px`;
-    };
-    panel.append(h("div", { class: "dim", text: "…" }));
-    place();
-    setTimeout(() => {
-      document.addEventListener("keydown", onKey, true);
-      document.addEventListener("click", onOutside, true);
-    }, 0);
+    picker.create(scope.title).append(h("div", { class: "dim", text: "…" }));
+    const place = picker.mount(anchor, { flip: true });
     let c;
     try { c = await scope.load(); } catch (err) { close(); toast(err.message); return; }
     const draw = () => {
+      const panel = picker.element;
       if (!panel) return;
       const chip = (on, text, onclick, title) => h("button", { type: "button", class: "chip" + (on ? " on" : ""),
         title, "aria-pressed": on ? "true" : "false", onclick, text });
@@ -77,8 +56,7 @@ window.ConsoleBackend = (() => {
       };
       // replaceChildren turns a null argument into the text "null"; drop the rows a backend lacks.
       panel.replaceChildren(...[
-        h("div", { class: "bp-head" }, h("strong", { text: scope.title }),
-          h("button", { class: "icon-btn", type: "button", "aria-label": "close", onclick: close, text: "×" })),
+        picker.header(scope.title),
         h("div", { class: "bp-label", text: T.bp_backend }),
         h("div", { class: "chips" }, (c.backends || []).map((b) =>
           chip(b === c.backend, LABELS[b] || b, () => b !== c.backend && choose("backend", b)))),
@@ -193,26 +171,17 @@ window.ConsoleBackend = (() => {
     btn.onclick = (e) => {
       e.stopPropagation();
       if (!s) return;
-      close();
-      panel = h("div", { class: "backend-picker", role: "dialog", "aria-label": t.label });
+      const panel = picker.create(t.label);
       const max = h("input", { type: "number", min: 1, max: s.max_children_limit || 50, value: s.max_children, class: "bp-custom", size: 4,
         onchange: (ev) => { const n = Number(ev.target.value); if (Number.isInteger(n) && n !== s.max_children) save({ max_children: n }); } });
       const chip = (on) => h("button", { type: "button", class: "chip" + (s.enabled === on ? " on" : ""), "aria-pressed": s.enabled === on ? "true" : "false",
         text: on ? t.on : t.off, onclick: async () => { await save({ enabled: on }); close(); } });
       panel.append(
-        h("div", { class: "bp-head" }, h("strong", { text: t.label }),
-          h("button", { class: "icon-btn", type: "button", "aria-label": "close", onclick: close, text: "×" })),
+        picker.header(t.label),
         h("p", { class: "dim bp-note", text: t.navTitle }),
         h("div", { class: "chips" }, chip(true), chip(false)),
         h("div", { class: "bp-label", text: t.max }), max);
-      document.body.append(panel);
-      const r = btn.getBoundingClientRect();
-      panel.style.top = `${Math.max(8, Math.min(r.bottom + 6, window.innerHeight - panel.offsetHeight - 8))}px`;
-      panel.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8))}px`;
-      setTimeout(() => {
-        document.addEventListener("keydown", onKey, true);
-        document.addEventListener("click", onOutside, true);
-      }, 0);
+      picker.mount(btn);
     };
     return btn;
   }
