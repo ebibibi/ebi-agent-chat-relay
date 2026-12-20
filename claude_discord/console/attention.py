@@ -23,11 +23,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-import aiosqlite
-
+from claude_code_core import sqlite_pool
 from claude_code_core.attention import SOURCE_BACKFILL, SOURCE_LIVE, HumanActivity
 from claude_code_core.attention_repo import HumanActivityRepository
-from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from ..timestamps import format_timestamp
 from .conversations import CONSOLE_FRONTEND
@@ -134,8 +132,7 @@ async def backfill_console(
     """
     skip = frozenset(skip_contents)
     stats = BackfillStats()
-    async with pooled_connect(conversations_db) as db:
-        db.row_factory = aiosqlite.Row
+    async with sqlite_pool.connect_rows(conversations_db) as db:
         cursor = await db.execute(
             "SELECT m.id, m.thread_key, m.author, m.content, m.created_at, c.name"
             " FROM console_messages m"

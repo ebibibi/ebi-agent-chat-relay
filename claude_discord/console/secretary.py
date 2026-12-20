@@ -47,7 +47,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from ..decision_request import material_state
 from ..timestamps import format_timestamp, parse_timestamp
@@ -346,13 +346,12 @@ class SecretaryEventRepository:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.executescript(_SCHEMA)
             await db.execute(
                 "DELETE FROM console_secretary_events WHERE at < ?",
                 (format_timestamp(datetime.now(UTC) - RETENTION),),
             )
-            await db.commit()
 
     async def record(
         self,
@@ -363,19 +362,18 @@ class SecretaryEventRepository:
         waited_seconds: int | None = None,
         at: datetime | None = None,
     ) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO console_secretary_events (at, kind, item_id, mode, waited_seconds)"
                 " VALUES (?, ?, ?, ?, ?)",
                 (format_timestamp(at or datetime.now(UTC)), kind, item_id, mode, waited_seconds),
             )
-            await db.commit()
 
     async def stats(self, *, days: int = 7, now: datetime | None = None) -> dict[str, Any]:
         """Per local day, oldest first, only days with events."""
         now = now or datetime.now(UTC)
         since = format_timestamp(now - timedelta(days=days))
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT at, kind, item_id, mode, waited_seconds FROM console_secretary_events"
                 " WHERE at >= ? ORDER BY at",

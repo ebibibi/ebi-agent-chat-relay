@@ -33,7 +33,7 @@ from typing import Any
 
 import aiohttp
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from ..discord_ui.embeds import COLOR_ASK, COLOR_ERROR
 from ..timestamps import now_timestamp
@@ -184,7 +184,7 @@ async def adopt(db_path: str, conversations: ConversationRepository) -> Adoption
     reads the real ones. Idempotent.
     """
     report = AdoptionReport()
-    async with pooled_connect(db_path) as conn:
+    async with sqlite_pool.write(db_path) as conn:
         await conn.executescript(_SCHEMA)
         keys = await _candidates(conn)
         known = await _fallback_names(conn, keys)
@@ -213,7 +213,6 @@ async def adopt(db_path: str, conversations: ConversationRepository) -> Adoption
                 (key, now, placeholder),
             )
             report.adopted.append(key)
-        await conn.commit()
     if report.adopted:
         logger.info("Adopted %d Discord conversation(s) into the Console", len(report.adopted))
     return report
@@ -225,7 +224,7 @@ async def release(db_path: str) -> int:
     The copied and Console-written messages stay in ``console_messages``; only the
     ownership moves, so the Discord thread is where the conversation continues.
     """
-    async with pooled_connect(db_path) as conn:
+    async with sqlite_pool.write(db_path) as conn:
         await conn.executescript(_SCHEMA)
         rows = await conn.execute_fetchall(
             "SELECT thread_key FROM discord_adoption WHERE released_at IS NULL"
@@ -242,7 +241,6 @@ async def release(db_path: str) -> int:
             await conn.execute(
                 "UPDATE discord_adoption SET released_at = ? WHERE thread_key = ?", (now, key)
             )
-        await conn.commit()
     if keys:
         logger.info("Returned %d adopted conversation(s) to Discord", len(keys))
     return len(keys)
@@ -319,7 +317,7 @@ class DiscordReader:
 
 async def _pending_copies(db_path: str) -> list[int]:
     """Adopted conversations still waiting for their Discord name and history, busiest first."""
-    async with pooled_connect(db_path) as conn:
+    async with sqlite_pool.connect(db_path) as conn:
         rows = await conn.execute_fetchall(
             "SELECT a.thread_key FROM discord_adoption a"
             " LEFT JOIN console_conversations c ON c.thread_key = a.thread_key"
@@ -333,7 +331,7 @@ async def _pending_copies(db_path: str) -> list[int]:
 async def _store_copy(
     db_path: str, key: int, info: ThreadInfo | None, messages: list[CopiedMessage]
 ) -> None:
-    async with pooled_connect(db_path) as conn:
+    async with sqlite_pool.connect(db_path) as conn:
         if info is not None and info.name:
             # Only over the placeholder: a marker set in the Console meanwhile stays.
             await conn.execute(
@@ -373,12 +371,11 @@ async def _store_copy(
 
 
 async def _store_error(db_path: str, key: int, error: str) -> None:
-    async with pooled_connect(db_path) as conn:
+    async with sqlite_pool.write(db_path) as conn:
         await conn.execute(
             "UPDATE discord_adoption SET history_at = ?, error = ? WHERE thread_key = ?",
             (now_timestamp(), error[:500], key),
         )
-        await conn.commit()
 
 
 async def copy_from_discord(

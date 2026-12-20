@@ -11,7 +11,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from .board_schema import BoardError, check_board
 from .pages_repo import (
@@ -56,7 +56,7 @@ async def put_board(repo: PageRepository, slug: str, raw: Any) -> tuple[Page, tu
     except BoardError as exc:
         raise PageError(str(exc)) from exc
     body = json.dumps(checked.body, separators=(",", ":"))
-    async with pooled_connect(repo.db_path) as db:
+    async with sqlite_pool.write(repo.db_path) as db:
         # Selecting from the page keeps a board from outliving a page deleted meanwhile.
         cursor = await db.execute(
             """
@@ -68,7 +68,6 @@ async def put_board(repo: PageRepository, slug: str, raw: Any) -> tuple[Page, tu
             """,
             (body, checked.count, now_stamp(), slug, KIND_BOARD),
         )
-        await db.commit()
     if cursor.rowcount == 0:
         raise PageNotFoundError(f"unknown page: {slug}")
     return await _board_page(repo, slug), checked.warnings
@@ -76,7 +75,7 @@ async def put_board(repo: PageRepository, slug: str, raw: Any) -> tuple[Page, tu
 
 async def get_board(repo: PageRepository, slug: str) -> StoredBoard:
     page = await _board_page(repo, slug)
-    async with pooled_connect(repo.db_path) as db:
+    async with sqlite_pool.connect(repo.db_path) as db:
         rows = list(
             await db.execute_fetchall(
                 "SELECT body, updated_at FROM console_page_boards WHERE page_slug = ?", (slug,)

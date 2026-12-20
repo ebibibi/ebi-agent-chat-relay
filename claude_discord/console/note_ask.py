@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from .uploads import with_attachments
 from .vault import VaultError
@@ -66,18 +66,17 @@ class NoteThreads:
             self._ready = True
 
     async def link(self, note_path: str, item_id: str) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await self._ensure(db)
             await db.execute(
                 "INSERT OR REPLACE INTO note_threads (note_path, item_id, created_at)"
                 " VALUES (?, ?, ?)",
                 (note_path, item_id, time.time()),
             )
-            await db.commit()
 
     async def items(self, note_path: str, limit: int = 50) -> list[str]:
         """Item ids started from *note_path*, newest first."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             await self._ensure(db)
             rows = await db.execute_fetchall(
                 "SELECT item_id FROM note_threads WHERE note_path = ?"

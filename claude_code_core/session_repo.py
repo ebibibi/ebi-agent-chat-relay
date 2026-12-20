@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 
 import aiosqlite
 
+from . import sqlite_pool
 from .account_pool import DEFAULT_PROFILE
-from .sqlite_pool import connect as pooled_connect
 from .types import RateLimitInfo as _RateLimitInfo
 
 if TYPE_CHECKING:
@@ -47,8 +47,7 @@ class SessionRepository:
 
     async def get(self, thread_id: int) -> SessionRecord | None:
         """Get session by thread/channel ID."""
-        async with pooled_connect(self.db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self.db_path) as db:
             cursor = await db.execute(
                 "SELECT * FROM sessions WHERE thread_id = ?",
                 (thread_id,),
@@ -74,7 +73,7 @@ class SessionRepository:
         not interoperable across backends, so callers must know who owns an ID
         before passing it to ``--resume`` / ``codex exec resume``.
         """
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.write(self.db_path) as db:
             await db.execute(
                 """INSERT INTO sessions
                      (thread_id, session_id, working_dir, model, origin, summary, backend)
@@ -89,7 +88,6 @@ class SessionRepository:
                      last_used_at = datetime('now', 'localtime')""",
                 (thread_id, session_id, working_dir, model, origin, summary, backend),
             )
-            await db.commit()
 
         record = await self.get(thread_id)
         if record is None:
@@ -98,8 +96,7 @@ class SessionRepository:
 
     async def get_by_session_id(self, session_id: str) -> SessionRecord | None:
         """Reverse lookup: get session by Claude Code session ID."""
-        async with pooled_connect(self.db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self.db_path) as db:
             cursor = await db.execute(
                 "SELECT * FROM sessions WHERE session_id = ?",
                 (session_id,),
@@ -116,8 +113,7 @@ class SessionRepository:
             limit: Maximum number of records to return.
             origin: Optional filter by origin ('discord', 'cli'). None returns all.
         """
-        async with pooled_connect(self.db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self.db_path) as db:
             if origin:
                 cursor = await db.execute(
                     "SELECT * FROM sessions WHERE origin = ? ORDER BY last_used_at DESC LIMIT ?",
@@ -176,15 +172,14 @@ class SessionRepository:
         sql = f"SELECT * FROM sessions{where} ORDER BY last_used_at DESC LIMIT ?"  # noqa: S608
         params.append(limit)
 
-        async with pooled_connect(self.db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self.db_path) as db:
             cursor = await db.execute(sql, params)
             rows = await cursor.fetchall()
             return [SessionRecord(**dict(row)) for row in rows]
 
     async def delete(self, thread_id: int) -> bool:
         """Delete a session mapping. Returns True if a row was deleted."""
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.connect(self.db_path) as db:
             cursor = await db.execute(
                 "DELETE FROM sessions WHERE thread_id = ?",
                 (thread_id,),
@@ -194,7 +189,7 @@ class SessionRepository:
 
     async def cleanup_old(self, days: int = 30) -> int:
         """Delete sessions older than N days. Returns count deleted."""
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.connect(self.db_path) as db:
             query = (
                 "DELETE FROM sessions"
                 " WHERE julianday('now', 'localtime') - julianday(last_used_at) >= ?"
@@ -210,12 +205,11 @@ class SessionRepository:
         context_used: int | None,
     ) -> None:
         """Persist context stats, or clear both values when no current measurement exists."""
-        async with pooled_connect(self.db_path) as db:
+        async with sqlite_pool.write(self.db_path) as db:
             await db.execute(
                 "UPDATE sessions SET context_window = ?, context_used = ? WHERE thread_id = ?",
                 (context_window, context_used, thread_id),
             )
-            await db.commit()
 
 
 class UsageStatsRepository:

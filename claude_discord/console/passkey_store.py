@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 
 import aiosqlite
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 MAX_PASSKEY_NAME_CHARS = 60
 
@@ -96,25 +96,21 @@ class PasskeyStore:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
-            await db.executescript(_SCHEMA)
-            await db.commit()
+        await sqlite_pool.apply_schema(self._db_path, _SCHEMA)
 
     # -- passkeys ----------------------------------------------------------
     async def count(self) -> int:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = list(await db.execute_fetchall("SELECT COUNT(*) FROM console_passkeys"))
         return int(rows[0][0])
 
     async def list_all(self) -> list[Passkey]:
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = await db.execute_fetchall("SELECT * FROM console_passkeys ORDER BY created_at")
         return [_row_to_passkey(r) for r in rows]
 
     async def by_credential_id(self, credential_id: bytes) -> Passkey | None:
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = list(
                 await db.execute_fetchall(
                     "SELECT * FROM console_passkeys WHERE credential_id = ?", (credential_id,)
@@ -137,7 +133,7 @@ class PasskeyStore:
             created_at=_iso(_now()),
             last_used_at=None,
         )
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO console_passkeys (id, credential_id, public_key, sign_count, rp_id,"
                 " name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -151,16 +147,14 @@ class PasskeyStore:
                     passkey.created_at,
                 ),
             )
-            await db.commit()
         return passkey
 
     async def record_use(self, passkey_id: str, sign_count: int) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "UPDATE console_passkeys SET sign_count = ?, last_used_at = ? WHERE id = ?",
                 (sign_count, _iso(_now()), passkey_id),
             )
-            await db.commit()
 
     async def delete(self, passkey_id: str, *, keep_one: bool) -> str:
         """Remove a passkey and sign out every session it opened.
@@ -169,7 +163,7 @@ class PasskeyStore:
         *keep_one* and it is the only passkey). Check and delete happen in one
         write transaction, so two concurrent removals cannot both pass the check.
         """
-        async with pooled_connect(self._db_path, isolation_level=None) as db:
+        async with sqlite_pool.connect(self._db_path, isolation_level=None) as db:
             await db.execute("BEGIN IMMEDIATE")
             try:
                 rows = list(await db.execute_fetchall("SELECT id FROM console_passkeys"))
@@ -197,19 +191,18 @@ class PasskeyStore:
         """Start a session and return its token (only the hash is kept)."""
         token = secrets.token_urlsafe(32)
         now = _now()
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute("DELETE FROM console_sessions WHERE expires_at <= ?", (_iso(now),))
             await db.execute(
                 "INSERT INTO console_sessions (token_hash, identity, passkey_id, created_at,"
                 " expires_at) VALUES (?, ?, ?, ?, ?)",
                 (_hash(token), identity, passkey_id, _iso(now), _iso(now + lifetime)),
             )
-            await db.commit()
         return token
 
     async def session_identity(self, token: str) -> str | None:
         """Who holds *token*, or ``None`` when it is unknown or expired."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = list(
                 await db.execute_fetchall(
                     "SELECT identity FROM console_sessions WHERE token_hash = ? AND expires_at > ?",
@@ -219,6 +212,5 @@ class PasskeyStore:
         return str(rows[0][0]) if rows else None
 
     async def end_session(self, token: str) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute("DELETE FROM console_sessions WHERE token_hash = ?", (_hash(token),))
-            await db.commit()

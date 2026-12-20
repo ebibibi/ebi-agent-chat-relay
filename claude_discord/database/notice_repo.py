@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from ..timestamps import now_timestamp
 
@@ -73,15 +73,13 @@ class NoticeRepository:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
-            await db.executescript(_SCHEMA)
-            await db.commit()
+        await sqlite_pool.apply_schema(self._db_path, _SCHEMA)
 
     # -- fyi -------------------------------------------------------------------------
 
     async def add_fyi(self, *, key: str, title: str, message: str) -> int:
         """Keep a notice for the next digest. A pending one with the same key is replaced."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             if key:
                 await db.execute(
                     "DELETE FROM notice_fyi WHERE notice_key = ? AND digested_at IS NULL",
@@ -96,7 +94,7 @@ class NoticeRepository:
             return int(cursor.lastrowid or 0)
 
     async def pending_fyi(self) -> list[FyiNotice]:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT id, notice_key, title, message, created_at FROM notice_fyi"
                 " WHERE digested_at IS NULL ORDER BY id"
@@ -107,15 +105,14 @@ class NoticeRepository:
         if not ids:
             return
         marks = ",".join("?" for _ in ids)
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 f"UPDATE notice_fyi SET digested_at = ? WHERE id IN ({marks})",
                 [now_timestamp(), *ids],
             )
-            await db.commit()
 
     async def last_digest_day(self) -> str | None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = list(
                 await db.execute_fetchall(
                     "SELECT value FROM notice_state WHERE name = ?", (_LAST_DIGEST,)
@@ -124,18 +121,17 @@ class NoticeRepository:
         return rows[0][0] if rows else None
 
     async def set_last_digest_day(self, day: str) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO notice_state (name, value) VALUES (?, ?)"
                 " ON CONFLICT(name) DO UPDATE SET value = excluded.value",
                 (_LAST_DIGEST, day),
             )
-            await db.commit()
 
     # -- incident --------------------------------------------------------------------
 
     async def incident(self, key: str) -> IncidentRecord | None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = list(
                 await db.execute_fetchall(
                     "SELECT notice_key, thread_id, opened_at, last_sent_at, held"
@@ -150,7 +146,7 @@ class NoticeRepository:
 
     async def open_incident(self, key: str, thread_id: int, at: float) -> None:
         """Record that *thread_id* now investigates *key* (replacing a finished thread)."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO notice_incidents"
                 " (notice_key, thread_id, opened_at, last_sent_at, held)"
@@ -159,25 +155,22 @@ class NoticeRepository:
                 " last_sent_at = excluded.last_sent_at, held = 0",
                 (key, int(thread_id), at, at),
             )
-            await db.commit()
 
     async def incident_sent(self, key: str, at: float) -> None:
         """The thread heard about *key* again: the held repeats were told with it."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "UPDATE notice_incidents SET last_sent_at = ?, held = 0 WHERE notice_key = ?",
                 (at, key),
             )
-            await db.commit()
 
     async def incident_held(self, key: str) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "UPDATE notice_incidents SET held = held + 1 WHERE notice_key = ?", (key,)
             )
-            await db.commit()
 
     async def incident_threads(self) -> list[int]:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = await db.execute_fetchall("SELECT thread_id FROM notice_incidents")
         return [int(r[0]) for r in rows]

@@ -16,7 +16,7 @@ from typing import Any
 
 import aiosqlite
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from ..timestamps import now_timestamp
 
@@ -98,7 +98,7 @@ class ConversationRepository:
         return self._db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.executescript(_SCHEMA)
             # Added after the table shipped; CREATE IF NOT EXISTS keeps old columns.
             columns = {
@@ -106,7 +106,6 @@ class ConversationRepository:
             }
             if "model" not in columns:
                 await db.execute("ALTER TABLE console_messages ADD COLUMN model TEXT")
-            await db.commit()
 
     async def create(self, thread_key: int, name: str) -> Conversation:
         """Record a conversation. Idempotent: an existing one is returned as is."""
@@ -120,7 +119,7 @@ class ConversationRepository:
             created_at=now,
             last_activity_at=now,
         )
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT OR IGNORE INTO console_conversations"
                 " (thread_key, name, created_at, last_activity_at) VALUES (?, ?, ?, ?)",
@@ -131,12 +130,10 @@ class ConversationRepository:
                     conversation.last_activity_at,
                 ),
             )
-            await db.commit()
         return conversation
 
     async def get(self, thread_key: int) -> Conversation | None:
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = list(
                 await db.execute_fetchall(
                     "SELECT * FROM console_conversations WHERE thread_key = ?", (thread_key,)
@@ -145,18 +142,16 @@ class ConversationRepository:
         return row_to_conversation(rows[0]) if rows else None
 
     async def list_all(self) -> list[Conversation]:
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = await db.execute_fetchall("SELECT * FROM console_conversations")
         return [row_to_conversation(r) for r in rows]
 
     async def set_name(self, thread_key: int, name: str) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "UPDATE console_conversations SET name = ? WHERE thread_key = ?",
                 (name.strip()[:MAX_NAME_CHARS], thread_key),
             )
-            await db.commit()
 
     async def append(
         self,
@@ -169,7 +164,7 @@ class ConversationRepository:
     ) -> int:
         """Store a message and move the conversation's last activity to now."""
         now = now_timestamp()
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             cursor = await db.execute(
                 "INSERT INTO console_messages"
                 " (thread_key, author, is_bot, content, created_at, model)"
@@ -185,8 +180,7 @@ class ConversationRepository:
 
     async def search(self, query: str, limit: int = 50) -> list[dict[str, Any]]:
         """Latest matching message per conversation; literal substring, including % and _."""
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT m.thread_key, m.content FROM console_messages m "
                 "JOIN (SELECT thread_key, MAX(id) AS id FROM console_messages "
@@ -206,7 +200,7 @@ class ConversationRepository:
         """
         keys = sorted({int(k) for k in thread_keys})
         out: dict[int, list[tuple[str, bool, str]]] = {}
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             for start in range(0, len(keys), _OPENINGS_BATCH):
                 batch = keys[start : start + _OPENINGS_BATCH]
                 marks = ",".join("?" * len(batch))
@@ -224,8 +218,7 @@ class ConversationRepository:
 
     async def history(self, thread_key: int, limit: int) -> list[ConsoleMessage]:
         """The latest *limit* messages, oldest first."""
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = await db.execute_fetchall(
                 # By time, then id: history copied from Discord (#adoption) is
                 # inserted after newer rows but belongs before them.

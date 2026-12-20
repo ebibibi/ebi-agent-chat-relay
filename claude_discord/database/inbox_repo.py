@@ -6,9 +6,7 @@ import logging
 from dataclasses import dataclass
 from typing import Literal
 
-import aiosqlite
-
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +41,7 @@ class ThreadInboxRepository:
         last_message_url: str | None = None,
     ) -> None:
         """Insert or replace an inbox entry."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 """
                 INSERT INTO thread_inbox (thread_id, status, confidence, last_message_url,
@@ -57,12 +55,11 @@ class ThreadInboxRepository:
                 """,
                 (thread_id, status, confidence, last_message_url),
             )
-            await db.commit()
         logger.debug("inbox upsert thread_id=%d status=%s", thread_id, status)
 
     async def remove(self, thread_id: int) -> bool:
         """Delete an inbox entry. Returns True if a row was deleted."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             cursor = await db.execute("DELETE FROM thread_inbox WHERE thread_id = ?", (thread_id,))
             await db.commit()
             deleted = cursor.rowcount > 0
@@ -72,8 +69,7 @@ class ThreadInboxRepository:
 
     async def list_all(self) -> list[InboxEntry]:
         """Return all inbox entries ordered by most-recently updated."""
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             cursor = await db.execute(
                 "SELECT thread_id, status, confidence, last_message_url, updated_at"
                 " FROM thread_inbox ORDER BY updated_at DESC"

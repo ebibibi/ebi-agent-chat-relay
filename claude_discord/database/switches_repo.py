@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from ..timestamps import now_timestamp
 
@@ -187,12 +187,10 @@ class SwitchRepository:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
-            await db.executescript(_SCHEMA)
-            await db.commit()
+        await sqlite_pool.apply_schema(self._db_path, _SCHEMA)
 
     async def list_groups(self) -> list[SwitchGroup]:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             groups = await db.execute_fetchall(
                 "SELECT slug, title, description, updated_at FROM console_switch_groups"
                 " ORDER BY created_at, slug"
@@ -230,7 +228,7 @@ class SwitchRepository:
         description = _text(fields, "description", MAX_DESCRIPTION_CHARS)
         switches = _definitions(fields.get("switches"))
         now = now_timestamp()
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             exists = await db.execute_fetchall(
                 "SELECT 1 FROM console_switch_groups WHERE slug = ?", (slug,)
             )
@@ -266,7 +264,6 @@ class SwitchRepository:
                     """,
                     (slug, switch_id, label, text, int(default), position),
                 )
-            await db.commit()
         return await self.get_group(slug)
 
     async def set_value(
@@ -281,13 +278,12 @@ class SwitchRepository:
             raise SwitchError("value must be true or false")
         who = changed_by or _text(fields, "changed_by", MAX_CHANGED_BY_CHARS) or "api"
         who = who[:MAX_CHANGED_BY_CHARS]
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             cursor = await db.execute(
                 "UPDATE console_switches SET value = ?, changed_at = ?, changed_by = ?"
                 " WHERE group_slug = ? AND id = ?",
                 (int(value), now_timestamp(), who, slug, switch_id),
             )
-            await db.commit()
         if cursor.rowcount == 0:
             raise SwitchNotFoundError(f"unknown switch: {slug}/{switch_id}")
         group = await self.get_group(slug)
@@ -295,10 +291,9 @@ class SwitchRepository:
 
     async def delete_group(self, slug: str) -> None:
         check_slug(slug)
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             # Explicit: SQLite ignores ON DELETE CASCADE unless each connection turns it on.
             await db.execute("DELETE FROM console_switches WHERE group_slug = ?", (slug,))
             cursor = await db.execute("DELETE FROM console_switch_groups WHERE slug = ?", (slug,))
-            await db.commit()
         if cursor.rowcount == 0:
             raise SwitchNotFoundError(f"unknown switch group: {slug}")
