@@ -49,7 +49,9 @@ question first: **"what do I do now?"**
   existing integrations to publish. Check the thread for results.
   In **Goals and outcomes**, answer decision cards directly below each goal’s success criteria.
   Select **All** in the axis filter to see **Unlinked decisions** for work without a goal.
-  Under **AI review and next steps**, select **Review goals with AI** and confirm to start
+  With the **Goal tree** preview on, **Reconcile all goals** under **AI review and next steps**
+  immediately starts updating progress and tasks for every goal, even in a filtered view.
+  Select **Review goals with AI** and confirm to start
   a conversation using your normal AI allowance. The agent reviews recent work, suggests
   what to prioritize or defer, and asks for approval before editing your goals note.
   The board shows the dated report and a link to the conversation. Changing the goals note
