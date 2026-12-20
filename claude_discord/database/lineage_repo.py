@@ -141,3 +141,18 @@ class NotifyTarget:
     last_outcome: str | None
     last_at: float | None
     count: int
+
+
+async def has_ancestor(
+    lineage: ThreadLineageRepository, thread_id: int, ancestor_id: int, *, max_depth: int
+) -> bool:
+    """Walk the parent chain up to the depth allowed by the calling operation."""
+    current = thread_id
+    for _ in range(max_depth):
+        parent = await lineage.parent_of(current)
+        if parent is None:
+            return False
+        if parent == ancestor_id:
+            return True
+        current = parent
+    return False

@@ -7,7 +7,6 @@ registers, reads back and withdraws its decks, and uploads the images its cards 
 
 from __future__ import annotations
 
-import json
 import logging
 from urllib.parse import quote
 
@@ -16,6 +15,7 @@ from aiohttp import web
 from ..database.page_files import TYPES, PageFileError, declared_type, parse_url
 from ..database.review_repo import FILES_SLUG, ReviewDeckLimitError, ReviewDeckRepository
 from ..review_deck import FILES_PREFIX, ReviewDeckError, parse_deck, refusal
+from .request_data import read_json
 
 logger = logging.getLogger(__name__)
 
@@ -39,10 +39,9 @@ async def handle_put_deck(request: web.Request, repo: ReviewDeckRepository | Non
     thread_id = _thread(request)
     if thread_id is None:
         return web.json_response({"error": "Invalid thread_id"}, status=400)
-    try:
-        body = await request.json()
-    except json.JSONDecodeError:
-        return web.json_response({"error": "Invalid JSON"}, status=400)
+    body, json_error = await read_json(request)
+    if json_error is not None:
+        return json_error
     try:
         spec = parse_deck(body)
     except ReviewDeckError as exc:

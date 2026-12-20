@@ -20,9 +20,10 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
+from ..database.lineage_repo import ThreadLineageRepository, has_ancestor
+
 if TYPE_CHECKING:
     from ..database.decision_repo import DecisionRequest, DecisionRequestRepository
-    from ..database.lineage_repo import ThreadLineageRepository
 
 __all__ = ["MAX_COVERS", "MAX_DEPTH", "covers", "family_requests", "is_descendant"]
 
@@ -34,15 +35,7 @@ MAX_DEPTH = 8
 
 async def is_descendant(lineage: ThreadLineageRepository, thread_id: int, ancestor_id: int) -> bool:
     """Whether *thread_id* was spawned, directly or further down, by *ancestor_id*."""
-    current = thread_id
-    for _ in range(MAX_DEPTH):
-        parent = await lineage.parent_of(current)
-        if parent is None:
-            return False
-        if parent == ancestor_id:
-            return True
-        current = parent
-    return False
+    return await has_ancestor(lineage, thread_id, ancestor_id, max_depth=MAX_DEPTH)
 
 
 def _thread_id(raw: str) -> int | None:
