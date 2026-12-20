@@ -114,6 +114,24 @@ chosen for you: "Auto" means "as currently set", and the summary names what that
   page with a few elements hidden (ADR-0037).
 - `/backend`, `/model`, `/effort` and `/compact` in the reply box work whether it is open or not.
 
+## Post to social networks
+
+In the sidebar, open **Social destinations**, select the networks you want and choose
+**Save**. You can also use the gear beside **Post to social networks** in the capture box.
+This browser remembers the destinations. The agent needs posting access to each network
+through its existing integrations.
+
+1. Enter the post exactly as you want it published, including the first line, and attach any files.
+2. Check **Post to social networks** for this request. If you have no saved destinations,
+   the picker opens automatically.
+3. Submit the request and review the text, attachment count and destinations. Cancel to
+   make changes. Confirm to authorize publication when the task starts.
+
+With **AI starts right away** off, the saved task still carries that authorization.
+Starting it later asks the agent to publish to the destinations you confirmed, even if
+you have since changed your browser settings. Check the thread for each network’s result.
+The posting checkbox clears after a successful submission.
+
 ## Focus modes: one thread, or one after another
 
 Two modes hide everything but the conversation — the navigation, the list and the usage strip:
