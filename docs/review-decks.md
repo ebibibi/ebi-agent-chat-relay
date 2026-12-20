@@ -72,6 +72,8 @@ curl -s -X POST "$CCDB_API_URL/api/reviews/files" \
 PNG, JPEG, GIF and WebP up to 10 MB, recognised by their bytes (the same checks as
 [page files](console-pages.md#upload-an-image-or-video)). Files are kept under `review_files/`
 next to the database and served only to a signed-in Console user, inert.
+The `review_files/` directory can be a symlink. The Console returns `404` if any directory or file
+below it on the path to the image is a symlink.
 
 ## What the person does
 
