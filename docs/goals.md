@@ -46,7 +46,11 @@ The dashboard shows reports prepared for display in Console threads with their t
 
 The collapsed **Dates and focus** section lists up to two active goals, prioritizing deadlines or suggested starts within seven days, then recorded focus, then overdue dates. For a next milestone named `7 consecutive days`, count back including the deadline. Check whether work has already begun.
 
-With automatic triage available, opening Goals uses the same AI and normal quota to review all active goals together, even when filtering the display. It receives titles, focus, outcomes, dates and constraints, metric excerpts (including partial monthly observations), upcoming milestones and up to three related task excerpts per goal. Suggestions and analysis times stay in memory until restart. By default the board requests a new review when viewed after 24 hours. The first visible suggestion appears above the list. **Discuss suggestion** opens an editable draft. Sending starts a conversation linked to that goal. Suggestions never execute automatically. While waiting or if unavailable, the board shows records. Set `CCDB_CONSOLE_GOAL_ADVICE=0` to disable suggestions.
+With automatic triage available, opening Goals uses the same AI and normal quota to review all active goals together, even when filtering the display. It receives titles, focus, outcomes, dates and constraints, metric excerpts (including partial monthly observations), upcoming milestones and up to three related task excerpts per goal. Suggestions and analysis times stay in memory until restart. By default the board requests a new review when viewed after 24 hours. The first visible suggestion appears above the list. Suggestions never execute automatically. While waiting or if unavailable, the board shows records. Set `CCDB_CONSOLE_GOAL_ADVICE=0` to disable suggestions.
+
+Choose **Discuss suggestion** to edit the message before starting a conversation linked to the goal. If the advice refreshes while you type and the discussion still targets the same goal, you can still send your edited message.
+
+If the suggestion disappears or the goal changes and the form says **Not sent**, your draft stays in the dialog. Copy it before closing the dialog. Check the latest suggestion and goal, then reopen **Discuss suggestion** if available and paste your draft.
 
 ### Choose when to review
 
