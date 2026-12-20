@@ -597,3 +597,9 @@ button.family-link:hover { color: var(--accent); border-color: var(--accent); }
 
 /* "Auto" display (aifold.js, #1760): LLM details fold behind one line; html.ai-open shows them. */
 html:not(.ai-open) .ai-detail { display: none !important; }
+
+.social-dialog { background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 12px; width: min(320px, 85vw); }
+.social-dialog::backdrop { background: #0008; }
+.social-dialog form { display: grid; gap: 8px; }
+.social-dialog label { cursor: pointer; padding: 4px; }
+.social-dialog small { color: var(--dim); }

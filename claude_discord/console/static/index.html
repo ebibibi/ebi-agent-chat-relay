@@ -28,6 +28,7 @@
   <nav id="nav" class="nav" aria-label="Views">
     <div class="brand">Ebi AI Console</div>
     <div id="nav-views"></div>
+    <button type="button" class="btn" id="social-settings"></button>
     <label class="language-picker" for="language-select">🌐 日本語 / English
       <select id="language-select"><option value="ja">日本語</option><option value="en">English</option></select>
     </label>
@@ -51,6 +52,10 @@
         <span class="capture-options">
           <label class="autostart"><input id="capture-start" type="checkbox"> <span id="capture-start-label"></span></label>
           <label class="autostart"><input id="capture-pin" type="checkbox"> <span id="capture-pin-label"></span></label>
+          <span class="autostart">
+            <label><input id="capture-social" type="checkbox"> <span id="capture-social-label"></span></label>
+            <button type="button" class="icon-btn" id="social-edit">⚙️</button>
+          </span>
         </span>
         <span id="capture-attach"></span>
         <button id="capture-send" class="btn primary" type="submit"></button>
