@@ -64,6 +64,20 @@ async function checkFamilies(page) {
       const initialBoard=page.waitForResponse(r=>r.url().includes('/goals-preview/board?'));
       await page.goto(process.argv[2]+'#page/goals-preview');
       try{
+        if(process.argv[3]==='discuss'){
+          await page.getByRole('button',{name:'この提案を相談'}).first().click();
+          const dialog=page.locator('dialog.pb-dialog[open]');
+          await dialog.locator('textarea').fill('My edits');
+          await page.route('**/goals-preview/actions*',route=>route.fulfill({
+            status:409,json:{error:'stale action'}}),{times:1});
+          await dialog.locator('button.primary').click();
+          await dialog.getByRole('alert').filter({hasText:/送信できません|Not sent/}).waitFor();
+          assert.equal(await dialog.locator('textarea').inputValue(),'My edits');
+          assert.equal(actions.length,1);
+          assert.deepEqual(errors,[]);
+          await page.close();
+          continue;
+        }
         const card=page.locator('#page-board [data-node^="p:"]').first();
         const home=page.locator('#page-board');
         await home.locator('[data-node^="map:"]').first().waitFor();
