@@ -24,8 +24,7 @@ from pathlib import Path
 from .account_pool import AccountBinding
 from .api_provider import detect_api_provider
 from .approvals import permission_timeout_seconds
-from .board_key import board_key
-from .child_env import STRIPPED_ENV_KEYS, strip_transport_credentials
+from .child_env import add_turn_context, cli_environment
 from .connections import Connection, apply_claude_env
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
 from .parser import parse_line
@@ -461,39 +460,22 @@ class ClaudeRunner:
 
         return args
 
-    _STRIPPED_ENV_KEYS = STRIPPED_ENV_KEYS
-
     def _build_env(self) -> dict[str, str]:
         """Build environment variables for the subprocess.
 
         Strips CLAUDECODE (nesting detection) and known secret variables
         so that the CLI process cannot read them via Bash tool.
         """
-        env = {k: v for k, v in os.environ.items() if k not in self._STRIPPED_ENV_KEYS}
-        overlay_path = os.environ.get("CCDB_CLI_ENV_FILE")
-        if overlay_path:
-            try:
-                for line in Path(overlay_path).read_text().splitlines():
-                    line = line.strip()
-                    if line and not line.startswith("#") and "=" in line:
-                        key, value = line.split("=", 1)
-                        env[key] = value
-            except OSError:
-                logger.debug("CLI env overlay file not found: %s", overlay_path)
-        env = strip_transport_credentials(env)
+        env = cli_environment()
         if self.account is not None:
             # After the overlay: the profile chosen for this turn is more
             # specific than a deployment-wide CLAUDE_CONFIG_DIR.
             env.update(self.account.env)
         # The subscription route drops provider variables the overlay may set.
         env = apply_claude_env(self.connection, env)
-        if self.api_port is not None:
-            env["CCDB_API_URL"] = f"http://127.0.0.1:{self.api_port}"
-        if self.api_secret is not None:
-            env["CCDB_API_SECRET"] = self.api_secret
-        if self.thread_id is not None:
-            env["DISCORD_THREAD_ID"] = str(self.thread_id)
-            env["CCDB_BOARD_KEY"] = board_key(str(self.thread_id))
+        add_turn_context(
+            env, api_port=self.api_port, api_secret=self.api_secret, thread_id=self.thread_id
+        )
         env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
         return env
 

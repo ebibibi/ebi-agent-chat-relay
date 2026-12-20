@@ -32,6 +32,7 @@ from ..database.repository import SessionRepository
 from ..database.settings_repo import SettingsRepository
 from ..execution_settings import apply_thread_execution_mode
 from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
+from ._restricted_command import RestrictedCommandMixin
 from ._run_helper import run_claude_with_config
 from .run_config import RunConfig
 
@@ -114,7 +115,7 @@ def _collect_skills(primary_dir: Path, extra_dirs: list[Path]) -> list[dict[str,
     return sorted(result, key=lambda s: s["name"])
 
 
-class SkillCommandCog(commands.Cog):
+class SkillCommandCog(RestrictedCommandMixin, commands.Cog):
     """Cog that exposes Claude Code skills as a /skill slash command."""
 
     def __init__(
@@ -130,14 +131,13 @@ class SkillCommandCog(commands.Cog):
         claude_dir: Path | str | None = None,
         settings_repo: SettingsRepository | None = None,
     ) -> None:
-        self.bot = bot
+        super().__init__(bot, allowed_user_ids)
         # Source of the thread's /sandbox choice; without it skills run in the
         # deployment's default execution environment.
         self._settings_repo = settings_repo
         self.repo = repo
         self.runner = runner
         self.claude_channel_id = claude_channel_id
-        self._allowed_user_ids = allowed_user_ids
         # Full set of claude channel IDs (includes claude_channel_id as primary).
         # Used to recognise threads from any configured channel.
         self._channel_ids: set[int] = claude_channel_ids or {claude_channel_id}
@@ -162,11 +162,6 @@ class SkillCommandCog(commands.Cog):
                 self._skills_dir, _get_plugin_skill_dirs(self._claude_dir)
             )
             self._last_loaded = now
-
-    def _is_authorized(self, user_id: int) -> bool:
-        if self._allowed_user_ids is None:
-            return True
-        return user_id in self._allowed_user_ids
 
     async def _skill_name_autocomplete(
         self,
@@ -210,10 +205,7 @@ class SkillCommandCog(commands.Cog):
         args: str | None = None,
     ) -> None:
         """Run a Claude Code skill by name, optionally with arguments."""
-        if not self._is_authorized(interaction.user.id):
-            await interaction.response.send_message(
-                "You don't have permission to use this command.", ephemeral=True
-            )
+        if await self._refuse_unauthorized(interaction):
             return
 
         # Validate skill name — only alphanumeric, hyphens, underscores

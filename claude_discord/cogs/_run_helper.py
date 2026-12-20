@@ -18,7 +18,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-import re
 import time
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -29,7 +28,6 @@ from claude_code_core.frontend import Notice, NoticeLevel
 
 from .. import live_runs
 from ..discord_ui.ask_handler import collect_ask_answers
-from ..discord_ui.embeds import error_embed, timeout_embed
 from ..discord_ui.slot_views import SlotWaitView, waiting_embed
 from ..ext.parent_notify import forget_turn, note_turn_start, report_turn_end
 from ..lounge import build_lounge_invite
@@ -50,7 +48,11 @@ from ..turn_context import (
     is_slash_command,
 )
 from ..vault_guard import WARNINGS, vault_blocker
+
+# Keep the historical imports available without maintaining two truncation policies.
+from .event_processor import TOOL_RESULT_MAX_CHARS as TOOL_RESULT_MAX_CHARS
 from .event_processor import EventProcessor, _backend_name_from_runner
+from .event_processor import _truncate_result as _truncate_result
 from .run_config import RunConfig
 
 if TYPE_CHECKING:
@@ -126,28 +128,8 @@ def configure_wakeup_scheduler(task_repo) -> None:
     _wakeup_task_repo = task_repo
 
 
-# Max characters for tool result display (re-exported for backward compat).
-TOOL_RESULT_MAX_CHARS = 3000
-
 # Kept for importers; the guardrail now rides on the rerun turn's user message.
 _POST_COMPACT_GUARDRAIL = POST_COMPACT_GUARDRAIL
-
-_TIMEOUT_PATTERN = re.compile(r"Timed out after (\d+) seconds")
-
-
-def _make_error_embed(error: str) -> discord.Embed:
-    """Return a timeout_embed for timeout errors, error_embed otherwise."""
-    m = _TIMEOUT_PATTERN.match(error)
-    if m:
-        return timeout_embed(int(m.group(1)))
-    return error_embed(error)
-
-
-def _truncate_result(content: str) -> str:
-    """Truncate tool result content for display (re-exported for backward compat)."""
-    if len(content) <= TOOL_RESULT_MAX_CHARS:
-        return content
-    return content[:TOOL_RESULT_MAX_CHARS] + "\n... (truncated)"
 
 
 def _auto_complete_hint() -> str:

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 import aiosqlite
@@ -19,6 +18,7 @@ import aiosqlite
 from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from ..decision_request import DecisionRequestSpec
+from ..timestamps import now_timestamp
 
 ORIGIN_MARK = "mark"
 #: ``close_reason`` of a request a parent's card covers: ``bundled:<parent request id>`` (#1493).
@@ -75,10 +75,6 @@ class DecisionRequest:
             "created_at": self.created_at,
             "deferred_at": self.deferred_at,
         }
-
-
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _row(row: aiosqlite.Row) -> DecisionRequest:
@@ -139,7 +135,7 @@ class DecisionRequestRepository:
         """Close the open requests of *thread_id* (narrowed by *origin* or *request_id*)."""
         sql = "UPDATE decision_requests SET closed_at = ?, close_reason = ?"
         sql += " WHERE thread_id = ? AND closed_at IS NULL"
-        args: list[Any] = [_now(), reason, int(thread_id)]
+        args: list[Any] = [now_timestamp(), reason, int(thread_id)]
         if origin is not None:
             sql += " AND origin = ?"
             args.append(origin)
@@ -160,7 +156,7 @@ class DecisionRequestRepository:
             cursor = await db.execute(
                 "UPDATE decision_requests SET deferred_at = ?"
                 " WHERE thread_id = ? AND id = ? AND closed_at IS NULL",
-                (_now() if deferred else None, int(thread_id), int(request_id)),
+                (now_timestamp() if deferred else None, int(thread_id), int(request_id)),
             )
             await db.commit()
             return cursor.rowcount
@@ -202,7 +198,7 @@ class DecisionRequestRepository:
             cursor = await db.execute(
                 "UPDATE decision_requests SET closed_at = ?, close_reason = ?"
                 f" WHERE closed_at IS NULL AND id != ? AND id IN ({marks})",
-                [_now(), f"{BUNDLED_PREFIX}{int(into_id)}", int(into_id)]
+                [now_timestamp(), f"{BUNDLED_PREFIX}{int(into_id)}", int(into_id)]
                 + [int(i) for i in request_ids],
             )
             await db.commit()
@@ -234,7 +230,7 @@ class DecisionRequestRepository:
         origin: str,
         source_thread_id: int,
     ) -> int:
-        now = _now()
+        now = now_timestamp()
         replaced = list(
             await db.execute_fetchall(
                 "SELECT id FROM decision_requests"

@@ -43,6 +43,7 @@ from claude_code_core.child_env import strip_transport_credentials
 from claude_code_core.runner import resolve_cli_argv
 from claude_code_core.sqlite_pool import connect as pooled_connect
 
+from ..timestamps import now_timestamp, parse_timestamp
 from .work_repo import DEFAULT_PRIORITY, READINESS_NOW, READINESS_WAITING
 
 logger = logging.getLogger(__name__)
@@ -194,10 +195,6 @@ that fits no entry get null.
 _JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 
 
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 @dataclass(frozen=True)
 class TriageResult:
     """What the model answered for one item."""
@@ -326,7 +323,7 @@ class TriageRepository:
                     else None,
                     basis,
                     model,
-                    _now(),
+                    now_timestamp(),
                 ),
             )
             await db.commit()
@@ -594,16 +591,6 @@ async def ask_model(
 # -- the board -------------------------------------------------------------
 
 
-def _parse_ts(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
-
 def apply_triage(
     items: Iterable[dict[str, Any]], rows: dict[str, Triage], *, now: datetime | None = None
 ) -> list[dict[str, Any]]:
@@ -641,7 +628,7 @@ def apply_triage(
                 new["place"] = row.place
                 new["place_by"] = "ai"
             if row.due_at and not item.get("due_at") and not row.pinned_due:
-                due = _parse_ts(row.due_at)
+                due = parse_timestamp(row.due_at)
                 new["due_at"] = row.due_at
                 new["due_by"] = "ai"
                 new["overdue"] = (
@@ -753,8 +740,8 @@ def human_readiness(item: dict[str, Any]) -> bool | None:
     if value not in (READINESS_NOW, READINESS_WAITING):
         return None
     if item.get("thread_id"):
-        set_at = _parse_ts(item.get("readiness_at"))
-        activity = _parse_ts(item.get("last_activity_at"))
+        set_at = parse_timestamp(item.get("readiness_at"))
+        activity = parse_timestamp(item.get("last_activity_at"))
         if set_at is None or (activity is not None and activity > set_at):
             return None
     return value == READINESS_NOW
@@ -768,7 +755,7 @@ def actionable(row: Triage | None, *, now: datetime) -> bool:
     """
     if row is None or row.ready is None or row.ready:
         return True
-    ready_at = _parse_ts(row.ready_at)
+    ready_at = parse_timestamp(row.ready_at)
     return ready_at is not None and ready_at <= now
 
 
@@ -790,7 +777,7 @@ def focus_score(item: dict[str, Any], *, now: datetime) -> int | None:
     ):
         return None
     score = (3 - int(item.get("priority", DEFAULT_PRIORITY))) * 100
-    due = _parse_ts(item.get("due_at"))
+    due = parse_timestamp(item.get("due_at"))
     if due is not None:
         left = due - now
         if left < timedelta(0):

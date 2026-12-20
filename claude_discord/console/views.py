@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
 from claude_code_core.sqlite_pool import connect as pooled_connect
+
+from ..timestamps import now_timestamp
 
 if TYPE_CHECKING:
     from .server import ConsoleServer
@@ -61,10 +62,6 @@ def _text(value: object, field: str, limit: int) -> str:
     return text
 
 
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 class SavedViewRepository:
     """CRUD for ``console_views``. One short-lived connection per call."""
 
@@ -99,7 +96,7 @@ class SavedViewRepository:
             await db.execute(
                 "INSERT INTO console_views (id, name, query, position, created_at)"
                 " VALUES (?, ?, ?, ?, ?)",
-                (view.id, view.name, view.query, view.position, _now()),
+                (view.id, view.name, view.query, view.position, now_timestamp()),
             )
             await db.commit()
         return view

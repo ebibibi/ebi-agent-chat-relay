@@ -33,6 +33,7 @@ from typing import Any
 
 from claude_code_core.sqlite_pool import connect as pooled_connect
 
+from ..timestamps import now_timestamp, parse_timestamp
 from .goals import chosen_goal
 from .triage import (
     _JSON_OBJECT,
@@ -105,20 +106,6 @@ def enabled() -> bool:
     return os.environ.get(ENABLE_ENV, "1").strip().lower() not in ("0", "false", "off", "no")
 
 
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _stamp(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
-
 def basis(item: dict[str, Any]) -> str:
     """What an answer was based on: asked again when the thread or its binding changes."""
     stamp = item.get("last_activity_at") or item.get("created_at") or ""
@@ -147,7 +134,9 @@ def needs_placement(
     if chosen_goal(item) is not None:
         return False
     if item.get("bucket") == "done" or item.get("status") == "done":
-        when = _stamp(item.get("last_activity_at")) or _stamp(item.get("created_at"))
+        when = parse_timestamp(item.get("last_activity_at")) or parse_timestamp(
+            item.get("created_at")
+        )
         if when is None or now - when > timedelta(days=window_days):
             return False
     path = item.get("workspace_path")
@@ -245,7 +234,7 @@ class BackfillRepository:
                 " basis = excluded.basis, answer = excluded.answer,"
                 " confidence = excluded.confidence, bound = excluded.bound,"
                 " model = excluded.model, updated_at = excluded.updated_at",
-                (item_id, basis, answer, confidence, int(bound), model, _now()),
+                (item_id, basis, answer, confidence, int(bound), model, now_timestamp()),
             )
             await db.commit()
 

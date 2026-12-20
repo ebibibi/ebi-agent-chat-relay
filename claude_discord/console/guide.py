@@ -29,6 +29,8 @@ from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from ..timestamps import parse_timestamp
+
 #: Candidates returned; the client shows the first that fits where the person is.
 MAX_NEXT = 5
 MAX_DRIFT = 5
@@ -38,16 +40,6 @@ DUE_SOON = timedelta(hours=24)
 
 #: Statuses where the next move is the human's, with the reason each one gives.
 _STATUS_REASON = {"waiting": "asked", "review": "review", "action": "action", "error": "error"}
-
-
-def _parse(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _ranked(item: Mapping[str, Any]) -> bool:
@@ -68,7 +60,7 @@ def _order(item: Mapping[str, Any]) -> tuple[Any, ...]:
 def reasons(item: Mapping[str, Any], *, now: datetime) -> list[str]:
     """Why this item ranks where it does, most compelling first."""
     out = []
-    due = _parse(item.get("due_at"))
+    due = parse_timestamp(item.get("due_at"))
     if item.get("overdue") or (due is not None and due < now):
         out.append("overdue")
     elif due is not None and due - now < DUE_SOON:
@@ -128,7 +120,7 @@ def _drift(
     for item in items:
         path = item.get("workspace_path")
         record = records.get(path) if path else None
-        activity = _parse(item.get("last_activity_at"))
+        activity = parse_timestamp(item.get("last_activity_at"))
         if (
             record is None
             # A candidate is written back when a person confirms it; only done lags.
@@ -148,7 +140,7 @@ def _drift(
             continue
         # A guessed binding (working directory, parent) is too loose to accuse a record of
         # being stale: the thread may never have been that project's work at all.
-        updated = _parse(record.get("updated_at"))
+        updated = parse_timestamp(record.get("updated_at"))
         if item.get("workspace_by") != "auto" and updated is not None and updated < activity:
             out.append({**base, "kind": "record_stale"})
     return out[:MAX_DRIFT]

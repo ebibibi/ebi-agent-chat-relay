@@ -27,14 +27,13 @@ import asyncio
 import json
 import logging
 import os
-import signal
 from collections.abc import AsyncGenerator
 from dataclasses import replace
 from typing import Any
 
-from .board_key import board_key
-from .child_env import STRIPPED_ENV_KEYS
+from .child_env import add_turn_context, strip_transport_credentials
 from .claude_plugins import plugin_skill_dirs
+from .cli_process import SinglePromptProcess
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
 from .types import (
     TOOL_CATEGORIES,
@@ -133,9 +132,9 @@ def _thinking_of(message: dict[str, Any]) -> str:
 
 
 def _tool_use_from(data: dict[str, Any]) -> ToolUseEvent:
-    raw_name = data.get("toolName", "")
+    raw_name: str = data.get("toolName", "")
     name = _TOOL_NAME_MAP.get(raw_name, raw_name)
-    args = data.get("args") or {}
+    args: dict[str, Any] = data.get("args") or {}
     tool_input = {_TOOL_ARG_ALIASES.get(k, k): v for k, v in args.items()}
     return ToolUseEvent(
         tool_id=data.get("toolCallId", ""),
@@ -232,13 +231,12 @@ def parse_pi_line(line: str) -> StreamEvent | None:
     return None
 
 
-class PiRunner:
-    """Manages a ``pi --mode json`` subprocess."""
+class PiRunner(SinglePromptProcess):
+    """Manages a ``pi --mode json`` subprocess.
 
-    # Execution environment (claude_code_core.execution). ``None`` = deployment
-    # default; ``execution_served`` records which one ran the last spawn.
-    execution_mode: str | None = None
-    execution_served: str | None = None
+    On pi 0.85.1 SIGINT exits without saving the session. The next turn
+    recreates it under the same relay-owned id.
+    """
 
     def __init__(
         self,
@@ -257,6 +255,7 @@ class PiRunner:
         effort: str | None = None,
         **_kwargs: object,
     ) -> None:
+        super().__init__()
         self.command = command
         # ``None`` means "omit --model" so pi uses its own configured default.
         self.model = model
@@ -273,8 +272,6 @@ class PiRunner:
         self.thread_id = thread_id
         self.append_system_prompt = append_system_prompt
         self.images = images
-        self._process: asyncio.subprocess.Process | None = None
-        self._interrupt_requested = False
 
     async def run(
         self,
@@ -305,22 +302,7 @@ class PiRunner:
         except ExecutionRefusedError as exc:
             yield refusal_event(exc)
             return
-        self.execution_served = launch.mode
-
-        self._process = await asyncio.create_subprocess_exec(
-            *launch.argv,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            cwd=launch.cwd,
-            env=launch.env,
-            limit=10 * 1024 * 1024,
-        )
-
-        logger.info("pi CLI started: pid=%s", self._process.pid)
-
-        if self._process.stdin is not None:
-            await self._send_prompt(prompt)
+        await self._start(launch, prompt)
 
         try:
             async for event in self._read_stream():
@@ -369,35 +351,6 @@ class PiRunner:
         )
         return carry_execution_mode(self, cloned)
 
-    async def interrupt(self) -> None:
-        """Interrupt the subprocess with SIGINT.
-
-        Measured on pi 0.85.1: SIGINT exits immediately without a terminal
-        event, and the session file for an interrupted turn is never written —
-        the turn is lost rather than resumable. Because ccdb owns the session
-        id, the next turn simply recreates the session under the same id.
-        """
-        if self._process and self._process.returncode is None:
-            self._interrupt_requested = True
-            if os.name == "nt":
-                self._process.terminate()
-            else:
-                self._process.send_signal(signal.SIGINT)
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=10)
-            except TimeoutError:
-                await self.kill()
-
-    async def kill(self) -> None:
-        """Terminate the subprocess."""
-        if self._process and self._process.returncode is None:
-            self._process.terminate()
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=5)
-            except TimeoutError:
-                self._process.kill()
-                await self._process.wait()
-
     async def inject_tool_result(self, request_id: str, data: dict) -> None:
         """pi's json mode has no stdin channel; this is a no-op.
 
@@ -405,25 +358,6 @@ class PiRunner:
         motivation for a second pi backend later.
         """
         logger.debug("inject_tool_result called on PiRunner (no-op): %s", request_id)
-
-    async def _send_prompt(self, prompt: str) -> None:
-        """Write the prompt to stdin and close it.
-
-        pi merges piped stdin into the initial prompt, so the prompt stays out
-        of argv and large Discord attachments cannot trip E2BIG.
-        """
-        assert self._process is not None and self._process.stdin is not None
-        try:
-            self._process.stdin.write(prompt.encode())
-            await self._process.stdin.drain()
-            self._process.stdin.close()
-            wait_closed = getattr(self._process.stdin, "wait_closed", None)
-            if wait_closed is not None:
-                await wait_closed()
-        except (BrokenPipeError, ConnectionResetError):
-            logger.debug("pi stdin closed before prompt write completed", exc_info=True)
-        except Exception:
-            logger.warning("_send_prompt: failed to write to stdin", exc_info=True)
 
     def _build_args(self, session_id: str | None) -> list[str]:
         """Build command-line arguments for the pi CLI.
@@ -474,18 +408,12 @@ class PiRunner:
         args.append("--")
         return args
 
-    _STRIPPED_ENV_KEYS = STRIPPED_ENV_KEYS
-
     def _build_env(self) -> dict[str, str]:
         """Build environment variables for the subprocess."""
-        env = {k: v for k, v in os.environ.items() if k not in self._STRIPPED_ENV_KEYS}
-        if self.api_port is not None:
-            env["CCDB_API_URL"] = f"http://127.0.0.1:{self.api_port}"
-        if self.api_secret is not None:
-            env["CCDB_API_SECRET"] = self.api_secret
-        if self.thread_id is not None:
-            env["DISCORD_THREAD_ID"] = str(self.thread_id)
-            env["CCDB_BOARD_KEY"] = board_key(str(self.thread_id))
+        env = strip_transport_credentials(os.environ)
+        add_turn_context(
+            env, api_port=self.api_port, api_secret=self.api_secret, thread_id=self.thread_id
+        )
         return env
 
     def describe_api(self) -> str:
@@ -585,11 +513,6 @@ class PiRunner:
             is_complete=True,
             error=error,
         )
-
-    async def _cleanup(self) -> None:
-        """Ensure the subprocess is properly terminated."""
-        await self.kill()
-        self._process = None
 
 
 def _is_uuid_like(value: str) -> bool:

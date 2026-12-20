@@ -177,3 +177,17 @@ class TestBackendCommandPreservesSourceSession:
 
         # Global change → no thread session deletes.
         cog._chat_cog.repo.delete.assert_not_awaited()
+
+
+async def test_explicit_thread_scope_outside_thread_never_changes_global_backend() -> None:
+    settings = AsyncMock(spec=BackendSettings)
+    cog = _make_cog(settings)
+    interaction = _make_thread_interaction(thread_id=42)
+    interaction.channel = None
+
+    await cog.backend_command.callback(cog, interaction, name="codex", scope="thread")
+
+    settings.set_backend.assert_not_awaited()
+    interaction.response.send_message.assert_awaited_once_with(
+        "`scope:thread` requires the command to be run inside a thread.", ephemeral=True
+    )

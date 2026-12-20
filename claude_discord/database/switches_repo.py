@@ -14,10 +14,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 from claude_code_core.sqlite_pool import connect as pooled_connect
+
+from ..timestamps import now_timestamp
 
 MAX_GROUPS = 20
 MAX_SWITCHES = 50
@@ -31,7 +32,6 @@ _ID = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
 _GROUP_FIELDS = frozenset({"title", "description", "switches"})
 _SWITCH_FIELDS = frozenset({"id", "label", "description", "default"})
 _CHANGE_FIELDS = frozenset({"value", "changed_by"})
-_TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS console_switch_groups (
@@ -106,10 +106,6 @@ class SwitchGroup:
             "updated_at": self.updated_at,
             "switches": [s.as_dict() for s in self.switches],
         }
-
-
-def _now() -> str:
-    return datetime.now(UTC).strftime(_TIME_FORMAT)
 
 
 def _object(body: Any, allowed: frozenset[str], what: str = "the body") -> dict[str, Any]:
@@ -233,7 +229,7 @@ class SwitchRepository:
         title = _text(fields, "title", MAX_TITLE_CHARS, required=True)
         description = _text(fields, "description", MAX_DESCRIPTION_CHARS)
         switches = _definitions(fields.get("switches"))
-        now = _now()
+        now = now_timestamp()
         async with pooled_connect(self._db_path) as db:
             exists = await db.execute_fetchall(
                 "SELECT 1 FROM console_switch_groups WHERE slug = ?", (slug,)
@@ -289,7 +285,7 @@ class SwitchRepository:
             cursor = await db.execute(
                 "UPDATE console_switches SET value = ?, changed_at = ?, changed_by = ?"
                 " WHERE group_slug = ? AND id = ?",
-                (int(value), _now(), who, slug, switch_id),
+                (int(value), now_timestamp(), who, slug, switch_id),
             )
             await db.commit()
         if cursor.rowcount == 0:
