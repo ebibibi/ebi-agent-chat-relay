@@ -55,8 +55,8 @@ def parse_turn_ai(raw: Any) -> TurnAI | None:
     from claude_code_core.child_env import cli_environment
     from claude_code_core.connections import connections_for
 
+    from .backend_options import effort_levels
     from .backend_settings import ALL_BACKENDS
-    from .console.commands import effort_levels
 
     backend = raw.get("backend")
     if backend not in ALL_BACKENDS:

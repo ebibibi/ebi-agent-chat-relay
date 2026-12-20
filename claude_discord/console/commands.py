@@ -25,14 +25,8 @@ from typing import Any
 from claude_code_core.child_env import cli_environment
 from claude_code_core.connections import SUBSCRIPTION, Connection, connections_for, resolve
 
+from ..backend_options import SUGGESTED_MODELS, VALID_EFFORTS, effort_levels, model_suggestions
 from ..backend_settings import ALL_BACKENDS
-from ..cogs.backend_command import EFFORT_ORDER, SUGGESTED_MODELS, VALID_EFFORTS
-from ..model_catalog import (
-    antigravity_model_choices,
-    claude_model_choices,
-    codex_model_choices,
-    pi_model_choices,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -84,27 +78,13 @@ class CommandResult:
 
 async def model_choices(backend: str) -> list[dict[str, str]]:
     """Model suggestions for *backend*: discovered where possible, the static list otherwise."""
-    fallback = SUGGESTED_MODELS.get(backend, [])
     try:
-        if backend == "claude":
-            pairs = await claude_model_choices(fallback=fallback)
-        elif backend == "codex":
-            pairs = codex_model_choices(fallback=fallback)
-        elif backend == "pi":
-            pairs = pi_model_choices(fallback=fallback)
-        elif backend == "antigravity":
-            pairs = await antigravity_model_choices(fallback=fallback)
-        else:
-            pairs = fallback
+        pairs = await model_suggestions(backend)
     except Exception:
         # Discovery is a convenience; it must never take the command list down.
         logger.warning("console: model discovery failed for %s", backend, exc_info=True)
-        pairs = fallback
+        pairs = SUGGESTED_MODELS.get(backend, [])
     return [{"value": value, "label": label} for value, label in pairs]
-
-
-def effort_levels(backend: str) -> list[str]:
-    return list(EFFORT_ORDER.get(backend) or sorted(VALID_EFFORTS.get(backend, frozenset())))
 
 
 async def catalog(
