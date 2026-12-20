@@ -154,6 +154,8 @@ disable reuse. The pool always skips `:memory:` databases and `file:` URIs.
 - Use `connect(path)` for reads or when the caller controls when to commit.
   Any pending transaction rolls back when the block ends.
 - Use `connect_rows(path)` to look up columns by name for that block only.
+- Use `await execute_write(path, sql, params)` to commit a single statement and
+  return the number of affected rows. Omit `params` if the SQL has no placeholders.
 - Use `write(path)` to commit once on normal exit, including an early `return`.
   If an exception or cancellation escapes the block, pending changes roll back.
 - Use `await apply_schema(path, script)` for standalone schema scripts. SQLite's
