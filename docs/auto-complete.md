@@ -15,6 +15,10 @@ It is **off by default**; nothing changes until the operator sets `CCDB_AUTO_COM
   - no active wait (`/api/waits`) on the thread;
   - no open decision request on the thread (a deferred one still counts);
   - every child thread is finished (🏁 / ✅ / Done), not running, with no wait or open request.
+- **Workspace notes.** For an otherwise eligible candidate, ccdb runs the [Vault check](vault-guard.md)
+  when it receives the evidence and again before completion. Uncommitted session changes
+  (`vault_dirty`), commits missing from the configured checkout (`vault_unmerged`) or a failed
+  Git check (`vault_unverified`) keep the thread open.
 - **The agent's word only for what ccdb cannot see:** what it delivered, how it verified it, and
   that it stayed within what it was asked to do.
 - **External effects are never approved here.** Anything listed in `external_effects` (a send, a
@@ -40,8 +44,7 @@ The response carries the verdict:
  "auto_complete": {"mode": "on", "eligible": true, "complete": true, "reasons": [], "scheduled": true}}
 ```
 
-`reasons` lists every failed check, so an agent (or a person reading the log) sees why a thread
-stayed a candidate. Malformed evidence is refused with 400 before any marker is set. Agents are told
+`reasons` explains why a thread stayed a candidate. Malformed evidence is refused with 400 before any marker is set. Agents are told
 about the body only while the feature is enabled.
 
 ## When it completes
