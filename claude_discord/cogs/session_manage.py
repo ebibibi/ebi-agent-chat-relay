@@ -20,6 +20,7 @@ from discord.ext import commands
 from claude_code_core.thread_search import ThreadSearchResult, run_thread_search
 from claude_code_core.transcript_search import default_transcripts_root
 
+from ..allowed_tools import KNOWN_TOOLS, SETTING_ALLOWED_TOOLS, parse_tool_list
 from ..database.repository import SessionRepository, UsageStatsRepository
 from ..database.settings_repo import SettingsRepository
 from ..discord_ui.embeds import COLOR_ERROR, COLOR_INFO, COLOR_SUCCESS, COLOR_TOOL
@@ -70,21 +71,6 @@ _STYLE_CHOICES = [
 # backend only). Nothing writes them any more.
 SETTING_CLAUDE_MODEL = "claude_model"
 SETTING_CLAUDE_EFFORT = "claude_effort"
-
-# Tool permission management
-SETTING_ALLOWED_TOOLS = "allowed_tools"
-KNOWN_TOOLS: list[str] = [
-    "Bash",
-    "Read",
-    "Write",
-    "Edit",
-    "Glob",
-    "Grep",
-    "WebFetch",
-    "WebSearch",
-    "NotebookEdit",
-]
-
 
 _AUTOCOMPACT_THRESHOLD = 0.835  # Claude Code's default autocompact threshold
 
@@ -220,7 +206,7 @@ class SessionManageCog(commands.Cog):
         if self.settings_repo is not None:
             stored = await self.settings_repo.get(SETTING_ALLOWED_TOOLS)
             if stored is not None:
-                return [t.strip() for t in stored.split(",") if t.strip()]
+                return parse_tool_list(stored)
         runner = self._get_runner()
         if runner is not None and hasattr(runner, "allowed_tools"):
             return runner.allowed_tools  # type: ignore[return-value]

@@ -36,6 +36,7 @@ from ..account_turns import (
     refresh_codex_usage,
     session_home,
 )
+from ..allowed_tools import SETTING_ALLOWED_TOOLS, parse_tool_list
 from ..attention_capture import activity_from_message, is_human_message
 from ..backend_factory import BackendFactory
 from ..backend_settings import BackendSettings, session_is_resumable
@@ -306,12 +307,10 @@ class ClaudeChatCog(commands.Cog):
         """
         if self._settings_repo is None:
             return None
-        from .session_manage import SETTING_ALLOWED_TOOLS
-
         stored = await self._settings_repo.get(SETTING_ALLOWED_TOOLS)
         if stored is None:
             return None
-        return [t.strip() for t in stored.split(",") if t.strip()]
+        return parse_tool_list(stored)
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:
