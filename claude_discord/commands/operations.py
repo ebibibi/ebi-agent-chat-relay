@@ -15,6 +15,7 @@ import os
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from ..allowed_tools import KNOWN_TOOLS, SETTING_ALLOWED_TOOLS, parse_tool_list
 from .registry import CommandContext, CommandReply
 
 logger = logging.getLogger(__name__)
@@ -37,13 +38,11 @@ _SEARCH_LIMIT = 10
 
 def _default_tools() -> list[str]:
     raw = os.environ.get("CCDB_ALLOWED_TOOLS") or os.environ.get("CLAUDE_ALLOWED_TOOLS") or ""
-    return [t.strip() for t in raw.split(",") if t.strip()]
+    return parse_tool_list(raw)
 
 
 async def tools_command(ctx: CommandContext, args: str) -> CommandReply:
     """``/tools`` shows, ``/tools set Bash,Read`` restricts, ``/tools reset`` reverts."""
-    from ..cogs.session_manage import KNOWN_TOOLS, SETTING_ALLOWED_TOOLS
-
     repo = ctx.service("settings_repo")
     if repo is None:
         return CommandReply("This deployment has no settings store.", ok=False)
@@ -52,7 +51,7 @@ async def tools_command(ctx: CommandContext, args: str) -> CommandReply:
     if action in ("", "show"):
         stored = await repo.get(SETTING_ALLOWED_TOOLS)
         if stored is not None:
-            tools = [t.strip() for t in stored.split(",") if t.strip()]
+            tools = parse_tool_list(stored)
             source = "set with /tools set"
         else:
             tools = _default_tools()
@@ -65,7 +64,7 @@ async def tools_command(ctx: CommandContext, args: str) -> CommandReply:
             return CommandReply("🔧 No override was set — already using the deployment default.")
         return CommandReply("🔧 Reverted to the deployment default.")
     if action == "set":
-        tools = [t.strip() for t in rest.replace(" ", ",").split(",") if t.strip()]
+        tools = parse_tool_list(rest.replace(" ", ","))
         unknown = [t for t in tools if t not in KNOWN_TOOLS]
         if not tools or unknown:
             return CommandReply(

@@ -17,11 +17,12 @@ from pathlib import Path
 
 from dotenv import find_dotenv, load_dotenv
 
+from .allowed_tools import parse_tool_list
 from .bot import ClaudeDiscordBot
 from .cog_loader import load_custom_cogs
 from .deployment import DataLayout
 from .ext.entra_auth import EntraTokenVerifier
-from .setup import setup_bridge
+from .setup import parse_channel_ids, setup_bridge
 from .teams_integration import FrontendRouter, build_teams_runtime, parse_frontends
 from .utils.logger import setup_logging
 
@@ -141,17 +142,8 @@ async def main() -> None:
     # 0 matches no channel: a headless bot has none and never looks one up.
     channel_id = int(config["channel_id"]) if config["channel_id"] else 0
 
-    # Parse optional multi-channel IDs
-    claude_channel_ids: set[int] | None = None
-    if config["channel_ids"]:
-        claude_channel_ids = {
-            int(x.strip()) for x in config["channel_ids"].split(",") if x.strip().isdigit()
-        } or None
-
-    # Parse allowed tools
-    allowed_tools: list[str] | None = None
-    if config["allowed_tools"]:
-        allowed_tools = [t.strip() for t in config["allowed_tools"].split(",") if t.strip()] or None
+    claude_channel_ids = parse_channel_ids(config["channel_ids"])
+    allowed_tools = parse_tool_list(config["allowed_tools"]) or None
 
     # Create runner via backend factory (CCDB_BACKEND=claude|codex)
     backend_name = config["backend"]
