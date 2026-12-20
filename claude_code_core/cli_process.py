@@ -6,10 +6,33 @@ import asyncio
 import logging
 import os
 import signal
+from typing import TypedDict, cast
 
+from .account_pool import AccountBinding
+from .child_env import add_turn_context, strip_transport_credentials
 from .execution import PreparedLaunch
+from .types import ImageData, MessageType, StreamEvent
 
 logger = logging.getLogger(__name__)
+
+
+# None explicitly clears working_dir and effort. Omitting them inherits both.
+_UNSET = object()
+
+
+class _CloneOptions(TypedDict):
+    command: str
+    model: str | None
+    permission_mode: str
+    working_dir: str | None
+    timeout_seconds: int
+    dangerously_skip_permissions: bool
+    allowed_tools: list[str] | None
+    api_port: int | None
+    api_secret: str | None
+    thread_id: int | None
+    images: list[ImageData] | None
+    effort: str | None
 
 
 class SinglePromptProcess:
@@ -18,9 +41,65 @@ class SinglePromptProcess:
     execution_mode: str | None = None
     execution_served: str | None = None
 
+    command: str
+    model: str | None
+    permission_mode: str
+    working_dir: str | None
+    timeout_seconds: int
+    dangerously_skip_permissions: bool
+    allowed_tools: list[str] | None
+    api_port: int | None
+    api_secret: str | None
+    thread_id: int | None
+    images: list[ImageData] | None
+    effort: str | None
+
+    _log: logging.Logger
+    _drain_warning: str
+    _exit_warning: str
+
     def __init__(self) -> None:
         self._process: asyncio.subprocess.Process | None = None
         self._interrupt_requested = False
+
+    def _clone_options(
+        self, model: str | None, working_dir: object, thread_id: int | None, effort: object
+    ) -> _CloneOptions:
+        """Copy configuration only. Each backend owns its extra settings and bindings."""
+        return _CloneOptions(
+            command=self.command,
+            model=self.model if model is None else model,
+            permission_mode=self.permission_mode,
+            working_dir=self.working_dir
+            if working_dir is _UNSET
+            else cast(str | None, working_dir),
+            timeout_seconds=self.timeout_seconds,
+            dangerously_skip_permissions=self.dangerously_skip_permissions,
+            allowed_tools=self.allowed_tools,
+            api_port=self.api_port,
+            api_secret=self.api_secret,
+            thread_id=self.thread_id if thread_id is None else thread_id,
+            images=self.images,
+            effort=self.effort if effort is _UNSET else cast(str | None, effort),
+        )
+
+    def _turn_env(self, account: AccountBinding | None = None) -> dict[str, str]:
+        """Strip inherited secrets before adding the profile and this turn's context."""
+        env = strip_transport_credentials(os.environ)
+        if account is not None:
+            env.update(account.env)
+        add_turn_context(
+            env, api_port=self.api_port, api_secret=self.api_secret, thread_id=self.thread_id
+        )
+        return env
+
+    def _timeout_event(self) -> StreamEvent:
+        return StreamEvent(
+            raw={},
+            message_type=MessageType.RESULT,
+            is_complete=True,
+            error=f"Timed out after {self.timeout_seconds} seconds",
+        )
 
     async def _start(self, launch: PreparedLaunch, prompt: str) -> None:
         self.execution_served = launch.mode
@@ -49,6 +128,52 @@ class SinglePromptProcess:
             logger.debug("Child closed stdin before prompt write completed", exc_info=True)
         except Exception:
             logger.warning("Failed to write the prompt to stdin", exc_info=True)
+
+    async def _read_line(
+        self,
+        completed: bool,
+        *,
+        drain_seconds: float,
+        exit_seconds: float,
+    ) -> str | None:
+        """Read one line, waiting for natural exit on EOF.
+
+        Empty text means EOF. None stops the stream after a late timeout:
+        the turn has already delivered its result and cleanup will reap the CLI.
+        """
+        if self._process is None or self._process.stdout is None:
+            raise RuntimeError("Process not started")
+        timeout = drain_seconds if completed else (self.timeout_seconds or None)
+        try:
+            line = await asyncio.wait_for(self._process.stdout.readline(), timeout=timeout)
+        except TimeoutError:
+            if not completed:
+                raise
+            self._log.warning(self._drain_warning.format(seconds=drain_seconds))
+            return None
+
+        if not line and self._process.returncode is None:
+            try:
+                await asyncio.wait_for(self._process.wait(), timeout=exit_seconds)
+            except TimeoutError:
+                self._log.warning(self._exit_warning.format(seconds=exit_seconds))
+                if completed:
+                    return None
+                raise
+        return line.decode("utf-8", errors="replace")
+
+    async def _exit_error(self, log_format: str, message: str) -> StreamEvent:
+        """Limit stderr independently for the log and the terminal event."""
+        if self._process is None:
+            raise RuntimeError("Process not started")
+        stderr = self._process.stderr
+        text = (await stderr.read()).decode("utf-8", "replace").strip() if stderr else ""
+        code = self._process.returncode
+        self._log.error(log_format, code, text[:200])
+        error = message.format(code=code)
+        if text:
+            error = f"{error}: {text[:1000]}"
+        return StreamEvent(raw={}, message_type=MessageType.RESULT, is_complete=True, error=error)
 
     async def interrupt(self) -> None:
         """Interrupt with SIGINT, escalating to terminate after 10 seconds."""

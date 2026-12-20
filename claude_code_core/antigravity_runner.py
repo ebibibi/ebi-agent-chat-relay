@@ -30,7 +30,6 @@ that combination instead of silently exceeding the list. Only agy's default
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
@@ -38,14 +37,12 @@ import re
 from collections.abc import AsyncGenerator
 from typing import Any
 
-from .child_env import add_turn_context, strip_transport_credentials
-from .cli_process import SinglePromptProcess
+from .cli_process import _UNSET, SinglePromptProcess
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
 from .types import TOOL_CATEGORIES, ImageData, MessageType, StreamEvent, ToolCategory, ToolUseEvent
 
 logger = logging.getLogger(__name__)
 
-_UNSET = object()
 
 BACKEND_NAME = "antigravity"
 
@@ -272,6 +269,10 @@ class AntigravityStreamParser:
 class AntigravityRunner(SinglePromptProcess):
     """Manages one ``agy --print`` subprocess per turn."""
 
+    _log = logger
+    _drain_warning = "agy kept stdout open after its result; terminating"
+    _exit_warning = "agy did not exit after stdout closed; terminating"
+
     def __init__(
         self,
         command: str = "agy",
@@ -349,12 +350,7 @@ class AntigravityRunner(SinglePromptProcess):
                 yield event
         except TimeoutError:
             logger.warning("agy CLI timed out after %ds", self.timeout_seconds)
-            yield StreamEvent(
-                raw={},
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                error=f"Timed out after {self.timeout_seconds} seconds",
-            )
+            yield self._timeout_event()
         finally:
             await self._cleanup()
 
@@ -368,20 +364,7 @@ class AntigravityRunner(SinglePromptProcess):
     ) -> AntigravityRunner:
         """Create a fresh runner with the same configuration but no process."""
         cloned = AntigravityRunner(
-            command=self.command,
-            model=model if model is not None else self.model,
-            permission_mode=self.permission_mode,
-            working_dir=(
-                self.working_dir if working_dir is _UNSET else working_dir  # type: ignore[arg-type]
-            ),
-            timeout_seconds=self.timeout_seconds,
-            dangerously_skip_permissions=self.dangerously_skip_permissions,
-            allowed_tools=self.allowed_tools,
-            api_port=self.api_port,
-            api_secret=self.api_secret,
-            thread_id=thread_id if thread_id is not None else self.thread_id,
-            images=self.images,
-            effort=self.effort if effort is _UNSET else effort,  # type: ignore[arg-type]
+            **self._clone_options(model, working_dir, thread_id, effort),
         )
         cloned.account = self.account
         return carry_execution_mode(self, cloned)
@@ -424,13 +407,7 @@ class AntigravityRunner(SinglePromptProcess):
 
     def _build_env(self) -> dict[str, str]:
         """Build environment variables for the subprocess."""
-        env = strip_transport_credentials(os.environ)
-        if self.account is not None:
-            env.update(self.account.env)
-        add_turn_context(
-            env, api_port=self.api_port, api_secret=self.api_secret, thread_id=self.thread_id
-        )
-        return env
+        return self._turn_env(self.account)
 
     def describe_api(self) -> str:
         """Return a short label for the endpoint this runner targets."""
@@ -438,46 +415,25 @@ class AntigravityRunner(SinglePromptProcess):
 
     async def _read_stream(self) -> AsyncGenerator[StreamEvent, None]:
         """Read and parse stdout until the ``result`` event and process exit."""
-        if self._process is None or self._process.stdout is None:
-            raise RuntimeError("Process not started")
         parser = AntigravityStreamParser()
 
         while True:
-            read_timeout = (
-                POST_COMPLETION_DRAIN_SECONDS
-                if parser.saw_result
-                else (self.timeout_seconds or None)
+            line = await self._read_line(
+                parser.saw_result,
+                drain_seconds=POST_COMPLETION_DRAIN_SECONDS,
+                exit_seconds=PROCESS_EXIT_TIMEOUT_SECONDS,
             )
-            try:
-                line = await asyncio.wait_for(self._process.stdout.readline(), timeout=read_timeout)
-            except TimeoutError:
-                if not parser.saw_result:
-                    raise
-                logger.warning("agy kept stdout open after its result; terminating")
+            if line is None:
                 return
             if not line:
                 break
-            for event in parser.feed(line.decode("utf-8", errors="replace")):
+            for event in parser.feed(line):
                 yield event
-
-        if self._process.returncode is None:
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=PROCESS_EXIT_TIMEOUT_SECONDS)
-            except TimeoutError:
-                logger.warning("agy did not exit after stdout closed; terminating")
-                if parser.saw_result:
-                    return
-                raise
 
         if parser.saw_result or self._interrupt_requested:
             return
 
-        stderr_text = ""
-        if self._process.stderr:
-            stderr_text = (await self._process.stderr.read()).decode("utf-8", "replace").strip()
-        code = self._process.returncode
-        logger.error("agy ended without a result (code=%s): %s", code, stderr_text[:200])
-        error = f"agy exited with code {code} before completing the turn"
-        if stderr_text:
-            error = f"{error}: {stderr_text[:1000]}"
-        yield StreamEvent(raw={}, message_type=MessageType.RESULT, is_complete=True, error=error)
+        yield await self._exit_error(
+            "agy ended without a result (code=%s): %s",
+            "agy exited with code {code} before completing the turn",
+        )
