@@ -19,7 +19,8 @@ window.ConsoleSwitches = (() => {
   let groups = [];
   let fetchedAt = 0;
   let loading = null;
-  let panel = null;
+  const dialog = window.ConsolePanels.page("switch-panel", "switch-shell");
+  const { hide } = dialog;
   const busy = new Set(); // "slug/id" being saved, so a double tap does not send twice
 
   async function load() {
@@ -51,26 +52,11 @@ window.ConsoleSwitches = (() => {
         h("span", { text: L().heading }), h("span", { class: "count", text: String(count) })));
   }
 
-  function ensurePanel() {
-    if (panel) return;
-    panel = h("section", { id: "switch-panel", class: "workspace-panel page-panel", role: "dialog", "aria-modal": "true", tabindex: "-1" });
-    panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); hide(); } });
-    panel.addEventListener("click", (e) => { if (e.target === panel) hide(); });
-    document.body.append(panel);
-  }
-
   async function show() {
-    ensurePanel();
-    panel.hidden = false;
-    panel.setAttribute("aria-label", L().heading);
-    $("nav").classList.remove("open");
-    draw();
-    panel.focus();
+    dialog.show(L().heading, draw);
     await load();
     draw();
   }
-
-  function hide() { if (panel) panel.hidden = true; }
 
   const when = (stamp) => {
     const d = new Date(stamp);
@@ -113,19 +99,15 @@ window.ConsoleSwitches = (() => {
   }
 
   function draw() {
-    if (!panel || panel.hidden) return;
+    if (!dialog.visible) return;
     const l = L();
-    panel.replaceChildren(h("div", { class: "ws-shell page-shell switch-shell" },
-      h("div", { class: "ws-head" },
-        h("h1", { text: l.heading }),
-        h("button", { type: "button", class: "btn", text: l.close, onclick: hide })),
+    dialog.render(l.heading, l.close,
       groups.length
         ? h("div", { class: "switch-groups" }, groups.map((g) => h("section", { class: "switch-group" },
           h("h2", { class: "switch-group-title", text: g.title }),
           g.description ? h("p", { class: "switch-group-desc dim", text: g.description }) : null,
           h("ul", { class: "switch-list" }, (g.switches || []).map((s) => row(g, s))))))
-        : h("p", { class: "empty page-empty", text: l.empty })));
-    if (!panel.contains(document.activeElement)) panel.focus();
+        : h("p", { class: "empty page-empty", text: l.empty }));
   }
 
   return { onBoard, nav, show, hide, load };

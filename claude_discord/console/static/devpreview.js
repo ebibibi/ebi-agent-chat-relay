@@ -48,7 +48,8 @@ window.ConsoleDevPreview = (() => {
 
   let status = {}; // feature key -> the server's answer
   let loading = null;
-  let panel = null;
+  const dialog = window.ConsolePanels.page("devpreview-panel", "switch-shell dp-shell");
+  const { hide } = dialog;
   let busy = null; // the key of the feature being switched
   const known = () => FEATURES.filter((f) => status[f.key]);
 
@@ -78,26 +79,11 @@ window.ConsoleDevPreview = (() => {
         h("span", { class: "dp-badge", text: known().some((f) => status[f.key].enabled) ? S().on : S().badge })));
   }
 
-  function ensurePanel() {
-    if (panel) return;
-    panel = h("section", { id: "devpreview-panel", class: "workspace-panel page-panel", role: "dialog", "aria-modal": "true", tabindex: "-1" });
-    panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); hide(); } });
-    panel.addEventListener("click", (e) => { if (e.target === panel) hide(); });
-    document.body.append(panel);
-  }
-
   async function show() {
-    ensurePanel();
-    panel.hidden = false;
-    panel.setAttribute("aria-label", S().heading);
-    $("nav").classList.remove("open");
-    draw();
-    panel.focus();
+    dialog.show(S().heading, draw);
     await load();
     draw();
   }
-
-  function hide() { if (panel) panel.hidden = true; }
 
   async function flip(feature) {
     const now = status[feature.key];
@@ -133,17 +119,13 @@ window.ConsoleDevPreview = (() => {
   }
 
   function draw() {
-    if (!panel || panel.hidden) return;
+    if (!dialog.visible) return;
     const s = S();
-    panel.replaceChildren(h("div", { class: "ws-shell page-shell switch-shell dp-shell" },
-      h("div", { class: "ws-head" },
-        h("h1", { text: s.heading }),
-        h("button", { type: "button", class: "btn", text: s.close, onclick: hide })),
+    dialog.render(s.heading, s.close,
       h("div", { class: "switch-groups" },
         h("div", { class: "dp-warn", role: "note" },
           h("span", { class: "dp-badge", text: s.badge }), h("span", { text: s.warn })),
-        h("ul", { class: "switch-list" }, known().map(row)))));
-    if (!panel.contains(document.activeElement)) panel.focus();
+        h("ul", { class: "switch-list" }, known().map(row))));
   }
 
   return { nav, show, hide, load };
