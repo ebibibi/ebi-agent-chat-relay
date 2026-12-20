@@ -108,7 +108,7 @@ a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
 .pb-threads > li > details { grid-column:1 / -1; min-width:0; width:100%; }
 .pb-threads > .row { grid-template-columns:22px minmax(0,1fr) auto; }
 .pb-threads .pb-threads > li { padding-inline:0; }
-.pb-dialog { width:min(600px,95vw); max-height:90vh; background:var(--panel); color:inherit; border:1px solid var(--line); border-radius:12px; }
+.pb-dialog, .handoff-dialog { width:min(600px,95vw); max-height:90vh; background:var(--panel); color:inherit; border:1px solid var(--line); border-radius:12px; }
 .pb-dialog::backdrop { background:#0008; }
 @media (max-width:600px) {
   .pb-field { flex-basis:100%; font-size:16px; }
@@ -122,8 +122,8 @@ a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
 .pb-card.tone-accent .pb-line.head .pb-sub { font-size: 13px; line-height: 1.55; margin: 8px 0 0; color: inherit; }
 .pb-card.tone-accent .pb-line.head .pb-sub > div:first-child { font-weight: 600; font-size: 15px; margin-bottom: 6px; }
 .pb-card.tone-accent .pb-line.head .pb-sub > div:nth-child(3) { border-top: 1px solid var(--line); padding-top: 5px; margin-top: 6px; color: var(--dim); }
-.pb-dialog > button:first-child { position: sticky; top: 0; z-index: 2; display: block; margin-left: auto; background: var(--panel); }
-.pb-dialog::backdrop { background: #000b; }
+.pb-dialog > button:first-child, .handoff-dialog > button:first-child { position: sticky; top: 0; z-index: 2; display: block; margin-left: auto; background: var(--panel); }
+.pb-dialog::backdrop, .handoff-dialog::backdrop { background: #000b; }
 @media (min-width: 1100px) {
   .pb-tree > .pb-inner:has(> .pb-card.tone-accent:first-child + .pb-card.tone-accent:last-child) {
     display: grid;

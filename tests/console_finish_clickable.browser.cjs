@@ -50,3 +50,25 @@ test('a board refresh keeps the same finish button node',async t=>{
  });
  assert.equal(same,true);
 });
+
+test('handoff survives board repaint and native close unlocks Finish',async t=>{
+ const page=await open(t);
+ await page.goto('http://console.test/?lang=en#idle/t100');
+ await page.waitForSelector('#d-head .d-finish');
+ await page.evaluate(()=>{window.ConsoleWorkspace.available=()=>true;});
+ const finish=page.locator('#d-head .d-finish');
+ const review=page.getByRole('dialog',{name:'Review handoff before finishing'});
+ let posts=0;
+ page.on('request',req=>{if(req.url().endsWith('/done')) posts++;});
+ await finish.click();
+ await review.waitFor();
+ await page.evaluate(()=>window.ConsoleBoards.paint());
+ assert.ok(await review.isVisible());
+ await review.evaluate(d=>d.close());
+ await page.waitForSelector('#d-head .d-finish:enabled');
+ assert.equal(posts,0);
+ await finish.click();
+ await review.getByText('Confirm and finish').click();
+ await page.waitForSelector('.toast.undo');
+ assert.equal(posts,1);
+});
