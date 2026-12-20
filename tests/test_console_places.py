@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.places import PlaceError, PlaceRepository, clean_name
 from claude_discord.console.server import ConsoleServer
 from claude_discord.console.triage import TriageRepository, TriageResult
 from claude_discord.console.work_repo import WorkItemRepository
+from tests.console_http import console_api, console_http
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -37,13 +35,7 @@ async def env(tmp_path):
     await triage.init_db()
     places = PlaceRepository(db)
     await places.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     console = ConsoleServer(
         api,
         work,
@@ -52,7 +44,7 @@ async def env(tmp_path):
         triage=triage,
         places=places,
     )
-    async with TestClient(TestServer(console.app)) as client:
+    async with console_http(console) as client:
         yield client, triage, places
 
 

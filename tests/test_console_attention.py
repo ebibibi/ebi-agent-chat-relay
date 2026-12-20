@@ -14,7 +14,6 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_code_core.attention import SOURCE_BACKFILL, AttentionConfig
 from claude_code_core.attention_repo import AttentionRecorder, HumanActivityRepository
@@ -24,6 +23,7 @@ from claude_discord.console.conversations import CONSOLE_FRONTEND, ConversationR
 from claude_discord.console.host import ConsoleSessionHost
 from claude_discord.console.server import RESUME_PROMPT, ConsoleServer
 from claude_discord.console.uploads import with_attachments
+from tests.console_http import console_api, console_http
 from tests.console_sessions import (
     TOKEN,
     WRITE,
@@ -62,13 +62,7 @@ async def _env(tmp_path, *, console_author: str | None = None, metering: bool = 
         run_session=run_session,
         attention_recorder=recorder if metering else None,
     )
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     api.components = SimpleNamespace(attention_recorder=recorder)
     console = ConsoleServer(
         api,
@@ -86,7 +80,7 @@ async def _env(tmp_path, *, console_author: str | None = None, metering: bool = 
 @pytest.fixture
 async def env(tmp_path):
     built = await _env(tmp_path)
-    async with TestClient(TestServer(built.console.app)) as client:
+    async with console_http(built.console) as client:
         built.client = client
         yield built
 
@@ -172,7 +166,7 @@ async def test_relay_injected_turns_are_not_recorded(env) -> None:
 
 async def test_the_console_author_setting_merges_with_the_chat_identity(tmp_path) -> None:
     built = await _env(tmp_path, console_author="123456789")
-    async with TestClient(TestServer(built.console.app)) as client:
+    async with console_http(built.console) as client:
         built.client = client
         await start_conversation(built)
 
@@ -198,7 +192,7 @@ async def test_a_console_reply_into_a_chat_thread_counts_under_that_thread(env) 
 async def test_metering_switched_off_records_nothing(tmp_path) -> None:
     built = await _env(tmp_path)
     built.recorder.config = AttentionConfig(enabled=False)
-    async with TestClient(TestServer(built.console.app)) as client:
+    async with console_http(built.console) as client:
         built.client = client
         await start_conversation(built)
 

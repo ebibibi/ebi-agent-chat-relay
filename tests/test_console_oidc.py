@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import time
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 from urllib.parse import parse_qs, urlsplit
 
 import jwt
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from claude_discord.console.auth import (
@@ -29,6 +27,7 @@ from claude_discord.console.oidc import (
 from claude_discord.console.passkey_store import PasskeyStore
 from claude_discord.console.server import ConsoleServer
 from claude_discord.console.work_repo import WorkItemRepository
+from tests.console_http import console_api, console_http
 
 ISSUER = "https://accounts.google.com"
 CLIENT = "client-123.apps.googleusercontent.com"
@@ -307,13 +306,7 @@ async def test_the_http_flow_ends_in_a_session(tmp_path, key) -> None:
     await repo.init_db()
     store = PasskeyStore(db)
     await store.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     config = ConsoleAuthConfig(
         passkeys=False,
         oidc_issuer=ISSUER,
@@ -327,7 +320,7 @@ async def test_the_http_flow_ends_in_a_session(tmp_path, key) -> None:
     server = ConsoleServer(
         api, repo, ConsoleAuthenticator(config, sessions=store), port=0, oidc=oidc, store=store
     )
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         status = await (await client.get("/console/api/auth/status")).json()
         assert status["methods"]["oidc"] == "Google"
         start = await client.get("/console/api/auth/oidc/start", allow_redirects=False)
@@ -369,13 +362,7 @@ async def test_the_redirect_uri_is_sealed_into_the_flow(key) -> None:
 
 
 def _http_console(tmp_path, provider: FakeProvider, origins: tuple[str, ...]):
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     config = ConsoleAuthConfig(
         passkeys=False,
         oidc_issuer=ISSUER,
@@ -410,7 +397,7 @@ async def test_sign_in_returns_to_the_origin_it_started_from(
     server = ConsoleServer(
         api, repo, ConsoleAuthenticator(config, sessions=store), port=0, oidc=oidc, store=store
     )
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         start = await client.get(
             "/console/api/auth/oidc/start", headers={"Host": host}, allow_redirects=False
         )

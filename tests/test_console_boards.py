@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock
 
 import aiosqlite
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import ConsoleServer
@@ -16,6 +14,7 @@ from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.pages_boards import get_board, put_board
 from claude_discord.database.pages_repo import PageError, PageNotFoundError, PageRepository
 from claude_discord.database.settings_repo import SettingsRepository
+from tests.console_http import console_api, console_http
 from tests.panel_clients import rest_client as rest_client
 
 TOKEN = "t" * 40
@@ -50,17 +49,11 @@ async def console(tmp_path, repo, monkeypatch):
             " (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)"
         )
         await db.commit()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     api.page_repo = repo
     api.components = SimpleNamespace(backend_settings=SimpleNamespace(repo=settings))
     server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         client.console_server = server
         yield client
 

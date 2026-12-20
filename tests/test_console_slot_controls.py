@@ -6,12 +6,12 @@ import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import RESUME_PROMPT, SLOTS_SETTING, ConsoleServer
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.session_slots import SessionSlotScheduler, set_session_slots
+from tests.console_http import console_api, console_http
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -35,13 +35,7 @@ async def env(tmp_path):
     await work.init_db()
     slots = SessionSlotScheduler(1)
     set_session_slots(slots)
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     settings = MagicMock()
     settings.repo = FakeRepo()
     api.components.backend_settings = settings
@@ -69,7 +63,7 @@ async def env(tmp_path):
         return web.json_response({"status": "delivered"}, status=202)
 
     console._deliver = deliver  # type: ignore[method-assign]
-    async with TestClient(TestServer(console.app)) as client:
+    async with console_http(console) as client:
         yield client, slots, work, settings.repo, delivered, console
     set_session_slots(None)
 

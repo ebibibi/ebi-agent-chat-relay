@@ -20,6 +20,7 @@ from claude_discord.console.night_shift import (
     pick,
     scope_text,
 )
+from tests.console_http import console_api, console_http
 
 NOW = datetime(2026, 11, 23, 22, 0, tzinfo=UTC)
 
@@ -222,9 +223,6 @@ async def test_the_morning_brief_shows_what_the_night_shift_handed_over() -> Non
 
 
 async def test_the_console_routes_plan_show_and_cancel(tmp_path) -> None:
-    from unittest.mock import MagicMock
-
-    from aiohttp.test_utils import TestClient, TestServer
 
     from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
     from claude_discord.console.server import ConsoleServer
@@ -235,14 +233,8 @@ async def test_the_console_routes_plan_show_and_cancel(tmp_path) -> None:
     await work.init_db()
     state_repo = ConsoleStateRepository(db)
     await state_repo.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
+    api = console_api()
     api.wait_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
     console = ConsoleServer(
         api,
         work,
@@ -250,7 +242,7 @@ async def test_the_console_routes_plan_show_and_cancel(tmp_path) -> None:
         port=0,
         state_repo=state_repo,
     )
-    client = TestClient(TestServer(console.app))
+    client = console_http(console)
     await client.start_server()
     headers = {"Authorization": "Bearer tok", "X-Console-Request": "1"}
     try:

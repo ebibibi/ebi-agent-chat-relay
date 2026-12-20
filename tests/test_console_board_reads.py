@@ -8,7 +8,7 @@ import random
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
@@ -23,6 +23,7 @@ from claude_discord.console.triage import TriageRepository
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.lineage_repo import ThreadLineageRepository
 from claude_discord.database.models import init_db
+from tests.console_http import console_api
 from tests.sqlite_helpers import transaction
 
 TOKEN = "t" * 40
@@ -48,13 +49,8 @@ async def console(tmp_path, monkeypatch):
     await init_db(path)
     for repo in (work, talks, triage):
         await repo.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
+    api = console_api()
     api.lineage_repo = lineage
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
     server = ConsoleServer(
         api,
         work,
@@ -64,7 +60,7 @@ async def console(tmp_path, monkeypatch):
         triage=triage,
     )
     yield server
-    await server._db_version.close()
+    await server.stop()
 
 
 def _talk(db: sqlite3.Connection, key: int, *, active: float, created: float = 100) -> None:

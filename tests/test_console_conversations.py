@@ -32,6 +32,7 @@ from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.frontend_thread_repo import FrontendThreadRepository
 from claude_discord.database.models import init_db
 from claude_discord.thread_marker import OUTCOME_WAITING, thread_outcome
+from tests.console_http import console_http
 from tests.console_sessions import (
     AUTH,
     PNG,
@@ -145,7 +146,7 @@ async def test_start_is_refused_where_agents_cannot_run(tmp_path) -> None:
     api = MagicMock()
     api.bot.cogs = {}
     console = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(console.app)) as client:
+    async with console_http(console) as client:
         created = await client.post("/console/api/items", json={"title": "x"}, headers=WRITE)
         capture_id = (await created.json())["item"]["id"]
         started = await client.post(
