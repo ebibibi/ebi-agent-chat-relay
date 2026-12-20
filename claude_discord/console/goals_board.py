@@ -691,7 +691,9 @@ class View:
             return self.add(
                 "discuss/" + lead["id"],
                 t("この提案を相談", "Discuss suggestion"),
-                signature(dict(args=args, initial=initial, rev=self.rev)),
+                # The user submits the entire message. Only the destination must
+                # stay fixed while advice or unrelated parts of the note refresh.
+                signature(dict(args=args, path=self.d["note"]["path"], title=lead["title"])),
                 ("quick", args),
                 form=[
                     field(

@@ -193,6 +193,7 @@ window.ConsoleBoardLive = (() => {
     } catch (err) {
       if (err.status !== 409) throw err;
       ConsoleBoards.reload();
+      if (values && a.form) throw err;
       toast(lang("内容が変わりました。再確認してください", "Changed. Review the latest version."));
     }
   }
@@ -278,7 +279,17 @@ window.ConsoleBoardLive = (() => {
             toast(a.require_any);
             return entries[0].input.focus();
           }
-          if (!(await invoke(slug, a, values))) return;
+          feedback.hidden = true;
+          try {
+            if (!(await invoke(slug, a, values))) return;
+          } catch (err) {
+            feedback.textContent = err.status === 409
+              ? lang("内容が変わったため送信できませんでした。入力をコピーして、最新の画面から開き直してください。",
+                  "Not sent. The content changed. Copy your draft and reopen the form from the latest view.")
+              : err.message;
+            feedback.hidden = false;
+            return;
+          }
           if (slug === "goals-preview" && a.id === "goal-request") {
             for (const {input, f} of entries) if (input.value === values[f.id]) input.value = "";
           }
@@ -288,11 +299,12 @@ window.ConsoleBoardLive = (() => {
       },
       "btn primary",
     );
+    const feedback = h("div", { role: "alert", hidden: true });
     const root = h(
       "form",
       { class: "pb-form", onsubmit: (e) => e.preventDefault() },
       entries.map((e) => e.node),
-      submit,
+      submit, feedback,
     );
     root.addEventListener("keydown", e => {
       if (!e.isComposing && e.key === "Enter" && (e.ctrlKey || e.metaKey)) {

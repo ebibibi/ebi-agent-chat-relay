@@ -742,6 +742,49 @@ async def test_monthly_detail(console, notes, tmp_path, monkeypatch, tree):
     assert stat["history"][-1]["parts"] == [1234]
 
 
+async def test_discuss_preserves_edited_message_across_review(
+    console, notes, tmp_path, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from aiohttp import web
+
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    await preview(console, False)
+    engine = server.providers.providers["goals-preview"].advice
+    server.goal_ask = AsyncMock(return_value=json.dumps([dict(index=0, why="old", next="check")]))
+    start = AsyncMock(return_value=web.json_response({"item": {"thread_id": "42"}}, status=201))
+    monkeypatch.setattr(server, "_start_guarded", start)
+
+    async def read():
+        response = await console.get(URL + "/board?lang=ja", headers=AUTH)
+        return (await response.json())["board"]["actions"]
+
+    await read()
+    await engine.job
+    action = next(a for a in await read() if a["id"].startswith("discuss/"))
+    goal = action["id"].split("/", 1)[1]
+    if os.getenv("GOAL_SHOTS"):
+        proc = await asyncio.create_subprocess_exec(
+            "node",
+            str(Path(__file__).with_name("pull_goals.cjs")),
+            str(console.make_url("/")),
+            "discuss",
+        )
+        assert await proc.wait() == 0
+    engine.result[goal] = ("new", "updated")
+    body = dict(id=action["id"], token=action["token"], values={"text": "Question\nMy edits"})
+    response = await console.post(URL + "/actions?lang=ja", headers=WRITE, json=body)
+    assert response.status == 200, await response.text()
+    start.assert_awaited_once()
+    saved = await server.work_repo.get(start.await_args.args[0])
+    assert saved.note == "My edits"
+    engine.result.pop(goal)
+    assert (await console.post(URL + "/actions?lang=ja", headers=WRITE, json=body)).status == 409
+    start.assert_awaited_once()
+
+
 async def test_review_controls(console, notes, tmp_path, monkeypatch):
     from unittest.mock import AsyncMock
 
