@@ -26,6 +26,20 @@ def _clean_codex_sandbox_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CCDB_CODEX_SANDBOX_OVERRIDE", raising=False)
 
 
+def _jsonl(event_type: str, **fields: object) -> bytes:
+    return json.dumps({"type": event_type, **fields}).encode() + b"\n"
+
+
+_TURN_COMPLETED = _jsonl("turn.completed", usage={})
+_DISCONNECTED = _jsonl(
+    "error",
+    message=(
+        "stream disconnected before completion: "
+        "websocket closed by server before response.completed"
+    ),
+)
+
+
 class _FakeStream:
     def __init__(self, lines: list[bytes] | None = None, read_data: bytes = b"") -> None:
         self._lines = list(lines or [])
@@ -96,8 +110,8 @@ class _InterruptibleProcess(_FakeProcess):
 class _CompletesBeforeExitProcess(_FakeProcess):
     """Process that emits turn.completed before its natural exit is observed."""
 
-    def __init__(self, completed_line: bytes) -> None:
-        super().__init__(stdout_lines=[completed_line + b"\n"], returncode=0)
+    def __init__(self) -> None:
+        super().__init__(stdout_lines=[_TURN_COMPLETED], returncode=0)
         self.returncode = None
         self.terminated = False
         self.waited = False
@@ -110,27 +124,6 @@ class _CompletesBeforeExitProcess(_FakeProcess):
     def terminate(self) -> None:
         self.terminated = True
         super().terminate()
-
-
-class _HangsAfterCompletionProcess(_FakeProcess):
-    """Process that emits turn.completed and then never closes stdout or exits."""
-
-    def __init__(self, completed_line: bytes) -> None:
-        super().__init__(returncode=0)
-        self.returncode = None
-        self.terminated = False
-        self.exited = asyncio.Event()
-        self.stdout = _HangingAfterLinesStream([completed_line + b"\n"], self.exited)
-
-    async def wait(self) -> int:
-        await self.exited.wait()
-        assert self.returncode is not None
-        return self.returncode
-
-    def terminate(self) -> None:
-        self.terminated = True
-        self.returncode = -15
-        self.exited.set()
 
 
 class _HangingAfterLinesStream:
@@ -150,11 +143,11 @@ class _HangingAfterLinesStream:
         return b""
 
 
-class _NeverExitsAfterEofProcess(_FakeProcess):
-    """Process that closes stdout after turn.completed but never exits."""
+class _StalledProcess(_FakeProcess):
+    """Process that waits until explicitly terminated."""
 
-    def __init__(self, completed_line: bytes) -> None:
-        super().__init__(stdout_lines=[completed_line + b"\n"], returncode=0)
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs, returncode=0)
         self.returncode = None
         self.terminated = False
         self.exited = asyncio.Event()
@@ -168,6 +161,21 @@ class _NeverExitsAfterEofProcess(_FakeProcess):
         self.terminated = True
         self.returncode = -15
         self.exited.set()
+
+
+class _NeverExitsAfterEofProcess(_StalledProcess):
+    """Close stdout after turn.completed without exiting."""
+
+    def __init__(self) -> None:
+        super().__init__(stdout_lines=[_TURN_COMPLETED])
+
+
+class _HangsAfterCompletionProcess(_StalledProcess):
+    """Unlike the EOF case, keep stdout open until the process is terminated."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stdout = _HangingAfterLinesStream([_TURN_COMPLETED], self.exited)
 
 
 async def _collect(stream) -> list:
@@ -417,8 +425,7 @@ class TestCodexRunnerRun:
             0.05,
             raising=False,
         )
-        completed_line = json.dumps({"type": "turn.completed", "usage": {}}).encode()
-        process = _HangsAfterCompletionProcess(completed_line)
+        process = _HangsAfterCompletionProcess()
 
         spawn.return_value = process
         # Long enough that only the post-completion drain bound can end the read.
@@ -443,8 +450,7 @@ class TestCodexRunnerRun:
             0.05,
             raising=False,
         )
-        completed_line = json.dumps({"type": "turn.completed", "usage": {}}).encode()
-        process = _NeverExitsAfterEofProcess(completed_line)
+        process = _NeverExitsAfterEofProcess()
 
         spawn.return_value = process
         runner = CodexRunner(command="codex", timeout_seconds=30)
@@ -458,8 +464,7 @@ class TestCodexRunnerRun:
     @pytest.mark.asyncio
     async def test_turn_completed_waits_for_natural_process_exit(self, spawn) -> None:
         """A terminal event must not release the session while Codex still owns it."""
-        completed_line = json.dumps({"type": "turn.completed", "usage": {}}).encode()
-        process = _CompletesBeforeExitProcess(completed_line)
+        process = _CompletesBeforeExitProcess()
 
         spawn.return_value = process
         runner = CodexRunner(command="codex")
@@ -497,10 +502,7 @@ class TestCodexRunnerRun:
     @pytest.mark.asyncio
     async def test_resume_missing_rollout_falls_back_to_new_session(self, spawn) -> None:
         stale_session = "13f2eb43-93cf-4df6-86d0-a20c035cc26e"
-        started_line = json.dumps(
-            {"type": "thread.started", "thread_id": "019f-new-session"}
-        ).encode()
-        completed_line = json.dumps({"type": "turn.completed", "usage": {}}).encode()
+        started_line = _jsonl("thread.started", thread_id="019f-new-session")
         processes = [
             _FakeProcess(
                 stderr=(
@@ -511,7 +513,7 @@ class TestCodexRunnerRun:
                 pid=100,
             ),
             _FakeProcess(
-                stdout_lines=[started_line + b"\n", completed_line + b"\n"],
+                stdout_lines=[started_line, _TURN_COMPLETED],
                 returncode=0,
                 pid=101,
             ),
@@ -583,22 +585,10 @@ class TestCodexRunnerRun:
         ]
         rollout.write_text("\n".join(json.dumps(record) for record in records) + "\n")
 
-        disconnect_line = json.dumps(
-            {
-                "type": "error",
-                "message": (
-                    "stream disconnected before completion: "
-                    "websocket closed by server before response.completed"
-                ),
-            }
-        ).encode()
-        started_line = json.dumps(
-            {"type": "thread.started", "thread_id": "019f-replacement-session"}
-        ).encode()
-        completed_line = json.dumps({"type": "turn.completed", "usage": {}}).encode()
-        first_process = _FakeProcess(stdout_lines=[disconnect_line + b"\n"], pid=100)
+        started_line = _jsonl("thread.started", thread_id="019f-replacement-session")
+        first_process = _FakeProcess(stdout_lines=[_DISCONNECTED], pid=100)
         replacement_process = _FakeProcess(
-            stdout_lines=[started_line + b"\n", completed_line + b"\n"],
+            stdout_lines=[started_line, _TURN_COMPLETED],
             pid=101,
         )
         processes = [first_process, replacement_process]
@@ -625,16 +615,7 @@ class TestCodexRunnerRun:
 
     @pytest.mark.asyncio
     async def test_new_session_stream_disconnect_does_not_retry(self, spawn) -> None:
-        disconnect_line = json.dumps(
-            {
-                "type": "error",
-                "message": (
-                    "stream disconnected before completion: "
-                    "websocket closed by server before response.completed"
-                ),
-            }
-        ).encode()
-        process = _FakeProcess(stdout_lines=[disconnect_line + b"\n"])
+        process = _FakeProcess(stdout_lines=[_DISCONNECTED])
         spawn.return_value = process
         runner = CodexRunner(command="codex")
 
@@ -647,22 +628,11 @@ class TestCodexRunnerRun:
 
     @pytest.mark.asyncio
     async def test_resume_disconnect_after_output_does_not_retry(self, spawn) -> None:
-        message_line = json.dumps(
-            {
-                "type": "item.completed",
-                "item": {"id": "msg-1", "type": "agent_message", "text": "Partial output"},
-            }
-        ).encode()
-        disconnect_line = json.dumps(
-            {
-                "type": "error",
-                "message": (
-                    "stream disconnected before completion: "
-                    "websocket closed by server before response.completed"
-                ),
-            }
-        ).encode()
-        process = _FakeProcess(stdout_lines=[message_line + b"\n", disconnect_line + b"\n"])
+        message_line = _jsonl(
+            "item.completed",
+            item={"id": "msg-1", "type": "agent_message", "text": "Partial output"},
+        )
+        process = _FakeProcess(stdout_lines=[message_line, _DISCONNECTED])
         spawn.return_value = process
         runner = CodexRunner(command="codex")
 
@@ -678,6 +648,10 @@ class TestCodexRunnerRun:
         assert len([event for event in events if event.error]) == 1
 
 
+def _item_line(event_type: str, **item: str) -> str:
+    return json.dumps({"type": event_type, "item": item})
+
+
 class TestParseCodexLine:
     """Tests for parse_codex_line() — Codex JSONL → StreamEvent."""
 
@@ -689,32 +663,19 @@ class TestParseCodexLine:
         assert event.session_id == "abc-123"
 
     def test_item_completed_agent_message(self) -> None:
-        line = json.dumps(
-            {
-                "type": "item.completed",
-                "item": {
-                    "id": "item_1",
-                    "type": "agent_message",
-                    "text": "Hello, world!",
-                },
-            }
-        )
+        line = _item_line("item.completed", id="item_1", type="agent_message", text="Hello, world!")
         event = parse_codex_line(line)
         assert event is not None
         assert event.message_type == MessageType.ASSISTANT
         assert event.text == "Hello, world!"
 
     def test_item_started_command_execution(self) -> None:
-        line = json.dumps(
-            {
-                "type": "item.started",
-                "item": {
-                    "id": "item_2",
-                    "type": "command_execution",
-                    "command": "ls -la",
-                    "status": "in_progress",
-                },
-            }
+        line = _item_line(
+            "item.started",
+            id="item_2",
+            type="command_execution",
+            command="ls -la",
+            status="in_progress",
         )
         event = parse_codex_line(line)
         assert event is not None
@@ -741,16 +702,12 @@ class TestParseCodexLine:
         assert event.cache_read_tokens == 500
 
     def test_item_completed_command_execution(self) -> None:
-        line = json.dumps(
-            {
-                "type": "item.completed",
-                "item": {
-                    "id": "item_2",
-                    "type": "command_execution",
-                    "command": "ls -la",
-                    "output": "total 42\ndrwxr-xr-x ...",
-                },
-            }
+        line = _item_line(
+            "item.completed",
+            id="item_2",
+            type="command_execution",
+            command="ls -la",
+            output="total 42\ndrwxr-xr-x ...",
         )
         event = parse_codex_line(line)
         assert event is not None
@@ -760,16 +717,12 @@ class TestParseCodexLine:
         """The completion must be a USER event so EventProcessor cancels the
         live timer via _on_tool_result. If it stays ASSISTANT, the timer runs
         forever and the embed is stuck on "Running ... Ns elapsed"."""
-        line = json.dumps(
-            {
-                "type": "item.completed",
-                "item": {
-                    "id": "item_2",
-                    "type": "command_execution",
-                    "command": "ls -la",
-                    "output": "total 42",
-                },
-            }
+        line = _item_line(
+            "item.completed",
+            id="item_2",
+            type="command_execution",
+            command="ls -la",
+            output="total 42",
         )
         event = parse_codex_line(line)
         assert event is not None
@@ -785,15 +738,8 @@ class TestParseCodexLine:
         assert event is None
 
     def test_item_completed_file_changes(self) -> None:
-        line = json.dumps(
-            {
-                "type": "item.completed",
-                "item": {
-                    "id": "item_3",
-                    "type": "file_changes",
-                    "text": "Modified src/main.py",
-                },
-            }
+        line = _item_line(
+            "item.completed", id="item_3", type="file_changes", text="Modified src/main.py"
         )
         event = parse_codex_line(line)
         assert event is not None
@@ -806,11 +752,8 @@ class TestParseCodexLine:
         paired with it to stop the timer."""
         from claude_code_core.codex_runner import _atomic_tool_completion
 
-        line = json.dumps(
-            {
-                "type": "item.completed",
-                "item": {"id": "item_3", "type": "file_changes", "text": "Modified main.py"},
-            }
+        line = _item_line(
+            "item.completed", id="item_3", type="file_changes", text="Modified main.py"
         )
         event = parse_codex_line(line)
         assert event is not None
@@ -824,12 +767,7 @@ class TestParseCodexLine:
         NOT receive a synthetic completion (that would double-cancel)."""
         from claude_code_core.codex_runner import _atomic_tool_completion
 
-        line = json.dumps(
-            {
-                "type": "item.started",
-                "item": {"id": "item_2", "type": "command_execution", "command": "ls"},
-            }
-        )
+        line = _item_line("item.started", id="item_2", type="command_execution", command="ls")
         event = parse_codex_line(line)
         assert event is not None
         assert _atomic_tool_completion(event) is None

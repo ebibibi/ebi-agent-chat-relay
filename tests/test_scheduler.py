@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import discord
 import pytest
 
 from claude_discord.cogs.scheduler import SchedulerCog
+from claude_discord.database.models import init_db
 from claude_discord.database.repository import SessionRepository
 from claude_discord.database.task_repo import TaskRepository
 
@@ -24,6 +26,49 @@ def _make_runner() -> MagicMock:
     runner = MagicMock()
     runner.clone.return_value = runner
     return runner
+
+
+def _stub_new_thread(
+    bot: MagicMock, *, thread_id: int | None = None
+) -> tuple[AsyncMock, AsyncMock, AsyncMock]:
+    thread = AsyncMock(spec=discord.Thread)
+    if thread_id is not None:
+        thread.id = thread_id
+    starter = AsyncMock()
+    starter.create_thread = AsyncMock(return_value=thread)
+    channel = AsyncMock(spec=discord.TextChannel)
+    channel.send = AsyncMock(return_value=starter)
+    bot.get_channel = MagicMock(return_value=channel)
+    return channel, starter, thread
+
+
+def _followup_bot(thread_id: int) -> tuple[MagicMock, AsyncMock]:
+    thread = AsyncMock(spec=discord.Thread)
+    thread.send = AsyncMock()
+    bot = _make_bot()
+    bot.get_channel = MagicMock(
+        side_effect=lambda cid: {
+            99: MagicMock(spec=discord.TextChannel),
+            thread_id: thread,
+        }.get(cid)
+    )
+    return bot, thread
+
+
+async def _capture_run(operation: Awaitable[None]) -> AsyncMock:
+    """Run one scheduler operation with the actual AI invocation mocked out."""
+    with patch(
+        "claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock
+    ) as run:
+        await operation
+    return run
+
+
+@pytest.fixture
+async def session_repo(tmp_path) -> SessionRepository:
+    path = str(tmp_path / "sessions.db")
+    await init_db(path)
+    return SessionRepository(path)
 
 
 @pytest.fixture
@@ -56,10 +101,7 @@ class TestSchedulerCogInit:
 class TestSchedulerCogMasterLoop:
     async def test_no_tasks_does_nothing(self, cog: SchedulerCog) -> None:
         """Master loop with empty DB should complete without errors."""
-        with patch(
-            "claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock
-        ) as mock_run:
-            await cog._master_loop()
+        mock_run = await _capture_run(cog._master_loop())
         mock_run.assert_not_called()
 
     async def test_future_task_not_run(self, cog: SchedulerCog, repo: TaskRepository) -> None:
@@ -69,10 +111,7 @@ class TestSchedulerCogMasterLoop:
             "UPDATE scheduled_tasks SET next_run_at = ? WHERE id = ?",
             (time.time() + 9999, task_id),
         )
-        with patch(
-            "claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock
-        ) as mock_run:
-            await cog._master_loop()
+        mock_run = await _capture_run(cog._master_loop())
         mock_run.assert_not_called()
 
     async def test_due_task_triggers_run(self, cog: SchedulerCog, repo: TaskRepository) -> None:
@@ -118,26 +157,14 @@ class TestSchedulerCogMasterLoop:
         This ensures the thread appears in the channel list (left sidebar)
         rather than only in the Threads panel (🧵).
         """
-        import discord
 
         task_id = await repo.create(
             name="my-task", prompt="do stuff", interval_seconds=60, channel_id=99
         )
         task = await repo.get(task_id)
 
-        # Build mock channel → starter message → thread chain
-        mock_thread = AsyncMock(spec=discord.Thread)
-        mock_starter_msg = AsyncMock()
-        mock_starter_msg.create_thread = AsyncMock(return_value=mock_thread)
-        mock_channel = AsyncMock(spec=discord.TextChannel)
-        mock_channel.send = AsyncMock(return_value=mock_starter_msg)
-
-        cog.bot.get_channel = MagicMock(return_value=mock_channel)
-
-        with patch(
-            "claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock
-        ) as mock_run:
-            await cog._run_task(task)
+        mock_channel, mock_starter_msg, mock_thread = _stub_new_thread(cog.bot)
+        mock_run = await _capture_run(cog._run_task(task))
 
         # Starter message posted to channel
         mock_channel.send.assert_called_once()
@@ -155,21 +182,13 @@ class TestSchedulerCogMasterLoop:
         assert mock_run.call_args[0][0].surface.thread_key == mock_thread.id
 
     async def test_run_task_passes_session_repo_to_run_config(
-        self, repo: TaskRepository, tmp_path
+        self, repo: TaskRepository, session_repo: SessionRepository
     ) -> None:
         """When session_repo is provided, RunConfig.repo should be set (not None).
 
         This enables session persistence so follow-up messages in the scheduled
         task's thread resume the original session (fixes GitHub issue #264).
         """
-        import discord
-
-        from claude_discord.database.models import init_db
-
-        session_db = str(tmp_path / "sessions.db")
-        await init_db(session_db)
-        session_repo = SessionRepository(session_db)
-
         cog_with_session_repo = SchedulerCog(
             _make_bot(), _make_runner(), repo=repo, session_repo=session_repo
         )
@@ -179,17 +198,8 @@ class TestSchedulerCogMasterLoop:
         )
         task = await repo.get(task_id)
 
-        mock_thread = AsyncMock(spec=discord.Thread)
-        mock_starter_msg = AsyncMock()
-        mock_starter_msg.create_thread = AsyncMock(return_value=mock_thread)
-        mock_channel = AsyncMock(spec=discord.TextChannel)
-        mock_channel.send = AsyncMock(return_value=mock_starter_msg)
-        cog_with_session_repo.bot.get_channel = MagicMock(return_value=mock_channel)
-
-        with patch(
-            "claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock
-        ) as mock_run:
-            await cog_with_session_repo._run_task(task)
+        _stub_new_thread(cog_with_session_repo.bot)
+        mock_run = await _capture_run(cog_with_session_repo._run_task(task))
 
         mock_run.assert_called_once()
         run_config = mock_run.call_args[0][0]
@@ -199,32 +209,19 @@ class TestSchedulerCogMasterLoop:
         self, cog: SchedulerCog, repo: TaskRepository
     ) -> None:
         """Without session_repo, RunConfig.repo stays None (backward compatible)."""
-        import discord
-
         task_id = await repo.create(
             name="no-session", prompt="p", interval_seconds=60, channel_id=99
         )
         task = await repo.get(task_id)
 
-        mock_thread = AsyncMock(spec=discord.Thread)
-        mock_starter_msg = AsyncMock()
-        mock_starter_msg.create_thread = AsyncMock(return_value=mock_thread)
-        mock_channel = AsyncMock(spec=discord.TextChannel)
-        mock_channel.send = AsyncMock(return_value=mock_starter_msg)
-        cog.bot.get_channel = MagicMock(return_value=mock_channel)
-
-        with patch(
-            "claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock
-        ) as mock_run:
-            await cog._run_task(task)
+        _stub_new_thread(cog.bot)
+        mock_run = await _capture_run(cog._run_task(task))
 
         run_config = mock_run.call_args[0][0]
         assert run_config.repo is None
 
     async def test_run_task_uses_current_backend_from_settings(self, repo: TaskRepository) -> None:
         """Scheduled tasks should follow the runtime global backend setting."""
-        import discord
-
         base_runner = _make_runner()
         codex_runner = MagicMock()
         factory = MagicMock()
@@ -246,18 +243,8 @@ class TestSchedulerCogMasterLoop:
         )
         task = await repo.get(task_id)
 
-        mock_thread = AsyncMock(spec=discord.Thread)
-        mock_thread.id = 1234
-        mock_starter_msg = AsyncMock()
-        mock_starter_msg.create_thread = AsyncMock(return_value=mock_thread)
-        mock_channel = AsyncMock(spec=discord.TextChannel)
-        mock_channel.send = AsyncMock(return_value=mock_starter_msg)
-        cog.bot.get_channel = MagicMock(return_value=mock_channel)
-
-        with patch(
-            "claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock
-        ) as mock_run:
-            await cog._run_task(task)
+        _stub_new_thread(cog.bot, thread_id=1234)
+        mock_run = await _capture_run(cog._run_task(task))
 
         base_runner.clone.assert_not_called()
         factory.build.assert_called_once_with(backend="codex", model=None, thread_id=1234)
@@ -268,8 +255,6 @@ class TestSchedulerCogMasterLoop:
 
     async def test_run_task_pin_wins_over_the_current_setting(self, repo: TaskRepository) -> None:
         """A pinned task runs on its own backend/model, not the active ones."""
-        import discord
-
         base_runner = _make_runner()
         pinned_runner = MagicMock()
         factory = MagicMock()
@@ -296,16 +281,8 @@ class TestSchedulerCogMasterLoop:
         )
         task = await repo.get(task_id)
 
-        mock_thread = AsyncMock(spec=discord.Thread)
-        mock_thread.id = 1234
-        mock_starter_msg = AsyncMock()
-        mock_starter_msg.create_thread = AsyncMock(return_value=mock_thread)
-        mock_channel = AsyncMock(spec=discord.TextChannel)
-        mock_channel.send = AsyncMock(return_value=mock_starter_msg)
-        cog.bot.get_channel = MagicMock(return_value=mock_channel)
-
-        with patch("claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock):
-            await cog._run_task(task)
+        _stub_new_thread(cog.bot, thread_id=1234)
+        await _capture_run(cog._run_task(task))
 
         factory.build.assert_called_once_with(backend="codex", model="gpt-6-astra", thread_id=1234)
         # The pin replaces both lookups rather than being merged with them.
@@ -322,10 +299,7 @@ class TestSchedulerCogMasterLoop:
             "UPDATE scheduled_tasks SET next_run_at = ?, enabled = 0 WHERE id = ?",
             (time.time() - 1, task_id),
         )
-        with patch(
-            "claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock
-        ) as mock_run:
-            await cog._master_loop()
+        mock_run = await _capture_run(cog._master_loop())
         mock_run.assert_not_called()
 
 
@@ -337,7 +311,6 @@ class TestSchedulerCogFollowUp:
     ) -> None:
         """When thread_id is set, _run_task should fetch the existing thread
         and post there instead of creating a new one."""
-        import discord
 
         task_id = await repo.create(
             name="followup",
@@ -348,23 +321,10 @@ class TestSchedulerCogFollowUp:
         )
         task = await repo.get(task_id)
 
-        mock_thread = AsyncMock(spec=discord.Thread)
-        mock_thread.send = AsyncMock()
-
-        bot = _make_bot()
-        bot.get_channel = MagicMock(
-            side_effect=lambda cid: {
-                99: MagicMock(spec=discord.TextChannel),
-                555555: mock_thread,
-            }.get(cid)
-        )
+        bot, mock_thread = _followup_bot(555555)
 
         cog = SchedulerCog(bot, _make_runner(), repo=repo)
-
-        with patch(
-            "claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock
-        ) as mock_run:
-            await cog._run_task(task)
+        mock_run = await _capture_run(cog._run_task(task))
 
         # Should use the existing thread, not create a new one
         mock_run.assert_called_once()
@@ -376,8 +336,6 @@ class TestSchedulerCogFollowUp:
 
     async def test_one_shot_task_disabled_after_run(self, repo: TaskRepository) -> None:
         """Tasks with one_shot=True should be disabled after execution."""
-        import discord
-
         task_id = await repo.create(
             name="one-time",
             prompt="Check once",
@@ -387,19 +345,11 @@ class TestSchedulerCogFollowUp:
         )
         task = await repo.get(task_id)
 
-        mock_thread = AsyncMock(spec=discord.Thread)
-        mock_starter = AsyncMock()
-        mock_starter.create_thread = AsyncMock(return_value=mock_thread)
-        mock_channel = AsyncMock(spec=discord.TextChannel)
-        mock_channel.send = AsyncMock(return_value=mock_starter)
-
         bot = _make_bot()
-        bot.get_channel = MagicMock(return_value=mock_channel)
+        _stub_new_thread(bot)
 
         cog = SchedulerCog(bot, _make_runner(), repo=repo)
-
-        with patch("claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock):
-            await cog._run_task(task)
+        await _capture_run(cog._run_task(task))
 
         # Task should be disabled after execution
         updated = await repo.get(task_id)
@@ -408,8 +358,6 @@ class TestSchedulerCogFollowUp:
 
     async def test_recurring_task_not_disabled_after_run(self, repo: TaskRepository) -> None:
         """Regular tasks (one_shot=False) should remain enabled after execution."""
-        import discord
-
         task_id = await repo.create(
             name="recurring",
             prompt="Regular check",
@@ -418,40 +366,20 @@ class TestSchedulerCogFollowUp:
         )
         task = await repo.get(task_id)
 
-        mock_thread = AsyncMock(spec=discord.Thread)
-        mock_starter = AsyncMock()
-        mock_starter.create_thread = AsyncMock(return_value=mock_thread)
-        mock_channel = AsyncMock(spec=discord.TextChannel)
-        mock_channel.send = AsyncMock(return_value=mock_starter)
-
         bot = _make_bot()
-        bot.get_channel = MagicMock(return_value=mock_channel)
+        _stub_new_thread(bot)
 
         cog = SchedulerCog(bot, _make_runner(), repo=repo)
-
-        with patch("claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock):
-            await cog._run_task(task)
+        await _capture_run(cog._run_task(task))
 
         updated = await repo.get(task_id)
         assert updated is not None
         assert updated["enabled"] is True
 
-    async def test_followup_with_thread_id_resumes_session(self, repo: TaskRepository) -> None:
+    async def test_followup_with_thread_id_resumes_session(
+        self, repo: TaskRepository, session_repo: SessionRepository
+    ) -> None:
         """When thread_id is set and session_repo has a record, session_id should be passed."""
-        # Set up session DB with an existing session for thread 555555
-        import tempfile
-
-        import discord
-
-        from claude_discord.database.models import init_db
-        from claude_discord.database.repository import SessionRepository
-
-        fd, session_db_path = tempfile.mkstemp(suffix=".db")
-        import os
-
-        os.close(fd)
-        await init_db(session_db_path)
-        session_repo = SessionRepository(session_db_path)
         await session_repo.save(555555, "existing-session-id-abc", "/home/ebi")
 
         task_id = await repo.create(
@@ -463,43 +391,22 @@ class TestSchedulerCogFollowUp:
         )
         task = await repo.get(task_id)
 
-        mock_thread = AsyncMock(spec=discord.Thread)
-        mock_thread.send = AsyncMock()
-
-        bot = _make_bot()
-        bot.get_channel = MagicMock(
-            side_effect=lambda cid: {
-                99: MagicMock(spec=discord.TextChannel),
-                555555: mock_thread,
-            }.get(cid)
-        )
+        bot, _ = _followup_bot(555555)
 
         cog = SchedulerCog(bot, _make_runner(), repo=repo, session_repo=session_repo)
-
-        with patch(
-            "claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock
-        ) as mock_run:
-            await cog._run_task(task)
+        mock_run = await _capture_run(cog._run_task(task))
 
         run_config = mock_run.call_args[0][0]
         assert run_config.session_id == "existing-session-id-abc"
-
-        os.unlink(session_db_path)
 
 
 class TestFollowupAcrossBackends:
     """A follow-up must not hand another backend's session ID to --resume."""
 
     async def _run_followup(
-        self, repo: TaskRepository, tmp_path, stored_backend: str
+        self, repo: TaskRepository, session_repo: SessionRepository, stored_backend: str
     ) -> tuple[MagicMock, MagicMock]:
-        import discord
 
-        from claude_discord.database.models import init_db
-
-        session_db = str(tmp_path / "sessions.db")
-        await init_db(session_db)
-        session_repo = SessionRepository(session_db)
         await session_repo.save(
             777777, "01a1359d-codex-rollout", "/home/ebi", backend=stored_backend
         )
@@ -513,15 +420,8 @@ class TestFollowupAcrossBackends:
         )
         task = await repo.get(task_id)
 
-        mock_thread = AsyncMock(spec=discord.Thread)
-        mock_thread.send = AsyncMock()
-        bot = _make_bot()
-        bot.get_channel = MagicMock(
-            side_effect=lambda cid: {
-                99: MagicMock(spec=discord.TextChannel),
-                777777: mock_thread,
-            }.get(cid)
-        )
+        bot, _ = _followup_bot(777777)
+
         reader = MagicMock()
         reader.read.return_value = "User:\nmorning BP 137/87"
 
@@ -533,24 +433,23 @@ class TestFollowupAcrossBackends:
             session_repo=session_repo,
             conversation_history=reader,
         )
-        with patch(
-            "claude_discord.cogs.scheduler.run_claude_with_config", new_callable=AsyncMock
-        ) as mock_run:
-            await cog._run_task(task)
+        mock_run = await _capture_run(cog._run_task(task))
         return mock_run.call_args[0][0], reader
 
     async def test_codex_session_is_not_resumed_by_claude(
-        self, repo: TaskRepository, tmp_path
+        self, repo: TaskRepository, session_repo: SessionRepository
     ) -> None:
-        run_config, reader = await self._run_followup(repo, tmp_path, "codex")
+        run_config, reader = await self._run_followup(repo, session_repo, "codex")
 
         assert run_config.session_id is None
         reader.read.assert_called_once_with("codex", "01a1359d-codex-rollout")
         assert "morning BP 137/87" in run_config.prompt
         assert run_config.prompt.endswith("Daily check-in")
 
-    async def test_same_backend_session_is_resumed(self, repo: TaskRepository, tmp_path) -> None:
-        run_config, reader = await self._run_followup(repo, tmp_path, "claude")
+    async def test_same_backend_session_is_resumed(
+        self, repo: TaskRepository, session_repo: SessionRepository
+    ) -> None:
+        run_config, reader = await self._run_followup(repo, session_repo, "claude")
 
         assert run_config.session_id == "01a1359d-codex-rollout"
         assert run_config.prompt == "Daily check-in"
