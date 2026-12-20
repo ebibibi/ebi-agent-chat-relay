@@ -12,6 +12,7 @@ from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.pages_repo import PageRepository
 from claude_discord.database.switches_repo import SwitchRepository
 from claude_discord.ext.api_server import ApiServer
+from tests.console_http import console_http
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -52,7 +53,7 @@ async def console_client(tmp_path, repo, monkeypatch):
     await work.init_db()
     auth = ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN))
     server = ConsoleServer(_api(repo), work, auth, port=0)
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         yield client
 
 

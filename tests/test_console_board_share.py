@@ -9,6 +9,7 @@ from claude_code_core.codex_runner import CodexRunner
 from claude_discord.console.auth import SESSION_COOKIE, ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import CSRF_HEADER, ConsoleServer
 from claude_discord.ext.api_server import ApiServer
+from tests.console_http import console_http
 
 
 async def test_board_share(tmp_path, monkeypatch):
@@ -30,7 +31,7 @@ async def test_board_share(tmp_path, monkeypatch):
         return {"X-Board-Key": CodexRunner(thread_id=thread)._build_env()["CCDB_BOARD_KEY"]}
 
     async with (
-        TestClient(TestServer(console.app)) as user,
+        console_http(console) as user,
         TestClient(TestServer(api.app)) as agent,
     ):
         assert (await user.post(grant, headers=csrf)).status == 401

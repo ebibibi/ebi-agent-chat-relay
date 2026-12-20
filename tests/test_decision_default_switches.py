@@ -20,6 +20,7 @@ from claude_discord.console.server import ConsoleServer
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.models import init_db
 from claude_discord.database.settings_repo import SettingsRepository
+from tests.console_http import console_http
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -146,7 +147,7 @@ async def client(repo, tmp_path):
         repo, env_backend="claude", env_model_for_claude="", env_model_for_codex=""
     )
     console = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(console.app)) as c:
+    async with console_http(console) as c:
         yield c
 
 

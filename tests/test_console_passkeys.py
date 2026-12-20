@@ -6,7 +6,7 @@ from dataclasses import replace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
+from aiohttp.test_utils import TestClient
 
 from claude_discord.console.auth import (
     SESSION_COOKIE,
@@ -18,6 +18,7 @@ from claude_discord.console.passkey_store import PasskeyStore
 from claude_discord.console.passkeys import PasskeyError, PasskeyService
 from claude_discord.console.server import CSRF_HEADER, ConsoleServer
 from claude_discord.console.work_repo import WorkItemRepository
+from tests.console_http import console_api, console_http
 
 from .soft_authenticator import SoftAuthenticator
 
@@ -67,17 +68,11 @@ async def console(tmp_path):
     await repo.init_db()
     store = PasskeyStore(db)
     await store.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     service = PasskeyService(store)
     authenticator = ConsoleAuthenticator(ConsoleAuthConfig(), sessions=store)
     server = ConsoleServer(api, repo, authenticator, port=0, passkeys=service)
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         yield Console(client, service)
 
 
@@ -334,7 +329,7 @@ async def test_only_a_passkey_or_the_token_manages_passkeys(tmp_path) -> None:
     authenticator = ConsoleAuthenticator(ConsoleAuthConfig(), sessions=store)
     authenticator.identify = AsyncMock(return_value="owner@example.com")  # an Access identity
     server = ConsoleServer(api, repo, authenticator, port=0, passkeys=service)
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         headers = {"Host": HOST, CSRF_HEADER: "1"}
         assert (await client.post("/console/api/passkeys/invite", headers=headers)).status == 403
         assert (await client.get("/console/api/passkeys", headers=headers)).status == 403
@@ -383,7 +378,7 @@ async def test_the_last_passkey_can_go_when_oidc_is_another_way_in(
     authenticator = ConsoleAuthenticator(config, sessions=store)
     authenticator.identify = AsyncMock(return_value="passkey:laptop")
     server = ConsoleServer(MagicMock(), repo, authenticator, port=0, passkeys=PasskeyService(store))
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         gone = await client.delete(f"/console/api/passkeys/{only.id}", headers=HEADERS)
         assert gone.status == status
 
@@ -411,7 +406,7 @@ async def _oidc_console(tmp_path, config: ConsoleAuthConfig):
 
 async def test_an_oidc_session_cannot_add_devices_by_default(tmp_path) -> None:
     _, server = await _oidc_console(tmp_path, OIDC_ONLY)
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         invite = await client.post("/console/api/passkeys/invite", headers=HEADERS)
         assert invite.status == 403
 
@@ -422,7 +417,7 @@ async def test_an_opted_in_oidc_session_adds_devices_but_cannot_remove_them(tmp_
     OIDC session. Removing passkeys stays with a passkey session."""
     config = replace(OIDC_ONLY, oidc_adds_passkeys=True)
     store, server = await _oidc_console(tmp_path, config)
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         invite = await client.post("/console/api/passkeys/invite", headers=HEADERS)
         assert invite.status == 200
         assert (await invite.json())["code"]
@@ -436,7 +431,7 @@ async def test_the_opt_in_does_not_extend_to_access_identities(tmp_path) -> None
     config = replace(OIDC_ONLY, oidc_adds_passkeys=True)
     _, server = await _oidc_console(tmp_path, config)
     server.auth.identify = AsyncMock(return_value="owner@example.com")  # Cloudflare Access
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         invite = await client.post("/console/api/passkeys/invite", headers=HEADERS)
         assert invite.status == 403
 

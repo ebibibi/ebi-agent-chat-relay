@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import quote
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.conversations import ConversationRepository
@@ -18,6 +17,7 @@ from claude_discord.console.surface import ConsoleFrontend
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.frontend_thread_repo import FrontendThreadRepository
 from claude_discord.database.models import init_db
+from tests.console_http import console_api, console_http
 
 TOKEN = "k" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -89,15 +89,10 @@ async def env(tmp_path):
         run_session=run_session,
     )
 
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
+    api = console_api()
     chat_cog = MagicMock()
     chat_cog.spawn_session = AsyncMock()
     api.bot.cogs = {"ClaudeChatCog": chat_cog}
-    api._running_thread_ids.return_value = set()
     console = ConsoleServer(
         api,
         work,
@@ -106,7 +101,7 @@ async def env(tmp_path):
         conversations=conversations,
         host_session=host,
     )
-    async with TestClient(TestServer(console.app)) as client:
+    async with console_http(console) as client:
         try:
             yield SimpleNamespace(
                 client=client,

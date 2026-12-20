@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp import web
@@ -32,6 +32,7 @@ from claude_discord.review_deck import (
     parse_submission,
     result_message,
 )
+from tests.console_http import console_api, console_http
 
 THREAD = 1576734515441696819  # larger than 2**53, as real thread ids are
 TOKEN = "t" * 40
@@ -401,19 +402,13 @@ async def test_only_images_can_be_uploaded(rest) -> None:
 async def console(tmp_path, repo):
     work = WorkItemRepository(str(tmp_path / "sessions.db"))
     await work.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
+    api = console_api()
     api.decision_repo = None
     api.page_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
     api.review_repo = repo
     server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
     server._deliver = AsyncMock(return_value=web.json_response({"status": "delivered"}, status=202))
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         yield client, server
 
 

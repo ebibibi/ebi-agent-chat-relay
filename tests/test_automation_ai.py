@@ -22,6 +22,7 @@ from claude_discord.database.models import init_db
 from claude_discord.database.settings_repo import SettingsRepository
 from claude_discord.ext.api_server import ApiServer
 from claude_discord.turn_ai import TurnAI
+from tests.console_http import console_api, console_http
 from tests.test_console_spawn import native  # noqa: F401  (fixture)
 
 TOKEN = "t" * 40
@@ -239,16 +240,10 @@ async def console(tmp_path, settings):
     db = str(tmp_path / "w.db")
     work = WorkItemRepository(db)
     await work.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     api.components.backend_settings = settings
     server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         yield client, settings
 
 
@@ -302,16 +297,10 @@ async def console_jobs(tmp_path, settings, monkeypatch):
     db = str(tmp_path / "w.db")
     work = WorkItemRepository(db)
     await work.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     api.components.backend_settings = settings
     server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         yield client, settings, state
 
 

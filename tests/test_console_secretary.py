@@ -4,10 +4,9 @@ trial metrics (docs/console.md, ADR-0024)."""
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from unittest.mock import MagicMock
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
+from aiohttp.test_utils import TestClient
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.secretary import (
@@ -23,6 +22,7 @@ from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.decision_repo import DecisionRequestRepository
 from claude_discord.decision_request import parse_request
 from claude_discord.thread_marker import OUTCOME_WAITING
+from tests.console_http import console_api, console_http
 from tests.console_sessions import AUTH, WRITE
 from tests.console_sessions import env as env
 from tests.console_sessions import settle as _settle
@@ -318,13 +318,7 @@ async def _client(tmp_path) -> TestClient:
     await work.init_db()
     events = SecretaryEventRepository(db)
     await events.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     console = ConsoleServer(
         api,
         work,
@@ -332,7 +326,7 @@ async def _client(tmp_path) -> TestClient:
         port=0,
         secretary_events=events,
     )
-    client = TestClient(TestServer(console.app))
+    client = console_http(console)
     await client.start_server()
     return client
 

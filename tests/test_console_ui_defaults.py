@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import ConsoleServer
@@ -15,6 +14,7 @@ from claude_discord.console.ui_defaults import (
     ui_defaults,
 )
 from claude_discord.console.work_repo import WorkItemRepository
+from tests.console_http import console_http
 
 TOKEN = "k" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -56,7 +56,7 @@ async def client(tmp_path):
     api.bot.cogs = {}
     api._running_thread_ids.return_value = set()
     console = ConsoleServer(api, repo, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(console.app)) as c:
+    async with console_http(console) as c:
         yield c
 
 

@@ -9,11 +9,11 @@ from html.parser import HTMLParser
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import CSRF_HEADER, ConsoleServer, maybe_start_console
 from claude_discord.console.work_repo import WorkItemRepository
+from tests.console_http import console_api, console_http
 
 TOKEN = "k" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -24,15 +24,9 @@ WRITE = {**AUTH, CSRF_HEADER: "1"}
 async def client(tmp_path):
     repo = WorkItemRepository(str(tmp_path / "sessions.db"))
     await repo.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     console = ConsoleServer(api, repo, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(console.app)) as c:
+    async with console_http(console) as c:
         yield c
 
 

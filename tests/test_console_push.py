@@ -28,6 +28,7 @@ from claude_discord.console.push import (
     load_vapid,
     payload,
 )
+from tests.console_http import console_api, console_http
 
 FCM = "https://fcm.googleapis.com/fcm/send/abc"
 APPLE = "https://web.push.apple.com/QGx"
@@ -273,15 +274,9 @@ async def _console(tmp_path: Path, monkeypatch, *, key: bool):
     await work.init_db()
     state_repo = ConsoleStateRepository(db)
     await state_repo.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
+    api = console_api()
     api.wait_repo = None
     api.decision_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
     return ConsoleServer(
         api,
         work,
@@ -294,7 +289,7 @@ async def _console(tmp_path: Path, monkeypatch, *, key: bool):
 async def test_without_a_key_nothing_changes(tmp_path, monkeypatch) -> None:
     console = await _console(tmp_path, monkeypatch, key=False)
     assert console.push is None
-    client = TestClient(TestServer(console.app))
+    client = console_http(console)
     await client.start_server()
     headers = {"Authorization": "Bearer tok", "X-Console-Request": "1"}
     try:
@@ -322,7 +317,7 @@ async def test_a_device_subscribes_behind_the_consoles_authentication(
         return 201
 
     console.push._send = send
-    client = TestClient(TestServer(console.app))
+    client = console_http(console)
     await client.start_server()
     headers = {"Authorization": "Bearer tok", "X-Console-Request": "1"}
     body = {"subscription": {"endpoint": FCM, "keys": KEYS}, "lang": "en"}

@@ -5,13 +5,12 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from aiohttp.test_utils import TestClient, TestServer
-
 from claude_code_core.types import RateLimitInfo
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import ConsoleServer
 from claude_discord.console.usage import UsageReader, backend_entry
 from claude_discord.console.work_repo import WorkItemRepository
+from tests.console_http import console_http
 
 NOW = 1_000_000.0
 TOKEN = "k" * 40
@@ -138,7 +137,7 @@ async def test_the_endpoint_requires_auth_and_returns_backends(tmp_path) -> None
         port=0,
         usage=UsageReader(usage_repo=usage_repo, clock=lambda: NOW),
     )
-    async with TestClient(TestServer(console.app)) as client:
+    async with console_http(console) as client:
         assert (await client.get("/console/api/usage")).status == 401
         response = await client.get(
             "/console/api/usage", headers={"Authorization": f"Bearer {TOKEN}"}
@@ -154,7 +153,7 @@ async def test_the_endpoint_answers_without_a_reader(tmp_path) -> None:
     console = ConsoleServer(
         MagicMock(), repo, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0
     )
-    async with TestClient(TestServer(console.app)) as client:
+    async with console_http(console) as client:
         response = await client.get(
             "/console/api/usage", headers={"Authorization": f"Bearer {TOKEN}"}
         )
