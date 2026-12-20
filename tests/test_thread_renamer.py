@@ -2,24 +2,13 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+import asyncio
+from unittest.mock import patch
 
 import pytest
 
 from claude_discord.discord_ui.thread_renamer import suggest_title
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _make_proc(stdout: bytes, returncode: int = 0) -> MagicMock:
-    proc = MagicMock()
-    proc.communicate = AsyncMock(return_value=(stdout, b""))
-    proc.kill = MagicMock()
-    proc.returncode = returncode
-    return proc
-
+from tests.subprocess_helpers import mock_subprocess
 
 # ---------------------------------------------------------------------------
 # Normal cases
@@ -29,47 +18,41 @@ def _make_proc(stdout: bytes, returncode: int = 0) -> MagicMock:
 class TestSuggestTitleNormal:
     @pytest.mark.asyncio
     async def test_returns_title_from_claude(self):
-        proc = _make_proc(b"Fix authentication bug\n")
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(b"Fix authentication bug\n"):
             result = await suggest_title("Help me fix the login system")
         assert result == "Fix authentication bug"
 
     @pytest.mark.asyncio
     async def test_strips_surrounding_whitespace(self):
-        proc = _make_proc(b"  Refactor database layer  \n")
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(b"  Refactor database layer  \n"):
             result = await suggest_title("Please refactor the DB code")
         assert result == "Refactor database layer"
 
     @pytest.mark.asyncio
     async def test_strips_surrounding_quotes(self):
         # Some models wrap the title in quotes
-        proc = _make_proc(b'"Add dark mode support"\n')
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(b'"Add dark mode support"\n'):
             result = await suggest_title("Add dark mode")
         assert result == "Add dark mode support"
 
     @pytest.mark.asyncio
     async def test_truncates_to_90_chars(self):
         long_title = "A" * 100
-        proc = _make_proc(long_title.encode())
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(long_title.encode()):
             result = await suggest_title("some request")
         assert result is not None
         assert len(result) <= 90
 
     @pytest.mark.asyncio
     async def test_uses_custom_claude_command(self):
-        proc = _make_proc(b"Custom command title\n")
-        with patch("asyncio.create_subprocess_exec", return_value=proc) as mock_exec:
+        with mock_subprocess(b"Custom command title\n") as mock_exec:
             await suggest_title("request", claude_command="/usr/local/bin/claude")
         call_args = mock_exec.call_args[0]
         assert call_args[0] == "/usr/local/bin/claude"
 
     @pytest.mark.asyncio
     async def test_passes_model_haiku_by_default(self):
-        proc = _make_proc(b"Some Title\n")
-        with patch("asyncio.create_subprocess_exec", return_value=proc) as mock_exec:
+        with mock_subprocess(b"Some Title\n") as mock_exec:
             await suggest_title("some request")
         args = mock_exec.call_args[0]
         assert "--model" in args
@@ -78,8 +61,7 @@ class TestSuggestTitleNormal:
 
     @pytest.mark.asyncio
     async def test_prompt_contains_user_message(self):
-        proc = _make_proc(b"Some Title\n")
-        with patch("asyncio.create_subprocess_exec", return_value=proc) as mock_exec:
+        with mock_subprocess(b"Some Title\n") as mock_exec:
             await suggest_title("please help me with authentication")
         argv = mock_exec.call_args[0]
         prompt_arg = argv[-1]
@@ -100,48 +82,42 @@ class TestSuggestTitleOutputCleaning:
     @pytest.mark.asyncio
     async def test_multiline_output_uses_first_line(self):
         """If Claude outputs multiple lines, only the first non-empty line is used."""
-        proc = _make_proc(b"Fix authentication bug\nHere is the title I suggest.\n")
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(b"Fix authentication bug\nHere is the title I suggest.\n"):
             result = await suggest_title("Help me fix the login system")
         assert result == "Fix authentication bug"
 
     @pytest.mark.asyncio
     async def test_strips_title_prefix(self):
         """Strip 'Title: ' prefix that some models add."""
-        proc = _make_proc(b"Title: Fix authentication bug\n")
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(b"Title: Fix authentication bug\n"):
             result = await suggest_title("Help me fix the login system")
         assert result == "Fix authentication bug"
 
     @pytest.mark.asyncio
     async def test_strips_japanese_title_prefix(self):
         """Strip 'タイトル: ' prefix."""
-        proc = _make_proc("タイトル: 認証バグの修正\n".encode())
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess("タイトル: 認証バグの修正\n".encode()):
             result = await suggest_title("ログインシステムを直してください")
         assert result == "認証バグの修正"
 
     @pytest.mark.asyncio
     async def test_strips_markdown_bold(self):
         """Strip markdown **bold** formatting."""
-        proc = _make_proc(b"**Fix authentication bug**\n")
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(b"**Fix authentication bug**\n"):
             result = await suggest_title("Help me fix the login system")
         assert result == "Fix authentication bug"
 
     @pytest.mark.asyncio
     async def test_strips_heres_a_title_prefix(self):
         """Strip verbose preamble like 'Here's a title: ...'."""
-        proc = _make_proc(b"Here's a title: Fix authentication bug\n")
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(b"Here's a title: Fix authentication bug\n"):
             result = await suggest_title("Help me fix the login system")
         assert result == "Fix authentication bug"
 
     @pytest.mark.asyncio
     async def test_skips_blank_leading_lines(self):
         """Skip blank leading lines and take the first non-empty line."""
-        proc = _make_proc(b"\n\nFix authentication bug\n")
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(b"\n\nFix authentication bug\n"):
             result = await suggest_title("Help me fix the login system")
         assert result == "Fix authentication bug"
 
@@ -151,8 +127,7 @@ class TestSuggestTitleOutputCleaning:
         header = "\u2605 Insight \u2500\u2500\u2500\u2500\u2500\n"
         sep = "\u2500\u2500\u2500\u2500\u2500\n"
         output = header + "- some educational point\n" + sep + "\nFix authentication bug\n"
-        proc = _make_proc(output.encode())
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(output.encode()):
             result = await suggest_title("Help me fix the login system")
         assert result == "Fix authentication bug"
 
@@ -162,8 +137,7 @@ class TestSuggestTitleOutputCleaning:
         header = "`\u2605 Insight \u2500\u2500\u2500\u2500\u2500`\n"
         sep = "`\u2500\u2500\u2500\u2500\u2500`\n"
         output = header + "- some educational point\n" + sep + "\nFix authentication bug\n"
-        proc = _make_proc(output.encode())
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(output.encode()):
             result = await suggest_title("Help me fix the login system")
         assert result == "Fix authentication bug"
 
@@ -173,8 +147,7 @@ class TestSuggestTitleOutputCleaning:
         header = "`\u2605 Insight \u2500\u2500\u2500\u2500\u2500`\n"
         sep = "`\u2500\u2500\u2500\u2500\u2500`\n"
         output = header + "- some educational point\n" + sep
-        proc = _make_proc(output.encode())
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(output.encode()):
             result = await suggest_title("Help me fix the login system")
         assert result is None
 
@@ -192,16 +165,14 @@ class TestSuggestTitleEdgeCases:
 
     @pytest.mark.asyncio
     async def test_empty_claude_output_returns_none(self):
-        proc = _make_proc(b"")
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess(b""):
             result = await suggest_title("some request")
         assert result is None
 
     @pytest.mark.asyncio
     async def test_long_input_message_is_truncated_before_sending(self):
         """Very long messages should be truncated in the prompt."""
-        proc = _make_proc(b"Title\n")
-        with patch("asyncio.create_subprocess_exec", return_value=proc) as mock_exec:
+        with mock_subprocess(b"Title\n") as mock_exec:
             await suggest_title("X" * 5000)
         prompt_arg = mock_exec.call_args[0][2]
         # The embedded message portion should not exceed 2000 chars
@@ -216,32 +187,11 @@ class TestSuggestTitleEdgeCases:
 class TestSuggestTitleErrors:
     @pytest.mark.asyncio
     async def test_returns_none_on_timeout(self):
-        """asyncio.TimeoutError from the task is re-raised by asyncio.wait_for and handled.
+        """Return no title when the first communicate call times out."""
 
-        We raise asyncio.TimeoutError directly from the mock communicate coroutine —
-        the same exception type that asyncio.wait_for raises on a real timeout.
-        In Python 3.10, asyncio.TimeoutError != builtins.TimeoutError, so raising
-        the correct type is essential for testing the right code path.
-
-        Using real asyncio timing (asyncio.sleep + patched _TIMEOUT_SECONDS) is
-        unreliable on Python 3.10 under pytest-asyncio because the CancelledError
-        propagation path through asyncio.wait_for can bypass our except clause.
-        """
-
-        proc = _make_proc(b"")
-        call_count = 0
-
-        async def _timeout_on_first_call():
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
-                # asyncio.wait_for re-raises exceptions from inside the task,
-                # so this is equivalent to a real wait_for timeout firing.
-                raise TimeoutError()
-            return b"", b""
-
-        proc.communicate = _timeout_on_first_call
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess() as spawn:
+            proc = spawn.return_value
+            proc.communicate.side_effect = [TimeoutError, (b"", b"")]
             result = await suggest_title("some request")
         assert result is None
 
@@ -257,9 +207,8 @@ class TestSuggestTitleErrors:
     @pytest.mark.asyncio
     async def test_passes_env_to_subprocess(self):
         """When env dict is provided, it is forwarded to create_subprocess_exec."""
-        proc = _make_proc(b"Title from custom env\n")
         custom_env = {"CLAUDE_CODE_USE_FOUNDRY": "1", "PATH": "/usr/bin"}
-        with patch("asyncio.create_subprocess_exec", return_value=proc) as mock_exec:
+        with mock_subprocess(b"Title from custom env\n") as mock_exec:
             result = await suggest_title("some request", env=custom_env)
         assert result == "Title from custom env"
         assert mock_exec.call_args[1].get("env") is custom_env
@@ -267,8 +216,7 @@ class TestSuggestTitleErrors:
     @pytest.mark.asyncio
     async def test_no_env_passes_none_to_subprocess(self):
         """When env is not provided, subprocess inherits parent environment (env=None)."""
-        proc = _make_proc(b"Default env title\n")
-        with patch("asyncio.create_subprocess_exec", return_value=proc) as mock_exec:
+        with mock_subprocess(b"Default env title\n") as mock_exec:
             await suggest_title("some request")
         # env keyword should not be set, or should be None
         assert mock_exec.call_args[1].get("env") is None
@@ -276,54 +224,31 @@ class TestSuggestTitleErrors:
     @pytest.mark.asyncio
     async def test_returns_none_on_nonzero_exit_code(self):
         """CLI errors (e.g. bad model) should not become thread titles."""
-        proc = _make_proc(
+        with mock_subprocess(
             b"There's an issue with the selected model (claude-haiku-4-5).",
             returncode=1,
-        )
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        ):
             result = await suggest_title("some request")
         assert result is None
 
     @pytest.mark.asyncio
     async def test_kills_process_on_timeout(self):
         """After builtin TimeoutError, proc.kill() and cleanup communicate() are called."""
-        proc = _make_proc(b"")
-        call_count = 0
-
-        async def _timeout_on_first_call():
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
-                raise TimeoutError()
-            return b"", b""
-
-        proc.communicate = _timeout_on_first_call
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess() as spawn:
+            proc = spawn.return_value
+            proc.communicate.side_effect = [TimeoutError, (b"", b"")]
             await suggest_title("some request")
         proc.kill.assert_called_once()
+        assert proc.communicate.await_count == 2
 
     @pytest.mark.asyncio
     async def test_kills_process_on_asyncio_timeout(self):
-        """asyncio.TimeoutError (raised by asyncio.wait_for on real timeout) is caught.
+        """Reap the process when communicate raises asyncio.TimeoutError."""
 
-        On Python 3.10, asyncio.TimeoutError != builtins.TimeoutError — they have
-        separate inheritance chains. A plain 'except TimeoutError:' misses asyncio's
-        version, leaving the subprocess alive. This test reproduces that scenario by
-        raising asyncio.TimeoutError directly from the mock communicate coroutine.
-        """
-
-        proc = _make_proc(b"")
-        call_count = 0
-
-        async def _asyncio_timeout_on_first_call():
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
-                raise TimeoutError()
-            return b"", b""
-
-        proc.communicate = _asyncio_timeout_on_first_call
-        with patch("asyncio.create_subprocess_exec", return_value=proc):
+        with mock_subprocess() as spawn:
+            proc = spawn.return_value
+            proc.communicate.side_effect = [asyncio.TimeoutError, (b"", b"")]
             result = await suggest_title("some request")
         assert result is None
         proc.kill.assert_called_once()
+        assert proc.communicate.await_count == 2

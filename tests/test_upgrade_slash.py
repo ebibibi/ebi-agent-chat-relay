@@ -11,15 +11,13 @@ The slash command should:
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import discord
 from discord.ext import commands
 
 from claude_discord.cogs.auto_upgrade import AutoUpgradeCog, UpgradeConfig
-
-_PATCH_EXEC = "asyncio.create_subprocess_exec"
-_PATCH_WAIT = "asyncio.wait_for"
+from tests.subprocess_helpers import mock_subprocess
 
 
 def _make_bot() -> MagicMock:
@@ -55,13 +53,6 @@ def _make_interaction(channel_id: int = 777) -> MagicMock:
     return interaction
 
 
-def _make_process(returncode: int = 0, stdout: bytes = b"ok") -> MagicMock:
-    proc = MagicMock()
-    proc.returncode = returncode
-    proc.communicate = AsyncMock(return_value=(stdout, b""))
-    return proc
-
-
 class TestUpgradeSlashCommandDisabled:
     async def test_disabled_by_default(self):
         """slash_command_enabled defaults to False — safe by default."""
@@ -89,13 +80,10 @@ class TestUpgradeSlashCommandEnabled:
         cog = AutoUpgradeCog(bot=bot, config=config)
         interaction = _make_interaction()
 
-        proc = _make_process(returncode=0)
-        with (
-            patch(_PATCH_EXEC, return_value=proc),
-            patch(_PATCH_WAIT, new=AsyncMock(return_value=(b"ok", b""))),
-        ):
+        with mock_subprocess() as spawn:
             await cog.upgrade_command.callback(cog, interaction)
 
+        spawn.return_value.communicate.assert_awaited()
         # Thread should have been created in the channel
         interaction.channel.create_thread.assert_awaited_once()
 
@@ -123,11 +111,7 @@ class TestUpgradeSlashCommandEnabled:
         cog = AutoUpgradeCog(bot=bot, config=config)
         interaction = _make_interaction()
 
-        proc = _make_process(returncode=0)
-        with (
-            patch(_PATCH_EXEC, return_value=proc),
-            patch(_PATCH_WAIT, new=AsyncMock(return_value=(b"ok", b""))),
-        ):
+        with mock_subprocess():
             await cog.upgrade_command.callback(cog, interaction)
 
         interaction.response.defer.assert_awaited_once()
@@ -139,11 +123,7 @@ class TestUpgradeSlashCommandEnabled:
         cog = AutoUpgradeCog(bot=bot, config=config)
         interaction = _make_interaction()
 
-        proc = _make_process(returncode=0)
-        with (
-            patch(_PATCH_EXEC, return_value=proc),
-            patch(_PATCH_WAIT, new=AsyncMock(return_value=(b"ok", b""))),
-        ):
+        with mock_subprocess():
             await cog.upgrade_command.callback(cog, interaction)
 
         call_args = interaction.channel.create_thread.call_args
@@ -177,11 +157,7 @@ class TestUpgradeSlashCommandFromThread:
         cog = AutoUpgradeCog(bot=bot, config=config)
         interaction = self._make_thread_interaction()
 
-        proc = _make_process(returncode=0)
-        with (
-            patch(_PATCH_EXEC, return_value=proc),
-            patch(_PATCH_WAIT, new=AsyncMock(return_value=(b"ok", b""))),
-        ):
+        with mock_subprocess():
             await cog.upgrade_command.callback(cog, interaction)
 
         # Thread created in the parent channel, not in the sub-thread
@@ -194,11 +170,7 @@ class TestUpgradeSlashCommandFromThread:
         cog = AutoUpgradeCog(bot=bot, config=config)
         interaction = self._make_thread_interaction()
 
-        proc = _make_process(returncode=0)
-        with (
-            patch(_PATCH_EXEC, return_value=proc),
-            patch(_PATCH_WAIT, new=AsyncMock(return_value=(b"ok", b""))),
-        ):
+        with mock_subprocess():
             await cog.upgrade_command.callback(cog, interaction)
 
         interaction.response.defer.assert_awaited_once()

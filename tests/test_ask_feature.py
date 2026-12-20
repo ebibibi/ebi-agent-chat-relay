@@ -346,14 +346,7 @@ class TestCollectAskAnswersTimeout:
 
     @pytest.mark.asyncio
     async def test_collect_ask_answers_handles_asyncio_timeout(self) -> None:
-        """collect_ask_answers does not raise on asyncio.TimeoutError (Python 3.10 compat).
-
-        On Python 3.10, asyncio.TimeoutError is NOT a subclass of the built-in
-        TimeoutError. If the wait_for call times out, collect_ask_answers must
-        catch the exception and return None (graceful timeout) rather than
-        propagating an unhandled exception to _run_helper.
-        """
-        import asyncio
+        """An expired wait for an answer returns None and removes the controls."""
         from unittest.mock import AsyncMock, MagicMock, patch
 
         from claude_discord.claude.types import AskOption, AskQuestion
@@ -370,12 +363,13 @@ class TestCollectAskAnswersTimeout:
         thread.send = AsyncMock(return_value=mock_msg)
 
         with patch(
-            "claude_discord.discord_ui.ask_handler.asyncio.wait_for",
-            side_effect=asyncio.TimeoutError,
+            "claude_discord.discord_ui.ask_handler.ASK_ANSWER_TIMEOUT",
+            0,
         ):
             result = await collect_ask_answers(thread, [q], session_id="abc123")
 
         assert result is None  # timeout → no answer → returns None
+        mock_msg.edit.assert_awaited_once()
 
 
 class TestCollectAskAnswersMention:
