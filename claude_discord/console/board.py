@@ -7,7 +7,7 @@ can pin it down without either.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -101,6 +101,10 @@ class SessionInfo:
     origin: str | None = None
     #: Tags derived from what started the thread (see ``teams_exporter.source_tags``).
     tags: tuple[str, ...] = ()
+
+
+def item_title(item: Mapping[str, Any]) -> str:
+    return str(item.get("title") or item.get("thread_name") or item.get("id") or "")
 
 
 def clean_title(name: str) -> str:

@@ -191,6 +191,25 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 const $ = (id) => document.getElementById(id);
+function templateLanguage() { return (typeof LANG !== "undefined" && LANG === "en") ? "en" : "ja"; }
+
+// Night instructions select the first blank anywhere. HTML briefs select only in the new text.
+function insertReplyTemplate(box, text, { includeDraft = false } = {}) {
+  const draft = box.value.trimEnd();
+  box.value = draft ? `${draft}\n\n${text}` : text;
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  box.focus();
+  const start = draft && !includeDraft ? draft.length + 2 : 0;
+  const ja = box.value.indexOf("［", start);
+  const at = ja >= 0 ? ja : box.value.indexOf("[", start);
+  if (at < 0) {
+    if (!includeDraft) box.setSelectionRange(box.value.length, box.value.length);
+    return;
+  }
+  const close = box.value.indexOf(ja >= 0 ? "］" : "]", at);
+  box.setSelectionRange(at, close >= 0 ? close + 1 : at);
+}
+
 function toast(msg) {
   const t = h("div", { class: "toast", role: "status", text: msg });
   showToast(t);

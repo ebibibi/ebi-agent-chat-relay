@@ -9,15 +9,14 @@ window.ConsoleHtmlBrief = (() => {
   let template = null;
   let open = null; // { pop, close } while the panel is shown
 
-  function lang() { return (typeof LANG !== "undefined" && LANG === "en") ? "en" : "ja"; }
-  const L = () => lang() === "ja"
+  const L = () => templateLanguage() === "ja"
     ? { title: "HTMLにまとめる依頼", insert: "入れる", cancel: "やめる", hint: "選んだ内容で返信欄に入れます（送信はしません）",
         pick: "選択", project: "［プロジェクト］", failed: "テンプレートを読めませんでした" }
     : { title: "Summarize-as-HTML request", insert: "Insert", cancel: "Cancel", hint: "Puts the text with your picks into the reply box (does not send)",
         pick: "Choice", project: "[project]", failed: "Could not load the template" };
 
   async function load() {
-    if (template === null) template = (await api(`/html-brief?lang=${lang()}`)).template || "";
+    if (template === null) template = (await api(`/html-brief?lang=${templateLanguage()}`)).template || "";
     return template;
   }
 
@@ -48,20 +47,6 @@ window.ConsoleHtmlBrief = (() => {
 
   const withProject = (text, project) => text.replaceAll("{{project}}", project || L().project);
 
-  // Put *text* into *box*: replace an empty box, else add it below what is there; then select
-  // the first blank still left in the inserted part, so typing replaces it.
-  function put(box, text) {
-    const start = box.value.trim() ? box.value.replace(/\s+$/, "").length + 2 : 0;
-    box.value = start ? `${box.value.replace(/\s+$/, "")}\n\n${text}` : text;
-    box.dispatchEvent(new Event("input", { bubbles: true }));
-    box.focus();
-    const ja = box.value.indexOf("［", start);
-    const at = ja >= 0 ? ja : box.value.indexOf("[", start);
-    if (at < 0) { box.setSelectionRange(box.value.length, box.value.length); return; }
-    const close = box.value.indexOf(ja >= 0 ? "］" : "]", at);
-    box.setSelectionRange(at, close >= 0 ? close + 1 : at);
-  }
-
   function closePanel() { if (open) open.close(); }
 
   // One row of segmented buttons per choice blank; the first option starts picked.
@@ -86,7 +71,7 @@ window.ConsoleHtmlBrief = (() => {
         h("div", { class: "hb-label", text: name }),
         h("div", { class: "hb-segs", role: "radiogroup", "aria-label": name }, segs));
     });
-    const done = () => { closePanel(); put(box, withProject(fill(text, blanks, picks), project)); };
+    const done = () => { closePanel(); insertReplyTemplate(box, withProject(fill(text, blanks, picks), project)); };
     const cancel = () => { closePanel(); anchor.focus(); };
     const pop = h("div", { class: "html-brief-pop", role: "dialog", "aria-label": l.title },
       h("div", { class: "hb-title", text: `📄 ${l.title}` }),
@@ -111,12 +96,12 @@ window.ConsoleHtmlBrief = (() => {
     try { text = await load(); } catch { text = ""; }
     if (!text) { toast(l.failed); return; }
     const blanks = anchor ? choices(text) : [];
-    if (!blanks.length) { put(box, withProject(text, project)); return; }
+    if (!blanks.length) { insertReplyTemplate(box, withProject(text, project)); return; }
     panel(box, anchor, text, blanks, project);
   }
 
   function button(box, project) {
-    const label = lang() === "ja" ? "HTMLにまとめる依頼文を入れる（送信はしません）" : "Insert the summarize-as-HTML request (does not send)";
+    const label = templateLanguage() === "ja" ? "HTMLにまとめる依頼文を入れる（送信はしません）" : "Insert the summarize-as-HTML request (does not send)";
     return h("button", { class: "btn html-brief", type: "button", title: label, "aria-label": label, "aria-haspopup": "dialog",
       onclick: (e) => {
         e.preventDefault();

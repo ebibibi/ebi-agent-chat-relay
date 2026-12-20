@@ -23,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ..timestamps import format_timestamp, parse_timestamp
+from .board import item_title
 from .secretary import build_secretary
 
 logger = logging.getLogger(__name__)
@@ -90,10 +91,6 @@ STATUS_ICON = {
 }
 
 
-def _title(item: Mapping[str, Any]) -> str:
-    return str(item.get("title") or item.get("thread_name") or item.get("id") or "")
-
-
 def _link(item_id: str, base_url: str) -> str:
     return f"{base_url.rstrip('/')}/#focus/{item_id}"
 
@@ -150,7 +147,7 @@ async def build_morning_brief(
         "done": [
             {
                 "id": i["id"],
-                "title": _title(i),
+                "title": item_title(i),
                 "candidate": i.get("status") == "candidate",
                 "link": _link(i["id"], base_url),
             }
@@ -197,7 +194,7 @@ def _night(
         out.append(
             {
                 "id": entry.get("id"),
-                "title": _title(item) if item else entry.get("title"),
+                "title": item_title(item) if item else entry.get("title"),
                 "status": (item or {}).get("status"),
                 "link": _link(str(entry.get("id")), base_url),
             }
@@ -220,7 +217,7 @@ async def _continuing(
         doing = str(lines[0]) if lines else None
     return {
         "id": item["id"],
-        "title": _title(item),
+        "title": item_title(item),
         "doing": doing,
         "link": _link(str(item["id"]), base_url),
     }
