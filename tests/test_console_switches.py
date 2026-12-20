@@ -94,6 +94,8 @@ async def test_setting_the_default_still_counts_as_set(repo) -> None:
     ("slug", "body", "message"),
     [
         ("Bad", DEFINITION, "slug"),
+        ("ok", {**DEFINITION, "title": None}, "title is required"),
+        ("ok", {**DEFINITION, "switches": [None]}, "each switch must be a JSON object"),
         ("ok", {**DEFINITION, "extra": 1}, "unknown fields"),
         ("ok", {**DEFINITION, "title": ""}, "title is required"),
         ("ok", {**DEFINITION, "switches": []}, "non-empty"),
@@ -123,6 +125,13 @@ async def test_setting_the_default_still_counts_as_set(repo) -> None:
 async def test_invalid_definitions_are_refused(repo, slug, body, message) -> None:
     with pytest.raises(SwitchError, match=message):
         await repo.put_group(slug, body)
+
+
+async def test_null_descriptions_are_empty(repo) -> None:
+    switch = {"id": "x", "label": " X ", "description": None}
+    group = await repo.put_group("ok", {"title": "T", "description": None, "switches": [switch]})
+    assert group.description == group.switches[0].description == ""
+    assert group.switches[0].label == "X"
 
 
 async def test_the_number_of_groups_is_limited(repo) -> None:

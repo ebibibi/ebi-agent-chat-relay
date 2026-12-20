@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from claude_discord.console import goals as gl
+from tests.panel_clients import page_repo
 from tests.test_console_boards import (
     API,
     AUTH,
@@ -16,12 +17,11 @@ from tests.test_console_boards import (
     preview,
 )
 from tests.test_console_boards import console as board_console
-from tests.test_console_boards import repo as pages
 from tests.test_console_goals_api import notes as vault_notes
 from tests.test_console_goals_api import setup
 
 console = board_console
-repo = pages
+repo = page_repo
 notes = vault_notes
 URL = API + "/pages/goals-preview"
 

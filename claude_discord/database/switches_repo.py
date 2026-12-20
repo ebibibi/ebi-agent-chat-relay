@@ -19,6 +19,7 @@ from typing import Any
 from claude_code_core import sqlite_pool
 
 from ..timestamps import now_timestamp
+from .panel_fields import PanelFields
 
 MAX_GROUPS = 20
 MAX_SWITCHES = 50
@@ -27,7 +28,6 @@ MAX_LABEL_CHARS = 80
 MAX_DESCRIPTION_CHARS = 500
 MAX_CHANGED_BY_CHARS = 60
 
-_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _ID = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
 _GROUP_FIELDS = frozenset({"title", "description", "switches"})
 _SWITCH_FIELDS = frozenset({"id", "label", "description", "default"})
@@ -62,6 +62,10 @@ class SwitchError(ValueError):
 
 class SwitchNotFoundError(LookupError):
     """The group or switch a request names does not exist."""
+
+
+_validate = PanelFields(SwitchError, null_as_empty=True)
+check_slug = _validate.check_slug
 
 
 @dataclass(frozen=True)
@@ -108,35 +112,6 @@ class SwitchGroup:
         }
 
 
-def _object(body: Any, allowed: frozenset[str], what: str = "the body") -> dict[str, Any]:
-    if not isinstance(body, dict):
-        raise SwitchError(f"{what} must be a JSON object")
-    unknown = sorted(set(body) - allowed)
-    if unknown:
-        raise SwitchError(f"unknown fields: {', '.join(unknown)}")
-    return body
-
-
-def _text(body: dict[str, Any], field: str, limit: int, *, required: bool = False) -> str:
-    value = body.get(field, "")
-    if value is None:
-        value = ""
-    if not isinstance(value, str):
-        raise SwitchError(f"{field} must be a string")
-    text = value.strip()
-    if required and not text:
-        raise SwitchError(f"{field} is required")
-    if len(text) > limit:
-        raise SwitchError(f"{field} must be at most {limit} characters")
-    return text
-
-
-def check_slug(slug: str) -> str:
-    if not _SLUG.fullmatch(slug):
-        raise SwitchError("slug must be lowercase letters, digits and hyphens (at most 40)")
-    return slug
-
-
 def check_id(switch_id: object) -> str:
     if not isinstance(switch_id, str) or not _ID.fullmatch(switch_id):
         raise SwitchError("id must be 1-64 letters, digits, '_', '.', ':' or '-'")
@@ -152,7 +127,7 @@ def _definitions(raw: Any) -> list[tuple[str, str, str, bool]]:
     seen: set[str] = set()
     result = []
     for entry in raw:
-        fields = _object(entry, _SWITCH_FIELDS, "each switch")
+        fields = _validate.object(entry, _SWITCH_FIELDS, "each switch")
         switch_id = check_id(fields.get("id"))
         if switch_id in seen:
             raise SwitchError(f"duplicate switch id: {switch_id}")
@@ -160,8 +135,8 @@ def _definitions(raw: Any) -> list[tuple[str, str, str, bool]]:
         default = fields.get("default", False)
         if not isinstance(default, bool):
             raise SwitchError("default must be true or false")
-        label = _text(fields, "label", MAX_LABEL_CHARS, required=True)
-        description = _text(fields, "description", MAX_DESCRIPTION_CHARS)
+        label = _validate.text(fields, "label", MAX_LABEL_CHARS, required=True)
+        description = _validate.text(fields, "description", MAX_DESCRIPTION_CHARS)
         result.append((switch_id, label, description, default))
     return result
 
@@ -223,9 +198,9 @@ class SwitchRepository:
     async def put_group(self, slug: str, body: Any) -> SwitchGroup:
         """Create the group or replace its definition, keeping every value a person set."""
         check_slug(slug)
-        fields = _object(body, _GROUP_FIELDS)
-        title = _text(fields, "title", MAX_TITLE_CHARS, required=True)
-        description = _text(fields, "description", MAX_DESCRIPTION_CHARS)
+        fields = _validate.object(body, _GROUP_FIELDS)
+        title = _validate.text(fields, "title", MAX_TITLE_CHARS, required=True)
+        description = _validate.text(fields, "description", MAX_DESCRIPTION_CHARS)
         switches = _definitions(fields.get("switches"))
         now = now_timestamp()
         async with sqlite_pool.write(self._db_path) as db:
@@ -272,11 +247,11 @@ class SwitchRepository:
         """Turn one switch on or off. *changed_by*, when given, overrides the body's."""
         check_slug(slug)
         check_id(switch_id)
-        fields = _object(body, _CHANGE_FIELDS)
+        fields = _validate.object(body, _CHANGE_FIELDS)
         value = fields.get("value")
         if not isinstance(value, bool):
             raise SwitchError("value must be true or false")
-        who = changed_by or _text(fields, "changed_by", MAX_CHANGED_BY_CHARS) or "api"
+        who = changed_by or _validate.text(fields, "changed_by", MAX_CHANGED_BY_CHARS) or "api"
         who = who[:MAX_CHANGED_BY_CHARS]
         async with sqlite_pool.write(self._db_path) as db:
             cursor = await db.execute(

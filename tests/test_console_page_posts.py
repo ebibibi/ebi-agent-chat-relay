@@ -16,14 +16,14 @@ from aiohttp import web
 from claude_discord.database import page_files
 from claude_discord.database.pages_repo import (
     PageError,
-    PageRepository,
     count_chars,
 )
-from tests.panel_clients import AUTH, WRITE
+from tests.panel_clients import AUTH, WRITE, page_repo
 from tests.panel_clients import console_client as console_client
 from tests.panel_clients import legacy_page_repo as legacy_page_repo
-from tests.panel_clients import page_repo as page_repo
 from tests.panel_clients import rest_client as rest_client
+
+repo = page_repo
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
@@ -31,11 +31,6 @@ MP4 = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 64
 MOV = b"\x00\x00\x00\x14ftypqt  " + b"\x00" * 64
 WEBM = b"\x1a\x45\xdf\xa3" + b"\x00" * 64
 HTML = b"<html><script>alert(1)</script></html>"
-
-
-@pytest.fixture
-def repo(page_repo) -> PageRepository:
-    return page_repo
 
 
 async def _upload(rest, data: bytes, content_type: str, name: str = "clip") -> web.Response:

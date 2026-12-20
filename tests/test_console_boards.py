@@ -15,24 +15,17 @@ from claude_discord.database.pages_boards import get_board, put_board
 from claude_discord.database.pages_repo import PageError, PageNotFoundError, PageRepository
 from claude_discord.database.settings_repo import SettingsRepository
 from tests.console_http import console_api, console_http
+from tests.panel_clients import AUTH, TOKEN, WRITE, page_repo
 from tests.panel_clients import rest_client as rest_client
 
-TOKEN = "t" * 40
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
-WRITE = {**AUTH, "X-Console-Request": "1"}
+repo = page_repo
+
 API = "/console/api"
 BOARD: dict[str, Any] = {
     "schema": 1,
     "count": 3,
     "sections": [{"id": "a", "widgets": [{"type": "stat", "label": "Sales", "value": 1}]}],
 }
-
-
-@pytest.fixture
-async def repo(tmp_path) -> PageRepository:
-    pages = PageRepository(str(tmp_path / "sessions.db"))
-    await pages.init_db()
-    return pages
 
 
 @pytest.fixture
