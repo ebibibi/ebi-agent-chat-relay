@@ -8,7 +8,6 @@ from unittest.mock import MagicMock
 
 import aiosqlite
 import pytest
-from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from claude_code_core import sqlite_pool
@@ -18,7 +17,7 @@ from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.pages_boards import get_board, put_board
 from claude_discord.database.pages_repo import PageError, PageNotFoundError, PageRepository
 from claude_discord.database.settings_repo import SettingsRepository
-from claude_discord.ext import pages_api
+from tests.panel_clients import rest_client as rest_client
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -70,17 +69,6 @@ async def console(tmp_path, repo, monkeypatch):
     server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
     async with TestClient(TestServer(server.app)) as client:
         client.console_server = server
-        yield client
-
-
-@pytest.fixture
-async def rest(repo):
-    app = web.Application(client_max_size=64 * 1024 * 1024)
-    app.router.add_get("/b/{slug}/actions", lambda r: pages_api.handle_actions(r, repo))
-    app.router.add_patch("/b/{slug}/actions/{key}", lambda r: pages_api.handle_actions(r, repo))
-    app.router.add_put("/b/{slug}", lambda r: pages_api.handle_put_board(r, repo))
-    app.router.add_get("/b/{slug}", lambda r: pages_api.handle_get_board(r, repo))
-    async with TestClient(TestServer(app)) as client:
         yield client
 
 
@@ -159,18 +147,18 @@ async def test_pages_made_before_kinds_are_lists(tmp_path) -> None:
 async def test_the_api_answers_warnings_and_clear_errors(repo, rest) -> None:
     await repo.put_page("sales", {"title": "Sales", "kind": "board"})
     odd = {"schema": 1, "sections": [{"id": "a", "widgets": [{"type": "map"}]}]}
-    answer = await (await rest.put("/b/sales", json=odd)).json()
+    answer = await (await rest.put("/api/pages/sales/board", json=odd)).json()
     assert answer["status"] == "stored" and "'map'" in answer["warnings"][0]
-    stored = await (await rest.get("/b/sales")).json()
+    stored = await (await rest.get("/api/pages/sales/board")).json()
     assert stored["board"]["sections"][0]["widgets"][0]["unsupported"] is True
 
     for body in (b"{", b"\xff", b"[" * 100_000, b'{"schema": ' + b"9" * 5000 + b"}"):
-        res = await rest.put("/b/sales", data=body)
+        res = await rest.put("/api/pages/sales/board", data=body)
         assert res.status == 400, body[:20]
         assert "error" in await res.json()
-    res = await rest.put("/b/sales", data=b" " * (5 * 1024 * 1024))
+    res = await rest.put("/api/pages/sales/board", data=b" " * (5 * 1024 * 1024))
     assert res.status == 400
-    assert (await rest.put("/b/none", json=BOARD)).status == 404
+    assert (await rest.put("/api/pages/none/board", json=BOARD)).status == 404
 
 
 async def test_without_the_preview_the_console_hides_optional_boards(repo, console) -> None:
@@ -265,7 +253,7 @@ async def test_live_actions(console, repo, rest):
     assert (await post(token="v0")).status == 409
     await put_board(repo, "plan", {**board, "count": 4})
     key = (await (await post()).json())["key"]
-    path = "/b/plan/actions"
+    path = "/api/pages/plan/actions"
     queued = (await (await rest.get(path + "?state=open")).json())["actions"]
     assert len(queued) == 1 and queued[0]["values"] == data["values"]
     result = path + "/" + key
