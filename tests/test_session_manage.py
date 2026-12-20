@@ -6,31 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import discord
 
-from claude_discord.database.repository import SessionRecord
-
-
-def _make_record(
-    thread_id: int = 100,
-    session_id: str = "abc-123",
-    origin: str = "discord",
-    summary: str | None = "Fix login bug",
-    working_dir: str | None = "/home/user",
-    model: str | None = "sonnet",
-    context_window: int | None = None,
-    context_used: int | None = None,
-) -> SessionRecord:
-    return SessionRecord(
-        thread_id=thread_id,
-        session_id=session_id,
-        working_dir=working_dir,
-        model=model,
-        origin=origin,
-        summary=summary,
-        context_window=context_window,
-        context_used=context_used,
-        created_at="2026-02-19 10:00:00",
-        last_used_at="2026-02-19 11:00:00",
-    )
+from .session_helpers import make_record, make_session_repo
 
 
 def _make_thread_interaction(thread_id: int = 12345) -> MagicMock:
@@ -56,11 +32,7 @@ def _make_cog():
 
     bot = MagicMock()
     bot.channel_id = 999
-    repo = MagicMock()
-    repo.get = AsyncMock(return_value=None)
-    repo.list_all = AsyncMock(return_value=[])
-    repo.get_by_session_id = AsyncMock(return_value=None)
-    return SessionManageCog(bot=bot, repo=repo)
+    return SessionManageCog(bot=bot, repo=make_session_repo())
 
 
 class TestResumeInfo:
@@ -81,7 +53,7 @@ class TestResumeInfo:
 
     async def test_shows_resume_command(self):
         cog = _make_cog()
-        record = _make_record(thread_id=555, session_id="def-456")
+        record = make_record(thread_id=555, session_id="def-456")
         cog.repo.get = AsyncMock(return_value=record)
         interaction = _make_thread_interaction(thread_id=555)
         await cog.resume_info.callback(cog, interaction)
@@ -106,8 +78,8 @@ class TestSessionsList:
     async def test_shows_sessions(self):
         cog = _make_cog()
         records = [
-            _make_record(thread_id=100, session_id="aaa", origin="discord", summary="First task"),
-            _make_record(thread_id=101, session_id="bbb", origin="cli", summary="CLI task"),
+            make_record(thread_id=100, session_id="aaa", origin="discord", summary="First task"),
+            make_record(thread_id=101, session_id="bbb", origin="cli", summary="CLI task"),
         ]
         cog.repo.list_all = AsyncMock(return_value=records)
         interaction = _make_channel_interaction()
@@ -120,8 +92,8 @@ class TestSessionsList:
     async def test_session_origin_icons(self):
         cog = _make_cog()
         records = [
-            _make_record(session_id="d1", origin="discord", summary="Discord session"),
-            _make_record(session_id="c1", origin="cli", summary="CLI session", thread_id=101),
+            make_record(session_id="d1", origin="discord", summary="Discord session"),
+            make_record(session_id="c1", origin="cli", summary="CLI session", thread_id=101),
         ]
         cog.repo.list_all = AsyncMock(return_value=records)
         interaction = _make_channel_interaction()
@@ -154,7 +126,7 @@ class TestContextCommand:
 
         bot = MagicMock()
         repo = MagicMock()
-        repo.get = AsyncMock(return_value=_make_record(context_window=None, context_used=None))
+        repo.get = AsyncMock(return_value=make_record(context_window=None, context_used=None))
         cog = SessionManageCog(bot=bot, repo=repo)
 
         interaction = _make_thread_interaction()
@@ -170,7 +142,7 @@ class TestContextCommand:
 
         bot = MagicMock()
         repo = MagicMock()
-        repo.get = AsyncMock(return_value=_make_record(context_window=200000, context_used=134000))
+        repo.get = AsyncMock(return_value=make_record(context_window=200000, context_used=134000))
         cog = SessionManageCog(bot=bot, repo=repo)
 
         interaction = _make_thread_interaction()

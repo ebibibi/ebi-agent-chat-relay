@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
 import pytest
@@ -35,6 +35,57 @@ from claude_discord.session_slots import (
     get_session_slots,
     set_session_slots,
 )
+
+from .conftest import make_async_gen, simple_events
+
+
+def _thread(thread_id: int, *, editable: bool = False) -> MagicMock:
+    t = MagicMock(spec=discord.Thread)
+    t.id = thread_id
+    msg = MagicMock(spec=discord.Message)
+    if editable:
+        msg.edit = AsyncMock()
+    t.send = AsyncMock(return_value=msg)
+    return t
+
+
+@pytest.fixture(name="thread")
+def _default_thread() -> MagicMock:
+    return _thread(12345)
+
+
+@pytest.fixture(name="runner")
+def _plain_runner() -> MagicMock:
+    return MagicMock()
+
+
+@pytest.fixture(name="repo")
+def _session_repo() -> MagicMock:
+    return MagicMock(save=AsyncMock())
+
+
+def _completion_events(session_id: str, *, cost: float = 0.001) -> list[StreamEvent]:
+    """A completed turn with no assistant text."""
+    return [
+        StreamEvent(message_type=MessageType.SYSTEM, session_id=session_id),
+        StreamEvent(
+            message_type=MessageType.RESULT,
+            is_complete=True,
+            session_id=session_id,
+            cost_usd=cost,
+            duration_ms=100,
+        ),
+    ]
+
+
+def _config_runner() -> MagicMock:
+    return MagicMock(working_dir=None, images=None)
+
+
+def _interruptible_runner() -> MagicMock:
+    runner = _config_runner()
+    runner.interrupt = AsyncMock()
+    return runner
 
 
 class TestTruncateResult:
@@ -123,23 +174,7 @@ class TestPartialMessageStreaming:
 
     @pytest.fixture
     def thread(self) -> MagicMock:
-        t = MagicMock(spec=discord.Thread)
-        t.id = 99999
-        msg = MagicMock(spec=discord.Message)
-        msg.edit = AsyncMock()
-        t.send = AsyncMock(return_value=msg)
-        return t
-
-    @pytest.fixture
-    def runner(self) -> MagicMock:
-        return MagicMock()
-
-    def _make_async_gen(self, events: list[StreamEvent]):
-        async def gen(*args, **kwargs):
-            for e in events:
-                yield e
-
-        return gen
+        return _thread(99999, editable=True)
 
     @pytest.mark.asyncio
     async def test_partial_text_does_not_flood_discord(
@@ -174,7 +209,7 @@ class TestPartialMessageStreaming:
                 duration_ms=1000,
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, None, "test", None)
 
@@ -215,7 +250,7 @@ class TestPartialMessageStreaming:
                 duration_ms=500,
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, None, "test", None)
 
@@ -260,7 +295,7 @@ class TestPartialMessageStreaming:
                 duration_ms=1000,
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, None, "test", None)
 
@@ -333,33 +368,6 @@ class TestPartialMessageStreaming:
 class TestRunClaudeInThread:
     """Integration tests for run_claude_in_thread with mocked runner."""
 
-    @pytest.fixture
-    def thread(self) -> MagicMock:
-        t = MagicMock(spec=discord.Thread)
-        t.id = 12345
-        t.send = AsyncMock(return_value=MagicMock(spec=discord.Message))
-        return t
-
-    @pytest.fixture
-    def repo(self) -> MagicMock:
-        r = MagicMock()
-        r.save = AsyncMock()
-        return r
-
-    @pytest.fixture
-    def runner(self) -> MagicMock:
-        r = MagicMock()
-        return r
-
-    def _make_async_gen(self, events: list[StreamEvent]):
-        """Create a mock async generator from a list of events."""
-
-        async def gen(*args, **kwargs):
-            for e in events:
-                yield e
-
-        return gen
-
     @pytest.mark.asyncio
     async def test_intermediate_text_posted_immediately(
         self, thread: MagicMock, runner: MagicMock, repo: MagicMock
@@ -388,7 +396,7 @@ class TestRunClaudeInThread:
                 duration_ms=2000,
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, repo, "test", None)
 
@@ -432,7 +440,7 @@ class TestRunClaudeInThread:
                 duration_ms=1000,
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, repo, "test", None)
 
@@ -456,7 +464,7 @@ class TestRunClaudeInThread:
                 duration_ms=500,
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, repo, "test", None)
 
@@ -491,7 +499,7 @@ class TestRunClaudeInThread:
                 session_id="sess-1",
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, repo, "test", None)
 
@@ -511,7 +519,7 @@ class TestRunClaudeInThread:
                 error="Something went wrong",
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, repo, "test", None)
 
@@ -578,7 +586,7 @@ class TestRunClaudeInThread:
                 duration_ms=500,
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, repo, "test", None)
 
@@ -612,7 +620,7 @@ class TestRunClaudeInThread:
                 duration_ms=500,
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, repo, "test", None)
 
@@ -638,7 +646,7 @@ class TestRunClaudeInThread:
                 duration_ms=500,
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         # Should not raise even with repo=None
         result = await run_claude_in_thread(thread, runner, None, "test", None)
@@ -656,7 +664,7 @@ class TestRunClaudeInThread:
                 error="Timed out after 300 seconds",
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, repo, "test", None)
 
@@ -677,7 +685,7 @@ class TestRunClaudeInThread:
                 error="CLI exited with code 1",
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, repo, "test", None)
 
@@ -710,7 +718,7 @@ class TestRunClaudeInThread:
                 duration_ms=500,
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
 
         await run_claude_in_thread(thread, runner, repo, "test", None)
 
@@ -737,29 +745,7 @@ class TestStopViewRunnerSync:
 
     @pytest.fixture
     def thread(self) -> MagicMock:
-        t = MagicMock(spec=discord.Thread)
-        t.id = 55555
-        t.send = AsyncMock(return_value=MagicMock(spec=discord.Message))
-        return t
-
-    def _simple_events(self) -> list[StreamEvent]:
-        return [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-x"),
-            StreamEvent(
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                session_id="sess-x",
-                cost_usd=0.001,
-                duration_ms=100,
-            ),
-        ]
-
-    def _make_async_gen(self, events: list[StreamEvent]):
-        async def gen(*args, **kwargs):
-            for e in events:
-                yield e
-
-        return gen
+        return _thread(55555)
 
     @pytest.mark.asyncio
     @pytest.mark.real_system_context
@@ -776,7 +762,7 @@ class TestStopViewRunnerSync:
 
         cloned_runner = MagicMock()
         cloned_runner.interrupt = AsyncMock()
-        cloned_runner.run = self._make_async_gen(self._simple_events())
+        cloned_runner.run = make_async_gen(_completion_events("sess-x"))
 
         # clone() returns a *different* object simulating the system-context clone
         original_runner.clone.return_value = cloned_runner
@@ -805,7 +791,7 @@ class TestStopViewRunnerSync:
         """When no system context exists, no clone is created and update_runner is not called."""
         runner = MagicMock()
         runner.working_dir = None
-        runner.run = self._make_async_gen(self._simple_events())
+        runner.run = make_async_gen(_completion_events("sess-x"))
         # clone should NOT be called if there is no system context
 
         stop_view = MagicMock()
@@ -825,21 +811,20 @@ class TestStopViewRunnerSync:
         stop_view.update_runner.assert_not_called()
 
 
+def _capture_prompts(runner: MagicMock) -> list[str]:
+    prompts = []
+
+    async def run(prompt, **kwargs):
+        prompts.append(prompt)
+        for event in simple_events():
+            yield event
+
+    runner.run = run
+    return prompts
+
+
 class TestConcurrencyIntegration:
     """Tests that run_claude_in_thread integrates with SessionRegistry."""
-
-    @pytest.fixture
-    def thread(self) -> MagicMock:
-        t = MagicMock(spec=discord.Thread)
-        t.id = 12345
-        t.send = AsyncMock(return_value=MagicMock(spec=discord.Message))
-        return t
-
-    @pytest.fixture
-    def repo(self) -> MagicMock:
-        r = MagicMock()
-        r.save = AsyncMock()
-        return r
 
     @pytest.fixture
     def runner(self) -> MagicMock:
@@ -848,26 +833,6 @@ class TestConcurrencyIntegration:
         # clone() returns the same mock so run() assignments in tests carry over.
         r.clone.return_value = r
         return r
-
-    def _make_async_gen(self, events: list[StreamEvent]):
-        async def gen(*args, **kwargs):
-            for e in events:
-                yield e
-
-        return gen
-
-    def _simple_events(self) -> list[StreamEvent]:
-        return [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-1"),
-            StreamEvent(
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                text="Done.",
-                session_id="sess-1",
-                cost_usd=0.01,
-                duration_ms=500,
-            ),
-        ]
 
     @pytest.mark.asyncio
     @pytest.mark.real_system_context
@@ -880,14 +845,7 @@ class TestConcurrencyIntegration:
         system prompt so it does NOT accumulate in session history.
         """
         registry = SessionRegistry()
-        captured_prompt = []
-
-        async def capturing_gen(prompt, **kwargs):
-            captured_prompt.append(prompt)
-            for e in self._simple_events():
-                yield e
-
-        runner.run = capturing_gen
+        captured_prompt = _capture_prompts(runner)
 
         await run_claude_in_thread(thread, runner, repo, "fix the bug", None, registry=registry)
 
@@ -906,14 +864,7 @@ class TestConcurrencyIntegration:
     async def test_file_delivery_mentions_substantial_written_deliverables(
         self, thread: MagicMock, runner: MagicMock, repo: MagicMock
     ) -> None:
-        captured_prompt = []
-
-        async def capturing_gen(prompt, **kwargs):
-            captured_prompt.append(prompt)
-            for e in self._simple_events():
-                yield e
-
-        runner.run = capturing_gen
+        captured_prompt = _capture_prompts(runner)
 
         await run_claude_in_thread(thread, runner, repo, "write a reply draft", None)
 
@@ -932,7 +883,7 @@ class TestConcurrencyIntegration:
         registry = SessionRegistry()
         registered_during_run = []
 
-        original_events = self._simple_events()
+        original_events = simple_events()
 
         async def capturing_gen(prompt, **kwargs):
             # Capture registry state during execution
@@ -953,7 +904,7 @@ class TestConcurrencyIntegration:
     ) -> None:
         """Session should be removed from registry after completion."""
         registry = SessionRegistry()
-        runner.run = self._make_async_gen(self._simple_events())
+        runner.run = make_async_gen(simple_events())
 
         await run_claude_in_thread(thread, runner, repo, "fix the bug", None, registry=registry)
 
@@ -989,14 +940,7 @@ class TestConcurrencyIntegration:
         registry = SessionRegistry()
         registry.register(9999, "running /goodmorning", "/home/ebi")
 
-        captured_prompt = []
-
-        async def capturing_gen(prompt, **kwargs):
-            captured_prompt.append(prompt)
-            for e in self._simple_events():
-                yield e
-
-        runner.run = capturing_gen
+        captured_prompt = _capture_prompts(runner)
 
         await run_claude_in_thread(thread, runner, repo, "fix the bug", None, registry=registry)
 
@@ -1017,14 +961,7 @@ class TestConcurrencyIntegration:
         self, thread: MagicMock, runner: MagicMock, repo: MagicMock
     ) -> None:
         """Without registry or lounge, runner is used directly (no clone needed)."""
-        captured_prompt = []
-
-        async def capturing_gen(prompt, **kwargs):
-            captured_prompt.append(prompt)
-            for e in self._simple_events():
-                yield e
-
-        runner.run = capturing_gen
+        captured_prompt = _capture_prompts(runner)
 
         await run_claude_in_thread(thread, runner, repo, "fix the bug", None)
 
@@ -1139,11 +1076,7 @@ class TestLiveToolTimer:
             ),
         ]
 
-        async def gen(*args, **kwargs):
-            for e in events:
-                yield e
-
-        runner.run = gen
+        runner.run = make_async_gen(events)
 
         import claude_discord.discord_ui.tool_timer as tt
 
@@ -1169,39 +1102,13 @@ class TestImageOnlyRunConfig:
 
     @pytest.fixture
     def thread(self) -> MagicMock:
-        t = MagicMock(spec=discord.Thread)
-        msg = MagicMock(spec=discord.Message)
-        t.send = AsyncMock(return_value=msg)
-        msg.edit = AsyncMock()
-        t.id = 42
-        return t
-
-    def _simple_events(self) -> list[StreamEvent]:
-        return [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-img"),
-            StreamEvent(
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                session_id="sess-img",
-                cost_usd=0.001,
-                duration_ms=100,
-            ),
-        ]
-
-    def _make_async_gen(self, events: list[StreamEvent]):
-        async def gen(*args, **kwargs):
-            for e in events:
-                yield e
-
-        return gen
+        return _thread(42, editable=True)
 
     @pytest.mark.asyncio
     async def test_empty_prompt_with_images_completes(self, thread: MagicMock) -> None:
         """run_claude_with_config with prompt='' and images must complete without error."""
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.run = self._make_async_gen(self._simple_events())
+        runner = _config_runner()
+        runner.run = make_async_gen(_completion_events("sess-img"))
 
         config = RunConfig(
             thread=thread,
@@ -1216,10 +1123,8 @@ class TestImageOnlyRunConfig:
     @pytest.mark.asyncio
     async def test_images_injected_into_runner(self, thread: MagicMock) -> None:
         """Images from config must be set on the runner before run() is called."""
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.run = self._make_async_gen(self._simple_events())
+        runner = _config_runner()
+        runner.run = make_async_gen(_completion_events("sess-img"))
 
         config = RunConfig(
             thread=thread,
@@ -1232,6 +1137,24 @@ class TestImageOnlyRunConfig:
         assert runner.images == [self._SAMPLE_IMAGE]
 
 
+class _CompactRun:
+    """First stream compacts, subsequent streams complete, even across runner clones."""
+
+    def __init__(self, session_id: str) -> None:
+        self.call_count = 0
+        self.compact_events = [
+            StreamEvent(message_type=MessageType.SYSTEM, session_id=session_id),
+            StreamEvent(message_type=MessageType.SYSTEM, is_compact=True),
+        ]
+        self.rerun_events = _completion_events(session_id, cost=0.01)
+
+    async def __call__(self, *args, **kwargs):
+        self.call_count += 1
+        events = self.compact_events if self.call_count == 1 else self.rerun_events
+        for event in events:
+            yield event
+
+
 class TestCompactRerun:
     """compact_boundary → interrupt → rerun-with-guardrail integration tests.
 
@@ -1242,100 +1165,30 @@ class TestCompactRerun:
 
     @pytest.fixture
     def thread(self) -> MagicMock:
-        t = MagicMock(spec=discord.Thread)
-        msg = MagicMock(spec=discord.Message)
-        t.send = AsyncMock(return_value=msg)
-        msg.edit = AsyncMock()
-        t.id = 42
-        return t
-
-    def _make_async_gen(self, events: list[StreamEvent]):
-        async def gen(*args, **kwargs):
-            for e in events:
-                yield e
-
-        return gen
+        return _thread(42, editable=True)
 
     @pytest.mark.asyncio
     async def test_compact_triggers_rerun(self, thread: MagicMock) -> None:
         """After compact_boundary, run_claude_with_config must call runner.run() a second time."""
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.interrupt = AsyncMock()
-
-        compact_events = [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-1"),
-            StreamEvent(message_type=MessageType.SYSTEM, is_compact=True),
-        ]
-        rerun_events = [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-1"),
-            StreamEvent(
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                session_id="sess-1",
-                cost_usd=0.01,
-                duration_ms=100,
-            ),
-        ]
-
-        call_count = 0
-
-        async def mock_run(*args, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            events = compact_events if call_count == 1 else rerun_events
-            for e in events:
-                yield e
-
+        runner = _interruptible_runner()
+        mock_run = _CompactRun("sess-1")
         runner.run = mock_run
         runner.clone = MagicMock(return_value=runner)
 
         config = RunConfig(thread=thread, runner=runner, prompt="check X", session_id="sess-1")
         session_id = await run_claude_with_config(config)
 
-        assert call_count == 2, f"Expected 2 runner.run calls, got {call_count}"
+        assert mock_run.call_count == 2
         assert session_id == "sess-1"
 
     @pytest.mark.asyncio
     @pytest.mark.real_system_context
     async def test_compact_rerun_injects_guardrail_via_clone(self, thread: MagicMock) -> None:
         """The rerun invokes runner.clone() with an append_system_prompt guardrail."""
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.interrupt = AsyncMock()
-
-        compact_events = [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-2"),
-            StreamEvent(message_type=MessageType.SYSTEM, is_compact=True),
-        ]
-        rerun_events = [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-2"),
-            StreamEvent(
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                session_id="sess-2",
-                cost_usd=0.01,
-                duration_ms=100,
-            ),
-        ]
-
-        call_count = 0
-
-        async def mock_run(*args, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            events = compact_events if call_count == 1 else rerun_events
-            for e in events:
-                yield e
-
-        # Clone returns a runner that delivers rerun_events.
-        cloned_runner = MagicMock()
-        cloned_runner.working_dir = None
-        cloned_runner.images = None
-        cloned_runner.interrupt = AsyncMock()
-        cloned_runner.run = mock_run  # same mock; call_count distinguishes runs
+        runner = _interruptible_runner()
+        mock_run = _CompactRun("sess-2")
+        cloned_runner = _interruptible_runner()
+        cloned_runner.run = mock_run
 
         runner.run = mock_run
         runner.clone = MagicMock(return_value=cloned_runner)
@@ -1354,10 +1207,7 @@ class TestCompactRerun:
     @pytest.mark.asyncio
     async def test_no_rerun_loop_when_compact_on_rerun(self, thread: MagicMock) -> None:
         """When compact fires during a post_compact_rerun, do NOT interrupt again (no loop)."""
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.interrupt = AsyncMock()
+        runner = _interruptible_runner()
 
         events = [
             StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-3"),
@@ -1371,7 +1221,7 @@ class TestCompactRerun:
             ),
         ]
 
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
         runner.clone = MagicMock(return_value=runner)
 
         config = RunConfig(thread=thread, runner=runner, prompt="test", post_compact_rerun=True)
@@ -1391,41 +1241,13 @@ class TestCompactRerun:
         interrupt() on the original runner was a no-op (no process), so Claude
         kept running invisibly while should_drain=True suppressed all output.
         """
-        original_runner = MagicMock()
-        original_runner.working_dir = None
-        original_runner.images = None
-        original_runner.interrupt = AsyncMock()
+        original_runner = _interruptible_runner()
         original_runner.model = "test-model"
 
-        cloned_runner = MagicMock()
-        cloned_runner.working_dir = None
-        cloned_runner.images = None
-        cloned_runner.interrupt = AsyncMock()
+        cloned_runner = _interruptible_runner()
         cloned_runner.model = "test-model"
 
-        compact_events = [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-306"),
-            StreamEvent(message_type=MessageType.SYSTEM, is_compact=True),
-        ]
-        rerun_events = [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-306"),
-            StreamEvent(
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                session_id="sess-306",
-                cost_usd=0.01,
-                duration_ms=100,
-            ),
-        ]
-
-        call_count = 0
-
-        async def mock_run(*args, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            events = compact_events if call_count == 1 else rerun_events
-            for e in events:
-                yield e
+        mock_run = _CompactRun("sess-306")
 
         # First clone (system context injection) returns cloned_runner.
         # Second clone (rerun guardrail) also returns cloned_runner.
@@ -1457,6 +1279,23 @@ class TestCompactRerun:
         original_runner.interrupt.assert_not_awaited()
 
 
+async def _failed_stream(*args, **kwargs):
+    raise RuntimeError("boom")
+    yield  # Keep the failure inside the async iterator.
+
+
+def _blocked_runner(started: asyncio.Event, gate: asyncio.Event) -> MagicMock:
+    async def slow_gen(*args, **kwargs):
+        started.set()
+        await gate.wait()
+        for event in _completion_events("sess-sem"):
+            yield event
+
+    runner = _config_runner()
+    runner.run = slow_gen
+    return runner
+
+
 class TestGlobalSessionSemaphore:
     """Tests for the global session slot limiter in _run_helper."""
 
@@ -1469,29 +1308,7 @@ class TestGlobalSessionSemaphore:
 
     @pytest.fixture
     def thread(self) -> MagicMock:
-        t = MagicMock(spec=discord.Thread)
-        t.id = 77777
-        t.send = AsyncMock(return_value=MagicMock(spec=discord.Message))
-        return t
-
-    def _simple_events(self, session_id: str = "sess-sem") -> list[StreamEvent]:
-        return [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id=session_id),
-            StreamEvent(
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                session_id=session_id,
-                cost_usd=0.001,
-                duration_ms=100,
-            ),
-        ]
-
-    def _make_async_gen(self, events: list[StreamEvent]):
-        async def gen(*args, **kwargs):
-            for e in events:
-                yield e
-
-        return gen
+        return _thread(77777)
 
     def test_configure_session_limit_sets_semaphore(self) -> None:
         configure_session_limit(5)
@@ -1507,22 +1324,11 @@ class TestGlobalSessionSemaphore:
         gate = asyncio.Event()
         started = asyncio.Event()
 
-        async def slow_gen(*args, **kwargs):
-            started.set()
-            await gate.wait()
-            for e in self._simple_events():
-                yield e
-
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.run = slow_gen
+        runner = _blocked_runner(started, gate)
 
         configs = []
         for key in (77777, 88888, 99999):
-            conversation = MagicMock(spec=discord.Thread)
-            conversation.id = key
-            conversation.send = AsyncMock(return_value=MagicMock(spec=discord.Message))
+            conversation = _thread(key)
             configs.append(RunConfig(thread=conversation, runner=runner, prompt="test"))
 
         # Start 2 different conversations that block on `gate`.
@@ -1551,16 +1357,7 @@ class TestGlobalSessionSemaphore:
         gate = asyncio.Event()
         started = asyncio.Event()
 
-        async def slow_gen(*args, **kwargs):
-            started.set()
-            await gate.wait()
-            for e in self._simple_events():
-                yield e
-
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.run = slow_gen
+        runner = _blocked_runner(started, gate)
 
         config = RunConfig(thread=thread, runner=runner, prompt="test")
 
@@ -1588,14 +1385,8 @@ class TestGlobalSessionSemaphore:
         """Semaphore must be released even when runner.run() raises."""
         configure_session_limit(1)
 
-        async def failing_gen(*args, **kwargs):
-            raise RuntimeError("boom")
-            yield  # noqa: E501
-
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.run = failing_gen
+        runner = _config_runner()
+        runner.run = _failed_stream
 
         config = RunConfig(thread=thread, runner=runner, prompt="test")
         await run_claude_with_config(config)
@@ -1609,10 +1400,8 @@ class TestGlobalSessionSemaphore:
         """When configure_session_limit was never called, no limiting occurs."""
         set_session_slots(None)
 
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.run = self._make_async_gen(self._simple_events())
+        runner = _config_runner()
+        runner.run = make_async_gen(_completion_events("sess-sem"))
 
         config = RunConfig(thread=thread, runner=runner, prompt="test")
         result = await run_claude_with_config(config)
@@ -1646,16 +1435,12 @@ class TestGlobalSessionSemaphore:
                     duration_ms=100,
                 )
 
-            runner = MagicMock()
-            runner.working_dir = None
-            runner.images = None
+            runner = _config_runner()
             runner.run = gen
             runner.interrupt = AsyncMock(side_effect=lambda: interrupted.set())
             return runner
 
-        other_thread = MagicMock(spec=discord.Thread)
-        other_thread.id = 88888
-        other_thread.send = AsyncMock(return_value=MagicMock(spec=discord.Message))
+        other_thread = _thread(88888)
 
         long_task = asyncio.create_task(
             run_claude_with_config(
@@ -1703,10 +1488,8 @@ class TestGlobalSessionSemaphore:
             return None
 
         monkeypatch.setattr(_rh_module, "_get_pr_completion_prompt", slow_completion_check)
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.run = self._make_async_gen(self._simple_events())
+        runner = _config_runner()
+        runner.run = make_async_gen(_completion_events("sess-sem"))
         config = RunConfig(thread=thread, runner=runner, prompt="test")
 
         task = asyncio.create_task(run_claude_with_config(config))
@@ -1722,14 +1505,8 @@ class TestGlobalSessionSemaphore:
     async def test_a_failed_turn_does_not_stay_finishing(self, thread: MagicMock) -> None:
         configure_session_limit(1)
 
-        async def failing_gen(*args, **kwargs):
-            raise RuntimeError("boom")
-            yield  # noqa: E501
-
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.run = failing_gen
+        runner = _config_runner()
+        runner.run = _failed_stream
         await run_claude_with_config(RunConfig(thread=thread, runner=runner, prompt="test"))
 
         slots = get_session_slots()
@@ -1756,13 +1533,10 @@ class TestGlobalSessionSemaphore:
                 yield StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-rr")
                 yield StreamEvent(message_type=MessageType.SYSTEM, is_compact=True)
                 return
-            for e in self._simple_events("sess-rr"):
+            for e in _completion_events("sess-rr"):
                 yield e
 
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.interrupt = AsyncMock()
+        runner = _interruptible_runner()
         runner.run = mock_run
         runner.clone = MagicMock(return_value=runner)
         config = RunConfig(thread=thread, runner=runner, prompt="test", session_id="sess-rr")
@@ -1777,34 +1551,9 @@ class TestGlobalSessionSemaphore:
         """With max=1, compact rerun must not deadlock (semaphore released before rerun)."""
         configure_session_limit(1)
 
-        compact_events = [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-dl"),
-            StreamEvent(message_type=MessageType.SYSTEM, is_compact=True),
-        ]
-        rerun_events = [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-dl"),
-            StreamEvent(
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                session_id="sess-dl",
-                cost_usd=0.01,
-                duration_ms=100,
-            ),
-        ]
+        mock_run = _CompactRun("sess-dl")
 
-        call_count = 0
-
-        async def mock_run(*args, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            events = compact_events if call_count == 1 else rerun_events
-            for e in events:
-                yield e
-
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.interrupt = AsyncMock()
+        runner = _interruptible_runner()
         runner.run = mock_run
         runner.clone = MagicMock(return_value=runner)
 
@@ -1813,7 +1562,7 @@ class TestGlobalSessionSemaphore:
         # Must complete within 5 seconds — deadlock would hang forever
         result = await asyncio.wait_for(run_claude_with_config(config), timeout=5.0)
         assert result == "sess-dl"
-        assert call_count == 2
+        assert mock_run.call_count == 2
 
 
 class TestDrainAllowsResultEvent:
@@ -1826,56 +1575,42 @@ class TestDrainAllowsResultEvent:
 
     @pytest.fixture
     def thread(self) -> MagicMock:
-        t = MagicMock(spec=discord.Thread)
-        msg = MagicMock(spec=discord.Message)
-        t.send = AsyncMock(return_value=msg)
-        msg.edit = AsyncMock()
-        t.id = 36600
-        return t
+        return _thread(36600, editable=True)
 
-    def _make_async_gen(self, events: list[StreamEvent]):
-        async def gen(*args, **kwargs):
-            for e in events:
-                yield e
-
-        return gen
-
-    @pytest.mark.asyncio
-    async def test_result_processed_during_ask_drain(self, thread: MagicMock) -> None:
-        """When AskUserQuestion triggers drain, RESULT must still reach _on_complete."""
-        from unittest.mock import patch
-
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.interrupt = AsyncMock()
+    async def _run_ask_drain(self, thread: MagicMock, session_id: str, text: str) -> None:
+        runner = _interruptible_runner()
         runner.model = "test-model"
 
         events = [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-366"),
+            StreamEvent(message_type=MessageType.SYSTEM, session_id=session_id),
             StreamEvent(
                 message_type=MessageType.ASSISTANT,
                 ask_questions=[AskQuestion(question="Pick one", options=[AskOption(label="A")])],
             ),
-            StreamEvent(message_type=MessageType.ASSISTANT, text="drained text"),
+            StreamEvent(message_type=MessageType.ASSISTANT, text=text),
             StreamEvent(
                 message_type=MessageType.RESULT,
                 is_complete=True,
-                session_id="sess-366",
+                session_id=session_id,
                 cost_usd=0.01,
                 duration_ms=100,
             ),
         ]
-        runner.run = self._make_async_gen(events)
+        runner.run = make_async_gen(events)
         runner.clone = MagicMock(return_value=runner)
 
-        config = RunConfig(thread=thread, runner=runner, prompt="test", session_id="sess-366")
+        config = RunConfig(thread=thread, runner=runner, prompt="test", session_id=session_id)
         with patch(
             "claude_discord.cogs._run_helper.collect_ask_answers",
             new_callable=AsyncMock,
             return_value=None,
         ):
             await run_claude_with_config(config)
+
+    @pytest.mark.asyncio
+    async def test_result_processed_during_ask_drain(self, thread: MagicMock) -> None:
+        """When AskUserQuestion triggers drain, RESULT must still reach _on_complete."""
+        await self._run_ask_drain(thread, "sess-366", "drained text")
 
         send_calls = [str(c) for c in thread.send.call_args_list]
         assert any("embed" in c for c in send_calls), (
@@ -1885,39 +1620,7 @@ class TestDrainAllowsResultEvent:
     @pytest.mark.asyncio
     async def test_non_result_events_still_drained(self, thread: MagicMock) -> None:
         """Non-RESULT events after should_drain must still be skipped."""
-        from unittest.mock import patch
-
-        runner = MagicMock()
-        runner.working_dir = None
-        runner.images = None
-        runner.interrupt = AsyncMock()
-        runner.model = "test-model"
-
-        events = [
-            StreamEvent(message_type=MessageType.SYSTEM, session_id="sess-366b"),
-            StreamEvent(
-                message_type=MessageType.ASSISTANT,
-                ask_questions=[AskQuestion(question="Pick one", options=[AskOption(label="A")])],
-            ),
-            StreamEvent(message_type=MessageType.ASSISTANT, text="should be drained"),
-            StreamEvent(
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                session_id="sess-366b",
-                cost_usd=0.01,
-                duration_ms=100,
-            ),
-        ]
-        runner.run = self._make_async_gen(events)
-        runner.clone = MagicMock(return_value=runner)
-
-        config = RunConfig(thread=thread, runner=runner, prompt="test", session_id="sess-366b")
-        with patch(
-            "claude_discord.cogs._run_helper.collect_ask_answers",
-            new_callable=AsyncMock,
-            return_value=None,
-        ):
-            await run_claude_with_config(config)
+        await self._run_ask_drain(thread, "sess-366b", "should be drained")
 
         all_text = " ".join(str(c) for c in thread.send.call_args_list)
         assert "should be drained" not in all_text, (
@@ -1930,21 +1633,7 @@ class TestResultSink:
 
     @pytest.fixture
     def thread(self) -> MagicMock:
-        t = MagicMock(spec=discord.Thread)
-        t.id = 777
-        t.send = AsyncMock(return_value=MagicMock(spec=discord.Message))
-        return t
-
-    @pytest.fixture
-    def runner(self) -> MagicMock:
-        return MagicMock()
-
-    def _gen(self, events):
-        async def gen(*args, **kwargs):
-            for e in events:
-                yield e
-
-        return gen
+        return _thread(777)
 
     @pytest.mark.asyncio
     async def test_sink_receives_final_text_on_success(
@@ -1967,7 +1656,7 @@ class TestResultSink:
                 duration_ms=100,
             ),
         ]
-        runner.run = self._gen(events)
+        runner.run = make_async_gen(events)
 
         config = RunConfig(thread=thread, runner=runner, prompt="hi", result_sink=sink)
         await run_claude_with_config(config)
@@ -2019,7 +1708,7 @@ class TestResultSink:
                 duration_ms=50,
             ),
         ]
-        runner.run = self._gen(events)
+        runner.run = make_async_gen(events)
 
         config = RunConfig(thread=thread, runner=runner, prompt="hi", result_sink=sink)
         await run_claude_with_config(config)
@@ -2042,7 +1731,7 @@ class TestResultSink:
                 duration_ms=10,
             ),
         ]
-        runner.run = self._gen(events)
+        runner.run = make_async_gen(events)
         config = RunConfig(thread=thread, runner=runner, prompt="hi")
         # Must not raise when result_sink is None.
         await run_claude_with_config(config)
