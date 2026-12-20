@@ -15,11 +15,9 @@ their board answers 404.
 
 from __future__ import annotations
 
-import asyncio
 import json
 from collections.abc import Awaitable, Callable
 from typing import Any
-from urllib.parse import quote
 
 from aiohttp import web
 
@@ -34,6 +32,7 @@ from ..database.pages_repo import (
 )
 from .board_preview import BOARDS
 from .http_helpers import error_response as _error
+from .http_helpers import stored_file_response
 from .unchanged import signed_response
 
 RESOLVED_BY_PERSON = "person"
@@ -135,31 +134,8 @@ class PageRoutes:
         repo = getattr(self.api, "page_repo", None)
         if not isinstance(repo, PageRepository):
             return _error("pages are not available", 404)
-        found = await asyncio.to_thread(
-            repo.files.describe,
-            request.match_info["slug"],
-            request.match_info["token"],
-            request.match_info["name"],
-        )
-        path = (
-            None
-            if found is None
-            else repo.files.resolve(
-                request.match_info["slug"], request.match_info["token"], found.name
-            )
-        )
-        if found is None or path is None:
-            return _error("unknown file", 404)
-        disposition = "attachment" if request.query.get("download") == "1" else "inline"
-        return web.FileResponse(
-            path,
-            headers={
-                "Content-Type": found.mime,
-                "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(found.name)}",
-                "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "default-src 'none'; sandbox",
-                "Cache-Control": "private, max-age=300",
-            },
+        return await stored_file_response(
+            request, repo.files, request.match_info["slug"], images_only=False, allow_download=True
         )
 
 

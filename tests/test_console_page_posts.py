@@ -225,9 +225,12 @@ async def test_an_uploaded_image_or_video_can_be_attached_and_served(
     assert shown.headers["Content-Type"] == served
     assert shown.headers["X-Content-Type-Options"] == "nosniff"
     assert "sandbox" in shown.headers["Content-Security-Policy"]
-    assert shown.headers["Content-Disposition"].startswith("inline")
+    assert shown.headers["Cache-Control"] == "private, max-age=300"
+    filename = "filename*=UTF-8''" + quote(file["name"])
+    assert shown.headers["Content-Disposition"] == f"inline; {filename}"
     saved = await console.get(file["url"] + "?download=1", headers=AUTH)
-    assert saved.headers["Content-Disposition"].startswith("attachment")
+    assert saved.headers["Content-Disposition"] == f"attachment; {filename}"
+    assert await saved.read() == data
     # Signed-in only.
     assert (await console.get(file["url"])).status == 401
 
