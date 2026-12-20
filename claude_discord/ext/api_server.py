@@ -117,6 +117,7 @@ if TYPE_CHECKING:
     from claude_code_core.attention import AttentionParams
     from claude_code_core.attention_repo import HumanActivityRepository
 
+    from ..cogs.claude_chat import ClaudeChatCog
     from ..database.claims_repo import ClaimRepository
     from ..database.decision_repo import DecisionRequestRepository
     from ..database.ingest_repo import IngestResultRepository
@@ -234,6 +235,38 @@ def _safe_attachment_name(raw: object, index: int) -> str:
     return name or f"attachment_{index}"
 
 
+def _spawn_id(data: dict[str, Any], field: str) -> int | None:
+    """Parse an optional positive identifier at its place in the validation order."""
+    raw = data.get(field)
+    if raw is None:
+        return None
+    try:
+        value = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{field} must be an integer") from exc
+    if value <= 0:
+        raise ValueError(f"{field} must be positive")
+    return value
+
+
+def _decode_attachment(att: object, index: int, remaining: int) -> tuple[str, bytes] | web.Response:
+    """Decode one file so ingest can persist it before processing the next one."""
+    if not isinstance(att, dict):
+        return web.json_response({"error": f"Attachment {index} must be an object"}, status=400)
+    data = att.get("data")
+    if not data:
+        return web.json_response({"error": f"Attachment {index} missing 'data'"}, status=400)
+    try:
+        blob = base64.b64decode(str(data), validate=True)
+    except (binascii.Error, ValueError):
+        return web.json_response(
+            {"error": f"Attachment {index} has invalid base64 'data'"}, status=400
+        )
+    if len(blob) > remaining:
+        return web.json_response({"error": "Attachments exceed total size limit"}, status=413)
+    return _safe_attachment_name(att.get("filename"), index), blob
+
+
 def _decode_spawn_attachments(
     attachments: object,
 ) -> tuple[list[tuple[str, bytes]], web.Response | None]:
@@ -255,25 +288,13 @@ def _decode_spawn_attachments(
         )
 
     decoded: list[tuple[str, bytes]] = []
-    total = 0
+    remaining = _MAX_SPAWN_TOTAL_BYTES
     for i, att in enumerate(attachments):
-        if not isinstance(att, dict):
-            return [], web.json_response({"error": f"Attachment {i} must be an object"}, status=400)
-        data_b64 = att.get("data")
-        if not data_b64:
-            return [], web.json_response({"error": f"Attachment {i} missing 'data'"}, status=400)
-        try:
-            blob = base64.b64decode(str(data_b64), validate=True)
-        except (binascii.Error, ValueError):
-            return [], web.json_response(
-                {"error": f"Attachment {i} has invalid base64 'data'"}, status=400
-            )
-        total += len(blob)
-        if total > _MAX_SPAWN_TOTAL_BYTES:
-            return [], web.json_response(
-                {"error": "Attachments exceed total size limit"}, status=413
-            )
-        decoded.append((_safe_attachment_name(att.get("filename"), i), blob))
+        file = _decode_attachment(att, i, remaining)
+        if isinstance(file, web.Response):
+            return [], file
+        decoded.append(file)
+        remaining -= len(file[1])
     return decoded, None
 
 
@@ -1675,8 +1696,6 @@ class ApiServer:
         if getattr(self.bot, "headless", False) is True:
             return web.json_response({"error": "Console conversation not found"}, status=404)
 
-        from ..cogs.claude_chat import ClaudeChatCog
-
         cog: ClaudeChatCog | None = self.bot.cogs.get("ClaudeChatCog")  # type: ignore[assignment]
         if cog is None:
             return web.json_response({"error": "ClaudeChatCog is not loaded"}, status=503)
@@ -2738,18 +2757,8 @@ class ApiServer:
         # Validated here rather than swallowed downstream: a typo'd user_id is a
         # caller bug and should say so, while a Discord-side failure to add the
         # member is only a visibility miss and must never fail the spawn.
-        raw_parent_id = data.get("parent_thread_id")
-        parent_thread_id: int | None = None
-        if raw_parent_id is not None:
-            try:
-                parent_thread_id = int(raw_parent_id)
-            except (TypeError, ValueError):
-                return web.json_response(
-                    {"error": "parent_thread_id must be an integer"}, status=400
-                )
-            if parent_thread_id <= 0:
-                return web.json_response({"error": "parent_thread_id must be positive"}, status=400)
         try:
+            parent_thread_id = _spawn_id(data, "parent_thread_id")
             notify_opt_in = parse_notify_opt_in(data.get("notify_parent"))
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
@@ -2770,15 +2779,10 @@ class ApiServer:
             if gate is not None and gate.parent_mode and notify_opt_in is None:
                 notify_parent = True
 
-        raw_user_id = data.get("user_id")
-        invite_user_id: int | None = None
-        if raw_user_id is not None:
-            try:
-                invite_user_id = int(raw_user_id)
-            except (TypeError, ValueError):
-                return web.json_response({"error": "user_id must be an integer"}, status=400)
-            if invite_user_id <= 0:
-                return web.json_response({"error": "user_id must be positive"}, status=400)
+        try:
+            invite_user_id = _spawn_id(data, "user_id")
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
 
         # Optional attachments to post into the new thread (e.g. files attached
         # to a Forgejo Issue forwarded by a watcher). Decoded here; posting is
@@ -2809,8 +2813,9 @@ class ApiServer:
 
         router = frontend_router(self.bot)
         owner = router.frontend_for_parent(data.get("channel_id")) if router is not None else None
+        created = None
         if router is not None and owner is not None:
-            response = await self._spawn_on_frontend(
+            created = await self._spawn_on_frontend(
                 router.host(owner),
                 owner,
                 parent_id=str(data["channel_id"]),
@@ -2821,18 +2826,8 @@ class ApiServer:
                 parent_thread_id=parent_thread_id,
                 ai=ai,
             )
-            if response.status == 201 and parent_thread_id is not None:
-                body = json.loads(response.text or "{}")
-                response = await self._apply_notify_opt_in(
-                    response, int(body["thread_id"]), notify_parent
-                )
-            if policy is not None and response.status == 201:
-                body = json.loads(response.text or "{}")
-                await self._record_job_run(policy, job_id, int(body["thread_id"]), ai)
-            return response
-
-        if getattr(self.bot, "headless", False) is True:
-            response = await self._spawn_console(
+        elif getattr(self.bot, "headless", False) is True:
+            created = await self._spawn_console(
                 prompt=prompt,
                 title=thread_name or prompt[:100],
                 auto_start=auto_start,
@@ -2840,53 +2835,32 @@ class ApiServer:
                 parent_thread_id=parent_thread_id,
                 ai=ai,
             )
-            if response.status == 201 and parent_thread_id is not None:
-                body = json.loads(response.text or "{}")
-                response = await self._apply_notify_opt_in(
-                    response, int(body["thread_id"]), notify_parent
-                )
-            if policy is not None and response.status == 201:
-                body = json.loads(response.text or "{}")
-                await self._record_job_run(policy, job_id, int(body["thread_id"]), ai)
+        if isinstance(created, web.Response):
+            return created
+        if created is not None:
+            key, name = created
+            response = await self._spawn_response(
+                key,
+                name,
+                parent_thread_id,
+                notify_parent,
+                frontend=owner if owner is not None else "console",
+            )
+            if policy is not None:
+                await self._record_job_run(policy, job_id, key, ai)
             return response
 
         raw_channel_id = data.get("channel_id") or self.default_channel_id
         if not raw_channel_id:
             return web.json_response({"error": "No channel specified"}, status=400)
 
-        # Resolve ClaudeChatCog lazily from the bot (zero-config; no constructor change).
-        from ..cogs.claude_chat import ClaudeChatCog  # avoid circular import at module level
-
-        cog: ClaudeChatCog | None = self.bot.cogs.get("ClaudeChatCog")  # type: ignore[assignment]
-        if cog is None:
-            return web.json_response(
-                {"error": "ClaudeChatCog is not loaded"},
-                status=503,
-            )
-
-        try:
-            channel_id = int(raw_channel_id)
-        except (TypeError, ValueError):
-            return web.json_response({"error": "channel_id must be an integer"}, status=400)
-
-        import discord as _discord
-
-        raw = self.bot.get_channel(channel_id)
-        if raw is None:
-            try:
-                raw = await self.bot.fetch_channel(channel_id)
-            except Exception as exc:
-                return web.json_response({"error": str(exc)}, status=500)
-
-        if not isinstance(raw, _discord.TextChannel):
-            return web.json_response(
-                {"error": "Channel must be a text channel that supports threads"},
-                status=400,
-            )
-
+        target = await self._discord_spawn_target(raw_channel_id)
+        if isinstance(target, web.Response):
+            return target
+        cog, channel = target
         try:
             thread = await cog.spawn_session(
-                raw,
+                channel,
                 prompt,
                 thread_name=thread_name,
                 auto_start=auto_start,
@@ -2914,18 +2888,36 @@ class ApiServer:
         if policy is not None:
             await self._record_job_run(policy, job_id, thread.id, ai)
         logger.info("Spawned new Claude session in thread %s (%s)", thread.id, thread.name)
-        body: dict[str, str] = {
-            "status": "spawned",
-            "thread_id": str(thread.id),
-            "thread_name": thread.name,
-        }
-        if parent_thread_id is not None:
-            body["parent_thread_id"] = str(parent_thread_id)
-            body["family"] = family_code(parent_thread_id)
-            return await self._apply_notify_opt_in(
-                web.json_response(body, status=201), thread.id, notify_parent
+        return await self._spawn_response(thread.id, thread.name, parent_thread_id, notify_parent)
+
+    async def _discord_spawn_target(
+        self, raw_channel_id: Any
+    ) -> tuple[ClaudeChatCog, discord.TextChannel] | web.Response:
+        """Resolve the cog and a thread-capable channel after endpoint-specific checks."""
+        cog: ClaudeChatCog | None = self.bot.cogs.get("ClaudeChatCog")  # type: ignore[assignment]
+        if cog is None:
+            return web.json_response({"error": "ClaudeChatCog is not loaded"}, status=503)
+
+        try:
+            channel_id = int(raw_channel_id)
+        except (TypeError, ValueError):
+            return web.json_response({"error": "channel_id must be an integer"}, status=400)
+
+        import discord as _discord
+
+        raw = self.bot.get_channel(channel_id)
+        if raw is None:
+            try:
+                raw = await self.bot.fetch_channel(channel_id)
+            except Exception as exc:
+                return web.json_response({"error": str(exc)}, status=500)
+
+        if not isinstance(raw, _discord.TextChannel):
+            return web.json_response(
+                {"error": "Channel must be a text channel that supports threads"},
+                status=400,
             )
-        return web.json_response(body, status=201)
+        return cog, raw
 
     async def _spawn_on_frontend(
         self,
@@ -2939,7 +2931,7 @@ class ApiServer:
         attachments: list[tuple[str, bytes]],
         parent_thread_id: int | None,
         ai: Any,
-    ) -> web.Response:
+    ) -> tuple[int, str] | web.Response:
         """Open a child conversation on *frontend* (Teams) through its session host (#1846)."""
         if host is None or not hasattr(host, "spawn"):
             return web.json_response(
@@ -2960,44 +2952,45 @@ class ApiServer:
         except Exception as exc:
             logger.error("spawn on %s failed: %s", frontend, exc, exc_info=True)
             return web.json_response({"error": str(exc)}, status=500)
-        body: dict[str, str] = {
+        if parent_thread_id is not None and self.lineage_repo is not None:
+            try:
+                await self.lineage_repo.record(key, parent_thread_id, family_code(parent_thread_id))
+            except Exception:
+                logger.exception(
+                    "Could not record spawn lineage for %s conversation %s", frontend, key
+                )
+        logger.info("Spawned a new session in %s conversation %s (%s)", frontend, key, name)
+        return key, name
+
+    async def _spawn_response(
+        self,
+        key: int,
+        name: str,
+        parent_thread_id: int | None,
+        notify_parent: bool,
+        *,
+        frontend: str | None = None,
+    ) -> web.Response:
+        """Serialize once, after recording the actual notification opt-in for a child."""
+        body: dict[str, str | bool] = {
             "status": "spawned",
             "thread_id": str(key),
             "thread_name": name,
-            "frontend": frontend,
         }
+        if frontend is not None:
+            body["frontend"] = frontend
         if parent_thread_id is not None:
             body["parent_thread_id"] = str(parent_thread_id)
             body["family"] = family_code(parent_thread_id)
-            if self.lineage_repo is not None:
+            # A failed write must not fail a conversation that already exists.
+            stored = False
+            if notify_parent and self.lineage_repo is not None:
                 try:
-                    await self.lineage_repo.record(
-                        key, parent_thread_id, family_code(parent_thread_id)
-                    )
+                    stored = await self.lineage_repo.set_notify_parent(key, True)
                 except Exception:
-                    logger.exception(
-                        "Could not record spawn lineage for %s conversation %s", frontend, key
-                    )
-        logger.info("Spawned a new session in %s conversation %s (%s)", frontend, key, name)
+                    logger.exception("Could not store notify_parent for thread %s", key)
+            body["notify_parent"] = stored
         return web.json_response(body, status=201)
-
-    async def _apply_notify_opt_in(
-        self, response: web.Response, thread_id: int, enabled: bool
-    ) -> web.Response:
-        """Store the child→parent report opt-in and echo what was stored.
-
-        Bookkeeping after the thread exists: a failed write never fails the
-        spawn, it only reports ``notify_parent: false``.
-        """
-        stored = False
-        if enabled and self.lineage_repo is not None:
-            try:
-                stored = await self.lineage_repo.set_notify_parent(thread_id, True)
-            except Exception:
-                logger.exception("Could not store notify_parent for thread %s", thread_id)
-        body = json.loads(cast(bytes, response.body))
-        body["notify_parent"] = stored
-        return web.json_response(body, status=response.status)
 
     def _backend_settings(self) -> Any:
         return getattr(self.components, "backend_settings", None)
@@ -3136,29 +3129,13 @@ class ApiServer:
 
         dest_dir = self._ingest_root() / thread_id
         saved: list[Path] = []
-        total = 0
+        remaining = _MAX_INGEST_TOTAL_BYTES
         for i, att in enumerate(attachments):
-            if not isinstance(att, dict):
-                return [], web.json_response(
-                    {"error": f"Attachment {i} must be an object"}, status=400
-                )
-            data_b64 = att.get("data")
-            if not data_b64:
-                return [], web.json_response(
-                    {"error": f"Attachment {i} missing 'data'"}, status=400
-                )
-            try:
-                blob = base64.b64decode(str(data_b64), validate=True)
-            except (binascii.Error, ValueError):
-                return [], web.json_response(
-                    {"error": f"Attachment {i} has invalid base64 'data'"}, status=400
-                )
-            total += len(blob)
-            if total > _MAX_INGEST_TOTAL_BYTES:
-                return [], web.json_response(
-                    {"error": "Attachments exceed total size limit"}, status=413
-                )
-            filename = _safe_attachment_name(att.get("filename"), i)
+            file = _decode_attachment(att, i, remaining)
+            if isinstance(file, web.Response):
+                return [], file
+            filename, blob = file
+            remaining -= len(blob)
             dest_dir.mkdir(parents=True, exist_ok=True)
             path = self._unique_path(dest_dir / filename)
             if path is None:
@@ -3378,7 +3355,7 @@ class ApiServer:
         attachments: list[tuple[str, bytes]],
         parent_thread_id: int | None,
         ai: TurnAI | None = None,
-    ) -> web.Response:
+    ) -> tuple[int, str] | web.Response:
         from ..console.host import ConsoleSessionHost
 
         console = getattr(self.bot, "console_sessions", None)
@@ -3398,17 +3375,7 @@ class ApiServer:
         except Exception:
             logger.exception("Console spawn failed")
             return web.json_response({"error": "Could not create Console conversation"}, status=500)
-        body = {
-            "status": "spawned",
-            "thread_id": str(key),
-            "thread_name": conversation.name if conversation else title,
-            "frontend": "console",
-        }
-        if parent_thread_id is not None:
-            body.update(
-                parent_thread_id=str(parent_thread_id), family=family_code(parent_thread_id)
-            )
-        return web.json_response(body, status=201)
+        return key, conversation.name if conversation else title
 
     async def ingest(self, request: web.Request) -> web.Response:
         """POST /api/ingest — authenticated spawn for untrusted external clients.
@@ -3505,31 +3472,10 @@ class ApiServer:
         if headless and not isinstance(console, ConsoleSessionHost):
             return web.json_response({"error": "Console session host is not available"}, status=503)
         if not headless:
-            from ..cogs.claude_chat import ClaudeChatCog  # avoid circular import
-
-            cog: ClaudeChatCog | None = self.bot.cogs.get("ClaudeChatCog")  # type: ignore[assignment]
-            if cog is None:
-                return web.json_response({"error": "ClaudeChatCog is not loaded"}, status=503)
-
-            try:
-                channel_id = int(raw_channel_id or 0)
-            except (TypeError, ValueError):
-                return web.json_response({"error": "channel_id must be an integer"}, status=400)
-
-            import discord as _discord
-
-            raw = self.bot.get_channel(channel_id)
-            if raw is None:
-                try:
-                    raw = await self.bot.fetch_channel(channel_id)
-                except Exception as exc:
-                    return web.json_response({"error": str(exc)}, status=500)
-
-            if not isinstance(raw, _discord.TextChannel):
-                return web.json_response(
-                    {"error": "Channel must be a text channel that supports threads"},
-                    status=400,
-                )
+            target = await self._discord_spawn_target(raw_channel_id)
+            if isinstance(target, web.Response):
+                return target
+            cog, channel = target
 
         # Save attachments under a stable per-request id reused for the dir name.
         request_id = uuid.uuid4().hex
@@ -3657,7 +3603,7 @@ class ApiServer:
                 created_name = conversation.name if conversation else (thread_name or content[:80])
             else:
                 thread = await cog.spawn_session(
-                    raw,
+                    channel,
                     prompt,
                     thread_name=thread_name,
                     auto_start=auto_start,
