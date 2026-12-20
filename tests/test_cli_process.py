@@ -46,3 +46,65 @@ def test_non_claude_children_skip_the_claude_overlay(
     assert env["CCDB_API_URL"] == "http://127.0.0.1:1234"
     assert env["CCDB_API_SECRET"] == "turn"
     assert env["DISCORD_THREAD_ID"] == "42"
+
+
+@pytest.mark.parametrize("runner_class", [AntigravityRunner, CodexRunner, PiRunner])
+def test_clone_preserves_settings_but_starts_a_fresh_turn(runner_class: type) -> None:
+    settings = dict(
+        command="custom",
+        model="chosen",
+        permission_mode="plan",
+        working_dir="/work",
+        timeout_seconds=31,
+        allowed_tools=["Read"],
+        api_port=1234,
+        api_secret="turn",
+        thread_id=42,
+        images=[],
+        effort="high",
+        dangerously_skip_permissions=True,
+    )
+    runner = runner_class(**settings, append_system_prompt="original")
+    runner.execution_mode = "bwrap"
+    runner.execution_served = "bwrap"
+    runner._process = Mock()
+    runner._interrupt_requested = True
+    clone = runner.clone()
+    for key, value in settings.items():
+        assert getattr(clone, key) == value
+    assert clone.execution_mode == "bwrap"
+    assert clone._process is None and not clone._interrupt_requested
+    assert clone.execution_served is None
+    reset = runner.clone(
+        model="", working_dir=None, thread_id=0, effort=None, append_system_prompt=""
+    )
+    assert (reset.model, reset.working_dir, reset.thread_id, reset.effort) == ("", None, 0, None)
+    if runner_class is AntigravityRunner:
+        assert not hasattr(reset, "append_system_prompt")
+    else:
+        assert clone.append_system_prompt == "original"
+        assert reset.append_system_prompt == ""
+
+
+@pytest.mark.parametrize(
+    ("runner_class", "terminal"),
+    [
+        (AntigravityRunner, b'{"event":"result","result":{"status":"SUCCESS"}}'),
+        (CodexRunner, b'{"type":"turn.completed","usage":{}}'),
+        (PiRunner, b'{"type":"agent_settled"}'),
+    ],
+)
+@pytest.mark.parametrize("stuck_on", ["stdout", "exit"])
+async def test_timeout_is_only_an_error_before_a_result(runner_class, terminal, stuck_on):
+    runner = runner_class()
+    child = runner._process = Mock(returncode=None)
+    child.wait = AsyncMock(side_effect=TimeoutError)
+    end = TimeoutError if stuck_on == "stdout" else b""
+    child.stdout.readline = AsyncMock(side_effect=[end])
+    with pytest.raises(TimeoutError):
+        _ = [event async for event in runner._read_stream()]
+
+    child.stdout.readline = AsyncMock(side_effect=[terminal, end])
+    events = [event async for event in runner._read_stream()]
+    assert [(e.is_complete, e.error) for e in events] == [(True, None)]
+    assert child.wait.await_count == (2 if stuck_on == "exit" else 0)
