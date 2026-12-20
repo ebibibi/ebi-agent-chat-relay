@@ -15,13 +15,13 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from aiohttp import web
 
 from ..restart_reservation import ensure_restart_reservation, get_restart_reservation
 from ..session_slots import get_session_slots
+from .request_data import read_json
 
 __all__ = ["handle_cancel_restart", "handle_get_restart", "handle_reserve_restart"]
 
@@ -37,10 +37,9 @@ def _no_limit() -> web.Response:
 async def handle_reserve_restart(request: web.Request, bot: Any, resume_repo: Any) -> web.Response:
     body: object = {}
     if request.can_read_body:
-        try:
-            body = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        body, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
     if not isinstance(body, dict):
         return web.json_response({"error": "body must be a JSON object"}, status=400)
     reason = str(body.get("reason") or "")[:_MAX_TEXT]

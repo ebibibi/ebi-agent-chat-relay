@@ -96,6 +96,7 @@ from .parent_notify import (
 )
 from .parent_notify import default_enabled as notify_default_enabled
 from .parent_notify import parse_opt_in as parse_notify_opt_in
+from .request_data import path_thread_id, read_json
 from .restart_api import handle_cancel_restart, handle_get_restart, handle_reserve_restart
 from .situation_api import handle_get_situation, handle_put_situation
 from .switches_api import (
@@ -856,10 +857,9 @@ class ApiServer:
 
     async def notify(self, request: web.Request) -> web.Response:
         """POST /api/notify — send an immediate notification."""
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         message = data.get("message")
         if not message:
@@ -1101,10 +1101,9 @@ class ApiServer:
         """
         from ..core_events import CoreEvent, event_bus, valid_kind
 
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
         if not isinstance(data, dict):
             return web.json_response({"error": "body must be a JSON object"}, status=400)
         kind = data.get("kind")
@@ -1150,10 +1149,9 @@ class ApiServer:
 
     async def schedule(self, request: web.Request) -> web.Response:
         """POST /api/schedule — schedule a notification for later."""
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         message = data.get("message")
         scheduled_at = data.get("scheduled_at")
@@ -1246,10 +1244,9 @@ class ApiServer:
         """
         if self.task_repo is None:
             return _unavailable(_TASK_REPO_UNAVAILABLE)
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         for field in ("name", "prompt", "interval_seconds", "channel_id"):
             if not data.get(field):
@@ -1371,10 +1368,9 @@ class ApiServer:
         except (ValueError, KeyError):
             return web.json_response({"error": "Invalid ID"}, status=400)
 
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         updated = False
         if "enabled" in data:
@@ -1528,10 +1524,9 @@ class ApiServer:
         if self.lounge_repo is None:
             return _unavailable(_LOUNGE_REPO_UNAVAILABLE)
 
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         message = data.get("message", "").strip()
         if not message:
@@ -1593,15 +1588,13 @@ class ApiServer:
         Returns 202 when delivered (Claude runs in the background), 429 when
         the relay guard refuses (hop/duplicate/pair burst/sender burst), 404 for unknown threads.
         """
-        try:
-            thread_id = int(request.match_info["thread_id"])
-        except (ValueError, KeyError):
-            return web.json_response({"error": "Invalid thread_id"}, status=400)
+        thread_id = path_thread_id(request)
+        if isinstance(thread_id, web.Response):
+            return thread_id
 
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         text = str(data.get("text") or "").strip()
         if not text:
@@ -1832,10 +1825,9 @@ class ApiServer:
         """
         if self.claims_repo is None:
             return _unavailable(_CLAIMS_REPO_UNAVAILABLE)
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         from ..database.claims_repo import (
             DEFAULT_TTL_SECONDS,
@@ -2211,10 +2203,9 @@ class ApiServer:
         """A parent's card covers the same question from its descendants (#1493)."""
         from .decision_bundle_api import covers
 
-        try:
-            body = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        body, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
         return await covers(
             self.decision_repo,
             self.lineage_repo,
@@ -2236,10 +2227,9 @@ class ApiServer:
 
         Returns messages oldest-first, each truncated to keep responses small.
         """
-        try:
-            thread_id = int(request.match_info["thread_id"])
-        except (ValueError, KeyError):
-            return web.json_response({"error": "Invalid thread_id"}, status=400)
+        thread_id = path_thread_id(request)
+        if isinstance(thread_id, web.Response):
+            return thread_id
 
         try:
             raw_limit = request.rel_url.query.get("limit", str(_DEFAULT_THREAD_MESSAGE_LIMIT))
@@ -2485,10 +2475,9 @@ class ApiServer:
         return await self._mark_thread_outcome(request, OUTCOME_ACTION)
 
     async def _mark_thread_outcome(self, request: web.Request, outcome: str) -> web.Response:
-        try:
-            thread_id = int(request.match_info["thread_id"])
-        except (ValueError, KeyError):
-            return web.json_response({"error": "Invalid thread_id"}, status=400)
+        thread_id = path_thread_id(request)
+        if isinstance(thread_id, web.Response):
+            return thread_id
         # Read before the mark; since #1946 nothing in the body can refuse the mark.
         settings_owner = self._backend_settings()
         fallback = await self._card_fallback(thread_id)
@@ -2737,10 +2726,9 @@ class ApiServer:
         Returns (201):
             ``{"status": "spawned", "thread_id": "...", "thread_name": "..."}``
         """
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
         if not isinstance(data, dict):
             return web.json_response({"error": "The body must be a JSON object"}, status=400)
         return await self.spawn_from_data(data)
@@ -3408,10 +3396,9 @@ class ApiServer:
         if err := await self._check_ingest_token(request):
             return err
 
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         content = (data.get("content") or data.get("prompt") or "").strip()
         if not content:
@@ -3827,10 +3814,9 @@ class ApiServer:
         """Auth + parse the shared body shape of both sync endpoints."""
         if err := await self._check_ingest_token(request):
             return err
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
         try:
             ref = teams_sync.parse_thread_ref(data.get("thread"))
             messages = teams_sync.parse_messages(data.get("messages"), require_body=require_body)
@@ -4017,10 +4003,9 @@ class ApiServer:
         """
         if err := await self._check_ingest_token(request):
             return err
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
         if not isinstance(data, dict):
             return web.json_response({"error": "body must be an object"}, status=400)
         try:
@@ -4243,10 +4228,9 @@ class ApiServer:
         """
         if self.summary_repo is None:
             return _unavailable(_SUMMARY_REPO_UNAVAILABLE)
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         summary = data.get("summary")
         if not isinstance(summary, str):
@@ -4321,10 +4305,9 @@ class ApiServer:
         if self.resume_repo is None:
             return _unavailable(_RESUME_REPO_UNAVAILABLE)
 
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         raw_thread_id = data.get("thread_id")
         if not raw_thread_id:

@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import time
 from typing import TYPE_CHECKING
@@ -20,6 +19,7 @@ from aiohttp import web
 
 from ..database.wait_repo import WaitLimitError
 from ..waits import WaitSpecError, contained_cwd, parse_wait_spec
+from .request_data import read_json
 
 if TYPE_CHECKING:
     from claude_code_core.session_repo import SessionRepository
@@ -34,10 +34,9 @@ async def handle_create_wait(
     repo: WaitRepository,
     session_repo: SessionRepository | None,
 ) -> web.Response:
-    try:
-        body = await request.json()
-    except json.JSONDecodeError:
-        return web.json_response({"error": "Invalid JSON"}, status=400)
+    body, json_error = await read_json(request)
+    if json_error is not None:
+        return json_error
     if isinstance(body, dict) and not body.get("cwd") and session_repo is not None:
         body = {**body, "cwd": await _session_dir(session_repo, body.get("thread_id"))}
     try:

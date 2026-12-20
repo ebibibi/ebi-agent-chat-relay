@@ -7,21 +7,15 @@ import json
 from aiohttp import web
 
 from ..database.situation_repo import SituationError, ThreadSituationRepository, parse_situation
-
-
-def _thread_id(request: web.Request) -> int | None:
-    try:
-        return int(request.match_info["thread_id"])
-    except (KeyError, ValueError):
-        return None
+from .request_data import path_thread_id
 
 
 async def handle_get_situation(
     request: web.Request, repo: ThreadSituationRepository | None
 ) -> web.Response:
-    thread_id = _thread_id(request)
-    if thread_id is None:
-        return web.json_response({"error": "Invalid thread_id"}, status=400)
+    thread_id = path_thread_id(request)
+    if isinstance(thread_id, web.Response):
+        return thread_id
     if repo is None:
         return web.json_response({"error": "Situations are not available"}, status=503)
     found = await repo.get(thread_id)
@@ -31,9 +25,9 @@ async def handle_get_situation(
 async def handle_put_situation(
     request: web.Request, repo: ThreadSituationRepository | None
 ) -> web.Response:
-    thread_id = _thread_id(request)
-    if thread_id is None:
-        return web.json_response({"error": "Invalid thread_id"}, status=400)
+    thread_id = path_thread_id(request)
+    if isinstance(thread_id, web.Response):
+        return thread_id
     if repo is None:
         return web.json_response({"error": "Situations are not available"}, status=503)
     try:

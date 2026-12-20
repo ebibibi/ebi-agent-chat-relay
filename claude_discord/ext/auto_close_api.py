@@ -19,7 +19,6 @@ says the thread is over, not that the task it served is finished.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import re
 from collections.abc import Callable
@@ -46,6 +45,7 @@ from ..auto_close import (
 from ..thread_marker import OUTCOME_CANDIDATE, OUTCOME_DONE, thread_outcome
 from ..vault_guard import vault_blocker
 from .auto_complete_api import ApiCompletionHost
+from .request_data import positive_int, read_close_request
 
 __all__ = [
     "AutoCloser",
@@ -162,21 +162,13 @@ class AutoCloser:
         await self._api._apply_thread_outcome(thread_id, OUTCOME_DONE)
 
 
-def _positive_int(value: object) -> int | None:
-    try:
-        number = int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
-    return number if number > 0 else None
-
-
 _JOB_NAME = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
 
 
 def _caller(body: dict[str, Any]) -> tuple[int | str | None, str | None]:
     """Who asks for the close: a thread ID, or a job name for a caller with no thread."""
     if body.get("from_thread") is not None:
-        thread = _positive_int(body.get("from_thread"))
+        thread = positive_int(body.get("from_thread"))
         if thread is None:
             return None, "from_thread must be a positive thread ID"
         return thread, None
@@ -196,7 +188,7 @@ def _days(request: web.Request, name: str, default: int, limit: int) -> int | No
     raw = request.rel_url.query.get(name)
     if raw is None or raw == "":
         return default
-    number = _positive_int(raw)
+    number = positive_int(raw)
     return None if number is None or number > limit else number
 
 
@@ -210,15 +202,10 @@ async def handle_auto_close(request: web.Request, closer: AutoCloser) -> web.Res
     200 when closed (or judged in dry-run), 403 when the operator has not
     enabled sweeps, 409 when a measured fact or a missing ``followup`` keeps it open.
     """
-    thread_id = _positive_int(request.match_info.get("thread_id"))
-    if thread_id is None:
-        return web.json_response({"error": "Invalid thread_id"}, status=400)
-    try:
-        body = await request.json()
-    except json.JSONDecodeError:
-        return web.json_response({"error": "Invalid JSON"}, status=400)
-    if not isinstance(body, dict):
-        return web.json_response({"error": "Body must be a JSON object"}, status=400)
+    parsed = await read_close_request(request)
+    if isinstance(parsed, web.Response):
+        return parsed
+    thread_id, body = parsed
     caller, error = _caller(body)
     if error:
         return web.json_response({"error": error}, status=400)
