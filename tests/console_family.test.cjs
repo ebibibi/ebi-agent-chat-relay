@@ -2,10 +2,13 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
-const ctx = {window: {}};
-vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('claude_discord/console/static/family.js', 'utf8'), ctx);
-const F = ctx.window.ConsoleFamily;
+const source = fs.readFileSync('claude_discord/console/static/family.js', 'utf8');
+function familyWith(globals) {
+  const ctx = {window: {}, ...globals};
+  vm.runInNewContext(source, ctx);
+  return ctx.window.ConsoleFamily;
+}
+const F = familyWith();
 const items = [
   {id: 'p', title: 'Parent'},
   {id: 'c', parent_id: 'p', status: 'running', running: true},
@@ -47,4 +50,45 @@ test('progress uses agent messages, skips tool and automatic activity', () => {
 test('deferred-only requests are not an unexplained family attention item', () => {
   assert.equal(F.needsAttention({status:'waiting', decision_deferred:true}), false);
   assert.equal(F.needsAttention({status:'waiting', decision_deferred:false}), true);
+});
+
+test('item refresh coalesces requests and retains the last result after a failure', async () => {
+  let now = 0, changes = 0;
+  const calls = [];
+  const family = familyWith({Date: {now: () => now}, api: async path => {
+    calls.push(path);
+    if (now === 8000) throw Error('offline');
+    return {value: 1};
+  }});
+  const panel = family.itemCache('situation', 8000, () => changes++);
+  const files = family.itemCache('deliverables', 60000, () => changes++);
+  await Promise.all([panel.load('a/b'), panel.load('a/b'), files.load('a/b')]);
+  assert.deepEqual(calls, ['/items/a%2Fb/situation', '/items/a%2Fb/deliverables']);
+  for (now of [7999, 8000, 15999, 16000]) {
+    await panel.load('a/b');
+    await files.load('a/b');
+    assert.equal(panel.get('a/b').value, 1);
+  }
+  assert.equal(calls.length, 4);
+  assert.equal(changes, 2);
+});
+
+test('each report list loads three at a time and refreshes on activity', async () => {
+  let calls = 0, redraws = 0;
+  const family = familyWith({api: async () => {
+    calls++;
+    return {messages: [{kind: 'agent', content: 'ready'}]};
+  }});
+  const reports = family.reportCache(() => redraws++);
+  const members = [1, 2, 3, 4].map(id => ({id, thread_id: id}));
+  await Promise.all([reports.load(members), reports.load(members)]);
+  assert.equal(calls, 3);
+  assert.equal(reports.get(1).text, 'ready');
+  await reports.load(members);
+  await reports.load(members);
+  assert.equal(calls, 4);
+  members[0].running = true;
+  await reports.load(members);
+  assert.equal(calls, 5);
+  assert.equal(redraws, 3);
 });

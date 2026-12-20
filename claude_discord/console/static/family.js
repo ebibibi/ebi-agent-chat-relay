@@ -98,7 +98,56 @@ window.ConsoleFamily = (() => {
       (m.kind === 'agent' || (!m.kind && m.is_bot)) && m.content);
     return report ? report.content.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
   }
-  const reports = new Map(), pending = new Set();
+  // Each panel owns its data and in-flight requests. A failed read keeps the previous
+  // result and waits for the same refresh interval before trying again.
+  function itemCache(resource, refreshMs, onChange) {
+    const cache = new Map(), pending = new Set();
+    const get = id => cache.get(id)?.data;
+    async function load(id) {
+      if (pending.has(id)) return;
+      const hit = cache.get(id);
+      if (hit && Date.now() - hit.at < refreshMs) return;
+      pending.add(id);
+      try {
+        const data = await api(`/items/${encodeURIComponent(id)}/${resource}`);
+        const before = JSON.stringify(get(id));
+        cache.set(id, {at: Date.now(), data});
+        if (JSON.stringify(data) !== before) onChange();
+      } catch {
+        cache.set(id, {at: Date.now(), data: get(id) || null});
+      } finally {
+        pending.delete(id);
+      }
+    }
+    return {get, load};
+  }
+
+  // Reports refresh on board activity, not a timer. Each view has its own three slots.
+  function reportCache(onChange) {
+    const reports = new Map(), pending = new Set();
+    const version = item => `${item.last_activity_at || ''}|${item.status}|${Boolean(item.running)}`;
+    async function load(members) {
+      const wanted = members.filter(item => item.thread_id && !pending.has(item.id) &&
+        reports.get(item.id)?.version !== version(item)).slice(0, Math.max(0, 3 - pending.size));
+      if (!wanted.length) return;
+      await Promise.allSettled(wanted.map(async item => {
+        pending.add(item.id);
+        try {
+          const data = await api(`/items/${encodeURIComponent(item.id)}/messages?limit=20`);
+          reports.set(item.id, {version: version(item), text: excerpt(data.messages || [])});
+        } catch { reports.set(item.id, {version: version(item), text: ''}); }
+        finally { pending.delete(item.id); }
+      }));
+      onChange();
+    }
+    return {get: id => reports.get(id), load};
+  }
+
+  const reports = reportCache(() => {
+    const current = state.open && state.byId.get(state.open);
+    if (current) render(current);
+  });
+  const loadReports = rows => reports.load(rows.map(({item}) => item));
   const FOLDED_KEY = 'familyListFolded';
   // null: not chosen yet (folded beside the panel). Read safely: the model is also loaded
   // outside a browser by the node tests.
@@ -182,24 +231,6 @@ window.ConsoleFamily = (() => {
     list.scrollTop = scroll;
     if (!collapsed) loadReports(family.rows);
   }
-  const version = (item) => `${item.last_activity_at || ''}|${item.status}|${Boolean(item.running)}`;
-  async function loadReports(rows) {
-    // Limit concurrent requests, cache by board activity, and never mark a child read.
-    const wanted = rows.filter(({item}) => item.thread_id && !pending.has(item.id) &&
-      reports.get(item.id)?.version !== version(item)).slice(0, Math.max(0, 3 - pending.size));
-    await Promise.allSettled(wanted.map(async ({item}) => {
-      pending.add(item.id);
-      try {
-        const data = await api(`/items/${encodeURIComponent(item.id)}/messages?limit=20`);
-        reports.set(item.id, {version: version(item), text: excerpt(data.messages)});
-      } catch { reports.set(item.id, {version: version(item), text: ''}); }
-      finally { pending.delete(item.id); }
-    }));
-    if (wanted.length && state.open) {
-      const current = state.byId.get(state.open);
-      if (current) render(current);
-    }
-  }
   function rowTag(item) {
     const family = model(state.items, item.id);
     if (family.parent) return h('button', {class: 'tag family-link', type: 'button',
@@ -238,5 +269,5 @@ window.ConsoleFamily = (() => {
     const role = depth ? (ja ? '子' : 'Child') : (ja ? '親' : 'Parent');
     return h('span', {class:'family-role', text:role + (depth > 1 ? (ja ? ` · ${depth}階層` : ` · level ${depth}`) : '')});
   }
-  return {model, needsAttention, groupRows, excerpt, render, rowTag, listGroup, roleTag};
+  return {model, needsAttention, groupRows, excerpt, itemCache, reportCache, render, rowTag, listGroup, roleTag};
 })();
