@@ -24,8 +24,8 @@ from aiohttp import web
 from ..parent_mode import ParentModeSettings
 from . import goal_tree_check as gc
 from . import goal_tree_refresh as gr
-from .goal_tasks import goal_tag
-from .goal_tree_check_api import REFRESH, WHOLE
+from .goal_tree_check_api import MAX_BRIEF_JSON, MAX_TITLE, REFRESH, fit_rows, goal_fields
+from .thread_start import started_item_id
 from .work_repo import WorkItemError
 from .workspace import WorkspaceError
 
@@ -38,10 +38,6 @@ logger = logging.getLogger(__name__)
 
 #: Workspace binding reason of a refresh thread.
 REASON = "goal-refresh"
-#: Longest thread title a client may send.
-MAX_TITLE = 100
-#: Most bytes of scope JSON handed to the agent (the prompt travels on a command line).
-MAX_BRIEF_JSON = 30_000
 
 
 def fit(report: dict[str, Any], limit: int = MAX_BRIEF_JSON) -> str:
@@ -54,12 +50,7 @@ def fit(report: dict[str, Any], limit: int = MAX_BRIEF_JSON) -> str:
         text = json.dumps(compact, ensure_ascii=False)
         if len(text.encode()) <= limit:
             return text
-    while True:
-        text = json.dumps(data, ensure_ascii=False, indent=1)
-        if len(text.encode()) <= limit or not data["folders"]:
-            return text
-        keep = max(len(data["folders"]) * 3 // 4, 0)
-        data = {**data, "folders": data["folders"][:keep], "truncated": True}
+    return fit_rows(data, "folders", limit)
 
 
 class GoalTreeRefreshRoutes:
@@ -80,30 +71,7 @@ class GoalTreeRefreshRoutes:
         return report, note.get("path")
 
     async def start(self, request: web.Request) -> web.Response:
-        if not await self.tree.active():
-            raise web.HTTPNotFound()
-        from .server import IDENTITY  # the server imports this module
-
-        body, err = await self.server._json(request)
-        if err is not None:
-            return err
-        if self.server.workspace.root is None:
-            return web.json_response({"error": "Ebi Workspace is not configured"}, status=400)
-        try:
-            node = self.check._node(body.get("node"))
-        except gc.CheckError as exc:
-            return web.json_response({"error": str(exc)}, status=404)
-        scope = node or WHOLE
-        if self.check.cycle_lock.locked():
-            raise web.HTTPConflict()
-        lock = self._locks.setdefault(scope, asyncio.Lock())
-        if lock.locked():
-            return web.json_response({"error": "this refresh is already being started"}, status=409)
-        async with lock:
-            try:
-                return await self._start_locked(scope, node, body, request[IDENTITY])
-            finally:
-                self._locks.pop(scope, None)
+        return await self.check.start_scoped(request, "refresh", self._locks, self._start_locked)
 
     async def _start_locked(
         self, scope: str, node: str | None, body: dict[str, Any], who: str
@@ -112,10 +80,7 @@ class GoalTreeRefreshRoutes:
         running = await self.check.refreshing(board)
         if scope in running:
             return web.json_response({"item": running[scope], "existing": True})
-        try:
-            exclude = {item_id for _, item_id in await self.check.checks.all()}
-        except Exception:
-            exclude = set()
+        exclude = await self.check.excluded_items()
         try:
             report, goals_note = await asyncio.to_thread(self._report, board, node, exclude)
         except gc.CheckError as exc:
@@ -126,16 +91,7 @@ class GoalTreeRefreshRoutes:
         title = " ".join(str(body.get("title") or "").split())[:MAX_TITLE]
         if not title:
             title = f"🔄 Bring up to date: {report['title'] or 'whole goal tree'}"[:MAX_TITLE]
-        fields: dict[str, Any] = {"title": title, "note": _note(report)}
-        if report.get("path"):
-            # The refresh belongs where it writes: the person chose that folder.
-            fields |= {
-                "workspace_path": report["path"],
-                "workspace_source": "pinned",
-                "workspace_reason": REASON,
-            }
-        elif report.get("pillar"):
-            fields["tags"] = goal_tag(report["pillar"])
+        fields = goal_fields(report, title, _note(report), REASON)
         try:
             item = await self.server.work_repo.create_capture(fields)
         except WorkItemError as exc:
@@ -143,10 +99,9 @@ class GoalTreeRefreshRoutes:
         brief = gr.brief(report, str(self.server.vault.root), goals_note, fit(report))
         prepare = self._as_manager if gr.managed(report) else None
         response = await self.server._start_guarded(item.id, {}, who, note=brief, prepare=prepare)
-        if response.status == 201:
-            started = _payload(response).get("item") or {}
-            if started.get("id"):
-                await self.check.checks.link(REFRESH + scope, started["id"])
+        started = started_item_id(response, logger, "goal refresh")
+        if started:
+            await self.check.checks.link(REFRESH + scope, started)
         return response
 
     async def _as_manager(self, thread_key: int) -> None:
@@ -174,15 +129,6 @@ def _note(report: dict[str, Any]) -> str:
         f"Bring the notes of {where} up to date from their logs, threads and repositories "
         f"({report['folder_count']} folder(s)): {how}."
     )
-
-
-def _payload(response: web.Response) -> dict[str, Any]:
-    try:
-        data = json.loads(response.text or "{}")
-    except ValueError:
-        logger.warning("console: a started goal refresh answered without JSON")
-        return {}
-    return data if isinstance(data, dict) else {}
 
 
 __all__ = ["GoalTreeRefreshRoutes", "fit"]
