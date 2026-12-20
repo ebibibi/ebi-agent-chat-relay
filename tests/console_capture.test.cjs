@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 function setup() {
   const source = fs.readFileSync('claude_discord/console/static/app.js','utf8');
-  const begin = source.indexOf('// Capture submission') >= 0 ? source.indexOf('// Capture submission') : source.indexOf('async function capture(text)');
+  const begin = source.indexOf('function socialTargets()') >= 0 ? source.indexOf('function socialTargets()') : source.indexOf('async function capture(text)');
   const code = source.slice(begin, source.indexOf('// The capture box', begin));
   let release, calls = 0;
   const form = {setAttribute(k,v) {this[k]=v;},querySelectorAll:() => []};
@@ -80,4 +80,32 @@ test('an unpinned capture does not send a pin',async()=>{
   const promise=f.ctx.capture('task'); f.release();
   assert.equal(await promise,true);
   assert.equal('pinned' in f.bodies[0],false);
+});
+
+test('social posting needs a selected network and explicit confirmation for each capture',async()=>{
+  const f=setup();
+  f.elements['capture-social']={checked:true};
+  let saved='', opened=false;
+  f.ctx.localStorage={getItem:()=>saved};
+  f.ctx.editSocialTargets=()=>{opened=true;};
+  assert.equal(await f.ctx.capture('task'),false);
+  assert.equal(opened,true);
+  saved='X,unknown,Threads';
+  f.ctx.T.social_confirm=(targets,n)=>targets+' '+n;
+  f.ctx.T.social_title=targets=>'Publish only to '+targets;
+  f.ctx.window.confirm=message=>{
+    assert.equal(message,'X, Threads 0\n\ntask');
+    return false;
+  };
+  assert.equal(await f.ctx.capture('task'),false);
+  assert.equal(f.calls(),0);
+  assert.equal(f.elements['capture-social'].checked,true);
+  f.ctx.window.confirm=()=>true;
+  f.ctx.autostart=()=>false;
+  const promise=f.ctx.capture('task'); f.release();
+  assert.equal(await promise,true);
+  assert.equal(f.bodies[0].title,'Publish only to X, Threads');
+  assert.equal(f.bodies[0].note,'task');
+  assert.equal(f.bodies[0].start,false);
+  assert.equal(f.elements['capture-social'].checked,false);
 });
