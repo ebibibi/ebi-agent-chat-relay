@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 from pathlib import Path
@@ -108,3 +109,34 @@ async def test_timeout_is_only_an_error_before_a_result(runner_class, terminal, 
     events = [event async for event in runner._read_stream()]
     assert [(e.is_complete, e.error) for e in events] == [(True, None)]
     assert child.wait.await_count == (2 if stuck_on == "exit" else 0)
+
+
+@pytest.mark.parametrize("runner_class", [PiRunner, AntigravityRunner])
+@pytest.mark.parametrize(
+    ("counts", "expected"),
+    [
+        ([], (None, None, None)),
+        ([(0, 0, 0)], (0, None, None)),
+        ([(12, 4, 7), (None, 1, None), (3, 2, 5)], (12, 7, 12)),
+    ],
+)
+async def test_turn_totals_preserve_missing_and_zero_counts(runner_class, counts, expected):
+    lines = []
+    if runner_class is PiRunner:
+        for inputs, outputs, cached in counts:
+            usage = {"input": inputs, "output": outputs, "cacheRead": cached}
+            message = {"role": "assistant", "usage": usage}
+            lines.append({"type": "message_end", "message": message})
+        lines.append({"type": "agent_settled"})
+    else:
+        for inputs, outputs, cached in counts:
+            usage = {"input_tokens": inputs, "output_tokens": outputs, "cache_read_tokens": cached}
+            step = {"step_type": "agent_response", "state": "DONE", "usage": usage}
+            lines.append({"event": "step_update", "step_update": step})
+        lines.append({"event": "result", "result": {"status": "SUCCESS"}})
+    runner = runner_class()
+    runner._read_line = AsyncMock(side_effect=[json.dumps(line) for line in lines] + [""])
+    *messages, result = [event async for event in runner._read_stream()]
+    assert [(m.input_tokens, m.output_tokens, m.cache_read_tokens) for m in messages] == counts
+    assert result.is_complete and result.error is None
+    assert (result.input_tokens, result.output_tokens, result.cache_read_tokens) == expected

@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import signal
+from dataclasses import dataclass, replace
 from typing import TypedDict, cast
 
 from .account_pool import AccountBinding
@@ -33,6 +34,30 @@ class _CloneOptions(TypedDict):
     thread_id: int | None
     images: list[ImageData] | None
     effort: str | None
+
+
+@dataclass
+class TurnUsage:
+    """Accumulate per-step usage when each step re-sends the input context."""
+
+    input_tokens: int | None = None
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+
+    def add(self, event: StreamEvent) -> None:
+        if event.input_tokens is not None:
+            self.input_tokens = max(self.input_tokens or 0, event.input_tokens)
+        self.output_tokens += event.output_tokens or 0
+        self.cache_read_tokens += event.cache_read_tokens or 0
+
+    def with_totals(self, result: StreamEvent) -> StreamEvent:
+        """Only input distinguishes a reported zero from a missing count."""
+        return replace(
+            result,
+            input_tokens=self.input_tokens,
+            output_tokens=self.output_tokens or None,
+            cache_read_tokens=self.cache_read_tokens or None,
+        )
 
 
 class SinglePromptProcess:

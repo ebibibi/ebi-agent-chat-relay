@@ -37,7 +37,7 @@ import re
 from collections.abc import AsyncGenerator
 from typing import Any
 
-from .cli_process import _UNSET, SinglePromptProcess
+from .cli_process import _UNSET, SinglePromptProcess, TurnUsage
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
 from .types import TOOL_CATEGORIES, ImageData, MessageType, StreamEvent, ToolCategory, ToolUseEvent
 
@@ -120,9 +120,7 @@ class AntigravityStreamParser:
         self._text: dict[int, str] = {}
         self._tools_started: set[int] = set()
         self._session_id: str | None = None
-        self._input_tokens: int | None = None
-        self._output_tokens = 0
-        self._cache_read_tokens = 0
+        self._usage = TurnUsage()
         self.saw_result = False
 
     def feed(self, line: str) -> list[StreamEvent]:
@@ -163,20 +161,16 @@ class AntigravityStreamParser:
                     )
                 ]
             usage = step.get("usage") or {}
-            if usage.get("input_tokens") is not None:
-                self._input_tokens = max(self._input_tokens or 0, usage["input_tokens"])
-            self._output_tokens += usage.get("output_tokens") or 0
-            self._cache_read_tokens += usage.get("cache_read_tokens") or 0
-            return [
-                StreamEvent(
-                    raw=raw,
-                    message_type=MessageType.ASSISTANT,
-                    text=text.rstrip() or None,
-                    input_tokens=usage.get("input_tokens"),
-                    output_tokens=usage.get("output_tokens"),
-                    cache_read_tokens=usage.get("cache_read_tokens"),
-                )
-            ]
+            event = StreamEvent(
+                raw=raw,
+                message_type=MessageType.ASSISTANT,
+                text=text.rstrip() or None,
+                input_tokens=usage.get("input_tokens"),
+                output_tokens=usage.get("output_tokens"),
+                cache_read_tokens=usage.get("cache_read_tokens"),
+            )
+            self._usage.add(event)
+            return [event]
         if step_type == "tool":
             info = step.get("tool_info") or {}
             tool_id = f"{step.get('conversation_id', '')}:{index}"
@@ -216,53 +210,30 @@ class AntigravityStreamParser:
 
     def _result(self, raw: dict, result: dict) -> list[StreamEvent]:
         self.saw_result = True
-        usage = {
-            "input_tokens": self._input_tokens,
-            "output_tokens": self._output_tokens or None,
-            "cache_read_tokens": self._cache_read_tokens or None,
-        }
-        session_id = result.get("conversation_id") or self._session_id
+        # The result's own usage includes previous turns on resume.
+        terminal = StreamEvent(
+            raw=raw,
+            message_type=MessageType.RESULT,
+            is_complete=True,
+            session_id=result.get("conversation_id") or self._session_id,
+        )
+        events: list[StreamEvent] = []
         if result.get("status") != "SUCCESS":
             error = result.get("error") or f"agy ended with status {result.get('status')!r}"
-            return [
-                StreamEvent(
-                    raw=raw,
-                    message_type=MessageType.RESULT,
-                    is_complete=True,
-                    session_id=session_id,
-                    error=str(error),
-                    **usage,
-                )
-            ]
-        response = (result.get("response") or "").rstrip()
-        denied = result.get("denied_actions") or []
-        if denied and not response:
-            return [
-                StreamEvent(
-                    raw=raw,
-                    message_type=MessageType.RESULT,
-                    is_complete=True,
-                    session_id=session_id,
-                    error=_denial_text(denied),
-                    **usage,
-                )
-            ]
-        events: list[StreamEvent] = []
-        if denied:
-            # SYSTEM text without a session_id renders as a warning notice.
-            events.append(
-                StreamEvent(raw={}, message_type=MessageType.SYSTEM, text=_denial_text(denied))
-            )
-        events.append(
-            StreamEvent(
-                raw=raw,
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                session_id=session_id,
-                text=response or None,
-                **usage,
-            )
-        )
+            terminal.error = str(error)
+        else:
+            terminal.text = (result.get("response") or "").rstrip() or None
+            denied = result.get("denied_actions") or []
+            if denied:
+                warning = _denial_text(denied)
+                if terminal.text:
+                    # SYSTEM text without a session_id renders as a warning notice.
+                    events.append(
+                        StreamEvent(raw={}, message_type=MessageType.SYSTEM, text=warning)
+                    )
+                else:
+                    terminal.error = warning
+        events.append(self._usage.with_totals(terminal))
         return events
 
 
