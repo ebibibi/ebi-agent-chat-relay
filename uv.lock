@@ -280,7 +280,7 @@ wheels = [
 
 [[package]]
 name = "claude-code-discord-bridge"
-version = "5.4.21"
+version = "5.4.22"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
