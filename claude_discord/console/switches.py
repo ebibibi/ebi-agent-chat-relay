@@ -14,6 +14,7 @@ from typing import Any
 from aiohttp import web
 
 from ..database.switches_repo import SwitchError, SwitchNotFoundError, SwitchRepository
+from .http_helpers import error_response as _error
 
 #: ``changed_by`` when the sign-in has no name (token mode).
 CHANGED_BY_PERSON = "person"
@@ -35,15 +36,15 @@ class SwitchRoutes:
     ) -> web.Response:
         repo = getattr(self.api, "switch_repo", None)
         if not isinstance(repo, SwitchRepository):
-            return web.json_response({"error": "switches are not available"}, status=404)
+            return _error("switches are not available", 404)
         try:
             return web.json_response(await action(repo))
         except json.JSONDecodeError:
-            return web.json_response({"error": "invalid JSON"}, status=400)
+            return _error("invalid JSON", 400)
         except SwitchError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+            return _error(str(exc), 400)
         except SwitchNotFoundError as exc:
-            return web.json_response({"error": str(exc)}, status=404)
+            return _error(str(exc), 404)
 
     async def groups(self, request: web.Request) -> web.Response:
         async def action(repo: SwitchRepository) -> dict[str, Any]:

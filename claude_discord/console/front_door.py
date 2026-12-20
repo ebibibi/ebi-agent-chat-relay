@@ -34,6 +34,8 @@ from typing import Any, Protocol
 
 from aiohttp import web
 
+from .http_helpers import error_response as _error
+
 logger = logging.getLogger(__name__)
 
 FRONT_DOOR_ENV = "CCDB_FRONT_DOOR"
@@ -220,9 +222,7 @@ def front_door_middleware(door: FrontDoor, exempt_paths: tuple[str, ...] = ()) -
             logger.info(
                 "front door (%s) refused %s %s: %s", door.name, request.method, request.path, exc
             )
-            return web.json_response(
-                {"error": "this origin only accepts requests through its proxy"}, status=403
-            )
+            return _error("this origin only accepts requests through its proxy", 403)
         request[REQUEST_KEY] = subject
         return await handler(request)
 

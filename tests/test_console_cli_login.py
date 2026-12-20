@@ -284,3 +284,14 @@ async def test_routes_without_a_login_are_empty(tmp_path) -> None:
         }
         res = await c.post("/console/api/cli-login/claude", json={"action": "start"}, headers=WRITE)
         assert res.status == 404
+
+
+async def test_login_json_errors(client):
+    for data, message in (
+        (b"{", "invalid JSON"),
+        (b"\xff", "invalid JSON"),
+        (b"[]", "the body must be a JSON object"),
+    ):
+        response = await client.post("/console/api/cli-login/claude", data=data, headers=WRITE)
+        assert response.status == 400
+        assert await response.json() == {"error": message}

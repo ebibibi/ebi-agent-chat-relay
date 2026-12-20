@@ -20,6 +20,7 @@ from ..database.board_actions import ConflictError, effects_for, values_for
 from ..database.board_schema import BoardError, check_board, declaration
 from ..database.pages_repo import PageRepository
 from .board_preview import BOARDS
+from .http_helpers import error_response as _error
 from .unchanged import signed_response
 from .vault import VaultConflictError
 
@@ -261,15 +262,15 @@ class Runtime:
             self.menu_slots.pop(slug, None)
             return web.json_response({"effects": checked_effects(result)})
         except (ConflictError, VaultConflictError, web.HTTPConflict):
-            return web.json_response({"error": "stale action"}, status=409)
+            return _error("stale action", 409)
         except (BoardError, json.JSONDecodeError) as exc:
             log.warning("Invalid board or action for %s", slug)
             if request.method == "POST":
-                return web.json_response({"error": str(exc)}, status=400)
+                return _error(str(exc), 400)
         except Exception:
             log.error("Board %s failed", slug)
         if request.method == "POST":
-            return web.json_response({"error": "Provider failed"}, status=500)
+            return _error("Provider failed", 500)
         return signed_response(
             {"board": {"schema": 1, "state": "error", "sections": []}}, since=None
         )

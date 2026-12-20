@@ -30,6 +30,7 @@ from claude_code_core import sqlite_pool
 
 from . import goal_tree_check as gc
 from .goal_tasks import goal_tag
+from .http_helpers import error_response as _error
 from .thread_start import capture_fields, started_item_id
 from .work_repo import WorkItemError
 from .workspace import WorkspaceError
@@ -229,10 +230,10 @@ class GoalTreeCheckRoutes:
             node = self._node(request.rel_url.query.get("node"))
             report, running = await self._gather(node)
         except gc.CheckError as exc:
-            return web.json_response({"error": str(exc)}, status=404)
+            return _error(str(exc), 404)
         except (WorkspaceError, OSError, UnicodeError):
             logger.exception("console: goal tree check unreadable")
-            return web.json_response({"error": "Could not read the goal tree"}, status=500)
+            return _error("Could not read the goal tree", 500)
         return web.json_response(
             {"available": True, **report, "running": running.get(node or WHOLE)}
         )
@@ -256,19 +257,17 @@ class GoalTreeCheckRoutes:
         if err is not None:
             return err
         if self.server.workspace.root is None:
-            return web.json_response({"error": "Ebi Workspace is not configured"}, status=400)
+            return _error("Ebi Workspace is not configured", 400)
         try:
             node = self._node(body.get("node"))
         except gc.CheckError as exc:
-            return web.json_response({"error": str(exc)}, status=404)
+            return _error(str(exc), 404)
         scope = node or WHOLE
         if self.cycle_lock.locked():
             raise web.HTTPConflict()
         lock = locks.setdefault(scope, asyncio.Lock())
         if lock.locked():
-            return web.json_response(
-                {"error": f"this {action} is already being started"}, status=409
-            )
+            return _error(f"this {action} is already being started", 409)
         async with lock:
             try:
                 return await start_locked(scope, node, body, request[IDENTITY])
@@ -281,10 +280,10 @@ class GoalTreeCheckRoutes:
         try:
             report, running = await self._gather(node)
         except gc.CheckError as exc:
-            return web.json_response({"error": str(exc)}, status=404)
+            return _error(str(exc), 404)
         except (WorkspaceError, OSError, UnicodeError):
             logger.exception("console: goal tree check unreadable")
-            return web.json_response({"error": "Could not read the goal tree"}, status=500)
+            return _error("Could not read the goal tree", 500)
         if scope in running:
             return web.json_response({"item": running[scope], "existing": True})
         title = " ".join(str(body.get("title") or "").split())[:MAX_TITLE]
@@ -312,7 +311,7 @@ class GoalTreeCheckRoutes:
         try:
             item = await self.server.work_repo.create_capture(fields)
         except WorkItemError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+            return _error(str(exc), 400)
         response = await self.server._start_guarded(
             item.id, {}, who, note=brief, automatic=automatic
         )

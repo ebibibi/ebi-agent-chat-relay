@@ -33,6 +33,7 @@ from ..database.pages_repo import (
     PageRepository,
 )
 from .board_preview import BOARDS
+from .http_helpers import error_response as _error
 from .unchanged import signed_response
 
 RESOLVED_BY_PERSON = "person"
@@ -58,15 +59,15 @@ class PageRoutes:
     ) -> web.Response:
         repo = getattr(self.api, "page_repo", None)
         if not isinstance(repo, PageRepository):
-            return web.json_response({"error": "pages are not available"}, status=404)
+            return _error("pages are not available", 404)
         try:
             return web.json_response(await action(repo))
         except json.JSONDecodeError:
-            return web.json_response({"error": "invalid JSON"}, status=400)
+            return _error("invalid JSON", 400)
         except PageError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+            return _error(str(exc), 400)
         except PageNotFoundError as exc:
-            return web.json_response({"error": str(exc)}, status=404)
+            return _error(str(exc), 404)
 
     async def define(self, request: web.Request) -> web.Response:
         async def action(repo: PageRepository) -> dict[str, Any]:
@@ -79,13 +80,13 @@ class PageRoutes:
         """The page's board, or only ``unchanged`` when ``?since=`` names what the browser has."""
         repo = getattr(self.api, "page_repo", None)
         if not isinstance(repo, PageRepository) or not await BOARDS.active(self.settings()):
-            return web.json_response({"error": "pages are not available"}, status=404)
+            return _error("pages are not available", 404)
         try:
             stored = await get_board(repo, request.match_info["slug"])
         except PageError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+            return _error(str(exc), 400)
         except PageNotFoundError as exc:
-            return web.json_response({"error": str(exc)}, status=404)
+            return _error(str(exc), 404)
         return signed_response(stored.as_dict(), since=request.query.get("since"))
 
     async def items(self, request: web.Request) -> web.Response:
@@ -133,7 +134,7 @@ class PageRoutes:
         """A file uploaded to a page, for preview (inline) or saving (``?download=1``)."""
         repo = getattr(self.api, "page_repo", None)
         if not isinstance(repo, PageRepository):
-            return web.json_response({"error": "pages are not available"}, status=404)
+            return _error("pages are not available", 404)
         found = await asyncio.to_thread(
             repo.files.describe,
             request.match_info["slug"],
@@ -148,7 +149,7 @@ class PageRoutes:
             )
         )
         if found is None or path is None:
-            return web.json_response({"error": "unknown file"}, status=404)
+            return _error("unknown file", 404)
         disposition = "attachment" if request.query.get("download") == "1" else "inline"
         return web.FileResponse(
             path,
@@ -174,7 +175,7 @@ def register_actions(
             return await server.providers.handle(request, actor)
         repo = getattr(server.api, "page_repo", None)
         if not isinstance(repo, PageRepository) or not await BOARDS.active(server._settings_repo()):
-            return web.json_response({"error": "unavailable"}, status=404)
+            return _error("unavailable", 404)
         try:
             if request.method == "GET":
                 return web.json_response(
@@ -190,11 +191,11 @@ def register_actions(
                 )
             )
         except actions.ConflictError:
-            return web.json_response({"error": "stale action"}, status=409)
+            return _error("stale action", 409)
         except PageNotFoundError:
-            return web.json_response({"error": "unknown board or action"}, status=404)
+            return _error("unknown board or action", 404)
         except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+            return _error(str(exc), 400)
 
     path = prefix + "/pages/{slug}/actions"
     router.add_post(path, handle)

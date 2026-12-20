@@ -11,6 +11,7 @@ from aiohttp import web
 from claude_code_core.thread_search import run_thread_search
 from claude_code_core.transcript_search import make_snippet
 
+from .http_helpers import error_response as _error
 from .thread_archive import ThreadArchive
 
 if TYPE_CHECKING:
@@ -34,10 +35,10 @@ class SearchRoutes:
         """A thread deleted from Discord, read back from its export. Read-only."""
         raw = request.match_info["thread_id"]
         if self.archive is None or not raw.isdigit() or len(raw) > 20:
-            return web.json_response({"error": "not archived"}, status=404)
+            return _error("not archived", 404)
         found = await self.archive.read(int(raw))
         if found is None:
-            return web.json_response({"error": "not archived"}, status=404)
+            return _error("not archived", 404)
         title, messages = found
         return web.json_response({"thread_id": raw, "title": title, "messages": messages})
 
@@ -49,9 +50,9 @@ class SearchRoutes:
     async def search(self, request: web.Request) -> web.Response:
         query = request.query.get("q", "").strip()
         if not query or len(query) > 500:
-            return web.json_response({"error": "q must contain 1–500 characters"}, status=400)
+            return _error("q must contain 1–500 characters", 400)
         if self._lock.locked():
-            return web.json_response({"error": "Search is busy. Try again shortly."}, status=429)
+            return _error("Search is busy. Try again shortly.", 429)
         async with self._lock:
             return web.json_response(await self._collect(query))
 

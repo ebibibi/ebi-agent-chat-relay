@@ -13,6 +13,9 @@ from typing import Any
 
 from aiohttp import web
 
+from .http_helpers import error_response as _error
+from .http_helpers import preview_enabled
+
 logger = logging.getLogger(__name__)
 
 
@@ -68,20 +71,17 @@ class PreviewRoutes:
         return web.json_response(await self.switch.status(self.settings()))
 
     async def change(self, request: web.Request) -> web.Response:
-        try:
-            body = await request.json()
-        except ValueError:
-            return web.json_response({"error": "body must be JSON"}, status=400)
-        if not isinstance(body, dict) or not isinstance(body.get("enabled"), bool):
-            return web.json_response({"error": "enabled must be true or false"}, status=400)
+        enabled = await preview_enabled(request)
+        if isinstance(enabled, web.Response):
+            return enabled
         repo = self.settings()
         if not callable(getattr(repo, "set", None)):
-            return web.json_response({"error": "this deployment has no settings store"}, status=503)
-        await self.switch.choose(repo, body["enabled"])
+            return _error("this deployment has no settings store", 503)
+        await self.switch.choose(repo, enabled)
         logger.info(
             "console: %r turned the %s preview %s",
             self.identity(request),
             self.switch.name,
-            "on" if body["enabled"] else "off",
+            "on" if enabled else "off",
         )
         return web.json_response(await self.switch.status(repo))

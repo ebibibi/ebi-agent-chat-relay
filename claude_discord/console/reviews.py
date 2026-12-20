@@ -28,6 +28,7 @@ from ..review_deck import (
     refusal,
     result_message,
 )
+from .http_helpers import error_response as _error
 
 logger = logging.getLogger(__name__)
 
@@ -40,10 +41,6 @@ class _Server(Protocol):
     ) -> web.Response: ...
 
     async def _attach_long_text(self, text: str) -> tuple[str, web.Response | None]: ...
-
-
-def _error(message: str, status: int) -> web.Response:
-    return web.json_response({"error": message}, status=status)
 
 
 class ReviewRoutes:

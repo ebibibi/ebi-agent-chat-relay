@@ -84,6 +84,8 @@ from .goal_tree_api import GoalTreeRoutes
 from .goals_api import GoalRoutes
 from .guide import build_guide
 from .html_brief import html_brief_template
+from .http_helpers import error_response as _error
+from .http_helpers import json_object
 from .logsafe import q as _q
 from .memo import Memo
 from .messages import KIND_ACTIVITY, serialize_message, with_kind
@@ -335,10 +337,6 @@ class _StaticFiles:
             return f"{quote}/static/{name}?v={self.read(path)[1]}{quote}"
 
         return self._REFERENCE.sub(versioned, page.decode("utf-8")).encode("utf-8")
-
-
-def _error(message: str, status: int) -> web.Response:
-    return web.json_response({"error": message}, status=status)
 
 
 _COMPRESSIBLE = frozenset(
@@ -2767,14 +2765,7 @@ class ConsoleServer:
         return path
 
     # -- helpers -----------------------------------------------------------
-    async def _json(self, request: web.Request) -> tuple[dict[str, Any], web.Response | None]:
-        try:
-            body = await request.json()
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return {}, _error("invalid JSON", 400)
-        if not isinstance(body, dict):
-            return {}, _error("the body must be a JSON object", 400)
-        return body, None
+    _json = staticmethod(json_object)
 
     def _chat_cog(self) -> Any:
         cogs = getattr(self.api.bot, "cogs", None)
