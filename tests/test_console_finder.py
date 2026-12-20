@@ -29,10 +29,8 @@ from claude_discord.console.finder import (
     parse_answer,
     tool_command,
 )
-from tests.test_console_conversations import AUTH, WRITE, _start
-from tests.test_console_conversations import env as conversation_env
-
-env = conversation_env
+from tests.console_sessions import AUTH, WRITE, start_conversation
+from tests.console_sessions import env as env
 
 
 def _item(item_id: str, title: str, thread_id: str | None = None, **extra: Any):
@@ -319,7 +317,7 @@ async def test_route_rejects_bad_queries(env, body):
 
 async def test_route_finds_with_plain_search_when_no_agent_is_set(env):
     env.console.finder_agent = None
-    item = await _start(env, "Quarterly freee estimate")
+    item = await start_conversation(env, "Quarterly freee estimate")
     response = await env.client.post("/console/api/find", json={"q": "freee"}, headers=WRITE)
     found = await response.json()
     assert found["notice"] == "model_unavailable"
@@ -327,7 +325,7 @@ async def test_route_finds_with_plain_search_when_no_agent_is_set(env):
 
 
 async def test_route_uses_the_agent_and_stores_nothing(env):
-    item = await _start(env, "Quarterly freee estimate")
+    item = await start_conversation(env, "Quarterly freee estimate")
     before = len((await (await env.client.get("/console/api/board", headers=AUTH)).json())["items"])
     agent = FakeAgent(json.dumps({"results": [{"item_id": item, "reason": "the estimate"}]}))
     env.console.finder_agent = agent
@@ -376,7 +374,7 @@ async def test_route_cancel_stops_the_running_find(env):
 async def test_search_resolve_keeps_only_threads_the_console_can_open(env):
     from claude_discord.console.search import SearchRoutes
 
-    item = await _start(env, "Quarterly freee estimate")
+    item = await start_conversation(env, "Quarterly freee estimate")
     found = await SearchRoutes(env.console).resolve([item, "nope", "1449000000000000999"])
     assert list(found) == [item]
     assert found[item]["title"] == "Quarterly freee estimate"

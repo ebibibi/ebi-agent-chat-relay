@@ -7,7 +7,6 @@ from aiohttp import web
 from tests import test_goals_comparison as comparison
 
 API = comparison.API
-close_connections = comparison.close_connections
 console = comparison.console
 notes = comparison.notes
 pair = comparison.pair

@@ -5,12 +5,11 @@ from datetime import date
 import pytest
 
 from claude_discord.console import goal_tasks as gt
-from tests.test_console_conversations import AUTH, WRITE
-from tests.test_console_conversations import env as conversation_env
+from tests.console_sessions import AUTH, WRITE
+from tests.console_sessions import env as env
 from tests.test_console_goals_api import setup
 from tests.test_console_workspace import notes as workspace_notes
 
-env = conversation_env
 notes = workspace_notes
 
 

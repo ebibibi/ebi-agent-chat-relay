@@ -6,7 +6,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from claude_code_core import sqlite_pool
 from claude_discord.database.switches_repo import (
     MAX_GROUPS,
     MAX_SWITCHES,
@@ -38,8 +37,7 @@ DEFINITION = {
 async def repo(tmp_path):
     switches = SwitchRepository(str(tmp_path / "sessions.db"))
     await switches.init_db()
-    yield switches
-    await sqlite_pool.close_all()
+    return switches
 
 
 async def test_an_unset_switch_reads_its_default(repo) -> None:

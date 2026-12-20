@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -33,8 +34,12 @@ async def repo(tmp_path) -> TaskRepository:
 
 
 @pytest.fixture
-def cog(repo: TaskRepository) -> SchedulerCog:
-    return SchedulerCog(_make_bot(), _make_runner(), repo=repo)
+async def cog(repo: TaskRepository) -> AsyncIterator[SchedulerCog]:
+    scheduler = SchedulerCog(_make_bot(), _make_runner(), repo=repo)
+    yield scheduler
+    # Each tick also reads pending thread IDs on a background task.
+    if scheduler._marker_task is not None:
+        await scheduler._marker_task
 
 
 class TestSchedulerCogInit:

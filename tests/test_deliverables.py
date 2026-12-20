@@ -23,10 +23,9 @@ from claude_discord.database.situation_repo import (
     ThreadSituationRepository,
     parse_situation,
 )
-from tests.test_console_conversations import AUTH
-from tests.test_console_conversations import env as conversation_env
+from tests.console_sessions import AUTH
+from tests.console_sessions import env as env
 
-env = conversation_env
 BOT = 99
 PARENT, CHILD, GRANDCHILD, OTHER = 100, 200, 300, 400
 TOKEN = "0123456789abcdef0123456789abcdef"

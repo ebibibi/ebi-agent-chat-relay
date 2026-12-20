@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 import discord
 import pytest
 
+from claude_code_core import sqlite_pool
 from claude_discord.claude.types import MessageType, StreamEvent
 
 # Environment the relay reads for itself. Cleared before every test so the suite
@@ -160,3 +161,10 @@ def _no_alert_notice_grace(monkeypatch: pytest.MonkeyPatch) -> None:
     A test of the wait itself sets ``CCDB_ALERT_NOTICE_GRACE_SECONDS``.
     """
     monkeypatch.setattr("claude_discord.incident_ledger.DEFAULT_ALERT_GRACE_SECONDS", 0)
+
+
+@pytest.fixture(autouse=True)
+async def _close_pooled_connections():
+    """Close idle SQLite workers on their own loop before pytest shuts it down."""
+    yield
+    await sqlite_pool.close_all()

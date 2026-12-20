@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from claude_code_core import sqlite_pool
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import ConsoleServer
 from claude_discord.console.shared_runs import SharedRuns
@@ -107,8 +106,7 @@ async def console(tmp_path, monkeypatch):
     api.bot.get_channel.return_value = None
     api.bot.cogs = {}
     api._running_thread_ids.return_value = set()
-    yield ConsoleServer(api, repo, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    await sqlite_pool.close_all()
+    return ConsoleServer(api, repo, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
 
 
 async def test_overlapping_board_requests_read_the_items_at_most_twice(console) -> None:

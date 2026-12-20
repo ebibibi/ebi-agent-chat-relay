@@ -14,10 +14,8 @@ from claude_discord.console import thread_notes as module
 from claude_discord.console.thread_notes import changed_notes, note_writes, transcript_note_writes
 from claude_discord.console.vault import Vault
 from claude_discord.console.workspace import Workspace
-from tests.test_console_conversations import AUTH
-from tests.test_console_conversations import env as conversation_env
-
-env = conversation_env
+from tests.console_sessions import AUTH
+from tests.console_sessions import env as env
 
 
 def tool(name: str, tool_input: dict) -> str:

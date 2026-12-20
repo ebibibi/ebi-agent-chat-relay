@@ -12,6 +12,7 @@ import pytest
 
 from claude_discord.database.inbox_repo import ThreadInboxRepository
 from claude_discord.discord_ui.thread_dashboard import ThreadStatusDashboard
+from tests.sqlite_helpers import transaction
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -21,15 +22,11 @@ from claude_discord.discord_ui.thread_dashboard import ThreadStatusDashboard
 @pytest.fixture
 def db_path(tmp_path):
     """Temporary SQLite DB with the thread_inbox table."""
-    import sqlite3
-
     from claude_discord.database.models import SCHEMA
 
     path = str(tmp_path / "test.db")
-    conn = sqlite3.connect(path)
-    conn.executescript(SCHEMA)
-    conn.commit()
-    conn.close()
+    with transaction(path) as conn:
+        conn.executescript(SCHEMA)
     return path
 
 

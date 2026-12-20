@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import sqlite3
 import urllib.error
 import urllib.request
 from datetime import date
@@ -13,6 +12,7 @@ import pytest
 
 from claude_discord import demo
 from claude_discord.console.workspace import Workspace, due_on
+from tests.sqlite_helpers import transaction
 
 TODAY = date(2026, 10, 18)
 
@@ -132,21 +132,16 @@ class TestBuildVault:
 
 
 def _db(path: Path) -> None:
-    con = sqlite3.connect(path)
-    con.execute("CREATE TABLE console_passkeys (id TEXT)")
-    con.execute("CREATE TABLE work_items (id TEXT)")
-    con.execute("INSERT INTO console_passkeys VALUES ('key')")
-    con.execute("INSERT INTO work_items VALUES ('item')")
-    con.commit()
-    con.close()
+    with transaction(path) as con:
+        con.execute("CREATE TABLE console_passkeys (id TEXT)")
+        con.execute("CREATE TABLE work_items (id TEXT)")
+        con.execute("INSERT INTO console_passkeys VALUES ('key')")
+        con.execute("INSERT INTO work_items VALUES ('item')")
 
 
 def _count(path: Path, table: str) -> int:
-    con = sqlite3.connect(path)
-    try:
+    with transaction(path) as con:
         return con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-    finally:
-        con.close()
 
 
 class TestWipeData:

@@ -10,7 +10,6 @@ import aiosqlite
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from claude_code_core import sqlite_pool
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import ConsoleServer
 from claude_discord.console.work_repo import WorkItemRepository
@@ -28,12 +27,6 @@ BOARD: dict[str, Any] = {
     "count": 3,
     "sections": [{"id": "a", "widgets": [{"type": "stat", "label": "Sales", "value": 1}]}],
 }
-
-
-@pytest.fixture(autouse=True)
-async def _close_pooled_connections():
-    yield
-    await sqlite_pool.close_all()
 
 
 @pytest.fixture
