@@ -43,6 +43,7 @@ from claude_code_core.ollama_client import (
 )
 
 from ..ollama_catalog import CATALOG, CATALOG_NOTE, catalog_by_name
+from ._restricted_command import RestrictedCommandMixin
 
 if TYPE_CHECKING:
     from ..backend_settings import BackendSettings
@@ -88,7 +89,7 @@ def _caps(model: OllamaModel) -> str:
     return ",".join(flags)
 
 
-class OllamaCommandCog(commands.Cog):
+class OllamaCommandCog(RestrictedCommandMixin, commands.Cog):
     """``/ollama status|list|ps|show|pull|rm|use`` for the local backend."""
 
     ollama = app_commands.Group(
@@ -105,9 +106,8 @@ class OllamaCommandCog(commands.Cog):
         config: LocalModelConfig | None = None,
         allowed_user_ids: set[int] | None = None,
     ) -> None:
-        self.bot = bot
+        super().__init__(bot, allowed_user_ids)
         # Who may install, delete or select models: the same set as /skill.
-        self._allowed_user_ids = allowed_user_ids
         self._settings = settings
         self._chat_cog = chat_cog
         # Read once at construction: the endpoint is an operator-level setting,
@@ -115,29 +115,11 @@ class OllamaCommandCog(commands.Cog):
         # change split one command's calls across two servers.
         self._config = config or LocalModelConfig.from_env()
 
-    def _is_authorized(self, user_id: int) -> bool:
-        """Same rule as /skill: ``None`` means every user who can reach the bot."""
-        if self._allowed_user_ids is None:
-            return True
-        return user_id in self._allowed_user_ids
-
-    async def _refuse_unauthorized(self, interaction: discord.Interaction) -> bool:
-        if self._is_authorized(interaction.user.id):
-            return False
-        await interaction.response.send_message(
-            "You don't have permission to use this command.", ephemeral=True
-        )
-        return True
-
     # ── helpers ────────────────────────────────────────────────────
 
     @property
     def base_url(self) -> str:
         return self._config.base_url
-
-    def _thread_id_or_none(self, interaction: discord.Interaction) -> int | None:
-        channel = interaction.channel
-        return channel.id if isinstance(channel, discord.Thread) else None
 
     async def _selected_model(self, interaction: discord.Interaction) -> str | None:
         """The model the local backend would use for this context."""

@@ -107,14 +107,14 @@ async def _send_attachment_requests(
 # Max characters for tool result display.
 # Sized to show ~30 lines of typical output (100 chars/line × 30 = 3000).
 # The embed description limit is 4096, so this leaves room for code block markers.
-_TOOL_RESULT_MAX_CHARS = 3000
+TOOL_RESULT_MAX_CHARS = 3000
 
 
 def _truncate_result(content: str) -> str:
     """Truncate tool result content for display."""
-    if len(content) <= _TOOL_RESULT_MAX_CHARS:
+    if len(content) <= TOOL_RESULT_MAX_CHARS:
         return content
-    return content[:_TOOL_RESULT_MAX_CHARS] + "\n... (truncated)"
+    return content[:TOOL_RESULT_MAX_CHARS] + "\n... (truncated)"
 
 
 def _execution_label_wanted(served: str) -> bool:
@@ -1140,47 +1140,6 @@ async def _render_claude_statusline_text(
         return None
     lines = [line for line in result.splitlines() if line.strip()]
     return "\n".join(lines[:3]) if lines else None
-
-
-async def _post_statusline_footer(
-    thread: object,
-    working_dir: str | None,
-    model: str,
-    context_window: int | None,
-    input_tokens: int | None,
-    cache_creation_tokens: int | None,
-    cache_read_tokens: int | None,
-    api_label: str | None = None,
-) -> None:
-    """Post the current API provider line and the configured statusLine.
-
-    ``api_label`` (e.g. ``"Anthropic API (direct)"``) is always shown when
-    provided, so "which API am I using right now" stays visible after every
-    session — even when no ``statusLine`` is configured. The statusLine output
-    (read from ``~/.claude/settings.json``) is appended below it when present.
-    Posts nothing when neither is available.
-    """
-    statusline_text = await _render_claude_statusline_text(
-        working_dir,
-        model,
-        context_window,
-        input_tokens,
-        cache_creation_tokens,
-        cache_read_tokens,
-    )
-
-    parts: list[str] = []
-    if api_label:
-        parts.append(f"\U0001f517 API: {api_label}")
-    if statusline_text:
-        parts.append(statusline_text)
-
-    if not parts:
-        return
-
-    body = "\n".join(parts)
-    with contextlib.suppress(Exception):
-        await thread.send(f"```\n{body}\n```")  # type: ignore[union-attr]
 
 
 async def _post_engine_status_footer(

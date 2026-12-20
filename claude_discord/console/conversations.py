@@ -12,12 +12,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 import aiosqlite
 
 from claude_code_core.sqlite_pool import connect as pooled_connect
+
+from ..timestamps import now_timestamp
 
 #: The ``frontend`` name in the ledger and in ``sessions.origin``.
 CONSOLE_FRONTEND = "console"
@@ -47,10 +48,6 @@ CREATE TABLE IF NOT EXISTS console_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_console_messages_thread ON console_messages(thread_key, id);
 """
-
-
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @dataclass(frozen=True)
@@ -116,7 +113,7 @@ class ConversationRepository:
         existing = await self.get(thread_key)
         if existing is not None:
             return existing
-        now = _now()
+        now = now_timestamp()
         conversation = Conversation(
             thread_key=thread_key,
             name=name.strip()[:MAX_NAME_CHARS] or str(thread_key),
@@ -171,7 +168,7 @@ class ConversationRepository:
         model: str | None = None,
     ) -> int:
         """Store a message and move the conversation's last activity to now."""
-        now = _now()
+        now = now_timestamp()
         async with pooled_connect(self._db_path) as db:
             cursor = await db.execute(
                 "INSERT INTO console_messages"

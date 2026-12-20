@@ -3,9 +3,8 @@
 // home. It is not counted as something waiting on the person.
 // Run: NODE_PATH=<dir with playwright> node tests/console_situation_deferred.browser.cjs
 const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {serveStatic} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 const fixture = (id, title, status) => ({id, title, parent_id: null, status, thread_id: id.slice(1),
   bucket: 'me', running: false, priority: 2, focus: 100, last_activity_at: '2026-11-15T09:00:00Z'});
 const items = [fixture('t41', 'tailscale を入れられない端末から Console に入る', 'waiting'), fixture('t42', 'ほかの単独スレッド', 'idle')];
@@ -26,12 +25,7 @@ const secretary = {deferred: [later], deferred_more: 0, decide: [card], decide_m
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route('http://console.test/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname === '/') return route.fulfill({contentType: 'text/html', body: fs.readFileSync(root + 'index.html', 'utf8')});
-    if (pathname.startsWith('/static/')) {
-      const file = pathname.split('/').pop();
-      const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-      return route.fulfill({contentType: type, body: fs.readFileSync(root + file)});
-    }
+    if (pathname === '/' || pathname.startsWith('/static/')) return serveStatic(route, pathname);
     let data = {};
     if (pathname.endsWith('/defer')) { deferCalls.push([pathname, route.request().postDataJSON()]); data = {ok: true}; }
     else if (pathname.endsWith('/secretary/events')) return route.fulfill({status: 204, body: ''});

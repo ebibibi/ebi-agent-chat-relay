@@ -1,8 +1,7 @@
 // The situation panel can be read and answered on its own, and folded away.
 const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {serveStatic} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 const fixture = (id, title, parent_id, status = 'idle') => ({id, title, parent_id, status,
   thread_id: id, bucket: status === 'done' ? 'done' : status === 'running' ? 'ai' : 'idle',
   running: status === 'running', priority: 2, last_activity_at: '2026-10-13T11:00:00Z'});
@@ -17,12 +16,7 @@ const reportOf = {p:'親の報告です。', c:'画面の実装が完了。ス�
   await page.route('http://console.test/**', async route => {
     const url = new URL(route.request().url());
     const pathname = url.pathname;
-    if (pathname === '/') return route.fulfill({contentType:'text/html',body:fs.readFileSync(root+'index.html','utf8')});
-    if (pathname.startsWith('/static/')) {
-      const file = pathname.split('/').pop();
-      const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-      return route.fulfill({contentType:type,body:fs.readFileSync(root+file)});
-    }
+    if (pathname === '/' || pathname.startsWith('/static/')) return serveStatic(route, pathname);
     const id = decodeURIComponent((pathname.match(/\/items\/([^/]+)\//) || [])[1] || '');
     let data = {};
     if (pathname.endsWith('/reply')) { sent.push({id, body: route.request().postDataJSON()}); data = {delivery:'queued'}; }

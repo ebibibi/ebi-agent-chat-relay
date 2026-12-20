@@ -21,7 +21,6 @@ from claude_discord.claude.types import (
 from claude_discord.cogs import _run_helper as _rh_module
 from claude_discord.cogs._run_helper import (
     TOOL_RESULT_MAX_CHARS,
-    _make_error_embed,
     _truncate_result,
     configure_session_limit,
     run_claude_in_thread,
@@ -824,28 +823,6 @@ class TestStopViewRunnerSync:
         await run_claude_with_config(config)
 
         stop_view.update_runner.assert_not_called()
-
-
-class TestMakeErrorEmbed:
-    """Unit tests for the _make_error_embed router function."""
-
-    def test_timeout_message_returns_timeout_embed(self) -> None:
-        embed = _make_error_embed("Timed out after 300 seconds")
-        assert "timed out" in embed.title.lower()
-
-    def test_timeout_message_includes_seconds(self) -> None:
-        embed = _make_error_embed("Timed out after 120 seconds")
-        assert "120" in embed.description
-
-    def test_generic_error_returns_error_embed(self) -> None:
-        embed = _make_error_embed("Something went wrong")
-        assert embed.title == "❌ Error"
-        assert "Something went wrong" in embed.description
-
-    def test_partial_timeout_text_uses_error_embed(self) -> None:
-        # "Timed out" not at start — should NOT match
-        embed = _make_error_embed("Process Timed out after 300 seconds")
-        assert embed.title == "❌ Error"
 
 
 class TestConcurrencyIntegration:

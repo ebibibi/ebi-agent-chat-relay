@@ -9,12 +9,11 @@ deleting one removes it from every item, which then counts as doable anywhere.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 import aiosqlite
 
 from claude_code_core.sqlite_pool import connect as pooled_connect
 
+from ..timestamps import now_timestamp
 from .work_repo import MAX_PLACE_CHARS
 
 _SCHEMA = """
@@ -39,10 +38,6 @@ def clean_name(value: object) -> str:
     if len(name) > MAX_PLACE_CHARS:
         raise PlaceError(f"name must be at most {MAX_PLACE_CHARS} characters")
     return name
-
-
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 async def _has_table(db: aiosqlite.Connection, table: str) -> bool:
@@ -74,7 +69,7 @@ class PlaceRepository:
         async with pooled_connect(self._db_path) as db:
             await db.execute(
                 "INSERT OR IGNORE INTO console_places (name, created_at) VALUES (?, ?)",
-                (name, _now()),
+                (name, now_timestamp()),
             )
             await db.commit()
         return name
@@ -86,7 +81,7 @@ class PlaceRepository:
             await db.execute("DELETE FROM console_places WHERE name = ?", (old,))
             await db.execute(
                 "INSERT OR IGNORE INTO console_places (name, created_at) VALUES (?, ?)",
-                (new, _now()),
+                (new, now_timestamp()),
             )
             await self._relabel(db, old, new)
             await db.commit()

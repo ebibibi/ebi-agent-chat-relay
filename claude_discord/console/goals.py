@@ -27,6 +27,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
+from ..timestamps import parse_timestamp
 from . import goal_outcome as outcome
 
 #: Section headings (``## …``) that hold the goals. Without one, every ``###`` counts.
@@ -279,7 +280,7 @@ def activity(
     placed = assign(live_items, goals, project_kind)
     counts = {"started": 0, "unplaced": 0, "previous_started": 0, "previous_unplaced": 0}
     for item in live_items:
-        start = _stamp(item.get("created_at"))
+        start = parse_timestamp(item.get("created_at"))
         if start is None or start > now:
             continue
         age = now - start
@@ -555,23 +556,13 @@ def _under(path: str | None, project: str) -> bool:
     return bool(path) and (path == project or path.startswith(project + "/"))
 
 
-def _stamp(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
-
 def live(item: dict[str, Any], now: datetime) -> bool:
     """Whether a board item belongs on the goals screen: open, or finished in the last week."""
     if item.get("archived"):
         return False
     if item.get("bucket") != "done":
         return True
-    when = _stamp(item.get("last_activity_at")) or _stamp(item.get("created_at"))
+    when = parse_timestamp(item.get("last_activity_at")) or parse_timestamp(item.get("created_at"))
     return when is not None and now - when <= RECENT_DONE
 
 
@@ -700,7 +691,7 @@ def _counts(members: list[dict[str, Any]]) -> dict[str, int]:
 
 
 def _within(value: str | None, now: datetime, days: int) -> bool:
-    stamp = _stamp(value)
+    stamp = parse_timestamp(value)
     return stamp is not None and timedelta(0) <= now - stamp <= timedelta(days=days)
 
 
@@ -785,7 +776,9 @@ def focus_rate(
 
 
 def _quiet(members: list[dict[str, Any]], now: datetime) -> bool:
-    stamps = [_stamp(i.get("last_activity_at")) for i in members if i.get("bucket") != "done"]
+    stamps = [
+        parse_timestamp(i.get("last_activity_at")) for i in members if i.get("bucket") != "done"
+    ]
     stamps = [s for s in stamps if s is not None]
     return bool(stamps) and now - max(stamps) > timedelta(days=QUIET_DAYS)
 

@@ -22,6 +22,7 @@ from ..thread_marker import (
     split_marker_tags,
     thread_outcome,
 )
+from ..timestamps import parse_timestamp
 from .work_repo import (
     DEFAULT_PRIORITY,
     STATE_DONE,
@@ -102,16 +103,6 @@ class SessionInfo:
     tags: tuple[str, ...] = ()
 
 
-def _parse(ts: str | None) -> datetime | None:
-    if not ts:
-        return None
-    try:
-        parsed = datetime.fromisoformat(ts.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
-
 def clean_title(name: str) -> str:
     """The thread name without status markers or lineage tags."""
     _, rest = split_marker_tags(name)
@@ -140,8 +131,8 @@ def derive_status(
     if running:
         return STATUS_RUNNING
     if overlay is not None and overlay.state in (STATE_DONE, STATE_SOMEDAY):
-        verdict_at = _parse(overlay.updated_at)
-        activity = _parse(last_activity_at)
+        verdict_at = parse_timestamp(overlay.updated_at)
+        activity = parse_timestamp(last_activity_at)
         if thread_name is None or activity is None or verdict_at is None or activity <= verdict_at:
             return STATUS_DONE if overlay.state == STATE_DONE else STATUS_SOMEDAY
     if thread_name is None:
@@ -316,10 +307,10 @@ def _item(
         )
     )
     snoozed_until = overlay.snoozed_until if overlay and not standing else None
-    snooze_end = _parse(snoozed_until)
+    snooze_end = parse_timestamp(snoozed_until)
     snoozed = snooze_end is not None and snooze_end > now
     due_at = overlay.due_at if overlay else None
-    due = _parse(due_at)
+    due = parse_timestamp(due_at)
     return {
         "id": item_id,
         "thread_id": str(thread_id) if thread_id is not None else None,
@@ -411,7 +402,7 @@ def trim_done(
 
     def recent(item: dict[str, Any]) -> bool:
         for key in ("last_activity_at", "updated_at", "created_at"):
-            moment = _parse(item.get(key))
+            moment = parse_timestamp(item.get(key))
             if moment is not None and moment >= cutoff:
                 return True
         return False

@@ -35,12 +35,11 @@ import json
 import logging
 import os
 import re
-import signal
 from collections.abc import AsyncGenerator
 from typing import Any
 
-from .board_key import board_key
-from .child_env import STRIPPED_ENV_KEYS
+from .child_env import add_turn_context, strip_transport_credentials
+from .cli_process import SinglePromptProcess
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
 from .types import TOOL_CATEGORIES, ImageData, MessageType, StreamEvent, ToolCategory, ToolUseEvent
 
@@ -270,11 +269,8 @@ class AntigravityStreamParser:
         return events
 
 
-class AntigravityRunner:
+class AntigravityRunner(SinglePromptProcess):
     """Manages one ``agy --print`` subprocess per turn."""
-
-    execution_mode: str | None = None
-    execution_served: str | None = None
 
     def __init__(
         self,
@@ -292,6 +288,7 @@ class AntigravityRunner:
         effort: str | None = None,
         **_kwargs: object,
     ) -> None:
+        super().__init__()
         self.command = command
         # ``None`` omits --model so agy uses its own configured default.
         self.model = model
@@ -306,8 +303,6 @@ class AntigravityRunner:
         self.thread_id = thread_id
         self.images = images
         self.account = None
-        self._process: asyncio.subprocess.Process | None = None
-        self._interrupt_requested = False
 
     def _skips_permissions(self) -> bool:
         return self.dangerously_skip_permissions or self.permission_mode == "bypassPermissions"
@@ -346,19 +341,8 @@ class AntigravityRunner:
         except ExecutionRefusedError as exc:
             yield refusal_event(exc)
             return
-        self.execution_served = launch.mode
-
-        self._process = await asyncio.create_subprocess_exec(
-            *launch.argv,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            cwd=launch.cwd,
-            env=launch.env,
-            limit=10 * 1024 * 1024,
-        )
-        logger.info("agy CLI started: pid=%s", self._process.pid)
-        await self._send_prompt(prompt)
+        message = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
+        await self._start(launch, message)
 
         try:
             async for event in self._read_stream():
@@ -402,49 +386,9 @@ class AntigravityRunner:
         cloned.account = self.account
         return carry_execution_mode(self, cloned)
 
-    async def interrupt(self) -> None:
-        """Interrupt with SIGINT, escalating to terminate after 10 seconds."""
-        if self._process and self._process.returncode is None:
-            self._interrupt_requested = True
-            if os.name == "nt":
-                self._process.terminate()
-            else:
-                self._process.send_signal(signal.SIGINT)
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=10)
-            except TimeoutError:
-                await self.kill()
-
-    async def kill(self) -> None:
-        """Terminate the subprocess."""
-        if self._process and self._process.returncode is None:
-            self._process.terminate()
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=5)
-            except TimeoutError:
-                self._process.kill()
-                await self._process.wait()
-
     async def inject_tool_result(self, request_id: str, data: dict) -> None:
         """agy's print mode has no channel for answering a tool; no-op."""
         logger.debug("inject_tool_result called on AntigravityRunner (no-op): %s", request_id)
-
-    async def _send_prompt(self, prompt: str) -> None:
-        """Write the prompt as one stream-input message and close stdin (ends the run)."""
-        if self._process is None or self._process.stdin is None:
-            return
-        message = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
-        try:
-            self._process.stdin.write(message.encode())
-            await self._process.stdin.drain()
-            self._process.stdin.close()
-            wait_closed = getattr(self._process.stdin, "wait_closed", None)
-            if wait_closed is not None:
-                await wait_closed()
-        except (BrokenPipeError, ConnectionResetError):
-            logger.debug("agy stdin closed before prompt write completed", exc_info=True)
-        except Exception:
-            logger.warning("agy: failed to write the prompt to stdin", exc_info=True)
 
     def _build_args(self, session_id: str | None) -> list[str]:
         """Build argv. ``--print ""`` selects print mode; the prompt comes over stdin."""
@@ -478,20 +422,14 @@ class AntigravityRunner:
             args.extend(["--mode", _MODE_MAP[self.permission_mode]])
         return args
 
-    _STRIPPED_ENV_KEYS = STRIPPED_ENV_KEYS
-
     def _build_env(self) -> dict[str, str]:
         """Build environment variables for the subprocess."""
-        env = {k: v for k, v in os.environ.items() if k not in self._STRIPPED_ENV_KEYS}
+        env = strip_transport_credentials(os.environ)
         if self.account is not None:
             env.update(self.account.env)
-        if self.api_port is not None:
-            env["CCDB_API_URL"] = f"http://127.0.0.1:{self.api_port}"
-        if self.api_secret is not None:
-            env["CCDB_API_SECRET"] = self.api_secret
-        if self.thread_id is not None:
-            env["DISCORD_THREAD_ID"] = str(self.thread_id)
-            env["CCDB_BOARD_KEY"] = board_key(str(self.thread_id))
+        add_turn_context(
+            env, api_port=self.api_port, api_secret=self.api_secret, thread_id=self.thread_id
+        )
         return env
 
     def describe_api(self) -> str:
@@ -543,7 +481,3 @@ class AntigravityRunner:
         if stderr_text:
             error = f"{error}: {stderr_text[:1000]}"
         yield StreamEvent(raw={}, message_type=MessageType.RESULT, is_complete=True, error=error)
-
-    async def _cleanup(self) -> None:
-        await self.kill()
-        self._process = None

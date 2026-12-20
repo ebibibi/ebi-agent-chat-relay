@@ -36,6 +36,7 @@ import aiohttp
 from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from ..discord_ui.embeds import COLOR_ASK, COLOR_ERROR
+from ..timestamps import now_timestamp
 from .conversations import (
     CONSOLE_FRONTEND,
     MAX_MESSAGE_CHARS,
@@ -114,10 +115,6 @@ class AdoptionReport:
     released: int = 0
 
 
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def snowflake_time(key: int) -> str:
     """The creation time encoded in a Discord snowflake, in the Console's format."""
     ms = (key >> 22) + DISCORD_EPOCH_MS
@@ -191,7 +188,7 @@ async def adopt(db_path: str, conversations: ConversationRepository) -> Adoption
         await conn.executescript(_SCHEMA)
         keys = await _candidates(conn)
         known = await _fallback_names(conn, keys)
-        now = _now()
+        now = now_timestamp()
         for key in keys:
             title, updated = known.get(key, ("", ""))
             created = snowflake_time(key)
@@ -234,7 +231,7 @@ async def release(db_path: str) -> int:
             "SELECT thread_key FROM discord_adoption WHERE released_at IS NULL"
         )
         keys = [int(r[0]) for r in rows]
-        now = _now()
+        now = now_timestamp()
         for key in keys:
             await conn.execute(
                 "UPDATE frontend_threads SET frontend = 'discord', external_id = ?"
@@ -276,7 +273,7 @@ def reduce_message(raw: dict[str, Any]) -> CopiedMessage | None:
     try:
         created = datetime.fromisoformat(stamp).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     except ValueError:
-        created = _now()
+        created = now_timestamp()
     return CopiedMessage(name, is_bot, content[:MAX_MESSAGE_CHARS], created)
 
 
@@ -370,7 +367,7 @@ async def _store_copy(
         await conn.execute(
             "UPDATE discord_adoption SET history_at = ?, history_count = ?, error = NULL"
             " WHERE thread_key = ?",
-            (_now(), stored, key),
+            (now_timestamp(), stored, key),
         )
         await conn.commit()
 
@@ -379,7 +376,7 @@ async def _store_error(db_path: str, key: int, error: str) -> None:
     async with pooled_connect(db_path) as conn:
         await conn.execute(
             "UPDATE discord_adoption SET history_at = ?, error = ? WHERE thread_key = ?",
-            (_now(), error[:500], key),
+            (now_timestamp(), error[:500], key),
         )
         await conn.commit()
 

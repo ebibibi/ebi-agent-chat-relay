@@ -14,9 +14,10 @@ already replaces an open card that has the same key.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
 from claude_code_core.sqlite_pool import connect as pooled_connect
+
+from ..timestamps import now_timestamp
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS notice_fyi (
@@ -65,10 +66,6 @@ class IncidentRecord:
     held: int
 
 
-def _now_iso() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 class NoticeRepository:
     """CRUD for the notice tables. One connection per call."""
 
@@ -93,7 +90,7 @@ class NoticeRepository:
             cursor = await db.execute(
                 "INSERT INTO notice_fyi (notice_key, title, message, created_at)"
                 " VALUES (?, ?, ?, ?)",
-                (key, title, message, _now_iso()),
+                (key, title, message, now_timestamp()),
             )
             await db.commit()
             return int(cursor.lastrowid or 0)
@@ -113,7 +110,7 @@ class NoticeRepository:
         async with pooled_connect(self._db_path) as db:
             await db.execute(
                 f"UPDATE notice_fyi SET digested_at = ? WHERE id IN ({marks})",
-                [_now_iso(), *ids],
+                [now_timestamp(), *ids],
             )
             await db.commit()
 

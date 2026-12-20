@@ -34,6 +34,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from ..timestamps import format_timestamp, parse_timestamp
 from .console_state import ConsoleStateRepository
 
 logger = logging.getLogger(__name__)
@@ -54,20 +55,6 @@ DEFAULT_SCOPE = {
     "ja": "調査・実装・検証・下書き・PR作成まで（マージはしない）",
     "en": "research, implement, verify, draft, open pull requests (do not merge)",
 }
-
-
-def _parse(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
-
-def _stamp(at: datetime) -> str:
-    return at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _title(item: Mapping[str, Any]) -> str:
@@ -91,7 +78,7 @@ def eligible(
         return False
     if str(thread) in asking or str(thread) in waiting:
         return False
-    last = _parse(item.get("last_activity_at"))
+    last = parse_timestamp(item.get("last_activity_at"))
     return last is not None and now - last <= timedelta(days=MAX_AGE_DAYS)
 
 
@@ -243,7 +230,7 @@ class NightShift:
                 str(e.get("id"))
                 for e in previous.get("items") or []
                 if e.get("state") == SENT
-                and (at := _parse(e.get("sent_at"))) is not None
+                and (at := parse_timestamp(e.get("sent_at"))) is not None
                 and now - at < timedelta(hours=REPEAT_HOURS)
             }
             limit = await self._limit() if self._limit is not None else 8
@@ -257,8 +244,8 @@ class NightShift:
             )
             kept = [e for e in previous.get("items") or [] if e.get("state") == SENT]
             shift = {
-                "started_at": _stamp(now),
-                "dispatch_at": _stamp(now + timedelta(seconds=GRACE_SECONDS)),
+                "started_at": format_timestamp(now),
+                "dispatch_at": format_timestamp(now + timedelta(seconds=GRACE_SECONDS)),
                 "by": who,
                 "note": note,
                 "lang": "en" if lang == "en" else "ja",
@@ -291,7 +278,7 @@ class NightShift:
             shift = await self.current()
             if not shift:
                 return 0
-            due = _parse(shift.get("dispatch_at"))
+            due = parse_timestamp(shift.get("dispatch_at"))
             now = self._clock()
             planned = [e for e in shift.get("items") or [] if e.get("state") == PLANNED]
             if not planned or due is None or now < due:
@@ -316,7 +303,7 @@ class NightShift:
                     ok = False
                 entry["state"] = SENT if ok else SKIPPED
                 if ok:
-                    entry["sent_at"] = _stamp(now)
+                    entry["sent_at"] = format_timestamp(now)
                     sent += 1
             await self._save(shift)
             if sent:

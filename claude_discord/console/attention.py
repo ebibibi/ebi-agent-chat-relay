@@ -29,6 +29,7 @@ from claude_code_core.attention import SOURCE_BACKFILL, SOURCE_LIVE, HumanActivi
 from claude_code_core.attention_repo import HumanActivityRepository
 from claude_code_core.sqlite_pool import connect as pooled_connect
 
+from ..timestamps import format_timestamp
 from .conversations import CONSOLE_FRONTEND
 from .messages import is_machine_author
 
@@ -141,7 +142,7 @@ async def backfill_console(
             " LEFT JOIN console_conversations c ON c.thread_key = m.thread_key"
             " WHERE m.is_bot = 0 AND m.created_at >= ? AND m.created_at < ?"
             " ORDER BY m.id",
-            (_db_time(since), _db_time(until)),
+            (format_timestamp(since), format_timestamp(until)),
         )
         rows = list(await cursor.fetchall())
     stats.scanned = len(rows)
@@ -164,8 +165,3 @@ async def backfill_console(
     stats.already_recorded = len(activities) - len(fresh)
     stats.inserted = await repo.record_many(fresh) if fresh else 0
     return stats
-
-
-def _db_time(moment: datetime) -> str:
-    """``console_messages.created_at`` form, so the range compares as text."""
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")

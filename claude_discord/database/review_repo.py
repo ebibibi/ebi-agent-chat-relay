@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +21,7 @@ import aiosqlite
 from claude_code_core.sqlite_pool import connect as pooled_connect
 
 from ..review_deck import ReviewCard, ReviewDeckSpec
+from ..timestamps import now_timestamp
 from .page_files import PageFiles
 
 STATE_OPEN = "open"
@@ -87,10 +87,6 @@ class ReviewDeck:
         }
 
 
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _spec(raw: str) -> ReviewDeckSpec:
     data = json.loads(raw)
     cards = tuple(
@@ -143,7 +139,7 @@ class ReviewDeckRepository:
                 await db.execute(
                     "UPDATE review_decks SET state = ?, closed_at = ?"
                     " WHERE thread_id = ? AND deck_key = ? AND state = ?",
-                    (STATE_REPLACED, _now(), int(thread_id), spec.key, STATE_OPEN),
+                    (STATE_REPLACED, now_timestamp(), int(thread_id), spec.key, STATE_OPEN),
                 )
             cursor = await db.execute(
                 "SELECT COUNT(*) FROM review_decks WHERE thread_id = ? AND state = ?",
@@ -165,7 +161,7 @@ class ReviewDeckRepository:
                     spec.key,
                     json.dumps(spec.as_dict(), ensure_ascii=False),
                     STATE_OPEN,
-                    _now(),
+                    now_timestamp(),
                 ),
             )
             await db.commit()
@@ -209,7 +205,7 @@ class ReviewDeckRepository:
                 " WHERE id = ? AND state = ?",
                 (
                     STATE_SUBMITTED,
-                    _now(),
+                    now_timestamp(),
                     json.dumps(result, ensure_ascii=False),
                     who[:120],
                     deck_id,
@@ -235,7 +231,7 @@ class ReviewDeckRepository:
             cursor = await db.execute(
                 "UPDATE review_decks SET state = ?, closed_at = ?"
                 " WHERE id = ? AND thread_id = ? AND state = ?",
-                (STATE_WITHDRAWN, _now(), deck_id, int(thread_id), STATE_OPEN),
+                (STATE_WITHDRAWN, now_timestamp(), deck_id, int(thread_id), STATE_OPEN),
             )
             await db.commit()
             return cursor.rowcount == 1

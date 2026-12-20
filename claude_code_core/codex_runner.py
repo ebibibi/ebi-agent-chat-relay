@@ -11,15 +11,14 @@ import json
 import logging
 import os
 import re
-import signal
 from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
 from .account_pool import AccountBinding
-from .board_key import board_key
-from .child_env import STRIPPED_ENV_KEYS
+from .child_env import add_turn_context, strip_transport_credentials
+from .cli_process import SinglePromptProcess
 from .codex_transcript import codex_message_from_line
 from .connections import Connection, codex_args
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
@@ -298,13 +297,9 @@ def _build_resume_recovery_prompt(prompt: str, session_id: str, env: dict[str, s
     )
 
 
-class CodexRunner:
+class CodexRunner(SinglePromptProcess):
     """Manages OpenAI Codex CLI subprocess."""
 
-    # Execution environment (claude_code_core.execution). ``None`` = deployment
-    # default; ``execution_served`` records which one ran the last spawn.
-    execution_mode: str | None = None
-    execution_served: str | None = None
     # ``local`` reuses this runner; the environment needs to know which it is.
     _execution_backend = "codex"
 
@@ -325,6 +320,7 @@ class CodexRunner:
         effort: str | None = None,
         **_kwargs: object,
     ) -> None:
+        super().__init__()
         self.command = command
         # ``model`` is optional: when falsy we omit ``--model`` so the Codex
         # CLI falls back to its own default (``model`` in ~/.codex/config.toml,
@@ -349,8 +345,6 @@ class CodexRunner:
         self.account: AccountBinding | None = None
         #: ChatGPT subscription or a config.toml provider (see :mod:`.connections`).
         self.connection: Connection | None = None
-        self._process: asyncio.subprocess.Process | None = None
-        self._interrupt_requested = False
         self._app_server: AppServerSession | None = None
         self._unconsumed_app_messages: list[InjectedMessage] = []
 
@@ -402,22 +396,7 @@ class CodexRunner:
             except ExecutionRefusedError as exc:
                 yield refusal_event(exc)
                 return
-            self.execution_served = launch.mode
-
-            self._process = await asyncio.create_subprocess_exec(
-                *launch.argv,
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                cwd=launch.cwd,
-                env=launch.env,
-                limit=10 * 1024 * 1024,
-            )
-
-            logger.info("Codex CLI started: pid=%s", self._process.pid)
-
-            if self._process.stdin is not None:
-                await self._send_prompt(attempt_prompt)
+            await self._start(launch, attempt_prompt)
 
             try:
                 async for event in self._read_stream():
@@ -532,50 +511,11 @@ class CodexRunner:
                     return
             except (TimeoutError, ConnectionError, RuntimeError):
                 logger.warning("Codex app-server interrupt failed; terminating process")
-        if self._process and self._process.returncode is None:
-            self._interrupt_requested = True
-            if os.name == "nt":
-                self._process.terminate()
-            else:
-                self._process.send_signal(signal.SIGINT)
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=10)
-            except TimeoutError:
-                await self.kill()
-
-    async def kill(self) -> None:
-        """Terminate the subprocess."""
-        if self._process and self._process.returncode is None:
-            self._process.terminate()
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=5)
-            except TimeoutError:
-                self._process.kill()
-                await self._process.wait()
+        await super().interrupt()
 
     async def inject_tool_result(self, request_id: str, data: dict) -> None:
         """Codex CLI does not support stdin injection; this is a no-op."""
         logger.debug("inject_tool_result called on CodexRunner (no-op): %s", request_id)
-
-    async def _send_prompt(self, prompt: str) -> None:
-        """Write the initial prompt to stdin and close it.
-
-        ``codex exec -`` and ``codex exec resume <session_id> -`` read the
-        prompt from stdin. Keeping the prompt out of argv avoids OS E2BIG /
-        ``Argument list too long`` failures for large Discord attachments.
-        """
-        assert self._process is not None and self._process.stdin is not None
-        try:
-            self._process.stdin.write(prompt.encode())
-            await self._process.stdin.drain()
-            self._process.stdin.close()
-            wait_closed = getattr(self._process.stdin, "wait_closed", None)
-            if wait_closed is not None:
-                await wait_closed()
-        except (BrokenPipeError, ConnectionResetError):
-            logger.debug("Codex stdin closed before prompt write completed", exc_info=True)
-        except Exception:
-            logger.warning("_send_prompt: failed to write to stdin", exc_info=True)
 
     def _build_args(self, prompt: str, session_id: str | None) -> list[str]:
         """Build command-line arguments for codex CLI.
@@ -645,20 +585,14 @@ class CodexRunner:
         args.append("-")
         return args
 
-    _STRIPPED_ENV_KEYS = STRIPPED_ENV_KEYS
-
     def _build_env(self) -> dict[str, str]:
         """Build environment variables for the subprocess."""
-        env = {k: v for k, v in os.environ.items() if k not in self._STRIPPED_ENV_KEYS}
+        env = strip_transport_credentials(os.environ)
         if self.account is not None:
             env.update(self.account.env)
-        if self.api_port is not None:
-            env["CCDB_API_URL"] = f"http://127.0.0.1:{self.api_port}"
-        if self.api_secret is not None:
-            env["CCDB_API_SECRET"] = self.api_secret
-        if self.thread_id is not None:
-            env["DISCORD_THREAD_ID"] = str(self.thread_id)
-            env["CCDB_BOARD_KEY"] = board_key(str(self.thread_id))
+        add_turn_context(
+            env, api_port=self.api_port, api_secret=self.api_secret, thread_id=self.thread_id
+        )
         return env
 
     def describe_api(self) -> str:

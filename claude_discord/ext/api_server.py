@@ -31,7 +31,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 from urllib.parse import urlsplit
 
 from aiohttp import web
@@ -176,6 +176,20 @@ _MAX_THREAD_MESSAGE_CHARS = 2000
 _MAX_RELAY_TEXT_CHARS = 4000
 
 
+_TASK_REPO_UNAVAILABLE = "SchedulerCog not configured (task_repo is None)"
+_LOUNGE_REPO_UNAVAILABLE = "AI Lounge not configured (lounge_repo is None)"
+_WAIT_REPO_UNAVAILABLE = "wait_repo is not configured"
+_CLAIMS_REPO_UNAVAILABLE = "claims_repo is not configured"
+_SESSION_REPO_UNAVAILABLE = "session_repo is not configured"
+_INGEST_REPO_UNAVAILABLE = "Ingest result retrieval not configured (ingest_repo is None)"
+_SUMMARY_REPO_UNAVAILABLE = "Thread summaries not configured (summary_repo is None)"
+_RESUME_REPO_UNAVAILABLE = "PendingResumeRepository not configured (resume_repo is None)"
+
+
+def _unavailable(message: str) -> web.Response:
+    return web.json_response({"error": message}, status=503)
+
+
 def _serialize_thread_message(message: Any) -> dict[str, object]:
     """Reduce a discord.Message to the fields another session needs."""
     content = str(getattr(message, "content", "") or "")
@@ -310,6 +324,18 @@ class _ReplyLink:
     base_mid: str | None = None
     draft_path: Path | None = None
     reason: str = ""
+
+
+class _TaskPatch(TypedDict, total=False):
+    """Only submitted fields change. For backend and model, null clears a pin."""
+
+    prompt: str
+    interval_seconds: int
+    working_dir: str
+    anchor_hour: int | None
+    anchor_minute: int | None
+    backend: str | None
+    model: str | None
 
 
 class ApiServer:
@@ -1160,15 +1186,6 @@ class ApiServer:
     # Scheduled task endpoints (/api/tasks)
     # ------------------------------------------------------------------
 
-    def _require_task_repo(self) -> web.Response | None:
-        """Return a 503 response if task_repo is not configured."""
-        if self.task_repo is None:
-            return web.json_response(
-                {"error": "SchedulerCog not configured (task_repo is None)"},
-                status=503,
-            )
-        return None
-
     @staticmethod
     def _parse_anchor_time(raw: str | None) -> tuple[int | None, int | None]:
         """Parse ``"HH:MM"`` into (hour, minute).  Returns (None, None) if absent."""
@@ -1206,8 +1223,8 @@ class ApiServer:
                 ``gpt-6-astra`` means nothing to the Claude CLI. Omit it and
                 the pinned backend uses its configured ``/model``.
         """
-        if err := self._require_task_repo():
-            return err
+        if self.task_repo is None:
+            return _unavailable(_TASK_REPO_UNAVAILABLE)
         try:
             data = await request.json()
         except json.JSONDecodeError:
@@ -1254,7 +1271,7 @@ class ApiServer:
             return web.json_response({"error": "interval_seconds must be an integer"}, status=400)
 
         try:
-            task_id = await self.task_repo.create(  # type: ignore[union-attr]
+            task_id = await self.task_repo.create(
                 name=str(data["name"]),
                 prompt=str(data["prompt"]),
                 interval_seconds=interval_seconds,
@@ -1290,21 +1307,21 @@ class ApiServer:
 
     async def list_tasks(self, request: web.Request) -> web.Response:
         """GET /api/tasks — list all registered tasks."""
-        if err := self._require_task_repo():
-            return err
-        tasks = await self.task_repo.get_all()  # type: ignore[union-attr]
+        if self.task_repo is None:
+            return _unavailable(_TASK_REPO_UNAVAILABLE)
+        tasks = await self.task_repo.get_all()
         return web.json_response({"tasks": tasks})
 
     async def delete_task(self, request: web.Request) -> web.Response:
         """DELETE /api/tasks/{id} — remove a scheduled task."""
-        if err := self._require_task_repo():
-            return err
+        if self.task_repo is None:
+            return _unavailable(_TASK_REPO_UNAVAILABLE)
         try:
             task_id = int(request.match_info["id"])
         except (ValueError, KeyError):
             return web.json_response({"error": "Invalid ID"}, status=400)
 
-        deleted = await self.task_repo.delete(task_id)  # type: ignore[union-attr]
+        deleted = await self.task_repo.delete(task_id)
         if deleted:
             return web.json_response({"status": "deleted"})
         return web.json_response({"error": "Task not found"}, status=404)
@@ -1326,8 +1343,8 @@ class ApiServer:
                 still pinned is rejected rather than silently stranding it.
             next_run_at: float (epoch) — manual schedule reset
         """
-        if err := self._require_task_repo():
-            return err
+        if self.task_repo is None:
+            return _unavailable(_TASK_REPO_UNAVAILABLE)
         try:
             task_id = int(request.match_info["id"])
         except (ValueError, KeyError):
@@ -1340,10 +1357,10 @@ class ApiServer:
 
         updated = False
         if "enabled" in data:
-            result = await self.task_repo.set_enabled(task_id, enabled=bool(data["enabled"]))  # type: ignore[union-attr]
+            result = await self.task_repo.set_enabled(task_id, enabled=bool(data["enabled"]))
             updated = updated or result
 
-        patch_kwargs: dict[str, object] = {}
+        patch_kwargs: _TaskPatch = {}
         if "prompt" in data:
             patch_kwargs["prompt"] = str(data["prompt"])
         if "interval_seconds" in data:
@@ -1368,7 +1385,7 @@ class ApiServer:
         # task ends up with, not as the fields this request happens to carry, so
         # dropping the backend out from under a stored model is caught too.
         if "backend" in data or "model" in data:
-            task = await self.task_repo.get(task_id)  # type: ignore[union-attr]
+            task = await self.task_repo.get(task_id)
             if task is None:
                 return web.json_response({"error": "Task not found"}, status=404)
             effective_backend = task.get("backend")
@@ -1389,12 +1406,12 @@ class ApiServer:
                 return web.json_response({"error": _MODEL_WITHOUT_BACKEND_ERROR}, status=400)
 
         if patch_kwargs:
-            result = await self.task_repo.update(task_id, **patch_kwargs)  # type: ignore[union-attr]
+            result = await self.task_repo.update(task_id, **patch_kwargs)
             updated = updated or result
 
         # Manual next_run_at override
         if "next_run_at" in data:
-            await self.task_repo._db_execute(  # type: ignore[union-attr]
+            await self.task_repo._db_execute(
                 "UPDATE scheduled_tasks SET next_run_at = ? WHERE id = ?",
                 (float(data["next_run_at"]), task_id),
             )
@@ -1408,37 +1425,23 @@ class ApiServer:
     # AI Lounge endpoints (/api/lounge)
     # ------------------------------------------------------------------
 
-    def _require_lounge_repo(self) -> web.Response | None:
-        """Return a 503 response if lounge_repo is not configured."""
-        if self.lounge_repo is None:
-            return web.json_response(
-                {"error": "AI Lounge not configured (lounge_repo is None)"},
-                status=503,
-            )
-        return None
-
-    def _require_wait_repo(self) -> web.Response | None:
-        if self.wait_repo is None:
-            return web.json_response({"error": "wait_repo is not configured"}, status=503)
-        return None
-
     async def create_wait(self, request: web.Request) -> web.Response:
         """POST /api/waits — resume this thread when a probe says done (see wait_api)."""
-        if err := self._require_wait_repo():
-            return err
-        return await handle_create_wait(request, self.wait_repo, self.session_repo)  # type: ignore[arg-type]
+        if self.wait_repo is None:
+            return _unavailable(_WAIT_REPO_UNAVAILABLE)
+        return await handle_create_wait(request, self.wait_repo, self.session_repo)
 
     async def list_waits(self, request: web.Request) -> web.Response:
         """GET /api/waits — active waits, optionally for one thread."""
-        if err := self._require_wait_repo():
-            return err
-        return await handle_list_waits(request, self.wait_repo)  # type: ignore[arg-type]
+        if self.wait_repo is None:
+            return _unavailable(_WAIT_REPO_UNAVAILABLE)
+        return await handle_list_waits(request, self.wait_repo)
 
     async def cancel_wait(self, request: web.Request) -> web.Response:
         """DELETE /api/waits/{id} — cancel an active wait."""
-        if err := self._require_wait_repo():
-            return err
-        return await handle_cancel_wait(request, self.wait_repo)  # type: ignore[arg-type]
+        if self.wait_repo is None:
+            return _unavailable(_WAIT_REPO_UNAVAILABLE)
+        return await handle_cancel_wait(request, self.wait_repo)
 
     async def reserve_restart(self, request: web.Request) -> web.Response:
         """POST /api/restart — hold the queue and restart once idle (see restart_api)."""
@@ -1466,8 +1469,8 @@ class ApiServer:
         Query params:
             limit: Maximum number of messages to return (default 10, max 50).
         """
-        if err := self._require_lounge_repo():
-            return err
+        if self.lounge_repo is None:
+            return _unavailable(_LOUNGE_REPO_UNAVAILABLE)
 
         try:
             raw_limit = request.rel_url.query.get("limit", "10")
@@ -1475,7 +1478,7 @@ class ApiServer:
         except ValueError:
             return web.json_response({"error": "limit must be an integer"}, status=400)
 
-        messages = await self.lounge_repo.get_recent(limit=limit)  # type: ignore[union-attr]
+        messages = await self.lounge_repo.get_recent(limit=limit)
         return web.json_response(
             {
                 "messages": [
@@ -1501,8 +1504,8 @@ class ApiServer:
         The message is stored in SQLite and forwarded to the configured
         lounge Discord channel (if lounge_channel_id is set).
         """
-        if err := self._require_lounge_repo():
-            return err
+        if self.lounge_repo is None:
+            return _unavailable(_LOUNGE_REPO_UNAVAILABLE)
 
         try:
             data = await request.json()
@@ -1522,7 +1525,7 @@ class ApiServer:
             with contextlib.suppress(ValueError, TypeError):
                 thread_id = int(raw_thread_id)
 
-        stored = await self.lounge_repo.post(message=message, label=label, thread_id=thread_id)  # type: ignore[union-attr]
+        stored = await self.lounge_repo.post(message=message, label=label, thread_id=thread_id)
 
         # Forward to Discord lounge channel if configured
         if self.lounge_channel_id:
@@ -1773,15 +1776,6 @@ class ApiServer:
             status=202,
         )
 
-    def _require_claims_repo(self) -> web.Response | None:
-        """Return a 503 response if claims_repo is not configured."""
-        if self.claims_repo is None:
-            return web.json_response(
-                {"error": "claims_repo is not configured"},
-                status=503,
-            )
-        return None
-
     def _claim_json(self, claim: object) -> dict[str, object]:
         """Serialize a Claim, annotating the holder so 409s are actionable."""
         thread_id = getattr(claim, "thread_id", None)
@@ -1817,8 +1811,8 @@ class ApiServer:
         Returns 201 when acquired or renewed, 409 when another live thread
         holds it (body carries the holder, its state and its note).
         """
-        if err := self._require_claims_repo():
-            return err
+        if self.claims_repo is None:
+            return _unavailable(_CLAIMS_REPO_UNAVAILABLE)
         try:
             data = await request.json()
         except json.JSONDecodeError:
@@ -1853,7 +1847,7 @@ class ApiServer:
         note = data.get("note")
         note = str(note)[:MAX_NOTE_LENGTH] if note else None
 
-        acquired, claim = await self.claims_repo.acquire(  # type: ignore[union-attr]
+        acquired, claim = await self.claims_repo.acquire(
             resource, thread_id, ttl_seconds=ttl_seconds, note=note
         )
         if not acquired:
@@ -1878,14 +1872,14 @@ class ApiServer:
         Query params:
             resource: Exact resource name to look up (optional).
         """
-        if err := self._require_claims_repo():
-            return err
+        if self.claims_repo is None:
+            return _unavailable(_CLAIMS_REPO_UNAVAILABLE)
 
         from ..database.claims_repo import normalize_resource
 
         raw = request.rel_url.query.get("resource")
         resource = normalize_resource(raw) if raw else None
-        claims = await self.claims_repo.list_active(resource)  # type: ignore[union-attr]
+        claims = await self.claims_repo.list_active(resource)
         return web.json_response({"claims": [self._claim_json(c) for c in claims]})
 
     async def delete_claim(self, request: web.Request) -> web.Response:
@@ -1896,8 +1890,8 @@ class ApiServer:
         from ``POST /api/claims`` reports the holder's state, which is how a
         caller justifies forcing).
         """
-        if err := self._require_claims_repo():
-            return err
+        if self.claims_repo is None:
+            return _unavailable(_CLAIMS_REPO_UNAVAILABLE)
 
         from ..database.claims_repo import normalize_resource
 
@@ -1918,24 +1912,13 @@ class ApiServer:
                 {"error": "thread_id is required unless force=true"}, status=400
             )
 
-        released = await self.claims_repo.release(  # type: ignore[union-attr]
-            resource, thread_id, force=force
-        )
+        released = await self.claims_repo.release(resource, thread_id, force=force)
         if not released:
             return web.json_response(
                 {"error": "No matching claim (not held, expired, or held by another thread)"},
                 status=404,
             )
         return web.json_response({"status": "released", "resource": resource})
-
-    def _require_session_repo(self) -> web.Response | None:
-        """Return a 503 response if session_repo is not configured."""
-        if self.session_repo is None:
-            return web.json_response(
-                {"error": "session_repo is not configured"},
-                status=503,
-            )
-        return None
 
     def _running_thread_ids(self) -> set[int]:
         """Threads with a Claude turn in flight right now.
@@ -1983,8 +1966,8 @@ class ApiServer:
             state: ``running`` to return only sessions with a turn in flight.
             exclude_thread: Thread ID to omit (typically the caller's own).
         """
-        if err := self._require_session_repo():
-            return err
+        if self.session_repo is None:
+            return _unavailable(_SESSION_REPO_UNAVAILABLE)
 
         try:
             raw_limit = request.rel_url.query.get("limit", str(_DEFAULT_SESSION_LIMIT))
@@ -2000,7 +1983,7 @@ class ApiServer:
             except ValueError:
                 return web.json_response({"error": "exclude_thread must be an integer"}, status=400)
 
-        records = await self.session_repo.list_all(limit=limit)  # type: ignore[union-attr]
+        records = await self.session_repo.list_all(limit=limit)
         lounge_messages = (
             await self.lounge_repo.get_recent(limit=_LOUNGE_LOOKBACK)
             if self.lounge_repo is not None
@@ -2106,8 +2089,8 @@ class ApiServer:
                   (token-free), surfacing threads whose *conversation* mentioned
                   it even when the opening summary did not.
         """
-        if err := self._require_session_repo():
-            return err
+        if self.session_repo is None:
+            return _unavailable(_SESSION_REPO_UNAVAILABLE)
 
         query = (request.rel_url.query.get("q") or "").strip()
         if not query:
@@ -2126,7 +2109,7 @@ class ApiServer:
         include_body = request.rel_url.query.get("body") in ("1", "true", "yes")
 
         results = await run_thread_search(
-            session_repo=self.session_repo,  # type: ignore[arg-type]
+            session_repo=self.session_repo,
             query=query,
             origin=origin,
             limit=limit,
@@ -3826,15 +3809,6 @@ class ApiServer:
             kwargs["content"] = f"{kwargs.get('content', '')} {body}".strip()
             await thread.send(**kwargs)
 
-    def _require_ingest_repo(self) -> web.Response | None:
-        """Return a 503 response if ingest result retrieval is not configured."""
-        if self.ingest_repo is None:
-            return web.json_response(
-                {"error": "Ingest result retrieval not configured (ingest_repo is None)"},
-                status=503,
-            )
-        return None
-
     async def get_ingest_result(self, request: web.Request) -> web.Response:
         """GET /api/ingest/{result_id} — poll the final result of an ingest run.
 
@@ -3845,11 +3819,11 @@ class ApiServer:
         if err := await self._check_ingest_token(request):
             return err
 
-        if err := self._require_ingest_repo():
-            return err
+        if self.ingest_repo is None:
+            return _unavailable(_INGEST_REPO_UNAVAILABLE)
 
         result_id = request.match_info["result_id"]
-        record = await self.ingest_repo.get(result_id)  # type: ignore[union-attr]
+        record = await self.ingest_repo.get(result_id)
         if record is None:
             return web.json_response({"error": "ingest result not found"}, status=404)
 
@@ -3870,15 +3844,6 @@ class ApiServer:
 
     #: Upper bound on a client-provided summary key; it is opaque otherwise.
     MAX_SUMMARY_KEY_LEN = 512
-
-    def _require_summary_repo(self) -> web.Response | None:
-        """Return a 503 response if the thread summary store is not configured."""
-        if self.summary_repo is None:
-            return web.json_response(
-                {"error": "Thread summaries not configured (summary_repo is None)"},
-                status=503,
-            )
-        return None
 
     async def _check_ingest_token(self, request: web.Request) -> web.Response | None:
         """Authenticate an ingest / Teams sync request.
@@ -3912,19 +3877,19 @@ class ApiServer:
 
     async def _read_teams_request(
         self, request: web.Request, *, require_body: bool
-    ) -> tuple[tuple[ThreadRef, list, dict], None] | tuple[None, web.Response]:
+    ) -> tuple[ThreadRef, list[teams_sync.IncomingMessage], dict] | web.Response:
         """Auth + parse the shared body shape of both sync endpoints."""
         if err := await self._check_ingest_token(request):
-            return None, err
+            return err
         try:
             data = await request.json()
         except json.JSONDecodeError:
-            return None, web.json_response({"error": "Invalid JSON"}, status=400)
+            return web.json_response({"error": "Invalid JSON"}, status=400)
         try:
             ref = teams_sync.parse_thread_ref(data.get("thread"))
             messages = teams_sync.parse_messages(data.get("messages"), require_body=require_body)
         except teams_sync.ValidationError as exc:
-            return None, web.json_response({"error": str(exc)}, status=400)
+            return web.json_response({"error": str(exc)}, status=400)
         raw_coverage = data.get("coverage")
         coverage: dict = {}
         if isinstance(raw_coverage, dict):
@@ -3947,7 +3912,7 @@ class ApiServer:
                         "detected": detected,
                         "ignored": ignored,
                     }
-        return (ref, messages, coverage), None
+        return ref, messages, coverage
 
     async def teams_sync_plan(self, request: web.Request) -> web.Response:
         """POST /api/teams/sync/plan — "what don't you have?".
@@ -3960,10 +3925,10 @@ class ApiServer:
         the whole design: the client keeps no sync state, so there is no state to
         drift, and pressing the button twice is harmless.
         """
-        parsed, err = await self._read_teams_request(request, require_body=False)
-        if err is not None:
-            return err
-        ref, messages, _coverage = parsed  # type: ignore[misc]
+        parsed = await self._read_teams_request(request, require_body=False)
+        if isinstance(parsed, web.Response):
+            return parsed
+        ref, messages, _coverage = parsed
 
         store = self._teams_store()
         thread_dir = store.find_thread_dir(ref)
@@ -4017,10 +3982,10 @@ class ApiServer:
         that has not changed is a no-op beyond a refreshed timestamp, so a client
         that skips the plan step still converges — it just sends more.
         """
-        parsed, err = await self._read_teams_request(request, require_body=True)
-        if err is not None:
-            return err
-        ref, messages, coverage = parsed  # type: ignore[misc]
+        parsed = await self._read_teams_request(request, require_body=True)
+        if isinstance(parsed, web.Response):
+            return parsed
+        ref, messages, coverage = parsed
         if not messages:
             return web.json_response({"error": "messages is empty"}, status=400)
 
@@ -4147,16 +4112,14 @@ class ApiServer:
         copied or has to be regenerated. It keeps no state of its own, so a popup
         reopened on any thread gets the right answer.
         """
-        parsed, err = await self._read_teams_request(request, require_body=False)
-        if err is not None:
-            return err
-        if err := self._require_ingest_repo():
-            return err
-        ref, visible, _coverage = parsed  # type: ignore[misc]
+        parsed = await self._read_teams_request(request, require_body=False)
+        if isinstance(parsed, web.Response):
+            return parsed
+        if self.ingest_repo is None:
+            return _unavailable(_INGEST_REPO_UNAVAILABLE)
+        ref, visible, _coverage = parsed
 
-        run = await self.ingest_repo.latest_for_teams_thread(  # type: ignore[union-attr]
-            teams_reply.thread_key(ref)
-        )
+        run = await self.ingest_repo.latest_for_teams_thread(teams_reply.thread_key(ref))
         store = self._teams_store()
         thread_dir = store.find_thread_dir(ref)
         file_draft = None
@@ -4193,6 +4156,15 @@ class ApiServer:
             }
         )
 
+    async def _reply_thread_ids(self, request: web.Request) -> list[int] | web.Response:
+        parsed = await self._read_teams_request(request, require_body=False)
+        if isinstance(parsed, web.Response):
+            return parsed
+        if self.ingest_repo is None:
+            return _unavailable(_INGEST_REPO_UNAVAILABLE)
+        ref, _visible, _coverage = parsed
+        return await self.ingest_repo.thread_ids_for_teams_thread(teams_reply.thread_key(ref))
+
     async def teams_reply_done(self, request: web.Request) -> web.Response:
         """POST /api/teams/reply/done — the person answered; close the reply threads.
 
@@ -4200,15 +4172,9 @@ class ApiServer:
         """
         from .teams_reply_done_api import handle_reply_done
 
-        parsed, err = await self._read_teams_request(request, require_body=False)
-        if err is not None:
-            return err
-        if err := self._require_ingest_repo():
-            return err
-        ref, _visible, _coverage = parsed  # type: ignore[misc]
-        thread_ids = await self.ingest_repo.thread_ids_for_teams_thread(  # type: ignore[union-attr]
-            teams_reply.thread_key(ref)
-        )
+        thread_ids = await self._reply_thread_ids(request)
+        if isinstance(thread_ids, web.Response):
+            return thread_ids
         return await handle_reply_done(
             thread_ids,
             running_thread_ids=self._running_thread_ids,
@@ -4222,15 +4188,9 @@ class ApiServer:
         """
         from .teams_reply_stop_api import handle_reply_stop
 
-        parsed, err = await self._read_teams_request(request, require_body=False)
-        if err is not None:
-            return err
-        if err := self._require_ingest_repo():
-            return err
-        ref, _visible, _coverage = parsed  # type: ignore[misc]
-        thread_ids = await self.ingest_repo.thread_ids_for_teams_thread(  # type: ignore[union-attr]
-            teams_reply.thread_key(ref)
-        )
+        thread_ids = await self._reply_thread_ids(request)
+        if isinstance(thread_ids, web.Response):
+            return thread_ids
         return await handle_reply_stop(
             thread_ids,
             running_thread_ids=self._running_thread_ids,
@@ -4301,14 +4261,14 @@ class ApiServer:
         """
         if err := await self._check_ingest_token(request):
             return err
-        if err := self._require_summary_repo():
-            return err
+        if self.summary_repo is None:
+            return _unavailable(_SUMMARY_REPO_UNAVAILABLE)
 
         key = self._valid_summary_key(request.query.get("key"))
         if key is None:
             return web.json_response({"error": "key is required"}, status=400)
 
-        record = await self.summary_repo.get(key)  # type: ignore[union-attr]
+        record = await self.summary_repo.get(key)
         if record is None:
             return web.json_response({"key": key, "exists": False, "summary": "", "marker": None})
         return web.json_response(
@@ -4335,8 +4295,8 @@ class ApiServer:
             {"result_id": "...", "summary": "..."}  (primary: marker from the row)
             {"key": "...", "summary": "...", "marker": "..."}  (direct, for tests)
         """
-        if err := self._require_summary_repo():
-            return err
+        if self.summary_repo is None:
+            return _unavailable(_SUMMARY_REPO_UNAVAILABLE)
         try:
             data = await request.json()
         except json.JSONDecodeError:
@@ -4370,9 +4330,7 @@ class ApiServer:
             raw_marker = data.get("marker")
             marker = str(raw_marker) if raw_marker is not None else None
 
-        record = await self.summary_repo.upsert(  # type: ignore[union-attr]
-            key, summary=summary, marker=marker
-        )
+        record = await self.summary_repo.upsert(key, summary=summary, marker=marker)
         return web.json_response({"status": "saved", "key": key, "marker": record["marker"]})
 
     async def delete_thread_summary(self, request: web.Request) -> web.Response:
@@ -4384,26 +4342,17 @@ class ApiServer:
         """
         if err := await self._check_ingest_token(request):
             return err
-        if err := self._require_summary_repo():
-            return err
+        if self.summary_repo is None:
+            return _unavailable(_SUMMARY_REPO_UNAVAILABLE)
         key = self._valid_summary_key(request.query.get("key"))
         if key is None:
             return web.json_response({"error": "key is required"}, status=400)
-        removed = await self.summary_repo.delete(key)  # type: ignore[union-attr]
+        removed = await self.summary_repo.delete(key)
         return web.json_response({"status": "deleted" if removed else "not_found", "key": key})
 
     # ------------------------------------------------------------------
     # Startup resume endpoint (/api/mark-resume)
     # ------------------------------------------------------------------
-
-    def _require_resume_repo(self) -> web.Response | None:
-        """Return a 503 response if resume_repo is not configured."""
-        if self.resume_repo is None:
-            return web.json_response(
-                {"error": "PendingResumeRepository not configured (resume_repo is None)"},
-                status=503,
-            )
-        return None
 
     async def mark_resume(self, request: web.Request) -> web.Response:
         """POST /api/mark-resume — mark a thread for resumption after bot restart.
@@ -4423,8 +4372,8 @@ class ApiServer:
         Returns (201):
             ``{"status": "marked", "id": <row_id>}``
         """
-        if err := self._require_resume_repo():
-            return err
+        if self.resume_repo is None:
+            return _unavailable(_RESUME_REPO_UNAVAILABLE)
 
         try:
             data = await request.json()
@@ -4462,7 +4411,7 @@ class ApiServer:
                     exc_info=True,
                 )
 
-        row_id = await self.resume_repo.mark(  # type: ignore[union-attr]
+        row_id = await self.resume_repo.mark(
             thread_id,
             session_id=session_id,
             reason=reason,
