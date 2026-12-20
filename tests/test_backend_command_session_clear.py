@@ -2,46 +2,24 @@
 
 from __future__ import annotations
 
-import tempfile
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
-import aiosqlite
 import discord
 
-from claude_discord.backend_factory import BackendFactory
 from claude_discord.backend_settings import BackendSettings
 from claude_discord.cogs.backend_command import BackendCommandCog
 from claude_discord.database.repository import SessionRecord
-from claude_discord.database.settings_repo import SettingsRepository
+from tests.backend_helpers import make_backend_factory
 
 # Sentinel: the thread has no stored session record at all.
 _NO_RECORD = object()
-
-
-async def _new_settings_repo() -> SettingsRepository:
-    tmp = Path(tempfile.mkdtemp()) / "settings.db"
-    async with aiosqlite.connect(str(tmp)) as db:
-        await db.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        await db.commit()
-    return SettingsRepository(str(tmp))
 
 
 def _make_cog(
     settings: BackendSettings, session_backend: str | None | object = _NO_RECORD
 ) -> BackendCommandCog:
     bot = MagicMock()
-    factory = BackendFactory(
-        claude_command="claude",
-        codex_command="codex",
-        permission_mode="acceptEdits",
-        working_dir=None,
-        timeout_seconds=300,
-        dangerously_skip_permissions=False,
-        allowed_tools=None,
-        append_system_prompt=None,
-        effort=None,
-    )
+    factory = make_backend_factory()
     chat_cog = MagicMock()
     chat_cog.runner = MagicMock()
     chat_cog.runner.model = "sonnet"
@@ -80,15 +58,8 @@ def _make_thread_interaction(thread_id: int) -> MagicMock:
 class TestBackendCommandPreservesSourceSession:
     """A backend switch retains the old session until its JSONL is handed off."""
 
-    async def test_preserves_session_on_thread_backend_change(self) -> None:
-        repo = await _new_settings_repo()
-        settings = BackendSettings(
-            repo,
-            env_backend="claude",
-            env_model_for_claude="sonnet",
-            env_model_for_codex="",
-        )
-        cog = _make_cog(settings)
+    async def test_preserves_session_on_thread_backend_change(self, backend_settings) -> None:
+        cog = _make_cog(backend_settings)
         interaction = _make_thread_interaction(thread_id=42)
 
         # Run /backend codex scope:thread on a thread defaulting to claude.
@@ -97,17 +68,10 @@ class TestBackendCommandPreservesSourceSession:
         # The old session ID is the pointer to the file-backed handoff history.
         cog._chat_cog.repo.delete.assert_not_awaited()
 
-    async def test_no_clear_when_backend_is_same(self) -> None:
-        repo = await _new_settings_repo()
-        settings = BackendSettings(
-            repo,
-            env_backend="claude",
-            env_model_for_claude="sonnet",
-            env_model_for_codex="",
-        )
+    async def test_no_clear_when_backend_is_same(self, backend_settings) -> None:
         # Thread is already on claude.
-        await settings.set_backend("claude", thread_id=42)
-        cog = _make_cog(settings)
+        await backend_settings.set_backend("claude", thread_id=42)
+        cog = _make_cog(backend_settings)
         interaction = _make_thread_interaction(thread_id=42)
 
         # Setting it to claude again should not wipe the session.
@@ -115,16 +79,9 @@ class TestBackendCommandPreservesSourceSession:
 
         cog._chat_cog.repo.delete.assert_not_awaited()
 
-    async def test_preserves_session_when_switching_back(self) -> None:
-        repo = await _new_settings_repo()
-        settings = BackendSettings(
-            repo,
-            env_backend="claude",
-            env_model_for_claude="sonnet",
-            env_model_for_codex="",
-        )
-        await settings.set_backend("codex", thread_id=42)
-        cog = _make_cog(settings)
+    async def test_preserves_session_when_switching_back(self, backend_settings) -> None:
+        await backend_settings.set_backend("codex", thread_id=42)
+        cog = _make_cog(backend_settings)
         interaction = _make_thread_interaction(thread_id=42)
 
         # Switching back also keeps the source pointer until the next turn.
@@ -132,39 +89,25 @@ class TestBackendCommandPreservesSourceSession:
 
         cog._chat_cog.repo.delete.assert_not_awaited()
 
-    async def test_keeps_session_owned_by_the_target_backend(self) -> None:
+    async def test_keeps_session_owned_by_the_target_backend(self, backend_settings) -> None:
         """Switching *to* the backend that minted the stored session keeps it.
 
         This is the recovery path for a thread whose session was stranded by a
         global backend switch: the Codex rollout is still on disk, so pointing
         the thread back at Codex must resume it, not wipe it.
         """
-        repo = await _new_settings_repo()
-        settings = BackendSettings(
-            repo,
-            env_backend="claude",
-            env_model_for_claude="sonnet",
-            env_model_for_codex="",
-        )
-        cog = _make_cog(settings, session_backend="codex")
+        cog = _make_cog(backend_settings, session_backend="codex")
         interaction = _make_thread_interaction(thread_id=42)
 
         await cog.backend_command.callback(cog, interaction, name="codex", scope="thread")
 
         cog._chat_cog.repo.delete.assert_not_awaited()
 
-    async def test_global_change_does_not_clear_any_thread_session(self) -> None:
+    async def test_global_change_does_not_clear_any_thread_session(self, backend_settings) -> None:
         """A global /backend change must not wipe individual threads' sessions
         (they may have explicit thread overrides). It only swaps the default
         runner that fresh threads inherit."""
-        repo = await _new_settings_repo()
-        settings = BackendSettings(
-            repo,
-            env_backend="claude",
-            env_model_for_claude="sonnet",
-            env_model_for_codex="",
-        )
-        cog = _make_cog(settings)
+        cog = _make_cog(backend_settings)
         # No thread in the interaction (global scope by definition).
         interaction = MagicMock()
         interaction.channel = MagicMock()  # NOT a discord.Thread

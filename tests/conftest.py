@@ -62,6 +62,30 @@ def _isolate_operator_statusline(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+async def settings_repo(tmp_path):
+    """One settings-only database scoped to pytest's directory for this test."""
+    import aiosqlite
+
+    from claude_discord.database.settings_repo import SettingsRepository
+
+    path = str(tmp_path / "settings.db")
+    async with aiosqlite.connect(path) as db:
+        await db.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        await db.commit()
+    return SettingsRepository(path)
+
+
+@pytest.fixture
+def backend_settings(settings_repo):
+    """Default backend choices with a fresh store, shared within one test."""
+    from claude_discord.backend_settings import BackendSettings
+
+    return BackendSettings(
+        settings_repo, env_backend="claude", env_model_for_claude="sonnet", env_model_for_codex=""
+    )
+
+
+@pytest.fixture
 def thread() -> MagicMock:
     """A MagicMock discord.Thread with send and id set."""
     t = MagicMock(spec=discord.Thread)

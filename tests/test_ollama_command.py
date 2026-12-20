@@ -14,11 +14,8 @@ before touching state. Three of those matter enough to pin down:
 
 from __future__ import annotations
 
-import tempfile
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
-import aiosqlite
 import pytest
 
 from claude_code_core.local_backend import LocalModelConfig
@@ -26,7 +23,6 @@ from claude_code_core.ollama_client import OllamaError, OllamaModel
 from claude_discord.backend_settings import BackendSettings
 from claude_discord.cogs import ollama_command as mod
 from claude_discord.cogs.ollama_command import OllamaCommandCog
-from claude_discord.database.settings_repo import SettingsRepository
 
 CONFIG = LocalModelConfig(base_url="http://host:11434/v1", model="gpt-oss:120b")
 
@@ -42,21 +38,17 @@ def model(name: str, *, size_gb: float = 10.0, tools: bool = True) -> OllamaMode
     )
 
 
-async def _settings() -> BackendSettings:
-    tmp = Path(tempfile.mkdtemp()) / "settings.db"
-    async with aiosqlite.connect(str(tmp)) as db:
-        await db.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        await db.commit()
+@pytest.fixture
+def local_settings(settings_repo) -> BackendSettings:
     return BackendSettings(
-        SettingsRepository(str(tmp)),
+        settings_repo,
         env_backend="local",
-        env_model_for_claude=None,
-        env_model_for_codex=None,
+        env_model_for_claude="",
+        env_model_for_codex="",
     )
 
 
-async def _cog(settings: BackendSettings | None = None) -> tuple[OllamaCommandCog, MagicMock]:
-    settings = settings or await _settings()
+def _cog(settings: BackendSettings) -> tuple[OllamaCommandCog, MagicMock]:
     chat_cog = MagicMock()
     chat_cog.runner = MagicMock()
     chat_cog.runner.model = "gpt-oss:120b"
@@ -94,8 +86,8 @@ def _sent(interaction: MagicMock) -> str:
 
 class TestUse:
     @pytest.mark.asyncio
-    async def test_refuses_a_model_that_is_not_installed(self, monkeypatch):
-        cog, _ = await _cog()
+    async def test_refuses_a_model_that_is_not_installed(self, monkeypatch, local_settings):
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(mod, "list_models", AsyncMock(return_value=[model("other:7b")]))
         interaction = _interaction()
 
@@ -108,8 +100,8 @@ class TestUse:
         assert await cog._settings.current_model("local", None) is None
 
     @pytest.mark.asyncio
-    async def test_selects_an_installed_model_globally(self, monkeypatch):
-        cog, chat_cog = await _cog()
+    async def test_selects_an_installed_model_globally(self, monkeypatch, local_settings):
+        cog, chat_cog = _cog(local_settings)
         monkeypatch.setattr(mod, "list_models", AsyncMock(return_value=[model("qwen3.6:35b")]))
         interaction = _interaction()
 
@@ -121,8 +113,8 @@ class TestUse:
         assert chat_cog.runner.model == "qwen3.6:35b"
 
     @pytest.mark.asyncio
-    async def test_warns_when_the_model_cannot_call_tools(self, monkeypatch):
-        cog, _ = await _cog()
+    async def test_warns_when_the_model_cannot_call_tools(self, monkeypatch, local_settings):
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(
             mod, "list_models", AsyncMock(return_value=[model("prose:7b", tools=False)])
         )
@@ -135,8 +127,8 @@ class TestUse:
         assert await cog._settings.current_model("local", None) == "prose:7b"
 
     @pytest.mark.asyncio
-    async def test_thread_scope_does_not_touch_the_global_runner(self, monkeypatch):
-        cog, chat_cog = await _cog()
+    async def test_thread_scope_does_not_touch_the_global_runner(self, monkeypatch, local_settings):
+        cog, chat_cog = _cog(local_settings)
         monkeypatch.setattr(mod, "list_models", AsyncMock(return_value=[model("qwen3.6:35b")]))
         interaction = _interaction(thread_id=42)
 
@@ -146,8 +138,8 @@ class TestUse:
         assert chat_cog.runner.model == "gpt-oss:120b"
 
     @pytest.mark.asyncio
-    async def test_thread_scope_outside_a_thread_is_refused(self, monkeypatch):
-        cog, _ = await _cog()
+    async def test_thread_scope_outside_a_thread_is_refused(self, monkeypatch, local_settings):
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(mod, "list_models", AsyncMock(return_value=[model("m:7b")]))
         interaction = _interaction()
 
@@ -156,8 +148,10 @@ class TestUse:
         assert "inside a thread" in _sent(interaction)
 
     @pytest.mark.asyncio
-    async def test_an_unreachable_server_does_not_block_a_selection(self, monkeypatch):
-        cog, _ = await _cog()
+    async def test_an_unreachable_server_does_not_block_a_selection(
+        self, monkeypatch, local_settings
+    ):
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(mod, "list_models", AsyncMock(side_effect=OllamaError("refused")))
         interaction = _interaction()
 
@@ -167,8 +161,8 @@ class TestUse:
         assert "Could not verify" in _sent(interaction)
 
     @pytest.mark.asyncio
-    async def test_rejects_a_malformed_name(self, monkeypatch):
-        cog, _ = await _cog()
+    async def test_rejects_a_malformed_name(self, monkeypatch, local_settings):
+        cog, _ = _cog(local_settings)
         listing = AsyncMock(return_value=[])
         monkeypatch.setattr(mod, "list_models", listing)
         interaction = _interaction()
@@ -181,10 +175,9 @@ class TestUse:
 
 class TestRemove:
     @pytest.mark.asyncio
-    async def test_refuses_to_delete_the_selected_model(self, monkeypatch):
-        settings = await _settings()
-        await settings.set_model("local", "gpt-oss:120b", thread_id=None)
-        cog, _ = await _cog(settings)
+    async def test_refuses_to_delete_the_selected_model(self, monkeypatch, local_settings):
+        await local_settings.set_model("local", "gpt-oss:120b", thread_id=None)
+        cog, _ = _cog(local_settings)
         deleter = AsyncMock()
         monkeypatch.setattr(mod, "delete_model", deleter)
         interaction = _interaction()
@@ -195,10 +188,9 @@ class TestRemove:
         assert "set to use" in _sent(interaction)
 
     @pytest.mark.asyncio
-    async def test_deletes_an_unused_model(self, monkeypatch):
-        settings = await _settings()
-        await settings.set_model("local", "keeper:7b", thread_id=None)
-        cog, _ = await _cog(settings)
+    async def test_deletes_an_unused_model(self, monkeypatch, local_settings):
+        await local_settings.set_model("local", "keeper:7b", thread_id=None)
+        cog, _ = _cog(local_settings)
         deleter = AsyncMock()
         monkeypatch.setattr(mod, "delete_model", deleter)
         interaction = _interaction()
@@ -211,10 +203,11 @@ class TestRemove:
 
 class TestListing:
     @pytest.mark.asyncio
-    async def test_marks_the_selected_model_and_flags_missing_tool_support(self, monkeypatch):
-        settings = await _settings()
-        await settings.set_model("local", "chosen:30b", thread_id=None)
-        cog, _ = await _cog(settings)
+    async def test_marks_the_selected_model_and_flags_missing_tool_support(
+        self, monkeypatch, local_settings
+    ):
+        await local_settings.set_model("local", "chosen:30b", thread_id=None)
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(
             mod,
             "list_models",
@@ -230,8 +223,8 @@ class TestListing:
         assert "prose:7b" in message
 
     @pytest.mark.asyncio
-    async def test_an_empty_server_points_at_the_next_command(self, monkeypatch):
-        cog, _ = await _cog()
+    async def test_an_empty_server_points_at_the_next_command(self, monkeypatch, local_settings):
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(mod, "list_models", AsyncMock(return_value=[]))
         interaction = _interaction()
 
@@ -240,9 +233,9 @@ class TestListing:
         assert "/ollama pull" in _sent(interaction)
 
     @pytest.mark.asyncio
-    async def test_a_long_listing_says_what_it_dropped(self, monkeypatch):
+    async def test_a_long_listing_says_what_it_dropped(self, monkeypatch, local_settings):
         # Silent truncation reads as "that model is not installed".
-        cog, _ = await _cog()
+        cog, _ = _cog(local_settings)
         many = [model(f"model-number-{i:03d}:30b") for i in range(80)]
         monkeypatch.setattr(mod, "list_models", AsyncMock(return_value=many))
         interaction = _interaction()
@@ -256,8 +249,10 @@ class TestListing:
 
 class TestPs:
     @pytest.mark.asyncio
-    async def test_nothing_loaded_is_explained_not_treated_as_an_error(self, monkeypatch):
-        cog, _ = await _cog()
+    async def test_nothing_loaded_is_explained_not_treated_as_an_error(
+        self, monkeypatch, local_settings
+    ):
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(mod, "running_models", AsyncMock(return_value=[]))
         interaction = _interaction()
 
@@ -266,10 +261,10 @@ class TestPs:
         assert "Nothing is loaded" in _sent(interaction)
 
     @pytest.mark.asyncio
-    async def test_spilling_to_system_ram_is_called_out(self, monkeypatch):
+    async def test_spilling_to_system_ram_is_called_out(self, monkeypatch, local_settings):
         from claude_code_core.ollama_client import RunningModel
 
-        cog, _ = await _cog()
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(
             mod,
             "running_models",
@@ -293,14 +288,18 @@ class TestPs:
 
 class TestAutocomplete:
     @pytest.mark.asyncio
-    async def test_installed_autocomplete_is_empty_when_the_server_is_down(self, monkeypatch):
-        cog, _ = await _cog()
+    async def test_installed_autocomplete_is_empty_when_the_server_is_down(
+        self, monkeypatch, local_settings
+    ):
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(mod, "list_models", AsyncMock(side_effect=OllamaError("refused")))
         assert await cog._installed_autocomplete(_interaction(), "") == []
 
     @pytest.mark.asyncio
-    async def test_installed_autocomplete_filters_on_what_was_typed(self, monkeypatch):
-        cog, _ = await _cog()
+    async def test_installed_autocomplete_filters_on_what_was_typed(
+        self, monkeypatch, local_settings
+    ):
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(
             mod, "list_models", AsyncMock(return_value=[model("qwen3.6:35b"), model("gemma4:31b")])
         )
@@ -308,8 +307,10 @@ class TestAutocomplete:
         assert [c.value for c in choices] == ["qwen3.6:35b"]
 
     @pytest.mark.asyncio
-    async def test_catalog_autocomplete_marks_already_installed_entries(self, monkeypatch):
-        cog, _ = await _cog()
+    async def test_catalog_autocomplete_marks_already_installed_entries(
+        self, monkeypatch, local_settings
+    ):
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(mod, "list_models", AsyncMock(return_value=[model("gpt-oss:120b")]))
         choices = await cog._catalog_autocomplete(_interaction(), "gpt-oss")
         labels = {c.value: c.name for c in choices}
@@ -317,15 +318,17 @@ class TestAutocomplete:
         assert "[installed]" in labels["gpt-oss:20b"]  # same stem, already pulled
 
     @pytest.mark.asyncio
-    async def test_catalog_autocomplete_accepts_a_tag_outside_the_catalog(self, monkeypatch):
-        cog, _ = await _cog()
+    async def test_catalog_autocomplete_accepts_a_tag_outside_the_catalog(
+        self, monkeypatch, local_settings
+    ):
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(mod, "list_models", AsyncMock(return_value=[]))
         choices = await cog._catalog_autocomplete(_interaction(), "some-new-model:8b")
         assert [c.value for c in choices] == ["some-new-model:8b"]
 
     @pytest.mark.asyncio
-    async def test_every_choice_fits_discords_label_limit(self, monkeypatch):
-        cog, _ = await _cog()
+    async def test_every_choice_fits_discords_label_limit(self, monkeypatch, local_settings):
+        cog, _ = _cog(local_settings)
         monkeypatch.setattr(mod, "list_models", AsyncMock(return_value=[]))
         choices = await cog._catalog_autocomplete(_interaction(), "")
         assert choices and all(len(c.name) <= 100 for c in choices)
