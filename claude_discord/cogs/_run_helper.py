@@ -451,12 +451,15 @@ async def _build_system_context(config: RunConfig) -> str | None:
 async def _warn_vault(config: RunConfig) -> None:
     thread_id = config.surface.thread_key
     if reason := await vault_blocker(thread_id):
-        logger.warning("Vault check for thread %s: %s", thread_id, reason)
+        queued = reason == "vault_queued"
+        (logger.info if queued else logger.warning)(
+            "Vault check for thread %s: %s", thread_id, reason
+        )
         with contextlib.suppress(Exception):
             await config.surface.send_notice(
                 Notice(
-                    level=NoticeLevel.WARNING,
-                    title="Vault review required",
+                    level=NoticeLevel.INFO if queued else NoticeLevel.WARNING,
+                    title="Vault delivery pending" if queued else "Vault review required",
                     body=f"{WARNINGS[reason]} Check session/{thread_id} and its labelled branches. "
                     "Verify integration before closing or removing worktrees.",
                 )

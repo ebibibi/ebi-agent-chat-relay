@@ -109,3 +109,33 @@ def test_no_configuration_never_runs_git(tmp_path, monkeypatch):
     with patch("claude_discord.vault_guard._git") as run:
         assert check_vault(42) is None
         run.assert_not_called()
+
+
+@pytest.mark.parametrize("namespace", ["refs/vault-ready/", "refs/ebi-workspace/ready/"])
+async def test_queue_requires_exact_tips_and_still_blocks(vault, tmp_path, namespace):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from claude_discord.cogs._run_helper import _warn_vault
+
+    wt = tmp_path / "wt-42"
+    git(vault, "worktree", "add", "-b", "session/42", str(wt))
+    git(wt, "commit", "--allow-empty", "-m", "save")
+    tip = subprocess.check_output(["git", "-C", str(wt), "rev-parse", "HEAD"], text=True).strip()
+    ref = namespace + tip
+    git(vault, "update-ref", ref, "HEAD")
+    assert check_vault(42) == "vault_unmerged"
+    git(vault, "update-ref", ref, tip)
+    assert check_vault(42) == "vault_queued"
+    surface = SimpleNamespace(thread_key=42, send_notice=AsyncMock())
+    await _warn_vault(SimpleNamespace(surface=surface))
+    assert surface.send_notice.await_args.args[0].title == "Vault delivery pending"
+    assert not WorktreeManager(str(tmp_path)).cleanup_for_thread(42).removed
+    git(wt, "switch", "-c", "session/42-tasks")
+    git(wt, "commit", "--allow-empty", "-m", "task")
+    assert check_vault(42) == "vault_partial"
+    git(vault, "update-ref", "refs/ebi-workspace/review/" + tip, tip)
+    git(vault, "update-ref", "-d", ref)
+    assert check_vault(42) == "vault_unmerged"
+    (wt / "draft").write_text("pending")
+    assert check_vault(42) == "vault_dirty"
