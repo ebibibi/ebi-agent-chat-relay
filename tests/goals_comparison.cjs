@@ -94,13 +94,14 @@ async function compare(browser, device, viewport) {
     await page.screenshot({
       path: path.join(process.env.GOALS_COMPARE, mode + '-' + device + '-detail.png'),
     });
-    const rows = dialog.locator('[data-node^="task"]');
+    const taskRows = (section) => dialog.locator(`[data-section="${section}"] [data-node^="task"]`);
+    const rows = taskRows('tasks');
     assert.equal(await rows.count(), 3);
     const other = dialog.locator('[data-section="other"]');
     assert.equal(await other.locator('.pb-node').count(), 0);
     await other.locator('.pb-section-head button').click();
     await other.locator('button.pb-node').first().click();
-    assert.equal(await other.locator('[data-node^="other"]').count(), 4);
+    assert.equal(await taskRows('other').count(), 4);
     await other.locator('.pb-section-head button').click();
     assert(await rows.evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1)));
     assert(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
@@ -281,6 +282,11 @@ async function compare(browser, device, viewport) {
     await decide(false);
     assert.deepEqual(changes, []);
     await decide(true);
+    const handoff = page.locator('dialog.handoff-dialog');
+    await handoff.getByText('Survey 5', { exact: true }).waitFor();
+    await handoff.getByText('Survey 6', { exact: true }).waitFor();
+    assert.deepEqual(changes, []);
+    await button(handoff, /確認して完了|Confirm and finish/).click();
     const undo = page.locator('.toast.undo button.btn');
     await undo.waitFor();
     assert.deepEqual(changes, [
@@ -525,7 +531,7 @@ async function compare(browser, device, viewport) {
     assert.equal(await page.locator('.toast.undo').count(), 0);
     assert.equal(writes.filter((w) => w.id === 'edit').length, 2);
     await old.reload();
-    await old
+    await old.locator('#page-board')
       .getByText(/Concurrent winner/)
       .first()
       .waitFor();

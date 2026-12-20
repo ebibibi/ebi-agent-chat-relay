@@ -9,14 +9,14 @@ from unittest.mock import AsyncMock
 import pytest
 from aiohttp import web
 
+from tests.panel_clients import page_repo
 from tests.test_console_boards import API, AUTH, WRITE, preview
 from tests.test_console_boards import console as board_console
-from tests.test_console_boards import repo as pages
 from tests.test_console_goals_api import notes as vault_notes
 from tests.test_console_goals_api import setup
 
 console = board_console
-repo = pages
+repo = page_repo
 notes = vault_notes
 URL = API + "/pages/goals-preview"
 
@@ -51,7 +51,6 @@ class Comparison:
 @pytest.fixture
 async def pair(console, notes, tmp_path, monkeypatch):
     server = console.console_server
-    server.api.decision_repo = server.api.wait_repo = server.api.situation_repo = None
     setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
     monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
     note = notes / "02_Contexts/Work/focus.md"
@@ -179,13 +178,23 @@ async def test_edit_and_order(pair):
 )
 @pytest.mark.parametrize("device,width,height", [("desktop", 1440, 1000), ("phone", 390, 844)])
 async def test_browser(pair, notes, mode, monkeypatch, device, width, height):
-    from claude_discord.console import goals
+    from claude_discord.backend_settings import BackendSettings
+    from claude_discord.console import commands, goals
 
     monkeypatch.setenv(
         "CCDB_CONSOLE_GOAL_TREE", "1" if mode in ("tree", "archive", "structure") else "0"
     )
     path = "02_Contexts/Work/focus.md"
     server = pair.client.console_server
+    # A browser also loads the command defaults. Keep model discovery local to the fixture.
+    components = server.api.components
+    components.backend_settings = BackendSettings(
+        components.backend_settings.repo,
+        env_backend="claude",
+        env_model_for_claude="",
+        env_model_for_codex="",
+    )
+    monkeypatch.setattr(commands, "claude_model_choices", AsyncMock(return_value=[]))
     captured = []
 
     async def intercept(item_id, *args):

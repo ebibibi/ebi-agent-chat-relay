@@ -24,6 +24,7 @@ from urllib.parse import unquote, urlsplit
 from claude_code_core import sqlite_pool
 
 from .page_files import PageFiles, StoredFile, kind_of_name, parse_url
+from .panel_fields import PanelFields
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,6 @@ _FLAG_LETTERS = range(0x1F1E6, 0x1F200)
 # A link ends at the first space or non-ASCII character: "https://e.com/a。続き" is a link and text.
 _URL = re.compile(r"https?://[\x21-\x7e]+", re.IGNORECASE)
 
-_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _KEY = re.compile(r"[\w.:-]{1,128}")
 _LABELS = ("open_label", "done_label", "skip_label")
 _DAYS = ("fade_days", "expire_days")
@@ -190,6 +190,10 @@ class PageNotFoundError(LookupError):
     """The page or item a request names does not exist."""
 
 
+_validate = PanelFields(PageError)
+check_slug = _validate.check_slug
+
+
 @dataclass(frozen=True)
 class Page:
     slug: str
@@ -290,30 +294,9 @@ def now_stamp() -> str:
     return datetime.now(UTC).strftime(_TIME_FORMAT)
 
 
-def _object(body: Any, allowed: frozenset[str]) -> dict[str, Any]:
-    if not isinstance(body, dict):
-        raise PageError("the body must be a JSON object")
-    unknown = sorted(set(body) - allowed)
-    if unknown:
-        raise PageError(f"unknown fields: {', '.join(unknown)}")
-    return body
-
-
-def _text(body: dict[str, Any], field: str, limit: int, *, required: bool = False) -> str:
-    value = body.get(field, "")
-    if not isinstance(value, str):
-        raise PageError(f"{field} must be a string")
-    text = value.strip()
-    if required and not text:
-        raise PageError(f"{field} is required")
-    if len(text) > limit:
-        raise PageError(f"{field} must be at most {limit} characters")
-    return text
-
-
 def _link(body: dict[str, Any], field: str) -> str:
     """Only http(s): this value becomes the target of a link a person clicks."""
-    url = _text(body, field, MAX_URL_CHARS)
+    url = _validate.text(body, field, MAX_URL_CHARS)
     return _check_link(url, field) if url else ""
 
 
@@ -407,12 +390,6 @@ def _check_link(url: str, field: str) -> str:
     if parts.scheme not in ("http", "https") or not parts.netloc:
         raise PageError(f"{field} must be an http or https URL or a file uploaded to this page")
     return url
-
-
-def check_slug(slug: str) -> str:
-    if not _SLUG.fullmatch(slug):
-        raise PageError("slug must be lowercase letters, digits and hyphens (at most 40)")
-    return slug
 
 
 def _check_key(key: object) -> str:
@@ -584,9 +561,9 @@ class PageRepository:
     async def put_page(self, slug: str, body: Any) -> Page:
         """Create the page or replace its definition; its items are left as they are."""
         check_slug(slug)
-        fields = _object(body, _PAGE_FIELDS)
-        title = _text(fields, "title", MAX_TITLE_CHARS, required=True)
-        labels = [_text(fields, label, MAX_LABEL_CHARS) for label in _LABELS]
+        fields = _validate.object(body, _PAGE_FIELDS)
+        title = _validate.text(fields, "title", MAX_TITLE_CHARS, required=True)
+        labels = [_validate.text(fields, label, MAX_LABEL_CHARS) for label in _LABELS]
         position = fields.get("position", 0)
         if isinstance(position, bool) or not isinstance(position, int):
             raise PageError("position must be an integer")
@@ -816,20 +793,20 @@ class PageRepository:
         Registering again refreshes the text, links, target and attachments but never the
         state: a generator that runs twice must not bring back what a person already finished.
         """
-        fields = _object(body, _ITEM_FIELDS)
+        fields = _validate.object(body, _ITEM_FIELDS)
         key = _check_key(fields.get("key"))
-        title = _text(fields, "title", MAX_ITEM_TITLE_CHARS)
-        text = _text(fields, "body", MAX_BODY_CHARS)
+        title = _validate.text(fields, "title", MAX_ITEM_TITLE_CHARS)
+        text = _validate.text(fields, "body", MAX_BODY_CHARS)
         if not title and not text:
             raise PageError("an item needs a title or a body")
         url = _link(fields, "url")
         link = _link(fields, "link")
-        source = _text(fields, "source", MAX_SOURCE_CHARS)
-        target = _text(fields, "target", MAX_TARGET_CHARS)
+        source = _validate.text(fields, "source", MAX_SOURCE_CHARS)
+        target = _validate.text(fields, "target", MAX_TARGET_CHARS)
         max_chars = _limit(fields)
         rule = _count_rule(fields, "")
         group = _group(fields)
-        group_title = _text(fields, "group_title", MAX_GROUP_TITLE_CHARS)
+        group_title = _validate.text(fields, "group_title", MAX_GROUP_TITLE_CHARS)
         mode = _mode(fields) or MODE_MANUAL
         created_at = _timestamp(fields) or now_stamp()
         page = await self._require_page(slug)
@@ -875,9 +852,11 @@ class PageRepository:
     def _attachment(self, slug: str, entry: object) -> dict[str, Any]:
         if not isinstance(entry, str | dict):
             raise PageError("attachments: each entry must be a URL or an object with a url")
-        fields = _object({"url": entry} if isinstance(entry, str) else entry, _ATTACHMENT_FIELDS)
-        url = _text(fields, "url", MAX_URL_CHARS, required=True)
-        name = _text(fields, "name", MAX_ATTACHMENT_NAME_CHARS)
+        fields = _validate.object(
+            {"url": entry} if isinstance(entry, str) else entry, _ATTACHMENT_FIELDS
+        )
+        url = _validate.text(fields, "url", MAX_URL_CHARS, required=True)
+        name = _validate.text(fields, "name", MAX_ATTACHMENT_NAME_CHARS)
         stored = parse_url(url)
         if stored is not None:
             file_slug, token, file_name = stored
@@ -908,16 +887,16 @@ class PageRepository:
         "error": "..."}``: the row stays on its card for a person, with the reason. The error is
         cleared when the item is finished, since it no longer describes the row.
         """
-        fields = _object(body, _RESOLVE_FIELDS)
+        fields = _validate.object(body, _RESOLVE_FIELDS)
         state = check_state(fields.get("state"))
         result_url = _link(fields, "result_url")
         resolver = (
             resolved_by
             if resolved_by is not None
-            else _text(fields, "resolved_by", MAX_RESOLVER_CHARS)
+            else _validate.text(fields, "resolved_by", MAX_RESOLVER_CHARS)
         )
         mode = _mode(fields)
-        error = _text(fields, "error", MAX_ERROR_CHARS)
+        error = _validate.text(fields, "error", MAX_ERROR_CHARS)
         reopened = state == STATE_OPEN
         if error and not reopened:
             raise PageError("error describes a row still open: send it with state open")

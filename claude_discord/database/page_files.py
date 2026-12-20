@@ -31,6 +31,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, unquote
 
+from .panel_fields import SLUG as _SLUG
+
 #: Where the Console serves a page's files. The slug and token follow; see :func:`file_url`.
 FILES_PREFIX = "/console/api/pages"
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -54,7 +56,6 @@ _INDEX = ".by-sha256"
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
 _TOKEN = re.compile(r"[0-9a-f]{32}")
-_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _UNSAFE = re.compile(r'[\\/:*?"<>|\x00-\x1f\x7f]')
 
 logger = logging.getLogger(__name__)

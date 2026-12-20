@@ -10,18 +10,13 @@ from claude_discord.database.pages_repo import (
     MAX_PAGES,
     PageError,
     PageNotFoundError,
-    PageRepository,
 )
 from claude_discord.ext import pages_api
-from tests.panel_clients import AUTH, WRITE
+from tests.panel_clients import AUTH, WRITE, page_repo
 from tests.panel_clients import console_client as console_client
-from tests.panel_clients import page_repo as page_repo
 from tests.panel_clients import rest_client as rest_client
 
-
-@pytest.fixture
-def repo(page_repo) -> PageRepository:
-    return page_repo
+repo = page_repo
 
 
 async def test_registering_again_never_reopens_a_finished_item(repo) -> None:
@@ -81,6 +76,10 @@ async def test_a_slug_that_is_not_safe_is_refused(repo, slug: str) -> None:
 async def test_invalid_definitions_are_refused(repo) -> None:
     with pytest.raises(PageError, match="title"):
         await repo.put_page("posts", {})
+    with pytest.raises(PageError, match="open_label must be a string"):
+        await repo.put_page("posts", {"title": "T", "open_label": None})
+    with pytest.raises(PageError, match="unknown fields: a, z"):
+        await repo.put_page("posts", {"z": 0, "a": 1})
     with pytest.raises(PageError, match="unknown fields: titel"):
         await repo.put_page("posts", {"title": "T", "titel": "typo"})
     await repo.put_page("posts", {"title": "T"})
