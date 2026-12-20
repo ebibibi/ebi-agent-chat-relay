@@ -25,6 +25,7 @@ from .auth import (
     ConsoleAuthError,
     oidc_session_identity,
 )
+from .http_helpers import error_response as _error
 from .logsafe import q
 from .oidc import CALLBACK_PATH, STATE_COOKIE, OidcClient, OidcError
 from .passkey_store import PasskeyStore
@@ -36,10 +37,6 @@ AUTH_PREFIX = "/console/api/auth/"
 #: Routes that check a guessable secret (a setup code) or write to the log.
 _LIMITED = (f"{AUTH_PREFIX}setup-code", f"{AUTH_PREFIX}passkey/register/")
 _LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "[::1]")
-
-
-def _error(message: str, status: int) -> web.Response:
-    return web.json_response({"error": message}, status=status)
 
 
 def request_origin(request: web.Request, config: ConsoleAuthConfig) -> str:

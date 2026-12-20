@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from aiohttp import web
 
 from .goal_tasks import goal_tag, task_role, task_title
+from .http_helpers import error_response as _error
 from .note_ask import entry_for
 from .thread_notes import changed_notes
 from .vault import VaultConflictError, VaultError, wikilinks
@@ -41,7 +42,7 @@ class WorkspaceRoutes:
                 )
             )
         except (WorkspaceError, OSError, UnicodeError):
-            return web.json_response({"error": "Unknown or unreadable Workspace entry"}, status=400)
+            return _error("Unknown or unreadable Workspace entry", 400)
 
     async def note(self, request: web.Request) -> web.Response:
         """Any Markdown note in the vault the owner did not exclude, with its wikilinks
@@ -59,7 +60,7 @@ class WorkspaceRoutes:
         try:
             return web.json_response(await asyncio.to_thread(read))
         except (VaultError, OSError):
-            return web.json_response({"error": "Unknown note"}, status=404)
+            return _error("Unknown note", 404)
 
     async def save_note(self, request: web.Request) -> web.Response:
         """Save an edited note (``path``, ``revision``, ``text``; ``log``: record it too).
@@ -77,9 +78,9 @@ class WorkspaceRoutes:
                 vault.save, body.get("path"), body.get("text"), body.get("revision")
             )
         except VaultConflictError as exc:
-            return web.json_response({"error": str(exc), "current": exc.current}, status=409)
+            return _error(str(exc), 409, current=exc.current)
         except (VaultError, OSError):
-            return web.json_response({"error": "Could not save the note"}, status=400)
+            return _error("Could not save the note", 400)
         self.server.workspace_plan.invalidate()
         if body.get("log") is True:
             await asyncio.to_thread(self._log_edit, saved["path"])
@@ -129,7 +130,7 @@ class WorkspaceRoutes:
         try:
             return web.json_response({"backlinks": await asyncio.to_thread(read)})
         except (VaultError, OSError):
-            return web.json_response({"error": "Unknown note"}, status=404)
+            return _error("Unknown note", 404)
 
     async def resolve(self, request: web.Request) -> web.Response:
         """Where a ``[[link]]`` written outside any note (e.g. in a reply) points."""
@@ -157,7 +158,7 @@ class WorkspaceRoutes:
                 self.server.vault.file, request.query.get("path", "")
             )
         except (VaultError, OSError):
-            return web.json_response({"error": "Unknown file"}, status=404)
+            return _error("Unknown file", 404)
         return web.FileResponse(
             path,
             headers={
@@ -178,9 +179,9 @@ class WorkspaceRoutes:
             try:
                 await asyncio.to_thread(vault.save_excludes, body.get("text"))
             except VaultError as exc:
-                return web.json_response({"error": str(exc)}, status=400)
+                return _error(str(exc), 400)
             except OSError:
-                return web.json_response({"error": "Could not save the list"}, status=500)
+                return _error("Could not save the list", 500)
         text = await asyncio.to_thread(vault.exclude_text)
         return web.json_response(
             {"text": text, "patterns": vault.patterns(), "file": str(vault.excludes_path)}
@@ -195,9 +196,7 @@ class WorkspaceRoutes:
             )
             return web.json_response({"text": content})
         except (WorkspaceError, OSError, UnicodeError):
-            return web.json_response(
-                {"error": "Unknown or unreadable Workspace document"}, status=400
-            )
+            return _error("Unknown or unreadable Workspace document", 400)
 
     async def change(self, request: web.Request) -> web.Response:
         body, err = await self.server._json(request)
@@ -242,11 +241,11 @@ class WorkspaceRoutes:
         except WorkspaceConflictError as exc:
             # The browser's revision came from a cached plan; the next read must be fresh.
             self.server.workspace_plan.invalidate()
-            return web.json_response({"error": str(exc)}, status=409)
+            return _error(str(exc), 409)
         except WorkspaceError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+            return _error(str(exc), 400)
         except (OSError, UnicodeError):
-            return web.json_response({"error": "Could not update Workspace files"}, status=500)
+            return _error("Could not update Workspace files", 500)
 
     async def run(self, request: web.Request) -> web.Response:
         from .server import IDENTITY
@@ -289,6 +288,6 @@ class WorkspaceRoutes:
             )
             return await self.server._start_guarded(item.id, {}, request[IDENTITY])
         except WorkspaceConflictError as exc:
-            return web.json_response({"error": str(exc)}, status=409)
+            return _error(str(exc), 409)
         except WorkspaceError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+            return _error(str(exc), 400)

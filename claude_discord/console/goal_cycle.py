@@ -14,6 +14,7 @@ from .board_preview import BOARDS
 from .console_state import ConsoleStateRepository
 from .goal_tree_check import subtree
 from .goal_tree_check_api import REFRESH, WHOLE, fit, open_checks
+from .http_helpers import error_response as _error
 from .starter import SPAWN_AUTHOR
 
 if TYPE_CHECKING:
@@ -123,15 +124,13 @@ class GoalCycle:
             else:
                 tree = await asyncio.to_thread(self.tree._compose, [])
                 if not eligible(tree, key) or revision(tree, key) != body.get("revision"):
-                    return web.json_response(
-                        {"error": "Goal changed or lacks completion criteria"}, status=409
-                    )
+                    return _error("Goal changed or lacks completion criteria", 409)
                 scope = subtree(tree, key)
                 if any(
                     k != key and k in tree["nodes"] and (k in scope or key in subtree(tree, k))
                     for k in rows
                 ):
-                    return web.json_response({"error": "Overlapping goal schedules"}, status=409)
+                    return _error("Overlapping goal schedules", 409)
                 if key not in rows:
                     rows[key] = {
                         "revision": body["revision"],

@@ -52,6 +52,7 @@ from claude_code_core import sqlite_pool
 from ..decision_request import material_state
 from ..timestamps import format_timestamp, parse_timestamp
 from .guide import DUE_SOON, reasons
+from .http_helpers import error_response as _error
 
 if TYPE_CHECKING:
     from .server import ConsoleServer
@@ -419,13 +420,13 @@ class SecretaryRoutes:
 
     async def record(self, request: web.Request) -> web.Response:
         if self.repo is None:
-            return web.json_response({"error": "metrics are not available"}, status=404)
+            return _error("metrics are not available", 404)
         body, err = await self.server._json(request)
         if err:
             return err
         event, problem = _event(body)
         if problem:
-            return web.json_response({"error": problem}, status=400)
+            return _error(problem, 400)
         await self.repo.record(**event)
         return web.Response(status=204)
 
@@ -435,7 +436,7 @@ class SecretaryRoutes:
         try:
             days = int(request.query.get("days", "7"))
         except ValueError:
-            return web.json_response({"error": "days must be an integer"}, status=400)
+            return _error("days must be an integer", 400)
         days = max(1, min(MAX_STATS_DAYS, days))
         return web.json_response(await self.repo.stats(days=days))
 

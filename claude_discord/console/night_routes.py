@@ -9,15 +9,12 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
+from .http_helpers import error_response as _error
 from .night import NightSettings, night_template
 from .night_shift import GRACE_SECONDS, NightShift, NightShiftError
 
 if TYPE_CHECKING:
     from .server import ConsoleServer
-
-
-def _error(message: str, status: int) -> web.Response:
-    return web.json_response({"error": message}, status=status)
 
 
 class NightRoutes:

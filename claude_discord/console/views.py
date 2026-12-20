@@ -17,6 +17,7 @@ from aiohttp import web
 from claude_code_core import sqlite_pool
 
 from ..timestamps import now_timestamp
+from .http_helpers import error_response as _error
 
 if TYPE_CHECKING:
     from .server import ConsoleServer
@@ -159,11 +160,11 @@ class ViewRoutes:
 
     async def delete(self, request: web.Request) -> web.Response:
         if self.repo is None:
-            return web.json_response({"error": "saved views are not available"}, status=404)
+            return _error("saved views are not available", 404)
         try:
             await self.repo.delete(request.match_info["view_id"])
         except ViewError as exc:
-            return web.json_response({"error": str(exc)}, status=404)
+            return _error(str(exc), 404)
         return await self._listing()
 
     def _repo(self) -> SavedViewRepository:
@@ -172,7 +173,7 @@ class ViewRoutes:
 
     async def _change(self, request: web.Request, change: Any) -> web.Response:
         if self.repo is None:
-            return web.json_response({"error": "saved views are not available"}, status=404)
+            return _error("saved views are not available", 404)
         body, err = await self.server._json(request)
         if err:
             return err
@@ -180,5 +181,5 @@ class ViewRoutes:
             await change(body)
         except ViewError as exc:
             status = 404 if str(exc) == "unknown view" else 400
-            return web.json_response({"error": str(exc)}, status=status)
+            return _error(str(exc), status)
         return await self._listing()

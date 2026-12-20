@@ -98,3 +98,16 @@ async def test_item_reports_a_child(env):
 async def test_bad_item_changes_are_400(env, body):
     client, _, _ = env
     assert (await client.post(ITEM, json=body, headers=WRITE)).status == 400
+
+
+@pytest.mark.parametrize("path", [DEFAULTS, ITEM, "/console/api/defaults/decision-defaults"])
+async def test_settings_json_errors(env, path):
+    client, _, _ = env
+    for data, message in (
+        (b"{", "body must be JSON"),
+        (b"\xff", "body must be JSON"),
+        (b"null", "body must be a JSON object"),
+    ):
+        response = await client.post(path, data=data, headers=WRITE)
+        assert response.status == 400
+        assert await response.json() == {"error": message}

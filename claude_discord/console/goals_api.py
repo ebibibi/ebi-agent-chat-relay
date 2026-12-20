@@ -18,6 +18,7 @@ from aiohttp import web
 
 from . import goal_brief, goal_tasks, goal_tree_preview
 from . import goals as gl
+from .http_helpers import error_response as _error
 from .unchanged import signed_response
 from .vault import VaultConflictError, VaultError
 from .work_repo import WorkItemError, thread_item_id
@@ -45,10 +46,6 @@ def _read_plain(path: Path) -> str | None:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return None
-
-
-def _error(message: str, status: int, **extra: Any) -> web.Response:
-    return web.json_response({"error": message, **extra}, status=status)
 
 
 class GoalRoutes:

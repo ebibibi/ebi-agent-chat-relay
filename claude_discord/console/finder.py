@@ -39,6 +39,7 @@ from aiohttp import web
 from claude_code_core.child_env import cli_environment
 from claude_code_core.runner import resolve_cli_argv
 
+from .http_helpers import error_response as _error
 from .ratelimit import RateLimiter
 
 if TYPE_CHECKING:
@@ -385,19 +386,15 @@ class FinderRoutes:
             body = None
         query = body.get("q") if isinstance(body, dict) else None
         if not isinstance(query, str) or not query.strip() or len(query) > MAX_QUERY_CHARS:
-            return web.json_response(
-                {"error": f"q must contain 1–{MAX_QUERY_CHARS} characters"}, status=400
-            )
+            return _error(f"q must contain 1–{MAX_QUERY_CHARS} characters", 400)
         who = self._identity(request)
         if not self._limiter.allow(who):
-            return web.json_response({"error": "Too many finds. Try again shortly."}, status=429)
+            return _error("Too many finds. Try again shortly.", 429)
         previous = self._running.pop(who, None)
         if previous is not None:
             previous.cancel()
         if len(self._running) >= MAX_RUNNING:
-            return web.json_response(
-                {"error": "Other finds are running. Try again shortly."}, status=429
-            )
+            return _error("Other finds are running. Try again shortly.", 429)
         task = asyncio.ensure_future(self._finder().find(query.strip()))
         self._running[who] = task
         try:

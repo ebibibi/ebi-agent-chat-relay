@@ -22,16 +22,13 @@ from collections.abc import Callable
 from aiohttp import web
 
 from ..restart_reservation import get_restart_reservation
+from .http_helpers import error_response as _error
 from .logsafe import q as _q
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_LATER_MINUTES = 60
 MAX_LATER_MINUTES = 24 * 60
-
-
-def _error(message: str, status: int) -> web.Response:
-    return web.json_response({"error": message}, status=status)
 
 
 def restart_state() -> dict[str, object]:

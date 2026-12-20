@@ -17,7 +17,6 @@ middleware before these handlers run.
 
 from __future__ import annotations
 
-import json
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -26,14 +25,12 @@ from aiohttp import web
 
 from .. import decision_default
 from ..parent_mode import parse_mode
+from .http_helpers import error_response as _error
+from .http_helpers import settings_body
 
 __all__ = ["DecisionDefaultsRoutes"]
 
 logger = logging.getLogger(__name__)
-
-
-def _error(message: str, status: int) -> web.Response:
-    return web.json_response({"error": message}, status=status)
 
 
 class DecisionDefaultsRoutes:
@@ -59,12 +56,9 @@ class DecisionDefaultsRoutes:
         repo = self._repo()
         if repo is None:
             return _error("this deployment has no settings store", 503)
-        try:
-            body = await request.json()
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return _error("body must be JSON", 400)
-        if not isinstance(body, dict):
-            return _error("body must be a JSON object", 400)
+        body, err = await settings_body(request)
+        if err is not None:
+            return err
         key = body.get("scope")
         if not isinstance(key, str) or key not in decision_default.CATALOG:
             return _error("scope must be one of: " + ", ".join(decision_default.CATALOG), 400)

@@ -25,6 +25,7 @@ from ..parent_mode import ParentModeSettings
 from . import goal_tree_check as gc
 from . import goal_tree_refresh as gr
 from .goal_tree_check_api import MAX_BRIEF_JSON, MAX_TITLE, REFRESH, fit_rows, goal_fields
+from .http_helpers import error_response as _error
 from .thread_start import started_item_id
 from .work_repo import WorkItemError
 from .workspace import WorkspaceError
@@ -84,10 +85,10 @@ class GoalTreeRefreshRoutes:
         try:
             report, goals_note = await asyncio.to_thread(self._report, board, node, exclude)
         except gc.CheckError as exc:
-            return web.json_response({"error": str(exc)}, status=404)
+            return _error(str(exc), 404)
         except (WorkspaceError, OSError, UnicodeError):
             logger.exception("console: goal tree unreadable for a refresh")
-            return web.json_response({"error": "Could not read the goal tree"}, status=500)
+            return _error("Could not read the goal tree", 500)
         title = " ".join(str(body.get("title") or "").split())[:MAX_TITLE]
         if not title:
             title = f"🔄 Bring up to date: {report['title'] or 'whole goal tree'}"[:MAX_TITLE]
@@ -95,7 +96,7 @@ class GoalTreeRefreshRoutes:
         try:
             item = await self.server.work_repo.create_capture(fields)
         except WorkItemError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+            return _error(str(exc), 400)
         brief = gr.brief(report, str(self.server.vault.root), goals_note, fit(report))
         prepare = self._as_manager if gr.managed(report) else None
         response = await self.server._start_guarded(item.id, {}, who, note=brief, prepare=prepare)
