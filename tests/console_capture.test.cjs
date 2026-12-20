@@ -109,3 +109,21 @@ test('social posting needs a selected network and explicit confirmation for each
   assert.equal(f.bodies[0].start,false);
   assert.equal(f.elements['capture-social'].checked,false);
 });
+
+test('social confirmation and prompt share only the selected networks and their languages', async()=>{
+  const f=setup();
+  f.elements['capture-social']={checked:true};
+  f.ctx.LANG='ja';
+  const settings={socialTargets:'X,Threads,Discord', 'socialLanguage:X':'ja',
+    'socialLanguage:Threads':'en', 'socialLanguage:Facebook':'en', 'socialLanguage:Discord':'invalid'};
+  f.ctx.localStorage={getItem:key=>settings[key]};
+  f.ctx.T.social_confirm=f.ctx.T.social_title=targets=>targets;
+  let confirmed;
+  f.ctx.window.confirm=message=>{confirmed=message; return true;};
+  const promise=f.ctx.capture('task'); f.release();
+  assert.equal(await promise,true);
+  const targets='X（日本語）, Threads（英語）, Discord（原文）';
+  assert.equal(confirmed,targets+'\n\ntask');
+  assert.equal(f.bodies[0].title,targets);
+  assert.equal(f.bodies[0].note,'task');
+});
