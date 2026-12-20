@@ -38,6 +38,12 @@ Select a count to see running threads, threads done this week (approximately, ba
 
 With the optional [local importer](../examples/monthly/README.md), goal details show **Monthly results** by source and an optional target line. Expand a month for coverage and values. Anyone who can read the goal can see the results.
 
+## Update progress and tasks
+
+With the [Goal tree preview](console.md#goal-tree-preview) on, choose **Reconcile all goals** under **AI review and next steps**. One tap starts the update without confirmation. It covers every goal, even when a filter hides some of them. The AI uses logs, conversations and repositories to update your workspace notes. While the update is running, choose **Open goals reconciliation** to follow the same conversation.
+
+To limit the update to one pillar, context or folder, choose **Update** on its row and confirm.
+
 ## Review priorities
 
 Under **Manage goals** (or **AI review and next steps** when suggestions are unavailable), confirm **Review goals with AI** to start a cross-project review using your usual AI quota. The agent checks records and proposes changes to the note. Approve, decline or request revisions in that thread. The agent checks approval and makes the edits there.
