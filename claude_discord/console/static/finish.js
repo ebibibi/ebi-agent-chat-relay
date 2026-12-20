@@ -11,6 +11,30 @@
 window.ConsoleFinish = (() => {
   const UNDO_MS = 10000;
 
+  const closeout = `Please wrap up this thread.
+
+1. Record the results in Obsidian and update the tasks, status, and daily note.
+2. Verify commits, pushes, CI results, and integration into the authoritative copies.
+3. Check for uncommitted changes and untracked files. Preserve anything needed.
+4. Safely remove all worktrees created by this thread, including Obsidian worktrees.
+5. Check the authoritative copies directly to confirm the changes are present and verify that the worktrees are gone.
+
+Leave other sessions' changes untouched. Never force removal.
+If integration is pending, register a wait for automatic resumption and follow through to completion.
+Mark this thread as a completion candidate only after all steps are complete.`;
+
+  function insertCloseout(id) {
+    if (state.open !== id) openItem(id);
+    if (state.open !== id) return;
+    const box = document.getElementById("reply");
+    if (!box) return;
+    if (!box.value.includes(closeout)) {
+      box.value = box.value.trim() ? box.value + "\n\n" + closeout : closeout;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    box.focus();
+  }
+
   // Snapshot a post-order list: descendants must finish before their parent.
   function targets(ids) {
     const seen = new Set(), result = [];
@@ -34,7 +58,7 @@ window.ConsoleFinish = (() => {
     const unknown = ja ? "未確認" : "Unverified";
     const title = ja ? "完了前に引き継ぎを確認" : "Review handoff before finishing";
     const link = (href, text) => h("a", {href, text, target:"_blank", rel:"noopener"});
-    function section(id) {
+    function section(id, end) {
       const report = reports?.[id];
       const item = state.byId.get(id);
       const related = goals?.filter(g => g.items?.includes(id)) || [];
@@ -55,6 +79,9 @@ window.ConsoleFinish = (() => {
         (ja ? `確認できたTODO ${rows.length}件 · 未完了 ${report.open}件 · 最短期限` :
           `Linked TODOs ${rows.length} · Open ${report.open} · Earliest due`) + " " + (report.earliest || "—");
       return h("section", {}, h("h3", {text:item?.title || item?.thread_name || id}),
+        item?.thread_id ? h("button", {type:"button", class:"btn",
+          text:ja ? "終了処理の依頼文を挿入" : "Insert wrap-up prompt",
+          onclick:()=>{ end(false); insertCloseout(id); }}) : null,
         h("div", {}, "🎯 ", related.length ? related.map(g => link("#page/goals-preview/" + encodeURIComponent("p:" + g.id), g.title)) : unknown),
         h("strong", {text:summary}),
         h("div", {text:[...counts].map(([k,n]) => k + " " + n + (ja ? "件" : "")).join(" · ")}),
@@ -76,7 +103,7 @@ window.ConsoleFinish = (() => {
         h("h2", {text:title}),
         h("p", {text:ja ? "⚠️ 会話との関連を確認できた行だけを表示しています。登録漏れや担当・期限の抜けがあれば、戻って追記してください。" :
           "⚠️ Only confirmed links are shown. Go back to record missing tasks, owners or deadlines."}),
-        ids.map(section),
+        ids.map(id => section(id, end)),
         h("button", {type:"button", class:"btn", text:ja ? "確認して完了" : "Confirm and finish", onclick:()=>end(true)}));
       document.body.append(dialog);
       dialog.showModal();

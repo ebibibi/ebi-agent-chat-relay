@@ -72,3 +72,41 @@ test('handoff survives board repaint and native close unlocks Finish',async t=>{
  await page.waitForSelector('.toast.undo');
  assert.equal(posts,1);
 });
+
+test('handoff inserts an English closeout draft without finishing or sending',async t=>{
+ const page=await open(t);
+ await page.goto('http://console.test/?lang=ja#idle/t100');
+ const reply=page.locator('#reply');
+ await reply.fill('メモ');
+ await page.evaluate(()=>{window.ConsoleWorkspace.available=()=>true;});
+ const posts=[];
+ page.on('request',r=>{if(r.method()==='POST') posts.push(new URL(r.url()).pathname);});
+ for(let i=0;i<2;i++){
+  await page.locator('#d-head .d-finish').click();
+  await page.getByRole('button',{name:'終了処理の依頼文を挿入'}).click();
+  assert.equal(await reply.evaluate(box=>box===document.activeElement),true);
+ }
+ const draft=await reply.inputValue();
+ assert.match(draft,/^メモ\n\nPlease/);
+ assert.equal(draft.split('Please').length,2);
+ for(const phrase of ['Obsidian','CI','untracked','worktrees','Never force','automatic resumption','completion candidate'])
+  assert.ok(draft.includes(phrase),phrase);
+ assert.ok(posts.every(p=>p.endsWith('/workspace/handoff')),posts.join(','));
+});
+
+test('choosing a child leaves the parent draft untouched',async t=>{
+ const page=await open(t);
+ await page.goto('http://console.test/?lang=en#idle/t100');
+ await page.locator('#reply').fill('parent');
+ await page.evaluate(()=>{
+  window.ConsoleWorkspace.available=()=>true;
+  const child={...state.byId.get('t100'),id:'t101',thread_id:'101',parent_id:'t100',title:'Child'};
+  state.items.push(child);
+  state.byId.set(child.id,child);
+ });
+ await page.locator('#d-head .d-finish').click();
+ await page.locator('dialog section').filter({hasText:'Child'}).getByText('Insert wrap-up prompt').click();
+ assert.equal(await page.evaluate(()=>state.open),'t101');
+ assert.equal(await page.evaluate(()=>state.drafts.t100),'parent');
+ assert.match(await page.locator('#reply').inputValue(),/^Please wrap up/);
+});
