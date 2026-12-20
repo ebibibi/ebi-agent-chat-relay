@@ -39,6 +39,7 @@ __all__ = [
     "InboundTokenVerifier",
     "KeyStore",
     "TokenError",
+    "claimed_service_url",
 ]
 
 #: Issuer of tokens the Bot Connector mints for channel traffic.
@@ -158,7 +159,8 @@ def _kid(token: str) -> str:
 _SERVICE_URL_CLAIMS = ("serviceurl", "serviceUrl")
 
 
-def _claimed_service_url(claims: dict[str, Any]) -> str | None:
+def claimed_service_url(claims: dict[str, Any]) -> str | None:
+    """Read the connector address in the same order for verification and queue delivery."""
     for name in _SERVICE_URL_CLAIMS:
         value = claims.get(name)
         if isinstance(value, str) and value:
@@ -167,7 +169,7 @@ def _claimed_service_url(claims: dict[str, Any]) -> str | None:
 
 
 def _check_service_url(claims: dict[str, Any], service_url: str | None) -> None:
-    claimed = _claimed_service_url(claims)
+    claimed = claimed_service_url(claims)
     if claimed is None:
         raise TokenError("token has no serviceUrl claim")
     if service_url is None:

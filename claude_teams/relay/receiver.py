@@ -26,35 +26,25 @@ keeping the host off the internet.
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any, Protocol
 
 from aiohttp import web
 
 from ..activity import INVOKE
-from ..auth import TokenError
+from ..auth import claimed_service_url
 from ..config import DEFAULT_ENDPOINT_PATH
+from ..inbound import DEFAULT_MAX_BODY_BYTES, Verifier, invoke_message, verify_request
 from .envelope import Envelope, EnvelopeTooLargeError
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["RelayReceiver"]
 
-DEFAULT_MAX_BODY_BYTES = 512 * 1024
-
-_INVOKE_MESSAGE_TYPE = "application/vnd.microsoft.activity.message"
-
 #: What a card press gets back. Deliberately says nothing about whether the
 #: prompt was live: this process does not know, and inventing an answer would
 #: be worse than a neutral one.
 _INVOKE_ACK = ""
-
-
-class Verifier(Protocol):
-    async def verify(
-        self, authorization: str | None, *, service_url: str | None
-    ) -> dict[str, Any]: ...
 
 
 class Queue(Protocol):
@@ -84,26 +74,14 @@ class RelayReceiver:
         app.router.add_get("/healthz", self._healthz)
 
     async def handle(self, request: web.Request) -> web.Response:
-        try:
-            payload = await self._read_body(request)
-        except _TooLargeError:
-            return web.json_response({"error": "payload too large"}, status=413)
-        except _BadBodyError:
-            return web.json_response({"error": "invalid request"}, status=400)
-
-        body_service_url = payload.get("serviceUrl") if isinstance(payload, dict) else None
-        try:
-            claims = await self._verifier.verify(
-                request.headers.get("Authorization"),
-                service_url=body_service_url if isinstance(body_service_url, str) else None,
-            )
-        except TokenError as exc:
-            logger.warning("Rejected inbound Teams activity: %s", exc)
-            return web.json_response({"error": "unauthorized"}, status=401)
+        result = await verify_request(request, self._verifier, self._max_body_bytes, logger)
+        if isinstance(result, web.Response):
+            return result
+        payload = result.payload
 
         # Address from the *token's* claim, never the body's. Same rule the
         # inline endpoint enforces; moving machines must not lose it.
-        service_url = _service_url_from(claims) or body_service_url
+        service_url = claimed_service_url(result.claims) or result.body_service_url
         if not isinstance(service_url, str) or not service_url:
             logger.error("Verified token carried no serviceurl — refusing to enqueue")
             return web.json_response({"error": "unauthorized"}, status=401)
@@ -120,7 +98,7 @@ class RelayReceiver:
             # Loud and specific: the message is gone either way, and "too big"
             # is something an operator can act on.
             logger.error("Dropped an oversized Teams activity: %s", exc)
-            return self._answer(is_invoke, status=200)
+            return self._answer(is_invoke)
         except Exception:
             # The queue is down. 5xx makes Teams redeliver, which is exactly
             # what should happen — unlike a failure *after* the work is safely
@@ -128,43 +106,12 @@ class RelayReceiver:
             logger.exception("Failed to enqueue a Teams activity")
             return web.json_response({"error": "unavailable"}, status=503)
 
-        return self._answer(is_invoke, status=200)
+        return self._answer(is_invoke)
 
-    def _answer(self, is_invoke: bool, *, status: int) -> web.Response:
+    def _answer(self, is_invoke: bool) -> web.Response:
         if is_invoke:
-            return web.json_response(
-                {"statusCode": 200, "type": _INVOKE_MESSAGE_TYPE, "value": _INVOKE_ACK},
-                status=status,
-            )
-        return web.json_response({"status": "ok"}, status=status)
+            return invoke_message(_INVOKE_ACK)
+        return web.json_response({"status": "ok"})
 
     async def _healthz(self, _request: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})
-
-    async def _read_body(self, request: web.Request) -> Any:
-        declared = request.content_length
-        if declared is not None and declared > self._max_body_bytes:
-            raise _TooLargeError
-        raw = await request.content.read(self._max_body_bytes + 1)
-        if len(raw) > self._max_body_bytes:
-            raise _TooLargeError
-        try:
-            return json.loads(raw)
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-            raise _BadBodyError from exc
-
-
-def _service_url_from(claims: dict[str, Any]) -> str | None:
-    for name in ("serviceurl", "serviceUrl"):
-        value = claims.get(name)
-        if isinstance(value, str) and value:
-            return value
-    return None
-
-
-class _TooLargeError(Exception):
-    pass
-
-
-class _BadBodyError(Exception):
-    pass

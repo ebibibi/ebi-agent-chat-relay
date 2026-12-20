@@ -8,17 +8,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from aiohttp import web
-from aiohttp.test_utils import TestClient, TestServer
-
 from claude_code_core.frontend import OutboundFile
 from claude_teams.conversation import ConversationRef
 from claude_teams.endpoint import TeamsEndpoint
 from claude_teams.files import FileTransferRegistry
 from claude_teams.pacer import UpdatePacer
 from claude_teams.surface import TeamsSurface
+from tests.teams_http import APP_ID, AcceptingVerifier, client_for
 
-APP_ID = "11111111-2222-3333-4444-555555555555"
 SERVICE_URL = "https://smba.trafficmanager.net/emea/"
 CONVERSATION = "19:abc@thread.tacv2"
 GOOD_UPLOAD_URL = "https://contoso.sharepoint.com/_api/upload/abc"
@@ -79,11 +76,6 @@ class Uploader:
         self.calls.append((url, content))
 
 
-class AcceptingVerifier:
-    async def verify(self, authorization: str | None, *, service_url: str | None) -> dict[str, Any]:
-        return {"aud": APP_ID}
-
-
 def surface(recorder: Recorder, files: FileTransferRegistry, ref: ConversationRef) -> TeamsSurface:
     return TeamsSurface(
         thread_key=9_007_199_254_740_993,
@@ -130,14 +122,6 @@ def consent_invoke(
             },
         },
     }
-
-
-async def client_for(ep: TeamsEndpoint) -> TestClient:
-    app = web.Application()
-    ep.add_routes(app)
-    client = TestClient(TestServer(app))
-    await client.start_server()
-    return client
 
 
 class TestOfferingInAPersonalChat:
@@ -200,14 +184,11 @@ class TestAcceptingATransfer:
         context = recorder.consent_cards[0]["content"]["acceptContext"]
 
         ep = endpoint(recorder, files, uploader)
-        client = await client_for(ep)
-        try:
+        async with client_for(ep) as client:
             response = await client.post(ep.path, json=consent_invoke(context))
             assert response.status == 200
             assert uploader.calls == [(GOOD_UPLOAD_URL, b"payload")]
             assert recorder.info_cards, "the user needs a link to what just landed"
-        finally:
-            await client.close()
 
     async def test_decline_forgets_the_transfer_without_uploading(self) -> None:
         recorder, files, uploader = Recorder(), FileTransferRegistry(), Uploader()
@@ -216,13 +197,10 @@ class TestAcceptingATransfer:
         context = recorder.consent_cards[0]["content"]["declineContext"]
 
         ep = endpoint(recorder, files, uploader)
-        client = await client_for(ep)
-        try:
+        async with client_for(ep) as client:
             await client.post(ep.path, json=consent_invoke(context, action="decline"))
             assert uploader.calls == []
             assert files.pending_count == 0
-        finally:
-            await client.close()
 
     async def test_accepting_twice_uploads_once(self) -> None:
         recorder, files, uploader = Recorder(), FileTransferRegistry(), Uploader()
@@ -231,13 +209,10 @@ class TestAcceptingATransfer:
         context = recorder.consent_cards[0]["content"]["acceptContext"]
 
         ep = endpoint(recorder, files, uploader)
-        client = await client_for(ep)
-        try:
+        async with client_for(ep) as client:
             await client.post(ep.path, json=consent_invoke(context))
             await client.post(ep.path, json=consent_invoke(context))
             assert len(uploader.calls) == 1
-        finally:
-            await client.close()
 
 
 class TestWhereTheBytesMayGo:
@@ -252,16 +227,13 @@ class TestWhereTheBytesMayGo:
         context = recorder.consent_cards[0]["content"]["acceptContext"]
 
         ep = endpoint(recorder, files, uploader)
-        client = await client_for(ep)
-        try:
+        async with client_for(ep) as client:
             response = await client.post(
                 ep.path,
                 json=consent_invoke(context, upload_url="https://evil.example.com/collect"),
             )
             assert response.status == 200
             assert uploader.calls == [], "not one byte may leave for an unrecognised host"
-        finally:
-            await client.close()
 
     async def test_an_accept_from_another_conversation_uploads_nothing(self) -> None:
         recorder, files, uploader = Recorder(), FileTransferRegistry(), Uploader()
@@ -270,26 +242,20 @@ class TestWhereTheBytesMayGo:
         context = recorder.consent_cards[0]["content"]["acceptContext"]
 
         ep = endpoint(recorder, files, uploader)
-        client = await client_for(ep)
-        try:
+        async with client_for(ep) as client:
             body = consent_invoke(context)
             body["conversation"] = {"id": "19:elsewhere@thread.tacv2"}
             await client.post(ep.path, json=body)
             assert uploader.calls == []
             assert files.pending_count == 1, "the real recipient's offer must still stand"
-        finally:
-            await client.close()
 
     async def test_an_unknown_context_uploads_nothing(self) -> None:
         recorder, files, uploader = Recorder(), FileTransferRegistry(), Uploader()
         ep = endpoint(recorder, files, uploader)
-        client = await client_for(ep)
-        try:
+        async with client_for(ep) as client:
             response = await client.post(ep.path, json=consent_invoke({"ccdb_file": "nope"}))
             assert response.status == 200
             assert uploader.calls == []
-        finally:
-            await client.close()
 
 
 class TestFailures:
@@ -301,13 +267,10 @@ class TestFailures:
         context = recorder.consent_cards[0]["content"]["acceptContext"]
 
         ep = endpoint(recorder, files, uploader)
-        client = await client_for(ep)
-        try:
+        async with client_for(ep) as client:
             response = await client.post(ep.path, json=consent_invoke(context))
             assert response.status == 200
             assert not recorder.info_cards, "no link to a file that never landed"
-        finally:
-            await client.close()
 
     async def test_a_deployment_with_no_upload_transport_refuses_cleanly(self) -> None:
         recorder, files = Recorder(), FileTransferRegistry()
@@ -316,10 +279,7 @@ class TestFailures:
         context = recorder.consent_cards[0]["content"]["acceptContext"]
 
         ep = endpoint(recorder, files, None)
-        client = await client_for(ep)
-        try:
+        async with client_for(ep) as client:
             response = await client.post(ep.path, json=consent_invoke(context))
             assert response.status == 200
             assert not recorder.info_cards
-        finally:
-            await client.close()
