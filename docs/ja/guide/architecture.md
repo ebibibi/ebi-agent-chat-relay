@@ -32,6 +32,7 @@ claude_discord/
   concurrency.py           # Worktree instructions + active session registry
   collision.py             # File-write tracking + collision rules (pure, clock-injected)
   lounge.py                # AI Lounge prompt builder
+  session_turns.py         # Console and Teams turn preparation, resume, and dispatch
   session_view.py          # Cross-session views for GET /api/sessions (pure merge logic)
   session_slots.py         # Steerable session slot queue (prioritize / defer / pause + auto-resume)
   relay.py                 # RelayGuard + relay prompt wrapper (hop/duplicate/burst limits)
@@ -40,6 +41,7 @@ claude_discord/
   cogs/
     claude_chat.py         # Interactive chat (thread creation, message handling)
     skill_command.py       # /skill slash command with autocomplete
+    _session_command.py    # Shared Discord thread and session checks for slash commands
     session_manage.py      # /sessions, /search, /sync-sessions, /resume, /resume-info, /sync-settings
     session_queue.py       # /queue — see and steer the session slot queue
     session_sync.py        # Thread-creation and message-posting logic for sync-sessions

@@ -38,6 +38,12 @@ Pulsa una cifra para ver los hilos en ejecución, los terminados esta semana (es
 
 Con el [importador local opcional](../../examples/monthly/README.md), **Monthly results** muestra en el detalle los resultados mensuales por fuente y una línea de meta opcional. Despliega un mes para ver el período cubierto y los valores. Cualquiera que pueda leer el objetivo verá los resultados.
 
+## Actualizar el progreso y las tareas
+
+Con la [vista previa del árbol de objetivos](../console.md#goal-tree-preview) activada, elige **Reconcile all goals** en **AI review and next steps**. Un toque inicia la actualización sin pedir confirmación. Abarca todos los objetivos, incluso los que oculta un filtro. La IA usa registros, conversaciones y repositorios para actualizar las notas del espacio de trabajo. Durante la actualización, elige **Open goals reconciliation** para seguir la misma conversación.
+
+Para limitar la actualización a un solo pilar, contexto o carpeta, elige **Update** en la fila correspondiente y confirma.
+
 ## Revisar las prioridades
 
 En **Manage goals** (o **AI review and next steps** si no hay sugerencias disponibles), confirma **Review goals with AI** para revisar varios proyectos en una conversación con tu cuota habitual de IA. El agente consulta los registros y propone cambios en la nota. Apruébalos, recházalos o pide ajustes en ese hilo. El agente comprueba la aprobación y edita la nota.

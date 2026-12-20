@@ -38,6 +38,12 @@ Goals 和 Focus 共用一个输入框。选择工作区或保留自动分配设�
 
 使用可选的[本地导入工具](../../examples/monthly/README.md)后，目标详情中的 **Monthly results** 按来源显示每月实绩，还可显示目标线。展开月份可查看覆盖时段和各项数值。能读取目标的人都能看到实绩。
 
+## 更新进度和任务
+
+启用[目标树预览](../console.md#goal-tree-preview)后，在 **AI review and next steps** 下选择 **Reconcile all goals**。点按一次即可开始更新，无需确认。更新范围涵盖所有目标，包括被筛选条件隐藏的目标。AI 会根据日志、对话和代码仓库更新工作区笔记。更新期间，选择 **Open goals reconciliation** 可在同一对话中跟踪进展。
+
+如需仅更新某个维度、上下文或文件夹，请在对应行选择 **Update** 并确认。
+
 ## 复核优先级
 
 在 **Manage goals**（建议不可用时为 **AI review and next steps**） 中确认 **Review goals with AI**，即可用常规 AI 配额启动跨项目审查。AI 查阅记录并提出目标笔记修改建议。在该对话中批准、拒绝或要求修订。AI 会核对授权并编辑笔记。
