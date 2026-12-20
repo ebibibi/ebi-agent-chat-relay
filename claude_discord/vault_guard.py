@@ -9,6 +9,8 @@ from pathlib import Path
 
 from .console.workspace import Workspace
 
+REQUEST_PREFIXES = ("refs/vault-ready/", "refs/ebi-workspace/ready/")
+
 WARNINGS = {
     "vault_queued": "All pending session tips have delivery requests. Integration is unverified.",
     "vault_partial": "Only some pending branches have delivery requests. Check the others.",
@@ -60,11 +62,13 @@ def check_vault(thread_id: int) -> str | None:
                 return None
             requests = set(
                 _git(
-                    root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/vault-ready/"
+                    root, "for-each-ref", "--format=%(refname) %(objectname)", *REQUEST_PREFIXES
                 ).splitlines()
             )
             queued = {
-                tip for tip in pending if f"refs/vault-ready/{tip} {tip}".encode() in requests
+                tip
+                for tip in pending
+                if any(f"{prefix}{tip} {tip}".encode() in requests for prefix in REQUEST_PREFIXES)
             }
             if queued:
                 return "vault_queued" if queued == pending else "vault_partial"

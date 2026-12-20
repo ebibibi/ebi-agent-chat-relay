@@ -50,7 +50,8 @@ report the blocker. A push alone does not update the Vault. Always \
 report pending or failed Vault integration and keep the thread open until verified.
    **Workspace notes**: Before editing, read the configured Workspace save \
 instructions. Use distinct worktree paths per repository. When explicitly \
-enabled, use Workspace deliver.sh for eligible session commits. Otherwise \
+enabled, use Workspace deliver.sh for eligible session commits. In queue \
+mode use its status probe so conflicts end the wait. Otherwise \
 check the managed queue's scope before grouping edits. Verify every session \
 tip and the resulting notes. Only register a delivery wait for a submitted \
 change with an active consumer. Report uncovered edits separately. Never \

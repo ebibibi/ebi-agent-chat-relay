@@ -111,7 +111,8 @@ def test_no_configuration_never_runs_git(tmp_path, monkeypatch):
         run.assert_not_called()
 
 
-async def test_queue_requires_exact_tips_and_still_blocks(vault, tmp_path):
+@pytest.mark.parametrize("namespace", ["refs/vault-ready/", "refs/ebi-workspace/ready/"])
+async def test_queue_requires_exact_tips_and_still_blocks(vault, tmp_path, namespace):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
 
@@ -121,7 +122,7 @@ async def test_queue_requires_exact_tips_and_still_blocks(vault, tmp_path):
     git(vault, "worktree", "add", "-b", "session/42", str(wt))
     git(wt, "commit", "--allow-empty", "-m", "save")
     tip = subprocess.check_output(["git", "-C", str(wt), "rev-parse", "HEAD"], text=True).strip()
-    ref = "refs/vault-ready/" + tip
+    ref = namespace + tip
     git(vault, "update-ref", ref, "HEAD")
     assert check_vault(42) == "vault_unmerged"
     git(vault, "update-ref", ref, tip)
@@ -133,5 +134,8 @@ async def test_queue_requires_exact_tips_and_still_blocks(vault, tmp_path):
     git(wt, "switch", "-c", "session/42-tasks")
     git(wt, "commit", "--allow-empty", "-m", "task")
     assert check_vault(42) == "vault_partial"
+    git(vault, "update-ref", "refs/ebi-workspace/review/" + tip, tip)
+    git(vault, "update-ref", "-d", ref)
+    assert check_vault(42) == "vault_unmerged"
     (wt / "draft").write_text("pending")
     assert check_vault(42) == "vault_dirty"

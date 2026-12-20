@@ -28,7 +28,9 @@ cases manually. The guard neither fetches nor merges. Remote-only branches and
 edits on unrelated branches are outside its scope.
 
 A local delivery service can advertise a submitted commit by setting
-`refs/vault-ready/<full-commit-id>` to that exact commit. The Relay reads
+`refs/vault-ready/<full-commit-id>` to that exact commit. Workspace uses the same convention under
+`refs/ebi-workspace/ready/`. A request moved to `refs/ebi-workspace/review/`
+requires review and no longer counts as queued. The Relay reads
 these refs only. If every outstanding session tip has a request, the notice
 is informational (`vault_queued`). A mix of submitted and uncovered tips
 requires review (`vault_partial`). Both still block automatic completion
