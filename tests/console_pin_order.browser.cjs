@@ -102,3 +102,18 @@ test('Recent is chronological across pins and family boundaries, with no pin con
  await page.evaluate(()=>{state.filter='';setView('idle');});
  assert.equal(await page.locator('.pin-first').count(),1); // family stays folded in other views
 });
+
+// On a phone the side column (priority, due, four 44px move buttons) used to sit
+// beside the text and squeeze it into a narrow, very tall column.
+test('on a phone the side column goes under the text instead of beside it',async t=>{
+ const {page}=await setup(t,390);
+ const row=await page.locator('[data-item-id="t102"]').boundingBox();
+ const main=await page.locator('[data-item-id="t102"] .main').boundingBox();
+ const side=await page.locator('[data-item-id="t102"] .side').boundingBox();
+ assert.ok(main.width>=row.width*0.75,`text column ${main.width}px of ${row.width}px`);
+ assert.ok(side.y>=main.y+main.height-1,'side sits below the text');
+ const wide=await setup(t,1280);
+ const m=await wide.page.locator('[data-item-id="t102"] .main').boundingBox();
+ const s=await wide.page.locator('[data-item-id="t102"] .side').boundingBox();
+ assert.ok(s.x>=m.x+m.width-1,'desktop keeps the side column to the right');
+});
