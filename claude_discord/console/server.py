@@ -44,6 +44,7 @@ from ..decision_request import card_closed_note
 from ..human_activity import note_human_activity
 from ..message_actions import message_actions
 from ..notice_kinds import NOTICE_ORIGIN
+from ..routines import Engine as RoutineEngine
 from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
@@ -582,6 +583,14 @@ class ConsoleServer:
         r.add_post(f"{API_PREFIX}/places", self.place_add)
         r.add_patch(f"{API_PREFIX}/places", self.place_rename)
         r.add_delete(f"{API_PREFIX}/places", self.place_delete)
+
+        async def routine_alert(key: str, status: str) -> None:
+            if self.push is not None:
+                await self.push.alert(
+                    f"routine-{key}", "Routine failed", f"{key} ({status})", urgent=False
+                )
+
+        RoutineEngine(self.work_repo.db_path, routine_alert).register(app, API_PREFIX)
         AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
