@@ -589,15 +589,15 @@ class ConsoleServer:
             if self.push is not None:
                 await self.push.routine_failure(key, status)
 
-        routines = RoutineEngine(self.work_repo.db_path, routine_alert)
-        routines.add(
+        self._routines = RoutineEngine(self.work_repo.db_path, routine_alert)
+        self._routines.add(
             "goal-check",
             tree_routes.check.review,
             name="Goal consistency check",
             interval_seconds=86400,
         )
-        workspace_adapter.register_workspace_delivery(routines.add)
-        routines.register(app, API_PREFIX)
+        workspace_adapter.register_workspace_delivery(self._routines.add)
+        self._routines.register(app, API_PREFIX)
         AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
@@ -732,8 +732,9 @@ class ConsoleServer:
                 self.night_shift.start()
             if self.push is not None:
                 self.push.start()
+            self._routines.start_timer()
         except BaseException:
-            # AppRunner.setup may already own the routine timer and database.
+            # AppRunner.setup may already hold the routine database lock.
             await self.stop()
             self._runner = None
             raise

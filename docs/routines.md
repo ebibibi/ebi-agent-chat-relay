@@ -68,7 +68,9 @@ Check its history before enabling the hourly timer. Reserve the IDs
   threads and remote side effects cannot be forcibly stopped by asyncio.
 - `enabled=False` seeds the first launch. An enabled job first runs after
   `interval_seconds` (10–31536000). Subsequent intervals start at completion.
-  Overdue ticks coalesce into one run. Manual runs replace the current countdown.
+  The timer starts after the Console binds its listener. If the port is busy,
+  overdue work stays scheduled for the next successful start. Missed intervals
+  coalesce into one run. Manual runs replace the current countdown.
   Disabling cancels active work and clears scheduled retries.
 - `None` and `"success"` succeed. `"pending"` records a need for human review
   and resumes the normal interval without an alert or retry. Exceptions,

@@ -1,6 +1,7 @@
 """Trusted routines through the real Console guard and SQLite lifecycle."""
 
 import asyncio
+import socket
 from unittest.mock import AsyncMock
 
 import pytest
@@ -175,21 +176,41 @@ async def test_overdue_retry_survives_restart_and_history_is_bounded(tmp_path):
         assert all(entry["attempt"] == 1 for entry in history)
 
 
-async def test_failed_listener_releases_routine_database(tmp_path, monkeypatch):
-    add(AsyncMock(), enabled=True)
+async def test_failed_listener_preserves_overdue_job_for_next_start(tmp_path):
+    ran = asyncio.Event()
+    handler = AsyncMock(side_effect=ran.set)
+    add(handler, enabled=True)
     db = WorkItemRepository(str(tmp_path / "console.db"))
     await db.init_db()
-    server = ConsoleServer(
-        console_api(), db, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0
-    )
-    monkeypatch.setattr("aiohttp.web.TCPSite.start", AsyncMock(side_effect=OSError("busy")))
+    engine = routines.Engine(db.db_path, AsyncMock())
+    async with engine.open():
+        await engine._save("sample", dict(engine.state["sample"], due=1))
+
+    def server(port):
+        return ConsoleServer(
+            console_api(), db, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=port
+        )
+
+    with socket.socket() as occupied:
+        occupied.bind(("127.0.0.1", 0))
+        occupied.listen()
+        failed = server(occupied.getsockname()[1])
+        with pytest.raises(OSError):
+            await failed.start()
+        handler.assert_not_called()
+        # A failed bind must release the lock without consuming the due run.
+        recovered = routines.Engine(db.db_path, AsyncMock())
+        async with recovered.open():
+            assert recovered.state["sample"]["history"] == []
+            assert recovered.state["sample"]["due"] == 1
+
+    working = server(0)
     try:
-        with pytest.raises(OSError, match="busy"):
-            await server.start()
-        async with routines.Engine(db.db_path, AsyncMock()).open():
-            pass
+        await working.start()
+        await asyncio.wait_for(ran.wait(), 2)
     finally:
-        await server.stop()
+        await working.stop()
+    handler.assert_awaited_once()
 
 
 async def test_one_alert_until_success_even_across_restart(tmp_path):

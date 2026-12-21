@@ -109,6 +109,8 @@ class Engine:
         self.lock = asyncio.Lock()
         self.db: aiosqlite.Connection
         self.closing = False
+        self._stop_timer = asyncio.Event()
+        self._timer: asyncio.Task[None] | None = None
 
     @asynccontextmanager
     async def open(self) -> AsyncIterator[None]:
@@ -297,26 +299,27 @@ class Engine:
                 self.unavailable = True
                 yield
                 return
-            if not self.jobs:
-                yield
-                return
-            stop = asyncio.Event()
-
-            async def loop() -> None:
-                while not stop.is_set():
-                    try:
-                        await self.tick(time.time())
-                    except Exception:
-                        logger.error("Routine dispatch unavailable")
-                    with suppress(TimeoutError):
-                        await asyncio.wait_for(stop.wait(), 1)
-
-            worker = asyncio.create_task(loop())
             try:
                 yield
             finally:
-                stop.set()
-                await worker
+                self._stop_timer.set()
+                if self._timer is not None:
+                    await self._timer
+
+    def start_timer(self) -> None:
+        """Dispatch only after the Console has successfully bound its listener."""
+        if self.unavailable or not self.jobs or self._timer is not None:
+            return
+        self._timer = asyncio.create_task(self._timer_loop())
+
+    async def _timer_loop(self) -> None:
+        while not self._stop_timer.is_set():
+            try:
+                await self.tick(time.time())
+            except Exception:
+                logger.error("Routine dispatch unavailable")
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._stop_timer.wait(), 1)
 
     def register(self, app: web.Application, prefix: str) -> None:
         app.cleanup_ctx.append(self.lifecycle)
