@@ -81,5 +81,5 @@ Existing completion checks for both reservation namespaces remain in force.
 
 Tested with Workspace 2.5.0-dev.6 and 2.5.0-dev.7. To include real plugin cases in the
 test suite set `TEST_WORKSPACE_PLUGIN_ROOT` to a trusted absolute installation
-path and run `uv run pytest tests/test_workspace_adapter.py tests/test_vault_guard.py`.
+path and run `uv run pytest tests/test_workspace_adapter.py tests/test_console_builtin_routines.py tests/test_vault_guard.py`.
 These cases use disposable local repositories and a temporary HOME.

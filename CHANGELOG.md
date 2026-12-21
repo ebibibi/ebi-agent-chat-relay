@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-07
+Last updated: 2026-12-21
 
 All notable changes to this project will be documented in this file.
 
@@ -8,6 +8,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [6.0.0] - 2026-12-21
+
+See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollback.
+
+### Added
+
+- Standalone Console goals with completion criteria, AI planning, linked conversations,
+  explicit achievement and reopening. The Workspace goal tree graduates from preview.
+- Scheduled local routines with history, manual runs, cancellation, bounded retries and
+  failure notifications. Includes a daily consistency check and optional Workspace delivery.
+
+### Changed
+
+- New note-backed dashboards default to the tree and manual AI review. Existing choices
+  still apply. Reconciling all goals asks for confirmation.
+
+## [5.4.x] - Earlier maintenance releases
 
 ### Added
 

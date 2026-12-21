@@ -28,7 +28,7 @@ ICONS = dict(zip(ps.STATES, "🔵🟢🟡🛠💤✅", strict=True))
 JA = dict(zip(ps.STATES, ["計画中", "進行中", "待ち", "保守", "休止", "完了"], strict=True))
 
 
-def field(key, label, kind="text", **kwargs):
+def field(key, label, kind="text", **kwargs) -> dict[str, Any]:
     return dict(id=key, label=label, type=kind, **kwargs)
 
 
@@ -1140,7 +1140,7 @@ class View:
                     children=children,
                 )
             )
-        widgets = [
+        widgets: list[dict[str, Any]] = [
             dict(
                 type="text",
                 text=t(

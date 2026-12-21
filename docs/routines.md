@@ -6,7 +6,16 @@ scheduler or Discord login. Existing scheduled messages and external AI policy j
 keep their own schedules. Disable the corresponding external timer before migrating
 a job. The engine cannot deduplicate work started elsewhere.
 
-## Try a local check
+## Check a goal without starting AI
+
+In **Automation → Built-in schedules**, choose **Goal consistency check → Run once**.
+Refresh, then expand **Run history**. **Pending review** means a completed Console
+goal still has open work, or a connected Workspace tree has discrepancies.
+Inspect linked conversations in Goals and use the tree's discrepancy list if present.
+The check reads existing records. It never starts an agent or changes a goal.
+**Enable** repeats it every 24 hours. New installations leave it paused.
+
+## Add a custom check
 
 Install the [Console](console.md) extra and configure a standalone instance with
 `CCDB_FRONTENDS=console`, `API_PORT=8099` and `CCDB_CONSOLE_PORT=8100` on free
@@ -39,8 +48,8 @@ if __name__ == "__main__":
 ```
 
 Run `python launch.py`, sign in, open Automation and run Disk space once.
-Check its history before enabling the hourly timer. With no registrations the
-routine list is empty and no timer or routine database starts.
+Check its history before enabling the hourly timer. Reserve the IDs
+`goal-check` and `workspace-delivery` for Console features.
 
 ## Trust and scheduling
 
@@ -72,7 +81,9 @@ routine list is empty and no timer or routine database starts.
   not clear the incident. All attempts remain visible within the history limit.
   Check history even if push is unavailable or suppressed during quiet hours.
 - Use one Console per local database. SQLite exclusively locks the adjacent
-  `.routines` file. A second owner fails startup. The last 20 attempts per ID
+  `.routines` file. A second Console still serves conversations and Goals,
+  but its routines API returns 503. Stop the other owner and restart the
+  second instance to take over. The last 20 attempts per ID
   survive restart. Clean shutdown requests cancellation. After a crash a running
   marker becomes interrupted and the next normal interval starts from recovery.
   Verify external effects before rerunning an interrupted action.

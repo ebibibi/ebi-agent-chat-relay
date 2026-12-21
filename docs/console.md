@@ -45,7 +45,7 @@ Desktop controls retain their existing layout.
 | View | Shows |
 |---|---|
 | **Focus** (default) | What you can do now, across every list. Importance (priority first, P0 above P1 whatever else is true; then how close the deadline is; then whose move it is) and readiness are separate axes: only work you can act on right now ranks under "Do this first" and "Then"; anything waiting for a time, a person or a job goes under "⏳ Waiting", soonest first, and moves up once the time it named has come. Each row shows the next step and why it ranks there. Work bound to a place or device (📍 home, office, work PC) is tagged; pick where you are in the bar above the list — one place or several, matched with OR — and work bound to none of them moves to "📍 Somewhere else". Set an item's place with the 📍 button in its header (pick one, Anywhere, or type a new one); add, rename and delete places under "⚙ Manage places" — a rename or delete reaches every item. Below the ranking, every other unfinished item is listed exactly once, so nothing open goes missing: "📂 Other open items" (threads not ranked because it is not your move, or the triage is stale — review/action/waiting first, then the most recent), "🤖 Agents working", "🏁 Completion candidates" (folded behind a count) and "🔍 Hidden by filters" (items the time chip, a status chip, a saved view or the search kept out — folded, one tap shows them). Each header shows its count and opens or folds on a tap; the choice is remembered. A child whose family is already on screen is reached through that family's card instead of being listed again. Only finished (Done) items are left out. Reachable with `g f` |
-| **🧭 Goals** | (with an [Ebi Workspace](#optional-ebi-workspace)) What you are working toward, from your goals note, each goal with its done-when, due date, milestone progress and the threads that work toward it. See [Goals](#goals). Reachable with `g o` |
+| **🧭 Goals** | Define an outcome and plan with AI. An optional [Workspace](#optional-ebi-workspace) note adds due dates, milestones and project tasks. See [Goals](#goals). Reachable with `g o` |
 | **Inbox** | The ball is on you: ❓ waiting for an answer, 👀 something to review, 📋 a task only you can do, ⚠️ a failed turn |
 | **Done?** | 🏁 Completion candidates: the agent believes the work is finished. Only you close an item — confirm it with Done (`e`) and it moves to Done; until then it stays listed and is never hidden by "✅ Done hidden". Reachable with `g c` |
 | **Running / waiting** | Turns in progress, turns queued for a slot and threads waiting to resume automatically after a [registered wait](waits.md) |
@@ -637,7 +637,11 @@ single item.
 
 ## Automation AI
 
-**⚙️ Automation AI** in the nav lists the jobs of an external scheduler and lets you choose,
+Open **⚙️ Automation**. Under **Built-in schedules**, try **Goal consistency check**
+once, inspect **Run history** and optionally enable the daily schedule. See
+[registering trusted jobs](routines.md) and [optional Workspace delivery](workspace-delivery.md).
+
+The separate AI settings list jobs from an external scheduler and let you choose,
 per job, the AI it runs on — separately from the default you chat with (ADR-0027):
 
 - **Use the default** — the row "Jobs without their own choice" decides.
@@ -1418,9 +1422,11 @@ capture is kept in its note even when its title is shortened.
 ## Goals
 
 The **🧭 Goals** view puts the outcomes you are working toward on screen in your own words, and
-under each one the threads that work toward it. See
-[ADR-0029](adr/0029-keep-goals-in-a-markdown-note-and-place-threads-under-them.md). Without an
-[Ebi Workspace](#optional-ebi-workspace) or a goals note it explains how to set one up.
+under each one the threads that work toward it. In **Console goals**, choose **＋ Add goal**,
+write the title and outcome and save it to the shared Console database. **Plan with AI**
+asks before starting a conversation. Review its results before marking the goal achieved.
+You can also connect an [Ebi Workspace](#optional-ebi-workspace) goals note. The two
+stores stay separate. See the [standalone guide](goals.md#start-with-console-alone).
 
 **The goals dashboard is the Console's first screen**
 ([ADR-0036](adr/0036-open-the-console-on-a-goals-dashboard.md)). Opening the Console without a
@@ -1429,6 +1435,8 @@ Use `#goals` or **g o** to return. Direct links such as `#focus` take precedence
 The [built-in board](board-providers.md) keeps `#page/goals-preview` links and browser
 preferences. It appears once, above Secretary and Focus, even with Board pages off.
 [Goals guide](goals.md) · [日本語](ja/goals.md) · [简体中文](zh-CN/goals.md) · [한국어](ko/goals.md) · [Español](es/goals.md) · [Português](pt-BR/goals.md) · [Français](fr/goals.md)
+
+### With a Workspace goals note
 
 What it counts is **your own time** ([ADR-0039](adr/0039-lead-the-goals-dashboard-with-outcomes-and-the-persons-time.md)):
 a thread counts for a goal when you wrote in it within the window — on Discord, in the Console
@@ -1558,10 +1566,12 @@ Pins are unchanged: they order what you touch today; goals say what it is for.
 API: `GET /console/api/goals`, `POST /console/api/goals` (`revision` and `op`: `add`, `update`,
 `move`, `state`, `link`, `unlink`), `PUT /console/api/goals/config` (`note`, `limit`).
 
-### Goal tree (preview)
+<a id="goal-tree-preview"></a>
 
-With the goal tree preview on ([ADR-0042](adr/0042-build-the-goal-tree-from-the-workspace-folders.md)),
-choose **🔄 Reconcile all goals** in **AI review and next steps**. One tap starts the update
+### Goal tree
+
+The tree is the default for new note-backed dashboards. Existing [layout choices](goals.md)
+still apply. Choose **🔄 Reconcile all goals** in **AI review and next steps**. Confirm to start the update
 across all goals, even when a filter is active. Tap again to open the existing conversation.
 **Thread activity and tools** contains the whole-tree check. Each pillar, context and folder
 also has its own Check and Update actions. Updating an individual scope asks for confirmation.

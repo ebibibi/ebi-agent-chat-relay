@@ -18,6 +18,17 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 <sub>Every screenshot in this README uses fictional sample data. Regenerate them with
 [`scripts/readme_screenshots.cjs`](scripts/readme_screenshots.cjs).</sub>
 
+## New in [6.0](docs/releases/v6.0.0.md)
+
+**What will be different when the work is done?** Write that down in
+[Goals](docs/goals.md), ask an agent to plan the first step, then reopen the
+conversation to check the result. You decide when to mark the goal achieved.
+Try it in Ebi AI Console with no plugins or external scheduler.
+
+Open **Automation** to run a [goal consistency check](docs/routines.md) once
+or every day. It uses no model calls. You can also register trusted jobs,
+review run history and retry failures.
+
 ## Why people use it
 
 | | |
@@ -39,7 +50,7 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 Running several agents is easy; keeping track of them is the hard part. The console answers one
 question first: **"what do I do now?"**
 
-- **Goals** — Enter a request in the same box you use in Focus. Select a goal to link
+- **Workspace goals** — Enter a request in the same box you use in Focus. Select a goal to link
   the task to it. Check **AI starts right away** to start work on submission, or leave
   it unchecked to save a to-do.
   Choose **Social destinations** in the sidebar or with the gear next to **Post to social networks**.
@@ -49,8 +60,8 @@ question first: **"what do I do now?"**
   existing integrations to publish. Check the thread for results.
   In **Goals and outcomes**, answer decision cards directly below each goal’s success criteria.
   Select **All** in the axis filter to see **Unlinked decisions** for work without a goal.
-  With the **Goal tree** preview on, **Reconcile all goals** under **AI review and next steps**
-  immediately starts updating progress and tasks for every goal, even in a filtered view.
+  In the **Goal tree**, choose **Reconcile all goals** under **AI review and next steps**.
+  Confirm to update progress and tasks for every goal, even in a filtered view.
   Select **Review goals with AI** and confirm to start
   a conversation using your normal AI allowance. The agent reviews recent work, suggests
   what to prioritize or defer, and asks for approval before editing your goals note.

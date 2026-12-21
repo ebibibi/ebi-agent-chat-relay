@@ -31,6 +31,20 @@ const assert = require("node:assert/strict");
         page.once("dialog", async d => {prompt = d.message(); await d.dismiss();});
         await page.getByRole("button",{name:ja?"AIと計画する":"Plan with AI"}).first().click();
         assert.match(prompt, ja?/新しい会話を始めますか/:/start a new conversation/);
+        // Exercise the real scheduler endpoints on this same standalone server.
+        await page.locator(".nav-automation").first().evaluate(b => b.click());
+        const panel = page.locator(".auto-routines");
+        const check = panel.locator('[data-id="goal-check"]');
+        const button = (en, jp) => panel.getByRole("button",{name:ja?jp:en,exact:true});
+        await button("Enable","有効にする").click();
+        await button("Pause","停止").click();
+        await button("Enable","有効にする").waitFor();
+        await button("Run once","1回実行").click();
+        await button("Refresh","更新").click();
+        await check.getByText(ja?/成功/:/Succeeded/).first().waitFor();
+        await check.locator("summary").click();
+        assert.equal(await check.locator("li").count(), ja ? 1 : 2);
+        assert(await button("Enable","有効にする").isVisible());
         assert.deepEqual(errors, []);
       } catch(e) {
         console.error((await page.locator("body").innerText()).slice(-600),errors);
