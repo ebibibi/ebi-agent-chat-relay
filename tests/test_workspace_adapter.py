@@ -32,8 +32,14 @@ def job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mock:
     monkeypatch.setenv("EBI_WORKSPACE_NOTES_FOLDER", str(vault))
     monkeypatch.setenv("DISCORD_BOT_TOKEN", "sentinel")
     monkeypatch.setenv("DISCORD_THREAD_ID", "42")
+    script = root / "scripts/deliver.sh"
+    missing = Mock()
+    register_workspace_delivery(missing)
+    missing.assert_not_called()
+    script.touch()
     register = Mock()
     register_workspace_delivery(register)
+    script.unlink()
     assert register.call_args.args[0] == "workspace-delivery"
     assert register.call_args.kwargs["enabled"]
     return register.call_args.args[1]
@@ -119,6 +125,10 @@ async def test_installed_plugin(
     (vault / path).write_text("base\n")
     git(vault, "add", ".")
     git(vault, "commit", "-m", "base")
+    register = Mock()
+    register_workspace_delivery(register)
+    handler = register.call_args.args[1]
+    assert await handler() == "success"
     git(vault, "worktree", "add", "-b", "session/demo", str(source))
     (source / path).write_text("change\n")
     git(source, "commit", "-am", "change")
@@ -129,9 +139,6 @@ async def test_installed_plugin(
     def status() -> int:
         return subprocess.run([*command, "status", tip], cwd=source, env=env).returncode
 
-    register = Mock()
-    register_workspace_delivery(register)
-    handler = register.call_args.args[1]
     git(vault, "update-ref", "refs/vault-ready/example", "HEAD")
     assert await handler() == "pending"
     assert "stopped" in caplog.messages[-1]
