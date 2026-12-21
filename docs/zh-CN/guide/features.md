@@ -250,7 +250,7 @@ ln -s "$PWD/skills/relay-thread-manager" ~/.codex/skills/relay-thread-manager   
 
 线程工作看起来已完成时，代理告知用户可关闭线程并调用 `POST /api/threads/{thread_id}/candidate`（旧 `/done` 效果相同），在标题前加 **🏁**，表示完成候选。这只是一项提议，只有人能关闭工作（✅，控制台 Done），避免代理误判让未完成请求从列表消失。人再次回复时标记自动移除。`CCDB_CANDIDATE_THREAD_MARKER` 更改 `🏁`（空值同时禁用标记与指令），`CCDB_DONE_THREAD_MARKER` 更改人工的 `✅`。
 
-也可允许附有证据（交付物、验证、范围）的候选在 ccdb 确认没有等待项、决策请求或未完成子线程后自动关闭。绝不会仅因时间流逝而关闭，也不适用于发送、发布或付款。对于使用 Git 管理的 Workspace，[Vault 检查](../../vault-guard.md)也可能阻止候选自动关闭。即使禁用了清理功能，每轮结束时显示 **Vault delivery pending** 也表示所有尚未合入的会话分支的最新提交都有交付请求。确认合入前，请保持线程开启。**Vault review required** 表示缺少请求、有未提交的更改或 Git 检查失败。自动完成默认关闭，见[基于证据的自动完成](../../auto-complete.md)。
+也可允许附有证据（交付物、验证、范围）的候选在 ccdb 确认没有等待项、决策请求或未完成子线程后自动关闭。绝不会仅因时间流逝而关闭，也不适用于发送、发布或付款。对于使用 Git 管理的 Workspace，[Vault 检查](../../vault-guard.md)也可能阻止候选自动关闭。如果某一轮留下了未保存或未交付的新笔记，中继会让同一代理自动继续一次，完成保存。对话中不显示 Git 警告；笔记合入之前，候选保持开启。自动完成默认关闭，见[基于证据的自动完成](../../auto-complete.md)。
 
 将来有定时任务发消息的线程（用 `thread_id` 注册的后续任务或 `ScheduleWakeup`）在等待期间标题前显示 **⏰**，让会自行恢复的线程不显得被遗忘。调度器每次循环依据任务表核对标记。一次性任务触发或任务禁用、删除时消失，与 `✅` 并存时排在其后，自动改名也保留。有活跃等待（`POST /api/waits`）的线程同样显示 **⏰**，直至等待结束或取消。`CCDB_SCHEDULED_THREAD_MARKER` 更改 `⏰`（空值禁用）。
 

@@ -208,8 +208,8 @@ every one of them, regardless of backend:
 
 1. **Worktree isolation** — every session is told to create a git worktree and never touch the
    main working directory. For a Git-backed Workspace, the relay also [checks session notes](docs/vault-guard.md)
-   at turn end. If every pending commit at a session branch tip has a delivery request, the relay
-   reports pending delivery. Missing requests, uncommitted edits or failed checks trigger a warning.
+   at turn end. If a turn leaves new notes unsaved or undelivered, the same agent gets one automatic
+   continuation to finish saving them. The conversation shows no Git warnings.
 2. **Active session registry** — sessions can see who else is running and where.
 3. **AI Lounge** — a shared breakroom where sessions announce intent before acting, and which they
    check before disruptive operations such as restarts or force pushes.

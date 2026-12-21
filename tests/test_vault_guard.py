@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from claude_discord.vault_guard import check_vault
+from claude_discord.vault_guard import check_vault, inspect_vault
 from claude_discord.worktree import WorktreeManager
 
 
@@ -74,24 +74,6 @@ def test_other_repo_and_unconfigured(vault, tmp_path, monkeypatch):
     assert WorktreeManager(str(tmp_path)).cleanup_for_thread(42).removed
 
 
-async def test_notice_without_cleanup_manager(vault, tmp_path):
-    from types import SimpleNamespace
-    from unittest.mock import AsyncMock
-
-    from claude_discord.cogs._run_helper import _warn_vault
-
-    wt = tmp_path / "linked notes"
-    git(vault, "worktree", "add", "-b", "session/42-label", str(wt))
-    (wt / "private.md").write_text("sensitive")
-    surface = SimpleNamespace(thread_key=42, send_notice=AsyncMock())
-    await _warn_vault(SimpleNamespace(surface=surface))
-    notice = surface.send_notice.await_args.args[0]
-    assert "session/42" in notice.body
-    assert not any(
-        value in notice.body for value in ("private", "sensitive", "labelled notes", str(wt))
-    )
-
-
 def test_git_failure_preserves_checkout(vault, tmp_path):
     wt = tmp_path / "wt-42"
     git(vault, "worktree", "add", "-b", "session/42", str(wt))
@@ -112,12 +94,7 @@ def test_no_configuration_never_runs_git(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("namespace", ["refs/vault-ready/", "refs/ebi-workspace/ready/"])
-async def test_queue_requires_exact_tips_and_still_blocks(vault, tmp_path, namespace):
-    from types import SimpleNamespace
-    from unittest.mock import AsyncMock
-
-    from claude_discord.cogs._run_helper import _warn_vault
-
+def test_queue_requires_exact_tips_and_still_blocks(vault, tmp_path, namespace):
     wt = tmp_path / "wt-42"
     git(vault, "worktree", "add", "-b", "session/42", str(wt))
     git(wt, "commit", "--allow-empty", "-m", "save")
@@ -127,9 +104,7 @@ async def test_queue_requires_exact_tips_and_still_blocks(vault, tmp_path, names
     assert check_vault(42) == "vault_unmerged"
     git(vault, "update-ref", ref, tip)
     assert check_vault(42) == "vault_queued"
-    surface = SimpleNamespace(thread_key=42, send_notice=AsyncMock())
-    await _warn_vault(SimpleNamespace(surface=surface))
-    assert surface.send_notice.await_args.args[0].title == "Vault delivery pending"
+    assert not inspect_vault(42).outstanding
     assert not WorktreeManager(str(tmp_path)).cleanup_for_thread(42).removed
     git(wt, "switch", "-c", "session/42-tasks")
     git(wt, "commit", "--allow-empty", "-m", "task")
@@ -139,3 +114,71 @@ async def test_queue_requires_exact_tips_and_still_blocks(vault, tmp_path, names
     assert check_vault(42) == "vault_unmerged"
     (wt / "draft").write_text("pending")
     assert check_vault(42) == "vault_dirty"
+
+
+LOG = "02_Contexts/log.md"
+
+
+@pytest.fixture
+def noted(vault, tmp_path):
+    """A shared log, and a session branch that appended to it and closed a task."""
+    (vault / LOG).write_text("# Log\n- [ ] task\n")
+    git(vault, "add", ".")
+    git(vault, "commit", "-m", "log")
+    wt = tmp_path / "wt-42"
+    git(vault, "worktree", "add", "-b", "session/42", str(wt))
+    (wt / LOG).write_text("# Log\n- [x] task\nmine\n")
+    git(wt, "commit", "-am", "note")
+    return vault
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("# Log\n- [x] task\nother session\nmine\nlater\n", None),
+        ("# Log\n- [x] task\nother session\n", "vault_unmerged"),
+        ("# Log\n- [ ] task\nmine\n", "vault_unmerged"),
+        ("# Log\n- [ ] task\n- [x] task\nmine\n", "vault_unmerged"),
+    ],
+)
+def test_content_delivered_under_another_commit(noted, tmp_path, text, expected):
+    (noted / LOG).write_text(text)
+    git(noted, "commit", "-am", "delivered")
+    assert check_vault(42) == expected
+    # Ancestry still decides whether a checkout may be deleted.
+    assert not WorktreeManager(str(tmp_path)).cleanup_for_thread(42).removed
+
+
+def test_cherry_picked_note_stays_delivered_after_later_edits(noted):
+    git(noted, "cherry-pick", "-x", "session/42")
+    (noted / LOG).write_text("# Log\nrewritten\n")
+    git(noted, "commit", "-am", "later")
+    # -x changes the message only; the patch is the same.
+    assert check_vault(42) is None
+
+
+def test_uncommitted_text_in_the_checkout_is_not_delivered(noted):
+    (noted / LOG).write_text("# Log\n- [x] task\nmine\n")
+    assert check_vault(42) == "vault_unmerged"
+
+
+def test_new_deleted_and_binary_files(vault, tmp_path):
+    (vault / "old.md").write_text("old\n")
+    git(vault, "add", ".")
+    git(vault, "commit", "-m", "old")
+    wt = tmp_path / "wt-42"
+    git(vault, "worktree", "add", "-b", "session/42", str(wt))
+    (wt / "old.md").unlink()
+    (wt / "日本 [語].md").write_text("新規\n")
+    (wt / "a.png").write_bytes(b"\0one")
+    git(wt, "add", "-A")
+    git(wt, "commit", "-m", "files")
+    (vault / "日本 [語].md").write_text("新規\n追記\n")
+    (vault / "a.png").write_bytes(b"\0two")
+    git(vault, "rm", "-q", "old.md")
+    git(vault, "add", "-A")
+    git(vault, "commit", "-m", "partly")
+    assert check_vault(42) == "vault_unmerged"
+    (vault / "a.png").write_bytes(b"\0one")
+    git(vault, "commit", "-am", "all")
+    assert check_vault(42) is None

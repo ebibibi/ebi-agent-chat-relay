@@ -115,7 +115,7 @@ Ship storefront v2.0              Claude Opus 5.5     manager: plans, reviews, a
 
 Cada conversación es una sesión de agente aislada y persistente. El relay aporta mecanismos de coordinación a todas ellas, sea cual sea el backend.
 
-1. **Aislamiento mediante árboles de trabajo** — Cada sesión recibe instrucciones de crear un árbol de trabajo de Git y nunca tocar el directorio de trabajo principal. Si el Workspace usa Git, el relay también [revisa las notas de la sesión](../vault-guard.md) al final del turno. Si el último commit de cada rama de sesión pendiente de integración tiene una solicitud de entrega, el relay indica que la entrega está pendiente. Avisa si faltan solicitudes, hay cambios sin confirmar o falla alguna comprobación.
+1. **Aislamiento mediante árboles de trabajo** — Cada sesión recibe instrucciones de crear un árbol de trabajo de Git y nunca tocar el directorio de trabajo principal. Si el Workspace usa Git, el relay también [revisa las notas de la sesión](../vault-guard.md) al final del turno. Si un turno deja notas nuevas sin guardar o sin entregar, el mismo agente recibe una única continuación automática para terminar de guardarlas. La conversación no muestra avisos de Git.
 2. **Registro de sesiones activas** — Las sesiones pueden ver quién más está trabajando y dónde.
 3. **AI Lounge** — Sala común donde las sesiones anuncian sus intenciones antes de actuar y que consultan antes de operaciones que pueden afectar a otras, como reinicios o envíos forzados a Git.
 4. **Reservas de recursos** — Una sesión reserva el repositorio, incidencia o archivo que va a tocar. Se rechaza una segunda solicitud para evitar trabajo duplicado.

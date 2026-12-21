@@ -10,31 +10,46 @@ At turn end the Relay checks local `session/<thread-id>` and
 `session/<thread-id>-<label>` branches, including those without a checkout.
 It compares their history with the configured checkout's HEAD. It also checks
 linked checkouts for staged, unstaged and non-ignored untracked files.
-The Relay posts a notice even when worktree cleanup is disabled. Each result below
-blocks evidence-based completion and automatic closure. Cleanup keeps affected
-checkouts. Manual completion remains available.
+A tip also counts as integrated when every one of its commits was applied under another
+commit ID, or when each line it added or removed is reflected at the checkout's HEAD.
+Merge conflicts, binary differences and very large changes are not guessed at.
 
-| Result | What the Relay found | Notice |
+Each result below blocks evidence-based completion and automatic closure, even when
+worktree cleanup is disabled. Manual completion remains available. Cleanup uses a
+stricter test: it keeps a checkout with uncommitted changes or a tip missing from the
+primary checkout's history.
+
+| Result | What the Relay found | At turn end |
 |---|---|---|
-| `vault_dirty` | A session checkout has uncommitted changes. | Vault review required |
-| `vault_queued` | Every pending session tip has a delivery request. | Vault delivery pending |
-| `vault_partial` | Only some pending tips have requests. | Vault review required |
-| `vault_unmerged` | No pending tip has a request. | Vault review required |
-| `vault_unverified` | Git could not verify the notes. | Vault review required |
+| `vault_dirty` | A session checkout has uncommitted changes. | New leftovers go to the agent once |
+| `vault_queued` | Every pending session tip has a delivery request. | Log only |
+| `vault_partial` | Only some pending tips have requests. | New leftovers go to the agent once |
+| `vault_unmerged` | No pending tip has a request. | New leftovers go to the agent once |
+| `vault_unverified` | Git could not verify the notes. | Log only |
 
-To verify, use a disposable configured Workspace and a test thread. Create a
-labelled session checkout, add a note and end a turn. Expect a warning. Commit
-there and expect another warning. If a delivery service submits the only pending
-tip, expect an informational **Vault delivery pending** notice instead.
-After integration a clean checkout should no longer block completion.
+The conversation shows no warning about any of these. When a turn ends normally and
+leaves new notes behind, the same agent gets one automatic continuation that names the
+branches and asks it to save, deliver and verify them. The agent is told to leave
+intentional work in progress alone and to ask the person only about a real decision.
+
+- Notes that were already outstanding when the Relay first ran the conversation after a
+  restart start no continuation. Find them in the service log (`Vault check for thread`).
+- The same leftover is handed over once. A stopped or failed turn is not continued.
+  The next normal turn covers its notes.
+- API callers that wait for the final reply get that reply without a continuation.
+
+To verify, use a disposable configured Workspace and a test thread. Create a labelled
+session checkout, add a note and end a turn. Expect one automatic continuation and no
+warning. If the note stays there, the next turn starts no second continuation. After
+integration a clean checkout should no longer block completion.
 
 For recovery, inspect `git worktree list`, `git status` in the linked checkout,
 and `git log HEAD..session/<thread-id>` in the primary checkout (include the
 label where applicable). Preserve edits before integrating and verify the notes
-in the primary checkout. A push alone does not clear the guard. Squash or
-cherry-pick can leave a warning because commit ancestry differs. Review these
-cases manually. The guard neither fetches nor merges. Remote-only branches and
-edits on unrelated branches are outside its scope.
+in the primary checkout. A push alone does not clear the guard. A squash or cherry-pick
+clears it only while its text is still there. Later edits to the same lines can keep the
+result, so review these cases manually. The guard neither fetches nor merges. Remote-only
+branches and edits on unrelated branches are outside its scope.
 
 A local delivery service can advertise a submitted commit by setting
 `refs/vault-ready/<full-commit-id>` to that exact commit. Workspace uses the same convention under

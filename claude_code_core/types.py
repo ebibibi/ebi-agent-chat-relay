@@ -238,6 +238,8 @@ class StreamEvent:
     # Direct context occupancy, when input_tokens already includes cached input (Codex).
     context_used: int | None = None
     error: str | None = None
+    # The turn ended because it was stopped, not because the agent was finished.
+    interrupted: bool = False
     rate_limit_info: RateLimitInfo | None = None
     # Every window a rate_limit_event reported (``unifiedWindows``), including
     # the one in ``rate_limit_info``. Empty for CLIs that report a single window.

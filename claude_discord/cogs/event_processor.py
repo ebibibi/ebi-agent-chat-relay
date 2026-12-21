@@ -248,6 +248,7 @@ class EventProcessor:
         # than raising). Surfaced via final_error so result_sink consumers can
         # distinguish a real failure from an empty answer.
         self._final_error: str | None = None
+        self._interrupted = False
 
     # ------------------------------------------------------------------
     # Public properties
@@ -262,6 +263,11 @@ class EventProcessor:
     def final_error(self) -> str | None:
         """In-stream error from the terminal RESULT event, or None on success."""
         return self._final_error
+
+    @property
+    def interrupted(self) -> bool:
+        """True when the backend reported that the turn was stopped before it finished."""
+        return self._interrupted
 
     @property
     def session_id(self) -> str | None:
@@ -630,6 +636,7 @@ class EventProcessor:
             await self._streamer.finalize()
             self._assistant_text_sent = True
 
+        self._interrupted = event.interrupted
         if event.error:
             # In-stream failure (e.g. an API 400/429 surfaced via the RESULT
             # error field, not a raised exception). Capture it so result_sink

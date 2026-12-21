@@ -26,7 +26,7 @@ import discord
 
 from claude_code_core.frontend import Notice, NoticeLevel
 
-from .. import live_runs
+from .. import live_runs, vault_followup
 from ..discord_ui.ask_handler import collect_ask_answers
 from ..discord_ui.slot_views import SlotWaitView, waiting_embed
 from ..ext.parent_notify import forget_turn, note_turn_start, report_turn_end
@@ -47,7 +47,6 @@ from ..turn_context import (
     build_turn_context,
     is_slash_command,
 )
-from ..vault_guard import WARNINGS, vault_blocker
 
 # Keep the historical imports available without maintaining two truncation policies.
 from .event_processor import TOOL_RESULT_MAX_CHARS as TOOL_RESULT_MAX_CHARS
@@ -61,6 +60,7 @@ if TYPE_CHECKING:
     from claude_code_core.types import AskQuestion, InjectedMessage
 
     from ..database.wait_repo import WaitRepository
+    from ..vault_guard import VaultState
 
 logger = logging.getLogger(__name__)
 
@@ -448,22 +448,37 @@ async def _build_system_context(config: RunConfig) -> str | None:
     return "\n\n".join(parts) if parts else None
 
 
-async def _warn_vault(config: RunConfig) -> None:
-    thread_id = config.surface.thread_key
-    if reason := await vault_blocker(thread_id):
-        queued = reason == "vault_queued"
-        (logger.info if queued else logger.warning)(
-            "Vault check for thread %s: %s", thread_id, reason
-        )
-        with contextlib.suppress(Exception):
-            await config.surface.send_notice(
-                Notice(
-                    level=NoticeLevel.INFO if queued else NoticeLevel.WARNING,
-                    title="Vault delivery pending" if queued else "Vault review required",
-                    body=f"{WARNINGS[reason]} Check session/{thread_id} and its labelled branches. "
-                    "Verify integration before closing or removing worktrees.",
-                )
-            )
+def _get_vault_followup_prompt(
+    config: RunConfig,
+    state: VaultState | None,
+    *,
+    session_id: str | None,
+    final_text: str | None,
+    final_error: str | None,
+    interrupted: bool,
+    unread: list[InjectedMessage],
+) -> str | None:
+    """One automatic continuation for Workspace notes this turn left behind.
+
+    A stopped or failed turn is never continued. A caller waiting for the final reply
+    (``result_sink``) must get that reply, not a note about notes.
+    """
+    if (
+        config.result_sink is not None
+        or session_id is None
+        or final_error is not None
+        or interrupted
+        or not final_text  # Backends that just end when stopped.
+        or unread
+    ):
+        return None
+    items = vault_followup.take_new(config.surface.thread_key, state)
+    if not items or config.vault_followup_rerun:
+        return None
+    logger.info(
+        "Workspace notes left behind in thread %d — continuing once", config.surface.thread_key
+    )
+    return vault_followup.build_prompt(items)
 
 
 async def _cleanup_session_worktree(config: RunConfig) -> None:
@@ -742,6 +757,7 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     must not keep a reserved restart waiting forever.
     """
     note_turn_start(config.surface.thread_key, config.prompt, fresh=config.session_id is None)
+    await vault_followup.note_turn_start(config.surface.thread_key)
     system_context = await _build_system_context(config)
     run_prompt = attach_turn_context(config.prompt, await build_turn_context(config))
     runner = (
@@ -835,7 +851,7 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
         await processor.finalize()
         if config.registry is not None:
             config.registry.unregister(config.surface.thread_key)
-        await _warn_vault(config)
+        vault_state = await vault_followup.left_behind(config.surface.thread_key)
         if config.worktree_manager is not None:
             await _cleanup_session_worktree(config)
 
@@ -935,6 +951,26 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
         )
         wrap_up.end()
         return await run_claude_with_config(nudge_config)
+
+    # Notes only the agent can save: hand them back once instead of telling the person.
+    vault_prompt = _get_vault_followup_prompt(
+        config,
+        vault_state,
+        session_id=session_id,
+        final_text=processor.final_assistant_text,
+        final_error=processor.final_error,
+        interrupted=processor.interrupted,
+        unread=unread,
+    )
+    if vault_prompt is not None:
+        vault_config = replace(
+            config.with_prompt(vault_prompt),
+            session_id=session_id,
+            images=None,
+            vault_followup_rerun=True,
+        )
+        wrap_up.end()
+        return await run_claude_with_config(vault_config)
 
     # Terminal path. The compact/ask reruns above delegate to a nested
     # run_claude_with_config call, which reaches its own terminal return — so the
