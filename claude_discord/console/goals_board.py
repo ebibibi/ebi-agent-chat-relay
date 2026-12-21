@@ -723,6 +723,11 @@ class View:
                     chip(t("休止", "Paused") if g["state"] == "paused" else t("完了", "Done"))
                 )
             actions = ["detail/" + key]
+            if goal := self.goals.get(self.by_pillar.get(g["id"], g)["id"]):
+                talk = "talk/" + g["id"]
+                if prefix == "map":  # Every goal has a map row; the picks only point at it.
+                    self.talk(talk, g["title"], {"tags": ["goal:" + goal["id"]]})
+                actions.append(talk)
             if prefix == "pick":
                 evidence = [g["title"], step or g.get("focus"), by.isoformat() if by else None]
                 args = dict(
@@ -1092,6 +1097,14 @@ class View:
                 ),
             ]
             if not complete:
+                # Only a goal in the notes reaches the agent through its tag, so say what it is.
+                about = t(
+                    f"対象の目標：{title}\n達成条件：{outcome}",
+                    f"Goal: {title}\nDone when: {outcome}",
+                )
+                actions.append(
+                    self.talk("local-talk/" + key, title, {"tags": [tag], "context": about})
+                )
                 actions.append(
                     self.add(
                         "local-ai/" + key,
@@ -1836,6 +1849,31 @@ class View:
             args["workspace_path"] = g["projects"][0]["path"]
         return args
 
+    def talk(self, key, title, args):
+        """A new conversation about one goal, in the person's own words.
+
+        The token covers the destination only, so a refresh never rejects a draft.
+        """
+        t = self.t
+        return self.add(
+            key,
+            t("💬 AIに指示・相談", "💬 Talk to AI"),
+            token=signature(args),
+            operation=("quick", args),
+            form=[
+                field(
+                    "text",
+                    t(
+                        f"「{title[:60]}」についてAIに頼むこと・聞くこと",
+                        f"What to ask or tell AI about “{title[:60]}”",
+                    ),
+                    "multiline",
+                    required=True,
+                )
+            ],
+            submit=t("会話を始める", "Start conversation"),
+        )
+
     def quick(self, g, key, label):
         t = self.t
         args = self.work_args(g)
@@ -2256,13 +2294,16 @@ class Goals:
             if kind == "request":
                 goal = args.get(v.get("target"))
                 args = {"tags": ["goal:" + goal]} if goal else {}
+            send: dict[str, Any] = dict(args)
+            context = send.pop("context", "")
             text = v["text"].strip()
             first, _, rest = text.partition("\n")
-            args["title"] = first.strip()[:200]
+            send["title"] = first.strip()[:200]
             note = text if len(first.strip()) > 200 else rest.strip()
+            note = "\n\n".join(part for part in (note, context) if part)
             if note:
-                args["note"] = note
-            result = await ctx.start(**args)
+                send["note"] = note
+            result = await ctx.start(**send)
             if result.get("start_error"):
                 return [RELOAD, dict(type="toast", text=result["start_error"][:500])]
             return opened(result["item"])

@@ -784,6 +784,40 @@ async def test_discuss_preserves_edited_message_across_review(
     start.assert_awaited_once()
 
 
+async def test_talk_about_a_goal(console, notes, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from aiohttp import web
+
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    await preview(console, False)
+    start = AsyncMock(return_value=web.json_response({"item": {"thread_id": "42"}}, status=201))
+    monkeypatch.setattr(server, "_start_guarded", start)
+
+    async def read():
+        return (await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json())["board"]
+
+    board = await read()
+    overview = next(s for s in board["sections"] if s["id"] == "overview")
+    cards = next(w for w in overview["widgets"] if w["type"] == "tree")["nodes"]
+    talks = [next(a for a in card["actions"] if a.startswith("talk/")) for card in cards]
+    assert len(set(talks)) == len(cards) > 1  # every goal, whether or not AI reviewed it
+    action = next(a for a in board["actions"] if a["id"] == talks[0])
+    assert not action["form"][0].get("initial")  # the person's own words, not a template
+    # Another goal changes while the message is being written: the draft still goes through.
+    add = next(a for a in board["actions"] if a["id"] == "add")
+    body = dict(id="add", token=add["token"], values={"title": "Visit Saturn"})
+    assert (await console.post(URL + "/actions", headers=WRITE, json=body)).status == 200
+    body = dict(id=action["id"], token=action["token"], values={"text": "What next?\nBe brief"})
+    response = await console.post(URL + "/actions?lang=ja", headers=WRITE, json=body)
+    assert response.status == 200, await response.text()
+    assert "open" in [e["type"] for e in (await response.json())["effects"]]
+    saved = await server.work_repo.get(start.await_args.args[0])
+    assert (saved.title, saved.note) == ("What next?", "Be brief")
+    assert list(saved.tags) == ["goal:" + talks[0].split("/", 1)[1]]
+
+
 async def test_review_controls(console, notes, tmp_path, monkeypatch):
     from unittest.mock import AsyncMock
 
@@ -913,6 +947,13 @@ async def test_console_goals(console, monkeypatch):
     start.assert_awaited_once()
     saved = await server.work_repo.get(start.await_args.args[0])
     assert "Published" in saved.note
+    # Free-form: the goal reaches the agent with the message, every time it is used.
+    for text in ("Where do I start?", "And then?"):
+        talk = next(a for k, a in (await read()).items() if k.startswith("local-talk/"))
+        await send(talk, {"text": text})
+        asked = await server.work_repo.get(start.await_args.args[0])
+        assert asked.title == text and asked.tags == saved.tags
+        assert asked.note == "Goal: Launch\nDone when: Published"
 
     async def linked_items():
         return [dict(id="t42", thread_id="42", title="Plan", tags=saved.tags)]
@@ -922,7 +963,8 @@ async def test_console_goals(console, monkeypatch):
     actions = await read()
     status = next(a for k, a in actions.items() if k.startswith("local-status/"))
     await send(status, {})
-    assert ai["id"] not in await read()
+    done = await read()
+    assert ai["id"] not in done and not any(k.startswith("local-talk/") for k in done)
     await send((await read())[status["id"]], {})
     assert ai["id"] in await read()
 

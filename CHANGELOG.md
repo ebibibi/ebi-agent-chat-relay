@@ -25,6 +25,18 @@ See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollb
 - Scheduled local routines with history, manual runs, cancellation, bounded retries and
   failure notifications. Includes a daily consistency check and optional Workspace delivery.
 
+- **💬 Talk to AI** on every goal starts a conversation about it in your own words. The
+  conversation is linked to the goal (#2298).
+- **ℹ️ About** in the menu shows the running version and links to the repository, release notes,
+  guide and issue form. It also introduces Ebi Workspace and the author (#2296).
+- Major and minor releases now require a [clean-machine test](docs/clean-install-test.md):
+  install from the README, use, restart, upgrade and rollback (#2297).
+
+### Fixed
+
+- Stopping or restarting the relay closes its web servers and routines in order. A
+  Console-only instance no longer logs a traceback on every stop (#2295).
+
 ### Changed
 
 - New note-backed dashboards default to the tree and manual AI review. Existing choices

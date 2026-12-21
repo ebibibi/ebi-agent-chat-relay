@@ -113,7 +113,8 @@ window.ConsoleWorkspace = (() => {
       h("div",{class:"ws-body"},menu,content)));
     content.scrollTop=old;
   }
-  function onboarding() {
+  // What Ebi Workspace is, in the same words wherever the Console introduces it.
+  function intro() {
     const ja=lang();
     const features=ja ? [
       "会話をコンテキストやプロジェクトに紐づけ、前回の続きから仕事を再開。",
@@ -124,11 +125,15 @@ window.ConsoleWorkspace = (() => {
       "Review and update Obsidian tasks in Console and ask AI to carry them out.",
       "Keep plans, work logs and knowledge in local Markdown shared by you and your AI.",
     ];
+    return {features,url:ja?SALES_URL:SALES_URL_EN,description:ja?"Claude Code / CodexとObsidianをつなぐ、買い切りの有料プラグインです。Consoleとの連携で、会話と仕事の文脈を一緒に扱えます。":"A paid, one-time-purchase plugin connecting Claude Code / Codex with Obsidian. Console integration brings your conversations and work context together."};
+  }
+  function onboarding() {
+    const ja=lang(), {features,description}=intro();
     panel.replaceChildren(h("div",{class:"ws-shell ws-onboarding"},
       h("header",{class:"ws-head"},h("h1",{text:"Ebi Workspace"}),button(L().close,hide)),
       h("div",{class:"ws-content"},
         h("h2",{text:ja?"会話の続きを、仕事の続きに。":"Turn ongoing conversations into ongoing work."}),
-        h("p",{text:ja?"Claude Code / CodexとObsidianをつなぐ、買い切りの有料プラグインです。Consoleとの連携で、会話と仕事の文脈を一緒に扱えます。":"A paid, one-time-purchase plugin connecting Claude Code / Codex with Obsidian. Console integration brings your conversations and work context together."}),
+        h("p",{text:description}),
         h("ul",{},...features.map(text=>h("li",{text}))),
         h("p",{text:ja?"内容・購入方法を見る":"Explore Ebi Workspace and purchase options"}),
         h("a",{class:"btn ws-purchase",href:SALES_URL,target:"_blank",rel:"noopener noreferrer",text:"日本語版"}),
@@ -214,6 +219,6 @@ window.ConsoleWorkspace = (() => {
   // Open the panel on one entry (Focus rows link here).
   function open(path) { if (path) browsing=path; show(); }
   function consumed() { if (chosen) { chosen=""; capturePicker(); } }
-  return {taskAction,load,nav,open,consumed,path:()=>chosen||null,
+  return {taskAction,load,nav,open,intro,consumed,path:()=>chosen||null,
     available:()=>Boolean(data.available),entries:()=>data.entries};
 })();

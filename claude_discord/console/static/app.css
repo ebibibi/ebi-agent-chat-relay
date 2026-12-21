@@ -618,3 +618,9 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 .social-row textarea { grid-column: 1 / -1; width: 100%; resize: vertical; }
 .social-dialog label { cursor: pointer; padding: 4px; }
 .social-dialog small { color: var(--dim); }
+.about-dialog { width: min(620px, 94vw); line-height: 1.6; }
+.about-dialog h2, .about-dialog h3, .about-dialog p, .about-dialog ul { margin: 0; }
+.about-dialog h3 { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.about-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.about-links a { text-decoration: none; }
+.nav .nav-about { color: var(--dim); }

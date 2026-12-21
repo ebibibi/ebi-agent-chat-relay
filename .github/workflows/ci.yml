@@ -88,8 +88,43 @@ jobs:
           sudo env CCDB_REQUIRE_ISOLATION_E2E=1 PYTHONDONTWRITEBYTECODE=1
           .venv/bin/python -m pytest tests/test_secret_isolation_e2e.py -v -p no:cacheprovider
 
+  clean-install:
+    # Follows the README on a machine that has never seen this project, then restarts,
+    # upgrades and rolls back (docs/clean-install-test.md). Hosted runners are new machines
+    # every time. auto-version-bump.yml refuses to tag x.y.0 without this check.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # The previous release is the starting point of the upgrade.
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Install the browser that drives the test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" playwright@1.58.0
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+
+      - name: Install, use, restart, upgrade and roll back
+        env:
+          NODE_PATH: ${{ runner.temp }}/browser/node_modules
+          SHOTS: ${{ runner.temp }}/shots
+        run: tests/clean_install/run.sh
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clean-install-screenshots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+
   notify-failure:
-    needs: [test, secret-isolation]
+    needs: [test, secret-isolation, clean-install]
     if: failure()
     runs-on: [self-hosted, linux, x64]
     steps:

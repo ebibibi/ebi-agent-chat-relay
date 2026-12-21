@@ -9,6 +9,7 @@ Choose **🧭 Goals** at the top of the menu, press **g → o**, or visit `/#goa
 1. Under **Console goals**, choose **＋ Add goal**. Enter a title and a testable outcome. For example, “Publish the guide” is done when “A new reader can follow all three steps from a clean install.”
 2. Choose **Save**. Anyone using this Console can see and edit these goals. Saving starts no AI work. Reopen Goals after a restart to see the same records in the Console settings database.
 3. Choose **Plan with AI** and confirm to start a conversation using your usual permissions and quota. The prompt includes the title and completion criteria and asks for a plan before taking action. This instruction does not restrict tools. Expand the goal to reopen a linked thread.
+   For a question or an instruction of your own, use **💬 Talk to AI**. Your message goes with the title and completion criteria.
 4. Use **Edit** to revise the record. Confirm **Mark achieved** when the criteria are met. **Reopen** reverses that change. Refresh before retrying a stale action.
 
 The board supports 100 Console goals, including completed ones, with titles up to 160 characters and criteria up to 480. Each goal shows up to ten linked conversations. Keep the settings database when upgrading. No Workspace, vault, scheduler or Board pages preview is required.
@@ -35,6 +36,8 @@ Check the groups after renumbering. Select **All** to see the overall AI report 
 For help, choose **Open** → **Refine with AI**. A new thread proposes before and after wording. If a metric contains `?`, use **Review metric with AI**. Approve changes in the thread.
 
 ## Delegate and track work
+
+**💬 Talk to AI** on a goal opens an empty message for it. Send a question or an instruction to start a conversation linked to that goal. If the board refreshes while you write, the draft can still be sent.
 
 Goals and Focus share a capture box. Choose a workspace or leave placement automatic. You can also pin the task, attach files and select a goal. When you switch between Goals and Focus, your draft, attachments and selected goal stay in the box. Clear the goal before submitting if you no longer want to link the task to it.
 

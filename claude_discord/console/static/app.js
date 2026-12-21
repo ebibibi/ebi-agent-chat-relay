@@ -694,6 +694,7 @@ function renderNav() {
     window.ConsolePush ? window.ConsolePush.nav() : null,
     h("button", { class: "nav-auth", onclick: () => window.ConsoleAuth.showDevices() },
       h("span", { text: `🔑 ${window.ConsoleAuth.label}` })),
+    window.ConsoleAbout ? window.ConsoleAbout.nav() : null,
   ].filter(Boolean));
   $("view-title").textContent = window.ConsoleViews.title() ||
     (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]) || window.ConsoleBoards.title();

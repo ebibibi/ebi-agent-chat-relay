@@ -247,12 +247,12 @@ async def main() -> None:
         if deleted:
             logger.info("Cleaned up %d old sessions", deleted)
 
-        # Start API server if configured
-        if api_server is not None:
-            await api_server.start()
-
         teams_runtime = None
         try:
+            # Start API server if configured
+            if api_server is not None:
+                await api_server.start()
+
             if "teams" in enabled_frontends:
                 if (
                     components.backend_settings is None
@@ -291,9 +291,15 @@ async def main() -> None:
             else:
                 await bot.start(config["token"])
         finally:
-            if teams_runtime is not None:
-                await teams_runtime.close()
-                logger.info("Teams activity puller stopped")
+            try:
+                if teams_runtime is not None:
+                    await teams_runtime.close()
+                    logger.info("Teams activity puller stopped")
+            finally:
+                # Before the loop ends: asyncio would otherwise cancel the Console's
+                # tasks and close its generators in no particular order.
+                if api_server is not None:
+                    await api_server.stop()
 
 
 if __name__ == "__main__":

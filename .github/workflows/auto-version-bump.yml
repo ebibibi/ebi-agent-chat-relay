@@ -40,6 +40,7 @@ jobs:
       contents: write
       pull-requests: read
       actions: write  # Retry cancelled bump CI only
+      checks: read  # Confirm the clean-machine test before a major or minor release
 
     steps:
       - name: Checkout repository
@@ -186,6 +187,30 @@ jobs:
             --body "$PR_BODY"
 
           echo "Opened bump PR for $RELEASE_VERSION"
+
+      - name: Require the clean-machine test for a major or minor release
+        id: clean
+        # The check ran on the pull request's last commit, not on the merge it produced.
+        if: steps.mode.outputs.mode == 'release' && endsWith(steps.read.outputs.release_version, '.0')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_SHA: ${{ github.event.client_payload.sha }}
+          RELEASE_TAG: ${{ steps.read.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/$MERGE_SHA/pulls" \
+            | jq -r --arg sha "$MERGE_SHA" \
+              '[.[] | select(.merge_commit_sha == $sha)][0].head.sha // empty')
+          RESULT=""
+          if [ -n "$HEAD_SHA" ]; then
+            RESULT=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?check_name=clean-install&filter=latest" \
+              | jq -r '.check_runs[0].conclusion // empty')
+          fi
+          if [ "$RESULT" != success ]; then
+            echo "::error::$RELEASE_TAG not released: clean-install is '${RESULT:-missing}' on ${HEAD_SHA:-an unknown pull request}. Pass it there, then rerun this workflow."
+            exit 1
+          fi
+          echo "clean-install passed on $HEAD_SHA"
 
       - name: Create tag and GitHub Release
         # Uses ADMIN_PAT so release events reach downstream workflows.

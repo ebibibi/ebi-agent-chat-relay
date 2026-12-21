@@ -46,10 +46,12 @@ from ..human_activity import note_human_activity
 from ..message_actions import message_actions
 from ..notice_kinds import NOTICE_ORIGIN
 from ..routines import Engine as RoutineEngine
+from ..server_shutdown import STOP_GRACE_SECONDS
 from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
+from ..version import running_version
 from . import board_slots, handoff, placement, pull_boards
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
@@ -719,7 +721,7 @@ class ConsoleServer:
         return await handler(request)
 
     async def start(self) -> None:
-        self._runner = web.AppRunner(self.app)
+        self._runner = web.AppRunner(self.app, shutdown_timeout=STOP_GRACE_SECONDS)
         try:
             await self._runner.setup()
             site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
@@ -1042,7 +1044,9 @@ class ConsoleServer:
 
     # -- reads -------------------------------------------------------------
     async def me(self, request: web.Request) -> web.Response:
-        return web.json_response({"identity": request[IDENTITY], "ui": ui_defaults()})
+        return web.json_response(
+            {"identity": request[IDENTITY], "ui": ui_defaults(), "version": running_version()}
+        )
 
     async def html_brief(self, request: web.Request) -> web.Response:
         """The 📄 button's text (see :mod:`.html_brief`)."""

@@ -18,6 +18,10 @@ means one instance and one execution environment per person ([ADR-0013](adr/0013
 See [ADR-0010](adr/0010-add-an-api-first-console-on-its-own-listener.md) and, for sign-in,
 [ADR-0012](adr/0012-sign-in-to-the-console-with-passkeys-by-default.md).
 
+**ℹ️ About this Console**, at the bottom of the menu, shows the running version, with links to the
+repository, release notes, guide and issue form. It also introduces the optional Ebi Workspace
+plugin and the author. The version is shown only after sign-in.
+
 ## On a phone
 
 The conversation keeps its composer at the bottom while earlier messages scroll independently.
