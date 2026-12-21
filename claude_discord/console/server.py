@@ -34,6 +34,7 @@ from claude_code_core.account_pool import HOME_ENV_VAR
 from claude_code_core.async_tasks import cancel_and_wait
 from claude_code_core.attention_repo import AttentionRecorder
 
+from .. import workspace_adapter
 from ..account_turns import session_home
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
 from ..commands import CONSOLE, CommandContext, CommandRegistry, default_registry
@@ -590,7 +591,15 @@ class ConsoleServer:
                     f"routine-{key}", "Routine failed", f"{key} ({status})", urgent=False
                 )
 
-        RoutineEngine(self.work_repo.db_path, routine_alert).register(app, API_PREFIX)
+        routines = RoutineEngine(self.work_repo.db_path, routine_alert)
+        routines.add(
+            "goal-check",
+            tree_routes.check.review,
+            name="Goal consistency check",
+            interval_seconds=86400,
+        )
+        workspace_adapter.register_workspace_delivery(routines.add)
+        routines.register(app, API_PREFIX)
         AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )

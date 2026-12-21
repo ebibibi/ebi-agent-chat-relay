@@ -94,7 +94,14 @@ window.ConsoleAutomation = (() => {
       const last = job.history[0];
       const state = job.running ? "running" : last?.status;
       const failed = ["failed", "timeout", "interrupted"].includes(state);
-      const hint = state === "pending"
+      const goalCheck = job.id === "goal-check";
+      const hint = state === "pending" && goalCheck
+        ? words("Review open work on achieved goals and any mismatches in Goals.",
+          "目標画面で達成済みの目標に残る作業や、記録の不一致を確認してください。")
+        : state === "pending" && job.id === "workspace-delivery"
+        ? words("Check for unsaved edits, conflicts or a paused delivery provider.",
+          "未保存の編集、競合、取り込み処理の停止を確認してください。")
+        : state === "pending"
         ? words("Review the job output. No automatic retry.", "処理結果を確認してください。保留時の自動再試行はありません。")
         : failed ? words("Check the job logs and any partial results before retrying.",
           "ログと処理済みの内容を確認してから再試行してください。") : "";
@@ -112,7 +119,11 @@ window.ConsoleAutomation = (() => {
       const interval = secs % 3600 === 0 ? secs / 3600 + words(" h", "時間") :
         secs % 60 === 0 ? secs / 60 + words(" min", "分") : secs + words(" s", "秒");
       return h("article", { "data-id": job.id },
-        h("strong", { text: job.name }),
+        h("strong", { text: goalCheck ? words(job.name, "目標と作業の整合性チェック") :
+          job.id === "workspace-delivery" ? words(job.name, "Workspaceの記録取り込み") : job.name }),
+        goalCheck ? h("p", { class: "dim", text: words(
+          "Checks for open work on achieved goals and inconsistent records. Uses no AI and makes no edits.",
+          "達成済みの目標に残った作業と記録の不一致を調べます。AIの起動や記録の変更はありません。") }) : null,
         h("div", { class: "dim", text: [job.id, job.enabled ? words("Enabled", "有効") : words("Paused", "停止中"),
           words("Every " + interval, interval + "ごと")].join(" · ") }),
         h("div", {}, words("Next · ", "次回 · "), stamp(job.enabled && job.next_run_at)),

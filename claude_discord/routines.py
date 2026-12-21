@@ -4,11 +4,13 @@ import asyncio
 import json
 import logging
 import re
+import sqlite3
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager, suppress
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, Literal
 
 import aiosqlite
@@ -32,7 +34,8 @@ class Routine:
 _registry: dict[str, Routine] = {}
 
 
-def register_routine(
+def _register(
+    registry: dict[str, Routine],
     job_id: str,
     handler: Handler,
     *,
@@ -43,7 +46,7 @@ def register_routine(
     enabled: bool = False,
 ) -> None:
     """Register once at trusted application startup, before the Console starts."""
-    if not re.fullmatch("[a-z][a-z0-9_-]{0,63}", job_id) or job_id in _registry:
+    if not re.fullmatch("[a-z][a-z0-9_-]{0,63}", job_id) or job_id in registry:
         raise ValueError("Invalid or duplicate routine ID")
     if (
         not callable(handler)
@@ -59,7 +62,30 @@ def register_routine(
     ):
         if type(value) is not int or not low <= value <= high:
             raise ValueError("Invalid routine schedule")
-    _registry[job_id] = Routine(handler, name, interval_seconds, timeout_seconds, retries, enabled)
+    registry[job_id] = Routine(handler, name, interval_seconds, timeout_seconds, retries, enabled)
+
+
+def register_routine(
+    job_id: str,
+    handler: Handler,
+    *,
+    name: str,
+    interval_seconds: int,
+    timeout_seconds: int = 60,
+    retries: int = 0,
+    enabled: bool = False,
+) -> None:
+    """Register trusted application-wide routines before starting the Console."""
+    _register(
+        _registry,
+        job_id,
+        handler,
+        name=name,
+        interval_seconds=interval_seconds,
+        timeout_seconds=timeout_seconds,
+        retries=retries,
+        enabled=enabled,
+    )
 
 
 def _iso(timestamp: float | None) -> str | None:
@@ -70,9 +96,13 @@ class Engine:
     """One exclusive SQLite owner. Persist the running marker before dispatch."""
 
     def __init__(self, path: str, notify: Notify):
-        self.path = str(path) + ".routines"
+        self.path = ":memory:" if str(path) == ":memory:" else str(path) + ".routines"
+        self.unavailable = False
         self.notify = notify
         self.jobs: dict[str, Routine] = {}
+        # Built-ins capture a particular server. Never share them across instances.
+        self.builtins: dict[str, Routine] = {}
+        self.add = partial(_register, self.builtins)
         self.state: dict[str, dict[str, Any]] = {}
         self.tasks: dict[str, asyncio.Task[None]] = {}
         self.active: dict[str, asyncio.Task[Any]] = {}
@@ -82,7 +112,9 @@ class Engine:
 
     @asynccontextmanager
     async def open(self) -> AsyncIterator[None]:
-        self.jobs = _registry.copy()
+        if _registry.keys() & self.builtins.keys():
+            raise ValueError("Routine ID reserved for a Console feature")
+        self.jobs = {**_registry, **self.builtins}
         if not self.jobs:
             yield
             return
@@ -244,7 +276,19 @@ class Engine:
             self.tasks.pop(key, None)
 
     async def lifecycle(self, app: web.Application) -> AsyncIterator[None]:
-        async with self.open():
+        async with AsyncExitStack() as stack:
+            try:
+                await stack.enter_async_context(self.open())
+            except sqlite3.OperationalError as error:
+                if getattr(error, "sqlite_errorcode", None) not in (
+                    sqlite3.SQLITE_BUSY,
+                    sqlite3.SQLITE_LOCKED,
+                ):
+                    raise
+                logger.warning("Routines unavailable: another process holds the database lock")
+                self.unavailable = True
+                yield
+                return
             if not self.jobs:
                 yield
                 return
@@ -274,9 +318,13 @@ class Engine:
         app.router.add_post(url + "/{key}/run", self.change)
 
     async def list_jobs(self, request: web.Request) -> web.Response:
+        if self.unavailable:
+            return web.json_response({"error": "Routine database busy"}, status=503)
         return web.json_response({"routines": await self.rows()})
 
     async def change(self, request: web.Request) -> web.Response:
+        if self.unavailable:
+            return web.json_response({"error": "Routine database busy"}, status=503)
         key = request.match_info["key"]
         if key not in self.jobs:
             return web.json_response({"error": "Unknown routine"}, status=404)
