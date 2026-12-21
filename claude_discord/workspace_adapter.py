@@ -109,7 +109,7 @@ def register_workspace_delivery(register: Callable[..., None]) -> None:
     )
     previous = None
 
-    async def deliver() -> Literal["success", "pending"]:
+    async def deliver() -> Literal["success", "pending", "failed"]:
         nonlocal previous
         try:
             async with asyncio.timeout(DRAIN_SECONDS):
@@ -120,6 +120,8 @@ def register_workspace_delivery(register: Callable[..., None]) -> None:
             log = logger.info if state == "drained" else logger.warning
             log("Workspace delivery: %s", state)
             previous = state
+        if state == "unavailable":
+            return "failed"
         return "success" if state == "drained" else "pending"
 
     register(
