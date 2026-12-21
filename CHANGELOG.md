@@ -27,6 +27,8 @@ See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollb
 
 - **💬 Talk to AI** on every goal starts a conversation about it in your own words. The
   conversation is linked to the goal (#2298).
+- A conversation opened before its first message was stored now fills in by itself, even when
+  the whole turn was very short; the tag linking it to a Console goal stays out of the menu (#2298).
 - **ℹ️ About** in the menu shows the running version and links to the repository, release notes,
   guide and issue form. It also introduces Ebi Workspace and the author (#2296).
 - Major and minor releases now require a [clean-machine test](docs/clean-install-test.md):

@@ -90,11 +90,12 @@
     if (box) box.replaceChildren();
   }
 
+  // The human spoke last, or the conversation was opened before its first message was stored.
+  const answerDue = (id) => state.messagesFor === id && !state.messages[state.messages.length - 1]?.is_bot;
+
   // Whether the open item may have a turn under way or an answer still due.
   function busy(id, item) {
-    if (item.running || item.queued || wasRunning.has(id)) return true;
-    const lastMsg = state.messagesFor === id ? state.messages[state.messages.length - 1] : null;
-    return Boolean(lastMsg && !lastMsg.is_bot);
+    return Boolean(item.running || item.queued || wasRunning.has(id) || answerDue(id));
   }
 
   async function tick() {
@@ -121,11 +122,9 @@
       if (ticks % 2 === 0) loadMessages(id);
     } else {
       clear();
-      const last = state.messagesFor === id ? state.messages[state.messages.length - 1] : null;
-      // A turn too short for the board to have shown it running: the answer is
-      // still due if the human spoke last.
+      // A turn can be too short for the board to have shown it running.
       if (wasRunning.delete(id)) { await refresh(); loadMessages(id); }
-      else if (last && !last.is_bot) loadMessages(id);
+      else if (answerDue(id)) loadMessages(id);
     }
   }
 

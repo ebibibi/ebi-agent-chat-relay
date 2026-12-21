@@ -28,7 +28,7 @@ window.ConsoleViews = (() => {
   // Bookkeeping the Console writes for itself: why a thread was closed automatically, and the
   // goal a thread was filed under (the Goals screen shows those by name). They are not a way a
   // person sorts work, so they stay out of the menu; the filter box still selects on them.
-  const SYSTEM_TAG = /^(auto-closed(:|$)|goal:)/;
+  const SYSTEM_TAG = /^(auto-closed(:|$)|goal:|target:[0-9a-f]{32}$)/;
   // Tags an integration sets, named for a person rather than by their machine key.
   const TAG_LABELS = {
     "teams-exporter": { ja: "Teams 返信の下書き", en: "Teams reply drafts" },

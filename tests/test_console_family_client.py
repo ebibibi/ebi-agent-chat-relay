@@ -13,6 +13,7 @@ import pytest
     "script",
     [
         "console_family.test.cjs",
+        "console_live.test.cjs",
         "console_capture.test.cjs",
         "console_query.test.cjs",
         "console_net.test.cjs",
