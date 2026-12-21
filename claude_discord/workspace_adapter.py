@@ -51,14 +51,19 @@ async def _requests(env: dict[str, str], vault: Path) -> set[bytes]:
     return set(raw.splitlines())
 
 
-async def _drain(plugin: Path, vault: Path, env: dict[str, str]) -> str:
+def _entrypoint(plugin: Path, vault: Path) -> Path:
     if os.name != "posix" or not plugin.is_absolute() or not vault.is_absolute():
-        return "unavailable"
+        raise ValueError("Invalid delivery configuration")
     script = (plugin / "scripts/deliver.sh").resolve(strict=True)
     if not script.is_relative_to(plugin.resolve()) or script.is_relative_to(vault.resolve()):
-        return "unavailable"
+        raise ValueError("Invalid delivery configuration")
     if not (vault / ".git").is_dir() or not script.is_file():
-        return "unavailable"
+        raise ValueError("Invalid delivery configuration")
+    return script
+
+
+async def _drain(plugin: Path, vault: Path, env: dict[str, str]) -> str:
+    script = _entrypoint(plugin, vault)
     before = await _requests(env, vault)
     if any(ref.startswith(b"refs/vault-ready/") for ref in before):
         return "stopped"
@@ -90,6 +95,11 @@ def register_workspace_delivery(register: Callable[..., None]) -> None:
         return
     plugin = Path(os.getenv("CCDB_WORKSPACE_PLUGIN_ROOT", ""))
     vault = Path(os.getenv("EBI_WORKSPACE_NOTES_FOLDER", ""))
+    try:
+        _entrypoint(plugin, vault)
+    except (OSError, RuntimeError, ValueError):
+        logger.warning("Workspace delivery: unavailable at startup, skipping registration")
+        return
     env = {k: os.environ[k] for k in ("HOME", "PATH", "EBI_WORKSPACE_BRANCH") if k in os.environ}
     env.update(
         EBI_WORKSPACE_DELIVERY="consumer",

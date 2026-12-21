@@ -29,7 +29,8 @@ configuration and hooks) must be trusted by the service account.
    | `EBI_WORKSPACE_BRANCH` | Expected primary branch when the plugin cannot use the remote default |
 
    Keep the installation, its parent directories and the service PATH
-   under administrator control. Recheck trust and paths after updates.
+   under administrator control. Missing or invalid script or checkout
+   paths at startup prevent registration. Correct them and restart Console. Recheck trust and paths after updates.
    Console never searches client caches or accepts a command from a job.
 4. Start Console and verify **Workspace delivery** is enabled and a fresh
    run succeeds. The default interval is 60 seconds with a 300-second
@@ -76,7 +77,7 @@ Existing completion checks for both reservation namespaces remain in force.
 
 ## Compatibility test
 
-Tested with Workspace 2.5.0-dev.6. To include real plugin cases in the
+Tested with Workspace 2.5.0-dev.6 and 2.5.0-dev.7. To include real plugin cases in the
 test suite set `TEST_WORKSPACE_PLUGIN_ROOT` to a trusted absolute installation
 path and run `uv run pytest tests/test_workspace_adapter.py tests/test_vault_guard.py`.
 These cases use disposable local repositories and a temporary HOME.
