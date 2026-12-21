@@ -415,6 +415,8 @@ An API-first triage screen on its own authenticated listener. The default **Focu
 Quick capture also lets you [post to social networks](../console.md#post-to-social-networks).
 The browser remembers your destinations and, for each one, the languages (one, or two in one post in the order you choose) and your own instructions. You authorize each post separately when you submit the request.
 
+**🧭 Goals** lets you check whether daily work serves what you want over months or years. The Console alone saves goals, plans with AI and links conversations; an optional goals note adds a goal tree and AI reviews. See [Goals](../goals.md). Under **⚙️ Automation → Built-in schedules**, run the **Goal consistency check** once or daily, and run, pause or retry jobs an operator has [registered](../routines.md). **ℹ️ About** in the menu shows the running version.
+
 The 📄 beside a reply box fills it with a request to summarize the thread as one HTML page and attach it; like 🌙 it sends nothing. It is not shown on screens narrower than 640px, where the reply box needs the width. `CCDB_HTML_BRIEF_TEMPLATE_FILE` replaces the built-in text, and `{{project}}` in it becomes the thread's Ebi Workspace project.
 
 Parent conversations show a collapsible **Delegated work** panel with child and grandchild
