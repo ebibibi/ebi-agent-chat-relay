@@ -49,6 +49,7 @@ from ..discord_ui.file_sender import send_file_blobs
 from ..lounge import length_hint
 from ..notice_kinds import Notice, NoticeError, parse_notice
 from ..relay import MODE_INTERRUPT, MODE_QUEUE, VALID_MODES, RelayGuard, build_relay_prompt
+from ..server_shutdown import STOP_GRACE_SECONDS
 from ..session_view import STATE_HISTORY, STATE_RUNNING, build_session_views
 from ..teams_exporter import REPLY_DRAFT_PRIORITY, TEAMS_EXPORTER_TAG, is_reply_draft_request
 from ..thread_marker import (
@@ -753,7 +754,7 @@ class ApiServer:
 
     async def start(self) -> None:
         """Start the API server."""
-        self._runner = web.AppRunner(self.app)
+        self._runner = web.AppRunner(self.app, shutdown_timeout=STOP_GRACE_SECONDS)
         await self._runner.setup()
         site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
         await site.start()
@@ -785,7 +786,7 @@ class ApiServer:
                 self.ingest_port,
             )
             return
-        self._ext_runner = web.AppRunner(self.external_app)
+        self._ext_runner = web.AppRunner(self.external_app, shutdown_timeout=STOP_GRACE_SECONDS)
         await self._ext_runner.setup()
         ext_site = web.TCPSite(
             self._ext_runner, self.ingest_host, self.ingest_port, reuse_address=True

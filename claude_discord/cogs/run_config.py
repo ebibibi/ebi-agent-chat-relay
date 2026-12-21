@@ -104,6 +104,9 @@ class RunConfig:
     # question left in prose into a decision card (question_nudge.py). Never
     # nudged again, so a nudge cannot loop.
     question_nudge_rerun: bool = False
+    # True only for the single automatic rerun that saves Workspace notes the
+    # turn left behind (vault_followup.py), so an unsaveable note cannot loop.
+    vault_followup_rerun: bool = False
     # Monotonic time the outermost run of this turn started. Reruns (compact,
     # AskUserQuestion, PR gate, nudge) keep it, so "marked during this turn"
     # covers the whole turn rather than only its last rerun.

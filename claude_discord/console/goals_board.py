@@ -1,4 +1,4 @@
-"""Read the existing dashboard and optional tree into catalog widgets (ADR-0048)."""
+"""Read the existing dashboard and tree into catalog widgets (ADR-0048)."""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ import asyncio
 import json
 import re
 import time
+import uuid
 from datetime import date, datetime
 from typing import Any
 
 from ..database.board_actions import ConflictError
 from ..database.board_schema import BoardError, _url
-from . import goal_monthly, goal_report, goal_schedule, goal_tasks, goals
+from . import goal_monthly, goal_report, goal_schedule, goal_tasks, goal_tree_preview, goals
 from . import project_status as ps
 from .board_slots import BoardSlots, Placement
 from .goal_advice import Advice
@@ -27,7 +28,7 @@ ICONS = dict(zip(ps.STATES, "🔵🟢🟡🛠💤✅", strict=True))
 JA = dict(zip(ps.STATES, ["計画中", "進行中", "待ち", "保守", "休止", "完了"], strict=True))
 
 
-def field(key, label, kind="text", **kwargs):
+def field(key, label, kind="text", **kwargs) -> dict[str, Any]:
     return dict(id=key, label=label, type=kind, **kwargs)
 
 
@@ -195,7 +196,7 @@ class View:
                 )
             else:
                 options = {}
-                if name == "refresh" and not whole_refresh:
+                if name == "refresh":
                     options["confirm"] = t(
                         f"「{title[:200]}」を最新の状態にアップデートしますか？"
                         "AIがノート・紐づくスレッド・リポジトリ・"
@@ -722,6 +723,11 @@ class View:
                     chip(t("休止", "Paused") if g["state"] == "paused" else t("完了", "Done"))
                 )
             actions = ["detail/" + key]
+            if goal := self.goals.get(self.by_pillar.get(g["id"], g)["id"]):
+                talk = "talk/" + g["id"]
+                if prefix == "map":  # Every goal has a map row; the picks only point at it.
+                    self.talk(talk, g["title"], {"tags": ["goal:" + goal["id"]]})
+                actions.append(talk)
             if prefix == "pick":
                 evidence = [g["title"], step or g.get("focus"), by.isoformat() if by else None]
                 args = dict(
@@ -1039,14 +1045,143 @@ class View:
         )
         self.sections.insert(0, section("request", "", dict(type="form", action=request)))
 
+    async def local_goals(self):
+        """Keep Console goals accessible even after connecting a Workspace note."""
+        t = self.t
+        if self.ctx.server._settings_repo() is None:
+            if not self.d["available"]:
+                self.sections.append(
+                    section(
+                        "storage",
+                        "",
+                        dict(
+                            type="text",
+                            text=t(
+                                "目標の保存にはConsoleの設定データベースが必要です。",
+                                "Enable the Console settings database to save goals.",
+                            ),
+                        ),
+                    )
+                )
+            return
+        rows = json.loads(await self.ctx.get("local") or "{}")
+        if not rows and self.d["available"]:
+            return
+        rev = signature(rows)
+        nodes = []
+
+        def editor(key, row):
+            fields = self.fields(row)[:2]
+            fields[1]["required"] = True
+            return self.add(
+                "local-edit/" + key if key else "local-add",
+                t("編集", "Edit") if key else t("＋ 目標を追加", "＋ Add goal"),
+                rev,
+                ("local", key),
+                form=fields,
+                submit=t("保存", "Save"),
+            )
+
+        for key, row in rows.items():
+            title, outcome = row["title"], row["done_when"]
+            tag = "target:" + key
+            complete = row.get("complete", False)
+            actions = [
+                editor(key, row),
+                self.add(
+                    "local-status/" + key,
+                    t("再開", "Reopen") if complete else t("達成にする", "Mark achieved"),
+                    rev,
+                    ("local-status", key),
+                    confirm=t("状態を変更しますか？", "Change goal status?"),
+                ),
+            ]
+            if not complete:
+                # Only a goal in the notes reaches the agent through its tag, so say what it is.
+                about = t(
+                    f"対象の目標：{title}\n達成条件：{outcome}",
+                    f"Goal: {title}\nDone when: {outcome}",
+                )
+                actions.append(
+                    self.talk("local-talk/" + key, title, {"tags": [tag], "context": about})
+                )
+                actions.append(
+                    self.add(
+                        "local-ai/" + key,
+                        t("AIと計画する", "Plan with AI"),
+                        rev,
+                        (
+                            "start",
+                            dict(
+                                title=title,
+                                tags=[tag],
+                                note=t(
+                                    f"目標：{title}\n達成条件：{outcome}\nまず計画と最初の一歩を提案してください。実行は承認を待ってください。",
+                                    f"Goal: {title}\nDone when: {outcome}\n"
+                                    "Suggest a plan and first step. "
+                                    "Wait for approval before acting.",
+                                ),
+                            ),
+                        ),
+                        confirm=t(
+                            "目標と達成条件をAIに送り、新しい会話を始めますか？",
+                            "Send goal and criteria to AI and start a new conversation?",
+                        ),
+                    )
+                )
+            children = []
+            for item in self.raw:
+                if len(children) < 10 and tag in (item.get("tags") or []) and item.get("thread_id"):
+                    tid = str(item["thread_id"])
+                    link = self.add(
+                        "local-thread/" + key + "/" + tid,
+                        t("開く", "Open"),
+                        "read",
+                        kind="thread",
+                        target=tid,
+                    )
+                    children.append(
+                        dict(id=link, title=(item.get("title") or tid)[:200], actions=[link])
+                    )
+            nodes.append(
+                dict(
+                    id="local/" + key,
+                    title=title,
+                    icon="✅" if complete else "🎯",
+                    sub=t("達成条件：", "Done when: ") + outcome,
+                    actions=actions,
+                    children=children,
+                )
+            )
+        widgets: list[dict[str, Any]] = [
+            dict(
+                type="text",
+                text=t(
+                    "このConsoleで共有されます。保存だけではAIは動きません。",
+                    "Shared in this Console. Saving leaves AI idle.",
+                ),
+            )
+        ]
+        if len(rows) < 100:
+            widgets.append(buttons(editor("", {})))
+        else:
+            widgets.append(
+                dict(
+                    type="text",
+                    text=t("目標は100件までです。", "Limit of 100 Console goals reached."),
+                )
+            )
+        if nodes:
+            widgets.append(dict(type="tree", nodes=nodes))
+        self.sections.append(section("local", t("Consoleの目標", "Console goals"), *widgets))
+
     async def main(self):
+        await self.local_goals()
         t = self.t
         d = self.d
         if not d["available"]:
             if d["reason"] == "workspace":
-                return self.result(
-                    state="error", message=t("Workspace未設定", "Workspace unavailable")
-                )
+                return self.result()
             self.add(
                 "config",
                 t("目標ノートを設定", "Choose goals note"),
@@ -1054,7 +1189,7 @@ class View:
                 form=[field("note", t("保管庫内のパス", "Vault path"), required=True)],
             )
             self.sections.append(section("setup", "", dict(type="form", action="config")))
-            return self.result(state="setup")
+            return self.result()
         stats = []
         for days, r in (self.tree or d)["focus_rate"].items():
             stats.append(
@@ -1094,6 +1229,21 @@ class View:
                 **opts,
             )
         ]
+        state = await goal_tree_preview.status(self.ctx.server._settings_repo())
+        if state["store"] and not state["forced"]:
+            tools.append(
+                self.add(
+                    "layout",
+                    t("一覧に戻す", "Use flat list")
+                    if self.tree
+                    else t("目標の木を使う", "Use goal tree"),
+                    signature(state),
+                    ("layout", not self.tree),
+                    confirm=t(
+                        "全員の目標表示を切り替えますか？", "Switch the goal layout for everyone?"
+                    ),
+                )
+            )
         if self.tree:
             tools.append(self.ask(d["note"], whole=True))
             # Whole-tree refresh is visible in the report, outside the folded tools.
@@ -1699,6 +1849,31 @@ class View:
             args["workspace_path"] = g["projects"][0]["path"]
         return args
 
+    def talk(self, key, title, args):
+        """A new conversation about one goal, in the person's own words.
+
+        The token covers the destination only, so a refresh never rejects a draft.
+        """
+        t = self.t
+        return self.add(
+            key,
+            t("💬 AIに指示・相談", "💬 Talk to AI"),
+            token=signature(args),
+            operation=("quick", args),
+            form=[
+                field(
+                    "text",
+                    t(
+                        f"「{title[:60]}」についてAIに頼むこと・聞くこと",
+                        f"What to ask or tell AI about “{title[:60]}”",
+                    ),
+                    "multiline",
+                    required=True,
+                )
+            ],
+            submit=t("会話を始める", "Start conversation"),
+        )
+
     def quick(self, g, key, label):
         t = self.t
         args = self.work_args(g)
@@ -1993,6 +2168,7 @@ class Goals:
     titles = {"ja": "🧭 目標"}
 
     def __init__(self, tree):
+        self.local_lock = asyncio.Lock()
         self.advice = Advice()
         self.cycle = GoalCycle(tree)
 
@@ -2035,6 +2211,28 @@ class Goals:
         t = ctx.tr
         kind, args = ctx.data[a["id"]]
         v = a["values"]
+        if kind in ("local", "local-status"):
+            async with self.local_lock:
+                rows = json.loads(await ctx.get("local") or "{}")
+                if signature(rows) != a["token"]:
+                    raise ConflictError
+                if kind == "local-status":
+                    rows[args]["complete"] = not rows[args].get("complete", False)
+                else:
+                    title = v["title"].strip()
+                    outcome = v["done_when"].strip()
+                    if not title or len(title) > 160 or not outcome or len(outcome) > 480:
+                        raise BoardError(
+                            t(
+                                "目標は1〜160字、達成条件は1〜480字で入力してください。",
+                                "Use 1–160 characters for the title and 1–480 for the outcome.",
+                            )
+                        )
+                    rows.setdefault(args or uuid.uuid4().hex, {}).update(
+                        title=title, done_when=outcome
+                    )
+                await ctx.set("local", json.dumps(rows, ensure_ascii=False))
+            return [RELOAD]
         if kind == "schedule":
             await goal_schedule.save(ctx, args, v)
             self.advice.clear_events()
@@ -2067,6 +2265,9 @@ class Goals:
                     else t("分析中です", "Review in progress"),
                 ),
             ]
+        if kind == "layout":
+            await goal_tree_preview.choose(ctx.server._settings_repo(), args)
+            return [RELOAD]
         if kind == "axis":
             await ctx.set(*args)
         elif kind == "goal":
@@ -2093,13 +2294,16 @@ class Goals:
             if kind == "request":
                 goal = args.get(v.get("target"))
                 args = {"tags": ["goal:" + goal]} if goal else {}
+            send: dict[str, Any] = dict(args)
+            context = send.pop("context", "")
             text = v["text"].strip()
             first, _, rest = text.partition("\n")
-            args["title"] = first.strip()[:200]
+            send["title"] = first.strip()[:200]
             note = text if len(first.strip()) > 200 else rest.strip()
+            note = "\n\n".join(part for part in (note, context) if part)
             if note:
-                args["note"] = note
-            result = await ctx.start(**args)
+                send["note"] = note
+            result = await ctx.start(**send)
             if result.get("start_error"):
                 return [RELOAD, dict(type="toast", text=result["start_error"][:500])]
             return opened(result["item"])

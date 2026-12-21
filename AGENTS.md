@@ -4,6 +4,17 @@ Discord frontend for Claude Code CLI. **This is a framework (OSS library), not a
 
 **略称: ccdb** (claude-code-discord-bridge)
 
+## Product boundaries — check before design and release
+
+Read [ADR-0049](docs/adr/0049-goals-and-scheduled-work-in-console-6.md).
+A new user must be able to work toward a goal without a paid plugin or an external scheduler.
+
+- **Open-source Relay and Console** own goals, conversations, parallel work, scheduling, job controls, history, failure notifications, retries and optional adapters.
+- **Optional providers** such as Ebi Workspace own their memory, task conventions, daily reviews and safe storage operations. Use their documented interfaces. Keep proprietary implementations out of this repository.
+- **Operators** own job definitions, integrations, credentials, customer deployments and synchronization. Use synthetic fixtures and examples. Never assume the development machine's paths, services or data are available.
+
+Verify standalone use, opt-in integration and upgrade behavior. Distinguish a queued request from verified delivery. Preserve edits when a provider stops or work conflicts.
+
 ## Framework vs Instance
 
 - **claude-code-discord-bridge** (this repo) = reusable OSS framework. No personal config, no secrets, no server-specific logic.

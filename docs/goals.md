@@ -1,8 +1,29 @@
 # Goals in the Console
 
+When agents finish work all day, it is easy to stay busy and still miss what matters. Goals helps you check. Write down what you want in six months, in a few years or in your life, then see whether your daily work moves toward it. A single task needs no goal: ask for it in a conversation.
+
+A useful rhythm is ten minutes once a week: look at which goals got attention, choose what to focus on and drop what serves none of them. The Console alone keeps your goals and the conversations you start from them. Sorting other conversations under goals, the 7- and 30-day shares and the AI review need a [connected goals note](#connect-an-optional-workspace).
+
 ## Open and set up Goals
 
 Choose **🧭 Goals** at the top of the menu, press **g → o**, or visit `/#goals`. Old `/#page/goals-preview` links and saved browser preferences still work. Without a view in the URL, the Console opens your chosen home board. It falls back to Goals if the choice is missing or unavailable.
+
+### Start with Console alone
+
+1. Under **Console goals**, choose **＋ Add goal**. Enter something you want over months or years, and how you will know you are there. For example, “The office IT runs without me” is done when “I take two weeks off and nobody has to call me.”
+2. Choose **Save**. Anyone using this Console can see and edit these goals. Saving starts no AI work. Reopen Goals after a restart to see the same records in the Console settings database.
+3. Choose **Plan with AI** and confirm to start a conversation using your usual permissions and quota. The prompt includes the title and completion criteria and asks for a plan before taking action. This instruction does not restrict tools. Expand the goal to reopen a linked thread.
+   For a question or an instruction of your own, use **💬 Talk to AI**. Your message goes with the title and completion criteria.
+4. Use **Edit** to revise the record. Confirm **Mark achieved** when the criteria are met. **Reopen** reverses that change. Refresh before retrying a stale action.
+
+The board supports 100 Console goals, including completed ones, with titles up to 160 characters and criteria up to 480. Each goal shows up to ten linked conversations. Keep the settings database when upgrading. No Workspace, vault, scheduler or Board pages preview is required.
+
+To check for open work after marking goals achieved, run the
+[goal consistency check](routines.md#check-a-goal-without-starting-ai) in Automation.
+
+### Connect an optional Workspace
+
+Existing Console goals stay in their own section. Connecting a note never copies or merges them. The remaining sections describe note-backed goals.
 
 Set up Ebi Workspace and enter the vault path to your [goals note](console.md#goals). **＋ Add goal** writes to that note. To filter by area, group goal numbers near the top of the note.
 
@@ -20,6 +41,8 @@ For help, choose **Open** → **Refine with AI**. A new thread proposes before a
 
 ## Delegate and track work
 
+**💬 Talk to AI** on a goal opens an empty message for it. Send a question or an instruction to start a conversation linked to that goal. If the board refreshes while you write, the draft can still be sent.
+
 Goals and Focus share a capture box. Choose a workspace or leave placement automatic. You can also pin the task, attach files and select a goal. When you switch between Goals and Focus, your draft, attachments and selected goal stay in the box. Clear the goal before submitting if you no longer want to link the task to it.
 
 Check **AI starts right away** to start work or leave it unchecked to save a to-do. Press Ctrl+Enter (⌘+Enter on Mac) to submit. If submission fails, the draft stays in the box so you can retry.
@@ -32,6 +55,12 @@ Open **Projects and decisions** inside a goal to see milestones and open tasks. 
 
 For a new conversation, 🧑 asks for preparation only, ⏳ asks for a reminder draft and other tasks can run with AI. The owner marker takes precedence. These instructions guide the agent and do not change tool permissions. Mark the original owner task done after carrying it out. Secretary groups open work by overdue, today, next seven days and later or undated.
 
+## Switch layouts
+
+The [goal tree](adr/0042-build-the-goal-tree-from-the-workspace-folders.md) is the default for note-backed goals. Use **Use flat list** or **Use goal tree** under the activity tools to change the shared layout. Switching views preserves the note, folder metadata and existing links. Explicit placement edits can write a `goal:` line to a folder’s `AGENTS.md` or `status.md`.
+
+The original `console.preview.goal_tree` setting and `/console/api/preview/goal-tree` endpoint still work. An explicit `CCDB_CONSOLE_GOAL_TREE=1` forces the tree. Otherwise a saved on/off choice wins. With no saved choice, `CCDB_CONSOLE_GOAL_TREE=0` selects the flat layout. To undo a forced layout, unset the variable, restart and choose the desired view.
+
 ## Read the numbers
 
 Select a count to see running threads, threads done this week (approximately, based on finished threads updated since Monday) or pending decisions. **Thread activity and tools** shows the share of threads linked to goals over 7 and 30 days, counting threads you wrote in. These counts measure neither hours worked nor progress.
@@ -40,7 +69,7 @@ With the optional [local importer](../examples/monthly/README.md), goal details 
 
 ## Update progress and tasks
 
-With the [Goal tree preview](console.md#goal-tree-preview) on, choose **Reconcile all goals** under **AI review and next steps**. One tap starts the update without confirmation. It covers every goal, even when a filter hides some of them. The AI uses logs, conversations and repositories to update your workspace notes. While the update is running, choose **Open goals reconciliation** to follow the same conversation.
+In the goal tree, choose **Reconcile all goals** under **AI review and next steps**. Confirm to start the update. It covers every goal, even when a filter hides some of them. The AI uses logs, conversations and repositories to update your workspace notes. While the update is running, choose **Open goals reconciliation** to follow the same conversation.
 
 To limit the update to one pillar, context or folder, choose **Update** on its row and confirm.
 
@@ -52,7 +81,7 @@ The dashboard shows reports prepared for display in Console threads with their t
 
 The collapsed **Dates and focus** section lists up to two active goals, prioritizing deadlines or suggested starts within seven days, then recorded focus, then overdue dates. For a next milestone named `7 consecutive days`, count back including the deadline. Check whether work has already begun.
 
-With automatic triage available, opening Goals uses the same AI and normal quota to review all active goals together, even when filtering the display. It receives titles, focus, outcomes, dates and constraints, metric excerpts (including partial monthly observations), upcoming milestones and up to three related task excerpts per goal. Suggestions and analysis times stay in memory until restart. By default the board requests a new review when viewed after 24 hours. The first visible suggestion appears above the list. Suggestions never execute automatically. While waiting or if unavailable, the board shows records. Set `CCDB_CONSOLE_GOAL_ADVICE=0` to disable suggestions.
+With automatic triage available and **While open** selected, opening Goals uses the same AI and normal quota to review all active goals together, even when filtering the display. It receives titles, focus, outcomes, dates and constraints, metric excerpts (including partial monthly observations), upcoming milestones and up to three related task excerpts per goal. Suggestions and analysis times stay in memory until restart. Reviews default to manual. Saved preferences take precedence. The first visible suggestion appears above the list. Suggestions never execute automatically. While waiting or if unavailable, the board shows records. Set `CCDB_CONSOLE_GOAL_ADVICE=0` to disable suggestions.
 
 Choose **Discuss suggestion** to edit the message before starting a conversation linked to the goal. If the advice refreshes while you type and the discussion still targets the same goal, you can still send your edited message.
 
@@ -60,7 +89,7 @@ If the suggestion disappears or the goal changes and the form says **Not sent**,
 
 ### Choose when to review
 
-Open **Review settings** under the first suggestion. The settings apply to the whole Console and survive restarts. **While open** keeps the default behavior. **Off** allows manual reviews only. **On · background** uses the usual AI quota even with the browser closed. Choose an interval from 15 minutes to 24 hours and optionally set a daily start time in server local time. Save in the language you want for scheduled suggestions. The first background check runs on the next Workspace pass, normally within a minute. Failed or incomplete reviews retry after 15 minutes in automatic modes.
+Open **Review settings** under the first suggestion. The settings apply to the whole Console and survive restarts. **While open** checks for a review when viewed, normally every 24 hours. **Off** allows manual reviews only. **On · background** uses the usual AI quota even with the browser closed. Choose an interval from 15 minutes to 24 hours and optionally set a daily start time in server local time. Save in the language you want for scheduled suggestions. The first background check runs on the next Workspace pass, normally within a minute. Failed or incomplete reviews retry after 15 minutes in automatic modes.
 
 In background mode, you can also trigger a review after completing a linked thread or answering a linked decision card in the Console. Events within a minute are combined. The review uses fresh records and event types, without forwarding the reply text. **Last review** tracks the last complete result. **Next review** shows the scheduled start, which can move earlier after activity. **Review now** skips the interval and shares any review in progress. Reviews do not start work or edit notes.
 
@@ -72,4 +101,4 @@ To work on the record itself, choose **Open → Related notes and AI**. Open the
 
 ## Enable daily follow-up
 
-Goals works with **Board pages** off in developer previews. **Goal tree** shows the folder hierarchy. No schedule starts automatically. Turn on both previews and confirm **Enable daily follow-up** on an eligible goal with completion criteria. Daily research and drafting use normal permissions and quota. Turning off either preview pauses runs.
+Goals works with **Board pages** off. No schedule starts automatically. To use the optional daily follow-up feature, select the tree layout, enable **Board pages** in development previews and confirm **Enable daily follow-up** on an eligible goal with completion criteria. Daily research and drafting use normal permissions and quota. Switching to the flat list or turning off Board pages pauses runs.

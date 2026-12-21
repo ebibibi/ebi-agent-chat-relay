@@ -211,8 +211,8 @@ class GoalRoutes:
             holder["deliverables"] = self._deliverables(situations, ids)
         data["doing"] = self._doing(situations, listed)
         if await goal_tree_preview.active(getattr(self.server._backend_settings(), "repo", None)):
-            # ADR-0042 preview: the screen draws the goal tree instead of the dashboard.
-            # The key is absent when the preview is off, so the answer stays as it was.
+            # Keep the ADR-0042 wire key for clients predating the stable tree.
+            # The key is absent in flat layout, so the answer stays as it was.
             data["tree_preview"] = True
         return signed_response(data, since=request.rel_url.query.get("since"))
 

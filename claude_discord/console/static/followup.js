@@ -89,7 +89,7 @@ window.ConsoleFollowup = (() => {
     const chip = (on, text, onclick, disabled) => h("button", { type: "button", class: "chip" + (on ? " on" : ""),
       "aria-pressed": on ? "true" : "false", text, onclick, disabled });
     const draw = () => {
-      picker.element.replaceChildren(
+      picker.element.replaceChildren(...[
         picker.header(s.head),
         h("p", { class: "dim bp-note", text: s.title }),
         h("div", { class: "chips" },
@@ -105,7 +105,7 @@ window.ConsoleFollowup = (() => {
           }),
           chip(custom, s.custom, () => { custom = true; draw(); })),
         custom ? aiForm(s) : null,
-        custom ? h("p", { class: "dim bp-note", text: s.note }) : null);
+        custom ? h("p", { class: "dim bp-note", text: s.note }) : null].filter(Boolean));
     };
     draw();
     picker.mount(btn);

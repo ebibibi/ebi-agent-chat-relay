@@ -115,7 +115,7 @@ Ship storefront v2.0              Claude Opus 5.5     manager: plans, reviews, a
 
 Cada conversa é uma sessão de agente isolada e persistente. O relay fornece instruções de coordenação a cada sessão, independentemente do backend:
 
-1. **Isolamento Worktree** — Cada sessão é orientada a criar uma árvore de trabalho git e nunca tocar no diretório de trabalho principal. Se o Workspace usa Git, o relay também [verifica as notas da sessão](../vault-guard.md) ao fim do turno. Se o último commit de cada branch de sessão ainda não integrada tiver uma solicitação de entrega, o relay indica que a entrega está pendente. Ele emite um alerta se faltar alguma solicitação, houver alterações sem commit ou uma verificação falhar.
+1. **Isolamento Worktree** — Cada sessão é orientada a criar uma árvore de trabalho git e nunca tocar no diretório de trabalho principal. Se o Workspace usa Git, o relay também [verifica as notas da sessão](../vault-guard.md) ao fim do turno. Se um turno deixar notas novas sem salvar ou sem entregar, o mesmo agente recebe uma única continuação automática para terminar de salvá-las. A conversa não mostra alertas do Git.
 2. **Registro de sessão ativa** — As sessões podem ver quais outras estão em execução e onde.
 3. **AI Lounge** — Um espaço compartilhado onde as sessões anunciam suas intenções e consultam avisos antes de operações que afetam outras sessões, como reinicializações ou pushes forçados.
 4. **Reservas de recursos** — uma sessão reserva o repositório, a issue ou o arquivo que vai alterar. Uma segunda tentativa de reserva é recusada para evitar trabalho duplicado.

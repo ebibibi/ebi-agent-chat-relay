@@ -44,7 +44,7 @@ window.ConsoleThreadNotes = (() => {
     if (!body) return;
     if (!data.notes.length) { body.replaceChildren(h("p", { class: "dim", text: l.none })); return; }
     pane.querySelector(".tnotes-count").textContent = ` (${data.notes.length})`;
-    body.replaceChildren(
+    body.replaceChildren(...[
       data.since ? h("p", { class: "dim tnotes-since", text: l.since(shortDate(data.since)) }) : null,
       ...data.notes.map((n) => h("details", { class: "tnotes-note" },
         h("summary", {},
@@ -53,7 +53,7 @@ window.ConsoleThreadNotes = (() => {
           h("button", { type: "button", class: "btn ghost tnotes-open", text: l.open,
             onclick: (e) => { e.preventDefault(); window.ConsoleNotes.open(n.path); } })),
         diffLines(n.diff),
-        n.truncated ? h("p", { class: "dim", text: l.truncated }) : null)));
+        n.truncated ? h("p", { class: "dim", text: l.truncated }) : null))].filter(Boolean));
   }
 
   // Called from renderDetail on every redraw; builds once per item and loads when opened.

@@ -22,7 +22,7 @@ import json
 import logging
 import time
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from aiohttp import web
 
@@ -205,6 +205,28 @@ class GoalTreeCheckRoutes:
             return {item_id for _, item_id in await self.checks.all()}
         except Exception:
             return set()
+
+    async def review(self) -> Literal["success", "pending"]:
+        """Inspect existing records without submitting a prompt or editing a goal."""
+        repo = self.server._settings_repo()
+        raw = await repo.get("pull.goals-preview.local") if repo is not None else None
+        goals = json.loads(raw or "{}")
+        linked = {"target:" + key for key, row in goals.items() if row.get("complete")}
+        tree_enabled = self.server.workspace.root is not None and await self.tree.active()
+        if not linked and not tree_enabled:
+            return "success"
+        board = await self.server._board_items()
+        if any(
+            linked.intersection(item.get("tags") or ()) and item.get("status") != "done"
+            for item in board
+        ):
+            return "pending"
+        if tree_enabled:
+            exclude = await self.excluded_items()
+            report = await asyncio.to_thread(self._report, board, None, exclude)
+            if report["total"]:
+                return "pending"
+        return "success"
 
     async def _gather(self, node: str | None) -> tuple[dict[str, Any], dict[str, Any]]:
         board = await self.server._board_items()

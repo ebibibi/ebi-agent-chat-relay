@@ -18,6 +18,23 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 <sub>Every screenshot in this README uses fictional sample data. Regenerate them with
 [`scripts/readme_screenshots.cjs`](scripts/readme_screenshots.cjs).</sub>
 
+## New in [6.0](docs/releases/v6.0.0.md)
+
+**You finished twenty threads today. How many moved you toward what matters?** Agents make it easy
+to get a lot done, including work that leads nowhere you care about. Use
+[Goals](docs/goals.md) for what you want to be true in six months, in a few years or
+in your life, and check whether your days move toward it. A single task needs no goal.
+
+Save goals, plan with an agent and keep the linked conversations together in Ebi AI
+Console, with no plugins or external scheduler. Connect a goals note, such as one from
+the optional [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort
+conversations under your goals, see which goals got none in the last 30 days, and ask
+an agent what to focus on or drop this week. You decide.
+
+Open **Automation** to run a [goal consistency check](docs/routines.md) once
+or every day. It uses no model calls. You can also register trusted jobs,
+review run history and retry failures.
+
 ## Why people use it
 
 | | |
@@ -39,18 +56,19 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 Running several agents is easy; keeping track of them is the hard part. The console answers one
 question first: **"what do I do now?"**
 
-- **Goals** — Enter a request in the same box you use in Focus. Select a goal to link
+- **Workspace goals** — Enter a request in the same box you use in Focus. Select a goal to link
   the task to it. Check **AI starts right away** to start work on submission, or leave
   it unchecked to save a to-do.
   Choose **Social destinations** in the sidebar or with the gear next to **Post to social networks**.
-  This browser saves each network’s language choice (**Original**, **Japanese** or **English**).
+  For each network, choose one language or two in one post (such as **English → Japanese**),
+  and add your own instructions with ✏️. This browser saves the settings.
   Check the box for one request and confirm the original text, attachment count,
-  destinations and any language choices. When work starts, the agent uses its
+  destinations, languages and instructions. When work starts, the agent uses its
   existing integrations to publish. Check the thread for results.
   In **Goals and outcomes**, answer decision cards directly below each goal’s success criteria.
   Select **All** in the axis filter to see **Unlinked decisions** for work without a goal.
-  With the **Goal tree** preview on, **Reconcile all goals** under **AI review and next steps**
-  immediately starts updating progress and tasks for every goal, even in a filtered view.
+  In the **Goal tree**, choose **Reconcile all goals** under **AI review and next steps**.
+  Confirm to update progress and tasks for every goal, even in a filtered view.
   Select **Review goals with AI** and confirm to start
   a conversation using your normal AI allowance. The agent reviews recent work, suggests
   what to prioritize or defer, and asks for approval before editing your goals note.
@@ -61,7 +79,7 @@ question first: **"what do I do now?"**
   focus without calling AI.
   Open a goal to see its completion criteria, due date, milestones and linked Workspace tasks.
   You can open a task’s thread, delegate the task, check it off or add another task.
-  Goals can embed HTTPS dashboards from origins you allow. The 7- and 30-day breakdowns
+  Dashboards named in the note appear as links. The 7- and 30-day breakdowns
   show the share of threads linked to goals, not time spent or progress toward completion.
 - **Focus view** — a cheap, tool-less model reads each thread with new activity and fills in
   priority, due date, the next step and whether it needs a particular place (📍 office, home).
@@ -197,8 +215,8 @@ every one of them, regardless of backend:
 
 1. **Worktree isolation** — every session is told to create a git worktree and never touch the
    main working directory. For a Git-backed Workspace, the relay also [checks session notes](docs/vault-guard.md)
-   at turn end. If every pending commit at a session branch tip has a delivery request, the relay
-   reports pending delivery. Missing requests, uncommitted edits or failed checks trigger a warning.
+   at turn end. If a turn leaves new notes unsaved or undelivered, the same agent gets one automatic
+   continuation to finish saving them. The conversation shows no Git warnings.
 2. **Active session registry** — sessions can see who else is running and where.
 3. **AI Lounge** — a shared breakroom where sessions announce intent before acting, and which they
    check before disruptive operations such as restarts or force pushes.

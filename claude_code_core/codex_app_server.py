@@ -314,6 +314,7 @@ class AppServerSession:
                         message_type=MessageType.RESULT,
                         is_complete=True,
                         error=error,
+                        interrupted=turn.get("status") == "interrupted",
                         input_tokens=self._usage.get("inputTokens"),
                         output_tokens=self._usage.get("outputTokens"),
                         cache_read_tokens=self._usage.get("cachedInputTokens"),

@@ -34,6 +34,7 @@ from claude_code_core.account_pool import HOME_ENV_VAR
 from claude_code_core.async_tasks import cancel_and_wait
 from claude_code_core.attention_repo import AttentionRecorder
 
+from .. import workspace_adapter
 from ..account_turns import session_home
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
 from ..commands import CONSOLE, CommandContext, CommandRegistry, default_registry
@@ -44,10 +45,13 @@ from ..decision_request import card_closed_note
 from ..human_activity import note_human_activity
 from ..message_actions import message_actions
 from ..notice_kinds import NOTICE_ORIGIN
+from ..routines import Engine as RoutineEngine
+from ..server_shutdown import STOP_GRACE_SECONDS
 from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
+from ..version import running_version
 from . import board_slots, handoff, placement, pull_boards
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
@@ -582,6 +586,20 @@ class ConsoleServer:
         r.add_post(f"{API_PREFIX}/places", self.place_add)
         r.add_patch(f"{API_PREFIX}/places", self.place_rename)
         r.add_delete(f"{API_PREFIX}/places", self.place_delete)
+
+        async def routine_alert(key: str, status: str) -> None:
+            if self.push is not None:
+                await self.push.routine_failure(key, status)
+
+        self._routines = RoutineEngine(self.work_repo.db_path, routine_alert)
+        self._routines.add(
+            "goal-check",
+            tree_routes.check.review,
+            name="Goal consistency check",
+            interval_seconds=86400,
+        )
+        workspace_adapter.register_workspace_delivery(self._routines.add)
+        self._routines.register(app, API_PREFIX)
         AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
@@ -703,18 +721,25 @@ class ConsoleServer:
         return await handler(request)
 
     async def start(self) -> None:
-        self._runner = web.AppRunner(self.app)
-        await self._runner.setup()
-        site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
-        await site.start()
-        logger.info("Ebi AI Console started: http://%s:%d", self.host, self.port)
-        if self.workspace.root is not None and self._records_task is None:
-            self._records_task = asyncio.ensure_future(self._records_loop())
-        self._start_decision_defaults()
-        if self.night_shift is not None:
-            self.night_shift.start()
-        if self.push is not None:
-            self.push.start()
+        self._runner = web.AppRunner(self.app, shutdown_timeout=STOP_GRACE_SECONDS)
+        try:
+            await self._runner.setup()
+            site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
+            await site.start()
+            logger.info("Ebi AI Console started: http://%s:%d", self.host, self.port)
+            if self.workspace.root is not None and self._records_task is None:
+                self._records_task = asyncio.ensure_future(self._records_loop())
+            self._start_decision_defaults()
+            if self.night_shift is not None:
+                self.night_shift.start()
+            if self.push is not None:
+                self.push.start()
+            self._routines.start_timer()
+        except BaseException:
+            # AppRunner.setup may already hold the routine database lock.
+            await self.stop()
+            self._runner = None
+            raise
 
     async def _decision_policy(self) -> DefaultPolicy | None:
         """The owner's approved scopes: the scope file and the Console switches (#1759)."""
@@ -1019,7 +1044,9 @@ class ConsoleServer:
 
     # -- reads -------------------------------------------------------------
     async def me(self, request: web.Request) -> web.Response:
-        return web.json_response({"identity": request[IDENTITY], "ui": ui_defaults()})
+        return web.json_response(
+            {"identity": request[IDENTITY], "ui": ui_defaults(), "version": running_version()}
+        )
 
     async def html_brief(self, request: web.Request) -> web.Response:
         """The 📄 button's text (see :mod:`.html_brief`)."""

@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 function setup() {
   const source = fs.readFileSync('claude_discord/console/static/app.js','utf8');
-  const begin = source.indexOf('function socialTargets()') >= 0 ? source.indexOf('function socialTargets()') : source.indexOf('async function capture(text)');
+  const begin = source.indexOf('// Capture submission is locked');
   const code = source.slice(begin, source.indexOf('// The capture box', begin));
   let release, calls = 0;
   const form = {setAttribute(k,v) {this[k]=v;},querySelectorAll:() => []};
@@ -82,19 +82,26 @@ test('an unpinned capture does not send a pin',async()=>{
   assert.equal('pinned' in f.bodies[0],false);
 });
 
-test('social posting needs a selected network and explicit confirmation for each capture',async()=>{
+function setupSocial(settings, lang='ja') {
   const f=setup();
   f.elements['capture-social']={checked:true};
-  let saved='', opened=false;
-  f.ctx.localStorage={getItem:()=>saved};
-  f.ctx.editSocialTargets=()=>{opened=true;};
+  Object.assign(f.ctx,{LANG:lang,localStorage:{getItem:key=>settings[key] ?? null}});
+  vm.runInContext(fs.readFileSync('claude_discord/console/static/social.js','utf8'),f.ctx);
+  f.ctx.ConsoleSocial=f.ctx.window.ConsoleSocial;
+  return f;
+}
+
+test('social posting needs a selected network and explicit confirmation for each capture',async()=>{
+  const settings={}, f=setupSocial(settings,'en');
+  let opened=false;
+  f.ctx.window.ConsoleSocial.edit=()=>{opened=true;};
   assert.equal(await f.ctx.capture('task'),false);
   assert.equal(opened,true);
-  saved='X,unknown,Threads';
-  f.ctx.T.social_confirm=(targets,n)=>targets+' '+n;
-  f.ctx.T.social_title=targets=>'Publish only to '+targets;
+  settings.socialTargets='X,unknown,Threads';
   f.ctx.window.confirm=message=>{
-    assert.equal(message,'X, Threads 0\n\ntask');
+    assert.match(message,/- X: Original\n- Threads: Original\n/);
+    assert.doesNotMatch(message,/unknown/);
+    assert.ok(message.endsWith('\n\ntask'));
     return false;
   };
   assert.equal(await f.ctx.capture('task'),false);
@@ -104,26 +111,45 @@ test('social posting needs a selected network and explicit confirmation for each
   f.ctx.autostart=()=>false;
   const promise=f.ctx.capture('task'); f.release();
   assert.equal(await promise,true);
-  assert.equal(f.bodies[0].title,'Publish only to X, Threads');
-  assert.equal(f.bodies[0].note,'task');
+  assert.match(f.bodies[0].title,/only to X, Threads/);
+  assert.ok(f.bodies[0].note.endsWith('\ntask'));
   assert.equal(f.bodies[0].start,false);
   assert.equal(f.elements['capture-social'].checked,false);
 });
 
-test('social confirmation and prompt share only the selected networks and their languages', async()=>{
-  const f=setup();
-  f.elements['capture-social']={checked:true};
-  f.ctx.LANG='ja';
-  const settings={socialTargets:'X,Threads,Discord', 'socialLanguage:X':'ja',
-    'socialLanguage:Threads':'en', 'socialLanguage:Facebook':'en', 'socialLanguage:Discord':'invalid'};
-  f.ctx.localStorage={getItem:key=>settings[key]};
-  f.ctx.T.social_confirm=f.ctx.T.social_title=targets=>targets;
+test('one post can carry two languages in order, with instructions, and saved choices still apply',async()=>{
+  const f=setupSocial({socialTargets:'X,Threads,LinkedIn,Discord','socialLanguage:X':'ja',
+    'socialLanguage:LinkedIn':'en+ja','socialNote:LinkedIn':' 間に区切り線\nを入れる ',
+    'socialLanguage:Facebook':'en','socialNote:Facebook':'未選択','socialLanguage:Discord':'invalid'});
   let confirmed;
   f.ctx.window.confirm=message=>{confirmed=message; return true;};
-  const promise=f.ctx.capture('task'); f.release();
+  f.ctx.window.ConsolePaste.prepareText=async(text,files)=>({text,files});
+  const promise=f.ctx.capture('一行目\n\n二行目');
   assert.equal(await promise,true);
-  const targets='X（日本語）, Threads（英語）, Discord（原文）';
-  assert.equal(confirmed,targets+'\n\ntask');
-  assert.equal(f.bodies[0].title,targets);
-  assert.equal(f.bodies[0].note,'task');
+  const rows='- X: 日本語\n- Threads: 原文\n'+
+    '- LinkedIn: 英語 → 日本語（この順で1つの投稿にまとめる）／指示: 間に区切り線 を入れる\n- Discord: 原文';
+  assert.ok(confirmed.includes(rows));
+  assert.ok(f.bodies[0].note.includes(rows));
+  assert.doesNotMatch(f.bodies[0].note,/Facebook|未選択/);
+  assert.ok(f.bodies[0].note.endsWith('\n一行目\n\n二行目'));
+});
+
+test('every network with languages and instructions fits the server limits',async()=>{
+  for (const lang of ['ja','en']) {
+    const names=['Bluesky','X','Threads','LinkedIn','Instagram','Facebook','Mastodon','Discord','Substack Notes'];
+    const settings={socialTargets:names.join(',')};
+    for (const name of names) Object.assign(settings,{['socialLanguage:'+name]:'en+ja',['socialNote:'+name]:'x'.repeat(500)});
+    const f=setupSocial(settings,lang);
+    f.ctx.window.confirm=()=>true;
+    let limit;
+    f.ctx.window.ConsolePaste.prepareText=async(text,files,max)=>{limit=max;return {text:'converted',files:['u']};};
+    assert.equal(await f.ctx.capture('y'.repeat(3900)),true);
+    const {title,note,files}=f.bodies[0];
+    assert.ok(title.length<=200,`${lang}: title is ${title.length}`);
+    assert.ok(limit>0 && title.length+note.length<=4000);
+    // The conditions stay in the request; only the post itself moves to the file.
+    assert.match(note,/Substack Notes/);
+    assert.match(note,/message\.txt/);
+    assert.deepEqual(Array.from(files),['u']);
+  }
 });
