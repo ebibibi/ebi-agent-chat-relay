@@ -1,4 +1,4 @@
-// Which AI each automation job runs on (ADR-0027). Opened from the nav ("⚙️ Automation AI"):
+// Which AI each automation job runs on (ADR-0027). Opened from the nav ("⚙️ Automation"):
 // every job the scheduler lists, with "use the default", "follow the master" (the AI you use
 // interactively), or a fixed backend with an optional model and effort, plus the AI its last
 // run actually got. Saving replaces the whole policy; the server refuses it if any row is
@@ -10,8 +10,8 @@ window.ConsoleAutomation = (() => {
   const INHERIT = "", MASTER = "master";
   const ja = () => document.documentElement.lang === "ja";
   const L = () => ja() ? {
-    nav: "⚙️ 自動化のAI", title: "自動化ジョブのAI",
-    lead: "ジョブごとに使うAIを選びます。会話で使う既定AIとは別です。次の実行から効きます（元に戻せます）。",
+    nav: "⚙️ 自動化", title: "自動化ジョブのAI",
+    lead: "外部連携ジョブごとに使うAIを選びます。会話で使う既定AIとは別です。次の実行から効きます（元に戻せます）。",
     unsaved: "まだ保存していません。いまは scheduler 側の控えファイルの設定で動いています。保存するとこちらが正本になります。",
     master: "マスター（会話の既定）", def: "指定のないジョブ", inherit: "既定に従う", follow: "マスターに従う",
     model: "モデル（空＝そのAIの既定）", effort: "effort", last: "前回", never: "まだ記録なし",
@@ -20,8 +20,8 @@ window.ConsoleAutomation = (() => {
     close: "閉じる", job: "ジョブ", ai: "使うAI",
     direct: "未対応：スクリプトがAIを直接呼んでいるので、この設定はまだ効きません",
   } : {
-    nav: "⚙️ Automation AI", title: "AI for automation jobs",
-    lead: "Choose the AI each job runs on, separately from the default you chat with. Applies from the next run (reversible).",
+    nav: "⚙️ Automation", title: "AI for automation jobs",
+    lead: "Choose the AI for external jobs, separately from the default you chat with. Applies from the next run (reversible).",
     unsaved: "Not saved yet: jobs currently follow the scheduler's fallback file. Saving makes this the source of truth.",
     master: "Master (your chat default)", def: "Jobs without their own choice", inherit: "Use the default", follow: "Follow the master",
     model: "Model (empty = that AI's default)", effort: "effort", last: "Last run", never: "no run recorded yet",
@@ -68,10 +68,125 @@ window.ConsoleAutomation = (() => {
     return { el: h("span", { class: "auto-picker" }, choice, model, models, effort), value };
   }
 
-  async function show() {
+  const words = (en, jp) => ja() ? jp : en;
+  const action = (text, onclick) => h("button", { type: "button", class: "btn", text, onclick });
+  const statuses = {
+    running: ["Running", "実行中"], success: ["Succeeded", "成功"], pending: ["Pending review", "保留・要確認"],
+    failed: ["Failed", "失敗"], timeout: ["Timed out", "タイムアウト"], cancelled: ["Cancelled", "キャンセル"],
+    interrupted: ["Interrupted", "中断"],
+  };
+  const status = (key) => statuses[key] ? words(...statuses[key]) : key;
+  const stamp = (iso) => iso ? h("time", { datetime: iso,
+    text: new Date(iso).toLocaleString(document.documentElement.lang) }) : "—";
+
+  // Refresh only this section. Changing a routine must preserve unsaved AI choices.
+  function routines() {
+    const path = "/automation/routines";
+    const notice = h("div", { role: "status" });
+    const alerts = h("div", { class: "auto-warn", role: "status" });
+    const list = h("div");
+    const refresh = action(words("Refresh", "更新"), () => load());
+    const section = h("section", { class: "auto-routines" },
+      h("div", { class: "auto-head" }, h("h2", { text: words("Built-in schedules", "内蔵の定期実行") }), refresh),
+      h("p", { class: "dim", text: words("Local time · Run once also works while paused and does not enable the schedule.",
+        "時刻は端末の現地時間です。停止中も単発実行でき、停止設定は維持されます。") }), notice, alerts, list);
+    function row(job, open) {
+      const last = job.history[0];
+      const state = job.running ? "running" : last?.status;
+      const failed = ["failed", "timeout", "interrupted"].includes(state);
+      const hint = state === "pending"
+        ? words("Review the job output. No automatic retry.", "処理結果を確認してください。保留時の自動再試行はありません。")
+        : failed ? words("Check the job logs and any partial results before retrying.",
+          "ログと処理済みの内容を確認してから再試行してください。") : "";
+      const url = path + "/" + encodeURIComponent(job.id);
+      const pause = job.running;
+      const toggle = action(pause ? words("Cancel and pause", "中断して停止") :
+        job.enabled ? words("Pause", "停止") : words("Enable", "有効にする"), () => {
+        if (pause && !confirm(words("Cancel the current run and pause this schedule?", "実行を中断し、定期実行を停止しますか？"))) return;
+        load(url, { method: "PUT", body: { enabled: !pause && !job.enabled } });
+      });
+      const run = action(failed ? words("Retry once", "1回再試行") : words("Run once", "1回実行"),
+        () => load(url + "/run", { method: "POST", body: {} }));
+      run.disabled = job.running;
+      const secs = job.interval_seconds;
+      const interval = secs % 3600 === 0 ? secs / 3600 + words(" h", "時間") :
+        secs % 60 === 0 ? secs / 60 + words(" min", "分") : secs + words(" s", "秒");
+      return h("article", { "data-id": job.id },
+        h("strong", { text: job.name }),
+        h("div", { class: "dim", text: [job.id, job.enabled ? words("Enabled", "有効") : words("Paused", "停止中"),
+          words("Every " + interval, interval + "ごと")].join(" · ") }),
+        h("div", {}, words("Next · ", "次回 · "), stamp(job.enabled && job.next_run_at)),
+        h("div", { class: hint ? "auto-warn" : "" }, hint ? "⚠ " : "",
+          state ? status(state) : L().never, last ? " · " : "", last ? stamp(last.started_at) : ""),
+        hint ? h("p", { text: hint }) : null,
+        h("div", { class: "auto-actions" }, toggle, run),
+        h("details", { open }, h("summary", { text: words("Run history", "実行履歴") + " (" + job.history.length + ")" }),
+          h("p", { class: "dim", text: words("Timeout (s) · ", "制限時間（秒） · ") + job.timeout_seconds +
+            words(" / Retries · ", " / 再試行回数 · ") + job.retries }),
+          h("ol", {}, job.history.map(r => h("li", {}, status(r.status), words(" · Attempt ", " · 試行 "), r.attempt,
+            h("div", { class: "dim" }, stamp(r.started_at), " → ", stamp(r.finished_at)))))));
+    }
+    async function load(url, options) {
+      if (section.inert) return;
+      section.inert = true;
+      notice.textContent = "…";
+      let message = "";
+      if (url) {
+        try {
+          await api(url, options);
+          message = words("Request accepted.", "操作を受け付けました。");
+        } catch (err) {
+          message = err.status === 409 ? words("Already running. Refresh to check progress.", "すでに実行中です。更新で進捗を確認できます。")
+            : words("Check the current state before trying again. ", "現在の状態を確認してから再操作してください。") + err.message;
+        }
+      }
+      try {
+        const data = await api(path);
+        const open = new Set([...list.querySelectorAll("details[open]")].map(d => d.parentElement.dataset.id));
+        const jobs = data.routines;
+        const issues = jobs.filter(job => !job.running &&
+          ["pending", "failed", "timeout", "interrupted"].includes(job.history[0]?.status));
+        alerts.textContent = issues.length ? words("⚠ Check these jobs · ", "⚠ 要確認 · ") +
+          issues.map(job => job.id).join(", ") : "";
+        list.replaceChildren(...jobs.map(job => row(job, open.has(job.id))));
+        if (!jobs.length) list.append(words("No routines registered. An administrator can register jobs at startup.",
+          "登録済みのジョブはありません。管理者が起動時に登録できます。"));
+      } catch {
+        alerts.textContent = "";
+        list.replaceChildren();
+        message += words(" Could not load schedules. Try Refresh.", " 定期実行を取得できません。更新してください。");
+      } finally {
+        section.inert = false;
+        notice.textContent = message;
+      }
+    }
+    load();
+    return section;
+  }
+
+  function show() {
     const overlay = $("help");
+    const policy = h("section", { class: "auto-policy" });
+    const card = h("div", { class: "card automation", onclick: e => e.stopPropagation() },
+      h("div", { class: "auto-head" }, h("h2", { text: L().nav }),
+        h("button", { class: "icon-btn", type: "button", "aria-label": L().close, text: "×",
+          onclick: () => { overlay.hidden = true; overlay.dataset.mode = ""; } })),
+      routines(), policy);
+    overlay.dataset.mode = "automation";
+    overlay.hidden = false;
+    overlay.replaceChildren(card);
+    loadPolicy(policy);
+  }
+
+  async function loadPolicy(policy) {
+    policy.textContent = L().title + " …";
     let data;
-    try { data = await api("/automation/jobs"); } catch (err) { toast(err.message); return; }
+    try { data = await api("/automation/jobs"); }
+    catch {
+      policy.replaceChildren(words("AI settings unavailable. ", "AI設定を取得できません。"),
+        action(words("Refresh", "更新"), () => loadPolicy(policy)));
+      return;
+    }
     const t = L();
     const defaultPicker = picker(data.default || { mode: MASTER }, data.backends, { allowInherit: false });
     const rows = data.jobs.map((job) => {
@@ -100,15 +215,12 @@ window.ConsoleAutomation = (() => {
       try {
         await api("/automation/ai-policy", { method: "PUT", body: { default: defaultPicker.value(), jobs } });
         toast(`✅ ${t.saved}`);
-        show();
+        loadPolicy(policy);
       } catch (err) { toast(err.message); }
     };
-    const card = h("div", { class: "card automation", onclick: (e) => e.stopPropagation() },
-      h("div", { class: "auto-head" }, h("h2", { text: t.title }),
-        h("button", { class: "icon-btn", type: "button", "aria-label": t.close, text: "×",
-          onclick: () => { overlay.hidden = true; overlay.dataset.mode = ""; } })),
+    policy.replaceChildren(h("h2", { text: t.title }),
       h("p", { class: "dim", text: t.lead }),
-      data.configured ? null : h("p", { class: "auto-warn", text: t.unsaved }),
+      data.configured || !rows.length ? null : h("p", { class: "auto-warn", text: t.unsaved }),
       data.jobs_error ? h("p", { class: "auto-warn", text: t.jobsError }) : null,
       h("p", {}, h("strong", { text: `${t.master}: ` }), summary(data.master)),
       h("div", { class: "auto-default" }, h("strong", { text: `${t.def}: ` }), defaultPicker.el),
@@ -117,9 +229,6 @@ window.ConsoleAutomation = (() => {
         h("thead", {}, h("tr", {}, h("th", { text: t.job }), h("th", { text: t.ai }))),
         h("tbody", {}, rows.map((r) => r.tr)))),
       h("div", { class: "auth-actions" }, h("button", { class: "btn primary", type: "button", text: t.save, onclick: save })));
-    overlay.dataset.mode = "automation";
-    overlay.hidden = false;
-    overlay.replaceChildren(card);
   }
 
   function nav() {
