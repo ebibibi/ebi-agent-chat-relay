@@ -224,10 +224,13 @@ window.ConsoleAutomation = (() => {
       data.jobs_error ? h("p", { class: "auto-warn", text: t.jobsError }) : null,
       h("p", {}, h("strong", { text: `${t.master}: ` }), summary(data.master)),
       h("div", { class: "auto-default" }, h("strong", { text: `${t.def}: ` }), defaultPicker.el),
-      search,
-      h("div", { class: "auto-scroll" }, h("table", { class: "auto-table" },
+      rows.length ? search : null,
+      !rows.length && !data.jobs_error ? h("p", { text: words(
+        "No external jobs listed. External integration is optional. You can still set a default AI for future jobs.",
+        "外部ジョブはありません。外部連携は任意です。今後の外部ジョブ用に既定のAIを設定できます。") }) : null,
+      rows.length ? h("div", { class: "auto-scroll" }, h("table", { class: "auto-table" },
         h("thead", {}, h("tr", {}, h("th", { text: t.job }), h("th", { text: t.ai }))),
-        h("tbody", {}, rows.map((r) => r.tr)))),
+        h("tbody", {}, rows.map((r) => r.tr)))) : null,
       h("div", { class: "auth-actions" }, h("button", { class: "btn primary", type: "button", text: t.save, onclick: save })));
   }
 
