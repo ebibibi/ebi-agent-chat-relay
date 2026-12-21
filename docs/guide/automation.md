@@ -2,6 +2,14 @@
 
 ← Back to the [README](../../README.md) · [What You Can Do](features.md) · [Feature Reference](reference.md) · [Getting Started](getting-started.md) · **Automation, Scheduler & REST API** · [Architecture & Project Background](architecture.md)
 
+## Built-in schedules in Console
+
+Open **⚙️ Automation → Built-in schedules**. An administrator registers trusted jobs at startup. No external scheduler or Workspace is required. You cannot enter a command or path here. The AI settings below the list apply separately to external jobs.
+
+- **Enable** starts the schedule. **Pause** stops future runs. **Cancel and pause** also requests cancellation of the active run. It cannot undo work already done.
+- **Run once** works even while paused. **Refresh** shows the next run and latest result in your device's local time. Expand **Run history** for start and finish times, attempts and timeout settings.
+- **Pending review** means you should inspect the job output. The regular schedule continues without an automatic retry for that result. After a failure, timeout or interruption, check logs and partial results before **Retry once** to avoid repeating side effects. If a run is already active, refresh instead of submitting again.
+
 ## GitHub + Claude Code Automation
 
 ### Example: Automated Documentation Sync
