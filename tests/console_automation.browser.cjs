@@ -92,6 +92,7 @@ for (const [lang, width] of [['en', 1280], ['ja', 360]]) test('built-in routines
   await panel.locator('summary').click();
   assert.equal(await panel.locator('li').count(),2);
   assert.match(await panel.innerText(),lang==='ja'?/失敗/:/Failed/);
+  assert.match(await panel.innerText(),lang==='ja'?/10分ごと/:/Every 10 min/);
   assert.equal(await panel.locator('time').first().getAttribute('datetime'),at);
   assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && !el.querySelector('input,textarea,report')));
   await button('Pause','停止').click();
@@ -118,4 +119,24 @@ for (const [lang, width] of [['en', 1280], ['ja', 360]]) test('built-in routines
     ['PUT',base+'/report',{enabled:false},'1'], ['PUT',base+'/report',{enabled:true},'1']
   ]);
   assert.deepEqual(errors,[]);
+});
+
+test('no registered routines or external jobs still allows choosing a default AI', async t => {
+  const browser = await launchBrowser(t);
+  const page = await browser.newPage();
+  page.setDefaultTimeout(3000);
+  await routeConsole(page, (route, {pathname}) => {
+    const json = pathname.endsWith('/automation/jobs') ? {...JOBS, jobs:[]} :
+      pathname.endsWith('/automation/routines') ? {routines:[]} :
+      pathname.endsWith('/board') ? {items:[],slots:{},places:[]} :
+      pathname.endsWith('/usage') ? {now:1,backends:[]} : {};
+    return route.fulfill({json});
+  });
+  await page.goto('http://console.test/?lang=en');
+  await page.locator('.nav-automation').first().evaluate(b => b.click());
+  await page.locator('.auto-default select.auto-choice').waitFor();
+  const card = page.locator('.card.automation');
+  assert.match(await card.innerText(), /No external jobs/);
+  assert.equal(await card.locator('table, input[type=search]').count(), 0);
+  await card.getByText(/No routines registered/).waitFor();
 });
