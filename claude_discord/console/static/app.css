@@ -155,6 +155,7 @@ button.slash-now:hover { border-color: var(--accent); }
 .capture #capture-send { flex: none; }
 .capture .capture-options { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .capture .autostart { flex: none; font-size: 12px; color: var(--dim); cursor: pointer; white-space: nowrap; }
+.capture .autostart, .capture .autostart label { display: flex; align-items: center; gap: 3px; }
 .capture #capture-input:focus { outline: none; border-color: var(--accent); border-style: solid; min-height: 84px; }
 
 .list { list-style: none; margin: 0; padding: 4px 0; overflow-y: auto; flex: 1; min-height: 0; }
