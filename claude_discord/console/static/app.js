@@ -291,8 +291,11 @@ async function pollBoard() {
   const mine = pollStarted = Date.now();
   try { await refresh(); } finally { if (pollStarted === mine) pollStarted = 0; }
 }
+let boardAsked = 0, boardShown = 0;
 async function refresh() {
   let boardResponseReceived = false;
+  const mine = ++boardAsked;
+  const openWhenAsked = state.open;
   try {
     const allDone = wantsAllDone();
     // The signature is for one scope; switching scope must bring the whole list.
@@ -300,6 +303,9 @@ async function refresh() {
     // Changes apply to the list this request was made from; another refresh may replace it meanwhile.
     const base = state.items.slice();
     const data = await api(boardPath(allDone));
+    // Requests overlap: an answer older than the list on screen would undo it.
+    if (mine < boardShown) return;
+    boardShown = mine;
     if (data?.delta) {
       data.items = window.ConsoleBoardDelta.merge(base, data.delta);
       if (!data.items) { state.boardSig = ""; return refresh(); }
@@ -357,7 +363,8 @@ async function refresh() {
       window.ConsoleBackend.loadDefaults();
       if (window.ConsolePush) window.ConsolePush.load();
     }
-    if (state.open && !state.byId.has(state.open)) state.open = null;
+    // An item opened since the request may be newer than this answer.
+    if (state.open === openWhenAsked && !state.byId.has(state.open)) state.open = null;
     // Whatever is on screen is being read.
     if (state.open && !document.hidden) markSeen(state.open);
     pruneSeen();
@@ -1332,9 +1339,9 @@ async function openItem(id, { keepScroll = false } = {}) {
   render();
   if (!keepScroll) revealSelection();
   let item = state.byId.get(id);
-  if (!item && state.boardAllDone === false) {
-    // Linked but not on the polled board: an old finished item. Fetch all, then look again.
-    state.fetchAllFor = id;
+  if (!item) {
+    // Not on the board: just started, or an old finished item the poll leaves out. Fetch, look again.
+    if (state.boardAllDone === false) state.fetchAllFor = id;
     await refresh();
     if (state.open !== id) return;
     item = state.byId.get(id);

@@ -36,6 +36,7 @@ async function reply(turn) {
 
 async function openThread() {
   await page.goto(`${BASE}/#focus/t${state.thread}`);
+  await page.reload(); // up to v5.4.39 an answer still under way could close the conversation again
   await page.locator('#reply').waitFor();
 }
 
@@ -100,6 +101,7 @@ async function talkAboutGoal() {
   const dialog = page.locator('dialog.pb-dialog[open]');
   await dialog.locator('textarea').fill('What should I do first?');
   await dialog.getByRole('button', {name: 'Start conversation'}).click();
+  await page.locator('#reply').waitFor({timeout: 5000}); // at once, not with the next poll (8 s)
   await reply(1);
   // The tag that links them is bookkeeping, not something a person sorts work by.
   await page.goto(`${BASE}/#recent`);

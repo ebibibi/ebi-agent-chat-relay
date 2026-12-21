@@ -30,6 +30,8 @@ See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollb
 - A conversation opened before its first message was stored now fills in by itself, even when
   the whole turn was very short; tags that only link a conversation to a goal stay out
   of the menu and the list (#2298).
+- A conversation started from a goal opens at once instead of with the next refresh, up to 8 seconds
+  later, and a late answer from the server no longer closes it (#2298).
 - Editing a long note opened from a task now always starts at that task (#2293).
 - The word "null" no longer appears in Automation and four other panels, nor "Nothing here" under the
   Workspace tasks in Focus (#2297).
