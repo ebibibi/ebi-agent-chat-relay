@@ -40,6 +40,12 @@ python3 scripts/docs_translation.py pending
 ```
 
 Read each English source and update the corresponding file in the locale.
+Screenshots follow the interface language. When `docs/images/<set>/ja/` has an image with the
+same name as the English one (for example `images/guide/ja/goals-console.png` for
+`images/guide/en/goals-console.png`), Japanese pages use it. The other locales keep the English
+images, because the Console interface is available in English and Japanese only.
+Regenerate the guide screenshots with `scripts/docs_screenshots/run.sh` and the README ones with
+`scripts/readme_screenshots.cjs`. Both use fictional sample data only.
 Use the old source digest to locate the previously translated English version
 in Git history when working incrementally. Preserve code blocks exactly.
 Adjust relative links and heading fragments for the actual destination.

@@ -25,15 +25,24 @@ to get a lot done, including work that leads nowhere you care about. Use
 [Goals](docs/goals.md) for what you want to be true in six months, in a few years or
 in your life, and check whether your days move toward it. A single task needs no goal.
 
-Save goals, plan with an agent and keep the linked conversations together in Ebi AI
-Console, with no plugins or external scheduler. Connect a goals note, such as one from
-the optional [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort
-conversations under your goals, see which goals got none in the last 30 days, and ask
-an agent what to focus on or drop this week. You decide.
+![Goals: the share of your conversations that served a goal over 7 and 30 days, and each goal with its project, milestone and next action](docs/images/guide/en/goals-activity.png)
 
-Open **Automation** to run a [goal consistency check](docs/routines.md) once
-or every day. It uses no model calls. You can also register trusted jobs,
-review run history and retry failures.
+- **🧭 Goals without plugins.** Save goals and what done looks like, then choose **Plan with AI**
+  or **💬 Talk to AI**. Conversations started from a goal stay linked to it. No plugin or
+  external scheduler is needed. [Start with the Console alone](docs/goals.md#start-with-console-alone).
+- **See where your attention went.** Connect a goals note, such as one from the optional
+  [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort conversations under your goals,
+  see the 7- and 30-day shares and spot goals that got none. **Review goals with AI** proposes
+  what to focus on or drop this week. You decide.
+- **⚙️ Built-in schedules.** Open **Automation** to run the
+  [goal consistency check](docs/routines.md) once or every day. It uses no model calls.
+  Operators can register trusted jobs; you can run, pause, review history and retry them.
+  [Guide](docs/guide/automation.md#built-in-schedules-in-console).
+- **📣 Social destinations per network.** Choose one language or two in one post and add your own
+  instructions for each network. [Guide](docs/guide/features.md#post-to-social-networks-from-quick-capture).
+- **ℹ️ About this Console** shows the running version, release notes, the guide and the issue form.
+
+Upgrading from 5.x? Read the [upgrade and rollback steps](docs/releases/v6.0.0.md#upgrade-from-5x).
 
 ## Why people use it
 
@@ -320,7 +329,7 @@ If the relay saves you time, a star helps other people find it.
 *Formerly Claude Code Discord Bridge, then Claude & Codex Discord Bridge — see
 [ADR-0001](docs/adr/0001-adopt-ebi-agent-chat-relay.md). Every existing identifier still works:
 the package is `claude-code-discord-bridge` and the command is `ccdb`.
-Release notes: [v5.1.0](docs/releases/v5.1.0.md) · [v5.0.0](docs/releases/v5.0.0.md) ·
+Release notes: [v6.0.0](docs/releases/v6.0.0.md) · [v5.1.0](docs/releases/v5.1.0.md) · [v5.0.0](docs/releases/v5.0.0.md) ·
 [v4.0.0](docs/releases/v4.0.0.md) · [CHANGELOG](CHANGELOG.md).*
 
 > **Disclaimer:** This project is not affiliated with, endorsed by, or officially connected to Anthropic or OpenAI. "Claude" and "Claude Code" are trademarks of Anthropic, PBC; "OpenAI", "Codex", and "ChatGPT" are trademarks of OpenAI. This is an independent open-source tool that interfaces with the Claude Code CLI and the OpenAI Codex CLI.

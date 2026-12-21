@@ -60,6 +60,7 @@ leading docs/ from the source path. Treat ja like zh-CN, ko, es, pt-BR and fr.
 Use the previous English revision and existing translation to limit edits when possible.
 Keep all content, heading levels, tables, code blocks verbatim, CLI flags, images and
 badges. Adjust local paths, locale switchers and translated anchors. Check all links.
+For ja, use the screenshot under docs/images/<set>/ja/ when one with the same name exists.
 Only after comparing a complete translation to its English source run
 python3 scripts/docs_translation.py record LOCALE SOURCE for that pair.
 Never bulk-stamp, edit hashes by hand, or copy English as a translation.

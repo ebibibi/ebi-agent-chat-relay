@@ -6,6 +6,12 @@
 
 Open **⚙️ Automation → Built-in schedules**. An administrator registers trusted jobs at startup. No external scheduler or Workspace is required. You cannot enter a command or path here. The AI settings below the list apply separately to external jobs.
 
+Every Console includes the **Goal consistency check**. It looks for open work on achieved goals and for records that disagree, without AI and without editing anything. It starts paused: choose **Run once** to try it, then **Enable** to run it every 24 hours.
+
+![Automation: the Goal consistency check after one run, with Enable, Run once and run history](../images/guide/en/automation.png)
+
+<sub>Fictional sample data. Regenerate with [`scripts/docs_screenshots/run.sh`](../../scripts/docs_screenshots/run.sh).</sub>
+
 - **Enable** starts the schedule. **Pause** stops future runs. **Cancel and pause** also requests cancellation of the active run. It cannot undo work already done.
 - **Run once** works even while paused. **Refresh** shows the next run and latest result in your device's local time. Expand **Run history** for start and finish times, attempts and timeout settings.
 - **Pending review** means you should inspect the job output. The regular schedule continues without an automatic retry for that result. After a failure, timeout or interruption, check logs and partial results before **Retry once** to avoid repeating side effects. If a run is already active, refresh instead of submitting again.
