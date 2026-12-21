@@ -28,7 +28,9 @@ See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollb
 - **💬 Talk to AI** on every goal starts a conversation about it in your own words. The
   conversation is linked to the goal (#2298).
 - A conversation opened before its first message was stored now fills in by itself, even when
-  the whole turn was very short; the tag linking it to a Console goal stays out of the menu (#2298).
+  the whole turn was very short; tags that only link a conversation to a goal stay out
+  of the menu and the list (#2298).
+- Editing a long note opened from a task now always starts at that task (#2293).
 - The word "null" no longer appears in Automation and four other panels, nor "Nothing here" under the
   Workspace tasks in Focus (#2297).
 - **ℹ️ About** in the menu shows the running version and links to the repository, release notes,

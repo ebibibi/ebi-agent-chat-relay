@@ -69,7 +69,7 @@ for (const width of [1440, 390]) test(`tag views are automatic and survive refre
   page.on('pageerror', e => errors.push(e.message));
   const row = (id, bucket, tags) => ({id, title:id, thread_id:id.slice(1), bucket,
     status:bucket === 'done' ? 'done' : bucket === 'ai' ? 'running' : 'review', priority:2, tags});
-  let items = [row('t1','me',['teams-exporter','source/日本語','goal:g1234abcd']), row('t2','ai',['teams-exporter']),
+  let items = [row('t1','me',['teams-exporter','source/日本語','goal:g1234abcd',`target:${'a1'.repeat(16)}`]), row('t2','ai',['teams-exporter']),
     row('t3','done',['teams-exporter','auto-closed','auto-closed:sweep','finished-only']), row('t4','me',[])];
   let mutations = 0;
   await page.route('http://console.test/**', async route => {
@@ -112,6 +112,8 @@ for (const width of [1440, 390]) test(`tag views are automatic and survive refre
   await page.reload();
   await page.waitForFunction(() => document.getElementById('view-title').textContent === '#source/日本語');
   assert.equal(await page.locator('#list .row').count(), 1);
+  // The row names its own tags, not the goal keys the Console files it under.
+  assert.deepEqual(await page.locator('#list .row .tag.label').allInnerTexts(), ['#teams-exporter', '#source/日本語']);
   // A board refresh updates the navigation and removes an active tag that no longer exists.
   items = items.map(i => ({...i, tags:i.tags.filter(tag => tag !== 'source/日本語')}));
   await page.evaluate(() => refresh());

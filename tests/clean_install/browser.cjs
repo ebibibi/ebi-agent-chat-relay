@@ -102,7 +102,9 @@ async function talkAboutGoal() {
   await dialog.getByRole('button', {name: 'Start conversation'}).click();
   await reply(1);
   // The tag that links them is bookkeeping, not something a person sorts work by.
-  assert.equal(await page.locator('#nav').getByText('#target:').count(), 0);
+  await page.goto(`${BASE}/#recent`);
+  await page.locator('.row').filter({hasText: 'What should I do first?'}).waitFor();
+  assert.equal(await page.getByText('#target:').count(), 0);
 }
 
 async function newestFeatures() {

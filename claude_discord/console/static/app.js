@@ -792,7 +792,7 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
     meta.push(h("span", { class: "tag where", text: T[item.bucket] }));
   }
   if (state.view !== "tree" && item.project) meta.push(h("span", { class: "tag", text: item.project }));
-  for (const tag of item.tags || []) {
+  for (const tag of window.ConsoleViews.rowTags(item)) {
     meta.push(window.ConsoleVideo.chip(item, tag) || h("span", { class: "tag label", title: `tag:${tag}`, text: `#${tag}` }));
   }
   // Threads the relay started on its own wear a chip and a tinted row (#started_by).
