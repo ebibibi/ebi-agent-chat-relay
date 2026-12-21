@@ -91,7 +91,9 @@
   }
 
   // The human spoke last, or the conversation was opened before its first message was stored.
-  const answerDue = (id) => state.messagesFor === id && !state.messages[state.messages.length - 1]?.is_bot;
+  // The relay's own notes (kind "activity") are not an answer.
+  const answerDue = (id) => state.messagesFor === id &&
+    !state.messages.filter((m) => m.kind !== "activity").pop()?.is_bot;
 
   // Whether the open item may have a turn under way or an answer still due.
   function busy(id, item) {

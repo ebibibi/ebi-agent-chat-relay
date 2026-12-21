@@ -1,5 +1,8 @@
 """Read only explicitly delimited summaries from user-authorized Console reviews."""
 
+from datetime import datetime
+
+from .goal_schedule import stamp
 from .messages import with_kind
 from .unchanged import signature
 
@@ -11,6 +14,7 @@ def key(ctx, note):
 
 
 def extract(messages):
+    """The latest report as ``(written at, widget)``, or None."""
     for message in reversed(messages):
         if with_kind(message)["kind"] != "agent":
             continue
@@ -18,7 +22,8 @@ def extract(messages):
         if text.startswith("🧭 GOAL-REPORT") and text.endswith("END-GOAL-REPORT"):
             body = text.removeprefix("🧭 GOAL-REPORT").removesuffix("END-GOAL-REPORT").strip()
             if body and len(body) <= 8000 and "🧭 GOAL-REPORT" not in body:
-                return dict(type="text", title=message["created_at"][:40], text=body)
+                at = datetime.fromisoformat(message["created_at"]).timestamp()
+                return at, dict(type="text", title=stamp(at), text=body)
     return None
 
 
@@ -31,13 +36,13 @@ async def daily(repo, cycles, t):
             continue
         for tid in row.get("reports", [])[:2]:
             messages = await repo.history(int(tid), 40)
-            report = extract([m.as_dict() for m in messages])
-            if report:
-                stamp = report["title"]
+            found = extract([m.as_dict() for m in messages])
+            if found:
+                at, report = found
                 report["title"] = (
-                    t("日次確認", "Daily review") + " · " + row["title"][:105] + " · " + stamp
+                    t("日次確認", "Daily review") + f" · {row['title'][:105]} · {report['title']}"
                 )
-                result.append((stamp, report, tid))
+                result.append((at, report, tid))
                 break
     return [
         widget
@@ -54,10 +59,11 @@ async def widgets(ctx, note):
     if not tid or not tid.isdecimal() or not await repo.get(int(tid)):
         return []
     messages = await repo.history(int(tid), 40)
-    report = extract([m.as_dict() for m in messages])
+    found = extract([m.as_dict() for m in messages])
     return [
-        report
-        or dict(
+        found[1]
+        if found
+        else dict(
             type="text",
             text=ctx.tr(
                 "この会話の掲載用レポートは未確認です。",

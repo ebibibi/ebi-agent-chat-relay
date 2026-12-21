@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -299,6 +300,10 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     cycle = dict(title="Website", reports=["43", "42"], status="started")
     widgets = await daily(repo, {"p:launch": cycle}, lambda ja, en: en)
     assert widgets[0]["text"] == "Evidence 2"
+    # When it was written, as a clock on the wall shows it: no raw UTC stamp.
+    written = (await repo.history(42, 1))[0].as_dict()["created_at"]
+    local = datetime.fromisoformat(written).astimezone().strftime("%H:%M")
+    assert widgets[0]["title"].endswith(f"Website · {local}")
     assert widgets[1]["ids"] == ["42"]
     cycle["status"] = "changed"
     assert not await daily(repo, {"p:launch": cycle}, lambda ja, en: en)

@@ -47,6 +47,10 @@ See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollb
 - Stopping or restarting the relay closes its web servers and routines in order. A
   Console-only instance no longer logs a traceback on every stop, and stops the same way when
   asked to while it is still starting (#2295).
+- A quick answer to a conversation started from a goal in a connected note now appears by itself:
+  the relay's own note about the goal was taken for the answer (#2298).
+- Goal reviews on the board show when they were written in local time instead of a raw UTC
+  timestamp (#2298).
 - Going to another view through its address is no longer undone when the Console redraws at that
   very moment (#2297).
 

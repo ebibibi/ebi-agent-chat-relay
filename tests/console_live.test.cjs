@@ -25,4 +25,7 @@ test('a conversation opened before its first message was stored fills in', async
 test('an unanswered message is read again, an answered one is left alone', async () => {
   assert.deepEqual(await reloads([{is_bot: false}]), ['a']);
   assert.deepEqual(await reloads([{is_bot: true}]), []);
+  const note = {is_bot: true, kind: 'activity'};
+  assert.deepEqual(await reloads([{is_bot: false, kind: 'human'}, note]), ['a'], 'a note is no answer');
+  assert.deepEqual(await reloads([{is_bot: true, kind: 'agent'}, note]), []);
 });
