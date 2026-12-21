@@ -1658,7 +1658,8 @@ shows what the Workspace says to do now, ranked by the plugin's own goodmorning 
 (priority × due date, stale projects, recurrence, follow-up dates): the first next action of each
 active project, due follow-ups, and single actions. Each row can be checked off, re-dated (the
 `📅` date is written into the line, before any `🔁` rule) or run with AI, with the same
-revision checks and log/daily-note records as the Workspace view. Today's `## 今日のプラン`
+revision checks and log/daily-note records as the Workspace view. **📝 Note** opens the row's
+source note in the note viewer at the task's line; **✏️ Edit** starts at the same place. Today's `## 今日のプラン`
 from the daily note appears as a folded card, and waiting-for entries whose follow-up date has
 not come are listed beside the waiting threads. Plain `- item` bullets under a project's next
 actions count as open tasks, as they do for goodmorning; checking one off writes `- [x] item`.

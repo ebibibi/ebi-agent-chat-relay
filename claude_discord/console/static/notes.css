@@ -10,6 +10,7 @@
 .note-body h2 { font-size:1.35em; margin:1.1em 0 .4em; border-bottom:1px solid var(--line); padding-bottom:.2em; }
 .note-body h3 { font-size:1.15em; margin:1em 0 .3em; }
 .note-body table { border-collapse:collapse; margin:.6em 0; display:block; overflow-x:auto; }
+.note-body .note-target { background:color-mix(in srgb, var(--accent) 18%, transparent); border-radius:4px; }
 .note-body th, .note-body td { border:1px solid var(--line); padding:4px 8px; vertical-align:top; }
 .note-body pre { background:var(--panel); padding:10px; border-radius:6px; overflow:auto; }
 .note-body code { background:var(--panel); padding:0 4px; border-radius:4px; }

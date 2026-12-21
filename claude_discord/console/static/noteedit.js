@@ -153,8 +153,9 @@ window.ConsoleNoteEdit = (() => {
 
   const MODE_KEY = "ccdb.noteEditMode";
 
-  /** Replace *host*'s content with an editor for *note*; *render* turns Markdown into nodes. */
-  function start(note, host, { render, imageUrl, done }) {
+  /** Replace *host*'s content with an editor for *note*; *render* turns Markdown into nodes.
+   *  *line* is the source line to start at, if the note was opened at one. */
+  function start(note, host, { render, imageUrl, line = null, done }) {
     const l = L();
     let revision = note.revision;
     let saving = false;
@@ -249,7 +250,8 @@ window.ConsoleNoteEdit = (() => {
       split);
     draw();
     area.focus();
-    upgrade(area, (editor) => { source = editor; sync.use(editor); modeBtn.hidden = false; showMode(); }, {
+    upgrade(area, (editor) => { source = editor; sync.use(editor); modeBtn.hidden = false; showMode();
+      if (line) requestAnimationFrame(() => editor.scrollToLine(line)); }, {
       live,
       onChange: () => { clearTimeout(timer); timer = setTimeout(draw, 250); },
       onScroll: () => sync.fromEditor(),

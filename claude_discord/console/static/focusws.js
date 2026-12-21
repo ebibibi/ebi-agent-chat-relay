@@ -20,6 +20,7 @@ window.ConsoleFocusWorkspace = (() => {
     done: "✅ 完了", redate: "📅 期限", run: "▶ AIに実行", delegate: "▶ AIに任せる",
     delegate_hint: "この行をAIに任せる（該当タスクがあればその行を、無ければ新しい仕事として着手）",
     delegate_note: "今日のプラン（goodmorning）からAIに任せた行:", open: "📂", open_hint: "Ebi Workspace で開く",
+    note: "📝 ノート", note_hint: "元のノートを開いて読む・編集する",
     more: (n) => `ほか ${n} 件`, follow_up: "📣 催促", lapsed: (n, d) => `期限を${d}日以上過ぎたものが ${n} 件（goodmorning の「期限の見直し」）`,
     over: (d) => `期限${d}日超過`, today: "今日が期限", soon: (d) => `期限まであと${d}日`, on: (s) => `期限 ${s}`,
     since: (s) => `${s}〜`, nudge: (s) => `催促 ${s}`, total: (n, all) => `上位 ${n} 件 / 全 ${all} 件`,
@@ -40,6 +41,7 @@ window.ConsoleFocusWorkspace = (() => {
     done: "✅ Done", redate: "📅 Due", run: "▶ Run with AI", delegate: "▶ Hand to AI",
     delegate_hint: "Hand this line to an agent (its task if one matches, otherwise as new work)",
     delegate_note: "Handed to an agent from today's plan (goodmorning):", open: "📂", open_hint: "Open in Ebi Workspace",
+    note: "📝 Note", note_hint: "Open the source note to read or edit it",
     more: (n) => `${n} more`, follow_up: "📣 Follow up", lapsed: (n, d) => `${n} item(s) more than ${d} days overdue (goodmorning's review list)`,
     over: (d) => `${d}d overdue`, today: "due today", soon: (d) => `due in ${d}d`, on: (s) => `due ${s}`,
     since: (s) => `since ${s}`, nudge: (s) => `follow up ${s}`, total: (n, all) => `top ${n} of ${all}`,
@@ -186,6 +188,14 @@ window.ConsoleFocusWorkspace = (() => {
       ] : []));
   }
 
+  // Single actions live in the context's single-actions.md, everything else in status.md.
+  function noteButton(item) {
+    const file = item.kind === "single" ? "single-actions.md" : "status.md";
+    const line = item.line ?? item.due_line ?? null;
+    return h("button", { type: "button", class: "btn", title: L().note_hint, text: L().note,
+      onclick: () => window.ConsoleNotes.open(`02_Contexts/${item.path}/${file}`, line) });
+  }
+
   function itemNode(item) {
     const l = L();
     const usable = item.line !== null && item.line !== undefined && Boolean(item.revision);
@@ -214,6 +224,7 @@ window.ConsoleFocusWorkspace = (() => {
       item.status ? h("div", { class: "dim ws-focus-status", text: `📍 ${plain(item.status)}` }) : null,
       h("div", { class: "ws-focus-actions", title: usable || followUp ? "" : l.no_line },
         ...actions,
+        noteButton(item),
         h("button", { type: "button", class: "btn ghost", title: l.open_hint, "aria-label": l.open_hint,
           text: l.open, onclick: () => window.ConsoleWorkspace.open(item.path) })));
   }
@@ -347,7 +358,8 @@ window.ConsoleFocusWorkspace = (() => {
           h("button", { type: "button", class: "linkish dim ws-focus-path", title: l.open_hint,
             onclick: () => window.ConsoleWorkspace.open(w.path), text: w.path }),
           w.since ? h("span", { class: "tag", text: l.since(w.since) }) : null,
-          w.due ? h("span", { class: "tag", text: l.nudge(w.due) }) : null)))));
+          w.due ? h("span", { class: "tag", text: l.nudge(w.due) }) : null),
+        h("div", { class: "ws-focus-actions" }, noteButton(w))))));
   }
 
   return { planCard, tasksCard, stalledCard, waitingCard, load };

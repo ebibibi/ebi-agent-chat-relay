@@ -17,6 +17,8 @@ See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollb
 
 - Standalone Console goals with completion criteria, AI planning, linked conversations,
   explicit achievement and reopening. The Workspace goal tree graduates from preview.
+- **📝 Note** on every task row under "From Ebi Workspace" opens its source note at the task,
+  ready to read or edit (#2293).
 - Scheduled local routines with history, manual runs, cancellation, bounded retries and
   failure notifications. Includes a daily consistency check and optional Workspace delivery.
 
