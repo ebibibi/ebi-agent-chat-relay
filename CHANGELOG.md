@@ -15,8 +15,10 @@ See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollb
 
 ### Added
 
-- Standalone Console goals with completion criteria, AI planning, linked conversations,
-  explicit achievement and reopening. The Workspace goal tree graduates from preview.
+- Goals for what you want over months, years or a lifetime, so you can check whether daily
+  work with agents moves toward it. The Console alone saves goals with completion criteria, plans
+  with AI, links conversations, and marks goals achieved or reopens them. The Workspace goal
+  tree graduates from preview.
 - **📝 Note** on every task row under "From Ebi Workspace" opens its source note at the task,
   ready to read or edit (#2293).
 - **Social destinations** can put two languages in one post in a chosen order, such as

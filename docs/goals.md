@@ -1,12 +1,16 @@
 # Goals in the Console
 
+When agents finish work all day, it is easy to stay busy and still miss what matters. Goals helps you check. Write down what you want in six months, in a few years or in your life, then see whether your daily work moves toward it. A single task needs no goal: ask for it in a conversation.
+
+A useful rhythm is ten minutes once a week: look at which goals got attention, choose what to focus on and drop what serves none of them. The Console alone keeps your goals and the conversations you start from them. Sorting other conversations under goals, the 7- and 30-day shares and the AI review need a [connected goals note](#connect-an-optional-workspace).
+
 ## Open and set up Goals
 
 Choose **🧭 Goals** at the top of the menu, press **g → o**, or visit `/#goals`. Old `/#page/goals-preview` links and saved browser preferences still work. Without a view in the URL, the Console opens your chosen home board. It falls back to Goals if the choice is missing or unavailable.
 
 ### Start with Console alone
 
-1. Under **Console goals**, choose **＋ Add goal**. Enter a title and a testable outcome. For example, “Publish the guide” is done when “A new reader can follow all three steps from a clean install.”
+1. Under **Console goals**, choose **＋ Add goal**. Enter something you want over months or years, and how you will know you are there. For example, “The office IT runs without me” is done when “I take two weeks off and nobody has to call me.”
 2. Choose **Save**. Anyone using this Console can see and edit these goals. Saving starts no AI work. Reopen Goals after a restart to see the same records in the Console settings database.
 3. Choose **Plan with AI** and confirm to start a conversation using your usual permissions and quota. The prompt includes the title and completion criteria and asks for a plan before taking action. This instruction does not restrict tools. Expand the goal to reopen a linked thread.
    For a question or an instruction of your own, use **💬 Talk to AI**. Your message goes with the title and completion criteria.

@@ -20,10 +20,16 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 
 ## New in [6.0](docs/releases/v6.0.0.md)
 
-**What will be different when the work is done?** Write that down in
-[Goals](docs/goals.md), ask an agent to plan the first step, then reopen the
-conversation to check the result. You decide when to mark the goal achieved.
-Try it in Ebi AI Console with no plugins or external scheduler.
+**You finished twenty threads today. How many moved you toward what matters?** Agents make it easy
+to get a lot done, including work that leads nowhere you care about. Use
+[Goals](docs/goals.md) for what you want to be true in six months, in a few years or
+in your life, and check whether your days move toward it. A single task needs no goal.
+
+Save goals, plan with an agent and keep the linked conversations together in Ebi AI
+Console, with no plugins or external scheduler. Connect a goals note, such as one from
+the optional [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort
+conversations under your goals, see which goals got none in the last 30 days, and ask
+an agent what to focus on or drop this week. You decide.
 
 Open **Automation** to run a [goal consistency check](docs/routines.md) once
 or every day. It uses no model calls. You can also register trusted jobs,
@@ -73,7 +79,7 @@ question first: **"what do I do now?"**
   focus without calling AI.
   Open a goal to see its completion criteria, due date, milestones and linked Workspace tasks.
   You can open a task’s thread, delegate the task, check it off or add another task.
-  Goals can embed HTTPS dashboards from origins you allow. The 7- and 30-day breakdowns
+  Dashboards named in the note appear as links. The 7- and 30-day breakdowns
   show the share of threads linked to goals, not time spent or progress toward completion.
 - **Focus view** — a cheap, tool-less model reads each thread with new activity and fills in
   priority, due date, the next step and whether it needs a particular place (📍 office, home).
