@@ -19,6 +19,9 @@ See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollb
   explicit achievement and reopening. The Workspace goal tree graduates from preview.
 - **📝 Note** on every task row under "From Ebi Workspace" opens its source note at the task,
   ready to read or edit (#2293).
+- **Social destinations** can put two languages in one post in a chosen order, such as
+  English then Japanese for LinkedIn, and take free-text instructions for each network.
+  Saved choices carry over (#2294).
 - Scheduled local routines with history, manual runs, cancellation, bounded retries and
   failure notifications. Includes a daily consistency check and optional Workspace delivery.
 
@@ -26,6 +29,8 @@ See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollb
 
 - New note-backed dashboards default to the tree and manual AI review. Existing choices
   still apply. Reconciling all goals asks for confirmation.
+- Posting to many networks at once no longer fails on the 200-character title limit: the
+  conditions for each network now travel in the request body (#2294).
 - Conversations no longer show "Vault review required" or "Vault delivery pending". When a
   turn leaves new Workspace notes unsaved or undelivered, the same agent gets one automatic
   continuation to finish saving them. Notes whose text already reached the notes checkout under

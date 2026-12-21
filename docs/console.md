@@ -117,9 +117,18 @@ chosen for you: "Auto" means "as currently set", and the summary names what that
 ## Post to social networks
 
 Open **Social destinations** in the sidebar or use the gear beside **Post to social networks**
-in the capture box. Check the networks you want. For each one, keep **Original** (the default)
-to post the text unchanged or choose **Japanese** or **English** to request a translation.
-Choose **Save** to remember the networks and language settings in this browser.
+in the capture box. Check the networks you want, then set each one up:
+
+- **One language**: keep **Original** (the default) to post the text unchanged, or choose
+  **Japanese** or **English** to request a translation.
+- **Two languages in one post**: for example, **English → Japanese** puts the English text
+  first and the Japanese text after it in the same post. If both do not fit a network's
+  limit, the agent skips that network and reports it rather than cutting the text.
+- **✏️ Instructions**: anything the list does not cover, in your own words (up to 200
+  characters), such as "a divider between the languages" or "English: key points only".
+
+Choose **Save** to remember these settings in this browser. Choices saved by earlier versions
+keep working.
 
 Attachments stay unchanged. The agent needs posting access to each network
 through its existing integrations.
@@ -128,12 +137,12 @@ through its existing integrations.
 2. Check **Post to social networks** for this request. If you have no saved destinations,
    the picker opens automatically.
 3. Submit the request and review the original text, attachment count and destinations.
-   If you requested a translation, the confirmation shows the language for each selected
+   The confirmation shows the languages, their order and your instructions for each selected
    network. You won’t see a preview of the translated text. Cancel to make changes or
    confirm to authorize publication when the task starts.
 
 With **AI starts right away** off, the saved task still carries that authorization.
-Starting it later asks the agent to publish using the destinations and languages you confirmed,
+Starting it later asks the agent to publish using the destinations, languages and instructions you confirmed,
 even if you have since changed your browser settings. Check the thread for each network’s result.
 The posting checkbox clears after a successful submission.
 

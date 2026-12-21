@@ -610,10 +610,11 @@ button.family-link:hover { color: var(--accent); border-color: var(--accent); }
 /* "Auto" display (aifold.js, #1760): LLM details fold behind one line; html.ai-open shows them. */
 html:not(.ai-open) .ai-detail { display: none !important; }
 
-.social-dialog { background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 12px; width: min(320px, 85vw); }
+.social-dialog { background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 12px; width: min(480px, 94vw); box-sizing: border-box; }
 .social-dialog::backdrop { background: #0008; }
 .social-dialog form { display: grid; gap: 8px; }
-.social-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.social-row select { padding: 4px; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+.social-row { display: grid; grid-template-columns: minmax(0, 1fr) 9.5em auto; align-items: center; gap: 4px; }
+.social-row select, .social-row textarea { padding: 4px; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font: inherit; min-width: 0; box-sizing: border-box; }
+.social-row textarea { grid-column: 1 / -1; width: 100%; resize: vertical; }
 .social-dialog label { cursor: pointer; padding: 4px; }
 .social-dialog small { color: var(--dim); }
