@@ -1661,8 +1661,9 @@ You can edit the draft before sending it. Nothing is sent automatically.
 **Finishing follows into the notes.** When a human marks an associated item done (the
 ✅ button, `e`, or bulk complete), Console checks off the one open task whose text equals the
 item's note or title — the task a **Run with AI** conversation came from — and records it in
-the log and daily note. With no such task it records the finished conversation instead; a task
-the agent already checked is left alone, and an ambiguous match checks nothing. Reopen (or
+the log and daily note. With no such task it records the finished conversation in the log and
+daily note only, leaving the task file (including its `updated:` date) unchanged. A task the
+agent already checked is left alone, and an ambiguous match checks nothing. Reopen (or
 Undo) unchecks a task finished this way. The response's `workspace` field reports the result,
 and a failed update never blocks the finish. Finishing the open conversation also returns to
 the list.
