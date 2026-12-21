@@ -45,7 +45,8 @@ See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollb
 ### Fixed
 
 - Stopping or restarting the relay closes its web servers and routines in order. A
-  Console-only instance no longer logs a traceback on every stop (#2295).
+  Console-only instance no longer logs a traceback on every stop, and stops the same way when
+  asked to while it is still starting (#2295).
 - Going to another view through its address is no longer undone when the Console redraws at that
   very moment (#2297).
 

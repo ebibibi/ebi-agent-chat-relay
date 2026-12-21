@@ -33,9 +33,30 @@ def _wait_for(port: int, process: subprocess.Popen[bytes], log: Path) -> socket.
     raise AssertionError(f"the Console did not start (exit {process.poll()}):\n{output}")
 
 
+# Startup pauses once the pages answer, so the signal lands before startup has finished.
+SLOW_START = """
+import asyncio
+from claude_discord.ext.api_server import ApiServer
+from claude_discord.main import main
+start = ApiServer.start
+async def slow(self):
+    await start(self)
+    await asyncio.sleep(2)
+ApiServer.start = slow
+asyncio.run(main())
+"""
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="signal handlers are POSIX only")
+@pytest.mark.parametrize(
+    "launch",
+    [["-m", "claude_discord.main"], ["-c", SLOW_START]],
+    ids=["started", "starting"],
+)
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
-def test_console_only_instance_stops_cleanly(tmp_path: Path, sig: signal.Signals) -> None:
+def test_console_only_instance_stops_cleanly(
+    tmp_path: Path, sig: signal.Signals, launch: list[str]
+) -> None:
     api_port, console_port = _free_port(), _free_port()
     env = {
         "PATH": os.environ["PATH"],
@@ -51,7 +72,7 @@ def test_console_only_instance_stops_cleanly(tmp_path: Path, sig: signal.Signals
     log = tmp_path / "out.log"
     with log.open("wb") as out:
         process = subprocess.Popen(
-            [sys.executable, "-m", "claude_discord.main"],
+            [sys.executable, *launch],
             cwd=tmp_path,
             env=env,
             stdout=out,
