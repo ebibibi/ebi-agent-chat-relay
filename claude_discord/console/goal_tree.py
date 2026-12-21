@@ -1,4 +1,4 @@
-"""The goal tree (ADR-0042, preview): the Workspace folder tree, with optional pillars on top.
+"""The goal tree (ADR-0042): the Workspace folder tree, with optional pillars on top.
 
 Every node has one parent. A folder's parent is its folder parent unless the folder's own file
 (``AGENTS.md`` for a context, ``status.md`` for a project) says otherwise in one frontmatter key:
@@ -12,7 +12,7 @@ projects line of a pillar (ADR-0034) still makes the folders it names its childr
 folder's own key says otherwise.
 
 This module is pure: the caller reads the files and the board; nothing here touches the disk.
-The whole view is off unless ``CCDB_CONSOLE_GOAL_TREE`` is set (:func:`enabled`).
+Layout preferences are resolved by goal_tree_preview.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ class TreeError(ValueError):
 
 
 def enabled() -> bool:
-    """Whether this deployment previews the goal tree (off unless the operator turns it on)."""
+    """Whether the operator forces the tree, overriding saved layout preferences."""
     return os.environ.get(SWITCH_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 

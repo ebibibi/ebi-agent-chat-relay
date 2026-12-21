@@ -68,7 +68,7 @@ async def test_ai_brief_scoped_and_cached():
     )
     advice = Advice()
     rows = [{"id": "one", "title": "Course"}]
-    assert not advice.read(ask, rows, "en")
+    assert not advice.read(ask, rows, "en", force=True)
     assert advice.job
     await advice.job
     assert advice.read(ask, rows, "en") == {"one": ("Due soon", "Check results")}
@@ -107,7 +107,7 @@ async def test_all_active_goals_keep_priority_and_only_reuse_matching_evidence()
     answer = [dict(index=i, why=f"Record {i}", next="Verify") for i in reversed(range(8))]
     ask = AsyncMock(return_value=json.dumps(answer))
     advice = Advice()
-    assert not advice.read(ask, rows, "en")
+    assert not advice.read(ask, rows, "en", force=True)
     assert advice.job
     await advice.job
     assert list(advice.read(ask, rows, "en")) == [str(i) for i in reversed(range(8))]
@@ -117,11 +117,12 @@ async def test_all_active_goals_keep_priority_and_only_reuse_matching_evidence()
     assert ask.await_count == 1
 
 
-def test_goal_review_defaults_to_24_hours():
+def test_goal_review_manual_by_default_and_daily_when_opted_in():
     from claude_discord.console.goal_schedule import DEFAULT, next_time
 
     last = 1000
-    assert next_time(DEFAULT, last, last, 0) == last + 24 * 3600
+    assert next_time(DEFAULT, last, last, 0) is None
+    assert next_time(dict(DEFAULT, mode="open"), last, last, 0) == last + 24 * 3600
 
 
 def test_morning_review_is_independent_of_interval():

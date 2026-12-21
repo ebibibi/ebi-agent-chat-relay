@@ -125,7 +125,7 @@ async def test_scopes(pair, monkeypatch):
         await pair.send(follow, "follow", status=409)
         refresh = next(a for a in source.get("panel", source)["actions"] if a["id"] == "refresh")
         if scope is None:
-            assert "confirm" not in refresh
+            assert refresh["confirm"]
             assert "Reconcile all goals" in refresh["label"]
             sections = {s["id"]: s for s in board["sections"]}
             assert not sections["report"].get("fold")
@@ -194,7 +194,7 @@ async def test_browser(pair, notes, mode, monkeypatch, device, width, height):
         env_model_for_claude="",
         env_model_for_codex="",
     )
-    monkeypatch.setattr(commands, "claude_model_choices", AsyncMock(return_value=[]))
+    monkeypatch.setattr(commands, "model_suggestions", AsyncMock(return_value=[]))
     captured = []
 
     async def intercept(item_id, *args):
@@ -535,8 +535,8 @@ async def test_unavailable_workspace(pair):
     pair.client.console_server.workspace = Workspace(None)
     assert (await pair.read(API + "/goals"))["reason"] == "workspace"
     board = (await pair.read())["board"]
-    assert board["state"] == "error" and "Workspace" in board["message"]
-    assert not board.get("actions")
+    assert board["state"] == "ready"
+    assert [a["id"] for a in board["actions"]] == ["local-add"]
 
 
 async def test_findings_and_running_scopes(pair, monkeypatch):

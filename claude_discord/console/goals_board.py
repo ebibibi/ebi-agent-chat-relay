@@ -1,4 +1,4 @@
-"""Read the existing dashboard and optional tree into catalog widgets (ADR-0048)."""
+"""Read the existing dashboard and tree into catalog widgets (ADR-0048)."""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ import asyncio
 import json
 import re
 import time
+import uuid
 from datetime import date, datetime
 from typing import Any
 
 from ..database.board_actions import ConflictError
 from ..database.board_schema import BoardError, _url
-from . import goal_monthly, goal_report, goal_schedule, goal_tasks, goals
+from . import goal_monthly, goal_report, goal_schedule, goal_tasks, goal_tree_preview, goals
 from . import project_status as ps
 from .board_slots import BoardSlots, Placement
 from .goal_advice import Advice
@@ -195,7 +196,7 @@ class View:
                 )
             else:
                 options = {}
-                if name == "refresh" and not whole_refresh:
+                if name == "refresh":
                     options["confirm"] = t(
                         f"「{title[:200]}」を最新の状態にアップデートしますか？"
                         "AIがノート・紐づくスレッド・リポジトリ・"
@@ -1039,14 +1040,135 @@ class View:
         )
         self.sections.insert(0, section("request", "", dict(type="form", action=request)))
 
+    async def local_goals(self):
+        """Keep Console goals accessible even after connecting a Workspace note."""
+        t = self.t
+        if self.ctx.server._settings_repo() is None:
+            if not self.d["available"]:
+                self.sections.append(
+                    section(
+                        "storage",
+                        "",
+                        dict(
+                            type="text",
+                            text=t(
+                                "目標の保存にはConsoleの設定データベースが必要です。",
+                                "Enable the Console settings database to save goals.",
+                            ),
+                        ),
+                    )
+                )
+            return
+        rows = json.loads(await self.ctx.get("local") or "{}")
+        if not rows and self.d["available"]:
+            return
+        rev = signature(rows)
+        nodes = []
+
+        def editor(key, row):
+            fields = self.fields(row)[:2]
+            fields[1]["required"] = True
+            return self.add(
+                "local-edit/" + key if key else "local-add",
+                t("編集", "Edit") if key else t("＋ 目標を追加", "＋ Add goal"),
+                rev,
+                ("local", key),
+                form=fields,
+                submit=t("保存", "Save"),
+            )
+
+        for key, row in rows.items():
+            title, outcome = row["title"], row["done_when"]
+            tag = "target:" + key
+            complete = row.get("complete", False)
+            actions = [
+                editor(key, row),
+                self.add(
+                    "local-status/" + key,
+                    t("再開", "Reopen") if complete else t("達成にする", "Mark achieved"),
+                    rev,
+                    ("local-status", key),
+                    confirm=t("状態を変更しますか？", "Change goal status?"),
+                ),
+            ]
+            if not complete:
+                actions.append(
+                    self.add(
+                        "local-ai/" + key,
+                        t("AIと計画する", "Plan with AI"),
+                        rev,
+                        (
+                            "start",
+                            dict(
+                                title=title,
+                                tags=[tag],
+                                note=t(
+                                    f"目標：{title}\n達成条件：{outcome}\nまず計画と最初の一歩を提案してください。実行は承認を待ってください。",
+                                    f"Goal: {title}\nDone when: {outcome}\n"
+                                    "Suggest a plan and first step. "
+                                    "Wait for approval before acting.",
+                                ),
+                            ),
+                        ),
+                        confirm=t(
+                            "目標と達成条件をAIに送り、新しい会話を始めますか？",
+                            "Send goal and criteria to AI and start a new conversation?",
+                        ),
+                    )
+                )
+            children = []
+            for item in self.raw:
+                if len(children) < 10 and tag in (item.get("tags") or []) and item.get("thread_id"):
+                    tid = str(item["thread_id"])
+                    link = self.add(
+                        "local-thread/" + key + "/" + tid,
+                        t("開く", "Open"),
+                        "read",
+                        kind="thread",
+                        target=tid,
+                    )
+                    children.append(
+                        dict(id=link, title=(item.get("title") or tid)[:200], actions=[link])
+                    )
+            nodes.append(
+                dict(
+                    id="local/" + key,
+                    title=title,
+                    icon="✅" if complete else "🎯",
+                    sub=t("達成条件：", "Done when: ") + outcome,
+                    actions=actions,
+                    children=children,
+                )
+            )
+        widgets = [
+            dict(
+                type="text",
+                text=t(
+                    "このConsoleで共有されます。保存だけではAIは動きません。",
+                    "Shared in this Console. Saving leaves AI idle.",
+                ),
+            )
+        ]
+        if len(rows) < 100:
+            widgets.append(buttons(editor("", {})))
+        else:
+            widgets.append(
+                dict(
+                    type="text",
+                    text=t("目標は100件までです。", "Limit of 100 Console goals reached."),
+                )
+            )
+        if nodes:
+            widgets.append(dict(type="tree", nodes=nodes))
+        self.sections.append(section("local", t("Consoleの目標", "Console goals"), *widgets))
+
     async def main(self):
+        await self.local_goals()
         t = self.t
         d = self.d
         if not d["available"]:
             if d["reason"] == "workspace":
-                return self.result(
-                    state="error", message=t("Workspace未設定", "Workspace unavailable")
-                )
+                return self.result()
             self.add(
                 "config",
                 t("目標ノートを設定", "Choose goals note"),
@@ -1054,7 +1176,7 @@ class View:
                 form=[field("note", t("保管庫内のパス", "Vault path"), required=True)],
             )
             self.sections.append(section("setup", "", dict(type="form", action="config")))
-            return self.result(state="setup")
+            return self.result()
         stats = []
         for days, r in (self.tree or d)["focus_rate"].items():
             stats.append(
@@ -1094,6 +1216,21 @@ class View:
                 **opts,
             )
         ]
+        state = await goal_tree_preview.status(self.ctx.server._settings_repo())
+        if state["store"] and not state["forced"]:
+            tools.append(
+                self.add(
+                    "layout",
+                    t("一覧に戻す", "Use flat list")
+                    if self.tree
+                    else t("目標の木を使う", "Use goal tree"),
+                    signature(state),
+                    ("layout", not self.tree),
+                    confirm=t(
+                        "全員の目標表示を切り替えますか？", "Switch the goal layout for everyone?"
+                    ),
+                )
+            )
         if self.tree:
             tools.append(self.ask(d["note"], whole=True))
             # Whole-tree refresh is visible in the report, outside the folded tools.
@@ -1993,6 +2130,7 @@ class Goals:
     titles = {"ja": "🧭 目標"}
 
     def __init__(self, tree):
+        self.local_lock = asyncio.Lock()
         self.advice = Advice()
         self.cycle = GoalCycle(tree)
 
@@ -2035,6 +2173,28 @@ class Goals:
         t = ctx.tr
         kind, args = ctx.data[a["id"]]
         v = a["values"]
+        if kind in ("local", "local-status"):
+            async with self.local_lock:
+                rows = json.loads(await ctx.get("local") or "{}")
+                if signature(rows) != a["token"]:
+                    raise ConflictError
+                if kind == "local-status":
+                    rows[args]["complete"] = not rows[args].get("complete", False)
+                else:
+                    title = v["title"].strip()
+                    outcome = v["done_when"].strip()
+                    if not title or len(title) > 160 or not outcome or len(outcome) > 480:
+                        raise BoardError(
+                            t(
+                                "目標は1〜160字、達成条件は1〜480字で入力してください。",
+                                "Use 1–160 characters for the title and 1–480 for the outcome.",
+                            )
+                        )
+                    rows.setdefault(args or uuid.uuid4().hex, {}).update(
+                        title=title, done_when=outcome
+                    )
+                await ctx.set("local", json.dumps(rows, ensure_ascii=False))
+            return [RELOAD]
         if kind == "schedule":
             await goal_schedule.save(ctx, args, v)
             self.advice.clear_events()
@@ -2067,6 +2227,9 @@ class Goals:
                     else t("分析中です", "Review in progress"),
                 ),
             ]
+        if kind == "layout":
+            await goal_tree_preview.choose(ctx.server._settings_repo(), args)
+            return [RELOAD]
         if kind == "axis":
             await ctx.set(*args)
         elif kind == "goal":
