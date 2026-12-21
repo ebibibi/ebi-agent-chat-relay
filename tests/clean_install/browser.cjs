@@ -34,9 +34,12 @@ async function reply(turn) {
   await page.locator('#detail').getByText(`Stand-in reply, turn ${turn}.`).first().waitFor();
 }
 
+// Always a new page load: up to v5.4.39 a redraw could undo a move within the page.
+let visits = 0;
+const visit = hash => page.goto(`${BASE}/?visit=${++visits}#${hash}`);
+
 async function openThread() {
-  await page.goto(`${BASE}/#focus/t${state.thread}`);
-  await page.reload(); // up to v5.4.39 an answer still under way could close the conversation again
+  await visit(`focus/t${state.thread}`);
   await page.locator('#reply').waitFor();
 }
 
@@ -75,7 +78,7 @@ async function signInAgain(context) {
 
 async function converse() {
   await check('a task written in the box starts an agent', async () => {
-    await page.goto(`${BASE}/#focus`);
+    await visit('focus');
     await page.locator('#capture-input').fill('Clean install check');
     await page.locator('#capture-start').check();
     const [response] = await Promise.all([
@@ -104,14 +107,14 @@ async function talkAboutGoal() {
   await page.locator('#reply').waitFor({timeout: 5000}); // at once, not with the next poll (8 s)
   await reply(1);
   // The tag that links them is bookkeeping, not something a person sorts work by.
-  await page.goto(`${BASE}/#recent`);
+  await visit('recent');
   await page.locator('.row').filter({hasText: 'What should I do first?'}).waitFor();
   assert.equal(await page.getByText('#target:').count(), 0);
 }
 
 async function newestFeatures() {
   await check('a goal is saved without any plugin', async () => {
-    await page.goto(`${BASE}/#goals`);
+    await visit('goals');
     await page.getByRole('button', {name: 'Add goal'}).click();
     const dialog = page.locator('dialog.pb-dialog[open]');
     await dialog.locator('input').first().fill('Clean install goal');
@@ -133,8 +136,7 @@ async function newestFeatures() {
     assert.ok((await api('/automation/routines/goal-check', 'PUT', {enabled: true})).status < 300);
   });
   await check('social destinations are saved', async () => {
-    await page.goto(`${BASE}/#focus`);
-    await page.reload();
+    await visit('focus');
     await page.locator('#social-edit').click();
     const dialog = page.locator('.social-dialog');
     await dialog.locator('input[value=LinkedIn]').check();
@@ -169,7 +171,7 @@ async function newestFeaturesKept() {
   await check('the goal, routine and social settings were kept', async () => {
     const job = (await api('/automation/routines')).body.routines.find(row => row.id === 'goal-check');
     assert.ok(job.enabled && job.history.length);
-    await page.goto(`${BASE}/#goals`);
+    await visit('goals');
     await page.getByText('Clean install goal', {exact: true}).waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem('socialLanguage:LinkedIn')), 'en+ja');
   });

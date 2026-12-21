@@ -1260,6 +1260,7 @@ function fillMessages(container, { force = false, toBottom = false } = {}) {
 // The address of what is on screen; notes.js and review.js go back to it when they close.
 const viewHash = () => window.ConsoleBoards.active() ? window.ConsoleBoards.hash(state.view, state.open)
   : "#" + state.view + (state.open ? "/" + state.open : "");
+let syncedHash = location.hash, hashPending = false;
 function syncHash() {
   // A popped-out window keeps its own route (solo.js).
   if (window.ConsoleSolo.active()) return window.ConsoleSolo.syncHash();
@@ -1267,8 +1268,17 @@ function syncHash() {
   if (location.hash.startsWith("#note/")) return;
   // So does the review screen #review/… (review.js).
   if (location.hash.startsWith("#review/")) return;
+  if (hashPending) return;
   const target = viewHash();
+  if (location.hash !== target && location.hash !== syncedHash) {
+    // Someone just went to another address and its hashchange has not run yet: writing ours
+    // now would undo that. Look again once it has.
+    hashPending = true;
+    setTimeout(() => { hashPending = false; syncedHash = location.hash; syncHash(); }, 50);
+    return;
+  }
   if (location.hash !== target) history.replaceState(null, "", target);
+  syncedHash = target;
 }
 function readHash() {
   if (location.hash.startsWith("#review/")) return; // review.js opens its own screen
