@@ -173,3 +173,20 @@ async def test_overdue_retry_survives_restart_and_history_is_bounded(tmp_path):
         history = (await recovered.rows())[0]["history"]
         assert len(history) == 20
         assert all(entry["attempt"] == 1 for entry in history)
+
+
+async def test_failed_listener_releases_routine_database(tmp_path, monkeypatch):
+    add(AsyncMock(), enabled=True)
+    db = WorkItemRepository(str(tmp_path / "console.db"))
+    await db.init_db()
+    server = ConsoleServer(
+        console_api(), db, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0
+    )
+    monkeypatch.setattr("aiohttp.web.TCPSite.start", AsyncMock(side_effect=OSError("busy")))
+    try:
+        with pytest.raises(OSError, match="busy"):
+            await server.start()
+        async with routines.Engine(db.db_path, AsyncMock()).open():
+            pass
+    finally:
+        await server.stop()

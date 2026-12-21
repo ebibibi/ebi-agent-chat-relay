@@ -713,17 +713,23 @@ class ConsoleServer:
 
     async def start(self) -> None:
         self._runner = web.AppRunner(self.app)
-        await self._runner.setup()
-        site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
-        await site.start()
-        logger.info("Ebi AI Console started: http://%s:%d", self.host, self.port)
-        if self.workspace.root is not None and self._records_task is None:
-            self._records_task = asyncio.ensure_future(self._records_loop())
-        self._start_decision_defaults()
-        if self.night_shift is not None:
-            self.night_shift.start()
-        if self.push is not None:
-            self.push.start()
+        try:
+            await self._runner.setup()
+            site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
+            await site.start()
+            logger.info("Ebi AI Console started: http://%s:%d", self.host, self.port)
+            if self.workspace.root is not None and self._records_task is None:
+                self._records_task = asyncio.ensure_future(self._records_loop())
+            self._start_decision_defaults()
+            if self.night_shift is not None:
+                self.night_shift.start()
+            if self.push is not None:
+                self.push.start()
+        except BaseException:
+            # AppRunner.setup may already own the routine timer and database.
+            await self.stop()
+            self._runner = None
+            raise
 
     async def _decision_policy(self) -> DefaultPolicy | None:
         """The owner's approved scopes: the scope file and the Console switches (#1759)."""
