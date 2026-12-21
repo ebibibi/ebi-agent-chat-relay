@@ -23,7 +23,7 @@ def preview(monkeypatch, on: bool = True) -> None:
     if on:
         monkeypatch.setenv(gt.SWITCH_ENV, "1")
     else:
-        monkeypatch.delenv(gt.SWITCH_ENV, raising=False)
+        monkeypatch.setenv(gt.SWITCH_ENV, "0")
 
 
 async def test_off_the_tree_is_not_there_and_goals_answer_as_before(
@@ -239,11 +239,11 @@ async def test_a_person_turns_the_preview_on_and_off_without_a_restart(
     env, notes, tmp_path, monkeypatch
 ):
     setup(env, notes, tmp_path, monkeypatch)
-    preview(monkeypatch, on=False)
+    monkeypatch.delenv(gt.SWITCH_ENV, raising=False)
     repo = await _settings(env, tmp_path)
     state = await (await env.client.get(PREVIEW, headers=AUTH)).json()
-    assert state == {"enabled": False, "forced": False, "chosen": None, "store": True}
-    assert (await env.client.get(TREE, headers=AUTH)).status == 404
+    assert state == {"enabled": True, "forced": False, "chosen": None, "store": True}
+    assert (await env.client.get(TREE, headers=AUTH)).status == 200
 
     on = await env.client.post(PREVIEW, headers=WRITE, json={"enabled": True})
     assert on.status == 200
@@ -274,7 +274,7 @@ async def test_the_preview_setting_needs_a_sign_in_and_a_clean_body(
     env, notes, tmp_path, monkeypatch
 ):
     setup(env, notes, tmp_path, monkeypatch)
-    preview(monkeypatch, on=False)
+    monkeypatch.delenv(gt.SWITCH_ENV, raising=False)
     repo = await _settings(env, tmp_path)
     assert (await env.client.get(PREVIEW)).status == 401
     assert (await env.client.post(PREVIEW, headers=AUTH, json={"enabled": True})).status == 403

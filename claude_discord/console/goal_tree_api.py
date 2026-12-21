@@ -1,8 +1,4 @@
-"""Authenticated goal tree routes (``/console/api/goals/tree``, ADR-0042 preview).
-
-Both answer 404 unless the preview is on (``CCDB_CONSOLE_GOAL_TREE`` or the Console's
-development preview setting, :mod:`goal_tree_preview`), so a deployment without it sees no new
-surface. The server owns auth and CSRF.
+"""Authenticated goal tree routes (ADR-0042). Flat layout hides the tree API.
 
 ``GET /console/api/preview/goal-tree`` answers ``{"enabled", "forced", "chosen", "store"}``;
 ``POST`` with ``{"enabled": bool}`` stores a person's choice (no restart needed).
@@ -111,7 +107,7 @@ class GoalTreeRoutes:
         return getattr(self.server._backend_settings(), "repo", None)
 
     async def active(self) -> bool:
-        """Whether the preview is on: the operator's variable or a person's Console choice."""
+        """Whether the tree is selected."""
         return await preview.active(self._settings_repo())
 
     # -- the development preview setting ----------------------------------------------------
@@ -130,7 +126,7 @@ class GoalTreeRoutes:
         from .server import IDENTITY  # the server imports this module
 
         logger.info(
-            "console: %r turned the goal tree preview %s",
+            "console: %r turned the goal tree %s",
             request.get(IDENTITY, "?"),
             "on" if enabled else "off",
         )

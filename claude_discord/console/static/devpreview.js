@@ -20,9 +20,9 @@ window.ConsoleDevPreview = (() => {
     en: {
       heading: "🧪 Development preview", badge: "In development", close: "Close", on: "On", off: "Off",
       warn: "These features are still being built. How they work and look may change without notice. They are meant for people interested in development; we do not recommend them for everyday use.",
-      goal_tree: { label: "🧭 Goal tree",
+      goal_tree: { label: "🧭 Goal tree · standard layout",
       desc: "Shows the 🧭 Goals screen as a tree built from your Workspace folders, with the pillars of your goals note on top.",
-      writes: "While it is on, the tree's actions (put in, move, remove) write one goal: line in the frontmatter of the folder's note (AGENTS.md or status.md). Turning the preview off leaves those lines in place; nothing else reads them, so they are harmless." },
+      writes: "While it is on, the tree's actions (put in, move, remove) write one goal: line in the frontmatter of the folder's note (AGENTS.md or status.md). Switching to the flat list keeps these lines." },
       boards: { label: "🧩 Board pages",
         desc: "Shows pages that sessions, scripts and jobs supply as data: numbers, trees, text and links, drawn by the Console. They appear under 📋 Pages in the menu.",
         writes: "Turning this off hides optional boards and pauses daily follow-up. Goals stays visible." },
@@ -33,9 +33,9 @@ window.ConsoleDevPreview = (() => {
     ja: {
       heading: "🧪 開発プレビュー", badge: "開発中", close: "閉じる", on: "オン", off: "オフ",
       warn: "開発中の機能です。仕様と見た目は予告なく変わります。開発に興味がある人向けで、ふだん使いにはおすすめしません。",
-      goal_tree: { label: "🧭 目標の木",
+      goal_tree: { label: "🧭 目標の木（標準表示）",
       desc: "「🧭 目標」の画面を、Workspace のフォルダの木をそのまま使った目標の木で見せます（目標ノートの柱がいちばん上）。",
-      writes: "オンの間、木の操作（入れる・移す・外す）は、そのフォルダのノート（AGENTS.md / status.md）の frontmatter に goal: の1行を書きます。オフに戻しても書いた goal: は残りますが、ほかの画面は読まないので害はありません。" },
+      writes: "オンの間、木の操作（入れる・移す・外す）は、そのフォルダのノート（AGENTS.md / status.md）の frontmatter に goal: の1行を書きます。オフに戻しても書いた goal: は残ります。" },
       boards: { label: "🧩 差し込みページ",
         desc: "セッション・スクリプト・定期ジョブがデータとして送ったページ（数字・木・文章・リンク）を、Console の部品で表示します。メニューの「📋 ページ」に並びます。",
         writes: "オフにすると追加のページが非表示になり、毎日の確認が一時停止します。目標画面は引き続き使えます。" },
@@ -76,7 +76,7 @@ window.ConsoleDevPreview = (() => {
     return h("div", { class: "nav-devpreview" },
       h("button", { type: "button", class: "nav-page nav-devpreview-btn", onclick: show },
         h("span", { text: S().heading }),
-        h("span", { class: "dp-badge", text: known().some((f) => status[f.key].enabled) ? S().on : S().badge })));
+        h("span", { class: "dp-badge", text: known().some((f) => f.key !== "goal_tree" && status[f.key].enabled) ? S().on : S().badge })));
   }
 
   async function show() {
@@ -123,9 +123,10 @@ window.ConsoleDevPreview = (() => {
     const s = S();
     dialog.render(s.heading, s.close,
       h("div", { class: "switch-groups" },
+        h("ul", { class: "switch-list" }, known().filter(f => f.key === "goal_tree").map(row)),
         h("div", { class: "dp-warn", role: "note" },
           h("span", { class: "dp-badge", text: s.badge }), h("span", { text: s.warn })),
-        h("ul", { class: "switch-list" }, known().map(row))));
+        h("ul", { class: "switch-list" }, known().filter(f => f.key !== "goal_tree").map(row))));
   }
 
   return { nav, show, hide, load };

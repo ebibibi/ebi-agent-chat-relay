@@ -10,7 +10,7 @@ from ..database.board_schema import BoardError
 
 KEY = "advice.schedule"
 DEFAULT = dict(
-    mode="open", minutes=1440, morning="06:00", wake=True, done=True, answer=True, language="en"
+    mode="off", minutes=1440, morning="06:00", wake=True, done=True, answer=True, language="en"
 )
 
 
