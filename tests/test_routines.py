@@ -190,3 +190,16 @@ async def test_failed_listener_releases_routine_database(tmp_path, monkeypatch):
             pass
     finally:
         await server.stop()
+
+
+async def test_one_alert_until_success_even_across_restart(tmp_path):
+    notify = AsyncMock()
+    handler = AsyncMock(side_effect=["failed", "failed", "pending", "failed", None, "failed"])
+    add(handler)
+    for expected in [1, 1, 1, 1, 1, 2]:
+        engine = routines.Engine(str(tmp_path / "db"), notify)
+        async with engine.open():
+            await engine.run("sample")
+            await asyncio.gather(*engine.tasks.values())
+            assert notify.await_count == expected
+    assert len(engine.state["sample"]["history"]) == 6

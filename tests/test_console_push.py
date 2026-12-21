@@ -389,3 +389,11 @@ async def test_an_agent_alert_on_the_control_plane(tmp_path) -> None:
         assert (await client.post("/api/threads/42/push", json={})).status == 429
     finally:
         await client.close()
+
+
+async def test_separate_routine_incidents_can_alert_immediately(store) -> None:
+    world = World()
+    push = _notifier(store, world)
+    await push.subscriptions.add({"endpoint": FCM, "keys": KEYS}, who="me", lang="en")
+    assert await push.routine_failure("sample", "failed") == 1
+    assert await push.routine_failure("sample", "failed") == 1

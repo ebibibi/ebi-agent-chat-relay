@@ -428,6 +428,11 @@ class PushNotifier(BackgroundWorker):
         event = PushEvent(item_id, title, EVENT_ALERT, text=text.strip(), urgent=urgent)
         return await self._deliver(audible([event], await self._quiet(), self._clock()))
 
+    async def routine_failure(self, key: str, status: str) -> int:
+        """The engine already deduplicates incidents across runs and restarts."""
+        event = PushEvent(f"routine-{key}", "Routine failed", EVENT_ALERT, text=f"{key} ({status})")
+        return await self._deliver(audible([event], await self._quiet(), self._clock()))
+
     async def test(self, who: str) -> int:
         """A test message to *who*'s own devices, ignoring quiet hours."""
         return await self._deliver([PushEvent("", "", EVENT_TEST)], who=who)

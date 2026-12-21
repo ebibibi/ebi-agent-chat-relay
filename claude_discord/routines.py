@@ -146,8 +146,11 @@ class Engine:
                         due=time.time() + job.interval_seconds if state["enabled"] else None,
                         attempt=1,
                     )
+                    alerted = state.get("alerted", False)
+                    state["alerted"] = True
                     await self._save(key, state)
-                    await self._alert(key, "interrupted")
+                    if not alerted:
+                        await self._alert(key, "interrupted")
                 else:
                     if state["attempt"] > job.retries + 1:
                         state.update(
@@ -256,6 +259,10 @@ class Engine:
                 entry = dict(history[0], status=status, finished_at=_iso(time.time()))
                 failed = status in ("failed", "timeout")
                 retry = failed and state["enabled"] and attempt <= job.retries
+                # Only success proves recovery. Keep the incident open through
+                # pending review, cancellation, retries and process restarts.
+                alerted = state.get("alerted", False)
+                alert = failed and not retry and not alerted
                 delay = 10 * 2 ** (attempt - 1) if retry else job.interval_seconds
                 due = time.time() + delay if state["enabled"] else None
                 await self._save(
@@ -263,12 +270,13 @@ class Engine:
                     dict(
                         state,
                         due=due,
+                        alerted=(alerted or alert) and status != "success",
                         attempt=attempt + 1 if retry else 1,
                         history=[entry, *history[1:]],
                     ),
                 )
                 del self.active[key]
-            if failed and not retry:
+            if alert:
                 await self._alert(key, status)
         except Exception:
             logger.error("Could not finalize routine %s; dispatch suspended", key)
