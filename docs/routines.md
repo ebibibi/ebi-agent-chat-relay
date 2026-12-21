@@ -67,8 +67,10 @@ routine list is empty and no timer or routine database starts.
   count as failures. Enabled jobs retry up to `retries` times (0–5, default 0)
   after 10, 20, 40, 80 and 160 seconds. A disabled manual run gets one attempt.
   Terminal failures and interrupted runs emit a warning and attempt Console Web
-  Push when configured, subject to quiet hours and cooldown. Check history even
-  if push is unavailable.
+  Push when configured, subject to quiet hours. Each routine alerts once until
+  its next success, even across restarts. Pending review and cancellation do
+  not clear the incident. All attempts remain visible within the history limit.
+  Check history even if push is unavailable or suppressed during quiet hours.
 - Use one Console per local database. SQLite exclusively locks the adjacent
   `.routines` file. A second owner fails startup. The last 20 attempts per ID
   survive restart. Clean shutdown requests cancellation. After a crash a running

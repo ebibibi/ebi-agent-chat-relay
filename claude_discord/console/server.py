@@ -586,9 +586,7 @@ class ConsoleServer:
 
         async def routine_alert(key: str, status: str) -> None:
             if self.push is not None:
-                await self.push.alert(
-                    f"routine-{key}", "Routine failed", f"{key} ({status})", urgent=False
-                )
+                await self.push.routine_failure(key, status)
 
         RoutineEngine(self.work_repo.db_path, routine_alert).register(app, API_PREFIX)
         AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
