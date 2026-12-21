@@ -47,8 +47,8 @@ def job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 async def test_transitions(job: Mock, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    assert await job() == "pending"
-    assert await job() == "pending"
+    assert await job() == "failed"
+    assert await job() == "failed"
     assert caplog.text.count("unavailable") == 1
     script = tmp_path / "plugin space/scripts/deliver.sh"
     for status, code, reason in [
@@ -56,6 +56,7 @@ async def test_transitions(job: Mock, tmp_path: Path, caplog: pytest.LogCaptureF
         ("conflict", 1, "conflict"),
         ("disabled", 1, "stopped"),
         ("drained", 1, "unavailable"),
+        ("pending", 2, "unavailable"),
         ("drained", 0, "drained"),
         ("sentinel", 0, "unavailable"),
     ]:
@@ -71,7 +72,7 @@ echo sentinel >&2
 exit {code}
 """
         )
-        assert await job() == ("success" if reason == "drained" else "pending")
+        assert await job() == {"drained": "success", "unavailable": "failed"}.get(reason, "pending")
         assert reason in caplog.messages[-1]
     assert "sentinel" not in caplog.text
     assert str(tmp_path) not in caplog.text
@@ -169,7 +170,7 @@ async def test_deadline(
     monkeypatch.setattr("claude_discord.workspace_adapter.DRAIN_SECONDS", 0.15)
     (tmp_path / "plugin space/scripts/deliver.sh").write_text("exec sleep 10")
     for _ in range(2):
-        assert await job() == "pending"
+        assert await job() == "failed"
     assert caplog.text.count("unavailable") == 1
 
 
@@ -177,4 +178,4 @@ async def test_script_outside_installation(job: Mock, tmp_path: Path) -> None:
     outside = tmp_path / "vault/deliver.sh"
     outside.write_text("""echo '{"status":"drained"}'""")
     (tmp_path / "plugin space/scripts/deliver.sh").symlink_to(outside)
-    assert await job() == "pending"
+    assert await job() == "failed"

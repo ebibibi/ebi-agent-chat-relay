@@ -44,8 +44,10 @@ configuration and hooks) must be trusted by the service account.
 
 The adapter invokes `bash "$CCDB_WORKSPACE_PLUGIN_ROOT/scripts/deliver.sh" drain`.
 Only exit zero with JSON status `drained` produces success. This covers
-the current batch. Earlier review requests may still exist. Other normal
-outcomes produce routine history `pending` without a failure notification.
+the current batch. Earlier review requests may still exist. A hold, conflict or ownership
+stop produces `pending` without a failure notification. An unavailable
+consumer, abnormal exit, malformed response or adapter deadline produces
+`failed` and uses the routine engine's failure notification policy.
 Service logs record changes of state only, omitting paths and plugin output.
 
 | Log state | Operator response |
