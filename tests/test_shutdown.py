@@ -21,7 +21,7 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-def _wait_for(port: int, process: subprocess.Popen[bytes]) -> socket.socket:
+def _wait_for(port: int, process: subprocess.Popen[bytes], log: Path) -> socket.socket:
     """An open connection to *port*, as a browser tab would hold one."""
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline and process.poll() is None:
@@ -29,7 +29,8 @@ def _wait_for(port: int, process: subprocess.Popen[bytes]) -> socket.socket:
             return socket.create_connection(("127.0.0.1", port), timeout=1)
         except OSError:
             time.sleep(0.1)
-    raise AssertionError("the Console did not start")
+    output = log.read_text(encoding="utf-8", errors="replace")
+    raise AssertionError(f"the Console did not start (exit {process.poll()}):\n{output}")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="signal handlers are POSIX only")
@@ -44,6 +45,9 @@ def test_console_only_instance_stops_cleanly(tmp_path: Path, sig: signal.Signals
         "API_PORT": str(api_port),
         "CCDB_CONSOLE_PORT": str(console_port),
     }
+    # A Python built with a shared libpython (setup-python in CI) needs this to load its own.
+    if "LD_LIBRARY_PATH" in os.environ:
+        env["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH"]
     log = tmp_path / "out.log"
     with log.open("wb") as out:
         process = subprocess.Popen(
@@ -54,7 +58,7 @@ def test_console_only_instance_stops_cleanly(tmp_path: Path, sig: signal.Signals
             stderr=subprocess.STDOUT,
         )
         try:
-            with _wait_for(console_port, process) as tab:
+            with _wait_for(console_port, process, log) as tab:
                 tab.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
                 assert tab.recv(16).startswith(b"HTTP/1.1 200")
                 process.send_signal(sig)
