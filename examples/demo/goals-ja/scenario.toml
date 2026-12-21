@@ -1,0 +1,17 @@
+# 説明書のスクリーンショット用の架空のシナリオ。docs/demo.md を参照。
+name = "佐藤さんの目標"
+timezone = "Asia/Tokyo"
+places = ["会社", "自宅"]
+
+[[items]]
+title = "誰でもリリースできるようにチェックリストを書く"
+note = "直近3回のリリースから下書きする。公開はしない。"
+priority = 1
+project = "リリース引き継ぎ"
+due = "+3"
+
+[[items]]
+title = "3月の10kmレースに申し込む"
+priority = 2
+project = "ハーフマラソン"
+due = "+5"
