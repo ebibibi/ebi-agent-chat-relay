@@ -29,9 +29,12 @@ configuration and hooks) must be trusted by the service account.
    | `EBI_WORKSPACE_BRANCH` | Expected primary branch when the plugin cannot use the remote default |
 
    Keep the installation, its parent directories and the service PATH
-   under administrator control. Missing or invalid script or checkout
-   paths at startup prevent registration. Correct them and restart Console. Recheck trust and paths after updates.
-   Console never searches client caches or accepts a command from a job.
+   under administrator control. Use a dedicated, versioned installation.
+   A CLI update can remove its previous cache directory while the service
+   still depends on it. Keep the service installation outside that cache.
+   Missing or invalid script or checkout paths at startup prevent registration.
+   Correct them and restart Console. Console never searches client caches or
+   accepts a command from a job.
 4. Start Console and verify **Workspace delivery** is enabled and a fresh
    run succeeds. The default interval is 60 seconds with a 300-second
    timeout and zero immediate retries. The adapter cancels a stalled run
@@ -39,6 +42,20 @@ configuration and hooks) must be trusted by the service account.
    Only then configure submitting sessions for `EBI_WORKSPACE_DELIVERY=queue`
    per SAVE.md. Console passes `consumer` only to its subprocess.
    Never set consumer mode globally.
+
+## Upgrade without losing the consumer
+
+1. Stage the new provider in a separate directory and verify it against the
+   release you trust. Test a queued submission in a disposable repository.
+   Check that both the client and the consumer support the same queue format.
+2. Pause new submissions. Let the current consumer finish outstanding work,
+   then pause it and verify that no run is active. Keep the previous installation.
+3. Point the service at the verified directory and restart Console. Run once
+   and check the result and the provider’s activity record if supported.
+   Verify a submission in the primary checkout before resuming normal use.
+4. If verification fails, preserve queued requests and inspect partial results.
+   Restore the previous provider only if it understands all outstanding requests.
+   Keep a single consumer throughout the change.
 
 ## Interpret a run
 
