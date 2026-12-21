@@ -92,7 +92,7 @@ jobs:
     # Follows the README on a machine that has never seen this project, then restarts,
     # upgrades and rolls back (docs/clean-install-test.md). Hosted runners are new machines
     # every time. auto-version-bump.yml refuses to tag x.y.0 without this check.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright supports a new Ubuntu later than ubuntu-latest moves to it
     timeout-minutes: 15
     permissions:
       contents: read

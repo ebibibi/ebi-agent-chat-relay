@@ -137,6 +137,7 @@ test('no registered routines or external jobs still allows choosing a default AI
   await page.locator('.auto-default select.auto-choice').waitFor();
   const card = page.locator('.card.automation');
   assert.match(await card.innerText(), /No external jobs/);
+  assert.doesNotMatch(await card.innerText(), /null/);
   assert.equal(await card.locator('table, input[type=search]').count(), 0);
   await card.getByText(/No routines registered/).waitFor();
 });

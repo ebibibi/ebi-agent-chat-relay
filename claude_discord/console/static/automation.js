@@ -229,7 +229,8 @@ window.ConsoleAutomation = (() => {
         loadPolicy(policy);
       } catch (err) { toast(err.message); }
     };
-    policy.replaceChildren(h("h2", { text: t.title }),
+    // replaceChildren writes a null as text; h() is what drops it.
+    policy.replaceChildren(...[h("h2", { text: t.title }),
       h("p", { class: "dim", text: t.lead }),
       data.configured || !rows.length ? null : h("p", { class: "auto-warn", text: t.unsaved }),
       data.jobs_error ? h("p", { class: "auto-warn", text: t.jobsError }) : null,
@@ -242,7 +243,7 @@ window.ConsoleAutomation = (() => {
       rows.length ? h("div", { class: "auto-scroll" }, h("table", { class: "auto-table" },
         h("thead", {}, h("tr", {}, h("th", { text: t.job }), h("th", { text: t.ai }))),
         h("tbody", {}, rows.map((r) => r.tr)))) : null,
-      h("div", { class: "auth-actions" }, h("button", { class: "btn primary", type: "button", text: t.save, onclick: save })));
+      h("div", { class: "auth-actions" }, h("button", { class: "btn primary", type: "button", text: t.save, onclick: save }))].filter(Boolean));
   }
 
   function nav() {

@@ -66,9 +66,11 @@ for (const mode of ['available','plugin-missing']) {
       await page.waitForTimeout(300);
       assert.ok(planReads >= 1);
       assert.equal(await page.locator('.ws-focus, .ws-focus-plan').count(), 0);
+      assert.equal(await page.locator('#empty').isVisible(), true);
       return;
     }
     await page.locator('.ws-focus-item').first().waitFor();
+    assert.equal(await page.locator('#empty').isVisible(), false);  // tasks are something
     // Plan card: folded by default, renders Markdown when opened.
     const summary = page.locator('.ws-focus-plan summary');
     assert.match(await summary.innerText(), /今日のプラン/);

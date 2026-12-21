@@ -765,7 +765,8 @@ function renderList() {
   window.ConsoleSecretary.replaceContent(list, ...nodes);
   window.ConsoleBulk?.toolbar();
   const empty = $("empty");
-  empty.hidden = rows.some((r) => r.item) || state.view === window.ConsoleSecretary.VIEW ||
+  empty.hidden = rows.some((r) => r.item) || Boolean(list.querySelector(".ws-focus, .ws-focus-plan")) ||
+    state.view === window.ConsoleSecretary.VIEW ||
     window.ConsoleBoards.active();
   empty.textContent = T.empty;
   const restored = anchor && [...list.querySelectorAll('.row')].find((row) => row.dataset.itemId === anchor.dataset.itemId && row.dataset.occurrence === anchor.dataset.occurrence);

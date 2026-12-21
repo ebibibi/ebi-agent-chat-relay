@@ -86,14 +86,14 @@ window.ConsoleNight = (() => {
       e.state === "planned" ? h("button", { class: "icon-btn", type: "button", title: l.take, "aria-label": l.take,
         onclick: () => cancel(e.id), text: "✕" }) : null));
     panel.hidden = false;
-    panel.replaceChildren(
+    panel.replaceChildren(...[
       h("div", { class: "night-head" }, h("strong", { text: l.title }),
         h("button", { class: "icon-btn", type: "button", "aria-label": l.close, onclick: closePanel, text: "×" })),
       shift && shift.note ? h("div", { class: "dim", text: `${l.note}: ${shift.note}` }) : null,
       items.length ? h("ul", { class: "night-list" }, ...rows) : h("p", { text: l.none }),
       planned.length ? h("div", { class: "night-foot" }, h("span", { text: l.wait(left) }),
         h("button", { class: "btn", type: "button", onclick: () => cancel(null), text: l.cancelAll }))
-        : items.some((e) => e.state === "sent") ? h("p", { class: "dim", text: l.sent }) : null);
+        : items.some((e) => e.state === "sent") ? h("p", { class: "dim", text: l.sent }) : null].filter(Boolean));
     clearTimeout(timer);
     if (planned.length) timer = setTimeout(refreshShift, left > 0 ? Math.min(left * 1000 + 1500, 10000) : 5000);
   }
