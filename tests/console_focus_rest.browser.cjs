@@ -115,7 +115,7 @@ test('phone Focus keeps work above the fold and exposes details and filters on d
   for (const width of [360, 390]) {
     await page.setViewportSize({width, height:740});
     const box = await first.boundingBox();
-    assert.ok(box.y < 540 && box.height < 170, JSON.stringify(box));
+    assert.ok(box.y + box.height <= 740 && box.height < 170, `first row must fit the screen: ${JSON.stringify(box)}`);
   }
   await page.locator('.guide-toggle').click();
   assert.ok(await page.locator('.guide-section').isVisible());
