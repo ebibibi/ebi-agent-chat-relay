@@ -15,7 +15,7 @@ async function open(t,width,items,replies){
   return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
  });
  await page.goto('http://console.test/?lang=en#focus');
- await page.waitForSelector('.effort-bar');
+ await page.waitForSelector('.effort-bar',{state:'attached'});
  return page;
 }
 for(const width of [1280,390])test(`queue works through threads one by one ${width}`,async t=>{
@@ -24,6 +24,7 @@ for(const width of [1280,390])test(`queue works through threads one by one ${wid
  const page=await open(t,width,items,replies);
  // The rows carry the estimate; the quick chip narrows Focus to quick work.
  assert.ok((await page.locator('.row .tag.effort').first().textContent()).includes('2 min'));
+ if(width<900)await page.locator('.focus-filters').click();
  await page.locator('.effort-bar .chip',{hasText:'Quick'}).click();
  assert.equal(await page.locator('#list .row').count(),2);
  await page.locator('.zen-start').click();
@@ -72,6 +73,7 @@ for(const width of [1280,390]) {
    item('t5','Absent parent',990,'quick',1,{parent_id:'missing'})];
   const page=await open(t,width,items,[]);
   assert.match(await page.locator('.zen-start').textContent(),/\(2\)/);
+  if(width<900)await page.locator('.focus-filters').click();
   await page.locator('.zen-start').click();
   await page.waitForFunction(()=>state.open==='t1');
   // A queued item becomes a child, and a higher-ranked child arrives mid-run.
@@ -110,7 +112,7 @@ for(const width of [1280,390]) {
   assert.equal(await page.locator('.guide-next').textContent(),'Away');
   // The configured location takes effect on reload.
   await page.reload();
-  await page.waitForSelector('.effort-bar');
+  await page.waitForSelector('.effort-bar',{state:'attached'});
   await page.evaluate(()=>{ConsoleFocus.setGuide({next:state.items.map(i=>({...i,reasons:[]})),counts:{},calm:false});render();});
   assert.equal(await page.locator('.guide-next').textContent(),'Parent');
   items[2].parent_id='missing';
