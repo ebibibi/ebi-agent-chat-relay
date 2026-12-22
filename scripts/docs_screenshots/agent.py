@@ -13,32 +13,41 @@ import uuid
 from pathlib import Path
 
 REPLIES = [
-    (("plan", "計画"), (
-        "Here is a first plan. Nothing is changed until you approve it.\n\n"
-        "1. **This week** — write the release checklist from the last three releases.\n"
-        "2. **Next release** — Priya runs it; you only watch the channel.\n"
-        "3. **Before your holiday** — remove the two steps that still need your credentials.\n\n"
-        "Shall I start with step 1?",
-        "最初の計画です。承認いただくまで何も変更しません。\n\n"
-        "1. **今週** — 直近3回のリリースからチェックリストを書く\n"
-        "2. **次のリリース** — 田中さんが回し、あなたは見ているだけにする\n"
-        "3. **休暇の前に** — まだあなたの権限が必要な2つの手順をなくす\n\n"
-        "1から始めますか？",
-    )),
-    (("first", "最初", "まず"), (
-        "Start with the release checklist: it is the one thing only you can write today, and it "
-        "unblocks the other two steps. I drafted an outline from the last three releases. "
-        "Shall I turn it into a checklist for Priya?",
-        "まずリリースのチェックリストからがおすすめです。今日あなたにしか書けないもので、"
-        "ほかの2つの手順もこれで進められます。直近3回のリリースから骨組みを作りました。"
-        "田中さん向けのチェックリストに仕上げましょうか？",
-    )),
-    (("meeting", "会議", "定例"), (
-        "Three recurring meetings end after 17:30. Two of them can move to the morning without "
-        "changing anyone else's day. I drafted the invitations; nothing has been sent.",
-        "17時半以降に終わる定例が3つあります。そのうち2つは、ほかの人の予定を変えずに朝へ移せます。"
-        "招待の文面を下書きしました。まだ送っていません。",
-    )),
+    (
+        ("plan", "計画"),
+        (
+            "Here is a first plan. Nothing is changed until you approve it.\n\n"
+            "1. **This week** — write the release checklist from the last three releases.\n"
+            "2. **Next release** — Priya runs it; you only watch the channel.\n"
+            "3. **Before your holiday** — remove the two steps that still need your login.\n\n"
+            "Shall I start with step 1?",
+            "最初の計画です。承認いただくまで何も変更しません。\n\n"
+            "1. **今週** — 直近3回のリリースからチェックリストを書く\n"
+            "2. **次のリリース** — 田中さんが回し、あなたは見ているだけにする\n"
+            "3. **休暇の前に** — まだあなたの権限が必要な2つの手順をなくす\n\n"
+            "1から始めますか？",
+        ),
+    ),
+    (
+        ("first", "最初", "まず"),
+        (
+            "Start with the release checklist: only you can write it today, and it "
+            "unblocks the other two steps. I drafted an outline from the last three releases. "
+            "Shall I turn it into a checklist for Priya?",
+            "まずリリースのチェックリストからがおすすめです。今日あなたにしか書けないもので、"
+            "ほかの2つの手順もこれで進められます。直近3回のリリースから骨組みを作りました。"
+            "田中さん向けのチェックリストに仕上げましょうか？",
+        ),
+    ),
+    (
+        ("meeting", "会議", "定例"),
+        (
+            "Three recurring meetings end after 17:30. Two of them can move to the morning without "
+            "changing anyone else's day. I drafted the invitations; nothing has been sent.",
+            "17時半以降に終わる定例が3つあります。そのうち2つは、ほかの人の予定を変えずに朝へ移せます。"
+            "招待の文面を下書きしました。まだ送っていません。",
+        ),
+    ),
 ]
 DEFAULT = (
     "Done. I kept the notes as they were and listed what I found below. Tell me if you want "
@@ -83,7 +92,8 @@ def main(args: list[str]) -> int:
     emit(type="system", subtype="init", session_id=session, model="stand-in", tools=[])
     if line:
         print(line, flush=True)  # --replay-user-messages
-    message = {"role": "assistant", "model": "stand-in", "content": [{"type": "text", "text": text}]}
+    content = [{"type": "text", "text": text}]
+    message = {"role": "assistant", "model": "stand-in", "content": content}
     emit(type="assistant", session_id=session, message=message)
     emit(type="result", subtype="success", is_error=False, result=text, session_id=session,
          duration_ms=5, usage={"input_tokens": 1, "output_tokens": 1})  # fmt: skip
