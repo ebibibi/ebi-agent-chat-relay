@@ -400,12 +400,37 @@ Por padrão (`CCDB_ATTENTION_ENABLED=false` para de gravar); cada número é rot
 
 Uma tela de triagem baseada em API com serviço autenticado próprio. A visualização padrão **Focus** responde à pergunta "o que eu faço agora?": um modelo rápido (o mais barato do backend escolhido com `/backend`, em uma única chamada sem ferramentas) lê cada thread aberta com nova atividade e preenche o que ninguém define à mão — prioridade, prazo mencionado na conversa, próximo passo, se é possível agir agora ou preciso aguardar e se há restrição de local ou dispositivo (📍 casa, escritório, computador de trabalho). As tarefas que você pode executar agora e neste local aparecem primeiro; um valor que uma pessoa define sempre ganha e é fixado (`CCDB_CONSOLE_TRIAGE=0` desliga a triagem). A mesma chamada diz se uma conversa faria um vídeo para o seu próprio canal; um sim adiciona a tag `video-idea` (**🎬 Ideias para vídeos** sob # Tags) com um título de trabalho e pontos de discussão, mostrados em cada linha quando você abre a tag, material confidencial excluído e a tag nunca mais adicionada quando você a remove ([detalhes](../../console.md#video-ideas)). As threads também são agrupadas de acordo com quem deve agir. As visualizações incluem **Inbox** (❓ / 👀 / 📋 / ⚠️, é sua vez), **Running / waiting** (em execução, na fila ou aguardando a retomada automática), **To do**, **Idle**, **Tree** por projeto ou thread principal, **Snoozed** e **Done**. A visualização **Recent** ordena todos os itens, inclusive os concluídos, pela última atividade — com prioridades P0–P3, prazos e adiamento. Cada thread mostra a ocupação da janela de contexto após o último turno (🧠 45%, âmbar a partir de 70%, vermelho a partir de 90%) para que você perceba quando a compactação estiver próxima. Responder, marcar feito, ou anotar novo trabalho — A captura rápida é entregue a um agente imediatamente por padrão (uma caixa de seleção, lembrada por navegador, mantém como uma nota simples) — e é executado em uma conversa que o console possui (sem thread de bate-papo), no mesmo corredor de sessão, com sua transcrição no banco de dados de sessão e respostas retomando a mesma sessão. O status é derivado do que o ccdb já sabe (marcadores de resultados, turnos em execução, fila de slots, linhagem de criação de sessões), então os agentes não fazem nada de novo; apenas prioridade / atraso / sono / projeto / pai vivem em uma nova mesa `work_items`. As threads são exibidas em Markdown. O botão “⚙ Activity” revela a atividade do relay (chamadas de ferramentas, linhas de status, prompts automáticos). As colunas são redimensionáveis. Novas tarefas para você emitem um som e podem gerar uma notificação na área de trabalho. Imagens e arquivos de texto (Markdown, HTML isolado que mantém seu CSS sem executar scripts nem buscar recursos, CSV, JSON, logs, código) abrem na própria tela sem precisar baixar. Cole, arraste ou selecione qualquer arquivo para uma resposta ou uma nova tarefa. A caixa de resposta completa comandos de barra e skills (com um `/compact` real para conversas do Codex). O menu mostra sessões em execução / limite. Use − / + para alterar o limite imediatamente, inclusive após reiniciar. Cada thread oferece controles de um clique ⏸ Pause, ■ Stop e ▶ Resume ou, enquanto aguarda uma vaga, ⏫ First / ⏬ Later. Um selecionador acima da caixa de resposta muda o backend, modelo e esforço de uma conversa a partir de sua próxima vez, e o mesmo selecionador na nav define o padrão com o qual novas conversas começam. Teclado-driven no desktop, instalável à tela inicial de um telefone.
 
+#### Metas: confira se o trabalho diário serve ao que importa
+
+**🧭 Goals** permite conferir se o trabalho diário serve ao que você quer ao longo de meses ou anos. Só com o Console, você salva metas, planeja com a IA e vincula conversas; uma nota de metas opcional acrescenta a árvore de metas e as revisões pela IA. Veja [Metas](../goals.md).
+
+![Metas do Console com Talk to AI e Plan with AI](../../images/guide/en/goals-console.png)
+
+Em **⚙️ Automation → Built-in schedules**, execute a **Goal consistency check** uma vez ou diariamente, e execute, pause ou tente de novo as tarefas que um operador [registrou](../../routines.md). Veja [Agendamentos integrados](automation.md#agendamentos-integrados-no-console).
+
+#### Publicar em redes sociais pela captura rápida
+
 A captura rápida também permite [publicar nas redes sociais](../../console.md#post-to-social-networks).
-O navegador memoriza os destinos e o idioma de publicação de cada um. Ao enviar a solicitação, você autoriza cada publicação separadamente.
+O navegador memoriza os destinos e, para cada um, os idiomas (um, ou dois na mesma publicação, na ordem que você escolher) e suas próprias instruções. Ao enviar a solicitação, você autoriza cada publicação separadamente.
+Abra **⚙️ Social destinations** no menu ou a engrenagem ao lado de **Post to social networks**. ✏️ adiciona uma instrução para uma rede.
+
+![Social destinations: o LinkedIn publica em inglês e depois em japonês, com uma instrução própria](../../images/guide/en/social-destinations.png)
+
+#### Sobre este Console
+
+**ℹ️ About this Console** no menu mostra a versão em execução, com links para o repositório, as notas de lançamento, o guia e o formulário de issues. Também apresenta o plugin opcional Ebi Workspace e o autor.
+
+![About this Console: versão 6.0.0 e links](../../images/guide/en/about.png)
+
+#### Ler uma nota sem sair do Console
+
+Com um Workspace configurado, `#note/<vault path>` ou **📝 Find a note** abre qualquer nota do cofre, renderizada com seus links. **Ask AI** inicia uma conversa sobre ela. Com o plugin Ebi Workspace, cada tarefa em **🗂️ From Ebi Workspace** no Focus tem um botão **📝 Note** que abre a nota de origem na linha da tarefa.
+
+![O visualizador de notas mostrando uma nota de metas](../../images/guide/en/note-viewer.png)
 
 O botão 📄 ao lado da caixa de resposta insere um pedido para resumir a thread em uma página HTML e anexá-la. Assim como 🌙, não envia nada. Não é mostrado em telas mais estreitas do que 640px, onde a caixa de resposta precisa da largura. `CCDB_HTML_BRIEF_TEMPLATE_FILE` substitui o texto embutido, e `{{project}}` nele se torna o projeto de espaço de trabalho Ebi da thread.
 
-Conversas principais mostram um painel recolhível de **Trabalho delegado** com o estado das threads filhas e netas, relatórios de agentes mais recentes e contagens de tarefas em execução, necessárias à atenção e concluídas. Abra uma thread filha para inspecioná-la, use **Voltar para o pai** para a thread pai imediata ou **Conversa principal** para a raiz, e enviar pedidos e decisões normais para a thread pai. As respostas das threads filhas estão escondidas até que você escolha **Responda diretamente a esta thread filha**. Veja o [Guia console](../../console.md#parent-conversations-and-delegated-work).
+As conversas principais mostram um painel recolhível **Delegated work** com o estado das threads filhas e netas, os relatórios mais recentes dos agentes e a contagem de tarefas em execução, que precisam de atenção e concluídas. Abra uma thread filha para inspecioná-la, use **Back to parent** para ir à thread pai imediata ou **Main conversation** para ir à raiz, e envie pedidos e decisões normais à thread pai. As respostas das threads filhas ficam ocultas até você escolher **Reply directly to this child**. Veja o [guia do console](../../console.md#parent-conversations-and-delegated-work).
 
 Lembretes agendados e notificações da API com a cor padrão aparecem na visualização normal da conversa, inclusive os cartões entregues antes desta atualização. Para vê-los, não é preciso ativar “⚙ Activity”. Agendar uma notificação envia um lembrete sem iniciar uma virada de agente; responder a ele inicia o agente. Veja o [Guia console](../../console.md#reading-a-thread).
 

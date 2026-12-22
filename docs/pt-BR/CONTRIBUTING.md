@@ -172,12 +172,13 @@ Este projeto utiliza o controle de versão automático — **Você nunca precisa
 
 - **Lançamento automático de patch**: Cada merge elegível em `main` incrementa automaticamente a versão de patch (por exemplo, `1.3.0` → `1.3.1`). O merge dessa atualização publica uma versão no GitHub (`v1.3.1`) com notas geradas automaticamente. Publicamos anúncios de lançamento nas versões principais e secundárias. Edite a documentação em inglês. A [sincronização das traduções](../translation-sync.md) acompanha as alterações em inglês independentemente dos lançamentos. A atualização não entra diretamente em `main` — O conjunto de regras de `issue-driven-main` não admite exceções. O workflow abre um PR `auto/bump-v<version>` com sua própria issue (todo PR deve fechar uma) e ele é integrado como qualquer outro. Os merges seguintes compartilham o PR de atualização aberto. Se o lançamento travar, consulte [Como o workflow verifica um PR de atualização aberto](merge-events.md#como-o-workflow-verifica-um-pr-de-atualização-aberto).
 - **Lançamento manual de versão minor ou major**: Para lançar uma versão minor ou major (por exemplo, `1.4.0`), atualize `pyproject.toml` e `CHANGELOG.md` manualmente, execute `uv lock` para que a entrada editável em `uv.lock` tenha a mesma versão e inclua `[release]` no título do PR. Isso cria a tag e publica a versão atual no GitHub sem incrementar o patch.
+- **Teste em máquina limpa**: Uma versão minor ou major precisa que a verificação [`clean-install`](../clean-install-test.md) seja aprovada. Ela segue o README em uma máquina nova, usa o Console, reinicia-o, atualiza a partir da versão anterior e reverte a atualização. O workflow de lançamento não cria a tag `x.y.0` sem ela.
 
 ## Como adicionar um novo Cog
 
 1. Criar `claude_discord/cogs/your_cog.py`
 2. Use `_run_helper.run_claude_with_config(RunConfig(...))` para execução Claude CLI (O legado `run_claude_in_thread()` shim ainda está disponível, mas prefira `run_claude_with_config`)
-3. Exportação de `claude_discord/cogs/__init__.py`
+3. Exporte em `claude_discord/cogs/__init__.py`
 4. Adicione à API pública em `claude_discord/__init__.py`
 5. Escreva testes em `tests/test_your_cog.py`
 

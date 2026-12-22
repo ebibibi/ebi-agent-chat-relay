@@ -2,6 +2,20 @@
 
 ← 返回 [README](../README.md) · [功能指南](features.md) · [功能参考](reference.md) · [快速开始与配置](getting-started.md) · **自动化、调度器与 REST API** · [架构与项目背景](architecture.md)
 
+## Console 中的内置定时任务
+
+打开 **⚙️ Automation → Built-in schedules**。管理员在启动时注册受信任的任务。不需要外部调度器或 Workspace。这里不能输入命令或路径。列表下方的 AI 设置单独适用于外部任务。
+
+每个 Console 都包含 **Goal consistency check**。它会查找已达成目标上仍未完成的工作以及相互矛盾的记录，不使用 AI，也不编辑任何内容。它初始为暂停状态：先选择 **Run once** 试运行，再选择 **Enable** 让它每 24 小时运行一次。
+
+![Automation：运行一次后的 Goal consistency check，带有 Enable、Run once 和运行历史](../../images/guide/en/automation.png)
+
+<sub>虚构示例数据。可运行 [`scripts/docs_screenshots/run.sh`](../../../scripts/docs_screenshots/run.sh) 重新生成。</sub>
+
+- **Enable** 启动定时运行。**Pause** 停止之后的运行。**Cancel and pause** 还会请求取消正在进行的运行，但无法撤销已经完成的工作。
+- **Run once** 在暂停时也能使用。**Refresh** 以设备的本地时间显示下次运行时间和最新结果。展开 **Run history** 可查看开始和结束时间、尝试次数以及超时设置。
+- **Pending review** 表示你应检查任务输出。常规定时运行会继续，但不会针对该结果自动重试。运行失败、超时或中断后，请先检查日志和部分结果，再选择 **Retry once**，以免重复产生副作用。如果已有运行正在进行，请刷新而不是再次提交。
+
 ## GitHub + Claude Code 自动化
 
 ### 示例：自动文档同步

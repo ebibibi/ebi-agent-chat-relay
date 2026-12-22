@@ -2,6 +2,20 @@
 
 ← [README로 돌아가기](../README.md) · [할 수 있는 일](features.md) · [기능 참조](reference.md) · [시작하기](getting-started.md) · **자동화, 스케줄러 및 REST API** · [아키텍처와 프로젝트 배경](architecture.md)
 
+## Console의 기본 제공 일정
+
+**⚙️ Automation → Built-in schedules**를 엽니다. 관리자가 시작 시 신뢰할 수 있는 작업을 등록합니다. 외부 스케줄러나 Workspace는 필요하지 않습니다. 여기에서는 명령이나 경로를 입력할 수 없습니다. 목록 아래의 AI 설정은 외부 작업에 따로 적용됩니다.
+
+모든 Console에는 **Goal consistency check**가 들어 있습니다. AI를 사용하지 않고 아무것도 편집하지 않으면서 달성한 목표에 남은 작업과 서로 맞지 않는 기록을 찾습니다. 처음에는 일시 정지 상태입니다. **Run once**로 시험해 본 뒤 **Enable**을 선택하면 24시간마다 실행됩니다.
+
+![Automation: 한 번 실행한 뒤의 Goal consistency check와 Enable, Run once, 실행 기록](../../images/guide/en/automation.png)
+
+<sub>가상 예시 데이터입니다. [`scripts/docs_screenshots/run.sh`](../../../scripts/docs_screenshots/run.sh)로 다시 생성할 수 있습니다.</sub>
+
+- **Enable**은 일정을 시작합니다. **Pause**는 이후 실행을 멈춥니다. **Cancel and pause**는 실행 중인 작업의 취소도 요청합니다. 이미 수행한 작업은 되돌릴 수 없습니다.
+- **Run once**는 일시 정지 중에도 작동합니다. **Refresh**는 다음 실행과 최신 결과를 기기의 현지 시간으로 보여 줍니다. **Run history**를 펼치면 시작 및 종료 시각, 시도 횟수, 시간 제한 설정이 표시됩니다.
+- **Pending review**는 작업 출력을 확인해야 한다는 뜻입니다. 정규 일정은 계속되며 그 결과에 대해서는 자동으로 다시 시도하지 않습니다. 실패, 시간 초과 또는 중단 후에는 부작용이 반복되지 않도록 **Retry once** 전에 로그와 부분 결과를 확인하세요. 이미 실행 중인 작업이 있으면 다시 제출하지 말고 새로 고치세요.
+
 ## GitHub + Claude Code 자동화
 
 ### 예시: 문서 자동 동기화

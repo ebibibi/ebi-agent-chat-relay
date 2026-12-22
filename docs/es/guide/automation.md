@@ -2,6 +2,20 @@
 
 ← Volver al [README](../README.md) · [Qué puedes hacer](features.md) · [Referencia de funciones](reference.md) · [Primeros pasos](getting-started.md) · **Automatización, programador y API REST** · [Arquitectura y contexto del proyecto](architecture.md)
 
+## Programaciones integradas en la Console
+
+Abre **⚙️ Automation → Built-in schedules**. Un administrador registra trabajos de confianza al arrancar. No necesitas un programador externo ni Workspace. Aquí no puedes introducir comandos ni rutas. Los ajustes de IA bajo la lista se aplican por separado a los trabajos externos.
+
+Toda Console incluye **Goal consistency check**. Busca trabajo abierto en objetivos ya alcanzados y registros que se contradicen, sin IA y sin editar nada. Empieza en pausa: elige **Run once** para probarla y después **Enable** para ejecutarla cada 24 horas.
+
+![Automatización: Goal consistency check tras una ejecución, con Enable, Run once e historial de ejecuciones](../../images/guide/en/automation.png)
+
+<sub>Datos de ejemplo ficticios. Vuelve a generarlos con [`scripts/docs_screenshots/run.sh`](../../../scripts/docs_screenshots/run.sh).</sub>
+
+- **Enable** inicia la programación. **Pause** detiene las próximas ejecuciones. **Cancel and pause** además solicita cancelar la ejecución activa. No puede deshacer el trabajo ya hecho.
+- **Run once** funciona incluso en pausa. **Refresh** muestra la próxima ejecución y el último resultado en la hora local de tu dispositivo. Despliega **Run history** para ver horas de inicio y fin, intentos y ajustes de tiempo de espera.
+- **Pending review** significa que debes revisar la salida del trabajo. La programación habitual continúa sin reintento automático para ese resultado. Tras un fallo, un tiempo de espera agotado o una interrupción, revisa los registros y los resultados parciales antes de **Retry once** para no repetir efectos secundarios. Si ya hay una ejecución activa, actualiza en lugar de volver a enviarla.
+
 ## Automatización con GitHub y Claude Code
 
 ### Ejemplo de sincronización automática de documentación
