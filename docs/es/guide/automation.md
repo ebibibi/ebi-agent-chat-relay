@@ -2,6 +2,14 @@
 
 ← Volver al [README](../README.md) · [Qué puedes hacer](features.md) · [Referencia de funciones](reference.md) · [Primeros pasos](getting-started.md) · **Automatización, programador y API REST** · [Arquitectura y contexto del proyecto](architecture.md)
 
+## Programaciones integradas en la consola
+
+Abre **⚙️ Automation → Built-in schedules**. Un administrador registra trabajos de confianza al arrancar. No se necesita un programador externo ni Workspace. Aquí no puedes introducir comandos ni rutas. Los ajustes de IA bajo la lista se aplican por separado a los trabajos externos.
+
+- **Enable** inicia la programación. **Pause** detiene las ejecuciones futuras. **Cancel and pause** además solicita cancelar la ejecución activa. No puede deshacer el trabajo ya realizado.
+- **Run once** funciona incluso en pausa. **Refresh** muestra la próxima ejecución y el último resultado en la hora local de tu dispositivo. Despliega **Run history** para ver las horas de inicio y fin, los intentos y los límites de tiempo.
+- **Pending review** significa que debes revisar la salida del trabajo. La programación habitual continúa sin reintento automático para ese resultado. Tras un fallo, un tiempo agotado o una interrupción, revisa los registros y los resultados parciales antes de pulsar **Retry once** para no repetir efectos secundarios. Si ya hay una ejecución activa, actualiza en lugar de volver a enviarla.
+
 ## Automatización con GitHub y Claude Code
 
 ### Ejemplo de sincronización automática de documentación

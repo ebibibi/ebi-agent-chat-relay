@@ -1,8 +1,29 @@
 # Les objectifs dans la Console
 
+Quand des agents terminent du travail toute la journée, il est facile de rester occupé tout en passant à côté de l’essentiel. Les objectifs vous aident à le vérifier. Notez ce que vous voulez dans six mois, dans quelques années ou dans votre vie, puis voyez si votre travail quotidien vous en rapproche. Une tâche isolée n’a pas besoin d’objectif : demandez-la dans une conversation.
+
+Un rythme utile consiste à y consacrer dix minutes une fois par semaine : regardez quels objectifs ont reçu de l’attention, choisissez sur quoi vous concentrer et abandonnez ce qui n’en sert aucun. La Console seule conserve vos objectifs et les conversations que vous lancez depuis eux. Classer les autres conversations sous les objectifs, les parts sur 7 et 30 jours et l’analyse par l’IA nécessitent une [note d’objectifs connectée](#connecter-un-workspace-facultatif).
+
 ## Ouvrir et configurer les objectifs
 
 Choisissez **🧭 Goals** en haut du menu, appuyez sur **g → o** ou accédez à `/#goals`. Les anciens liens `/#page/goals-preview` et les préférences enregistrées dans le navigateur restent valables. Si l’URL ne précise aucune vue, la Console ouvre le tableau d’accueil choisi. À défaut ou si celui-ci est indisponible, elle ouvre les objectifs.
+
+### Commencer avec la Console seule
+
+1. Sous **Console goals**, choisissez **＋ Add goal**. Saisissez ce que vous voulez obtenir sur des mois ou des années, et comment vous saurez que vous y êtes. Par exemple, « L’informatique du bureau fonctionne sans moi » est atteint quand « Je prends deux semaines de congé et personne n’a besoin de m’appeler ».
+2. Choisissez **Save**. Toute personne utilisant cette Console peut voir et modifier ces objectifs. L’enregistrement ne lance aucun travail d’IA. Après un redémarrage, rouvrez Goals pour retrouver les mêmes enregistrements dans la base de données des paramètres de la Console.
+3. Choisissez **Plan with AI** et confirmez pour lancer une conversation avec vos autorisations et votre quota habituels. L’invite contient le titre et les critères de réussite et demande un plan avant toute action. Cette consigne ne restreint pas les outils. Développez l’objectif pour rouvrir un fil associé.
+   Pour une question ou une consigne de votre choix, utilisez **💬 Talk to AI**. Votre message est envoyé avec le titre et les critères de réussite.
+4. Utilisez **Edit** pour modifier l’enregistrement. Confirmez **Mark achieved** quand les critères sont remplis. **Reopen** annule ce changement. Actualisez avant de relancer une action périmée.
+
+Le tableau accepte 100 objectifs de Console, y compris ceux qui sont atteints, avec des titres de 160 caractères au maximum et des critères de 480 caractères au maximum. Chaque objectif affiche jusqu’à dix conversations associées. Conservez la base de données des paramètres lors des mises à niveau. Aucun Workspace, coffre, planificateur ni aperçu Board pages n’est nécessaire.
+
+Pour repérer le travail encore ouvert après avoir marqué des objectifs comme atteints, lancez la
+[vérification de cohérence des objectifs](../routines.md#check-a-goal-without-starting-ai) dans Automation.
+
+### Connecter un Workspace facultatif
+
+Les objectifs de Console existants restent dans leur propre section. Connecter une note ne les copie ni ne les fusionne jamais. Les sections suivantes décrivent les objectifs stockés dans une note.
 
 Configurez Ebi Workspace et indiquez le chemin de la [note des objectifs](../console.md#goals) dans le coffre. **＋ Add goal** écrit dans cette note. Pour filtrer par domaine, regroupez les numéros des objectifs au début de la note.
 
@@ -20,6 +41,8 @@ Pour demander conseil, choisissez **Open** → **Refine with AI**. Un nouveau fi
 
 ## Déléguer et suivre le travail
 
+**💬 Talk to AI** sur un objectif ouvre un message vide pour celui-ci. Envoyez une question ou une consigne pour lancer une conversation liée à cet objectif. Si le tableau s’actualise pendant la saisie, vous pouvez quand même envoyer le brouillon.
+
 Goals et Focus partagent le même champ de saisie. Choisissez un espace de travail ou conservez l’affectation automatique. Vous pouvez aussi épingler la tâche, joindre des fichiers et sélectionner un objectif. Le brouillon, les pièces jointes et l’objectif restent dans le champ quand vous passez d’une vue à l’autre. Pour dissocier la tâche de l’objectif, désélectionnez celui-ci avant l’envoi.
 
 Cochez **AI starts right away** pour lancer le travail ou laissez la case vide pour enregistrer une tâche à faire. Appuyez sur Ctrl+Enter (⌘+Enter sur Mac) pour envoyer la demande. En cas d’échec, le brouillon reste dans le champ pour vous permettre de réessayer.
@@ -32,6 +55,12 @@ Dans un objectif, ouvrez **Projects and decisions** pour consulter les jalons et
 
 Dans une nouvelle conversation, 🧑 demande uniquement un travail préparatoire et ⏳ un brouillon de rappel. Vous pouvez confier les autres tâches à l’IA. Le symbole 🧑, qui indique une tâche à votre charge, est prioritaire. Ces consignes guident l’agent sans modifier les autorisations des outils. Une fois votre tâche effectuée, marquez la tâche d’origine comme terminée. Secretary répartit les tâches en attente en quatre groupes selon leur échéance : en retard, aujourd’hui, dans les sept prochains jours et plus tard ou sans date.
 
+## Changer de disposition
+
+L’[arborescence des objectifs](../adr/0042-build-the-goal-tree-from-the-workspace-folders.md) est la disposition par défaut des objectifs stockés dans une note. Utilisez **Use flat list** ou **Use goal tree** sous les outils d’activité pour changer la disposition partagée. Changer de vue préserve la note, les métadonnées des dossiers et les liens existants. Une modification explicite de l’emplacement peut écrire une ligne `goal:` dans le fichier `AGENTS.md` ou `status.md` d’un dossier.
+
+Le paramètre d’origine `console.preview.goal_tree` et le point de terminaison `/console/api/preview/goal-tree` fonctionnent toujours. Un `CCDB_CONSOLE_GOAL_TREE=1` explicite impose l’arborescence. Sinon, le choix activé ou désactivé enregistré l’emporte. Sans choix enregistré, `CCDB_CONSOLE_GOAL_TREE=0` sélectionne la liste à plat. Pour annuler une disposition imposée, supprimez la variable, redémarrez et choisissez la vue souhaitée.
+
 ## Lire les chiffres
 
 Sélectionnez un compteur pour voir les fils actifs, ceux terminés cette semaine (estimation fondée sur les fils terminés mis à jour depuis lundi) ou les décisions en attente. **Thread activity and tools** indique, parmi les fils où vous avez écrit sur 7 et 30 jours, la part liée à des objectifs. Ces chiffres ne mesurent ni le temps de travail ni l’avancement.
@@ -40,7 +69,7 @@ Avec l’[outil local d’importation facultatif](../../examples/monthly/README.
 
 ## Mettre à jour la progression et les tâches
 
-Lorsque l’[aperçu de l’arborescence des objectifs](../console.md#goal-tree-preview) est activé, sélectionnez **Reconcile all goals** sous **AI review and next steps**. Une simple pression lance la mise à jour sans demander de confirmation. Elle couvre tous les objectifs, même ceux qu’un filtre masque. L’IA utilise les journaux, les conversations et les dépôts pour mettre à jour les notes de votre espace de travail. Pendant la mise à jour, sélectionnez **Open goals reconciliation** pour suivre la même conversation.
+Dans l’arborescence des objectifs, sélectionnez **Reconcile all goals** sous **AI review and next steps**. Confirmez pour lancer la mise à jour. Elle couvre tous les objectifs, même ceux qu’un filtre masque. L’IA utilise les journaux, les conversations et les dépôts pour mettre à jour les notes de votre espace de travail. Pendant la mise à jour, sélectionnez **Open goals reconciliation** pour suivre la même conversation.
 
 Pour limiter la mise à jour à un seul pilier, contexte ou dossier, sélectionnez **Update** sur la ligne correspondante et confirmez.
 
@@ -52,7 +81,7 @@ Le tableau présente les rapports préparés pour cette vue dans les fils de la 
 
 La rubrique repliée **Dates and focus** retient au plus deux objectifs actifs. Elle privilégie les échéances ou débuts conseillés dans les sept jours, puis les priorités consignées et enfin les dates dépassées. Si le nom du prochain jalon contient `7 consecutive days`, le décompte à rebours inclut le jour de l’échéance. Vérifiez si le travail a déjà commencé.
 
-Si le tri automatique est disponible, ouvrir Goals mobilise la même IA et le quota habituel pour examiner ensemble tous les objectifs actifs, même si vous filtrez l’affichage. L’IA reçoit les titres, les priorités, les critères de réussite, les dates et contraintes, des extraits des indicateurs (dont les observations mensuelles partielles), les prochains jalons et des extraits de trois tâches associées au maximum par objectif. Les suggestions et les heures d’analyse restent en mémoire jusqu’au redémarrage. Par défaut, consulter le tableau après 24 heures déclenche une nouvelle demande d’analyse. La première suggestion visible apparaît au-dessus de la liste. Les suggestions ne s’exécutent jamais automatiquement. Pendant l’attente ou si elles sont indisponibles, le tableau affiche les données enregistrées. Utilisez `CCDB_CONSOLE_GOAL_ADVICE=0` pour désactiver les suggestions.
+Si le tri automatique est disponible et que **While open** est sélectionné, ouvrir Goals mobilise la même IA et le quota habituel pour examiner ensemble tous les objectifs actifs, même si vous filtrez l’affichage. L’IA reçoit les titres, les priorités, les critères de réussite, les dates et contraintes, des extraits des indicateurs (dont les observations mensuelles partielles), les prochains jalons et des extraits de trois tâches associées au maximum par objectif. Les suggestions et les heures d’analyse restent en mémoire jusqu’au redémarrage. Les analyses sont manuelles par défaut. Les préférences enregistrées l’emportent. La première suggestion visible apparaît au-dessus de la liste. Les suggestions ne s’exécutent jamais automatiquement. Pendant l’attente ou si elles sont indisponibles, le tableau affiche les données enregistrées. Utilisez `CCDB_CONSOLE_GOAL_ADVICE=0` pour désactiver les suggestions.
 
 Choisissez **Discuss suggestion** pour modifier le message avant de lancer une conversation liée à l’objectif. Si la suggestion s’actualise pendant la saisie et que la discussion porte toujours sur le même objectif, vous pouvez envoyer le message modifié.
 
@@ -60,7 +89,7 @@ Si la suggestion disparaît ou que l’objectif change et que le formulaire affi
 
 ### Choisir le moment de l’analyse
 
-Ouvrez **Review settings** sous la première suggestion. Les paramètres s’appliquent à toute la Console et persistent après redémarrage. **While open** conserve le comportement par défaut. **Off** autorise uniquement les analyses manuelles. **On · background** consomme le quota habituel d’IA même si le navigateur est fermé. Choisissez un intervalle de 15 minutes à 24 heures et, si vous le souhaitez, une heure de début quotidienne selon l’heure locale du serveur. Enregistrez les paramètres dans la langue souhaitée pour les suggestions programmées. La première vérification en arrière-plan a lieu au prochain passage de Workspace, généralement dans la minute. En mode automatique, une analyse incomplète ou en échec est relancée après 15 minutes.
+Ouvrez **Review settings** sous la première suggestion. Les paramètres s’appliquent à toute la Console et persistent après redémarrage. **While open** vérifie s’il faut lancer une analyse à l’affichage, normalement toutes les 24 heures. **Off** autorise uniquement les analyses manuelles. **On · background** consomme le quota habituel d’IA même si le navigateur est fermé. Choisissez un intervalle de 15 minutes à 24 heures et, si vous le souhaitez, une heure de début quotidienne selon l’heure locale du serveur. Enregistrez les paramètres dans la langue souhaitée pour les suggestions programmées. La première vérification en arrière-plan a lieu au prochain passage de Workspace, généralement dans la minute. En mode automatique, une analyse incomplète ou en échec est relancée après 15 minutes.
 
 En arrière-plan, vous pouvez aussi déclencher une analyse après avoir terminé un fil associé ou répondu à une carte de décision associée dans la Console. Les événements survenus en l’espace d’une minute sont regroupés. L’analyse utilise les données à jour et les types d’événements sans transmettre le texte de la réponse. **Last review** indique l’heure du dernier résultat complet. **Next review** affiche l’heure de début prévue, qui peut être avancée en cas d’activité. **Review now** ignore l’intervalle et réutilise l’analyse en cours le cas échéant. Les analyses ne lancent aucun travail et ne modifient aucune note.
 
@@ -72,4 +101,4 @@ Pour travailler directement sur les données, choisissez **Open → Related note
 
 ## Activer le suivi quotidien
 
-Les objectifs fonctionnent même si **Board pages** est désactivé dans les fonctionnalités en préversion pour développeurs. **Goal tree** montre la hiérarchie des dossiers. Aucune planification ne démarre automatiquement. Activez les deux options et confirmez **Enable daily follow-up** sur un objectif admissible doté de critères de réussite. La recherche quotidienne et la préparation de brouillons utilisent les autorisations et le quota habituels. Désactiver l’une ou l’autre option suspend les exécutions.
+Les objectifs fonctionnent même si **Board pages** est désactivé. Aucune planification ne démarre automatiquement. Pour utiliser le suivi quotidien facultatif, sélectionnez la disposition en arborescence, activez **Board pages** dans les préversions pour développeurs et confirmez **Enable daily follow-up** sur un objectif admissible doté de critères de réussite. La recherche quotidienne et la préparation de brouillons utilisent les autorisations et le quota habituels. Passer à la liste à plat ou désactiver Board pages suspend les exécutions.

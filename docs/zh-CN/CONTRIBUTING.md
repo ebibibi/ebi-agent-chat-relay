@@ -169,6 +169,7 @@ Discord 在线程创建时固定时限，默认很短。归档线程会从频道
 
 - **自动补丁发布**：每次符合条件的 `main` 分支合并 都会触发补丁版本递增（例如 `1.3.0` → `1.3.1`）。升版 PR 合并后发布带标签的 GitHub Release（`v1.3.1`），附自动生成的说明。仅在发布主版本和次版本时发布公告。请用英语更新文档。[翻译同步](../translation-sync.md)会跟踪英文原文的变化，无需等待版本发布。升版不会直接写入 `main`，因为 `issue-driven-main` 规则集的豁免列表为空。工作流会开一个 `auto/bump-v<version>` PR（规则要求每个 PR 关闭一个 issue，因此它也有自己的 issue），按常规流程合并。后续合并共用已打开的升版 PR。如果发布停滞，请参阅[工作流如何检查已打开的升版 PR](merge-events.md#工作流如何检查已打开的升版-pr)。
 - **手动发布次版本或主版本**：要发布次版本或主版本（例如 `1.4.0`），手动更新 `pyproject.toml` 和 `CHANGELOG.md`，运行 `uv lock` 让 `uv.lock` 的可编辑条目版本一致，再在 PR 标题加入 `[release]`。这样会标记当前版本并发布 GitHub Release，不递增补丁号。
+- **全新机器测试**：发布次版本或主版本前，[`clean-install`](../clean-install-test.md) 检查必须通过。它会在一台新机器上按照 README 操作、使用 Console、重启 Console、从上一个版本升级并回滚。没有通过该检查，发布工作流不会为 `x.y.0` 打标签。
 
 ## 新增 Cog
 

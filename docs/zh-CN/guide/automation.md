@@ -2,6 +2,14 @@
 
 ← 返回 [README](../README.md) · [功能指南](features.md) · [功能参考](reference.md) · [快速开始与配置](getting-started.md) · **自动化、调度器与 REST API** · [架构与项目背景](architecture.md)
 
+## Console 内置定时任务
+
+打开 **⚙️ Automation → Built-in schedules**。管理员会在启动时注册可信作业。无需外部调度器或 Workspace。此处不能输入命令或路径。列表下方的 AI 设置单独作用于外部作业。
+
+- **Enable** 启动定时任务。**Pause** 停止之后的运行。**Cancel and pause** 还会请求取消正在进行的运行。已完成的工作无法撤销。
+- 即使处于暂停状态，**Run once** 也能运行。**Refresh** 以设备的当地时间显示下次运行和最新结果。展开 **Run history** 可查看开始和结束时间、尝试次数以及超时设置。
+- **Pending review** 表示你应检查作业输出。常规定时任务会继续，不会针对该结果自动重试。失败、超时或中断后，请先检查日志和部分结果，再使用 **Retry once**，以免重复产生副作用。如果已有运行正在进行，请刷新而不是再次提交。
+
 ## GitHub + Claude Code 自动化
 
 ### 示例：自动文档同步

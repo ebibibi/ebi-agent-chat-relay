@@ -2,6 +2,14 @@
 
 ← Retour au [README](../README.md) · [Possibilités](features.md) · [Référence des fonctionnalités](reference.md) · [Prise en main](getting-started.md) · **Automatisation, planificateur et API REST** · [Architecture et historique du projet](architecture.md)
 
+## Planifications intégrées dans la Console
+
+Ouvrez **⚙️ Automation → Built-in schedules**. Un administrateur enregistre les tâches de confiance au démarrage. Aucun planificateur externe ni Workspace n’est nécessaire. Vous ne pouvez saisir ici ni commande ni chemin. Les paramètres d’IA sous la liste s’appliquent séparément aux tâches externes.
+
+- **Enable** démarre la planification. **Pause** arrête les exécutions futures. **Cancel and pause** demande aussi l’annulation de l’exécution en cours. Le travail déjà effectué n’est pas annulé.
+- **Run once** fonctionne même en pause. **Refresh** affiche la prochaine exécution et le dernier résultat à l’heure locale de votre appareil. Développez **Run history** pour voir les heures de début et de fin, les tentatives et les délais d’expiration.
+- **Pending review** signifie que vous devez examiner la sortie de la tâche. La planification normale continue, sans nouvelle tentative automatique pour ce résultat. Après un échec, un dépassement de délai ou une interruption, vérifiez les journaux et les résultats partiels avant **Retry once** pour éviter de répéter des effets de bord. Si une exécution est déjà en cours, actualisez au lieu de renvoyer la demande.
+
 ## Automatisation avec GitHub et Claude Code
 
 ### Exemple de synchronisation automatique de la documentation

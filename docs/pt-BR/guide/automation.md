@@ -2,6 +2,14 @@
 
 ← Voltar ao [README](../README.md) · [O que você pode fazer](features.md) · [Referência de recursos](reference.md) · [Primeiros passos](getting-started.md) · **Automação, agendador e API REST** · [Arquitetura e contexto do projeto](architecture.md)
 
+## Agendamentos integrados no Console
+
+Abra **⚙️ Automation → Built-in schedules**. Um administrador registra jobs confiáveis na inicialização. Não é necessário agendador externo nem Workspace. Não é possível digitar um comando ou caminho aqui. As configurações de IA abaixo da lista se aplicam separadamente aos jobs externos.
+
+- **Enable** inicia o agendamento. **Pause** interrompe as execuções futuras. **Cancel and pause** também solicita o cancelamento da execução ativa. Isso não desfaz o trabalho já realizado.
+- **Run once** funciona mesmo em pausa. **Refresh** mostra a próxima execução e o resultado mais recente no horário local do seu dispositivo. Expanda **Run history** para ver os horários de início e término, as tentativas e as configurações de tempo limite.
+- **Pending review** significa que você deve inspecionar a saída do job. O agendamento regular continua sem nova tentativa automática para esse resultado. Após uma falha, tempo esgotado ou interrupção, verifique os logs e os resultados parciais antes de **Retry once** para evitar repetir efeitos colaterais. Se uma execução já estiver ativa, atualize em vez de enviar novamente.
+
 ## Automação com GitHub e Claude Code
 
 ### Exemplo: Sincronização automática da documentação
