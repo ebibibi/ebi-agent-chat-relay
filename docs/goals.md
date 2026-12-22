@@ -132,7 +132,8 @@ If the suggestion disappears or the goal changes and the form says **Not sent**,
 Open **Review settings** beside **Review now** in **AI review and next steps** (or under the first suggestion). The settings apply to the whole Console and survive restarts.
 
 ![Review settings: automatic review mode, interval, start time and background triggers](images/guide/en/goals-review-settings.png)
- **While open** checks for a review when viewed, normally every 24 hours. **Off** allows manual reviews only. **On · background** uses the usual AI quota even with the browser closed. Choose an interval from 15 minutes to 24 hours and optionally set a daily start time in server local time. Save in the language you want for scheduled suggestions. The first background check runs on the next Workspace pass, normally within a minute. Failed or incomplete reviews retry after 15 minutes in automatic modes.
+
+**While open** checks for a review when viewed, normally every 24 hours. **Off** allows manual reviews only. **On · background** uses the usual AI quota even with the browser closed. Choose an interval from 15 minutes to 24 hours and optionally set a daily start time in server local time. Save in the language you want for scheduled suggestions. The first background check runs on the next Workspace pass, normally within a minute. Failed or incomplete reviews retry after 15 minutes in automatic modes.
 
 In background mode, you can also trigger a review after completing a linked thread or answering a linked decision card in the Console. Events within a minute are combined. The review uses fresh records and event types, without forwarding the reply text. **Last review** tracks the last complete result. **Next review** shows the scheduled start, which can move earlier after activity. **Review now** skips the interval and shares any review in progress. Reviews do not start work or edit notes.
 

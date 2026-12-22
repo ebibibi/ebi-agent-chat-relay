@@ -399,8 +399,33 @@ Activé par défaut (`CCDB_ATTENTION_ENABLED=false` arrête l’enregistrement).
 
 Cet écran de tri repose sur une API avec son propre port d’écoute authentifié. La vue **Focus** par défaut répond à « Que dois-je faire maintenant ? ». Un modèle rapide (le moins cher du moteur choisi avec `/backend`, en un appel sans outils) lit chaque fil ouvert ayant évolué. Il complète les champs laissés vides, notamment la priorité, l’échéance mentionnée, la prochaine étape, la possibilité d’agir immédiatement ou la nécessité d’attendre et les contraintes de lieu ou d’appareil (📍 domicile, bureau, PC professionnel). Seul le travail possible ici et maintenant arrive en tête. Toute valeur saisie par une personne prime et reste épinglée (`CCDB_CONSOLE_TRIAGE=0` désactive le tri). Le même appel évalue le potentiel de la conversation pour une vidéo sur votre chaîne. Si le sujet convient, il ajoute l’étiquette `video-idea` (**🎬 Video ideas** sous ＃ Tags), un titre provisoire et des points à aborder visibles sous chaque ligne à l’ouverture de l’étiquette. Les éléments confidentiels sont exclus et une étiquette retirée ne revient jamais ([détails](../../console.md#video-ideas)). Chaque fil est aussi classé selon qui doit agir, avec les vues **Inbox** (❓ / 👀 / 📋 / ⚠️, à vous de jouer), **Running / waiting** (en cours, en file d’attente ou en attente de reprise automatique), **To do**, **Idle**, **Tree** par projet ou parent, **Snoozed** et **Done**. La vue **Recent** classe tous les éléments, même terminés, par dernière activité. Les priorités P0 à P3, échéances et reports sont disponibles. Chaque fil indique le remplissage de sa fenêtre de contexte après le dernier tour (🧠 45 %, orange dès 70 %, rouge dès 90 %) pour anticiper le compactage. Répondez, marquez le travail terminé ou saisissez une tâche. Par défaut, la saisie rapide la confie immédiatement à un agent. Une case mémorisée par navigateur permet de conserver une simple note. La conversation appartient à la console, sans fil de messagerie. Le même exécuteur assure la session, la base des sessions garde la transcription et les réponses reprennent la session existante. L’état est déduit des données déjà connues de ccdb (marqueurs de résultat, tours actifs, file des places, filiation), sans travail supplémentaire des agents. Seuls la priorité, l’échéance, le report, le projet et le parent sont dans une nouvelle table `work_items`. Les fils s’affichent en Markdown. Le bouton « ⚙ Activity » révèle l’activité du relais (appels d’outils, lignes d’état, consignes automatiques). Les colonnes sont redimensionnables. Une nouvelle tâche pour vous émet un son et peut déclencher une notification de bureau. Les images et fichiers texte (Markdown, HTML isolé conservant son CSS sans exécuter de script ni charger de ressources, CSV, JSON, journaux, code) se prévisualisent sur place sans téléchargement. Collez, déposez ou sélectionnez tout fichier dans une réponse ou une nouvelle tâche. La zone de réponse complète les commandes slash et les compétences (avec un véritable `/compact` pour les conversations Codex). La navigation affiche les sessions actives et la limite, réglable immédiatement avec − / + et conservée après redémarrage. Chaque fil propose en un clic ⏸ Pause, ■ Stop et ▶ Resume ou ⏫ First / ⏬ Later en attente d’une place. Le sélecteur au-dessus de la réponse change le moteur, le modèle et l’effort pour le prochain tour. Le même sélecteur dans la navigation fixe les valeurs initiales des nouvelles conversations. La console se pilote au clavier sur ordinateur et s’installe sur l’écran d’accueil du téléphone.
 
+#### Objectifs : vérifier que le travail quotidien sert l’essentiel
+
+**🧭 Goals** permet de vérifier si le travail quotidien sert ce que vous voulez sur plusieurs mois ou années. La Console seule enregistre les objectifs, prépare des plans avec l’IA et associe les conversations. Une note des objectifs facultative ajoute une arborescence des objectifs et des examens par l’IA. Voir [Objectifs](../goals.md).
+
+![Objectifs de la Console avec Talk to AI et Plan with AI](../../images/guide/en/goals-console.png)
+
+Sous **⚙️ Automation → Built-in schedules**, lancez la **Goal consistency check** une fois ou chaque jour, et lancez, suspendez ou relancez les tâches qu’un opérateur a [enregistrées](../../routines.md). Voir [Planifications intégrées](automation.md#planifications-intégrées-dans-la-console).
+
+#### Publier sur les réseaux sociaux depuis la saisie rapide
+
 La saisie rapide permet aussi de [publier sur les réseaux sociaux](../../console.md#post-to-social-networks).
-Le navigateur mémorise les destinations et la langue de publication choisie pour chacune. Vous autorisez chaque publication séparément au moment d’envoyer la demande.
+Le navigateur mémorise les destinations et, pour chacune, les langues (une seule, ou deux dans une même publication dans l’ordre choisi) ainsi que vos propres consignes. Vous autorisez chaque publication séparément au moment d’envoyer la demande.
+Ouvrez **⚙️ Social destinations** dans le menu ou la roue dentée à côté de **Post to social networks**. ✏️ ajoute une consigne pour un réseau.
+
+![Social destinations : LinkedIn publie en anglais puis en japonais avec sa propre consigne](../../images/guide/en/social-destinations.png)
+
+#### À propos de cette Console
+
+**ℹ️ About this Console** dans le menu affiche la version en cours d’exécution, avec des liens vers le dépôt, les notes de version, le guide et le formulaire de ticket. Il présente aussi l’extension facultative Ebi Workspace et l’auteur.
+
+![About this Console : version 6.0.0 et liens](../../images/guide/en/about.png)
+
+#### Lire une note sans quitter la Console
+
+Avec un Workspace configuré, `#note/<vault path>` ou **📝 Find a note** ouvre n’importe quelle note du coffre, affichée avec ses liens. **Ask AI** lance une conversation à son sujet. Avec l’extension Ebi Workspace, chaque tâche sous **🗂️ From Ebi Workspace** dans Focus dispose d’un bouton **📝 Note** qui ouvre la note source à la ligne de la tâche.
+
+![La visionneuse de notes affichant une note des objectifs](../../images/guide/en/note-viewer.png)
 
 Le bouton 📄 près de la réponse préremplit une demande de synthèse du fil en une page HTML à joindre. Comme 🌙, il n’envoie rien. Il disparaît sur les écrans de moins de 640 px pour laisser la largeur à la saisie. `CCDB_HTML_BRIEF_TEMPLATE_FILE` remplace le texte intégré et `{{project}}` y prend la valeur du projet Ebi Workspace du fil.
 
