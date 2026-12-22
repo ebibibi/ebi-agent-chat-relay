@@ -33,9 +33,10 @@ from typing import Any
 
 import aiohttp
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from ..discord_ui.embeds import COLOR_ASK, COLOR_ERROR
+from ..timestamps import now_timestamp
 from .conversations import (
     CONSOLE_FRONTEND,
     MAX_MESSAGE_CHARS,
@@ -114,10 +115,6 @@ class AdoptionReport:
     released: int = 0
 
 
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def snowflake_time(key: int) -> str:
     """The creation time encoded in a Discord snowflake, in the Console's format."""
     ms = (key >> 22) + DISCORD_EPOCH_MS
@@ -187,11 +184,11 @@ async def adopt(db_path: str, conversations: ConversationRepository) -> Adoption
     reads the real ones. Idempotent.
     """
     report = AdoptionReport()
-    async with pooled_connect(db_path) as conn:
+    async with sqlite_pool.write(db_path) as conn:
         await conn.executescript(_SCHEMA)
         keys = await _candidates(conn)
         known = await _fallback_names(conn, keys)
-        now = _now()
+        now = now_timestamp()
         for key in keys:
             title, updated = known.get(key, ("", ""))
             created = snowflake_time(key)
@@ -216,7 +213,6 @@ async def adopt(db_path: str, conversations: ConversationRepository) -> Adoption
                 (key, now, placeholder),
             )
             report.adopted.append(key)
-        await conn.commit()
     if report.adopted:
         logger.info("Adopted %d Discord conversation(s) into the Console", len(report.adopted))
     return report
@@ -228,13 +224,13 @@ async def release(db_path: str) -> int:
     The copied and Console-written messages stay in ``console_messages``; only the
     ownership moves, so the Discord thread is where the conversation continues.
     """
-    async with pooled_connect(db_path) as conn:
+    async with sqlite_pool.write(db_path) as conn:
         await conn.executescript(_SCHEMA)
         rows = await conn.execute_fetchall(
             "SELECT thread_key FROM discord_adoption WHERE released_at IS NULL"
         )
         keys = [int(r[0]) for r in rows]
-        now = _now()
+        now = now_timestamp()
         for key in keys:
             await conn.execute(
                 "UPDATE frontend_threads SET frontend = 'discord', external_id = ?"
@@ -245,7 +241,6 @@ async def release(db_path: str) -> int:
             await conn.execute(
                 "UPDATE discord_adoption SET released_at = ? WHERE thread_key = ?", (now, key)
             )
-        await conn.commit()
     if keys:
         logger.info("Returned %d adopted conversation(s) to Discord", len(keys))
     return len(keys)
@@ -276,7 +271,7 @@ def reduce_message(raw: dict[str, Any]) -> CopiedMessage | None:
     try:
         created = datetime.fromisoformat(stamp).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     except ValueError:
-        created = _now()
+        created = now_timestamp()
     return CopiedMessage(name, is_bot, content[:MAX_MESSAGE_CHARS], created)
 
 
@@ -322,21 +317,21 @@ class DiscordReader:
 
 async def _pending_copies(db_path: str) -> list[int]:
     """Adopted conversations still waiting for their Discord name and history, busiest first."""
-    async with pooled_connect(db_path) as conn:
-        rows = await conn.execute_fetchall(
-            "SELECT a.thread_key FROM discord_adoption a"
-            " LEFT JOIN console_conversations c ON c.thread_key = a.thread_key"
-            " LEFT JOIN work_items w ON w.thread_id = a.thread_key"
-            " WHERE a.released_at IS NULL AND a.history_at IS NULL"
-            " ORDER BY (COALESCE(w.state, 'done') = 'done'), c.last_activity_at DESC"
-        )
+    rows = await sqlite_pool.fetch_tuples(
+        db_path,
+        "SELECT a.thread_key FROM discord_adoption a"
+        " LEFT JOIN console_conversations c ON c.thread_key = a.thread_key"
+        " LEFT JOIN work_items w ON w.thread_id = a.thread_key"
+        " WHERE a.released_at IS NULL AND a.history_at IS NULL"
+        " ORDER BY (COALESCE(w.state, 'done') = 'done'), c.last_activity_at DESC",
+    )
     return [int(r[0]) for r in rows]
 
 
 async def _store_copy(
     db_path: str, key: int, info: ThreadInfo | None, messages: list[CopiedMessage]
 ) -> None:
-    async with pooled_connect(db_path) as conn:
+    async with sqlite_pool.connect(db_path) as conn:
         if info is not None and info.name:
             # Only over the placeholder: a marker set in the Console meanwhile stays.
             await conn.execute(
@@ -370,18 +365,17 @@ async def _store_copy(
         await conn.execute(
             "UPDATE discord_adoption SET history_at = ?, history_count = ?, error = NULL"
             " WHERE thread_key = ?",
-            (_now(), stored, key),
+            (now_timestamp(), stored, key),
         )
         await conn.commit()
 
 
 async def _store_error(db_path: str, key: int, error: str) -> None:
-    async with pooled_connect(db_path) as conn:
+    async with sqlite_pool.write(db_path) as conn:
         await conn.execute(
             "UPDATE discord_adoption SET history_at = ?, error = ? WHERE thread_key = ?",
-            (_now(), error[:500], key),
+            (now_timestamp(), error[:500], key),
         )
-        await conn.commit()
 
 
 async def copy_from_discord(

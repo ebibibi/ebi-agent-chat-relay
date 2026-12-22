@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import sqlite3
 import urllib.error
 import urllib.request
 from datetime import date
@@ -12,6 +11,8 @@ from pathlib import Path
 import pytest
 
 from claude_discord import demo
+from claude_discord.console.workspace import Workspace, due_on
+from tests.sqlite_helpers import transaction
 
 TODAY = date(2026, 10, 18)
 
@@ -131,21 +132,16 @@ class TestBuildVault:
 
 
 def _db(path: Path) -> None:
-    con = sqlite3.connect(path)
-    con.execute("CREATE TABLE console_passkeys (id TEXT)")
-    con.execute("CREATE TABLE work_items (id TEXT)")
-    con.execute("INSERT INTO console_passkeys VALUES ('key')")
-    con.execute("INSERT INTO work_items VALUES ('item')")
-    con.commit()
-    con.close()
+    with transaction(path) as con:
+        con.execute("CREATE TABLE console_passkeys (id TEXT)")
+        con.execute("CREATE TABLE work_items (id TEXT)")
+        con.execute("INSERT INTO console_passkeys VALUES ('key')")
+        con.execute("INSERT INTO work_items VALUES ('item')")
 
 
 def _count(path: Path, table: str) -> int:
-    con = sqlite3.connect(path)
-    try:
+    with transaction(path) as con:
         return con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-    finally:
-        con.close()
 
 
 class TestWipeData:
@@ -178,6 +174,17 @@ class TestWipeData:
 
 class TestBundledScenarios:
     """Every scenario shipped in examples/demo must load and seed cleanly."""
+
+    def test_onboarding_shows_more_than_three_tasks_and_all_roles(self, tmp_path: Path) -> None:
+        root = Path(__file__).parent.parent / "examples/demo/ja-it-admin"
+        vault = tmp_path / "vault"
+        demo.build_vault(demo.load_scenario(root), vault, TODAY)
+        tasks = Workspace(vault).entry("情シス/M365運用")["tasks"]
+        rows = [task["text"] for task in tasks if not task["done"]]
+        assert len(rows) > 3
+        assert all(any(role in row for row in rows) for role in ("🧑", "🤖", "⏳"))
+        dates = {due_on(row, TODAY) for row in rows}
+        assert {date(2026, 10, 17), TODAY, date(2026, 10, 19)} <= dates
 
     @pytest.mark.parametrize(
         "root",

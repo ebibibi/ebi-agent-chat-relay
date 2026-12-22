@@ -2,10 +2,8 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_focus_workspace.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 function planFixture() {
   return {available:true,date:'2026-10-16',total:3,lapsed:2,lapsed_days:14,
@@ -37,20 +35,13 @@ function planFixture() {
 
 for (const mode of ['available','plugin-missing']) {
   test(`Focus with Ebi Workspace (${mode})`, {timeout: 30000}, async t => {
-    const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
-    t.after(() => browser.close());
+    const browser = await launchBrowser(t);
     const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
     const writes = [];
     let plan = mode === 'available' ? planFixture() : {available:false,reason:'plugin'};
     let planReads = 0;
     let items = [];
-    await page.route('http://console.test/**', async route => {
-      const p = new URL(route.request().url()).pathname;
-      if (p === '/' || p.startsWith('/static/')) {
-        const file = p === '/' ? 'index.html' : path.basename(p);
-        return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-          file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-      }
+    await routeConsole(page, async (route, {pathname: p}) => {
       let data = {};
       if (p.endsWith('/board')) data = {items,slots:{},places:[]};
       else if (p.endsWith('/workspace/plan')) { planReads += 1; data = plan; }
@@ -75,9 +66,11 @@ for (const mode of ['available','plugin-missing']) {
       await page.waitForTimeout(300);
       assert.ok(planReads >= 1);
       assert.equal(await page.locator('.ws-focus, .ws-focus-plan').count(), 0);
+      assert.equal(await page.locator('#empty').isVisible(), true);
       return;
     }
     await page.locator('.ws-focus-item').first().waitFor();
+    assert.equal(await page.locator('#empty').isVisible(), false);  // tasks are something
     // Plan card: folded by default, renders Markdown when opened.
     const summary = page.locator('.ws-focus-plan summary');
     assert.match(await summary.innerText(), /今日のプラン/);
@@ -145,8 +138,7 @@ for (const mode of ['available','plugin-missing']) {
 // Every line of today's plan can be handed to an agent: a line that names a known task runs
 // that task (bound to its Markdown line), anything else becomes a new item that starts at once.
 test('Focus plan lines hand off to AI', {timeout: 30000}, async t => {
-  const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
   const runs = [];
   const created = [];
@@ -165,13 +157,7 @@ test('Focus plan lines hand off to AI', {timeout: 30000}, async t => {
     {path:'Work/Website',name:'Website',kind:'project',revision:'v1',tasks:[]},
   ];
   let items = [];
-  await page.route('http://console.test/**', async route => {
-    const p = new URL(route.request().url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-        file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-    }
+  await routeConsole(page, async (route, {pathname: p}) => {
     let data = {};
     if (p.endsWith('/board')) data = {items,slots:{},places:[]};
     else if (p.endsWith('/workspace/plan')) data = plan;
@@ -226,19 +212,12 @@ test('Focus plan lines hand off to AI', {timeout: 30000}, async t => {
 // A re-date must change what the row shows. A save that did not (or failed) is said out loud,
 // and a successful one shows the new date at once.
 test('Focus re-date shows the new date, or says why not', {timeout: 30000}, async t => {
-  const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
   const writes = [];
   let plan = planFixture();
   let reply = 'apply';
-  await page.route('http://console.test/**', async route => {
-    const p = new URL(route.request().url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-        file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-    }
+  await routeConsole(page, async (route, {pathname: p}) => {
     let data = {};
     let status = 200;
     if (p.endsWith('/board')) data = {items:[],slots:{},places:[]};
@@ -320,4 +299,75 @@ test('Focus re-date shows the new date, or says why not', {timeout: 30000}, asyn
   await project.getByRole('button', {name:'▶ AIに実行'}).waitFor();
   await page.waitForFunction(() => !document.querySelector('.ws-focus-milestone button'));
   assert.match(await project.locator('.ws-focus-milestone').innerText(), /🎯 Launch/);
+});
+
+// Every row opens the Markdown note it comes from, at the task's own line, to read or edit.
+test('Focus rows open their source note at the task', {timeout: 30000}, async t => {
+  const browser = await launchBrowser(t);
+  const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
+  page.setDefaultTimeout(5000);
+  const filler = Array.from({length:120}, (_, n) => `Paragraph ${n}\n`).join('\n');
+  const text = `---\nstatus: active\n---\n${filler}\n- [ ] Before\n- [ ] Call back\n- [ ] After\n\n${filler}`;
+  const line = text.split('\n').indexOf('- [ ] Call back') + 1;
+  const plan = planFixture();
+  plan.items[2].line = line;
+  const opened = [];
+  await routeConsole(page, async (route, {url, pathname: p}) => {
+    let data = {};
+    if (p.endsWith('/board')) data = {items:[],slots:{},places:[]};
+    else if (p.endsWith('/workspace/plan')) data = plan;
+    else if (p.endsWith('/workspace/note')) {
+      opened.push(url.searchParams.get('path'));
+      data = {path:opened.at(-1),revision:'r',modified:0,links:{},text};
+    } else if (p.endsWith('/workspace/backlinks')) data = {backlinks:[]};
+    else if (p.endsWith('/workspace')) data = {available:true,entries:[]};
+    return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
+  });
+  await page.goto('http://console.test/');
+  await page.evaluate(() => setView('focus'));
+  const openNote = (row) => row.getByRole('button', {name:'📝 ノート'}).click();
+  const close = async () => {
+    await page.locator('#note-viewer').getByRole('button', {name:'閉じる'}).click();
+    await page.locator('#note-viewer').waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(() => state.view), 'focus');
+  };
+  const rows = page.locator('.ws-focus-item');
+  // A single action lives in the context's single-actions.md. Its own line is on screen, marked.
+  await openNote(rows.filter({hasText:'Call back'}));
+  const target = page.locator('.note-body .note-target');
+  await target.waitFor();
+  assert.equal((await target.innerText()).trim(), 'Call back');
+  assert.equal(opened.at(-1), '02_Contexts/Work/single-actions.md');
+  const visible = await target.evaluate(el => {
+    const box = el.getBoundingClientRect(), pane = el.closest('.note-body').getBoundingClientRect();
+    return box.top >= pane.top && box.bottom <= pane.bottom;
+  });
+  assert.ok(visible);
+  // Editing starts at the same place.
+  await page.locator('.note-edit-btn').click();
+  const editorLine = page.locator('.note-edit-cm .cm-line').filter({hasText:'Call back'});
+  await editorLine.waitFor();
+  const inView = () => editorLine.evaluate(el => {
+    const box = el.getBoundingClientRect(), pane = el.closest('.cm-scroller').getBoundingClientRect();
+    return box.top >= pane.top - 1 && box.bottom <= pane.bottom + 1;
+  });
+  for (let n = 0; n < 20 && !await inView(); n += 1) await page.waitForTimeout(100);
+  assert.ok(await inView());
+  await page.getByRole('button', {name:'やめる'}).click();
+  await target.waitFor();
+  await close();
+  // Projects, projects without a next action, and waiting entries live in status.md.
+  for (const [name, path] of [['Ship the guide','Work/Website'], ['次のアクションが未設定','Old/Plain'], ['Vendor / Quote','Work/Website']]) {
+    await openNote(rows.filter({hasText:name}).first());
+    await page.locator('.note-content').waitFor();
+    assert.equal(opened.at(-1), `02_Contexts/${path}/status.md`);
+    await close();
+  }
+  // A note opened without a line marks nothing left over from an earlier one.
+  await page.evaluate(() => window.ConsoleNotes.open('02_Contexts/Work/single-actions.md'));
+  await page.locator('.note-content').waitFor();
+  assert.equal(await page.locator('.note-target').count(), 0);
+  await close();
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 390));
 });

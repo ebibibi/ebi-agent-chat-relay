@@ -14,13 +14,6 @@ from claude_code_core.sqlite_pool import connect
 from claude_discord.database.situation_repo import ThreadSituationRepository
 
 
-@pytest.fixture(autouse=True)
-async def _clean_pool():
-    await sqlite_pool.close_all()
-    yield
-    await sqlite_pool.close_all()
-
-
 async def _make(path: Path) -> str:
     async with aiosqlite.connect(path) as db:
         await db.execute("CREATE TABLE t (v TEXT)")
@@ -187,3 +180,92 @@ async def test_connection_from_a_closed_loop_is_never_lent_or_awaited(tmp_path: 
             await db.execute_fetchall("SELECT 1")
     async with asyncio.timeout(5), connect(db_path) as db:
         assert list(await db.execute_fetchall("SELECT 1")) == [(1,)]
+
+
+@pytest.mark.parametrize("pool", ["0", "1"])
+async def test_write_and_named_rows_are_scoped_to_one_lease(tmp_path, monkeypatch, pool):
+    monkeypatch.setenv("CCDB_SQLITE_POOL", pool)
+    path = tmp_path / "scoped.db"
+    await sqlite_pool.apply_schema(path, "CREATE TABLE t (v TEXT UNIQUE);")
+    async with sqlite_pool.write(path, timeout=0.25) as db:
+        assert list(await db.execute_fetchall("PRAGMA busy_timeout")) == [(250,)]
+        await db.execute("INSERT INTO t VALUES (?)", ("kept",))
+    async with sqlite_pool.connect_rows(path) as db:
+        rows = await db.execute_fetchall("SELECT v FROM t")
+        assert [row["v"] for row in rows] == ["kept"]
+    async with connect(path) as db:
+        assert db.row_factory is None
+        assert list(await db.execute_fetchall("SELECT v FROM t")) == [("kept",)]
+
+
+@pytest.mark.parametrize("pool", ["0", "1"])
+@pytest.mark.parametrize("failure", [RuntimeError, asyncio.CancelledError])
+async def test_write_does_not_commit_a_failed_block(tmp_path, monkeypatch, pool, failure):
+    monkeypatch.setenv("CCDB_SQLITE_POOL", pool)
+    path = await _make(tmp_path / "rollback.db")
+    with pytest.raises(failure):
+        async with sqlite_pool.write(path) as db:
+            await db.execute("INSERT INTO t VALUES ('lost')")
+            raise failure()
+    async with connect(path) as db:
+        assert not db.in_transaction
+        assert list(await db.execute_fetchall("SELECT v FROM t")) == []
+
+
+@pytest.mark.parametrize("pool", ["0", "1"])
+async def test_commit_error_propagates_without_leaking_a_transaction(tmp_path, monkeypatch, pool):
+    monkeypatch.setenv("CCDB_SQLITE_POOL", pool)
+    path = tmp_path / "commit.db"
+    await sqlite_pool.apply_schema(
+        path,
+        "CREATE TABLE parent (id INTEGER PRIMARY KEY);"
+        "CREATE TABLE child (id INTEGER REFERENCES parent DEFERRABLE INITIALLY DEFERRED);",
+    )
+    with pytest.raises(aiosqlite.IntegrityError):
+        async with sqlite_pool.write(path) as db:
+            await db.execute("PRAGMA foreign_keys = ON")
+            await db.execute("INSERT INTO child VALUES (42)")
+            assert db.in_transaction
+    async with connect(path) as db:
+        assert not db.in_transaction
+        assert list(await db.execute_fetchall("SELECT id FROM child")) == []
+
+
+@pytest.mark.parametrize("pool", ["0", "1"])
+async def test_standalone_reads_preserve_row_shape_and_bindings(tmp_path, monkeypatch, pool):
+    monkeypatch.setenv("CCDB_SQLITE_POOL", pool)
+    path = tmp_path / "reads.db"
+    sql = "SELECT ? AS v UNION ALL SELECT NULL UNION ALL SELECT ?"
+    values = ["'?", b"data"]
+    row = await sqlite_pool.fetch_row(path, sql, values)
+    assert isinstance(row, aiosqlite.Row) and row["v"] == values[0]
+    assert await sqlite_pool.fetch_tuple(path, sql, values) == (values[0],)
+    rows = await sqlite_pool.fetch_rows(path, sql, values)
+    assert [r["v"] for r in rows] == [values[0], None, values[1]]
+    assert await sqlite_pool.fetch_tuples(path, sql, values) == [
+        (values[0],),
+        (None,),
+        (values[1],),
+    ]
+    empty = "SELECT 1 WHERE 0"
+    assert await sqlite_pool.fetch_row(path, empty) is None
+    assert await sqlite_pool.fetch_tuple(path, empty) is None
+    assert await sqlite_pool.fetch_rows(path, empty) == []
+    assert await sqlite_pool.fetch_tuples(path, empty) == []
+    with pytest.raises(aiosqlite.OperationalError):
+        await sqlite_pool.fetch_rows(path, "SELECT * FROM missing_table")
+    async with connect(path) as db:
+        assert db.row_factory is None
+
+
+@pytest.mark.parametrize("pool", ["0", "1"])
+async def test_execute_write_commits_and_reports_affected_rows(tmp_path, monkeypatch, pool):
+    monkeypatch.setenv("CCDB_SQLITE_POOL", pool)
+    path = tmp_path / "count.db"
+    await sqlite_pool.apply_schema(path, "CREATE TABLE t (v TEXT UNIQUE);")
+    assert await sqlite_pool.execute_write(path, "INSERT INTO t VALUES (?), (?)", ["a", "b"]) == 2
+    with pytest.raises(aiosqlite.IntegrityError):
+        await sqlite_pool.execute_write(path, "UPDATE t SET v = ?", ("conflict",))
+    assert await sqlite_pool.execute_write(path, "DELETE FROM t WHERE v = ?", ("missing",)) == 0
+    async with aiosqlite.connect(path) as reader:
+        assert list(await reader.execute_fetchall("SELECT v FROM t ORDER BY v")) == [("a",), ("b",)]

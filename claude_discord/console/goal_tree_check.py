@@ -29,9 +29,10 @@ This module is pure: the caller reads the files and the board.
 from __future__ import annotations
 
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
+from ..timestamps import parse_timestamp
 from . import goal_tree as gt
 from . import project_status as ps
 
@@ -168,16 +169,6 @@ def _thread(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _stamp(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
-
 # -- the checks ---------------------------------------------------------------------------------
 def _task_findings(
     node: dict[str, Any], tasks: list[dict[str, Any]], members: list[dict[str, Any]]
@@ -226,7 +217,7 @@ def _folder_findings(
             (stamp, i)
             for i in members
             if i.get("workspace_source") != "heuristic"
-            and (stamp := _stamp(i.get("last_activity_at"))) is not None
+            and (stamp := parse_timestamp(i.get("last_activity_at"))) is not None
         ]
         late = [
             i

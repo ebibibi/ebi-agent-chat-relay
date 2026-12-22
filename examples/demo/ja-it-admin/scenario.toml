@@ -119,7 +119,7 @@ project = "Console確認"
 
 [[items]]
 title = "目標ごとに仕事の進み具合を見る"
-note = "メニューの「🧭 目標」を開く。目標ごとに達成の定義・期限・紐づくスレッドが並ぶ。このスレッドの 🧭 チップから「2️⃣ Azure の請求を毎月説明できる」に移し、「＋ 目標を書く」で目標を1つ足して、目標.md に書き込まれたことを確認する。"
+note = "「🧭 目標」で目標の「開く」から「関連ノートを開く・AIに伝える」を展開。プロジェクトのノートと「🤖 AIに頼む」を確認する。自動トリアージが有効なら「分析設定」で間隔や朝の時刻を確認し、「最新情報を伝える」で入社準備の進捗を分析に反映できる。"
 priority = 1
 project = "Console確認"
 
@@ -233,9 +233,8 @@ due = "+2"
 project = "社内勉強会"
 tags = ["video-idea"]
 
-# Secretary mode: start this one, then switch the menu's 表示モード to 秘書. The agent asks with a
-# decision request, so its card shows up under 🔴 今決めること: what to decide, the two choices with
-# one recommended, the deadline, a button per choice and the full request under 詳しく (docs/console.md).
+# Start this thread on a phone. Answer the decision at the end of the conversation
+# without switching tabs, or open the situation panel and answer the same request there.
 [[items]]
 title = "Teams の外部共有をどちらの方式にするか決めたい"
 note = "A案（ゲストは招待した人だけ）とB案（取引先ドメインの許可リスト）の違いを整理し、おすすめを添えて判断依頼書で私に聞いて。決まるまで設定は変えない。"

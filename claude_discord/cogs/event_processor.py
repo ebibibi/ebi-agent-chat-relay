@@ -43,6 +43,7 @@ from claude_code_core.types import ElicitationRequest
 
 from ..claude.types import AskQuestion, MessageType, SessionState, StreamEvent, ToolUseEvent
 from ..collision import extract_written_path
+from ..utils.tasks import drain_tasks
 from .run_config import RunConfig
 
 logger = logging.getLogger(__name__)
@@ -106,14 +107,14 @@ async def _send_attachment_requests(
 # Max characters for tool result display.
 # Sized to show ~30 lines of typical output (100 chars/line × 30 = 3000).
 # The embed description limit is 4096, so this leaves room for code block markers.
-_TOOL_RESULT_MAX_CHARS = 3000
+TOOL_RESULT_MAX_CHARS = 3000
 
 
 def _truncate_result(content: str) -> str:
     """Truncate tool result content for display."""
-    if len(content) <= _TOOL_RESULT_MAX_CHARS:
+    if len(content) <= TOOL_RESULT_MAX_CHARS:
         return content
-    return content[:_TOOL_RESULT_MAX_CHARS] + "\n... (truncated)"
+    return content[:TOOL_RESULT_MAX_CHARS] + "\n... (truncated)"
 
 
 def _execution_label_wanted(served: str) -> bool:
@@ -247,6 +248,7 @@ class EventProcessor:
         # than raising). Surfaced via final_error so result_sink consumers can
         # distinguish a real failure from an empty answer.
         self._final_error: str | None = None
+        self._interrupted = False
 
     # ------------------------------------------------------------------
     # Public properties
@@ -261,6 +263,11 @@ class EventProcessor:
     def final_error(self) -> str | None:
         """In-stream error from the terminal RESULT event, or None on success."""
         return self._final_error
+
+    @property
+    def interrupted(self) -> bool:
+        """True when the backend reported that the turn was stopped before it finished."""
+        return self._interrupted
 
     @property
     def session_id(self) -> str | None:
@@ -329,8 +336,7 @@ class EventProcessor:
         that genuinely needs the answers — a test, or a shutdown path that must
         not lose them — asks for them here.
         """
-        while self._prompt_tasks:
-            await asyncio.gather(*tuple(self._prompt_tasks), return_exceptions=True)
+        await drain_tasks(self._prompt_tasks)
 
     async def cancel_prompts(self) -> None:
         """Abandon every outstanding prompt without answering it.
@@ -630,6 +636,7 @@ class EventProcessor:
             await self._streamer.finalize()
             self._assistant_text_sent = True
 
+        self._interrupted = event.interrupted
         if event.error:
             # In-stream failure (e.g. an API 400/429 surfaced via the RESULT
             # error field, not a raised exception). Capture it so result_sink
@@ -1140,47 +1147,6 @@ async def _render_claude_statusline_text(
         return None
     lines = [line for line in result.splitlines() if line.strip()]
     return "\n".join(lines[:3]) if lines else None
-
-
-async def _post_statusline_footer(
-    thread: object,
-    working_dir: str | None,
-    model: str,
-    context_window: int | None,
-    input_tokens: int | None,
-    cache_creation_tokens: int | None,
-    cache_read_tokens: int | None,
-    api_label: str | None = None,
-) -> None:
-    """Post the current API provider line and the configured statusLine.
-
-    ``api_label`` (e.g. ``"Anthropic API (direct)"``) is always shown when
-    provided, so "which API am I using right now" stays visible after every
-    session — even when no ``statusLine`` is configured. The statusLine output
-    (read from ``~/.claude/settings.json``) is appended below it when present.
-    Posts nothing when neither is available.
-    """
-    statusline_text = await _render_claude_statusline_text(
-        working_dir,
-        model,
-        context_window,
-        input_tokens,
-        cache_creation_tokens,
-        cache_read_tokens,
-    )
-
-    parts: list[str] = []
-    if api_label:
-        parts.append(f"\U0001f517 API: {api_label}")
-    if statusline_text:
-        parts.append(statusline_text)
-
-    if not parts:
-        return
-
-    body = "\n".join(parts)
-    with contextlib.suppress(Exception):
-        await thread.send(f"```\n{body}\n```")  # type: ignore[union-attr]
 
 
 async def _post_engine_status_footer(

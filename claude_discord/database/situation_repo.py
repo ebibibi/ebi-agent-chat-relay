@@ -23,7 +23,7 @@ from typing import Any
 
 import aiosqlite
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 SITUATION_FIELDS = ("asks", "doing", "decided", "deliverables")
 TEXT_FIELDS = ("asks", "doing", "decided")
@@ -216,8 +216,7 @@ class ThreadSituationRepository:
         found: list[Situation] = []
         if not ids:
             return found
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             for start in range(0, len(ids), _QUERY_CHUNK):
                 chunk = ids[start : start + _QUERY_CHUNK]
                 marks = ",".join("?" * len(chunk))
@@ -249,7 +248,7 @@ class ThreadSituationRepository:
             json.dumps(fields[name], ensure_ascii=False) if name in fields else None
             for name in SITUATION_FIELDS
         ]
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 """
                 INSERT INTO thread_situation
@@ -265,7 +264,6 @@ class ThreadSituationRepository:
                 """,
                 (int(thread_id), *values, datetime.now(UTC).isoformat(), *values),
             )
-            await db.commit()
         stored = await self.get(thread_id)
         if stored is None:  # pragma: no cover - the row was written just above
             raise RuntimeError(f"situation of {thread_id} was not stored")

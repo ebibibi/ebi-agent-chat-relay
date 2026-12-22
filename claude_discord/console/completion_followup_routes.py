@@ -29,15 +29,12 @@ from ..backend_settings import ALL_BACKENDS
 from ..turn_ai import TurnAIError, parse_turn_ai
 from . import completion_followup as cf
 from .commands import effort_levels, model_choices
+from .http_helpers import error_response as _error
 
 __all__ = ["CompletionFollowupRoutes"]
 
 logger = logging.getLogger(__name__)
 PATH = "/defaults/completion-followup"
-
-
-def _error(message: str, status: int) -> web.Response:
-    return web.json_response({"error": message}, status=status)
 
 
 class CompletionFollowupRoutes:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import ConsoleServer
@@ -15,6 +14,8 @@ from claude_discord.console.ui_defaults import (
     ui_defaults,
 )
 from claude_discord.console.work_repo import WorkItemRepository
+from claude_discord.version import running_version
+from tests.console_http import console_http
 
 TOKEN = "k" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -56,7 +57,7 @@ async def client(tmp_path):
     api.bot.cogs = {}
     api._running_thread_ids.return_value = set()
     console = ConsoleServer(api, repo, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(console.app)) as c:
+    async with console_http(console) as c:
         yield c
 
 
@@ -68,3 +69,11 @@ async def test_me_carries_the_operator_default(client, monkeypatch) -> None:
     body = await (await client.get("/console/api/me", headers=AUTH)).json()
     assert body["ui"] == {"ai_details": "open"}
     assert "identity" in body
+
+
+async def test_me_carries_the_version_only_after_sign_in(client) -> None:
+    body = await (await client.get("/console/api/me", headers=AUTH)).json()
+    assert body["version"] == running_version()
+    refused = await client.get("/console/api/me")
+    assert refused.status == 401
+    assert "version" not in await refused.json()

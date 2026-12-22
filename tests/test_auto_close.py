@@ -446,3 +446,12 @@ def test_trigger_kind_is_opt_in() -> None:
         {"CCDB_AUTO_CLOSE": "on", "CCDB_AUTO_CLOSE_KINDS": "upgrade,sweep,trigger"}
     )
     assert enabled.allows(KIND_TRIGGER)
+
+
+async def test_sweep_preserves_pending_vault(db_path: str):
+    console = await _console(db_path)
+    closer = AutoCloser(_fake_api(console), policy=lambda: ON_ALL, settle_seconds=0)
+    with patch("claude_discord.ext.auto_close_api.vault_blocker", return_value="vault_unmerged"):
+        verdict = await closer.close(THREAD, Closure(kind=KIND_SWEEP, reason="over"))
+    assert not verdict.close and verdict.reasons == ("vault_unmerged",)
+    assert not console.completed

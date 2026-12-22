@@ -5,7 +5,7 @@
 // not download every clip on open), text documents open in the preview, anything downloads.
 // Replaced versions fold under their own heading. The section node is rebuilt only when its
 // contents change, so a playing video survives the panel's periodic redraw.
-// Loaded after preview.js and live.js and before situation.js, which calls section().
+// Loaded after family.js, preview.js and live.js and before situation.js, which calls section().
 "use strict";
 window.ConsoleDeliverables = (() => {
   const REFRESH_MS = 60_000;
@@ -30,29 +30,11 @@ window.ConsoleDeliverables = (() => {
   const L = () => STRINGS[document.documentElement.lang === "ja" ? "ja" : "en"];
   const ICON = { pr: "🔀", release: "🏷️", note: "📝", doc: "📄", video: "🎬", image: "🖼️", link: "🔗", file: "📎" };
 
-  const cache = new Map(); // item id -> {at, data}
-  const pending = new Set();
   const nodes = new Map(); // item id -> {key, node}
   let onChange = () => {};
 
-  async function load(id) {
-    if (pending.has(id)) return;
-    const hit = cache.get(id);
-    if (hit && Date.now() - hit.at < REFRESH_MS) return;
-    pending.add(id);
-    try {
-      const data = await api(`/items/${encodeURIComponent(id)}/deliverables`);
-      const before = JSON.stringify(cache.get(id)?.data);
-      cache.set(id, { at: Date.now(), data });
-      if (JSON.stringify(data) !== before) onChange();
-    } catch {
-      cache.set(id, { at: Date.now(), data: cache.get(id)?.data || null });
-    } finally {
-      pending.delete(id);
-    }
-  }
-
-  const entries = (id) => cache.get(id)?.data?.deliverables || [];
+  const cache = window.ConsoleFamily.itemCache("deliverables", REFRESH_MS, () => onChange());
+  const entries = (id) => cache.get(id)?.deliverables || [];
 
   const ext = (name) => String(name || "").toLowerCase().split(/[?#]/)[0].split(".").pop();
   function kindOf(e) {
@@ -154,7 +136,7 @@ window.ConsoleDeliverables = (() => {
   // Grouped by kind, newest first in each group; replaced versions fold at the end.
   function section(id, threadOf) {
     const l = L();
-    const data = cache.get(id)?.data || null;
+    const data = cache.get(id) || null;
     const list = [...entries(id)].sort((a, b) => time(b) - time(a));
     const key = JSON.stringify([LANG, data, list.map((e) => threadOf(e.thread_id)?.label)]);
     const kept = nodes.get(id);
@@ -205,5 +187,5 @@ window.ConsoleDeliverables = (() => {
   }
   const fileCount = (id, which = "files") => fileList(id, which).length;
 
-  return { load, entries, section, files, fileCount, label: (which = "files") => L()[which], set onChange(fn) { onChange = fn; } };
+  return { load: cache.load, entries, section, files, fileCount, label: (which = "files") => L()[which], set onChange(fn) { onChange = fn; } };
 })();

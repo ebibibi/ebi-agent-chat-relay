@@ -23,17 +23,14 @@ against pi 0.85.1 rather than read off the published event list:
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
-import signal
 from collections.abc import AsyncGenerator
-from dataclasses import replace
 from typing import Any
 
-from .child_env import STRIPPED_ENV_KEYS
 from .claude_plugins import plugin_skill_dirs
+from .cli_process import _UNSET, SinglePromptProcess, TurnUsage
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
 from .types import (
     TOOL_CATEGORIES,
@@ -46,7 +43,6 @@ from .types import (
 
 logger = logging.getLogger(__name__)
 
-_UNSET = object()
 
 # Thinking levels accepted by ``pi --thinking`` (pi 0.85.1). Validated before
 # the value reaches argv; the CLI rejects a level the selected model does not
@@ -132,9 +128,9 @@ def _thinking_of(message: dict[str, Any]) -> str:
 
 
 def _tool_use_from(data: dict[str, Any]) -> ToolUseEvent:
-    raw_name = data.get("toolName", "")
+    raw_name: str = data.get("toolName", "")
     name = _TOOL_NAME_MAP.get(raw_name, raw_name)
-    args = data.get("args") or {}
+    args: dict[str, Any] = data.get("args") or {}
     tool_input = {_TOOL_ARG_ALIASES.get(k, k): v for k, v in args.items()}
     return ToolUseEvent(
         tool_id=data.get("toolCallId", ""),
@@ -231,13 +227,16 @@ def parse_pi_line(line: str) -> StreamEvent | None:
     return None
 
 
-class PiRunner:
-    """Manages a ``pi --mode json`` subprocess."""
+class PiRunner(SinglePromptProcess):
+    """Manages a ``pi --mode json`` subprocess.
 
-    # Execution environment (claude_code_core.execution). ``None`` = deployment
-    # default; ``execution_served`` records which one ran the last spawn.
-    execution_mode: str | None = None
-    execution_served: str | None = None
+    On pi 0.85.1 SIGINT exits without saving the session. The next turn
+    recreates it under the same relay-owned id.
+    """
+
+    _log = logger
+    _drain_warning = "pi CLI kept stdout open {seconds:.0f}s after the terminal event; terminating"
+    _exit_warning = "pi CLI did not exit {seconds:.0f}s after stdout closed; terminating"
 
     def __init__(
         self,
@@ -256,6 +255,7 @@ class PiRunner:
         effort: str | None = None,
         **_kwargs: object,
     ) -> None:
+        super().__init__()
         self.command = command
         # ``None`` means "omit --model" so pi uses its own configured default.
         self.model = model
@@ -272,8 +272,6 @@ class PiRunner:
         self.thread_id = thread_id
         self.append_system_prompt = append_system_prompt
         self.images = images
-        self._process: asyncio.subprocess.Process | None = None
-        self._interrupt_requested = False
 
     async def run(
         self,
@@ -304,34 +302,14 @@ class PiRunner:
         except ExecutionRefusedError as exc:
             yield refusal_event(exc)
             return
-        self.execution_served = launch.mode
-
-        self._process = await asyncio.create_subprocess_exec(
-            *launch.argv,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            cwd=launch.cwd,
-            env=launch.env,
-            limit=10 * 1024 * 1024,
-        )
-
-        logger.info("pi CLI started: pid=%s", self._process.pid)
-
-        if self._process.stdin is not None:
-            await self._send_prompt(prompt)
+        await self._start(launch, prompt)
 
         try:
             async for event in self._read_stream():
                 yield event
         except TimeoutError:
             logger.warning("pi CLI timed out after %ds", self.timeout_seconds)
-            yield StreamEvent(
-                raw={},
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                error=f"Timed out after {self.timeout_seconds} seconds",
-            )
+            yield self._timeout_event()
         finally:
             await self._cleanup()
 
@@ -346,56 +324,14 @@ class PiRunner:
     ) -> PiRunner:
         """Create a fresh runner with the same configuration but no process."""
         cloned = PiRunner(
-            command=self.command,
-            model=model if model is not None else self.model,
-            permission_mode=self.permission_mode,
-            working_dir=(
-                self.working_dir if working_dir is _UNSET else working_dir  # type: ignore[arg-type]
-            ),
-            timeout_seconds=self.timeout_seconds,
-            dangerously_skip_permissions=self.dangerously_skip_permissions,
-            allowed_tools=self.allowed_tools,
-            api_port=self.api_port,
-            api_secret=self.api_secret,
-            thread_id=thread_id if thread_id is not None else self.thread_id,
+            **self._clone_options(model, working_dir, thread_id, effort),
             append_system_prompt=(
                 append_system_prompt
                 if append_system_prompt is not None
                 else self.append_system_prompt
             ),
-            images=self.images,
-            effort=self.effort if effort is _UNSET else effort,  # type: ignore[arg-type]
         )
         return carry_execution_mode(self, cloned)
-
-    async def interrupt(self) -> None:
-        """Interrupt the subprocess with SIGINT.
-
-        Measured on pi 0.85.1: SIGINT exits immediately without a terminal
-        event, and the session file for an interrupted turn is never written —
-        the turn is lost rather than resumable. Because ccdb owns the session
-        id, the next turn simply recreates the session under the same id.
-        """
-        if self._process and self._process.returncode is None:
-            self._interrupt_requested = True
-            if os.name == "nt":
-                self._process.terminate()
-            else:
-                self._process.send_signal(signal.SIGINT)
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=10)
-            except TimeoutError:
-                await self.kill()
-
-    async def kill(self) -> None:
-        """Terminate the subprocess."""
-        if self._process and self._process.returncode is None:
-            self._process.terminate()
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=5)
-            except TimeoutError:
-                self._process.kill()
-                await self._process.wait()
 
     async def inject_tool_result(self, request_id: str, data: dict) -> None:
         """pi's json mode has no stdin channel; this is a no-op.
@@ -404,25 +340,6 @@ class PiRunner:
         motivation for a second pi backend later.
         """
         logger.debug("inject_tool_result called on PiRunner (no-op): %s", request_id)
-
-    async def _send_prompt(self, prompt: str) -> None:
-        """Write the prompt to stdin and close it.
-
-        pi merges piped stdin into the initial prompt, so the prompt stays out
-        of argv and large Discord attachments cannot trip E2BIG.
-        """
-        assert self._process is not None and self._process.stdin is not None
-        try:
-            self._process.stdin.write(prompt.encode())
-            await self._process.stdin.drain()
-            self._process.stdin.close()
-            wait_closed = getattr(self._process.stdin, "wait_closed", None)
-            if wait_closed is not None:
-                await wait_closed()
-        except (BrokenPipeError, ConnectionResetError):
-            logger.debug("pi stdin closed before prompt write completed", exc_info=True)
-        except Exception:
-            logger.warning("_send_prompt: failed to write to stdin", exc_info=True)
 
     def _build_args(self, session_id: str | None) -> list[str]:
         """Build command-line arguments for the pi CLI.
@@ -473,18 +390,9 @@ class PiRunner:
         args.append("--")
         return args
 
-    _STRIPPED_ENV_KEYS = STRIPPED_ENV_KEYS
-
     def _build_env(self) -> dict[str, str]:
         """Build environment variables for the subprocess."""
-        env = {k: v for k, v in os.environ.items() if k not in self._STRIPPED_ENV_KEYS}
-        if self.api_port is not None:
-            env["CCDB_API_URL"] = f"http://127.0.0.1:{self.api_port}"
-        if self.api_secret is not None:
-            env["CCDB_API_SECRET"] = self.api_secret
-        if self.thread_id is not None:
-            env["DISCORD_THREAD_ID"] = str(self.thread_id)
-        return env
+        return self._turn_env()
 
     def describe_api(self) -> str:
         """Return a short label for the endpoint this runner targets."""
@@ -496,67 +404,31 @@ class PiRunner:
     async def _read_stream(self) -> AsyncGenerator[StreamEvent, None]:
         """Read and parse stdout line by line.
 
-        Token usage is reported by pi per assistant message, not once per turn,
-        so it is accumulated here and attached to the terminal event: the
-        largest ``input`` seen (context is re-sent each step, so summing it
-        would multiply the same tokens) and the sum of ``output``.
+        Pi reports usage per assistant message. Attach the turn totals
+        to the terminal event, keeping each message's own counts.
         """
-        if self._process is None or self._process.stdout is None:
-            raise RuntimeError("Process not started")
-
         saw_terminal_event = False
-        input_tokens: int | None = None
-        output_tokens = 0
-        cache_read_tokens = 0
+        usage = TurnUsage()
 
         while True:
-            read_timeout = (
-                POST_COMPLETION_DRAIN_SECONDS
-                if saw_terminal_event
-                else (self.timeout_seconds or None)
+            line = await self._read_line(
+                saw_terminal_event,
+                drain_seconds=POST_COMPLETION_DRAIN_SECONDS,
+                exit_seconds=PROCESS_EXIT_TIMEOUT_SECONDS,
             )
-            try:
-                line = await asyncio.wait_for(self._process.stdout.readline(), timeout=read_timeout)
-            except TimeoutError:
-                if not saw_terminal_event:
-                    raise
-                logger.warning(
-                    "pi CLI kept stdout open %.0fs after the terminal event; terminating",
-                    POST_COMPLETION_DRAIN_SECONDS,
-                )
+            if line is None:
                 return
             if not line:
                 break
-            event = parse_pi_line(line.decode("utf-8", errors="replace"))
+            event = parse_pi_line(line)
             if event is None:
                 continue
 
-            if event.input_tokens is not None:
-                input_tokens = max(input_tokens or 0, event.input_tokens)
-            output_tokens += event.output_tokens or 0
-            cache_read_tokens += event.cache_read_tokens or 0
-
+            usage.add(event)
             if event.is_complete:
                 saw_terminal_event = True
-                event = replace(
-                    event,
-                    input_tokens=input_tokens,
-                    output_tokens=output_tokens or None,
-                    cache_read_tokens=cache_read_tokens or None,
-                )
+                event = usage.with_totals(event)
             yield event
-
-        if self._process.returncode is None:
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=PROCESS_EXIT_TIMEOUT_SECONDS)
-            except TimeoutError:
-                logger.warning(
-                    "pi CLI did not exit %.0fs after stdout closed; terminating",
-                    PROCESS_EXIT_TIMEOUT_SECONDS,
-                )
-                if saw_terminal_event:
-                    return
-                raise
 
         if saw_terminal_event:
             return
@@ -568,26 +440,10 @@ class PiRunner:
             logger.info("pi CLI exited after an intentional interrupt")
             return
 
-        stderr_text = ""
-        if self._process.stderr:
-            stderr_data = await self._process.stderr.read()
-            stderr_text = stderr_data.decode("utf-8", errors="replace").strip()
-        code = self._process.returncode
-        logger.error("pi CLI ended without a terminal event (code=%s): %s", code, stderr_text[:200])
-        error = f"pi CLI exited with code {code} before completing the turn"
-        if stderr_text:
-            error = f"{error}: {stderr_text[:1000]}"
-        yield StreamEvent(
-            raw={},
-            message_type=MessageType.RESULT,
-            is_complete=True,
-            error=error,
+        yield await self._exit_error(
+            "pi CLI ended without a terminal event (code=%s): %s",
+            "pi CLI exited with code {code} before completing the turn",
         )
-
-    async def _cleanup(self) -> None:
-        """Ensure the subprocess is properly terminated."""
-        await self.kill()
-        self._process = None
 
 
 def _is_uuid_like(value: str) -> bool:

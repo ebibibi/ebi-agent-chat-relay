@@ -4,15 +4,11 @@
 // still wins; the menu can be folded away and comes back with ☰.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 async function open(t, viewport, { storage = {}, ...opts } = {}) {
-  const browser = await chromium.launch({ headless: true,
-    executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox'] });
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({ viewport, locale: 'ja-JP', ...opts });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -21,14 +17,7 @@ async function open(t, viewport, { storage = {}, ...opts } = {}) {
     sessionStorage.setItem('seeded', '1');
     for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v);
   }, storage);
-  await page.route('http://console.test/**', async route => {
-    const pathname = new URL(route.request().url()).pathname;
-    if (pathname === '/' || pathname.startsWith('/static/')) {
-      const file = pathname === '/' ? 'index.html' : path.basename(pathname);
-      return route.fulfill({ body: fs.readFileSync(path.join(root, file)),
-        contentType: file.endsWith('.js') ? 'text/javascript' :
-          file.endsWith('.css') ? 'text/css' : 'text/html' });
-    }
+  await routeConsole(page, async (route, {pathname}) => {
     const item = { id: 'c1', thread_id: '1', title: 'Thread', status: 'idle', running: false,
       bucket: 'idle', priority: 2 };
     const data = pathname.endsWith('/board') ? { items: [item], slots: {}, places: [] } :

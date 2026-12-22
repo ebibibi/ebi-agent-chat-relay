@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 import signal as signal_module
 from pathlib import Path
@@ -12,6 +14,7 @@ import pytest
 from claude_code_core.codex_runner import CodexRunner
 from claude_discord.claude.runner import ClaudeRunner, _resolve_windows_cmd
 from claude_discord.claude.types import ImageData
+from tests.subprocess_helpers import running_process
 
 
 class TestBuildArgs:
@@ -357,6 +360,25 @@ class TestClone:
         assert cloned._process is None
 
 
+def _stdin_payload(proc: MagicMock) -> dict:
+    proc.stdin.write.assert_called_once()
+    proc.stdin.drain.assert_awaited_once()
+    return json.loads(proc.stdin.write.call_args.args[0])
+
+
+async def _run_and_read_prompt(runner: ClaudeRunner, prompt: str) -> dict:
+    proc = running_process()
+    with (
+        patch("asyncio.create_subprocess_exec", return_value=proc) as spawn,
+        patch.object(runner, "_cleanup", new_callable=AsyncMock),
+    ):
+        async for _ in runner.run(prompt):
+            pass
+
+    assert spawn.await_args.kwargs["stdin"] == asyncio.subprocess.PIPE
+    return _stdin_payload(proc)
+
+
 class TestInterrupt:
     """Tests for interrupt() method."""
 
@@ -380,9 +402,7 @@ class TestInterrupt:
     async def test_interrupt_sends_sigint(self) -> None:
         """interrupt() sends SIGINT (Unix) or terminate (Windows) to the running process."""
         runner = ClaudeRunner()
-        mock_process = MagicMock()
-        mock_process.returncode = None
-        mock_process.wait = AsyncMock(return_value=0)
+        mock_process = running_process()
         runner._process = mock_process
 
         await runner.interrupt()
@@ -396,22 +416,18 @@ class TestInterrupt:
     async def test_interrupt_falls_back_to_kill_on_timeout(self) -> None:
         """interrupt() calls kill() if the process doesn't stop within the timeout."""
         runner = ClaudeRunner()
-        mock_process = MagicMock()
-        mock_process.returncode = None
-        mock_process.wait = AsyncMock(return_value=0)
+        mock_process = running_process()
         runner._process = mock_process
 
-        with (
-            patch("asyncio.wait_for", side_effect=TimeoutError),
-            patch.object(runner, "kill", new_callable=AsyncMock) as mock_kill,
-        ):
+        mock_process.wait.side_effect = TimeoutError
+        with patch.object(runner, "kill", new_callable=AsyncMock) as mock_kill:
             await runner.interrupt()
 
         if os.name == "nt":
             mock_process.terminate.assert_called_once()
         else:
             mock_process.send_signal.assert_called_once_with(signal_module.SIGINT)
-        mock_kill.assert_called_once()
+        mock_kill.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_interrupt_falls_back_to_kill_on_asyncio_timeout(self) -> None:
@@ -421,25 +437,20 @@ class TestInterrupt:
         TimeoutError.  This test verifies the correct exception is caught so
         interrupt() doesn't propagate an unhandled exception to the caller.
         """
-        import asyncio
 
         runner = ClaudeRunner()
-        mock_process = MagicMock()
-        mock_process.returncode = None
-        mock_process.wait = AsyncMock(return_value=0)
+        mock_process = running_process()
         runner._process = mock_process
 
-        with (
-            patch("asyncio.wait_for", side_effect=asyncio.TimeoutError),
-            patch.object(runner, "kill", new_callable=AsyncMock) as mock_kill,
-        ):
+        mock_process.wait.side_effect = asyncio.TimeoutError
+        with patch.object(runner, "kill", new_callable=AsyncMock) as mock_kill:
             await runner.interrupt()  # must not raise
 
         if os.name == "nt":
             mock_process.terminate.assert_called_once()
         else:
             mock_process.send_signal.assert_called_once_with(signal_module.SIGINT)
-        mock_kill.assert_called_once()
+        mock_kill.assert_awaited_once()
 
 
 class TestKill:
@@ -453,16 +464,14 @@ class TestKill:
         TimeoutError.  Verify kill() still calls process.kill() rather than
         propagating an unhandled exception.
         """
-        import asyncio
 
         runner = ClaudeRunner()
-        mock_process = MagicMock()
-        mock_process.returncode = None
-        mock_process.wait = AsyncMock(return_value=0)
+        mock_process = running_process()
         runner._process = mock_process
 
-        with patch("asyncio.wait_for", side_effect=asyncio.TimeoutError):
-            await runner.kill()  # must not raise
+        mock_process.wait.side_effect = [asyncio.TimeoutError, 0]
+        await runner.kill()
+        assert mock_process.wait.await_count == 2
 
         mock_process.kill.assert_called_once()
 
@@ -481,10 +490,7 @@ class TestRunTimeout:
 
         runner = ClaudeRunner(timeout_seconds=5)
 
-        mock_process = AsyncMock()
-        mock_process.returncode = None
-        mock_process.stdout = AsyncMock()
-        mock_process.stderr = AsyncMock()
+        mock_process = running_process()
 
         async def _stream_raises():
             raise TimeoutError
@@ -510,13 +516,10 @@ class TestSignalKillSuppression:
     async def test_signal_kill_does_not_yield_error_event(self) -> None:
         """A process killed by signal (returncode < 0) exits silently — no error embed."""
         runner = ClaudeRunner()
-        mock_process = AsyncMock()
-        mock_process.stdout = AsyncMock()
-        mock_process.stderr = AsyncMock()
+        mock_process = running_process()
         mock_process.returncode = -2  # SIGINT kill
-        mock_process.stdout.readline = AsyncMock(return_value=b"")
-        mock_process.stderr.read = AsyncMock(return_value=b"")
-        mock_process.wait = AsyncMock(return_value=-2)
+        mock_process.stderr.read.return_value = b""
+        mock_process.wait.return_value = -2
         runner._process = mock_process
 
         events = [event async for event in runner._read_stream()]
@@ -527,13 +530,10 @@ class TestSignalKillSuppression:
     async def test_positive_nonzero_returncode_yields_error(self) -> None:
         """A process that exits with a positive non-zero code yields an error event."""
         runner = ClaudeRunner()
-        mock_process = AsyncMock()
-        mock_process.stdout = AsyncMock()
-        mock_process.stderr = AsyncMock()
+        mock_process = running_process()
         mock_process.returncode = 1
-        mock_process.stdout.readline = AsyncMock(return_value=b"")
-        mock_process.stderr.read = AsyncMock(return_value=b"error details")
-        mock_process.wait = AsyncMock(return_value=1)
+        mock_process.stderr.read.return_value = b"error details"
+        mock_process.wait.return_value = 1
         runner._process = mock_process
 
         events = [event async for event in runner._read_stream()]
@@ -623,28 +623,14 @@ class TestImageStreamJson:
     @pytest.mark.asyncio
     async def test_send_stream_json_message_base64_format(self) -> None:
         """Images are sent as base64-type blocks with media_type."""
-        import json
 
         img = ImageData(data="aW1hZ2VkYXRh", media_type="image/png")
         runner = ClaudeRunner(images=[img])
 
-        written: list[bytes] = []
-
-        def capture_write(data: bytes) -> None:
-            written.append(data)
-
-        stdin_mock = MagicMock()
-        stdin_mock.write = capture_write
-        stdin_mock.drain = AsyncMock()
-
-        mock_process = MagicMock()
-        mock_process.stdin = stdin_mock
-        runner._process = mock_process
-
+        proc = running_process()
+        runner._process = proc
         await runner._send_stream_json_message("describe this image")
-
-        assert len(written) == 1
-        payload = json.loads(written[0].decode())
+        payload = _stdin_payload(proc)
 
         content = payload["message"]["content"]
         assert len(content) == 2
@@ -662,28 +648,14 @@ class TestImageStreamJson:
     @pytest.mark.asyncio
     async def test_send_stream_json_message_empty_prompt_omits_text_block(self) -> None:
         """Empty prompt must NOT add a text block."""
-        import json
 
         img = ImageData(data="aW1hZ2VkYXRh", media_type="image/jpeg")
         runner = ClaudeRunner(images=[img])
 
-        written: list[bytes] = []
-
-        def capture_write(data: bytes) -> None:
-            written.append(data)
-
-        stdin_mock = MagicMock()
-        stdin_mock.write = capture_write
-        stdin_mock.drain = AsyncMock()
-
-        mock_process = MagicMock()
-        mock_process.stdin = stdin_mock
-        runner._process = mock_process
-
+        proc = running_process()
+        runner._process = proc
         await runner._send_stream_json_message("")
-
-        assert len(written) == 1
-        payload = json.loads(written[0].decode())
+        payload = _stdin_payload(proc)
         content = payload["message"]["content"]
 
         assert len(content) == 1
@@ -692,46 +664,11 @@ class TestImageStreamJson:
     @pytest.mark.asyncio
     async def test_run_uses_pipe_stdin_and_sends_base64_image(self) -> None:
         """run() uses stdin=PIPE and sends base64 image data via stdin."""
-        import asyncio as _asyncio
-        import json
 
         img = ImageData(data="aW1hZ2VkYXRh", media_type="image/png")
         runner = ClaudeRunner(images=[img])
 
-        written: list[bytes] = []
-
-        def capture_write(data: bytes) -> None:
-            written.append(data)
-
-        mock_stdin = MagicMock()
-        mock_stdin.write = capture_write
-        mock_stdin.drain = AsyncMock()
-
-        mock_process = AsyncMock()
-        mock_process.pid = 42
-        mock_process.returncode = None
-        mock_process.stdout = AsyncMock()
-        mock_process.stdout.readline = AsyncMock(return_value=b"")
-        mock_process.stderr = AsyncMock()
-        mock_process.stderr.read = AsyncMock(return_value=b"")
-        mock_process.stdin = mock_stdin
-        mock_process.wait = AsyncMock(return_value=0)
-
-        with (
-            patch(
-                "asyncio.create_subprocess_exec",
-                return_value=mock_process,
-            ) as mock_exec,
-            patch.object(runner, "_cleanup", new_callable=AsyncMock),
-        ):
-            _ = [event async for event in runner.run("what do you see?")]
-
-        call_kwargs = mock_exec.call_args[1]
-        assert call_kwargs["stdin"] == _asyncio.subprocess.PIPE
-
-        assert len(written) == 1
-
-        payload = json.loads(written[0].decode())
+        payload = await _run_and_read_prompt(runner, "what do you see?")
         content = payload["message"]["content"]
 
         image_blocks = [c for c in content if c.get("type") == "image"]
@@ -742,45 +679,10 @@ class TestImageStreamJson:
     @pytest.mark.asyncio
     async def test_run_uses_pipe_stdin_for_text_only(self) -> None:
         """run() uses stdin=PIPE even for text-only sessions (needed for permission responses)."""
-        import asyncio as _asyncio
-        import json
 
         runner = ClaudeRunner()
 
-        written: list[bytes] = []
-
-        def capture_write(data: bytes) -> None:
-            written.append(data)
-
-        mock_stdin = MagicMock()
-        mock_stdin.write = capture_write
-        mock_stdin.drain = AsyncMock()
-
-        mock_process = AsyncMock()
-        mock_process.pid = 42
-        mock_process.returncode = None
-        mock_process.stdout = AsyncMock()
-        mock_process.stdout.readline = AsyncMock(return_value=b"")
-        mock_process.stderr = AsyncMock()
-        mock_process.stderr.read = AsyncMock(return_value=b"")
-        mock_process.stdin = mock_stdin
-        mock_process.wait = AsyncMock(return_value=0)
-
-        with (
-            patch(
-                "asyncio.create_subprocess_exec",
-                return_value=mock_process,
-            ) as mock_exec,
-            patch.object(runner, "_cleanup", new_callable=AsyncMock),
-        ):
-            _ = [event async for event in runner.run("hello")]
-
-        call_kwargs = mock_exec.call_args[1]
-        assert call_kwargs["stdin"] == _asyncio.subprocess.PIPE
-
-        # Prompt sent as stream-json message via stdin
-        assert len(written) == 1
-        payload = json.loads(written[0].decode())
+        payload = await _run_and_read_prompt(runner, "hello")
         assert payload["type"] == "user"
         text_blocks = [c for c in payload["message"]["content"] if c.get("type") == "text"]
         assert any("hello" in b["text"] for b in text_blocks)
@@ -788,7 +690,6 @@ class TestImageStreamJson:
     @pytest.mark.asyncio
     async def test_multiple_images_all_sent(self) -> None:
         """Multiple images are all included as separate base64-type image blocks."""
-        import json
 
         imgs = [
             ImageData(data="aW1n", media_type="image/png"),
@@ -796,22 +697,10 @@ class TestImageStreamJson:
         ]
         runner = ClaudeRunner(images=imgs)
 
-        written: list[bytes] = []
-
-        def capture_write(data: bytes) -> None:
-            written.append(data)
-
-        stdin_mock = MagicMock()
-        stdin_mock.write = capture_write
-        stdin_mock.drain = AsyncMock()
-
-        mock_process = MagicMock()
-        mock_process.stdin = stdin_mock
-        runner._process = mock_process
-
+        proc = running_process()
+        runner._process = proc
         await runner._send_stream_json_message("compare these")
-
-        payload = json.loads(written[0].decode())
+        payload = _stdin_payload(proc)
         content = payload["message"]["content"]
 
         image_blocks = [c for c in content if c.get("type") == "image"]
@@ -856,47 +745,11 @@ class TestLargePromptStdin:
     @pytest.mark.asyncio
     async def test_run_uses_pipe_stdin_for_large_prompt(self) -> None:
         """run() uses stdin=PIPE and sends the prompt via stdin for large prompts."""
-        import asyncio as _asyncio
-        import json
 
         runner = ClaudeRunner()
         large_prompt = "x" * 200_000
 
-        written: list[bytes] = []
-
-        def capture_write(data: bytes) -> None:
-            written.append(data)
-
-        mock_stdin = MagicMock()
-        mock_stdin.write = capture_write
-        mock_stdin.drain = AsyncMock()
-
-        mock_process = AsyncMock()
-        mock_process.pid = 42
-        mock_process.returncode = None
-        mock_process.stdout = AsyncMock()
-        mock_process.stdout.readline = AsyncMock(return_value=b"")
-        mock_process.stderr = AsyncMock()
-        mock_process.stderr.read = AsyncMock(return_value=b"")
-        mock_process.stdin = mock_stdin
-        mock_process.wait = AsyncMock(return_value=0)
-
-        with (
-            patch(
-                "asyncio.create_subprocess_exec",
-                return_value=mock_process,
-            ) as mock_exec,
-            patch.object(runner, "_cleanup", new_callable=AsyncMock),
-        ):
-            _ = [event async for event in runner.run(large_prompt)]
-
-        # Must use stdin=PIPE
-        call_kwargs = mock_exec.call_args[1]
-        assert call_kwargs["stdin"] == _asyncio.subprocess.PIPE
-
-        # Must have sent the prompt via stdin as stream-json
-        assert len(written) == 1
-        payload = json.loads(written[0].decode())
+        payload = await _run_and_read_prompt(runner, large_prompt)
         assert payload["type"] == "user"
         content = payload["message"]["content"]
         text_blocks = [c for c in content if c.get("type") == "text"]
@@ -906,45 +759,10 @@ class TestLargePromptStdin:
     @pytest.mark.asyncio
     async def test_run_uses_pipe_stdin_for_small_prompt(self) -> None:
         """run() uses stdin=PIPE even for small prompts (permission responses need it)."""
-        import asyncio as _asyncio
-        import json
 
         runner = ClaudeRunner()
 
-        written: list[bytes] = []
-
-        def capture_write(data: bytes) -> None:
-            written.append(data)
-
-        mock_stdin = MagicMock()
-        mock_stdin.write = capture_write
-        mock_stdin.drain = AsyncMock()
-
-        mock_process = AsyncMock()
-        mock_process.pid = 42
-        mock_process.returncode = None
-        mock_process.stdout = AsyncMock()
-        mock_process.stdout.readline = AsyncMock(return_value=b"")
-        mock_process.stderr = AsyncMock()
-        mock_process.stderr.read = AsyncMock(return_value=b"")
-        mock_process.stdin = mock_stdin
-        mock_process.wait = AsyncMock(return_value=0)
-
-        with (
-            patch(
-                "asyncio.create_subprocess_exec",
-                return_value=mock_process,
-            ) as mock_exec,
-            patch.object(runner, "_cleanup", new_callable=AsyncMock),
-        ):
-            _ = [event async for event in runner.run("hello")]
-
-        call_kwargs = mock_exec.call_args[1]
-        assert call_kwargs["stdin"] == _asyncio.subprocess.PIPE
-
-        # Prompt sent via stdin
-        assert len(written) == 1
-        payload = json.loads(written[0].decode())
+        payload = await _run_and_read_prompt(runner, "hello")
         assert payload["type"] == "user"
 
 

@@ -224,8 +224,24 @@ console = { status = "yes", via = "Done button; the follow-up is a child convers
 teams = { status = "yes", via = "Done in the Console or /api/threads/{id}/complete; the follow-up opens in the Console" }
 
 [[capability]]
+id = "console-goals"
+title = "Define an outcome, plan with AI and mark a goal achieved without a notes provider"
+area = "automation"
+discord = { status = "gap", issue = 1838, reason = "Managing Console goals requires the Goals screen." }
+console = { status = "yes", via = "Goals → Console goals → Add goal, Plan with AI, Mark achieved or Reopen" }
+teams = { status = "gap", issue = 1838, reason = "Managing Console goals requires the Goals screen." }
+
+[[capability]]
+id = "scheduled-routines"
+title = "Run, pause and retry registered routines and inspect run history"
+area = "automation"
+discord = { status = "gap", issue = 1838, reason = "The chat scheduler handles prompts. Routine controls require Console access." }
+console = { status = "yes", via = "Automation → Built-in schedules, including the goal check and optional Workspace delivery" }
+teams = { status = "gap", issue = 1838, reason = "Routine controls and history require Console access." }
+
+[[capability]]
 id = "goal-tree-refresh"
-title = "Bring a goal tree scope's notes up to date with one agent (ADR-0047)"
+title = "Bring a goal tree scope's notes up to date, one project at a time (ADR-0047)"
 area = "automation"
 discord = { status = "yes", via = "🔄 on the Console's goal tree; the agent's thread is a normal conversation" }
 console = { status = "yes", via = "🔄 on a pillar, context or folder row, or 🔄 最新にする for the whole tree" }

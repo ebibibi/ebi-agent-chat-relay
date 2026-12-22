@@ -86,6 +86,7 @@ window.ConsoleSecretary = (() => {
   const on = () => true;
   let summary = null;
   // Cards answered here, until the board shows the thread moving: id -> the text sent.
+  const sending = new Set();
   const sent = new Map();
   const drafts = {};
   // Per request: the detail is unfolded, the person is writing an answer of their own.
@@ -150,7 +151,7 @@ window.ConsoleSecretary = (() => {
     if (item && window.ConsoleSituation) window.ConsoleSituation.render(item);
   }
   // What the panel's redraw key needs to know about the cards' own state.
-  const stateKey = () => JSON.stringify([[...sent], [...writingOwn], [...asking],
+  const stateKey = () => JSON.stringify([[...openDetail], [...sent], [...writingOwn], [...asking],
     document.activeElement?.closest(".sec-card")?.dataset.requestId || null]);
 
   // Retain the connected editing card AND its ancestor chain. Moving even the same
@@ -228,6 +229,9 @@ window.ConsoleSecretary = (() => {
     const files = withFiles ? window.ConsolePaste.ready(pasteKey(card)) : [];
     if (files === null) { toast(T.paste_wait); return false; }
     if (!text && !files.length) return false;
+    if (sending.has(card.request_id) || sent.has(card.request_id)) return false;
+    sending.add(card.request_id);
+    const inChat = button?.closest("#chat-cards");
     if (button) button.disabled = true;
     const scroller = scrollerOf(button);
     try {
@@ -242,13 +246,15 @@ window.ConsoleSecretary = (() => {
       record("answer", card.id, Number.isFinite(waited) ? { waited_seconds: waited } : {});
       toast(S().sent);
       redraw();
-      toTop(scroller);
+      if (!inChat) toTop(scroller);
       refresh();
       return true;
     } catch (err) {
       toast(err.message);
       if (button) button.disabled = false;
       return false;
+    } finally {
+      sending.delete(card.request_id);
     }
   }
 
@@ -271,7 +277,7 @@ window.ConsoleSecretary = (() => {
   function replyForm(card) {
     const s = S();
     const input = h("textarea", { class: "sec-reply", rows: "6", maxlength: "4000", placeholder: s.reply_ph,
-      "aria-label": s.reply_ph, oninput: (e) => { drafts[card.request_id] = e.target.value;
+      "aria-label": s.reply_ph, oninput: (e) => { drafts[card.request_id] = e.target.value; twins(e.target, "sec-reply");
         e.target.style.height = `${Math.max(e.target.offsetHeight, e.target.scrollHeight + 2)}px`; } });
     input.value = drafts[card.request_id] || "";
     const sendBtn = h("button", { type: "submit", class: "btn primary", text: s.send });
@@ -298,12 +304,8 @@ window.ConsoleSecretary = (() => {
     if (previews.has(url)) return;
     previews.set(url, undefined);
     try {
-      const headers = {};
-      const token = localStorage.getItem("token");
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await window.ConsoleNet.fetch(url, { headers, credentials: "same-origin" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      previews.set(url, (await res.text()).slice(0, MAX_PREVIEW));
+      const blob = await window.ConsolePreview.fetchBlob(url);
+      previews.set(url, (await blob.text()).slice(0, MAX_PREVIEW));
     } catch (err) {
       console.warn("secretary: preview failed", err);
       previews.set(url, null);
@@ -312,14 +314,21 @@ window.ConsoleSecretary = (() => {
   }
   function filesBlock(card) {
     const s = S();
-    const files = card.files || [];
+    const files = (card.files || []).filter(f => /^(https?:\/\/|\/(?!\/))/i.test(f.url));
+    const P = window.ConsolePreview;
+    const attachments = files.map(f => ({ filename: f.name, url: f.url }));
     if (!files.length) return null;
     const shown = files.slice(0, 3).filter((f) => TEXT_FILE.test(f.name));
     // Read a file only once it is unfolded: a long draft stays out of the way until asked for.
     for (const f of shown) if (fileOpen(card, f)) loadPreview(f.url);
     return h("div", { class: "sec-files" },
       h("div", { class: "sec-files-head", text: s.files }),
-      h("div", { class: "md" }, MD.render(files.map((f) => `- [${f.name.replace(/[\[\]]/g, "")}](${f.url})`).join("\n"))),
+      ...files.map(f => h("div", { class: "sec-attachment" },
+        h("a", { href: f.url, target: "_blank", rel: "noopener noreferrer", text: f.name }),
+        P.kind(f.name) ? h("button", { class: "btn", type: "button", text: `👁 ${P.label}`,
+          "aria-label": `${P.label} ${f.name}`,
+          onclick: () => P.open(f.name, () => P.fetchBlob(f.url),
+            () => window.open(f.url, "_blank", "noopener,noreferrer"), { url: f.url, attachments }) }) : null)),
       ...shown.map((f) => {
         const text = previews.get(f.url);
         const body = text === undefined ? h("div", { class: "dim", text: s.loading })
@@ -331,7 +340,8 @@ window.ConsoleSecretary = (() => {
       }));
   }
   // A review with nothing to look at is not a review: send the person to the thread.
-  const nothingToSee = (card) => card.material === "none" && (card.kind === "review" || /確認|レビュー|review|check/i.test(card.card.title || ""));
+  // A question about a preview is still a decision, even without a file.
+  const nothingToSee = (card) => card.kind === "review" && card.material === "none";
 
   async function dismiss(card, button) {
     button.disabled = true;
@@ -365,10 +375,13 @@ window.ConsoleSecretary = (() => {
     field.value = values[card.request_id] || "";
     return field;
   }
-  // The controls may be drawn twice (above and under the unfolded detail): keep the twin in step.
+  // The same request can be edited in chat, the panel and the secretary list.
+  function copies(field, selector) {
+    const id = field.closest(".sec-card")?.dataset.requestId;
+    return id ? document.querySelectorAll(`.sec-card[data-request-id="${CSS.escape(id)}"] ${selector}`) : [];
+  }
   function twins(field, cls) {
-    const owner = field.closest(".sec-card");
-    if (owner) for (const other of owner.querySelectorAll(`.${cls}`)) if (other !== field) other.value = field.value;
+    for (const other of copies(field, `.${cls}`)) if (other !== field) other.value = field.value;
   }
   function commentField(card) {
     const s = S();
@@ -434,8 +447,7 @@ window.ConsoleSecretary = (() => {
       h("input", { type: "checkbox", checked: set.has(i) ? "" : null,
         "data-box": String(i), onchange: (e) => {
           if (e.target.checked) set.add(i); else set.delete(i);
-          const owner = e.target.closest(".sec-card");
-          if (owner) for (const box of owner.querySelectorAll(`.sec-checks input[data-box="${i}"]`)) box.checked = e.target.checked;
+          for (const box of copies(e.target, `.sec-checks input[data-box="${i}"]`)) box.checked = e.target.checked;
         } }),
       h("b", { text: o.label }), o.effect && o.effect !== o.label ? document.createTextNode(`${s.sep}${o.effect}`) : null))));
     const send = h("button", { type: "button", class: "btn primary", text: s.send_checked, onclick: (e) => {
@@ -450,7 +462,7 @@ window.ConsoleSecretary = (() => {
     const spec = c.input || { kind: "text" };
     const field = valueField(card, spec.kind, spec.placeholder, spec.multiline);
     const chips = (spec.suggestions || []).map((t) => h("button", { type: "button", class: "chip sec-suggest", text: t,
-      onclick: () => { values[card.request_id] = t; field.value = t; field.focus(); } }));
+      onclick: () => { values[card.request_id] = t; field.value = t; twins(field, "sec-value"); field.focus(); } }));
     return [valueRow(card, field, (button) => choose(card, [], button)),
       chips.length ? h("div", { class: "sec-chips" }, ...chips) : null,
       c.options.length ? h("div", { class: "sec-buttons" }, ...c.options.map((o, i) => optionButton(card, o, i))) : null];
@@ -583,8 +595,9 @@ window.ConsoleSecretary = (() => {
     out.push(block("sec-working", s.working, sum.working.map((e) => line(e)), s.none_working, sum.working_more));
     // A candidate with its own card above is not listed again here.
     const carded = quick ? quick.candidateIds(sum) : new Set();
-    const doneToday = sum.done_today.filter((e) => !carded.has(e.id));
-    out.push(block("sec-done", s.done, doneToday.map((e) => line(e, confirm(e))), s.none_done, 0));
+    const hide = hidingDone();
+    const doneToday = sum.done_today.filter((e) => !carded.has(e.id) && (!hide || e.candidate));
+    if (!hide || doneToday.length) out.push(block("sec-done", s.done, doneToday.map((e) => line(e, confirm(e))), s.none_done, 0));
     // What proceeds when nobody answers (decisiondefaults.js): folded, last.
     const defaults = window.ConsoleDecisionDefaults?.block();
     if (defaults) out.push(defaults);

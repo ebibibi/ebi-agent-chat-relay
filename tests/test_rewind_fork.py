@@ -15,44 +15,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import discord
 import pytest
 
-from claude_discord.cogs.claude_chat import ClaudeChatCog
 from claude_discord.database.repository import SessionRecord
-
-
-def _make_cog() -> ClaudeChatCog:
-    """Return a ClaudeChatCog with minimal mocked dependencies."""
-    bot = MagicMock()
-    bot.channel_id = 999
-    repo = MagicMock()
-    repo.get = AsyncMock(return_value=None)
-    repo.save = AsyncMock()
-    repo.delete = AsyncMock(return_value=True)
-    runner = MagicMock()
-    runner.clone = MagicMock(return_value=MagicMock())
-    return ClaudeChatCog(bot=bot, repo=repo, runner=runner)
-
-
-def _make_thread_interaction(thread_id: int = 12345) -> MagicMock:
-    """Return an Interaction whose channel is a discord.Thread."""
-    interaction = MagicMock(spec=discord.Interaction)
-    thread = MagicMock(spec=discord.Thread)
-    thread.id = thread_id
-    interaction.channel = thread
-    interaction.response = MagicMock()
-    interaction.response.send_message = AsyncMock()
-    interaction.response.defer = AsyncMock()
-    interaction.followup = MagicMock()
-    interaction.followup.send = AsyncMock()
-    return interaction
-
-
-def _make_channel_interaction() -> MagicMock:
-    """Return an Interaction whose channel is NOT a thread."""
-    interaction = MagicMock(spec=discord.Interaction)
-    interaction.channel = MagicMock(spec=discord.TextChannel)
-    interaction.response = MagicMock()
-    interaction.response.send_message = AsyncMock()
-    return interaction
+from tests.chat_commands import make_cog as _make_cog
+from tests.chat_commands import make_thread_interaction as _make_thread_interaction
 
 
 def _make_session_record(
@@ -84,29 +49,6 @@ def _make_session_record(
 
 
 class TestRewindCommand:
-    @pytest.mark.asyncio
-    async def test_rewind_outside_thread_sends_ephemeral(self) -> None:
-        """Using /rewind outside a thread shows an ephemeral error."""
-        cog = _make_cog()
-        interaction = _make_channel_interaction()
-
-        await cog.rewind_session.callback(cog, interaction)
-
-        interaction.response.send_message.assert_called_once()
-        assert interaction.response.send_message.call_args.kwargs.get("ephemeral") is True
-
-    @pytest.mark.asyncio
-    async def test_rewind_no_session_sends_ephemeral(self) -> None:
-        """Using /rewind when no session exists shows an ephemeral notice."""
-        cog = _make_cog()
-        cog.repo.get = AsyncMock(return_value=None)
-        interaction = _make_thread_interaction()
-
-        await cog.rewind_session.callback(cog, interaction)
-
-        interaction.response.send_message.assert_called_once()
-        assert interaction.response.send_message.call_args.kwargs.get("ephemeral") is True
-
     # ---------------------------------------------------------------------------
     # /rewind — fallback (no JSONL / empty history → behaves like /clear)
     # ---------------------------------------------------------------------------
@@ -299,29 +241,6 @@ class TestRewindCommand:
 
 
 class TestForkCommand:
-    @pytest.mark.asyncio
-    async def test_fork_outside_thread_sends_ephemeral(self) -> None:
-        """Using /fork outside a thread shows an ephemeral error."""
-        cog = _make_cog()
-        interaction = _make_channel_interaction()
-
-        await cog.fork_session.callback(cog, interaction)
-
-        interaction.response.send_message.assert_called_once()
-        assert interaction.response.send_message.call_args.kwargs.get("ephemeral") is True
-
-    @pytest.mark.asyncio
-    async def test_fork_no_session_sends_ephemeral(self) -> None:
-        """Using /fork when no session exists shows an ephemeral error."""
-        cog = _make_cog()
-        cog.repo.get = AsyncMock(return_value=None)
-        interaction = _make_thread_interaction()
-
-        await cog.fork_session.callback(cog, interaction)
-
-        interaction.response.send_message.assert_called_once()
-        assert interaction.response.send_message.call_args.kwargs.get("ephemeral") is True
-
     @pytest.mark.asyncio
     async def test_fork_creates_new_thread(self) -> None:
         """/fork creates a new Discord thread in the parent channel."""

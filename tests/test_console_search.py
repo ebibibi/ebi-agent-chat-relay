@@ -8,14 +8,12 @@ from unittest.mock import AsyncMock
 import pytest
 
 from claude_code_core.thread_search import ThreadSearchResult
-from tests.test_console_conversations import AUTH, _start
-from tests.test_console_conversations import env as conversation_env
-
-env = conversation_env
+from tests.console_sessions import AUTH, start_conversation
+from tests.console_sessions import env as env
 
 
 async def test_search_finds_old_body_literal_and_requires_auth(env):
-    item = await _start(env, "Unrelated title")
+    item = await start_conversation(env, "Unrelated title")
     key = int(item[1:])
     await env.conversations.append(
         key, author="AI", is_bot=True, content="Earlier: 日本語 100%_complete migration"
@@ -47,7 +45,7 @@ async def test_invalid_queries(env, query):
 
 
 async def test_transcript_hits_are_scoped_to_board_threads(env, monkeypatch):
-    item = await _start(env, "Existing conversation")
+    item = await start_conversation(env, "Existing conversation")
     key = int(item[1:])
     env.console.api.session_repo = SimpleNamespace()
     env.console.api.transcripts_path = "/test/transcripts"

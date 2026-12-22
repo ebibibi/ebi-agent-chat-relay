@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-07
+Last updated: 2026-12-21
 
 All notable changes to this project will be documented in this file.
 
@@ -9,7 +9,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-12-21
+
+See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollback.
+
 ### Added
+
+- Goals for what you want over months, years or a lifetime, so you can check whether daily
+  work with agents moves toward it. The Console alone saves goals with completion criteria, plans
+  with AI, links conversations, and marks goals achieved or reopens them. The Workspace goal
+  tree graduates from preview.
+- **📝 Note** on every task row under "From Ebi Workspace" opens its source note at the task,
+  ready to read or edit (#2293).
+- **Social destinations** can put two languages in one post in a chosen order, such as
+  English then Japanese for LinkedIn, and take free-text instructions for each network.
+  Saved choices carry over (#2294).
+- Scheduled local routines with history, manual runs, cancellation, bounded retries and
+  failure notifications. Includes a daily consistency check and optional Workspace delivery.
+
+- **💬 Talk to AI** on every goal starts a conversation about it in your own words. The
+  conversation is linked to the goal (#2298).
+- A conversation opened before its first message was stored now fills in by itself, even when
+  the whole turn was very short; tags that only link a conversation to a goal stay out
+  of the menu and the list (#2298).
+- A conversation started from a goal opens at once instead of with the next refresh, up to 8 seconds
+  later, and a late answer from the server no longer closes it (#2298).
+- Editing a long note opened from a task now always starts at that task (#2293).
+- The word "null" no longer appears in Automation and four other panels, nor "Nothing here" under the
+  Workspace tasks in Focus (#2297).
+- **ℹ️ About** in the menu shows the running version and links to the repository, release notes,
+  guide and issue form. It also introduces Ebi Workspace and the author (#2296).
+- Major and minor releases now require a [clean-machine test](docs/clean-install-test.md):
+  install from the README, use, restart, upgrade and rollback (#2297).
+
+### Fixed
+
+- Stopping or restarting the relay closes its web servers and routines in order. A
+  Console-only instance no longer logs a traceback on every stop, and stops the same way when
+  asked to while it is still starting (#2295).
+- A quick answer to a conversation started from a goal in a connected note now appears by itself:
+  the relay's own note about the goal was taken for the answer (#2298).
+- Goal reviews on the board show when they were written in local time instead of a raw UTC
+  timestamp (#2298).
+- Going to another view through its address is no longer undone when the Console redraws at that
+  very moment (#2297).
+
+### Changed
+
+- New note-backed dashboards default to the tree and manual AI review. Existing choices
+  still apply. Reconciling all goals asks for confirmation.
+- Posting to many networks at once no longer fails on the 200-character title limit: the
+  conditions for each network now travel in the request body (#2294).
+- Conversations no longer show "Vault review required" or "Vault delivery pending". When a
+  turn leaves new Workspace notes unsaved or undelivered, the same agent gets one automatic
+  continuation to finish saving them. Notes whose text already reached the notes checkout under
+  another commit no longer count as missing. Completion and cleanup stay blocked as before (#2292).
+
+## [5.4.x] - Earlier maintenance releases
+
+### Added
+
+- Board preview pages can show live threads and decision cards, start work, filter nested
+  trees and collect form submissions. Actions check target revisions and accept a fixed
+  set of effects. Thread placements and briefs are reserved for trusted integrations
+  (#1987, ADR-0048 step 2). See `docs/console-pages.md`.
+
+- Board pages, as a development preview (#1982, ADR-0048 step 1). A Console page can have the kind
+  `board`: a session, script or job writes JSON to `PUT /api/pages/{slug}/board` and the Console
+  draws it from its own parts — numbers, trees, text and links, with filters, details and links to
+  one entry. Turn it on in **🧪 Development preview → 🧩 Board pages**. List pages do not change.
+  See `docs/console-pages.md`.
 
 - Decision cards are never refused and a tap is a complete answer (#1946, ADR-0046). The relay
   accepts every card request: it normalizes, repairs, fills and cuts what it must (or builds a
@@ -73,6 +142,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Console board is rebuilt only when something it shows changed, and the polled board no
+  longer reads finished items it would leave out. A poll that finds nothing new stays small
+  even while the Goals page is in the menu (#2006).
+
 - The secretary home and the morning brief rank decision cards by urgency and leverage
   (#1852, ADR-0041): sign-in waits first, then overdue or due within 24 hours, then answers that
   unblock at least an hour of agent work, then the previous order. Decision requests accept
@@ -81,6 +154,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Console's web app manifest loads behind a reverse proxy that authenticates with a cookie
+  (#2022). The browser asked for it without cookies, so the proxy redirected it to the identity
+  provider and the Content Security Policy blocked it on every page load.
+
+- The goal tree no longer greys out projects opened from a "+ show" line (#1977). Under the state
+  filter a line names the states it hides, with one button that shows them all.
 - Tagging a finished thread as a parent no longer knocks its ✅ off the front of its title.
 - `/effort`, the Console and per-turn AI settings accept `xhigh` for the Claude backend
   (#1779): low/medium/high/xhigh/max. The default is unchanged.

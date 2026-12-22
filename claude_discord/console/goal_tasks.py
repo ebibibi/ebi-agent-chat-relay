@@ -16,6 +16,7 @@ import re
 from datetime import date
 from typing import Any
 
+from .goal_focus import checkpoint
 from .workspace import due_on
 
 #: Open tasks listed per goal; the count says how many more there are.
@@ -24,6 +25,28 @@ MAX_TASKS = 5
 TITLE_CHARS = 200
 #: Goals are written as ``g`` plus eight hex digits (``goals.goal_id``).
 GOAL_ID = re.compile(r"g[0-9a-f]{8}")
+
+
+def task_role(text: str) -> str:
+    """Owner and waiting markers override any permission to run."""
+    if "🧑" in text:
+        return "owner"
+    return "waiting" if "⏳" in text else "ai"
+
+
+def task_title(text: str) -> str:
+    # Workspace.finish matches the title or note exactly. Finishing preparation
+    # must leave the original checkbox open.
+    prefix = {"owner": "Prepare · ", "waiting": "Status · ", "ai": ""}[task_role(text)]
+    return (prefix + text)[:TITLE_CHARS].strip()
+
+
+def _window(due: date | None, today: date) -> str:
+    if due is None or (due - today).days > 7:
+        return "later"
+    if due < today:
+        return "overdue"
+    return "today" if due == today else "week"
 
 
 def _paths(goal: dict[str, Any]) -> list[str]:
@@ -55,6 +78,9 @@ def goal_tasks(
     entries: dict[str, dict[str, Any]],
     threads: dict[tuple[str, str], str],
     today: date,
+    *,
+    project: str | None = None,
+    limit: int | None = MAX_TASKS,
 ) -> dict[str, Any]:
     """The goal's open tasks (deadline first, then file order), how many there are, and the
     files a new task for the goal can go to (its linked projects and contexts)."""
@@ -73,15 +99,31 @@ def goal_tasks(
                 "name": entry.get("name") or path.rsplit("/", 1)[-1],
                 "line": task["line"],
                 "text": text,
+                "role": task_role(text),
+                "window": _window(due, today),
                 "due": due.isoformat() if due else None,
                 "overdue": bool(due and due < today),
                 "revision": entry.get("revision"),
-                "thread": threads.get((path, text[:TITLE_CHARS].strip())),
+                "thread": threads.get((path, task_title(text))),
             }
             # A deadline sorts first; without one, the goal's own order and the file's.
             key = (0 if due else 1, due.isoformat() if due else "", rank * 100000 + task["line"])
             found.append((key, row))
     found.sort(key=lambda pair: pair[0])
+    if project:
+        # Keep imminent commitments, then prefer work on the next milestone.
+        def relevance(pair):
+            row = pair[1]
+            due = date.fromisoformat(row["due"]) if row["due"] else None
+            if due and 0 <= (due - today).days <= 7:
+                return 0
+            if due and (due - today).days > 30:
+                return 4
+            if row["name"] == project:
+                return 1 if row["role"] == "owner" else 2
+            return 3
+
+        found.sort(key=relevance)
     linked = [p.get("path") for p in goal.get("projects") or ()]
     linked += [c.get("path") for c in goal.get("contexts") or ()]
     targets = [
@@ -96,7 +138,7 @@ def goal_tasks(
     ]
     return {
         "open": len(found),
-        "list": [row for _, row in found[:MAX_TASKS]],
+        "list": [row for _, row in found[:limit]],
         "targets": targets,
     }
 
@@ -144,7 +186,9 @@ def attach(
     by_path = {str(e["path"]): e for e in entries if e.get("path")}
     threads = _threads(items)
     for goal in goals:
-        goal["tasks"] = goal_tasks(goal, by_path, threads, today)
+        goal["tasks"] = goal_tasks(
+            goal, by_path, threads, today, project=checkpoint(goal).get("project"), limit=None
+        )
         goal["next_step"] = next_step(goal, by_path)
         goal["stalled"] = stalled(goal)
 

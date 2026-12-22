@@ -1,8 +1,7 @@
 // A page registered as data shows in the menu, opens as a list, and its text stays text.
-const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {runBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 const asCards = (list) => list.map((i) => ({group:'', title:i.title, state:i.state, created_at:i.created_at, items:[i]}));
 const hostile = '<img src=x onerror="window.pwned=1">本文 https://example.com/a';
 let open = [
@@ -16,21 +15,12 @@ let done = [{key:'c', title:'', body:'確認済みの投稿', url:'', source:'',
 const definition = () => [{slug:'posts', title:'𝕏 投稿待ち', open_label:'投稿画面を開く', done_label:'投稿した', skip_label:'',
   position:0, open_count:open.length}];
 const patches = [];
-(async () => {
-  const browser = await chromium.launch({headless:true, executablePath:process.env.CONSOLE_TEST_CHROMIUM, args:['--no-sandbox']});
+runBrowser(async browser => {
   for (const viewport of [{width:1280,height:900},{width:390,height:800}]) {
     const page = await browser.newPage({viewport, locale:'ja-JP'});
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.route('http://console.test/**', async (route) => {
-      const request = route.request();
-      const url = new URL(request.url());
-      if (url.pathname === '/') return route.fulfill({contentType:'text/html', body:fs.readFileSync(root + 'index.html')});
-      if (url.pathname.startsWith('/static/')) {
-        const file = url.pathname.split('/').pop();
-        const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-        return route.fulfill({contentType:type, body:fs.readFileSync(root + file)});
-      }
+    await routeConsole(page, async (route, {request, url}) => {
       let data = {};
       if (url.pathname.endsWith('/board')) data = {items:[], slots:{}, places:[], pages:definition()};
       else if (url.pathname.endsWith('/pages/posts/cards')) {
@@ -42,7 +32,7 @@ const patches = [];
         data = {item:{key}};
       }
       return route.fulfill({contentType:'application/json', body:JSON.stringify(data)});
-    });
+    }, 'image/svg+xml');
     await page.goto('http://console.test/');
     // This test walks the list oldest first; the order itself is console_page_order.browser.cjs.
     await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.setItem('page-order:posts', 'oldest'); });
@@ -83,6 +73,5 @@ const patches = [];
     assert.deepEqual(errors, []);
     await page.close();
   }
-  await browser.close();
-  console.log('console pages ok');
-})().catch((err) => { console.error(err); process.exit(1); });
+  return 'console pages ok';
+}, {executablePath: process.env.CONSOLE_TEST_CHROMIUM});

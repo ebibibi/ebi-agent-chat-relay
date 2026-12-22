@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import os
-import tempfile
+import zipfile
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import discord
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -16,13 +19,10 @@ from claude_discord.thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
 
 
 @pytest.fixture
-async def repo() -> NotificationRepository:
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    repo = NotificationRepository(path)
+async def repo(tmp_path):
+    repo = NotificationRepository(str(tmp_path / "notifications.db"))
     await repo.init_db()
-    yield repo
-    os.unlink(path)
+    return repo
 
 
 @pytest.fixture
@@ -43,11 +43,8 @@ async def client(repo: NotificationRepository, bot: MagicMock) -> TestClient:
         host="127.0.0.1",
         port=0,
     )
-    server = TestServer(api.app)
-    client = TestClient(server)
-    await client.start_server()
-    yield client
-    await client.close()
+    async with TestClient(TestServer(api.app)) as client:
+        yield client
 
 
 @pytest.fixture
@@ -58,15 +55,11 @@ async def auth_client(repo: NotificationRepository, bot: MagicMock) -> TestClien
         default_channel_id=12345,
         api_secret="test-secret-123",
     )
-    server = TestServer(api.app)
-    client = TestClient(server)
-    await client.start_server()
-    yield client
-    await client.close()
+    async with TestClient(TestServer(api.app)) as client:
+        yield client
 
 
 class TestHealth:
-    @pytest.mark.asyncio
     async def test_health_returns_ok(self, client: TestClient) -> None:
         resp = await client.get("/api/health")
         assert resp.status == 200
@@ -74,12 +67,10 @@ class TestHealth:
         assert data["status"] == "ok"
         assert "timestamp" in data
 
-    @pytest.mark.asyncio
     async def test_health_reports_no_overdue_when_clean(self, client: TestClient) -> None:
         resp = await client.get("/api/health")
         assert (await resp.json())["overdue_notifications"] == 0
 
-    @pytest.mark.asyncio
     async def test_health_counts_overdue_notifications(
         self, client: TestClient, repo: NotificationRepository
     ) -> None:
@@ -99,7 +90,6 @@ class TestHealth:
 
 
 class TestNotify:
-    @pytest.mark.asyncio
     async def test_notify_sends_message(self, client: TestClient, bot: MagicMock) -> None:
         resp = await client.post("/api/notify", json={"message": "Hello!"})
         assert resp.status == 200
@@ -107,12 +97,10 @@ class TestNotify:
         assert data["status"] == "sent"
         bot.get_channel.assert_called_with(12345)
 
-    @pytest.mark.asyncio
     async def test_notify_missing_message(self, client: TestClient) -> None:
         resp = await client.post("/api/notify", json={})
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_notify_invalid_json(self, client: TestClient) -> None:
         resp = await client.post(
             "/api/notify",
@@ -121,31 +109,23 @@ class TestNotify:
         )
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_notify_text_format(self, client: TestClient, bot: MagicMock) -> None:
         channel = bot.get_channel.return_value
         resp = await client.post("/api/notify", json={"message": "Hello text!", "format": "text"})
         assert resp.status == 200
         channel.send.assert_called_once_with("Hello text!")
 
-    @pytest.mark.asyncio
     async def test_notify_no_channel(self, repo: NotificationRepository) -> None:
         bot = MagicMock()
         api = ApiServer(repo=repo, bot=bot, default_channel_id=None)
-        server = TestServer(api.app)
-        client = TestClient(server)
-        await client.start_server()
-        try:
+        async with TestClient(TestServer(api.app)) as client:
             resp = await client.post("/api/notify", json={"message": "test"})
             assert resp.status == 400
-        finally:
-            await client.close()
 
 
 class TestNotifyPoll:
     """Tests for poll parameter in /api/notify."""
 
-    @pytest.mark.asyncio
     async def test_notify_with_poll(self, client: TestClient, bot: MagicMock) -> None:
         """Poll object is constructed and passed to channel.send()."""
         channel = bot.get_channel.return_value
@@ -172,7 +152,6 @@ class TestNotifyPoll:
         assert len(poll.answers) == 3
         assert poll.duration.total_seconds() == 24 * 3600
 
-    @pytest.mark.asyncio
     async def test_notify_poll_with_multiselect(self, client: TestClient, bot: MagicMock) -> None:
         """allow_multiselect flag is passed through."""
         channel = bot.get_channel.return_value
@@ -192,7 +171,6 @@ class TestNotifyPoll:
         poll = channel.send.call_args.kwargs["poll"]
         assert poll.multiple is True
 
-    @pytest.mark.asyncio
     async def test_notify_poll_default_duration(self, client: TestClient, bot: MagicMock) -> None:
         """Default duration is 24 hours when not specified."""
         channel = bot.get_channel.return_value
@@ -210,7 +188,6 @@ class TestNotifyPoll:
         poll = channel.send.call_args.kwargs["poll"]
         assert poll.duration.total_seconds() == 24 * 3600
 
-    @pytest.mark.asyncio
     async def test_notify_poll_missing_question(self, client: TestClient) -> None:
         """Poll without question returns 400."""
         resp = await client.post(
@@ -222,7 +199,6 @@ class TestNotifyPoll:
         )
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_notify_poll_missing_answers(self, client: TestClient) -> None:
         """Poll without answers returns 400."""
         resp = await client.post(
@@ -234,7 +210,6 @@ class TestNotifyPoll:
         )
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_notify_poll_too_few_answers(self, client: TestClient) -> None:
         """Poll with fewer than 2 answers returns 400."""
         resp = await client.post(
@@ -246,7 +221,6 @@ class TestNotifyPoll:
         )
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_notify_poll_with_emoji_answers(self, client: TestClient, bot: MagicMock) -> None:
         """Answers with emoji objects are supported."""
         channel = bot.get_channel.return_value
@@ -302,13 +276,9 @@ class TestNotifyThread:
             bot=bot_with_thread,
             default_channel_id=12345,
         )
-        server = TestServer(api.app)
-        client = TestClient(server)
-        await client.start_server()
-        yield client
-        await client.close()
+        async with TestClient(TestServer(api.app)) as client:
+            yield client
 
-    @pytest.mark.asyncio
     async def test_notify_thread_creates_thread_and_sends_text(
         self, thread_client: TestClient, bot_with_thread: MagicMock
     ) -> None:
@@ -334,7 +304,6 @@ class TestNotifyThread:
         # Channel.send should NOT be called — message goes to thread
         channel.send.assert_not_called()
 
-    @pytest.mark.asyncio
     async def test_notify_thread_with_embed(
         self, thread_client: TestClient, bot_with_thread: MagicMock
     ) -> None:
@@ -357,7 +326,6 @@ class TestNotifyThread:
         assert "embed" in call_kwargs
         channel.send.assert_not_called()
 
-    @pytest.mark.asyncio
     async def test_notify_thread_default_format_is_text(
         self, thread_client: TestClient, bot_with_thread: MagicMock
     ) -> None:
@@ -374,7 +342,6 @@ class TestNotifyThread:
         assert resp.status == 200
         thread.send.assert_called_once_with("Auto text")
 
-    @pytest.mark.asyncio
     async def test_notify_without_thread_name_sends_to_channel(
         self, thread_client: TestClient, bot_with_thread: MagicMock
     ) -> None:
@@ -388,7 +355,6 @@ class TestNotifyThread:
         channel.send.assert_called_once_with("Channel message")
         channel.create_thread.assert_not_called()
 
-    @pytest.mark.asyncio
     async def test_notify_thread_returns_thread_id(
         self, thread_client: TestClient, bot_with_thread: MagicMock
     ) -> None:
@@ -401,7 +367,6 @@ class TestNotifyThread:
         assert data["thread_id"] == "111222333"
         assert data["thread_name"] == "PR Review"
 
-    @pytest.mark.asyncio
     async def test_notify_blank_thread_name_sends_to_channel(
         self, thread_client: TestClient, bot_with_thread: MagicMock
     ) -> None:
@@ -415,7 +380,6 @@ class TestNotifyThread:
         channel.create_thread.assert_not_called()
         channel.send.assert_called_once()
 
-    @pytest.mark.asyncio
     async def test_notify_thread_name_is_trimmed_and_limited_to_discord_max(
         self, thread_client: TestClient, bot_with_thread: MagicMock
     ) -> None:
@@ -433,7 +397,6 @@ class TestNotifyThread:
 
 
 class TestSchedule:
-    @pytest.mark.asyncio
     async def test_schedule_creates_notification(self, client: TestClient) -> None:
         resp = await client.post(
             "/api/schedule",
@@ -447,17 +410,14 @@ class TestSchedule:
         assert data["status"] == "scheduled"
         assert "id" in data
 
-    @pytest.mark.asyncio
     async def test_schedule_missing_message(self, client: TestClient) -> None:
         resp = await client.post("/api/schedule", json={"scheduled_at": "2026-01-01T09:00:00"})
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_schedule_missing_time(self, client: TestClient) -> None:
         resp = await client.post("/api/schedule", json={"message": "test"})
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_schedule_invalid_time(self, client: TestClient) -> None:
         resp = await client.post(
             "/api/schedule",
@@ -470,14 +430,12 @@ class TestSchedule:
 
 
 class TestListScheduled:
-    @pytest.mark.asyncio
     async def test_list_empty(self, client: TestClient) -> None:
         resp = await client.get("/api/scheduled")
         assert resp.status == 200
         data = await resp.json()
         assert data["notifications"] == []
 
-    @pytest.mark.asyncio
     async def test_list_after_schedule(self, client: TestClient) -> None:
         await client.post(
             "/api/schedule",
@@ -492,7 +450,6 @@ class TestListScheduled:
 
 
 class TestCancelScheduled:
-    @pytest.mark.asyncio
     async def test_cancel_existing(self, client: TestClient) -> None:
         resp = await client.post(
             "/api/schedule",
@@ -505,29 +462,24 @@ class TestCancelScheduled:
         resp = await client.delete(f"/api/scheduled/{nid}")
         assert resp.status == 200
 
-    @pytest.mark.asyncio
     async def test_cancel_nonexistent(self, client: TestClient) -> None:
         resp = await client.delete("/api/scheduled/99999")
         assert resp.status == 404
 
-    @pytest.mark.asyncio
     async def test_cancel_invalid_id(self, client: TestClient) -> None:
         resp = await client.delete("/api/scheduled/abc")
         assert resp.status == 400
 
 
 class TestAuthentication:
-    @pytest.mark.asyncio
     async def test_health_bypasses_auth(self, auth_client: TestClient) -> None:
         resp = await auth_client.get("/api/health")
         assert resp.status == 200
 
-    @pytest.mark.asyncio
     async def test_missing_auth_header(self, auth_client: TestClient) -> None:
         resp = await auth_client.post("/api/notify", json={"message": "test"})
         assert resp.status == 401
 
-    @pytest.mark.asyncio
     async def test_invalid_token(self, auth_client: TestClient) -> None:
         resp = await auth_client.post(
             "/api/notify",
@@ -536,7 +488,6 @@ class TestAuthentication:
         )
         assert resp.status == 401
 
-    @pytest.mark.asyncio
     async def test_valid_token(self, auth_client: TestClient, bot: MagicMock) -> None:
         resp = await auth_client.post(
             "/api/notify",
@@ -545,7 +496,6 @@ class TestAuthentication:
         )
         assert resp.status == 200
 
-    @pytest.mark.asyncio
     async def test_token_prefix_is_rejected(self, auth_client: TestClient) -> None:
         """正しいトークンの前方一致（短い部分文字列）でも 401 になること。
 
@@ -559,7 +509,6 @@ class TestAuthentication:
         )
         assert resp.status == 401
 
-    @pytest.mark.asyncio
     async def test_token_longer_is_rejected(self, auth_client: TestClient) -> None:
         resp = await auth_client.post(
             "/api/notify",
@@ -569,47 +518,58 @@ class TestAuthentication:
         assert resp.status == 401
 
 
+def _attachment(filename: str, data: bytes) -> dict[str, str]:
+    return {"filename": filename, "data": base64.b64encode(data).decode()}
+
+
+def _zip_attachment(
+    filename: str, *members: tuple[str, bytes], compression: int = zipfile.ZIP_STORED
+) -> dict[str, str]:
+    # Use ordered pairs so a bundle can contain the same filename twice.
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression) as archive:
+        for name, blob in members:
+            archive.writestr(name, blob)
+    return _attachment(filename, buf.getvalue())
+
+
+def _spawn_cog(thread_id: int, name: str) -> MagicMock:
+    thread = MagicMock()
+    thread.id = thread_id
+    thread.name = name
+    cog = MagicMock()
+    cog.spawn_session = AsyncMock(return_value=thread)
+    return cog
+
+
+@pytest.fixture
+def bot_with_text_channel(mock_cog: MagicMock) -> MagicMock:
+    bot = MagicMock()
+    channel = MagicMock(spec=discord.TextChannel)
+    channel.send = AsyncMock()
+    bot.get_channel.return_value = channel
+    bot.cogs = {"ClaudeChatCog": mock_cog}
+    return bot
+
+
 class TestSpawn:
     """Tests for POST /api/spawn — programmatic Claude session creation."""
 
     @pytest.fixture
     def mock_cog(self) -> MagicMock:
-        """Mock ClaudeChatCog with a spawn_session that returns a fake thread."""
-        thread = MagicMock()
-        thread.id = 999888777
-        thread.name = "Test thread"
-        cog = MagicMock()
-        cog.spawn_session = AsyncMock(return_value=thread)
-        return cog
-
-    @pytest.fixture
-    def bot_with_text_channel(self) -> MagicMock:
-        """Bot mock whose get_channel() returns a discord.TextChannel spec mock."""
-        import discord
-
-        b = MagicMock()
-        channel = MagicMock(spec=discord.TextChannel)
-        channel.send = AsyncMock()
-        b.get_channel.return_value = channel
-        return b
+        return _spawn_cog(999888777, "Test thread")
 
     @pytest.fixture
     async def spawn_client(
         self,
         repo: NotificationRepository,
         bot_with_text_channel: MagicMock,
-        mock_cog: MagicMock,
     ) -> TestClient:
         """ApiServer client with ClaudeChatCog pre-loaded in bot.cogs."""
-        bot_with_text_channel.cogs = {"ClaudeChatCog": mock_cog}
         api = ApiServer(repo=repo, bot=bot_with_text_channel, default_channel_id=12345)
-        server = TestServer(api.app)
-        client = TestClient(server)
-        await client.start_server()
-        yield client
-        await client.close()
+        async with TestClient(TestServer(api.app)) as client:
+            yield client
 
-    @pytest.mark.asyncio
     async def test_spawn_forwards_user_id_as_invite(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -621,7 +581,6 @@ class TestSpawn:
         assert resp.status == 201
         assert mock_cog.spawn_session.await_args.kwargs["invite_user_id"] == 418192003549888523
 
-    @pytest.mark.asyncio
     async def test_spawn_marks_the_thread_as_agent_spawned(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -629,7 +588,6 @@ class TestSpawn:
         await spawn_client.post("/api/spawn", json={"prompt": "Check the backlog"})
         assert mock_cog.spawn_session.await_args.kwargs["agent_spawned"] is True
 
-    @pytest.mark.asyncio
     async def test_spawn_forwards_parent_thread_id(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -644,12 +602,10 @@ class TestSpawn:
         assert body["parent_thread_id"] == "1550121254361768021"
         assert body["family"] == family_code(1550121254361768021)
 
-    @pytest.mark.asyncio
     async def test_spawn_records_lineage(
-        self, repo: NotificationRepository, bot_with_text_channel: MagicMock, mock_cog: MagicMock
+        self, repo: NotificationRepository, bot_with_text_channel: MagicMock
     ) -> None:
         """The titles are the visible half; /api/sessions needs the stored half."""
-        bot_with_text_channel.cogs = {"ClaudeChatCog": mock_cog}
         lineage_repo = MagicMock()
         lineage_repo.record = AsyncMock()
         api = ApiServer(
@@ -658,20 +614,15 @@ class TestSpawn:
             default_channel_id=12345,
             lineage_repo=lineage_repo,
         )
-        client = TestClient(TestServer(api.app))
-        await client.start_server()
-        try:
+        async with TestClient(TestServer(api.app)) as client:
             await client.post(
                 "/api/spawn",
                 json={"prompt": "Check the backlog", "parent_thread_id": 1550121254361768021},
             )
-        finally:
-            await client.close()
         lineage_repo.record.assert_awaited_once_with(
             999888777, 1550121254361768021, family_code(1550121254361768021)
         )
 
-    @pytest.mark.asyncio
     async def test_spawn_rejects_non_numeric_parent_thread_id(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -681,14 +632,12 @@ class TestSpawn:
         assert resp.status == 400
         mock_cog.spawn_session.assert_not_awaited()
 
-    @pytest.mark.asyncio
     async def test_spawn_without_user_id_invites_nobody(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
         await spawn_client.post("/api/spawn", json={"prompt": "Check the backlog"})
         assert mock_cog.spawn_session.await_args.kwargs["invite_user_id"] is None
 
-    @pytest.mark.asyncio
     async def test_spawn_rejects_non_numeric_user_id(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -696,7 +645,6 @@ class TestSpawn:
         assert resp.status == 400
         mock_cog.spawn_session.assert_not_awaited()
 
-    @pytest.mark.asyncio
     async def test_spawn_rejects_non_positive_user_id(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -704,7 +652,6 @@ class TestSpawn:
         assert resp.status == 400
         mock_cog.spawn_session.assert_not_awaited()
 
-    @pytest.mark.asyncio
     async def test_spawn_returns_201_with_thread_info(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -715,7 +662,6 @@ class TestSpawn:
         assert data["thread_id"] == "999888777"
         assert data["thread_name"] == "Test thread"
 
-    @pytest.mark.asyncio
     async def test_spawn_passes_prompt_to_cog(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -724,7 +670,6 @@ class TestSpawn:
         _channel, prompt = mock_cog.spawn_session.call_args.args
         assert prompt == "Organise Todoist inbox"
 
-    @pytest.mark.asyncio
     async def test_spawn_passes_thread_name_when_given(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -735,7 +680,6 @@ class TestSpawn:
         kwargs = mock_cog.spawn_session.call_args.kwargs
         assert kwargs.get("thread_name") == "Custom title"
 
-    @pytest.mark.asyncio
     async def test_spawn_thread_name_defaults_to_none(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -743,34 +687,25 @@ class TestSpawn:
         kwargs = mock_cog.spawn_session.call_args.kwargs
         assert kwargs.get("thread_name") is None
 
-    @pytest.mark.asyncio
     async def test_spawn_missing_prompt_returns_400(self, spawn_client: TestClient) -> None:
         resp = await spawn_client.post("/api/spawn", json={})
         assert resp.status == 400
         data = await resp.json()
         assert "prompt" in data["error"]
 
-    @pytest.mark.asyncio
     async def test_spawn_empty_prompt_returns_400(self, spawn_client: TestClient) -> None:
         resp = await spawn_client.post("/api/spawn", json={"prompt": "   "})
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_spawn_without_cog_returns_503(
         self, repo: NotificationRepository, bot: MagicMock
     ) -> None:
         bot.cogs = {}  # No ClaudeChatCog loaded
         api = ApiServer(repo=repo, bot=bot, default_channel_id=12345)
-        server = TestServer(api.app)
-        client = TestClient(server)
-        await client.start_server()
-        try:
+        async with TestClient(TestServer(api.app)) as client:
             resp = await client.post("/api/spawn", json={"prompt": "Hello"})
             assert resp.status == 503
-        finally:
-            await client.close()
 
-    @pytest.mark.asyncio
     async def test_spawn_no_channel_returns_400(
         self, repo: NotificationRepository, mock_cog: MagicMock
     ) -> None:
@@ -778,16 +713,10 @@ class TestSpawn:
         bot.cogs = {"ClaudeChatCog": mock_cog}
         # No default_channel_id, no channel_id in body
         api = ApiServer(repo=repo, bot=bot, default_channel_id=None)
-        server = TestServer(api.app)
-        client = TestClient(server)
-        await client.start_server()
-        try:
+        async with TestClient(TestServer(api.app)) as client:
             resp = await client.post("/api/spawn", json={"prompt": "Hello"})
             assert resp.status == 400
-        finally:
-            await client.close()
 
-    @pytest.mark.asyncio
     async def test_spawn_auto_start_defaults_to_true(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -795,45 +724,40 @@ class TestSpawn:
         kwargs = mock_cog.spawn_session.call_args.kwargs
         assert kwargs.get("auto_start") is True
 
-    @pytest.mark.asyncio
     async def test_spawn_accepts_payload_over_1mb(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
         """A >1MB attachment body must not be 413'd (aiohttp's default body limit
         is 1MB; ApiServer raises client_max_size for base64 payloads)."""
-        import base64
 
         blob = b"\x00" * (2 * 1024 * 1024)  # 2 MB → ~2.7 MB base64
         resp = await spawn_client.post(
             "/api/spawn",
             json={
                 "prompt": "big attachment",
-                "attachments": [{"filename": "big.bin", "data": base64.b64encode(blob).decode()}],
+                "attachments": [_attachment("big.bin", blob)],
             },
         )
         assert resp.status == 201
         kwargs = mock_cog.spawn_session.call_args.kwargs
         assert kwargs["attachments"][0][1] == blob
 
-    @pytest.mark.asyncio
     async def test_spawn_decodes_attachments_and_passes_to_cog(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
-        import base64
 
         blob = b"%PDF-1.4 hello"
         resp = await spawn_client.post(
             "/api/spawn",
             json={
                 "prompt": "Issue with attachment",
-                "attachments": [{"filename": "spec.pdf", "data": base64.b64encode(blob).decode()}],
+                "attachments": [_attachment("spec.pdf", blob)],
             },
         )
         assert resp.status == 201
         kwargs = mock_cog.spawn_session.call_args.kwargs
         assert kwargs.get("attachments") == [("spec.pdf", blob)]
 
-    @pytest.mark.asyncio
     async def test_spawn_without_attachments_passes_none(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -841,7 +765,6 @@ class TestSpawn:
         kwargs = mock_cog.spawn_session.call_args.kwargs
         assert kwargs.get("attachments") is None
 
-    @pytest.mark.asyncio
     async def test_spawn_invalid_base64_attachment_returns_400(
         self, spawn_client: TestClient
     ) -> None:
@@ -854,7 +777,6 @@ class TestSpawn:
         )
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_spawn_attachments_must_be_a_list(self, spawn_client: TestClient) -> None:
         resp = await spawn_client.post(
             "/api/spawn",
@@ -862,26 +784,21 @@ class TestSpawn:
         )
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_spawn_sanitizes_attachment_filename(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
-        import base64
 
         await spawn_client.post(
             "/api/spawn",
             json={
                 "prompt": "traversal",
-                "attachments": [
-                    {"filename": "../../etc/passwd", "data": base64.b64encode(b"x").decode()}
-                ],
+                "attachments": [_attachment("../../etc/passwd", b"x")],
             },
         )
         kwargs = mock_cog.spawn_session.call_args.kwargs
         name = kwargs["attachments"][0][0]
         assert "/" not in name and ".." not in name
 
-    @pytest.mark.asyncio
     async def test_spawn_auto_start_false_passed_to_cog(
         self, spawn_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -892,7 +809,6 @@ class TestSpawn:
         kwargs = mock_cog.spawn_session.call_args.kwargs
         assert kwargs.get("auto_start") is False
 
-    @pytest.mark.asyncio
     async def test_spawn_invalid_json_returns_400(self, spawn_client: TestClient) -> None:
         resp = await spawn_client.post(
             "/api/spawn",
@@ -906,27 +822,18 @@ class TestMarkResume:
     """Tests for POST /api/mark-resume endpoint."""
 
     @pytest.fixture
-    async def resume_client(self, repo: NotificationRepository, bot: MagicMock) -> TestClient:
-        import os
-        import tempfile
-
+    async def resume_client(self, repo: NotificationRepository, bot: MagicMock, tmp_path):
         from claude_discord.database.models import init_db as _init
         from claude_discord.database.resume_repo import PendingResumeRepository
 
-        fd, path = tempfile.mkstemp(suffix=".db")
-        os.close(fd)
+        path = str(tmp_path / "resume.db")
         await _init(path)
         resume_repo = PendingResumeRepository(path)
 
         api = ApiServer(repo=repo, bot=bot, default_channel_id=12345, resume_repo=resume_repo)
-        server = TestServer(api.app)
-        client = TestClient(server)
-        await client.start_server()
-        yield client
-        await client.close()
-        os.unlink(path)
+        async with TestClient(TestServer(api.app)) as client:
+            yield client
 
-    @pytest.mark.asyncio
     async def test_mark_resume_returns_201(self, resume_client: TestClient) -> None:
         resp = await resume_client.post("/api/mark-resume", json={"thread_id": 123456789})
         assert resp.status == 201
@@ -934,7 +841,6 @@ class TestMarkResume:
         assert data["status"] == "marked"
         assert "id" in data
 
-    @pytest.mark.asyncio
     async def test_mark_resume_with_all_fields(self, resume_client: TestClient) -> None:
         resp = await resume_client.post(
             "/api/mark-resume",
@@ -947,7 +853,6 @@ class TestMarkResume:
         )
         assert resp.status == 201
 
-    @pytest.mark.asyncio
     async def test_mark_resume_missing_thread_id_returns_400(
         self, resume_client: TestClient
     ) -> None:
@@ -956,28 +861,20 @@ class TestMarkResume:
         data = await resp.json()
         assert "thread_id" in data["error"]
 
-    @pytest.mark.asyncio
     async def test_mark_resume_invalid_thread_id_returns_400(
         self, resume_client: TestClient
     ) -> None:
         resp = await resume_client.post("/api/mark-resume", json={"thread_id": "not-a-number"})
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_mark_resume_without_repo_returns_503(
         self, repo: NotificationRepository, bot: MagicMock
     ) -> None:
         api = ApiServer(repo=repo, bot=bot, default_channel_id=12345)  # no resume_repo
-        server = TestServer(api.app)
-        client = TestClient(server)
-        await client.start_server()
-        try:
+        async with TestClient(TestServer(api.app)) as client:
             resp = await client.post("/api/mark-resume", json={"thread_id": 111})
             assert resp.status == 503
-        finally:
-            await client.close()
 
-    @pytest.mark.asyncio
     async def test_mark_resume_invalid_json_returns_400(self, resume_client: TestClient) -> None:
         resp = await resume_client.post(
             "/api/mark-resume",
@@ -987,74 +884,90 @@ class TestMarkResume:
         assert resp.status == 400
 
 
-class TestIngest:
-    """Tests for POST /api/ingest — authenticated external spawn with attachments."""
-
+class _IngestFixtures:
     INGEST_TOKEN = "ingest-secret-xyz"
     AUTH = {"Authorization": f"Bearer {INGEST_TOKEN}"}
 
     @pytest.fixture
     def mock_cog(self) -> MagicMock:
-        thread = MagicMock()
-        thread.id = 111222333
-        thread.name = "Ingested thread"
-        cog = MagicMock()
-        cog.spawn_session = AsyncMock(return_value=thread)
-        return cog
+        return _spawn_cog(111222333, "Ingested thread")
 
-    @pytest.fixture
-    def bot_with_text_channel(self, mock_cog: MagicMock) -> MagicMock:
-        import discord
-
-        b = MagicMock()
-        channel = MagicMock(spec=discord.TextChannel)
-        channel.send = AsyncMock()
-        b.get_channel.return_value = channel
-        b.cogs = {"ClaudeChatCog": mock_cog}
-        return b
-
-    @pytest.fixture
-    async def ingest_client(
-        self,
-        repo: NotificationRepository,
-        bot_with_text_channel: MagicMock,
-        tmp_path,
-    ) -> TestClient:
-        api = ApiServer(
+    def _ingest_api(self, repo, bot, tmp_path, **options) -> ApiServer:
+        return ApiServer(
             repo=repo,
-            bot=bot_with_text_channel,
+            bot=bot,
             default_channel_id=12345,
             ingest_token=self.INGEST_TOKEN,
             working_dir=str(tmp_path),
+            **options,
         )
-        api._ingest_tmp = str(tmp_path)  # expose for assertions
-        server = TestServer(api.app)
-        client = TestClient(server)
-        client._api = api  # type: ignore[attr-defined]
-        await client.start_server()
-        yield client
-        await client.close()
 
-    @pytest.mark.asyncio
+    @pytest.fixture
+    def ingest_api(self, repo, bot_with_text_channel, tmp_path) -> ApiServer:
+        return self._ingest_api(repo, bot_with_text_channel, tmp_path)
+
+    @pytest.fixture
+    async def ingest_client(self, ingest_api: ApiServer):
+        async with TestClient(TestServer(ingest_api.app)) as client:
+            yield client
+
+
+class TestIngest(_IngestFixtures):
+    """Tests for POST /api/ingest — authenticated external spawn with attachments."""
+
+    @pytest.mark.parametrize("endpoint", ["spawn", "ingest"])
+    @pytest.mark.parametrize(
+        ("channel", "error", "status"),
+        [
+            ("bad", "channel_id must be an integer", 400),
+            ("1", "Channel must be a text channel that supports threads", 400),
+            ("2", "unreachable", 500),
+        ],
+    )
+    async def test_channel_rejection_precedes_session_creation(
+        self, endpoint, channel, error, status, ingest_client, bot_with_text_channel, mock_cog
+    ):
+        bot_with_text_channel.get_channel.return_value = None
+        bot_with_text_channel.fetch_channel = AsyncMock(
+            side_effect=LookupError("unreachable") if channel == "2" else None
+        )
+        response = await ingest_client.post(
+            f"/api/{endpoint}", json={"prompt": "hi", "channel_id": channel}, headers=self.AUTH
+        )
+        assert response.status == status
+        assert await response.json() == {"error": error}
+        mock_cog.spawn_session.assert_not_called()
+
+    @pytest.mark.parametrize("endpoint", ["spawn", "ingest"])
+    async def test_cumulative_attachment_limit(
+        self, endpoint, ingest_client, mock_cog, tmp_path, monkeypatch
+    ):
+        from claude_discord.ext import api_server
+
+        monkeypatch.setattr(api_server, f"_MAX_{endpoint.upper()}_TOTAL_BYTES", 3)
+        files = [{"filename": name, "data": "YWJj"} for name in ("first", "second")]
+        response = await ingest_client.post(
+            f"/api/{endpoint}", json={"prompt": "hi", "attachments": files}, headers=self.AUTH
+        )
+        assert response.status == 413
+        assert await response.json() == {"error": "Attachments exceed total size limit"}
+        mock_cog.spawn_session.assert_not_called()
+        # Ingest persists each valid file as it arrives. Spawn only passes bytes to the cog.
+        saved = sorted(p.name for p in tmp_path.glob("ingest/*/*"))
+        assert saved == (["first"] if endpoint == "ingest" else [])
+
     async def test_ingest_disabled_without_token(
         self, repo: NotificationRepository, bot_with_text_channel: MagicMock
     ) -> None:
         api = ApiServer(repo=repo, bot=bot_with_text_channel, default_channel_id=12345)
-        server = TestServer(api.app)
-        client = TestClient(server)
-        await client.start_server()
-        try:
+        async with TestClient(TestServer(api.app)) as client:
             resp = await client.post("/api/ingest", json={"content": "hi"}, headers=self.AUTH)
             assert resp.status == 503
-        finally:
-            await client.close()
 
-    @pytest.mark.asyncio
     async def test_ingest_missing_auth_returns_401(self, ingest_client: TestClient) -> None:
         resp = await ingest_client.post("/api/ingest", json={"content": "hi"})
         assert resp.status == 401
 
-    @pytest.mark.asyncio
     async def test_ingest_wrong_token_returns_401(self, ingest_client: TestClient) -> None:
         resp = await ingest_client.post(
             "/api/ingest",
@@ -1063,7 +976,6 @@ class TestIngest:
         )
         assert resp.status == 401
 
-    @pytest.mark.asyncio
     async def test_ingest_returns_201_with_thread_info(self, ingest_client: TestClient) -> None:
         resp = await ingest_client.post(
             "/api/ingest", json={"content": "Teams thread body"}, headers=self.AUTH
@@ -1075,19 +987,18 @@ class TestIngest:
         assert data["attachments_saved"] == 0
 
     @pytest.fixture
-    async def work_repo(self, tmp_path):
+    async def work_repo(self, tmp_path, ingest_api: ApiServer):
         from claude_discord.console.work_repo import WorkItemRepository
 
         r = WorkItemRepository(str(tmp_path / "work.db"))
         await r.init_db()
+        ingest_api._console = MagicMock(work_repo=r)
         return r
 
-    @pytest.mark.asyncio
     async def test_teams_reply_draft_lands_on_the_board_at_p0(
         self, ingest_client: TestClient, work_repo
     ) -> None:
         """Someone in Teams waits for a reply draft: it starts at P0, not the default."""
-        ingest_client._api._console = MagicMock(work_repo=work_repo)  # type: ignore[attr-defined]
         body = (
             "Microsoft Teams のスレッドが、サーバー上に1発言1ファイルで同期されています。\n\n"
             "このスレッドへの返信ドラフトを作成してください。"
@@ -1099,10 +1010,8 @@ class TestIngest:
         assert item.priority == 0
         assert item.tags == ("teams-exporter",)
 
-    @pytest.mark.asyncio
     async def test_ingest_tags_label_the_thread(self, ingest_client: TestClient, work_repo) -> None:
         """An integration names its threads so a saved view can select them."""
-        ingest_client._api._console = MagicMock(work_repo=work_repo)  # type: ignore[attr-defined]
         resp = await ingest_client.post(
             "/api/ingest",
             json={"content": "Monthly sweep", "tags": ["Monthly-Report", "monthly-report"]},
@@ -1114,7 +1023,6 @@ class TestIngest:
         assert item.tags == ("monthly-report",)
         assert item.priority == 2
 
-    @pytest.mark.asyncio
     async def test_bad_ingest_tags_are_400_before_spawning(
         self, ingest_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -1124,18 +1032,15 @@ class TestIngest:
         assert resp.status == 400
         mock_cog.spawn_session.assert_not_called()
 
-    @pytest.mark.asyncio
     async def test_other_ingest_keeps_the_default_priority(
         self, ingest_client: TestClient, work_repo
     ) -> None:
         """A monthly report sweep is not a reply someone is waiting on."""
-        ingest_client._api._console = MagicMock(work_repo=work_repo)  # type: ignore[attr-defined]
         body = "Microsoft Teams の全チャット・全チャネルを、1発言1ファイルで同期しました。"
         resp = await ingest_client.post("/api/ingest", json={"content": body}, headers=self.AUTH)
         assert resp.status == 201
         assert await work_repo.get("t111222333") is None
 
-    @pytest.mark.asyncio
     async def test_reply_draft_without_console_still_spawns(
         self, ingest_client: TestClient
     ) -> None:
@@ -1146,12 +1051,10 @@ class TestIngest:
         )
         assert resp.status == 201
 
-    @pytest.mark.asyncio
     async def test_ingest_missing_content_returns_400(self, ingest_client: TestClient) -> None:
         resp = await ingest_client.post("/api/ingest", json={}, headers=self.AUTH)
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_ingest_accepts_prompt_alias(
         self, ingest_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -1162,18 +1065,15 @@ class TestIngest:
         _channel, prompt = mock_cog.spawn_session.call_args.args
         assert prompt == "Via alias"
 
-    @pytest.mark.asyncio
     async def test_ingest_saves_attachment_and_references_path(
         self, ingest_client: TestClient, mock_cog: MagicMock, tmp_path
     ) -> None:
-        import base64
 
-        payload = base64.b64encode(b"hello file").decode()
         resp = await ingest_client.post(
             "/api/ingest",
             json={
                 "content": "See attached",
-                "attachments": [{"filename": "report.txt", "data": payload}],
+                "attachments": [_attachment("report.txt", b"hello file")],
             },
             headers=self.AUTH,
         )
@@ -1191,18 +1091,15 @@ class TestIngest:
         assert "report.txt" in prompt
         assert str(matches[0]) in prompt
 
-    @pytest.mark.asyncio
     async def test_ingest_rejects_path_traversal_filename(
         self, ingest_client: TestClient, tmp_path
     ) -> None:
-        import base64
 
-        payload = base64.b64encode(b"x").decode()
         resp = await ingest_client.post(
             "/api/ingest",
             json={
                 "content": "evil",
-                "attachments": [{"filename": "../../etc/passwd", "data": payload}],
+                "attachments": [_attachment("../../etc/passwd", b"x")],
             },
             headers=self.AUTH,
         )
@@ -1211,7 +1108,6 @@ class TestIngest:
         assert list(tmp_path.glob("ingest/*/passwd"))
         assert not list(tmp_path.glob("**/etc/passwd"))
 
-    @pytest.mark.asyncio
     async def test_ingest_invalid_base64_returns_400(self, ingest_client: TestClient) -> None:
         resp = await ingest_client.post(
             "/api/ingest",
@@ -1220,29 +1116,21 @@ class TestIngest:
         )
         assert resp.status == 400
 
-    @staticmethod
-    def _make_zip(members: dict[str, bytes]) -> str:
-        """Build an in-memory zip from {arcname: bytes} and return base64."""
-        import base64
-        import io
-        import zipfile
-
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            for name, blob in members.items():
-                zf.writestr(name, blob)
-        return base64.b64encode(buf.getvalue()).decode()
-
-    @pytest.mark.asyncio
     async def test_ingest_extracts_zip_bundle_and_lists_extracted_files(
         self, ingest_client: TestClient, mock_cog: MagicMock, tmp_path
     ) -> None:
-        zip_b64 = self._make_zip({"a.txt": b"alpha", "docs/b.md": b"# beta"})
         resp = await ingest_client.post(
             "/api/ingest",
             json={
                 "content": "See bundle",
-                "attachments": [{"filename": "bundle.zip", "data": zip_b64}],
+                "attachments": [
+                    _zip_attachment(
+                        "bundle.zip",
+                        ("a.txt", b"alpha"),
+                        ("docs/b.md", b"# beta"),
+                        compression=zipfile.ZIP_DEFLATED,
+                    )
+                ],
             },
             headers=self.AUTH,
         )
@@ -1263,16 +1151,21 @@ class TestIngest:
         assert "b.md" in prompt
         assert "bundle.zip" not in prompt
 
-    @pytest.mark.asyncio
     async def test_ingest_zip_extraction_blocks_zip_slip(
         self, ingest_client: TestClient, tmp_path
     ) -> None:
-        zip_b64 = self._make_zip({"../../evil.txt": b"pwned", "ok.txt": b"safe"})
         resp = await ingest_client.post(
             "/api/ingest",
             json={
                 "content": "evil zip",
-                "attachments": [{"filename": "bundle.zip", "data": zip_b64}],
+                "attachments": [
+                    _zip_attachment(
+                        "bundle.zip",
+                        ("../../evil.txt", b"pwned"),
+                        ("ok.txt", b"safe"),
+                        compression=zipfile.ZIP_DEFLATED,
+                    )
+                ],
             },
             headers=self.AUTH,
         )
@@ -1280,22 +1173,20 @@ class TestIngest:
         # Nothing escapes the ingest dir.
         assert not list(tmp_path.glob("**/evil.txt"))
 
-    @pytest.mark.asyncio
     async def test_two_attachments_with_the_same_name_both_survive(
         self, ingest_client: TestClient, tmp_path
     ) -> None:
         # Teams names every pasted screenshot "image.png". Writing both to the
         # same path left one file where two were sent, and the saved count still
         # said 2 — a loss indistinguishable from success.
-        import base64
 
         resp = await ingest_client.post(
             "/api/ingest",
             json={
                 "content": "two shots",
                 "attachments": [
-                    {"filename": "image.png", "data": base64.b64encode(b"first").decode()},
-                    {"filename": "image.png", "data": base64.b64encode(b"second").decode()},
+                    _attachment("image.png", b"first"),
+                    _attachment("image.png", b"second"),
                 ],
             },
             headers=self.AUTH,
@@ -1304,27 +1195,15 @@ class TestIngest:
         files = sorted(p.read_bytes() for p in tmp_path.glob("ingest/*/image*.png"))
         assert files == [b"first", b"second"]
 
-    @pytest.mark.asyncio
     async def test_zip_members_with_the_same_name_both_survive(
         self, ingest_client: TestClient, tmp_path
     ) -> None:
-        import base64
-        import io
-        import zipfile
-
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w") as zf:
-            zf.writestr("image.png", b"first")
-            zf.writestr("image.png", b"second")
         resp = await ingest_client.post(
             "/api/ingest",
             json={
                 "content": "dup members",
                 "attachments": [
-                    {
-                        "filename": "b.zip",
-                        "data": base64.b64encode(buf.getvalue()).decode(),
-                    }
+                    _zip_attachment("b.zip", ("image.png", b"first"), ("image.png", b"second"))
                 ],
             },
             headers=self.AUTH,
@@ -1333,26 +1212,24 @@ class TestIngest:
         files = sorted(p.read_bytes() for p in tmp_path.glob("ingest/*/**/image*.png"))
         assert files == [b"first", b"second"]
 
-    def test_unique_path_refuses_a_path_outside_the_ingest_root(
-        self, repo: NotificationRepository, bot_with_text_channel: MagicMock, tmp_path
-    ) -> None:
+    @pytest.fixture
+    def api(self, repo, bot_with_text_channel, tmp_path) -> ApiServer:
+        return ApiServer(repo=repo, bot=bot_with_text_channel, working_dir=str(tmp_path))
+
+    def test_unique_path_refuses_a_path_outside_the_ingest_root(self, api, tmp_path) -> None:
         # Containment is re-established at the filesystem call itself, not only
         # by the basename sanitiser far upstream.
         from pathlib import Path
 
-        api = ApiServer(repo=repo, bot=bot_with_text_channel, working_dir=str(tmp_path))
         assert api._unique_path(Path("/etc/passwd")) is None
         assert api._unique_path(tmp_path / "ingest" / ".." / ".." / "escape.txt") is None
         inside = api._unique_path(tmp_path / "ingest" / "req" / "ok.txt")
         assert inside is not None and str(inside).startswith(str((tmp_path / "ingest").resolve()))
 
-    def test_unique_path_walks_past_existing_collisions(
-        self, repo: NotificationRepository, bot_with_text_channel: MagicMock, tmp_path
-    ) -> None:
+    def test_unique_path_walks_past_existing_collisions(self, api, tmp_path) -> None:
         # The disambiguation loop is what stops a same-named attachment from
         # overwriting an earlier one, so it has to keep stepping past every name
         # already taken — not just the first.
-        api = ApiServer(repo=repo, bot=bot_with_text_channel, working_dir=str(tmp_path))
         dest = tmp_path / "ingest" / "req"
         dest.mkdir(parents=True)
         (dest / "image.png").write_bytes(b"a")
@@ -1361,40 +1238,34 @@ class TestIngest:
         assert got is not None and got.name == "image_3.png"
 
     def test_unique_path_refuses_rather_than_inventing_a_name_when_exhausted(
-        self, repo: NotificationRepository, bot_with_text_channel: MagicMock, tmp_path, monkeypatch
+        self, api, tmp_path, monkeypatch
     ) -> None:
         # Every candidate taken → refuse (the caller turns this into a 400)
         # rather than fall back to a random name nothing else can predict.
-        api = ApiServer(repo=repo, bot=bot_with_text_channel, working_dir=str(tmp_path))
         (tmp_path / "ingest").mkdir()
         monkeypatch.setattr(os.path, "exists", lambda _p: True)
         assert api._unique_path(tmp_path / "ingest" / "image.png") is None
 
     def test_contained_path_rejects_a_sibling_with_the_root_as_a_name_prefix(
-        self, repo: NotificationRepository, bot_with_text_channel: MagicMock, tmp_path
+        self, api, tmp_path
     ) -> None:
         # "/…/ingest-evil" starts with "/…/ingest" as a *string* but is not
         # inside it. The guard compares against root + os.sep for this reason.
-        api = ApiServer(repo=repo, bot=bot_with_text_channel, working_dir=str(tmp_path))
         (tmp_path / "ingest").mkdir()
         sibling = tmp_path / "ingest-evil"
         sibling.mkdir()
         assert api._contained_path(sibling / "loot.txt") is None
         assert api._contained_path(tmp_path / "ingest" / "ok.txt") is not None
 
-    @pytest.mark.asyncio
     async def test_manifest_shortfall_warns_the_session_and_the_caller(
         self, ingest_client: TestClient, mock_cog: MagicMock, tmp_path
     ) -> None:
-        import base64
 
         resp = await ingest_client.post(
             "/api/ingest",
             json={
                 "content": "See attached",
-                "attachments": [
-                    {"filename": "shot.png", "data": base64.b64encode(b"png").decode()}
-                ],
+                "attachments": [_attachment("shot.png", b"png")],
                 "attachments_manifest": [
                     {"name": "shot.png", "message": "返信 1"},
                     {
@@ -1426,19 +1297,15 @@ class TestIngest:
         assert len(report) == 1
         assert "ACMEdebug.log" in report[0].read_text(encoding="utf-8")
 
-    @pytest.mark.asyncio
     async def test_complete_manifest_adds_no_warning(
         self, ingest_client: TestClient, mock_cog: MagicMock
     ) -> None:
-        import base64
 
         resp = await ingest_client.post(
             "/api/ingest",
             json={
                 "content": "See attached",
-                "attachments": [
-                    {"filename": "shot.png", "data": base64.b64encode(b"png").decode()}
-                ],
+                "attachments": [_attachment("shot.png", b"png")],
                 "attachments_manifest": [{"name": "shot.png", "message": "返信 1"}],
             },
             headers=self.AUTH,
@@ -1448,7 +1315,6 @@ class TestIngest:
         _channel, prompt = mock_cog.spawn_session.call_args.args
         assert "⚠️" not in prompt
 
-    @pytest.mark.asyncio
     async def test_ingest_without_a_manifest_still_works_unverified(
         self, ingest_client: TestClient
     ) -> None:
@@ -1462,7 +1328,6 @@ class TestIngest:
         assert attachments["verified"] is False
         assert attachments["complete"] is None
 
-    @pytest.mark.asyncio
     async def test_malformed_manifest_returns_400(self, ingest_client: TestClient) -> None:
         resp = await ingest_client.post(
             "/api/ingest",
@@ -1471,7 +1336,6 @@ class TestIngest:
         )
         assert resp.status == 400
 
-    @pytest.mark.asyncio
     async def test_strict_mode_refuses_a_lossy_ingest(
         self,
         repo: NotificationRepository,
@@ -1479,17 +1343,8 @@ class TestIngest:
         mock_cog: MagicMock,
         tmp_path,
     ) -> None:
-        api = ApiServer(
-            repo=repo,
-            bot=bot_with_text_channel,
-            default_channel_id=12345,
-            ingest_token=self.INGEST_TOKEN,
-            working_dir=str(tmp_path),
-            ingest_require_complete=True,
-        )
-        client = TestClient(TestServer(api.app))
-        await client.start_server()
-        try:
+        api = self._ingest_api(repo, bot_with_text_channel, tmp_path, ingest_require_complete=True)
+        async with TestClient(TestServer(api.app)) as client:
             resp = await client.post(
                 "/api/ingest",
                 json={
@@ -1502,46 +1357,18 @@ class TestIngest:
             assert (await resp.json())["attachments"]["not_delivered"][0]["name"] == "gone.log"
             # No session was started on partial evidence.
             mock_cog.spawn_session.assert_not_called()
-        finally:
-            await client.close()
 
 
-class TestIngestResult:
+class TestIngestResult(_IngestFixtures):
     """Tests for /api/ingest result capture + GET /api/ingest/{result_id}."""
 
-    INGEST_TOKEN = "ingest-secret-xyz"
-    AUTH = {"Authorization": f"Bearer {INGEST_TOKEN}"}
-
     @pytest.fixture
-    def mock_cog(self) -> MagicMock:
-        thread = MagicMock()
-        thread.id = 111222333
-        thread.name = "Ingested thread"
-        cog = MagicMock()
-        cog.spawn_session = AsyncMock(return_value=thread)
-        return cog
-
-    @pytest.fixture
-    def bot_with_text_channel(self, mock_cog: MagicMock) -> MagicMock:
-        import discord
-
-        b = MagicMock()
-        channel = MagicMock(spec=discord.TextChannel)
-        channel.send = AsyncMock()
-        b.get_channel.return_value = channel
-        b.cogs = {"ClaudeChatCog": mock_cog}
-        return b
-
-    @pytest.fixture
-    async def ingest_repo(self):
+    async def ingest_repo(self, tmp_path):
         from claude_discord.database.ingest_repo import IngestResultRepository
 
-        fd, path = tempfile.mkstemp(suffix=".db")
-        os.close(fd)
-        r = IngestResultRepository(path)
-        await r.init_db()
-        yield r
-        os.unlink(path)
+        results = IngestResultRepository(str(tmp_path / "results.db"))
+        await results.init_db()
+        return results
 
     @pytest.fixture
     async def result_client(
@@ -1551,22 +1378,10 @@ class TestIngestResult:
         ingest_repo,
         tmp_path,
     ) -> TestClient:
-        api = ApiServer(
-            repo=repo,
-            bot=bot_with_text_channel,
-            default_channel_id=12345,
-            ingest_token=self.INGEST_TOKEN,
-            working_dir=str(tmp_path),
-            ingest_repo=ingest_repo,
-        )
-        server = TestServer(api.app)
-        client = TestClient(server)
-        client._api = api  # type: ignore[attr-defined]
-        await client.start_server()
-        yield client
-        await client.close()
+        api = self._ingest_api(repo, bot_with_text_channel, tmp_path, ingest_repo=ingest_repo)
+        async with TestClient(TestServer(api.app)) as client:
+            yield client
 
-    @pytest.mark.asyncio
     async def test_post_returns_result_id_when_repo_configured(
         self, result_client: TestClient
     ) -> None:
@@ -1576,7 +1391,6 @@ class TestIngestResult:
         assert "result_id" in data
         assert len(data["result_id"]) > 0
 
-    @pytest.mark.asyncio
     async def test_get_result_running_then_done(
         self, result_client: TestClient, ingest_repo
     ) -> None:
@@ -1598,7 +1412,6 @@ class TestIngestResult:
         assert done["status"] == "done"
         assert done["result"] == "the generated answer"
 
-    @pytest.mark.asyncio
     async def test_sink_passed_to_spawn_writes_result(
         self, result_client: TestClient, mock_cog: MagicMock, ingest_repo
     ) -> None:
@@ -1621,7 +1434,6 @@ class TestIngestResult:
         assert rec2["status"] == "error"
         assert rec2["error"] == "kaboom"
 
-    @pytest.mark.asyncio
     async def test_sink_attaches_plain_text_answer_with_line_breaks(
         self, result_client: TestClient, mock_cog: MagicMock, ingest_repo
     ) -> None:
@@ -1656,7 +1468,6 @@ class TestIngestResult:
         ]
         assert send_file_blobs.await_args.kwargs["content"] == "-# 📎 Answer attached"
 
-    @pytest.mark.asyncio
     async def test_sink_does_not_attach_on_error(
         self, result_client: TestClient, mock_cog: MagicMock
     ) -> None:
@@ -1672,88 +1483,43 @@ class TestIngestResult:
 
         send_file_blobs.assert_not_awaited()
 
-    @pytest.mark.asyncio
     async def test_get_unknown_result_404(self, result_client: TestClient) -> None:
         resp = await result_client.get("/api/ingest/does-not-exist", headers=self.AUTH)
         assert resp.status == 404
 
-    @pytest.mark.asyncio
     async def test_get_result_requires_auth(self, result_client: TestClient) -> None:
         resp = await result_client.get("/api/ingest/anything")
         assert resp.status == 401
 
-    @pytest.mark.asyncio
     async def test_get_result_wrong_token_401(self, result_client: TestClient) -> None:
         resp = await result_client.get(
             "/api/ingest/anything", headers={"Authorization": "Bearer nope"}
         )
         assert resp.status == 401
 
-    @pytest.mark.asyncio
-    async def test_no_result_id_without_repo(
-        self,
-        repo: NotificationRepository,
-        bot_with_text_channel: MagicMock,
-        tmp_path,
-    ) -> None:
+    async def test_no_result_id_without_repo(self, ingest_client: TestClient) -> None:
         # No ingest_repo wired → endpoint still works, just no result retrieval.
-        api = ApiServer(
-            repo=repo,
-            bot=bot_with_text_channel,
-            default_channel_id=12345,
-            ingest_token=self.INGEST_TOKEN,
-            working_dir=str(tmp_path),
-        )
-        server = TestServer(api.app)
-        client = TestClient(server)
-        await client.start_server()
-        try:
-            resp = await client.post("/api/ingest", json={"content": "hello"}, headers=self.AUTH)
-            data = await resp.json()
-            assert "result_id" not in data
-            # GET returns 503 when retrieval isn't configured.
-            poll = await client.get("/api/ingest/whatever", headers=self.AUTH)
-            assert poll.status == 503
-        finally:
-            await client.close()
+        resp = await ingest_client.post("/api/ingest", json={"content": "hello"}, headers=self.AUTH)
+        data = await resp.json()
+        assert "result_id" not in data
+        # GET returns 503 when retrieval isn't configured.
+        poll = await ingest_client.get("/api/ingest/whatever", headers=self.AUTH)
+        assert poll.status == 503
 
-    @pytest.mark.asyncio
     async def test_ingest_pings_and_joins_owner(
-        self, repo: NotificationRepository, ingest_repo, tmp_path
+        self, repo: NotificationRepository, ingest_repo, tmp_path, bot_with_text_channel, mock_cog
     ) -> None:
         """An ingest session auto-joins + @mentions the bot owner on start, and
         pings them again on completion so a long-running result is delivered
         asynchronously over Discord (no foreground poller needed)."""
-        import discord
-
-        thread = MagicMock()
-        thread.id = 111222333
+        cog = mock_cog
+        thread = cog.spawn_session.return_value
         thread.name = "ACME thread"
         thread.send = AsyncMock()
         thread.add_user = AsyncMock()
-
-        cog = MagicMock()
-        cog.spawn_session = AsyncMock(return_value=thread)
-
-        bot = MagicMock()
-        bot.owner_id = 999  # configured owner → should be mentioned/added
-        channel = MagicMock(spec=discord.TextChannel)
-        channel.send = AsyncMock()
-        bot.get_channel.return_value = channel
-        bot.cogs = {"ClaudeChatCog": cog}
-
-        api = ApiServer(
-            repo=repo,
-            bot=bot,
-            default_channel_id=12345,
-            ingest_token=self.INGEST_TOKEN,
-            working_dir=str(tmp_path),
-            ingest_repo=ingest_repo,
-        )
-        server = TestServer(api.app)
-        client = TestClient(server)
-        await client.start_server()
-        try:
+        bot_with_text_channel.owner_id = 999
+        api = self._ingest_api(repo, bot_with_text_channel, tmp_path, ingest_repo=ingest_repo)
+        async with TestClient(TestServer(api.app)) as client:
             resp = await client.post("/api/ingest", json={"content": "hi"}, headers=self.AUTH)
             assert resp.status == 201
 
@@ -1769,11 +1535,9 @@ class TestIngestResult:
             await sink("the answer", None)
             contents = [c.kwargs.get("content", "") for c in thread.send.call_args_list]
             assert any("<@999>" in s and "回答ができました" in s for s in contents)
-        finally:
-            await client.close()
 
 
-class TestBinaryAttachmentMisdetectedAsZip:
+class TestBinaryAttachmentMisdetectedAsZip(_IngestFixtures):
     """A binary attachment must survive being mistaken for a zip archive.
 
     ``zipfile.is_zipfile()`` looks for the end-of-central-directory signature
@@ -1787,45 +1551,6 @@ class TestBinaryAttachmentMisdetectedAsZip:
     reporting ``attachments_saved: 0``. Reproduced against the live endpoint
     with a real 1.1 MB Admin.evtx before this was fixed.
     """
-
-    INGEST_TOKEN = "ingest-secret-xyz"
-    AUTH = {"Authorization": f"Bearer {INGEST_TOKEN}"}
-
-    @pytest.fixture
-    def mock_cog(self) -> MagicMock:
-        thread = MagicMock()
-        thread.id = 111222333
-        thread.name = "Ingested thread"
-        cog = MagicMock()
-        cog.spawn_session = AsyncMock(return_value=thread)
-        return cog
-
-    @pytest.fixture
-    def bot_with_text_channel(self, mock_cog: MagicMock) -> MagicMock:
-        import discord
-
-        b = MagicMock()
-        channel = MagicMock(spec=discord.TextChannel)
-        channel.send = AsyncMock()
-        b.get_channel.return_value = channel
-        b.cogs = {"ClaudeChatCog": mock_cog}
-        return b
-
-    @pytest.fixture
-    async def client(
-        self, repo: NotificationRepository, bot_with_text_channel: MagicMock, tmp_path
-    ) -> TestClient:
-        api = ApiServer(
-            repo=repo,
-            bot=bot_with_text_channel,
-            default_channel_id=12345,
-            ingest_token=self.INGEST_TOKEN,
-            working_dir=str(tmp_path),
-        )
-        c = TestClient(TestServer(api.app))
-        await c.start_server()
-        yield c
-        await c.close()
 
     @staticmethod
     def _evtx_containing_eocd() -> bytes:
@@ -1842,19 +1567,17 @@ class TestBinaryAttachmentMisdetectedAsZip:
         eocd = b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, 0, 0, 0, 0, 0)
         return b"ElfFile\x00" + bytes(200_000) + eocd
 
-    @pytest.mark.asyncio
     async def test_binary_that_looks_like_a_zip_is_not_deleted(
-        self, client: TestClient, tmp_path
+        self, ingest_client: TestClient, tmp_path
     ) -> None:
-        import base64
         import hashlib
 
         raw = self._evtx_containing_eocd()
-        resp = await client.post(
+        resp = await ingest_client.post(
             "/api/ingest",
             json={
                 "content": "see log",
-                "attachments": [{"filename": "Admin.evtx", "data": base64.b64encode(raw).decode()}],
+                "attachments": [_attachment("Admin.evtx", raw)],
             },
             headers=self.AUTH,
         )
@@ -1867,53 +1590,32 @@ class TestBinaryAttachmentMisdetectedAsZip:
             hashlib.sha256(raw).hexdigest()
         ), "and must be byte-for-byte intact"
 
-    @pytest.mark.asyncio
     async def test_a_genuinely_empty_zip_is_kept_rather_than_deleted(
-        self, client: TestClient, tmp_path
+        self, ingest_client: TestClient, tmp_path
     ) -> None:
         # Nothing to replace it with, so removing it would leave the session
         # with strictly less than it was sent.
-        import base64
-        import io
-        import zipfile as zf
-
-        buf = io.BytesIO()
-        with zf.ZipFile(buf, "w"):
-            pass
-        resp = await client.post(
+        resp = await ingest_client.post(
             "/api/ingest",
             json={
                 "content": "empty bundle",
-                "attachments": [
-                    {"filename": "b.zip", "data": base64.b64encode(buf.getvalue()).decode()}
-                ],
+                "attachments": [_zip_attachment("b.zip")],
             },
             headers=self.AUTH,
         )
         assert resp.status == 201
         assert list(tmp_path.glob("ingest/*/b.zip"))
 
-    @pytest.mark.asyncio
     async def test_a_real_bundle_is_still_expanded_and_the_zip_removed(
-        self, client: TestClient, tmp_path
+        self, ingest_client: TestClient, tmp_path
     ) -> None:
         # The behaviour that must not regress.
-        import base64
-        import io
-        import zipfile as zf
-
-        buf = io.BytesIO()
-        with zf.ZipFile(buf, "w") as z:
-            z.writestr("Admin.evtx", b"ElfFile\x00payload")
-        resp = await client.post(
+        resp = await ingest_client.post(
             "/api/ingest",
             json={
                 "content": "bundle",
                 "attachments": [
-                    {
-                        "filename": "teams-attachments.zip",
-                        "data": base64.b64encode(buf.getvalue()).decode(),
-                    }
+                    _zip_attachment("teams-attachments.zip", ("Admin.evtx", b"ElfFile\x00payload"))
                 ],
             },
             headers=self.AUTH,

@@ -18,6 +18,10 @@ means one instance and one execution environment per person ([ADR-0013](adr/0013
 See [ADR-0010](adr/0010-add-an-api-first-console-on-its-own-listener.md) and, for sign-in,
 [ADR-0012](adr/0012-sign-in-to-the-console-with-passkeys-by-default.md).
 
+**ℹ️ About this Console**, at the bottom of the menu, shows the running version, with links to the
+repository, release notes, guide and issue form. It also introduces the optional Ebi Workspace
+plugin and the author. The version is shown only after sign-in.
+
 ## On a phone
 
 The conversation keeps its composer at the bottom while earlier messages scroll independently.
@@ -45,14 +49,14 @@ Desktop controls retain their existing layout.
 | View | Shows |
 |---|---|
 | **Focus** (default) | What you can do now, across every list. Importance (priority first, P0 above P1 whatever else is true; then how close the deadline is; then whose move it is) and readiness are separate axes: only work you can act on right now ranks under "Do this first" and "Then"; anything waiting for a time, a person or a job goes under "⏳ Waiting", soonest first, and moves up once the time it named has come. Each row shows the next step and why it ranks there. Work bound to a place or device (📍 home, office, work PC) is tagged; pick where you are in the bar above the list — one place or several, matched with OR — and work bound to none of them moves to "📍 Somewhere else". Set an item's place with the 📍 button in its header (pick one, Anywhere, or type a new one); add, rename and delete places under "⚙ Manage places" — a rename or delete reaches every item. Below the ranking, every other unfinished item is listed exactly once, so nothing open goes missing: "📂 Other open items" (threads not ranked because it is not your move, or the triage is stale — review/action/waiting first, then the most recent), "🤖 Agents working", "🏁 Completion candidates" (folded behind a count) and "🔍 Hidden by filters" (items the time chip, a status chip, a saved view or the search kept out — folded, one tap shows them). Each header shows its count and opens or folds on a tap; the choice is remembered. A child whose family is already on screen is reached through that family's card instead of being listed again. Only finished (Done) items are left out. Reachable with `g f` |
-| **🧭 Goals** | (with an [Ebi Workspace](#optional-ebi-workspace)) What you are working toward, from your goals note, each goal with its done-when, due date, milestone progress and the threads that work toward it. See [Goals](#goals). Reachable with `g o` |
+| **🧭 Goals** | Check whether daily work serves your long-term goals, and plan with AI. An optional [Workspace](#optional-ebi-workspace) note adds due dates, milestones and project tasks. See [Goals](#goals). Reachable with `g o` |
 | **Inbox** | The ball is on you: ❓ waiting for an answer, 👀 something to review, 📋 a task only you can do, ⚠️ a failed turn |
 | **Done?** | 🏁 Completion candidates: the agent believes the work is finished. Only you close an item — confirm it with Done (`e`) and it moves to Done; until then it stays listed and is never hidden by "✅ Done hidden". Reachable with `g c` |
-| **Running** | A turn is in flight (or queued for a slot) |
+| **Running / waiting** | Turns in progress, turns queued for a slot and threads waiting to resume automatically after a [registered wait](waits.md) |
 | **To do** | Work you wrote down that no agent has yet |
 | **Idle** | The agent stopped without saying whose move it is |
 | **Tree** | Everything open, grouped by project, children under their parent |
-| **Recent** | Every item, finished ones included, newest activity first, grouped by day. Each row names the list it lives in now, so a thread that moved from Running to Done is still easy to find |
+| **Recent** | Every item, finished ones included, newest activity first, grouped by day. Rows in Running / waiting show their specific status without a second list label |
 | **Snoozed / Done** | Hidden until the snooze ends / finished — by you: an agent's marker never moves an item here |
 
 The status chips above every list narrow it to the statuses you pick — ❓ your reply, 👀 to
@@ -113,6 +117,38 @@ chosen for you: "Auto" means "as currently set", and the summary names what that
 - **Not a display mode**: no switch, no second layout. It is one disclosure; the page is the same
   page with a few elements hidden (ADR-0037).
 - `/backend`, `/model`, `/effort` and `/compact` in the reply box work whether it is open or not.
+
+## Post to social networks
+
+Open **Social destinations** in the sidebar or use the gear beside **Post to social networks**
+in the capture box. Check the networks you want, then set each one up:
+
+- **One language**: keep **Original** (the default) to post the text unchanged, or choose
+  **Japanese** or **English** to request a translation.
+- **Two languages in one post**: for example, **English → Japanese** puts the English text
+  first and the Japanese text after it in the same post. If both do not fit a network's
+  limit, the agent skips that network and reports it rather than cutting the text.
+- **✏️ Instructions**: anything the list does not cover, in your own words (up to 200
+  characters), such as "a divider between the languages" or "English: key points only".
+
+Choose **Save** to remember these settings in this browser. Choices saved by earlier versions
+keep working.
+
+Attachments stay unchanged. The agent needs posting access to each network
+through its existing integrations.
+
+1. Enter the full post, including the first line, and attach any files.
+2. Check **Post to social networks** for this request. If you have no saved destinations,
+   the picker opens automatically.
+3. Submit the request and review the original text, attachment count and destinations.
+   The confirmation shows the languages, their order and your instructions for each selected
+   network. You won’t see a preview of the translated text. Cancel to make changes or
+   confirm to authorize publication when the task starts.
+
+With **AI starts right away** off, the saved task still carries that authorization.
+Starting it later asks the agent to publish using the destinations, languages and instructions you confirmed,
+even if you have since changed your browser settings. Check the thread for each network’s result.
+The posting checkbox clears after a successful submission.
 
 ## Focus modes: one thread, or one after another
 
@@ -245,11 +281,14 @@ Deadline: before the deletion on 11/17
   The last two offer **▶ Continue** (replies "続けてください。"), **✓ Complete**, **⏸ Later**
   (snoozes the item until 9:00 tomorrow; a snoozed item leaves these cards) and
   **✏️ Other instruction**.
-  - **🎯 Goal tasks nobody has started** — open tasks of active goals with no thread on them
-    (`GET /goals`): **▶ Have AI start it** runs the task through the goals dashboard's own
-    `POST /workspace/run`.
+  - **🎯 Goal tasks** groups active goals' tasks by due date. Overdue work, today,
+    the next seven days and later or undated work each have a separate list.
+    Open an owner's preparation thread or mark the owner's work complete. For
+    a pending reply, the agent is asked to check status and draft a reminder.
 - **🤖 Agents at work** (one line each, no progress text) and **✅ Finished today** (a
-  candidate with its own card above is not listed again).
+  candidate with its own card above is not listed again). With **✅ Done hidden**, only
+  candidates awaiting confirmation appear in **Finished today**. If none remain to list,
+  the section disappears.
 - Each card names its thread (**↗ title**), one click away.
 
 **Where the requests come from.** An agent sends its request as the JSON body of the marker
@@ -446,8 +485,12 @@ The open thread reloads with the board while a turn is running. Background refre
 the list anchored to the row you are reading; they do not scroll back to the selected thread.
 
 In Recent, "activity" means the thread's last message (or, for work you wrote down, its last
-edit); changing priority or snooze does not move an item. Recent shows what the board already
-loads (open threads plus the newest 50 archived threads per channel), so it needs no paging.
+edit). Changing priority or snooze does not move an item. Recent uses the items the board
+already loaded, including open threads and the newest 50 archived threads per channel.
+
+On screens 900 pixels wide or narrower, Recent initially shows up to 40 items. Tap **Show more**
+to reveal the next 40. The button shows how many items remain. Filtering searches the full
+loaded list, and keyboard navigation reveals more items as you move past the last visible row.
 
 Within the other views items sort by priority (P0 first), then overdue, then due date, then whoever has
 waited longest.
@@ -594,9 +637,11 @@ Ticking "📌 Pin" next to the capture box pins the request you are writing as i
 (`POST /console/api/items` with `pinned: true`); the tick applies to that one request only, and the
 pin stays when the request is handed to an agent.
 
-"✅ Done hidden" in the list header (or `h`) leaves finished items out of every list — Recent and
-the tree included, and filtering does not bring them back. The Done list always shows them. The
-choice is remembered per browser.
+Press `h` or use the list header toggle to hide finished items, including in Recent and
+the tree. The browser remembers your choice. The Done list and searches or saved views
+that explicitly request finished items (for example, `is:done` or `status:done`) temporarily
+override it. The toggle reads **✅ Showing done** and both the toggle and `h` are disabled
+until you leave that list or clear the explicit filter.
 
 `j`/`k` move, `Enter` opens, `Esc` closes, `e` done, `1`–`4` priority P0–P3, `s` snooze until
 tomorrow 09:00, `c` write down work (the first line is the title, further lines become a note; `Ctrl+Enter` adds it — in every text box `Enter` is a newline and `Ctrl+Enter` sends), `r` reply, `/` filter, `h` hide/show done, `p` pin, `g` then `f`/`i`/`c`/`a`/`u`/`t`/`w`/`d` switches
@@ -605,7 +650,11 @@ single item.
 
 ## Automation AI
 
-**⚙️ Automation AI** in the nav lists the jobs of an external scheduler and lets you choose,
+Open **⚙️ Automation**. Under **Built-in schedules**, try **Goal consistency check**
+once, inspect **Run history** and optionally enable the daily schedule. See
+[registering trusted jobs](routines.md) and [optional Workspace delivery](workspace-delivery.md).
+
+The separate AI settings list jobs from an external scheduler and let you choose,
 per job, the AI it runs on — separately from the default you chat with (ADR-0027):
 
 - **Use the default** — the row "Jobs without their own choice" decides.
@@ -845,6 +894,9 @@ goes through): after a failed request it sends one same-origin probe with
 fails it again. A followed redirect that ends in HTML for an API call counts as a sign-in too,
 for proxies whose sign-in page is on the same origin. Nothing here is specific to one proxy.
 
+The web app manifest is linked with `crossorigin="use-credentials"`: browsers otherwise request
+it without cookies, and the proxy would redirect it even while the person is signed in.
+
 When the proxy wants a new sign-in:
 
 - A one-line banner says so, with a **Reconnect** button.
@@ -876,6 +928,37 @@ CCDB_CONSOLE_TOKEN=...   # 32+ characters
 For a terminal UI or a script: `Authorization: Bearer <token>`. It is one shared secret, not
 multi-factor, so leave it unset unless something needs it. With a token set, the sign-in screen
 also offers **Use a token instead**.
+
+### Test menu navigation with local data
+
+Run `node --test tests/console_menu.browser.cjs` with Node 22+, Playwright and Chromium.
+By default it uses one fictional conversation. On a trusted checkout you can set
+`CONSOLE_MENU_LIVE` for this command only to exercise the same UI with local data.
+
+- `shared` uses a single list approved in the signed-in Console. In the thread's
+  details choose **Share list with AI once**, check the destination and confirm.
+  Ask that thread to run `CONSOLE_MENU_LIVE=shared node --test tests/console_menu.browser.cjs`
+  within five minutes. It reports the visible row count and synchronous Recent render
+  time in Chromium, not network latency or the speed of your phone.
+  The relay shares the whole board scope (including other threads, even if a filter
+  hides them), limited to titles, IDs, parent links, timestamps, status, priority
+  and pin positions. Messages, notes, attachments and credentials are excluded.
+  Sharing does not send a prompt. A new grant replaces the previous snapshot.
+  The in-memory copy expires on restart, timeout or first retrieval, even if the
+  test fails. Retrieval cannot erase copies already made by the recipient.
+  Only a signed-in user can grant access, not a static bearer token. A local runner
+  needs its thread-specific key and any configured control-plane secret. Keep these
+  private. This assumes trusted local processes, not isolation between hostile
+  processes that can read one another's environment. SSH runners are unsupported.
+- `sessions` reads up to 100 recent sessions (plus live ones) from the loopback
+  `CCDB_API_URL`. It approximates the Running / waiting and Idle lists from session state.
+- `board` reads the actual board once using the existing `CCDB_CONSOLE_PORT` and
+  `CCDB_CONSOLE_TOKEN` on loopback. The token has full Console privileges. Keep it
+  out of command lines and logs. Leave token login off if you do not already use it.
+
+The test serves this checkout's assets and the in-memory snapshot to an offline
+browser. No listener is opened, no browser requests go to the relay, and the test
+saves no screenshots or traces. It tests navigation, not sign-in or server writes.
 
 ## Run without Discord
 
@@ -960,7 +1043,8 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/passkeys` | Registered passkeys (names and dates, never key material) |
 | POST | `/console/api/passkeys/invite` | A single-use code for adding another device |
 | DELETE | `/console/api/passkeys/{id}` | Remove a passkey and its sessions |
-| GET | `/console/api/board?done=all&since=<sig>` | Items sorted for triage, plus slot usage, the Focus `guide` and the [secretary](#secretary-mode) summary. Finished items untouched for 7 days are left out unless `done=all` (`done_scope` says which); the response carries a content signature `sig`, and when `since` equals it only `{unchanged: true, sig, generated_at}` is returned |
+| POST | `/console/api/board/share/{thread}` | A signed-in user grants one local thread [one-time access](#test-menu-navigation-with-local-data) to selected fields from the whole board for five minutes. View filters do not limit the rows. Add `?done=all` to include older finished items. |
+| GET | `/console/api/board?done=all&since=<sig>&delta=1` | Items sorted for triage, plus slot usage, the Focus `guide` and the [secretary](#secretary-mode) summary. Finished items untouched for 7 days are left out unless `done=all` (`done_scope` says which); the response carries a content signature `sig`, and when `since` equals it only `{unchanged: true, sig, generated_at, pages}` is returned. With `delta=1` and a `since` the server still remembers, `items` is replaced by `delta: {changed: [{after, item}], removed: [id]}`: take the changed and removed items out of the list you hold, then put each changed one back after the item `after` names (`null`: first). Otherwise the full list comes. `pages` is there because a page that computes itself (Goals) moves its `board_version` on a clock, which does not count as new content. The board is rebuilt only when the database, a running or queued turn, or a Workspace file changed, and at least every 30 seconds |
 | GET | `/console/api/usage` | Per backend (or pool profile): `available`, `unavailable_until`, and `windows[]` of `{type, utilization, resets_at, status, reset}` |
 | GET | `/console/api/cli-login` | Per CLI: `logged_in` (`null` when unknown), `method`, and the sign-in in progress (`flow`: `state`, `url`, `user_code`, `needs_code`, `message`, `expires_at`) — never a credential |
 | POST | `/console/api/cli-login/{backend}` | `{action: "start" \| "cancel"}` or `{action: "code", code}` (Claude's pasted code) for `claude` / `codex`; 409 when the attempt cannot take it |
@@ -977,6 +1061,8 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | POST | `/console/api/pages/{slug}` | Define a [page](console-pages.md) (also in every board as `pages`) |
 | GET / POST | `/console/api/pages/{slug}/items` | One page's items in one state (`?state=open`); register an item |
 | GET | `/console/api/pages/{slug}/cards` | One page's [cards](console-pages.md#one-card-per-piece-of-content) on one tab (`?state=open`) |
+| GET | `/console/api/pages/{slug}/board` | What a [board page](console-pages.md#board-pages-development-preview) shows (`?since=<sig>`); 404 while the preview is off |
+| GET / POST | `/console/api/preview/boards` | Whether board pages are shown; `{"enabled": true}` turns them on |
 | PATCH | `/console/api/pages/{slug}/items/{key}` | A person moves an item to `open`, `done` or `skipped`, optionally with the `result_url` of the post |
 | GET | `/console/api/pages/{slug}/files/{token}/{name}` | A file uploaded to a page, inline (`?download=1` to save) |
 | GET | `/console/api/switches` | Every [switch group](console-switches.md) with each switch's effective value |
@@ -1029,7 +1115,8 @@ Threads that live in a chat platform still appear and can be replied to as befor
 ### Parent conversations and delegated work
 
 Clicking either a parent or child in a list opens the root parent conversation.
-Every view groups matching family members under their parent, including ancestors for context.
+Grouped lists include ancestors for context. With **✅ Done hidden**, finished ancestors
+are omitted, so an active child stays visible even if its finished parent was folded.
 Each family stays at its first matching position; filters still limit which children appear.
 Families have a shared rounded border and a **Group** heading with the child-thread count.
 Parent/child labels and connecting lines distinguish the roles; deeper descendants also name
@@ -1175,6 +1262,8 @@ Use a row's checkbox (or Ctrl/Cmd-click) to toggle an individual selection. Clic
 Shift-click another to select the inclusive range in the current displayed order; Shift-click
 also works on checkboxes. The toolbar shows selected and total completion counts, including
 all descendants of selected parents. Click **Complete selected** to finish that snapshot.
+If the [Workspace handoff review](#optional-ebi-workspace) appears, **Go back** cancels
+the batch and keeps your selection.
 
 Selections use thread IDs, so polling and reordering do not substitute other targets. A changed
 row order resets the range anchor. Filtering away selected rows clears those selections with
@@ -1185,6 +1274,11 @@ before parents, and does not affect unrelated families.
 
 ## Saved views and the filter language
 
+Use `status:auto_resume` to find **⏳ Waiting to resume automatically** threads.
+The Console derives this status from a board item with `status: "idle"` and
+`awaiting_job: true` when the thread is neither running, queued nor paused.
+The board API keeps the original status.
+
 The filter box (`/`) reads rules, not only words. Terms are ANDed; a comma inside a value means OR;
 a leading `-` negates a term.
 
@@ -1192,7 +1286,7 @@ a leading `-` negates a term.
 |---|---|
 | `reply vendor`, `"login bug"` | every word (or the quoted phrase) in the title, project, Workspace entry, thread name or folder — the old search |
 | `tag:teams-exporter` | items carrying the tag (exact) |
-| `status:waiting,review` | the status (`waiting`, `review`, `action`, `error`, `candidate`, `running`, `idle`, `todo`, `someday`, `done`) |
+| `status:waiting,review` | the status (`waiting`, `review`, `action`, `error`, `candidate`, `running`, `auto_resume`, `idle`, `todo`, `someday`, `done`) |
 | `list:me` | the list an item lives in (`me`, `candidate`, `ai`, `todo`, `idle`, `snoozed`, `done`) |
 | `p:0`, `p:<=1`, `priority:>2` | the priority |
 | `project:`, `place:`, `model:`, `dir:`, `title:` | the value contains the text |
@@ -1207,8 +1301,8 @@ silently matching nothing.
 
 **🔖 Save as view** (beside the filter box, while it holds something) names the rule and puts it in
 the menu under "🔖 Saved views" with its count. A saved view lists what the rule selects from every
-list; finished items only when the rule asks for them (`is:done`, `status:done`), whatever
-"✅ Done hidden" says otherwise. The filter box still narrows it, and the status and Workspace chips
+list; finished items only when the rule asks for them (`is:done`, `status:done`), even when
+you normally hide finished items. The filter box still narrows it, and the status and Workspace chips
 apply as everywhere. Its bar shows the rule with ✎ Edit and 🗑 Delete; deleting a view never touches a
 thread. Views live on the server and come with every board, so one saved on the desktop is on the
 phone at the next poll. A view's address is `/#<view id>`, like the built-in lists.
@@ -1268,28 +1362,39 @@ When you do not remember a literal phrase, press **⚡** next to **Search messag
 opens it, the same as `#focus/<item_id>`. Use ↑/↓ to move between results and Escape to close.
 
 Nothing is stored and no thread or session is created, so a lookup leaves nothing to close.
-Behind the dialog:
+Behind the dialog, one AI agent looks for the thread the way an ordinary session does when
+someone asks "where was that thread?" (#1972). It is not a thread: it does not show on the
+board or in Discord, and its session is not saved (`--no-session-persistence`).
 
-1. The triage model (Haiku on the Claude backend, Codex's cheapest model on Codex; one shot, no
-   tools, a scratch directory, no relay or Console credentials) turns the description into up to
-   four literal search terms. Time words such as "last week" are left out of the terms.
-2. The message search above runs once per term (board titles, notes, projects and tags, saved
-   Console messages, transcripts). Threads matched by more terms come first, then the most
-   recent; at most 30 go on.
-3. The model reads only those candidates' titles, projects, tags, dates and excerpts, and
-   picks the best. An ID it returns that was not a candidate is dropped.
+- It reads a snapshot of the board (titles, projects, tags, notes, last activity), searches
+  session summaries and transcripts through the relay's `/api/search?body=1`, reads a
+  thread's last messages (`/api/threads/<id>/messages`), and greps the transcripts directory
+  and the vault when the Console has one.
+- It can only read. The Claude CLI runs with only `Read`, `Grep`, `Glob` and `Bash`, and the
+  only command it may run is `claude_discord/console/finder_tool.py`, which performs exactly
+  those two GET requests against the local relay; any other command is refused. User and
+  project settings, hooks and MCP servers are off, and relay and Console credentials are
+  removed from its environment. Its scratch directory is deleted afterwards.
+- It answers with thread IDs and a one-line reason. An ID is shown only when it resolves to a
+  thread the Console can open (on the board, or a watched thread found the same way **Search
+  messages** finds older ones); anything else it names is dropped.
+- A run takes from tens of seconds to a couple of minutes. The dialog shows the elapsed time
+  and a **Stop** button; stopping, closing the dialog or starting another find kills the
+  agent and everything it started. A run is stopped after 4 minutes.
 
-When automatic triage is off (`CCDB_CONSOLE_TRIAGE=0`), no CLI is installed, or the model is
-slow or answers something unusable, the dialog shows the plain search results for the same
-terms with a line saying so; the request's own words are used as the terms when the model could
-not split it. Threads that exist only as exports of deleted Discord threads are not offered
+The agent uses the Claude CLI on `CCDB_CONSOLE_FINDER_MODEL` (default `sonnet`;
+`CCDB_CONSOLE_FINDER_COMMAND` names another CLI path). `CCDB_CONSOLE_FINDER=0` turns it off.
+When it is off, the CLI is not installed, or the run fails or answers something unusable, the
+dialog shows the plain **Search messages** results for the request's own words with a line
+saying so. Threads that exist only as exports of deleted Discord threads are not offered
 (they cannot be opened as a thread); **Search messages** still finds them.
 
 `POST /console/api/find` with `{"q": "…"}` (1–500 characters) is authenticated and needs the
-`X-Console-Request: 1` header like every other change. Each person may run 10 finds a minute;
-one find costs at most two model calls. The answer lists `results` (each `item`, `snippet`,
-`reason`), the `terms` searched, `ai` (whether the model ranked them) and `notice`
-(`model_unavailable`, `model_failed` or null).
+`X-Console-Request: 1` header like every other change. Each person may run 6 finds a minute and
+two may run at once across the Console. The answer lists `results` (each `item`, `snippet`,
+`reason`), `ai` (whether the agent answered) and `notice` (`model_unavailable`,
+`model_failed` or null). `POST /console/api/find/cancel` (same checks) stops the caller's
+running find, which then answers `409` with `{"cancelled": true}`.
 
 Selected rows have a blue outline and a **Selected** marker. Unread rows use a green dot and
 bold title. Pinning keeps its pin symbol while selection keeps its own outline. Background
@@ -1329,14 +1434,23 @@ capture is kept in its note even when its title is shortened.
 
 ## Goals
 
-The **🧭 Goals** view puts the outcomes you are working toward on screen in your own words, and
-under each one the threads that work toward it. See
-[ADR-0029](adr/0029-keep-goals-in-a-markdown-note-and-place-threads-under-them.md). Without an
-[Ebi Workspace](#optional-ebi-workspace) or a goals note it explains how to set one up.
+The **🧭 Goals** view helps you check whether your daily work with agents serves what matters to
+you over months, years or a lifetime. It puts those outcomes on screen in your own words, and
+under each one the threads that work toward it. In **Console goals**, choose **＋ Add goal**,
+write the title and outcome and save it to the shared Console database. **Plan with AI**
+asks before starting a conversation. Review its results before marking the goal achieved.
+You can also connect an [Ebi Workspace](#optional-ebi-workspace) goals note. The two
+stores stay separate. See the [standalone guide](goals.md#start-with-console-alone).
 
 **The goals dashboard is the Console's first screen**
 ([ADR-0036](adr/0036-open-the-console-on-a-goals-dashboard.md)). Opening the Console without a
-view in the address shows it, across the whole width; a link such as `#focus` still opens its view.
+view in the address shows Goals unless you have chosen another available board as home.
+Use `#goals` or **g o** to return. Direct links such as `#focus` take precedence.
+The [built-in board](board-providers.md) keeps `#page/goals-preview` links and browser
+preferences. It appears once, above Secretary and Focus, even with Board pages off.
+[Goals guide](goals.md) · [日本語](ja/goals.md) · [简体中文](zh-CN/goals.md) · [한국어](ko/goals.md) · [Español](es/goals.md) · [Português](pt-BR/goals.md) · [Français](fr/goals.md)
+
+### With a Workspace goals note
 
 What it counts is **your own time** ([ADR-0039](adr/0039-lead-the-goals-dashboard-with-outcomes-and-the-persons-time.md)):
 a thread counts for a goal when you wrote in it within the window — on Discord, in the Console
@@ -1345,29 +1459,23 @@ Scheduled runs, threads an agent spawned and the relay's own prompts are not you
 that moved only that way are shown apart as **🤖 AI only**. When attention metering is off, every
 thread is counted as before and the screen says so.
 
-- On top, **the share of work serving a goal**: of the threads you wrote in during the last 7 and
-  30 days, how many a goal holds (a project no goal links does not count). Next to it the threads
-  of the last 7 days that no goal holds — one tap opens them as the **No goal** branch of the tree.
-- **The goals as a list**, one line each, so every goal fits the first screen. Goals with a
-  `いまの注力` line come first, starred. Each line shows:
-  - **the outcome first**: the goal's first `指標` line as current / target, the current value
-    large, with ▲ / ▼ when a previous value is written; **指標未設定** when the goal has none;
-  - how that reads — **🟢 worked on** (you wrote in 3 or more threads in the last 7 days),
-    **🟡 little** (some in the last 30 days) or **🔴 not worked on at all** — and those counts;
-  - 🤖 AI only (threads that moved in the last 7 days without you), ⚡ running, 🙋 waiting on you
-    and the due date;
-  - **one line of what comes next**: the focus line, and the first open next action of the first
-    linked project that has one (its status.md "次のアクション", in file order).
-
-  Nothing is open until you tap a goal (which goals are open is remembered per browser).
-- **A tapped goal opens in this order:** first its **conversations** — only the parent threads
-  (a thread whose parent is in the same goal is reached from that parent; `↳ n` says how many
-  started from it), running and waiting-on-you first, finished ones behind a toggle; a tap opens
-  the conversation. Then what can be done (its next actions and the box that adds one or starts
-  work). Then **the goals note's side**: every metric (with its previous value), the focus,
-  done-when, why, the related pages, due, threads started (7 / 30 days), finished (30 days) and a
-  link to the note. **🌳 As a tree** goes down to the tree at that goal, and **📊 Dashboard**
-  comes back.
+- The summary shows the share of threads linked to goals over 7 and 30 days.
+  A warning highlights recent unplaced activity.
+- The flat list shows the active count, optional limit and due dates. Goals with a
+  current focus come first. Cards show progress and the first metric, when available.
+- **This week** picks up to two active goals by impending dates (within seven days), then recorded focus, then past dates. A next milestone named “7 consecutive days” counts back from its deadline inclusively, assuming work has yet to start. The overview keeps note order.
+- When automatic triage is available, **Discuss suggestion** opens a draft linked to
+  the suggested goal. You can still send your edits after the advice refreshes if the
+  discussion target stays the same. See [Review priorities](goals.md#review-priorities)
+  for review frequency, data use and how to recover a draft after a conflict.
+  Confirm **Check with AI** to start a separate conversation comparing logs and conversations.
+- Open a goal to act on the first three tasks or expand the rest by project.
+  Each page offers due date changes, completion and conversation controls. When a project matches the milestone, open its source note.
+  **Review metric with AI** starts a conversation for metrics marked with `?`.
+  The agent is instructed to seek approval before editing.
+- **Review goals with AI** starts a conversation after confirmation, using the normal AI allowance. The agent is instructed to read evidence, suggest tradeoffs and request approval for a specific change before editing. Approval and editing take place in the conversation.
+- Choose **Open** for goal details, tasks, links, milestones and editing.
+  Use **＋ Task** on an active goal to start a thread from the row.
 - **Related pages are links.** `- **参考リンク**: [Growth](https://dash.example.com/growth)` (also
   `ダッシュボード`, `Dashboard`, `Links`; https only, up to 4) opens in a new tab. Pages are no
   longer embedded: a framed page was too narrow to read. An old `frame:` line in the goals config
@@ -1440,40 +1548,16 @@ too. The context shows on the card as 🗃️. A project inside it that no goal 
 the goal and the project appears in the goal's tree marked 🗃️ (no ✕, as it is not on the line).
 A goal that links the project itself always wins over a context link.
 
-Threads bound to a project that no goal links and no linked context holds are listed under
-**Projects outside your focus**;
-the rest under **No goal**. Finished threads stay under their goal for 7 days.
+**All threads and unlinked** groups threads by goal and outside project and includes
+an unlinked branch. Expand a group to see its threads and their children.
+The optional tree shows the Workspace hierarchy.
 
-**Each goal card** shows the done-when, the due date (days left or over), on its title line how
-many threads are ⚡ running and 🙋 waiting on you (also when the goal is folded), ✅ done in the last
-week, ⚠ when its threads have been quiet for 14 days, the open decision cards of its threads (answer
-them in place) and the deliverables they declared.
+**Work outside every goal.** A warning appears when the share of unplaced starts reaches
+the configured threshold (`CCDB_CONSOLE_GOALS_UNPLACED_WARN`, default 30%) or the count
+grew to three or more. A context alone counts as unplaced unless a goal links it.
 
-**A tree under each goal** ([ADR-0033](adr/0033-make-each-workspace-project-a-goal-and-count-unplaced-work.md)).
-Below the card hang its projects, each a goal of its own: the project's definition of done, read
-from the `## ゴール・完了条件` section of its `overview.md` (also `完了条件`, `ゴール`, `目的・ゴール`,
-`達成条件`, `Goal`, `Done when`, `Definition of done`), or **🎯 done-when not written** linking to that
-file; its milestone count; what runs or waits under it; ✕ to unlink. Under each project its threads,
-a child under its parent, then the threads placed on the goal directly. ▾/▸ folds a goal, a project
-or a thread; finished threads wait behind **✅ Show N finished** per branch. Both are remembered per
-browser. Projects with recent threads that no focus goal links are listed as goals of their own
-under **Projects outside your focus**; threads with neither a goal nor a project form the
-**🚫 No goal** branch.
-
-**Work outside every goal.** Under the header a line counts the threads started in the last 7 days
-and how many of them no goal and no project holds (a context alone has no definition of done,
-so it counts as unplaced unless a goal links it),
-against the 7 days before. It turns red when that share reaches 30% (`CCDB_CONSOLE_GOALS_UNPLACED_WARN`
-sets the percent) or the count grew to 3 or more; a tap opens the **No goal** branch.
-
-**Typing is never lost.** The board and the goals refresh every few seconds; the field being typed
-in (a goal form, the start box, a picker's search) stays in place with its text, caret and IME
-composition, and text left in an open form is kept until it is saved or cancelled.
-
-**Start work from a goal.** **＋ Start work on this goal** on a card opens a box: the first line is
-the title, the rest the note, and Ctrl+Enter (or Start) hands it to an agent at once. The new thread
-carries the goal's tag and is bound to the goal's first project, so the agent gets that project's
-Workspace context and working folder. The thread opens straight away.
+**Start work from a goal.** Enter a title on the first line and optional notes below it.
+The new thread carries the goal tag and uses its first linked project when available.
 
 **The agent knows the goal.** While a Console conversation serves a goal (chosen, through its
 project or through its parent), every turn carries a `[GOAL CONTEXT]` block beside the Workspace
@@ -1483,35 +1567,28 @@ progress, and what the parent conversation is doing. Like the Workspace brief it
 activity, not the conversation, and moving the thread to another goal (or to "No goal") changes it
 from the next turn. Threads that live in Discord or Teams do not get it.
 
-**The goal on every thread.** The thread header shows **🧭 Goal: …** (or **🧭 Choose a goal**); one
-tap changes it, like the chip under each row.
+**Thread placement.** Use the header picker to select a goal, choose **No goal**
+to override inherited placement, or choose **Automatic** to remove the override.
+The adjacent button opens the board. Secretary still reads the Goals API for unstarted tasks.
 
-**What waits on you.** Under the buttons, **🙋 n waiting on you** counts the threads whose move it is,
-with one jump per goal or project that holds some. In this view the context and status chips are
-hidden and do not filter.
-
-**Folded sections.** **Projects moving outside your goals** and **Not linked to a goal** are one line
-each until opened (remembered per browser). Each outside project has **Put under a goal ▾**: one tap
-writes the project onto that goal's projects line, and its threads move under the goal. A goal with no
-project and no thread is drawn compact, around its start button.
-
-**Editing.** **＋ Write a goal**, and the card's **•••** menu (edit title / done-when / due, ↑ ↓,
-pause, done, resume), write straight into the note: only the lines an edit is about change, the
-note's `updated:` / `最終更新:` move to today, and a line is added to the enclosing Workspace log. An
-edit made in Obsidian since the view read the note is never overwritten: the Console reloads and asks
-you to try again. Renaming a goal keeps the threads you placed under it.
+**Editing.** Use **＋ Add goal** or **Manage** to edit the note. Reaching the configured
+limit prompts for confirmation. A conflicting edit reloads the board so you can review the
+latest version before retrying. Renaming a goal preserves explicit thread placement.
 
 Pins are unchanged: they order what you touch today; goals say what it is for.
 
 API: `GET /console/api/goals`, `POST /console/api/goals` (`revision` and `op`: `add`, `update`,
 `move`, `state`, `link`, `unlink`), `PUT /console/api/goals/config` (`note`, `limit`).
 
-### Goal tree (preview)
+<a id="goal-tree-preview"></a>
 
-With the goal tree preview on ([ADR-0042](adr/0042-build-the-goal-tree-from-the-workspace-folders.md)),
-each pillar, context and folder row has two AI buttons, and the heading has the same two for the
-whole tree. Each starts one ordinary conversation; while it is open the button becomes a link to
-it, so a second tap never starts a second one.
+### Goal tree
+
+The tree is the default for new note-backed dashboards. Existing [layout choices](goals.md)
+still apply. Choose **🔄 Reconcile all goals** in **AI review and next steps**. Confirm to start the update
+across all goals, even when a filter is active. Tap again to open the existing conversation.
+**Thread activity and tools** contains the whole-tree check. Each pillar, context and folder
+also has its own Check and Update actions. Updating an individual scope asks for confirmation.
 
 - **🔍 Check** ([ADR-0043](adr/0043-check-the-goal-tree-for-notes-and-threads-that-disagree.md)):
   rules find where the notes and the threads disagree (📋 lists them without AI); the agent fixes
@@ -1521,8 +1598,16 @@ it, so a second tap never starts a second one.
   scope, the threads bound to them, the repositories the notes name (read only) and recent daily
   notes, and rewrites what the tree reads — the `## マイルストーン` table (a row counts as done
   only with ✅), the next actions, `最終更新:` and the current position — from evidence only, with
-  one log.md entry per folder. It writes only the notes; anything that needs a decision comes as
-  one decision card.
+  one log.md entry per changed folder. It reviews context tasks in `single-actions.md` and
+  project summaries too. When the detailed list is too large, the agent gets folder paths
+  first and reports any gaps in coverage or delivery. It writes only the notes; anything that needs a decision comes as
+  one decision card. A scope with one folder is one agent. A scope with more than one — usually a
+  pillar or the whole tree, and a context with even one project, because the context's own folder
+  counts — starts as a manager in 👪 parent mode: it hands each project (or two
+  or three related ones, at most 8 children) to a child thread that checks it one at a time —
+  notes, then the repositories it names, threads and daily notes, never trusting the update date
+  alone — and reports how it fits the goal; the manager then reviews each pillar against its
+  done-when (missing or no-longer-needed projects, a realistic due date) and asks one card.
 
 API: `POST /console/api/goals/tree/check` and `POST /console/api/goals/tree/refresh`
 (`{"node": <id> | null, "title"}`); `GET /console/api/goals/tree` answers the open ones as
@@ -1551,21 +1636,45 @@ Workspace instructions, source tasks and log and is instructed to read them and 
 outcome. Replies and child work retain that association. **Start work here** chooses the
 context for the next capture; an existing conversation's picker can set its association too.
 
+In Workspace and Focus, the task text determines what the agent is asked to do.
+**🧑 Prepare only** asks for steps and checks. **⏳ Check status / draft reminder**
+asks for a status check and an unsent draft. If both markers appear, 🧑 takes precedence.
+Finishing either conversation leaves the original task open. Check it off yourself
+when the work is done.
+
+**Review handoff before finishing.** With Workspace available, manual completion opens
+one dialog covering all selected threads. Check the linked
+tasks, owners and earliest open deadline. **Unverified** means the Console could not
+verify a link. Open the source notes to check for missing work. Choose **Go back** to
+correct omissions or **Confirm and finish** to proceed.
+
+To ask the agent to wrap up first, choose **Insert wrap-up prompt** in the relevant
+thread’s section. The dialog closes without finishing any threads. The Console opens
+that thread and appends an English request to its reply box. Choosing a child leaves
+the parent’s draft intact. Repeating the action skips an identical request already
+in the draft.
+
+The request asks the agent to update Obsidian, verify CI and integration, preserve
+uncommitted and untracked files and safely remove the thread’s worktrees before proposing completion.
+You can edit the draft before sending it. Nothing is sent automatically.
+
 **Finishing follows into the notes.** When a human marks an associated item done (the
 ✅ button, `e`, or bulk complete), Console checks off the one open task whose text equals the
 item's note or title — the task a **Run with AI** conversation came from — and records it in
-the log and daily note. With no such task it records the finished conversation instead; a task
-the agent already checked is left alone, and an ambiguous match checks nothing. Reopen (or
+the log and daily note. With no such task it records the finished conversation in the log and
+daily note only, leaving the task file (including its `updated:` date) unchanged. A task the
+agent already checked is left alone, and an ambiguous match checks nothing. Reopen (or
 Undo) unchecks a task finished this way. The response's `workspace` field reports the result,
 and a failed update never blocks the finish. Finishing the open conversation also returns to
-the list, as the back button would, so a phone needs one tap per task.
+the list.
 
 **Workspace work in Focus.** With the Ebi Workspace plugin installed, the 🎯 Focus view also
 shows what the Workspace says to do now, ranked by the plugin's own goodmorning scoring
 (priority × due date, stale projects, recurrence, follow-up dates): the first next action of each
 active project, due follow-ups, and single actions. Each row can be checked off, re-dated (the
 `📅` date is written into the line, before any `🔁` rule) or run with AI, with the same
-revision checks and log/daily-note records as the Workspace view. Today's `## 今日のプラン`
+revision checks and log/daily-note records as the Workspace view. **📝 Note** opens the row's
+source note in the note viewer at the task's line; **✏️ Edit** starts at the same place. Today's `## 今日のプラン`
 from the daily note appears as a folded card, and waiting-for entries whose follow-up date has
 not come are listed beside the waiting threads. Plain `- item` bullets under a project's next
 actions count as open tasks, as they do for goodmorning; checking one off writes `- [x] item`.
@@ -1752,6 +1861,7 @@ Authenticated API routes:
 - `GET /console/api/workspace/document?path=…&name=…` — a supported Workspace document.
 - `POST /console/api/workspace/tasks` — add a task (`path`, `revision`, `text`).
 - `PATCH /console/api/workspace/tasks` — edit a task (`path`, `revision`, `line`, `text`/`done`).
+- `POST /console/api/workspace/handoff` — read the task evidence for a batch of item IDs (`ids`). Before manual completion, the Console shows linked rows, owners, the earliest open deadline and related goals. A Workspace conversation asks the agent to include `<!-- ccdb:ITEM_ID -->` on new or explicitly handed-off task lines. The preview also recognizes a unique task launched from its original note text. Unverified means no matching evidence was found or the preview was unavailable. It does not mean there is no work left. Go back to correct omissions. Automated completion does not show this dialog.
 - `POST /console/api/workspace/run` — start the current open task (`path`, `revision`, `line`).
 - `POST /console/api/workspace/note/ask` — ask the AI about a vault note (`path`, `revision`,
   `text`; `item`: continue a thread the note started).

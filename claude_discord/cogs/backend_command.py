@@ -10,23 +10,19 @@ from discord import app_commands
 from discord.app_commands import Choice
 from discord.ext import commands
 
-from claude_code_core.antigravity_runner import VALID_AGY_EFFORTS
-from claude_code_core.codex_runner import VALID_CODEX_EFFORTS
 from claude_code_core.local_backend import pull_ollama_model, validate_ollama_model_name
-from claude_code_core.pi_runner import VALID_PI_THINKING
 
+# Keep the existing imports available to consumers of this cog.
+from ..backend_options import EFFORT_ORDER as EFFORT_ORDER
+from ..backend_options import SUGGESTED_MODELS as SUGGESTED_MODELS
+from ..backend_options import VALID_EFFORTS, effort_levels, model_suggestions
 from ..backend_settings import (
     ALL_BACKENDS,
     CODEX_STATUS_DEFAULT,
     CODEX_STATUS_MODES,
     BackendSettings,
 )
-from ..model_catalog import (
-    antigravity_model_choices,
-    claude_model_choices,
-    codex_model_choices,
-    pi_model_choices,
-)
+from ._restricted_command import RestrictedCommandMixin
 
 if TYPE_CHECKING:
     from ..backend_factory import BackendFactory
@@ -37,67 +33,30 @@ logger = logging.getLogger(__name__)
 SCOPE_THREAD = "thread"
 SCOPE_GLOBAL = "global"
 
-VALID_EFFORTS: dict[str, frozenset[str]] = {
-    "claude": frozenset({"low", "medium", "high", "xhigh", "max"}),
-    "codex": VALID_CODEX_EFFORTS,
-    "local": VALID_CODEX_EFFORTS,
-    # pi calls this "thinking" and includes an explicit "off".
-    "pi": VALID_PI_THINKING,
-    "antigravity": VALID_AGY_EFFORTS,
-}
-
-EFFORT_ORDER: dict[str, list[str]] = {
-    "claude": ["low", "medium", "high", "xhigh", "max"],
-    "codex": ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
-    "local": ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
-    "pi": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
-    "antigravity": ["low", "medium", "high", "xhigh", "max"],
-}
-
-# Suggestions only: the model fields remain free text.
-SUGGESTED_MODELS: dict[str, list[tuple[str, str]]] = {
-    "claude": [
-        ("haiku", "fastest, cheapest (alias — newest Haiku)"),
-        ("sonnet", "balanced (alias — newest Sonnet)"),
-        ("opus", "most capable (alias — newest Opus)"),
-        ("fable", "token-efficient frontier (alias — newest Fable)"),
-    ],
-    # Fallback only — the live list comes from the Codex CLI's own catalog
-    # (codex_model_choices). Kept short and generation-current so a host that
-    # has never run the CLI still sees something selectable.
-    "codex": [
-        ("gpt-6-astra", "GPT-6-Astra — most capable"),
-        ("gpt-5.6-sol", "GPT-5.6-Sol"),
-        ("gpt-5.5", "GPT-5.5"),
-    ],
-    "local": [
-        ("gpt-oss:120b", "gpt-oss 120B (tool use, needs real VRAM)"),
-        ("qwen3.5:35b", "Qwen3.5 35B"),
-    ],
-    # Fallback only — the live list comes from pi's own on-disk catalog
-    # (pi_model_choices), which is the only place the operator's hand-declared
-    # providers appear. Always fully qualified: pi's bare --model is a fuzzy
-    # pattern, so an unqualified id lets pi pick the provider.
-    "pi": [
-        ("anthropic/claude-opus-5", "Claude Opus 5"),
-        ("openai-codex/gpt-6-astra", "GPT-6-Astra"),
-    ],
-    # Fallback only — the live list comes from `agy models` (antigravity_model_choices).
-    "antigravity": [
-        ("gemini-4-hydrogen-xhigh", "Gemini 4 Hydrogen (XHigh)"),
-        ("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)"),
-        ("gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (Medium)"),
-        ("gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)"),
-    ],
-}
+_SCOPE_DESCRIPTION = (
+    "thread: only this thread; global: server-wide default. "
+    "Default: thread when invoked in a thread, otherwise global."
+)
+_SHORT_SCOPE_DESCRIPTION = (
+    "thread: only this thread; global: server-wide. Default: thread when in thread, else global."
+)
 
 
-def _model_label(model: str | None) -> str:
-    """Human-readable model label; ``None`` means the backend CLI default."""
-    return f"`{model}`" if model else "_(CLI default)_"
+def _scope_choices() -> list[Choice[str]]:
+    return [Choice(name=value, value=value) for value in (SCOPE_THREAD, SCOPE_GLOBAL)]
 
 
-class BackendCommandCog(commands.Cog):
+def _thread_setting(current: str, default: str) -> str:
+    tag = " (thread override)" if current != default else ""
+    return f"🧵 **This thread**: `{current}`{tag}"
+
+
+def _setting_label(value: str | None, backend: str) -> str:
+    label = f"`{value}`" if value else "_(CLI default)_"
+    return f"{label} (for `{backend}`)"
+
+
+class BackendCommandCog(RestrictedCommandMixin, commands.Cog):
     """Backend, model, effort, and engine-status slash commands."""
 
     model_group = app_commands.Group(
@@ -114,45 +73,25 @@ class BackendCommandCog(commands.Cog):
         chat_cog: ClaudeChatCog,
         allowed_user_ids: set[int] | None = None,
     ) -> None:
-        self.bot = bot
-        # Who may change backends, models and effort: the same set as /skill.
-        self._allowed_user_ids = allowed_user_ids
+        super().__init__(bot, allowed_user_ids)
         self._settings = settings
         self._factory = factory
         self._chat_cog = chat_cog
 
-    def _is_authorized(self, user_id: int) -> bool:
-        """Same rule as /skill: ``None`` means every user who can reach the bot."""
-        if self._allowed_user_ids is None:
-            return True
-        return user_id in self._allowed_user_ids
-
-    async def _refuse_unauthorized(self, interaction: discord.Interaction) -> bool:
-        if self._is_authorized(interaction.user.id):
-            return False
-        await interaction.response.send_message(
-            "You don't have permission to use this command.", ephemeral=True
-        )
-        return True
-
-    def _thread_id_or_none(self, interaction: discord.Interaction) -> int | None:
-        channel = interaction.channel
-        if isinstance(channel, discord.Thread):
-            return channel.id
-        return None
-
-    def _resolve_scope(
+    async def _resolve_scope(
         self, interaction: discord.Interaction, requested: str | None
-    ) -> tuple[str, int | None]:
-        """Resolve an explicit scope, or default to thread when in a thread."""
+    ) -> tuple[int | None, str] | None:
+        """Return the target and its label, or reject an unavailable thread scope."""
         thread_id = self._thread_id_or_none(interaction)
-        if requested == SCOPE_GLOBAL:
-            return SCOPE_GLOBAL, None
-        if requested == SCOPE_THREAD:
-            return SCOPE_THREAD, thread_id
-        if thread_id is not None:
-            return SCOPE_THREAD, thread_id
-        return SCOPE_GLOBAL, None
+        if requested == SCOPE_THREAD and thread_id is None:
+            await interaction.response.send_message(
+                "`scope:thread` requires the command to be run inside a thread.",
+                ephemeral=True,
+            )
+            return None
+        if requested == SCOPE_GLOBAL or thread_id is None:
+            return None, "**globally**"
+        return thread_id, f"<#{thread_id}>"
 
     async def _send_install_result(
         self,
@@ -171,12 +110,11 @@ class BackendCommandCog(commands.Cog):
         *,
         backend: str,
         name: str,
-        resolved_scope: str,
         target_thread_id: int | None,
     ) -> None:
         """Persist a model and update the global default runner when applicable."""
         await self._settings.set_model(backend, name, thread_id=target_thread_id)
-        if resolved_scope == SCOPE_GLOBAL and self._chat_cog.runner is not None:
+        if target_thread_id is None and self._chat_cog.runner is not None:
             try:
                 self._chat_cog.runner.model = name  # type: ignore[assignment]
                 logger.info("ClaudeChatCog default runner.model swapped to %s", name)
@@ -191,17 +129,11 @@ class BackendCommandCog(commands.Cog):
     )
     @app_commands.choices(
         name=[Choice(name=backend, value=backend) for backend in ALL_BACKENDS],
-        scope=[
-            Choice(name="thread", value=SCOPE_THREAD),
-            Choice(name="global", value=SCOPE_GLOBAL),
-        ],
+        scope=_scope_choices(),
     )
     @app_commands.describe(
         name="claude, codex, local, or agui. Omit to show current setting.",
-        scope=(
-            "thread: only this thread; global: server-wide default. "
-            "Default: thread when invoked in a thread, otherwise global."
-        ),
+        scope=_SCOPE_DESCRIPTION,
     )
     async def backend_command(
         self,
@@ -222,8 +154,7 @@ class BackendCommandCog(commands.Cog):
             current_global = await self._settings.current_backend(None)
             lines = [f"🧠 **Global backend**: `{current_global}`"]
             if thread_id_now is not None and current_thread is not None:
-                tag = " (thread override)" if current_thread != current_global else ""
-                lines.append(f"🧵 **This thread**: `{current_thread}`{tag}")
+                lines.append(_thread_setting(current_thread, current_global))
             await interaction.response.send_message("\n".join(lines), ephemeral=True)
             return
 
@@ -234,17 +165,14 @@ class BackendCommandCog(commands.Cog):
             )
             return
 
-        resolved_scope, target_thread_id = self._resolve_scope(interaction, scope)
-        if resolved_scope == SCOPE_THREAD and target_thread_id is None:
-            await interaction.response.send_message(
-                "`scope:thread` requires the command to be run inside a thread.",
-                ephemeral=True,
-            )
+        target = await self._resolve_scope(interaction, scope)
+        if target is None:
             return
+        target_thread_id, scope_label = target
 
         await self._settings.set_backend(name, thread_id=target_thread_id)
 
-        if resolved_scope == SCOPE_GLOBAL:
+        if target_thread_id is None:
             try:
                 model = await self._settings.current_model(name, None)
                 new_runner = self._factory.build(backend=name, model=model)
@@ -257,11 +185,6 @@ class BackendCommandCog(commands.Cog):
             except Exception:
                 logger.exception("Failed to swap ClaudeChatCog.runner after /backend change")
 
-        scope_label = (
-            f"<#{target_thread_id}>"
-            if resolved_scope == SCOPE_THREAD and target_thread_id is not None
-            else "**globally**"
-        )
         emoji = {
             "codex": "🌀",
             "local": "🏠",
@@ -288,16 +211,7 @@ class BackendCommandCog(commands.Cog):
     ) -> list[Choice[str]]:
         """Suggest models for the active backend, filtered by typed text."""
         backend = await self._backend_for_autocomplete(interaction)
-        if backend == "claude":
-            suggestions = await claude_model_choices(fallback=SUGGESTED_MODELS["claude"])
-        elif backend == "codex":
-            suggestions = codex_model_choices(fallback=SUGGESTED_MODELS["codex"])
-        elif backend == "pi":
-            suggestions = pi_model_choices(fallback=SUGGESTED_MODELS["pi"])
-        elif backend == "antigravity":
-            suggestions = await antigravity_model_choices(fallback=SUGGESTED_MODELS["antigravity"])
-        else:
-            suggestions = SUGGESTED_MODELS.get(backend, [])
+        suggestions = await model_suggestions(backend)
         current_lower = current.lower()
         choices: list[Choice[str]] = []
         for value, description in suggestions:
@@ -315,11 +229,7 @@ class BackendCommandCog(commands.Cog):
         if await self._refuse_unauthorized(interaction):
             return
         thread_id_now = self._thread_id_or_none(interaction)
-        backend_for_thread = (
-            await self._settings.current_backend(thread_id_now)
-            if thread_id_now is not None
-            else await self._settings.current_backend(None)
-        )
+        backend_for_thread = await self._settings.current_backend(thread_id_now)
         current_thread = (
             await self._settings.current_model(backend_for_thread, thread_id_now)
             if thread_id_now is not None
@@ -330,12 +240,12 @@ class BackendCommandCog(commands.Cog):
             backend_for_global, None
         ) or self._factory.default_model_for(backend_for_global)
         lines = [
-            f"🧠 **Global model**: {_model_label(current_global)} (for `{backend_for_global}`)",
+            f"🧠 **Global model**: {_setting_label(current_global, backend_for_global)}",
         ]
         if thread_id_now is not None:
             resolved_thread = current_thread or self._factory.default_model_for(backend_for_thread)
             lines.append(
-                f"🧵 **This thread**: {_model_label(resolved_thread)} (for `{backend_for_thread}`)"
+                f"🧵 **This thread**: {_setting_label(resolved_thread, backend_for_thread)}"
             )
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
@@ -343,19 +253,11 @@ class BackendCommandCog(commands.Cog):
         name="set",
         description="Select a model for the current backend",
     )
-    @app_commands.choices(
-        scope=[
-            Choice(name="thread", value=SCOPE_THREAD),
-            Choice(name="global", value=SCOPE_GLOBAL),
-        ],
-    )
+    @app_commands.choices(scope=_scope_choices())
     @app_commands.autocomplete(name=_model_name_autocomplete)
     @app_commands.describe(
         name="Model id to select.",
-        scope=(
-            "thread: only this thread; global: server-wide. "
-            "Default: thread when in thread, else global."
-        ),
+        scope=_SHORT_SCOPE_DESCRIPTION,
     )
     async def model_set_command(
         self,
@@ -365,29 +267,18 @@ class BackendCommandCog(commands.Cog):
     ) -> None:
         if await self._refuse_unauthorized(interaction):
             return
-        resolved_scope, target_thread_id = self._resolve_scope(interaction, scope)
-        if resolved_scope == SCOPE_THREAD and target_thread_id is None:
-            await interaction.response.send_message(
-                "`scope:thread` requires the command to be run inside a thread.",
-                ephemeral=True,
-            )
+        target = await self._resolve_scope(interaction, scope)
+        if target is None:
             return
+        target_thread_id, scope_label = target
 
-        backend = await self._settings.current_backend(
-            target_thread_id if resolved_scope == SCOPE_THREAD else None
-        )
+        backend = await self._settings.current_backend(target_thread_id)
         await self._set_model_selection(
             backend=backend,
             name=name,
-            resolved_scope=resolved_scope,
             target_thread_id=target_thread_id,
         )
 
-        scope_label = (
-            f"<#{target_thread_id}>"
-            if resolved_scope == SCOPE_THREAD and target_thread_id is not None
-            else "**globally**"
-        )
         await interaction.response.send_message(
             f"🧠 Model set to `{name}` for `{backend}` {scope_label}. Next session will use it.",
             ephemeral=False,
@@ -397,18 +288,10 @@ class BackendCommandCog(commands.Cog):
         name="install",
         description="Install and select an Ollama model for the local backend",
     )
-    @app_commands.choices(
-        scope=[
-            Choice(name="thread", value=SCOPE_THREAD),
-            Choice(name="global", value=SCOPE_GLOBAL),
-        ],
-    )
+    @app_commands.choices(scope=_scope_choices())
     @app_commands.describe(
         name="Ollama model id to pull and select.",
-        scope=(
-            "thread: only this thread; global: server-wide. "
-            "Default: thread when in thread, else global."
-        ),
+        scope=_SHORT_SCOPE_DESCRIPTION,
     )
     async def model_install_command(
         self,
@@ -418,17 +301,12 @@ class BackendCommandCog(commands.Cog):
     ) -> None:
         if await self._refuse_unauthorized(interaction):
             return
-        resolved_scope, target_thread_id = self._resolve_scope(interaction, scope)
-        if resolved_scope == SCOPE_THREAD and target_thread_id is None:
-            await interaction.response.send_message(
-                "`scope:thread` requires the command to be run inside a thread.",
-                ephemeral=True,
-            )
+        target = await self._resolve_scope(interaction, scope)
+        if target is None:
             return
+        target_thread_id, scope_label = target
 
-        backend = await self._settings.current_backend(
-            target_thread_id if resolved_scope == SCOPE_THREAD else None
-        )
+        backend = await self._settings.current_backend(target_thread_id)
         if backend != "local":
             await interaction.response.send_message(
                 "Model installation is available only for the `local` backend. "
@@ -462,13 +340,7 @@ class BackendCommandCog(commands.Cog):
         await self._set_model_selection(
             backend=backend,
             name=normalized_name,
-            resolved_scope=resolved_scope,
             target_thread_id=target_thread_id,
-        )
-        scope_label = (
-            f"<#{target_thread_id}>"
-            if resolved_scope == SCOPE_THREAD and target_thread_id is not None
-            else "**globally**"
         )
         await self._send_install_result(
             interaction,
@@ -486,7 +358,7 @@ class BackendCommandCog(commands.Cog):
         """Suggest effort levels valid for the active backend, low to high."""
         backend = await self._backend_for_autocomplete(interaction)
         current_lower = current.lower()
-        levels = EFFORT_ORDER.get(backend, sorted(VALID_EFFORTS.get(backend, frozenset())))
+        levels = effort_levels(backend)
         return [
             Choice(name=level, value=level)
             for level in levels
@@ -497,12 +369,7 @@ class BackendCommandCog(commands.Cog):
         name="effort",
         description="Show or set the reasoning effort for the current backend",
     )
-    @app_commands.choices(
-        scope=[
-            Choice(name="thread", value=SCOPE_THREAD),
-            Choice(name="global", value=SCOPE_GLOBAL),
-        ],
-    )
+    @app_commands.choices(scope=_scope_choices())
     @app_commands.autocomplete(level=_effort_level_autocomplete)
     @app_commands.describe(
         level=(
@@ -510,10 +377,7 @@ class BackendCommandCog(commands.Cog):
             "Codex: low/medium/high/xhigh/max/ultra (model-dependent). "
             "Omit to show current."
         ),
-        scope=(
-            "thread: only this thread; global: server-wide. "
-            "Default: thread when in thread, else global."
-        ),
+        scope=_SHORT_SCOPE_DESCRIPTION,
     )
     async def effort_command(
         self,
@@ -529,8 +393,7 @@ class BackendCommandCog(commands.Cog):
             backend_for_global = await self._settings.current_backend(None)
             current_global = await self._settings.current_effort(backend_for_global, None)
             lines = [
-                f"⚡ **Global effort**: {self._effort_label(current_global)} "
-                f"(for `{backend_for_global}`)",
+                f"⚡ **Global effort**: {_setting_label(current_global, backend_for_global)}",
             ]
             if thread_id_now is not None:
                 backend_for_thread = await self._settings.current_backend(thread_id_now)
@@ -538,23 +401,17 @@ class BackendCommandCog(commands.Cog):
                     backend_for_thread, thread_id_now
                 )
                 lines.append(
-                    f"🧵 **This thread**: {self._effort_label(current_thread)} "
-                    f"(for `{backend_for_thread}`)"
+                    f"🧵 **This thread**: {_setting_label(current_thread, backend_for_thread)}"
                 )
             await interaction.response.send_message("\n".join(lines), ephemeral=True)
             return
 
-        resolved_scope, target_thread_id = self._resolve_scope(interaction, scope)
-        if resolved_scope == SCOPE_THREAD and target_thread_id is None:
-            await interaction.response.send_message(
-                "`scope:thread` requires the command to be run inside a thread.",
-                ephemeral=True,
-            )
+        target = await self._resolve_scope(interaction, scope)
+        if target is None:
             return
+        target_thread_id, scope_label = target
 
-        backend = await self._settings.current_backend(
-            target_thread_id if resolved_scope == SCOPE_THREAD else None
-        )
+        backend = await self._settings.current_backend(target_thread_id)
         valid = VALID_EFFORTS.get(backend, frozenset())
         normalized = level.strip().lower()
         if normalized not in valid:
@@ -565,21 +422,11 @@ class BackendCommandCog(commands.Cog):
             return
 
         await self._settings.set_effort(backend, normalized, thread_id=target_thread_id)
-        scope_label = (
-            f"<#{target_thread_id}>"
-            if resolved_scope == SCOPE_THREAD and target_thread_id is not None
-            else "**globally**"
-        )
         await interaction.response.send_message(
             f"⚡ Effort set to `{normalized}` for `{backend}` {scope_label}. "
             "Next session will use it.",
             ephemeral=False,
         )
-
-    @staticmethod
-    def _effort_label(effort: str | None) -> str:
-        """Human-readable effort label; ``None`` means the backend CLI default."""
-        return f"`{effort}`" if effort else "_(CLI default)_"
 
     # ── /engine-status ─────────────────────────────────────────────
 
@@ -589,20 +436,14 @@ class BackendCommandCog(commands.Cog):
     )
     @app_commands.choices(
         mode=[Choice(name=mode, value=mode) for mode in CODEX_STATUS_MODES],
-        scope=[
-            Choice(name="thread", value=SCOPE_THREAD),
-            Choice(name="global", value=SCOPE_GLOBAL),
-        ],
+        scope=_scope_choices(),
     )
     @app_commands.describe(
         mode=(
             "auto: show Codex usage only when it can be fetched; "
             "on: always; off: never. Omit to show current setting."
         ),
-        scope=(
-            "thread: only this thread; global: server-wide default. "
-            "Default: thread when invoked in a thread, otherwise global."
-        ),
+        scope=_SCOPE_DESCRIPTION,
     )
     async def engine_status_command(
         self,
@@ -619,8 +460,7 @@ class BackendCommandCog(commands.Cog):
             lines = [f"🧠 **Global Codex status**: `{current_global}`"]
             if thread_id_now is not None:
                 current_thread = await self._settings.codex_status_mode(thread_id_now)
-                tag = " (thread override)" if current_thread != current_global else ""
-                lines.append(f"🧵 **This thread**: `{current_thread}`{tag}")
+                lines.append(_thread_setting(current_thread, current_global))
             lines.append(
                 f"-# auto = show Codex usage only when reachable (default: "
                 f"`{CODEX_STATUS_DEFAULT}`)."
@@ -635,20 +475,12 @@ class BackendCommandCog(commands.Cog):
             )
             return
 
-        resolved_scope, target_thread_id = self._resolve_scope(interaction, scope)
-        if resolved_scope == SCOPE_THREAD and target_thread_id is None:
-            await interaction.response.send_message(
-                "`scope:thread` requires the command to be run inside a thread.",
-                ephemeral=True,
-            )
+        target = await self._resolve_scope(interaction, scope)
+        if target is None:
             return
+        target_thread_id, scope_label = target
 
         await self._settings.set_codex_status_mode(mode, thread_id=target_thread_id)
-        scope_label = (
-            f"<#{target_thread_id}>"
-            if resolved_scope == SCOPE_THREAD and target_thread_id is not None
-            else "**globally**"
-        )
         await interaction.response.send_message(
             f"🌀 Codex status set to `{mode}` {scope_label}.",
             ephemeral=False,

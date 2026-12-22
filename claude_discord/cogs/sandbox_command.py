@@ -19,6 +19,7 @@ from discord.ext import commands
 from claude_code_core.execution import MODES
 
 from ..execution_settings import ExecutionModeNotAllowedError, ExecutionSettings
+from ._restricted_command import RestrictedCommandMixin
 
 if TYPE_CHECKING:
     from ..database.settings_repo import SettingsRepository
@@ -45,7 +46,7 @@ def describe_modes(settings: ExecutionSettings) -> str:
     return "\n".join(lines)
 
 
-class SandboxCommandCog(commands.Cog):
+class SandboxCommandCog(RestrictedCommandMixin, commands.Cog):
     """The ``/sandbox`` slash command."""
 
     def __init__(
@@ -55,15 +56,8 @@ class SandboxCommandCog(commands.Cog):
         settings_repo: SettingsRepository,
         allowed_user_ids: set[int] | None = None,
     ) -> None:
-        self.bot = bot
+        super().__init__(bot, allowed_user_ids)
         self._settings = ExecutionSettings(settings_repo)
-        # Same rule as /skill: ``None`` means every user who can reach the bot.
-        self._allowed_user_ids = allowed_user_ids
-
-    def _is_authorized(self, user_id: int | None) -> bool:
-        if self._allowed_user_ids is None:
-            return True
-        return user_id is not None and user_id in self._allowed_user_ids
 
     @app_commands.command(
         name="sandbox",
@@ -81,8 +75,7 @@ class SandboxCommandCog(commands.Cog):
         interaction: discord.Interaction,
         mode: str | None = None,
     ) -> None:
-        channel = interaction.channel
-        thread_id = channel.id if isinstance(channel, discord.Thread) else None
+        thread_id = self._thread_id_or_none(interaction)
         message, ephemeral = await self.handle(thread_id, mode, user_id=interaction.user.id)
         await interaction.response.send_message(message, ephemeral=ephemeral)
 

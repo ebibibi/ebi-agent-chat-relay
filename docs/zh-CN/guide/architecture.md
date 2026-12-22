@@ -1,96 +1,102 @@
-# 架构与背景
+# 架构与项目背景
 
-> 若有差异，请以[英文版](../../../README.md)为准。
-
-[中文首页](../README.md) · [上一指南](automation.md)
-
----
+← 返回 [README](../README.md) · [功能指南](features.md) · [功能参考](reference.md) · [快速开始与配置](getting-started.md) · [自动化、调度器与 REST API](automation.md) · **架构与项目背景**
 
 ## 架构
 
 ```
-claude_code_core/          # 与后端无关的共享核心库
-  backend.py               # SessionBackend 协议 + create_backend() 工厂
-  codex_runner.py          # OpenAI Codex CLI 后端
-  runner.py                # Claude CLI 子进程管理器
-  parser.py                # stream-json 事件解析器
-  types.py                 # SDK 消息类型定义
+claude_code_core/          # Shared core library (backend-agnostic)
+  backend.py               # SessionBackend protocol + create_backend() factory
+  codex_runner.py          # OpenAI Codex CLI backend
+  runner.py                # Claude CLI subprocess manager
+  parser.py                # stream-json event parser
+  types.py                 # Type definitions for SDK messages
   models.py                # SQLite schema
-  session_repo.py          # 会话 CRUD
-  lounge_repo.py           # AI 休息室消息 CRUD
-  rewind.py                # 会话回退辅助工具
+  session_repo.py          # Session CRUD
+  thread_search.py         # /search orchestration — summary + body merge, dedupe by thread
+  transcript_search.py     # grep/scan of ~/.claude/projects transcripts + snippet extraction;
+                           # find_transcript() locates one session's file without knowing its cwd
+  lounge_repo.py           # AI Lounge message CRUD
+  rewind.py                # Session rewind helpers
 claude_discord/
-  main.py                  # 独立入口（setup_bridge + 自定义 cog 加载器）
-  cli.py                   # CLI 入口（ccdb setup/start 命令）
-  setup.py                 # setup_bridge() — 一次调用完成 Cog 装配
-  cog_loader.py            # 动态自定义 Cog 加载器（CUSTOM_COGS_DIR）
-  bot.py                   # Discord Bot 类
-  protocols.py             # 共享协议（DrainAware）
+  main.py                  # Standalone entry point (setup_bridge + custom cog loader)
+  cli.py                   # CLI entry point (ccdb setup/start commands)
+  setup.py                 # setup_bridge() — one-call Cog wiring
+  cog_loader.py            # Dynamic custom Cog loader (CUSTOM_COGS_DIR)
+  bot.py                   # Discord Bot class
+  protocols.py             # Shared protocols (DrainAware)
   frontend.py              # DiscordFrontend — resolve/create a conversation by key
   stores.py                # build_session_stores() — every repo, no frontend
-  concurrency.py           # Worktree 指令 + 活跃会话注册表
-  collision.py             # 文件写入跟踪 + 碰撞规则（纯函数，注入时钟）
-  lounge.py                # AI 休息室提示构建器
-  session_view.py          # GET /api/sessions 的跨会话视图（纯合并逻辑）
-  relay.py                 # RelayGuard + 转发提示包装器（跳数/冷却/速率限制）
-  session_sync.py          # CLI 会话发现与导入
-  worktree.py              # WorktreeManager — 安全的 git worktree 生命周期
+  concurrency.py           # Worktree instructions + active session registry
+  collision.py             # File-write tracking + collision rules (pure, clock-injected)
+  lounge.py                # AI Lounge prompt builder
+  session_turns.py         # Console and Teams turn preparation, resume, and dispatch
+  session_view.py          # Cross-session views for GET /api/sessions (pure merge logic)
+  session_slots.py         # Steerable session slot queue (prioritize / defer / pause + auto-resume)
+  relay.py                 # RelayGuard + relay prompt wrapper (hop/duplicate/burst limits)
+  session_sync.py          # CLI session discovery and import
+  worktree.py              # WorktreeManager — safe git worktree lifecycle
   cogs/
-    claude_chat.py         # 交互式聊天（线程创建、消息处理）
-    skill_command.py       # 带自动补全的 /skill 斜杠命令
-    session_manage.py      # /sessions, /sync-sessions, /resume, /resume-info, /sync-settings
-    session_sync.py        # sync-sessions 的线程创建与消息发布逻辑
-    prompt_builder.py      # build_prompt_and_images() — 纯函数，无 Cog/Bot 状态
-    scheduler.py           # 定期 Claude Code 任务执行器
-    webhook_trigger.py     # Webhook → Claude Code 任务执行（CI/CD）
-    auto_upgrade.py        # Webhook → 包升级 + 排空感知重启
-    collision_watch.py     # 通报写入相同文件的会话（60 秒循环）
-    event_processor.py     # EventProcessor — stream-json 事件的状态机
-    run_config.py          # RunConfig 数据类 — 打包所有 CLI 执行参数
-    _run_helper.py         # 薄编排层（run_claude_with_config + shim）
+    claude_chat.py         # Interactive chat (thread creation, message handling)
+    skill_command.py       # /skill slash command with autocomplete
+    _session_command.py    # Shared Discord thread and session checks for slash commands
+    session_manage.py      # /sessions, /search, /sync-sessions, /resume, /resume-info, /sync-settings
+    session_queue.py       # /queue — see and steer the session slot queue
+    session_sync.py        # Thread-creation and message-posting logic for sync-sessions
+    prompt_builder.py      # build_prompt_and_images() — pure function, no Cog/Bot state
+    scheduler.py           # Periodic Claude Code task executor
+    webhook_trigger.py     # Webhook → Claude Code task execution (CI/CD)
+    auto_upgrade.py        # Webhook → package upgrade + drain-aware restart
+    collision_watch.py     # Announces sessions writing the same files (60s loop)
+    event_processor.py     # EventProcessor — state machine for stream-json events
+    run_config.py          # RunConfig dataclass — bundles all CLI execution params
+    _run_helper.py         # Thin orchestration layer (run_claude_with_config + shim)
   claude/
-    runner.py              # 从 claude_code_core 重新导出 ClaudeRunner
-    parser.py              # 从 claude_code_core 重新导出 parse_line
-    types.py               # 从 claude_code_core 重新导出类型定义
+    runner.py              # Re-exports ClaudeRunner from claude_code_core
+    parser.py              # Re-exports parse_line from claude_code_core
+    types.py               # Re-exports type definitions from claude_code_core
   database/
     models.py              # SQLite schema
-    repository.py          # 会话 CRUD
-    task_repo.py           # 定时任务 CRUD
-    ask_repo.py            # 待处理 AskUserQuestion CRUD
-    notification_repo.py   # 定时通知 CRUD
-    lounge_repo.py         # AI 休息室消息 CRUD
-    claims_repo.py         # 建议性资源占用 CRUD（受 TTL 约束）
-    resume_repo.py         # 启动恢复 CRUD（跨 Bot 重启的待恢复项）
-    settings_repo.py       # 每个 guild 的设置
-    frontend_thread_repo.py  # ThreadKey → 会话所在位置
-    inbox_repo.py          # 线程收件箱 CRUD（THREAD_INBOX_ENABLED）
+    repository.py          # Session CRUD
+    task_repo.py           # Scheduled task CRUD
+    ask_repo.py            # Pending AskUserQuestion CRUD
+    notification_repo.py   # Scheduled notification CRUD
+    lounge_repo.py         # AI Lounge message CRUD
+    claims_repo.py         # Advisory resource claim CRUD (TTL-bound)
+    resume_repo.py         # Startup resume CRUD (pending resumes across bot restarts)
+    settings_repo.py       # Per-guild settings
+    frontend_thread_repo.py  # ThreadKey → where the conversation lives
+    inbox_repo.py          # Thread inbox CRUD (THREAD_INBOX_ENABLED)
   discord_ui/
-    status.py              # 表情反应管理器（防抖）
-    chunker.py             # fence 与表格感知的消息拆分
-    embeds.py              # Discord embed 构建器
-    views.py               # 停止按钮和共享 UI 组件
+    status.py              # Emoji reaction manager (debounced)
+    chunker.py             # Fence- and table-aware message splitting
+    embeds.py              # Discord embed builders
+    views.py               # Stop button and shared UI components
     prompt_views.py        # ChoiceView / FormModal — renders the protocol's prompts
-    mentions.py            # user_mention_kwargs() — Claude 因输入暂停时通知请求者
-    ask_bus.py             # AskUserQuestion 通信的事件总线
-    ask_view.py            # AskUserQuestion 的按钮/下拉菜单
-    ask_handler.py         # collect_ask_answers() — AskUserQuestion UI + DB 生命周期
-    streaming_manager.py   # StreamingMessageManager — 防抖的原地消息编辑
-    tool_timer.py          # LiveToolTimer — 长时间运行工具的已用时间计数器
-    thread_dashboard.py    # 显示会话状态的实时固定 embed
-    file_sender.py         # 通过 .ccdb-attachments 发送文件
-    inbox_classifier.py    # classify() — 轻量的 claude -p 调用给会话打标签
-    thread_renamer.py      # suggest_title() — 用于自动线程命名的后台 claude -p 调用
+    mentions.py            # user_mention_kwargs() — notify requester when Claude pauses for input
+    ask_bus.py             # Event bus for AskUserQuestion communication
+    ask_view.py            # Buttons/Select Menus for AskUserQuestion
+    ask_handler.py         # collect_ask_answers() — AskUserQuestion UI + DB lifecycle
+    streaming_manager.py   # StreamingMessageManager — debounced in-place message edits
+    tool_timer.py          # LiveToolTimer — elapsed time counter for long-running tools
+    thread_dashboard.py    # Live pinned embed showing session states
+    slot_views.py          # Queue buttons/menus (⏫ / ⏬ / ⏸) for the waiting message and /queue
+    file_sender.py         # File delivery via .ccdb-attachments
+    inbox_classifier.py    # classify() — lightweight claude -p call to label sessions
+    thread_renamer.py      # suggest_title() — background claude -p call for auto thread naming
   ext/
-    api_server.py          # REST API（可选，需要 aiohttp）
-    ingest_manifest.py     # 将 attachments_manifest 与实际送达的文件进行核对
+    api_server.py          # REST API (optional, requires aiohttp)
+    ingest_manifest.py     # Reconciles attachments_manifest against delivered files
+    teams_sync.py          # have/want negotiation behind /api/teams/sync (plan + push)
+    teams_store.py         # TeamsVaultStore — one file per message, chain.jsonl, _history/
   utils/
-    logger.py              # 日志设置
+    logger.py              # Logging setup
 examples/
-  ebibot/                  # 真实世界示例：带自定义 Cog 的个人 Bot
+  ebibot/                  # Real-world example: personal bot with custom Cogs
     cogs/
-      reminder.py          # /remind 斜杠命令 + 定时通知
-      auto_upgrade.py      # 通过 GitHub webhook 自我更新
-      docs_sync.py         # 推送时自动翻译文档
+      reminder.py          # /remind slash command + scheduled notifications
+      auto_upgrade.py      # Self-update via GitHub webhook
+      docs_sync.py         # Auto-translate docs on push
 ```
 
 ### 设计理念
@@ -100,9 +106,7 @@ examples/
 - **Discord 作为胶水** — Discord 提供 UI、线程、反应、webhook 和持久通知；无需自定义前端
 - **框架而非应用** — 作为包安装，向你现有的 Bot 添加 Cog，通过代码配置
 - **零代码可扩展性** — 无需触碰源代码即可添加定时任务和 webhook 触发器
-- **简单即安全** — 约 8000 行可审计的 Python；仅 subprocess exec，无 shell 扩展
-
----
+- **化繁为简，保障安全** — 约 8000 行可审计的 Python，仅通过子进程直接执行，无 shell 展开
 
 ## 测试
 
@@ -111,8 +115,6 @@ uv run pytest tests/ -v --cov=claude_discord
 ```
 
 1690+ 个测试覆盖解析器、分块器、仓库、runner、流式传输、webhook 触发器、自动升级（包括 `/upgrade` 斜杠命令、线程内调用和审批按钮）、REST API、AskUserQuestion UI、线程仪表板、定时任务、会话同步、AI 休息室、跨会话可观测性、资源占用、会话间转发、启动恢复、模型切换、压缩检测、TodoWrite 进度 embed、自定义 Cog 加载器、权限/elicitation/计划模式事件解析、线程收件箱分类、每线程锁行为、SessionBackend 协议、CodexRunner、后端工厂，以及跨后端会话归属。
-
----
 
 ## 本项目的构建方式
 
@@ -127,22 +129,20 @@ uv run pytest tests/ -v --cov=claude_discord
 
 项目于 2026-02-18 启动，并通过与 Claude Code 的迭代对话不断演进。
 
----
-
 ## 实际案例
 
-**[`examples/ebibot/`](../../../examples/ebibot/)** — 一个基于此框架构建的个人 Discord Bot，就包含在本仓库中。它展示了自定义 Cog 加载器，包含：
+**[`examples/ebibot/`](../../../examples/ebibot)** — 一个基于此框架构建的个人 Discord Bot，就包含在本仓库中。它展示了自定义 Cog 加载器，包含：
 
 - **ReminderCog** — `/remind HH:MM "message"` 斜杠命令 + 30 秒发送循环
 - **AutoUpgradeCog** — 通过 GitHub webhook + systemctl restart 自我更新
 - **DocsSyncCog** — 通过 webhook 在推送时自动翻译文档
 - **AlertResponderCog** — 通用告警监控 Cog；监视一个可配置来源并向 Discord 发布带严重程度注释的通知
+- **JobFailureTriageCog** — 接收调度器的任务失败嵌入消息并启动分流会话
+- **ThreadCompletionCog** — 删除线程表示工作完成。由于线程消息已消失，系统根据会话记录批量归档删除事件，生成书面记录。内容和去向由外部提示文件（`THREAD_COMPLETION_PROMPT_FILE`）决定，独立于 Cog。运行 `/thread-completion on` 才会开启记录，环境变量仅决定是否提供该开关
 
 运行方式：`ccdb start --cogs-dir examples/ebibot/cogs/`
 
 > EbiBot 的自定义 Cog 此前维护在一个[独立仓库](https://github.com/ebibibi/discord-bot)中。它们现在共置于此处，以便 Claude Code 始终对框架和定制内容都拥有完整上下文——防止意外的功能重复。
-
----
 
 ## 灵感来源
 
@@ -153,6 +153,4 @@ uv run pytest tests/ -v --cov=claude_discord
 
 ---
 
-## 许可证
-
-MIT
+[功能指南](features.md) · [功能参考](reference.md) · [快速开始与配置](getting-started.md) · [自动化、调度器与 REST API](automation.md) · **架构与项目背景**

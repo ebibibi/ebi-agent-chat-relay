@@ -32,10 +32,6 @@ window.ConsoleSituation = (() => {
   };
   const L = () => STRINGS[document.documentElement.lang === "ja" ? "ja" : "en"];
 
-  const cache = new Map(); // item id -> {at, data}
-  const pending = new Set();
-  const reports = new Map(); // item id -> {version, text}: the latest agent message, shortened
-  const reportsPending = new Set();
   let tab = "chat";
   let view = "situation"; // or "files" / "html": only the files (or HTML) the family's threads attached
   const FILE_VIEWS = ["files", "html"];
@@ -47,40 +43,8 @@ window.ConsoleSituation = (() => {
     if (current) render(current);
   };
 
-  async function load(id) {
-    if (pending.has(id)) return;
-    const hit = cache.get(id);
-    if (hit && Date.now() - hit.at < REFRESH_MS) return;
-    pending.add(id);
-    try {
-      const data = await api(`/items/${encodeURIComponent(id)}/situation`);
-      const before = JSON.stringify(cache.get(id)?.data);
-      cache.set(id, { at: Date.now(), data });
-      if (JSON.stringify(data) !== before) redrawOpen();
-    } catch {
-      // Measured parts still show; the next poll tries again.
-      cache.set(id, { at: Date.now(), data: cache.get(id)?.data || null });
-    } finally {
-      pending.delete(id);
-    }
-  }
-
-  // Latest report of each member, refetched only when the board says the thread moved.
-  const version = (i) => `${i.last_activity_at || ""}|${i.status}|${Boolean(i.running)}`;
-  async function loadReports(members) {
-    const wanted = members.filter((i) => i.thread_id && !reportsPending.has(i.id) &&
-      reports.get(i.id)?.version !== version(i)).slice(0, Math.max(0, 3 - reportsPending.size));
-    if (!wanted.length) return;
-    await Promise.allSettled(wanted.map(async (i) => {
-      reportsPending.add(i.id);
-      try {
-        const data = await api(`/items/${encodeURIComponent(i.id)}/messages?limit=20`);
-        reports.set(i.id, { version: version(i), text: window.ConsoleFamily.excerpt(data.messages || []) });
-      } catch { reports.set(i.id, { version: version(i), text: "" }); }
-      finally { reportsPending.delete(i.id); }
-    }));
-    redrawOpen();
-  }
+  const records = window.ConsoleFamily.itemCache("situation", REFRESH_MS, redrawOpen);
+  const reports = window.ConsoleFamily.reportCache(redrawOpen);
 
   // The thread whose record to show: a parent writes its own, a leaf shows its root's.
   function recordHolder(item, family) {
@@ -296,6 +260,29 @@ window.ConsoleSituation = (() => {
   }
 
   // Called from renderDetail on every redraw; rebuilds only when something it shows changed.
+  // Only the current conversation's requests belong here. The panel also covers siblings.
+  function chatCards(cards) {
+    const box = $("msgs");
+    if (!box) return;
+    let slot = $("chat-cards");
+    if (!cards.length) {
+      if (slot) { slot.remove(); updateJump(); }
+      return;
+    }
+    const secretary = window.ConsoleSecretary;
+    const key = JSON.stringify([LANG, cards, secretary.stateKey()]);
+    if (slot?.dataset.key === key) return;
+    const follow = !slot && nearBottom(box);
+    if (!slot) {
+      slot = h("ul", { id: "chat-cards", class: "sec-cards" });
+      box.append(slot);
+    }
+    slot.dataset.key = key;
+    secretary.replaceContent(slot, ...cards.map((card) => secretary.card(card)));
+    if (follow) box.scrollTop = box.scrollHeight;
+    updateJump();
+  }
+
   function render(item) {
     const body = $("d-body"), side = $("d-side");
     if (!body || !side) return;
@@ -303,15 +290,17 @@ window.ConsoleSituation = (() => {
     const family = window.ConsoleFamily.model(state.items, item.id) || { root: item, parent: null, rows: [] };
     const inFamily = Boolean(family.parent || family.rows.length);
     const holder = family ? recordHolder(item, family) : item;
-    if (holder.thread_id) load(holder.id);
+    if (holder.thread_id) records.load(holder.id);
     if (family.root.thread_id) window.ConsoleDeliverables.load(family.root.id);
     const produced = window.ConsoleDeliverables.entries(family.root.id);
-    const data = cache.get(holder.id)?.data || null;
+    const data = records.get(holder.id) || null;
     const situation = data && data.situation;
     const written = Boolean(situation && (situation.asks.length || situation.doing.length || situation.decided.length));
     // Any thread with an open decision request shows it here, family or not (#1396).
     const own = new Set(item.thread_id ? [item.thread_id] : []);
-    const ownCards = window.ConsoleSecretary.cardsFor(own).length + window.ConsoleSecretary.deferredFor(own).length;
+    const active = window.ConsoleSecretary.cardsFor(own);
+    chatCards(active);
+    const ownCards = active.length + window.ConsoleSecretary.deferredFor(own).length;
     const show = Boolean(inFamily || written || ownCards || produced.length);
     // Alone and with nothing written: only the cards, no empty "running" or "decided".
     const cardsOnly = !inFamily && !written;
@@ -327,7 +316,7 @@ window.ConsoleSituation = (() => {
     paintRail(side, count(m));
     paintFilesRail(files);
     if (hidden) return;
-    loadReports(m.members);
+    reports.load(m.members);
     window.ConsoleSituationReply.render(
       m.members.map((i) => ({ item: i, role: i.id === m.root.id ? "parent" : "child" })), holder.id);
     // A thread on its own already has its reply box under the conversation.

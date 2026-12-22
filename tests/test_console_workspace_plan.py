@@ -11,11 +11,10 @@ import pytest
 from claude_discord.console import workspace_plan as plan_module
 from claude_discord.console.workspace import Workspace
 from claude_discord.console.workspace_plan import WorkspacePlan, discover_plugin, today_plan
-from tests.test_console_conversations import AUTH
-from tests.test_console_conversations import env as conversation_env
+from tests.console_sessions import AUTH
+from tests.console_sessions import env as env
 from tests.test_console_workspace import notes as workspace_notes
 
-env = conversation_env
 notes = workspace_notes
 
 # A stand-in with the same public shape as the plugin's scripts/workspace_scanner.py.

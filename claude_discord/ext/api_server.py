@@ -31,7 +31,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 from urllib.parse import urlsplit
 
 from aiohttp import web
@@ -49,6 +49,7 @@ from ..discord_ui.file_sender import send_file_blobs
 from ..lounge import length_hint
 from ..notice_kinds import Notice, NoticeError, parse_notice
 from ..relay import MODE_INTERRUPT, MODE_QUEUE, VALID_MODES, RelayGuard, build_relay_prompt
+from ..server_shutdown import STOP_GRACE_SECONDS
 from ..session_view import STATE_HISTORY, STATE_RUNNING, build_session_views
 from ..teams_exporter import REPLY_DRAFT_PRIORITY, TEAMS_EXPORTER_TAG, is_reply_draft_request
 from ..thread_marker import (
@@ -75,12 +76,15 @@ from .decision_api import (
 )
 from .entra_auth import EntraTokenVerifier, looks_like_jwt
 from .git_push_api import handle_git_push
+from .pages_api import handle_actions as handle_board_actions
 from .pages_api import (
     handle_add_item,
     handle_delete_page,
+    handle_get_board,
     handle_list_cards,
     handle_list_items,
     handle_list_pages,
+    handle_put_board,
     handle_put_page,
     handle_resolve_item,
     handle_upload_file,
@@ -93,6 +97,7 @@ from .parent_notify import (
 )
 from .parent_notify import default_enabled as notify_default_enabled
 from .parent_notify import parse_opt_in as parse_notify_opt_in
+from .request_data import path_thread_id, read_json
 from .restart_api import handle_cancel_restart, handle_get_restart, handle_reserve_restart
 from .situation_api import handle_get_situation, handle_put_situation
 from .switches_api import (
@@ -114,6 +119,7 @@ if TYPE_CHECKING:
     from claude_code_core.attention import AttentionParams
     from claude_code_core.attention_repo import HumanActivityRepository
 
+    from ..cogs.claude_chat import ClaudeChatCog
     from ..database.claims_repo import ClaimRepository
     from ..database.decision_repo import DecisionRequestRepository
     from ..database.ingest_repo import IngestResultRepository
@@ -173,6 +179,20 @@ _MAX_THREAD_MESSAGE_CHARS = 2000
 _MAX_RELAY_TEXT_CHARS = 4000
 
 
+_TASK_REPO_UNAVAILABLE = "SchedulerCog not configured (task_repo is None)"
+_LOUNGE_REPO_UNAVAILABLE = "AI Lounge not configured (lounge_repo is None)"
+_WAIT_REPO_UNAVAILABLE = "wait_repo is not configured"
+_CLAIMS_REPO_UNAVAILABLE = "claims_repo is not configured"
+_SESSION_REPO_UNAVAILABLE = "session_repo is not configured"
+_INGEST_REPO_UNAVAILABLE = "Ingest result retrieval not configured (ingest_repo is None)"
+_SUMMARY_REPO_UNAVAILABLE = "Thread summaries not configured (summary_repo is None)"
+_RESUME_REPO_UNAVAILABLE = "PendingResumeRepository not configured (resume_repo is None)"
+
+
+def _unavailable(message: str) -> web.Response:
+    return web.json_response({"error": message}, status=503)
+
+
 def _serialize_thread_message(message: Any) -> dict[str, object]:
     """Reduce a discord.Message to the fields another session needs."""
     content = str(getattr(message, "content", "") or "")
@@ -217,6 +237,38 @@ def _safe_attachment_name(raw: object, index: int) -> str:
     return name or f"attachment_{index}"
 
 
+def _spawn_id(data: dict[str, Any], field: str) -> int | None:
+    """Parse an optional positive identifier at its place in the validation order."""
+    raw = data.get(field)
+    if raw is None:
+        return None
+    try:
+        value = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{field} must be an integer") from exc
+    if value <= 0:
+        raise ValueError(f"{field} must be positive")
+    return value
+
+
+def _decode_attachment(att: object, index: int, remaining: int) -> tuple[str, bytes] | web.Response:
+    """Decode one file so ingest can persist it before processing the next one."""
+    if not isinstance(att, dict):
+        return web.json_response({"error": f"Attachment {index} must be an object"}, status=400)
+    data = att.get("data")
+    if not data:
+        return web.json_response({"error": f"Attachment {index} missing 'data'"}, status=400)
+    try:
+        blob = base64.b64decode(str(data), validate=True)
+    except (binascii.Error, ValueError):
+        return web.json_response(
+            {"error": f"Attachment {index} has invalid base64 'data'"}, status=400
+        )
+    if len(blob) > remaining:
+        return web.json_response({"error": "Attachments exceed total size limit"}, status=413)
+    return _safe_attachment_name(att.get("filename"), index), blob
+
+
 def _decode_spawn_attachments(
     attachments: object,
 ) -> tuple[list[tuple[str, bytes]], web.Response | None]:
@@ -238,25 +290,13 @@ def _decode_spawn_attachments(
         )
 
     decoded: list[tuple[str, bytes]] = []
-    total = 0
+    remaining = _MAX_SPAWN_TOTAL_BYTES
     for i, att in enumerate(attachments):
-        if not isinstance(att, dict):
-            return [], web.json_response({"error": f"Attachment {i} must be an object"}, status=400)
-        data_b64 = att.get("data")
-        if not data_b64:
-            return [], web.json_response({"error": f"Attachment {i} missing 'data'"}, status=400)
-        try:
-            blob = base64.b64decode(str(data_b64), validate=True)
-        except (binascii.Error, ValueError):
-            return [], web.json_response(
-                {"error": f"Attachment {i} has invalid base64 'data'"}, status=400
-            )
-        total += len(blob)
-        if total > _MAX_SPAWN_TOTAL_BYTES:
-            return [], web.json_response(
-                {"error": "Attachments exceed total size limit"}, status=413
-            )
-        decoded.append((_safe_attachment_name(att.get("filename"), i), blob))
+        file = _decode_attachment(att, i, remaining)
+        if isinstance(file, web.Response):
+            return [], file
+        decoded.append(file)
+        remaining -= len(file[1])
     return decoded, None
 
 
@@ -307,6 +347,18 @@ class _ReplyLink:
     base_mid: str | None = None
     draft_path: Path | None = None
     reason: str = ""
+
+
+class _TaskPatch(TypedDict, total=False):
+    """Only submitted fields change. For backend and model, null clears a pin."""
+
+    prompt: str
+    interval_seconds: int
+    working_dir: str
+    anchor_hour: int | None
+    anchor_minute: int | None
+    backend: str | None
+    model: str | None
 
 
 class ApiServer:
@@ -506,6 +558,10 @@ class ApiServer:
         self.app.router.add_get("/api/waits", self.list_waits)
         self.app.router.add_delete("/api/waits/{id}", self.cancel_wait)
         # Cross-session observability routes (requires session_repo)
+        from ..console.board_share import BoardShares
+
+        self.board_shares = BoardShares()
+        self.app.router.add_post("/api/threads/{thread}/board-snapshot", self.board_shares.take)
         self.app.router.add_get("/api/sessions", self.list_sessions)
         self.app.router.add_get("/api/slots", self.list_slots)
         self.app.router.add_post("/api/slots/{thread_id}/{action}", self.slot_action)
@@ -522,6 +578,10 @@ class ApiServer:
         self.app.router.add_get("/api/pages", self.list_pages)
         self.app.router.add_put("/api/pages/{slug}", self.put_page)
         self.app.router.add_delete("/api/pages/{slug}", self.delete_page)
+        self.app.router.add_get("/api/pages/{slug}/actions", self.page_actions)
+        self.app.router.add_patch("/api/pages/{slug}/actions/{key}", self.page_actions)
+        self.app.router.add_get("/api/pages/{slug}/board", self.get_page_board)
+        self.app.router.add_put("/api/pages/{slug}/board", self.put_page_board)
         self.app.router.add_get("/api/pages/{slug}/items", self.list_page_items)
         self.app.router.add_get("/api/pages/{slug}/cards", self.list_page_cards)
         self.app.router.add_post("/api/pages/{slug}/items", self.add_page_item)
@@ -694,7 +754,7 @@ class ApiServer:
 
     async def start(self) -> None:
         """Start the API server."""
-        self._runner = web.AppRunner(self.app)
+        self._runner = web.AppRunner(self.app, shutdown_timeout=STOP_GRACE_SECONDS)
         await self._runner.setup()
         site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
         await site.start()
@@ -726,7 +786,7 @@ class ApiServer:
                 self.ingest_port,
             )
             return
-        self._ext_runner = web.AppRunner(self.external_app)
+        self._ext_runner = web.AppRunner(self.external_app, shutdown_timeout=STOP_GRACE_SECONDS)
         await self._ext_runner.setup()
         ext_site = web.TCPSite(
             self._ext_runner, self.ingest_host, self.ingest_port, reuse_address=True
@@ -798,10 +858,9 @@ class ApiServer:
 
     async def notify(self, request: web.Request) -> web.Response:
         """POST /api/notify — send an immediate notification."""
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         message = data.get("message")
         if not message:
@@ -1043,10 +1102,9 @@ class ApiServer:
         """
         from ..core_events import CoreEvent, event_bus, valid_kind
 
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
         if not isinstance(data, dict):
             return web.json_response({"error": "body must be a JSON object"}, status=400)
         kind = data.get("kind")
@@ -1092,10 +1150,9 @@ class ApiServer:
 
     async def schedule(self, request: web.Request) -> web.Response:
         """POST /api/schedule — schedule a notification for later."""
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         message = data.get("message")
         scheduled_at = data.get("scheduled_at")
@@ -1149,15 +1206,6 @@ class ApiServer:
     # Scheduled task endpoints (/api/tasks)
     # ------------------------------------------------------------------
 
-    def _require_task_repo(self) -> web.Response | None:
-        """Return a 503 response if task_repo is not configured."""
-        if self.task_repo is None:
-            return web.json_response(
-                {"error": "SchedulerCog not configured (task_repo is None)"},
-                status=503,
-            )
-        return None
-
     @staticmethod
     def _parse_anchor_time(raw: str | None) -> tuple[int | None, int | None]:
         """Parse ``"HH:MM"`` into (hour, minute).  Returns (None, None) if absent."""
@@ -1195,12 +1243,11 @@ class ApiServer:
                 ``gpt-6-astra`` means nothing to the Claude CLI. Omit it and
                 the pinned backend uses its configured ``/model``.
         """
-        if err := self._require_task_repo():
-            return err
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        if self.task_repo is None:
+            return _unavailable(_TASK_REPO_UNAVAILABLE)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         for field in ("name", "prompt", "interval_seconds", "channel_id"):
             if not data.get(field):
@@ -1243,7 +1290,7 @@ class ApiServer:
             return web.json_response({"error": "interval_seconds must be an integer"}, status=400)
 
         try:
-            task_id = await self.task_repo.create(  # type: ignore[union-attr]
+            task_id = await self.task_repo.create(
                 name=str(data["name"]),
                 prompt=str(data["prompt"]),
                 interval_seconds=interval_seconds,
@@ -1279,21 +1326,21 @@ class ApiServer:
 
     async def list_tasks(self, request: web.Request) -> web.Response:
         """GET /api/tasks — list all registered tasks."""
-        if err := self._require_task_repo():
-            return err
-        tasks = await self.task_repo.get_all()  # type: ignore[union-attr]
+        if self.task_repo is None:
+            return _unavailable(_TASK_REPO_UNAVAILABLE)
+        tasks = await self.task_repo.get_all()
         return web.json_response({"tasks": tasks})
 
     async def delete_task(self, request: web.Request) -> web.Response:
         """DELETE /api/tasks/{id} — remove a scheduled task."""
-        if err := self._require_task_repo():
-            return err
+        if self.task_repo is None:
+            return _unavailable(_TASK_REPO_UNAVAILABLE)
         try:
             task_id = int(request.match_info["id"])
         except (ValueError, KeyError):
             return web.json_response({"error": "Invalid ID"}, status=400)
 
-        deleted = await self.task_repo.delete(task_id)  # type: ignore[union-attr]
+        deleted = await self.task_repo.delete(task_id)
         if deleted:
             return web.json_response({"status": "deleted"})
         return web.json_response({"error": "Task not found"}, status=404)
@@ -1315,24 +1362,23 @@ class ApiServer:
                 still pinned is rejected rather than silently stranding it.
             next_run_at: float (epoch) — manual schedule reset
         """
-        if err := self._require_task_repo():
-            return err
+        if self.task_repo is None:
+            return _unavailable(_TASK_REPO_UNAVAILABLE)
         try:
             task_id = int(request.match_info["id"])
         except (ValueError, KeyError):
             return web.json_response({"error": "Invalid ID"}, status=400)
 
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         updated = False
         if "enabled" in data:
-            result = await self.task_repo.set_enabled(task_id, enabled=bool(data["enabled"]))  # type: ignore[union-attr]
+            result = await self.task_repo.set_enabled(task_id, enabled=bool(data["enabled"]))
             updated = updated or result
 
-        patch_kwargs: dict[str, object] = {}
+        patch_kwargs: _TaskPatch = {}
         if "prompt" in data:
             patch_kwargs["prompt"] = str(data["prompt"])
         if "interval_seconds" in data:
@@ -1357,7 +1403,7 @@ class ApiServer:
         # task ends up with, not as the fields this request happens to carry, so
         # dropping the backend out from under a stored model is caught too.
         if "backend" in data or "model" in data:
-            task = await self.task_repo.get(task_id)  # type: ignore[union-attr]
+            task = await self.task_repo.get(task_id)
             if task is None:
                 return web.json_response({"error": "Task not found"}, status=404)
             effective_backend = task.get("backend")
@@ -1378,12 +1424,12 @@ class ApiServer:
                 return web.json_response({"error": _MODEL_WITHOUT_BACKEND_ERROR}, status=400)
 
         if patch_kwargs:
-            result = await self.task_repo.update(task_id, **patch_kwargs)  # type: ignore[union-attr]
+            result = await self.task_repo.update(task_id, **patch_kwargs)
             updated = updated or result
 
         # Manual next_run_at override
         if "next_run_at" in data:
-            await self.task_repo._db_execute(  # type: ignore[union-attr]
+            await self.task_repo._db_execute(
                 "UPDATE scheduled_tasks SET next_run_at = ? WHERE id = ?",
                 (float(data["next_run_at"]), task_id),
             )
@@ -1397,37 +1443,23 @@ class ApiServer:
     # AI Lounge endpoints (/api/lounge)
     # ------------------------------------------------------------------
 
-    def _require_lounge_repo(self) -> web.Response | None:
-        """Return a 503 response if lounge_repo is not configured."""
-        if self.lounge_repo is None:
-            return web.json_response(
-                {"error": "AI Lounge not configured (lounge_repo is None)"},
-                status=503,
-            )
-        return None
-
-    def _require_wait_repo(self) -> web.Response | None:
-        if self.wait_repo is None:
-            return web.json_response({"error": "wait_repo is not configured"}, status=503)
-        return None
-
     async def create_wait(self, request: web.Request) -> web.Response:
         """POST /api/waits — resume this thread when a probe says done (see wait_api)."""
-        if err := self._require_wait_repo():
-            return err
-        return await handle_create_wait(request, self.wait_repo, self.session_repo)  # type: ignore[arg-type]
+        if self.wait_repo is None:
+            return _unavailable(_WAIT_REPO_UNAVAILABLE)
+        return await handle_create_wait(request, self.wait_repo, self.session_repo)
 
     async def list_waits(self, request: web.Request) -> web.Response:
         """GET /api/waits — active waits, optionally for one thread."""
-        if err := self._require_wait_repo():
-            return err
-        return await handle_list_waits(request, self.wait_repo)  # type: ignore[arg-type]
+        if self.wait_repo is None:
+            return _unavailable(_WAIT_REPO_UNAVAILABLE)
+        return await handle_list_waits(request, self.wait_repo)
 
     async def cancel_wait(self, request: web.Request) -> web.Response:
         """DELETE /api/waits/{id} — cancel an active wait."""
-        if err := self._require_wait_repo():
-            return err
-        return await handle_cancel_wait(request, self.wait_repo)  # type: ignore[arg-type]
+        if self.wait_repo is None:
+            return _unavailable(_WAIT_REPO_UNAVAILABLE)
+        return await handle_cancel_wait(request, self.wait_repo)
 
     async def reserve_restart(self, request: web.Request) -> web.Response:
         """POST /api/restart — hold the queue and restart once idle (see restart_api)."""
@@ -1455,8 +1487,8 @@ class ApiServer:
         Query params:
             limit: Maximum number of messages to return (default 10, max 50).
         """
-        if err := self._require_lounge_repo():
-            return err
+        if self.lounge_repo is None:
+            return _unavailable(_LOUNGE_REPO_UNAVAILABLE)
 
         try:
             raw_limit = request.rel_url.query.get("limit", "10")
@@ -1464,7 +1496,7 @@ class ApiServer:
         except ValueError:
             return web.json_response({"error": "limit must be an integer"}, status=400)
 
-        messages = await self.lounge_repo.get_recent(limit=limit)  # type: ignore[union-attr]
+        messages = await self.lounge_repo.get_recent(limit=limit)
         return web.json_response(
             {
                 "messages": [
@@ -1490,13 +1522,12 @@ class ApiServer:
         The message is stored in SQLite and forwarded to the configured
         lounge Discord channel (if lounge_channel_id is set).
         """
-        if err := self._require_lounge_repo():
-            return err
+        if self.lounge_repo is None:
+            return _unavailable(_LOUNGE_REPO_UNAVAILABLE)
 
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         message = data.get("message", "").strip()
         if not message:
@@ -1511,7 +1542,7 @@ class ApiServer:
             with contextlib.suppress(ValueError, TypeError):
                 thread_id = int(raw_thread_id)
 
-        stored = await self.lounge_repo.post(message=message, label=label, thread_id=thread_id)  # type: ignore[union-attr]
+        stored = await self.lounge_repo.post(message=message, label=label, thread_id=thread_id)
 
         # Forward to Discord lounge channel if configured
         if self.lounge_channel_id:
@@ -1558,15 +1589,13 @@ class ApiServer:
         Returns 202 when delivered (Claude runs in the background), 429 when
         the relay guard refuses (hop/duplicate/pair burst/sender burst), 404 for unknown threads.
         """
-        try:
-            thread_id = int(request.match_info["thread_id"])
-        except (ValueError, KeyError):
-            return web.json_response({"error": "Invalid thread_id"}, status=400)
+        thread_id = path_thread_id(request)
+        if isinstance(thread_id, web.Response):
+            return thread_id
 
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         text = str(data.get("text") or "").strip()
         if not text:
@@ -1660,8 +1689,6 @@ class ApiServer:
 
         if getattr(self.bot, "headless", False) is True:
             return web.json_response({"error": "Console conversation not found"}, status=404)
-
-        from ..cogs.claude_chat import ClaudeChatCog
 
         cog: ClaudeChatCog | None = self.bot.cogs.get("ClaudeChatCog")  # type: ignore[assignment]
         if cog is None:
@@ -1762,15 +1789,6 @@ class ApiServer:
             status=202,
         )
 
-    def _require_claims_repo(self) -> web.Response | None:
-        """Return a 503 response if claims_repo is not configured."""
-        if self.claims_repo is None:
-            return web.json_response(
-                {"error": "claims_repo is not configured"},
-                status=503,
-            )
-        return None
-
     def _claim_json(self, claim: object) -> dict[str, object]:
         """Serialize a Claim, annotating the holder so 409s are actionable."""
         thread_id = getattr(claim, "thread_id", None)
@@ -1806,12 +1824,11 @@ class ApiServer:
         Returns 201 when acquired or renewed, 409 when another live thread
         holds it (body carries the holder, its state and its note).
         """
-        if err := self._require_claims_repo():
-            return err
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        if self.claims_repo is None:
+            return _unavailable(_CLAIMS_REPO_UNAVAILABLE)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         from ..database.claims_repo import (
             DEFAULT_TTL_SECONDS,
@@ -1842,7 +1859,7 @@ class ApiServer:
         note = data.get("note")
         note = str(note)[:MAX_NOTE_LENGTH] if note else None
 
-        acquired, claim = await self.claims_repo.acquire(  # type: ignore[union-attr]
+        acquired, claim = await self.claims_repo.acquire(
             resource, thread_id, ttl_seconds=ttl_seconds, note=note
         )
         if not acquired:
@@ -1867,14 +1884,14 @@ class ApiServer:
         Query params:
             resource: Exact resource name to look up (optional).
         """
-        if err := self._require_claims_repo():
-            return err
+        if self.claims_repo is None:
+            return _unavailable(_CLAIMS_REPO_UNAVAILABLE)
 
         from ..database.claims_repo import normalize_resource
 
         raw = request.rel_url.query.get("resource")
         resource = normalize_resource(raw) if raw else None
-        claims = await self.claims_repo.list_active(resource)  # type: ignore[union-attr]
+        claims = await self.claims_repo.list_active(resource)
         return web.json_response({"claims": [self._claim_json(c) for c in claims]})
 
     async def delete_claim(self, request: web.Request) -> web.Response:
@@ -1885,8 +1902,8 @@ class ApiServer:
         from ``POST /api/claims`` reports the holder's state, which is how a
         caller justifies forcing).
         """
-        if err := self._require_claims_repo():
-            return err
+        if self.claims_repo is None:
+            return _unavailable(_CLAIMS_REPO_UNAVAILABLE)
 
         from ..database.claims_repo import normalize_resource
 
@@ -1907,24 +1924,13 @@ class ApiServer:
                 {"error": "thread_id is required unless force=true"}, status=400
             )
 
-        released = await self.claims_repo.release(  # type: ignore[union-attr]
-            resource, thread_id, force=force
-        )
+        released = await self.claims_repo.release(resource, thread_id, force=force)
         if not released:
             return web.json_response(
                 {"error": "No matching claim (not held, expired, or held by another thread)"},
                 status=404,
             )
         return web.json_response({"status": "released", "resource": resource})
-
-    def _require_session_repo(self) -> web.Response | None:
-        """Return a 503 response if session_repo is not configured."""
-        if self.session_repo is None:
-            return web.json_response(
-                {"error": "session_repo is not configured"},
-                status=503,
-            )
-        return None
 
     def _running_thread_ids(self) -> set[int]:
         """Threads with a Claude turn in flight right now.
@@ -1972,8 +1978,8 @@ class ApiServer:
             state: ``running`` to return only sessions with a turn in flight.
             exclude_thread: Thread ID to omit (typically the caller's own).
         """
-        if err := self._require_session_repo():
-            return err
+        if self.session_repo is None:
+            return _unavailable(_SESSION_REPO_UNAVAILABLE)
 
         try:
             raw_limit = request.rel_url.query.get("limit", str(_DEFAULT_SESSION_LIMIT))
@@ -1989,7 +1995,7 @@ class ApiServer:
             except ValueError:
                 return web.json_response({"error": "exclude_thread must be an integer"}, status=400)
 
-        records = await self.session_repo.list_all(limit=limit)  # type: ignore[union-attr]
+        records = await self.session_repo.list_all(limit=limit)
         lounge_messages = (
             await self.lounge_repo.get_recent(limit=_LOUNGE_LOOKBACK)
             if self.lounge_repo is not None
@@ -2095,8 +2101,8 @@ class ApiServer:
                   (token-free), surfacing threads whose *conversation* mentioned
                   it even when the opening summary did not.
         """
-        if err := self._require_session_repo():
-            return err
+        if self.session_repo is None:
+            return _unavailable(_SESSION_REPO_UNAVAILABLE)
 
         query = (request.rel_url.query.get("q") or "").strip()
         if not query:
@@ -2115,7 +2121,7 @@ class ApiServer:
         include_body = request.rel_url.query.get("body") in ("1", "true", "yes")
 
         results = await run_thread_search(
-            session_repo=self.session_repo,  # type: ignore[arg-type]
+            session_repo=self.session_repo,
             query=query,
             origin=origin,
             limit=limit,
@@ -2198,10 +2204,9 @@ class ApiServer:
         """A parent's card covers the same question from its descendants (#1493)."""
         from .decision_bundle_api import covers
 
-        try:
-            body = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        body, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
         return await covers(
             self.decision_repo,
             self.lineage_repo,
@@ -2223,10 +2228,9 @@ class ApiServer:
 
         Returns messages oldest-first, each truncated to keep responses small.
         """
-        try:
-            thread_id = int(request.match_info["thread_id"])
-        except (ValueError, KeyError):
-            return web.json_response({"error": "Invalid thread_id"}, status=400)
+        thread_id = path_thread_id(request)
+        if isinstance(thread_id, web.Response):
+            return thread_id
 
         try:
             raw_limit = request.rel_url.query.get("limit", str(_DEFAULT_THREAD_MESSAGE_LIMIT))
@@ -2368,6 +2372,17 @@ class ApiServer:
         """DELETE /api/pages/{slug} — remove a screen and its items."""
         return await handle_delete_page(request, self.page_repo)
 
+    async def page_actions(self, request: web.Request) -> web.Response:
+        return await handle_board_actions(request, self.page_repo)
+
+    async def get_page_board(self, request: web.Request) -> web.Response:
+        """GET /api/pages/{slug}/board — the board as it was stored."""
+        return await handle_get_board(request, self.page_repo)
+
+    async def put_page_board(self, request: web.Request) -> web.Response:
+        """PUT /api/pages/{slug}/board — replace what a board page shows."""
+        return await handle_put_board(request, self.page_repo)
+
     async def list_page_items(self, request: web.Request) -> web.Response:
         """GET /api/pages/{slug}/items?state=open — one page's items in one state."""
         return await handle_list_items(request, self.page_repo)
@@ -2461,10 +2476,9 @@ class ApiServer:
         return await self._mark_thread_outcome(request, OUTCOME_ACTION)
 
     async def _mark_thread_outcome(self, request: web.Request, outcome: str) -> web.Response:
-        try:
-            thread_id = int(request.match_info["thread_id"])
-        except (ValueError, KeyError):
-            return web.json_response({"error": "Invalid thread_id"}, status=400)
+        thread_id = path_thread_id(request)
+        if isinstance(thread_id, web.Response):
+            return thread_id
         # Read before the mark; since #1946 nothing in the body can refuse the mark.
         settings_owner = self._backend_settings()
         fallback = await self._card_fallback(thread_id)
@@ -2713,10 +2727,9 @@ class ApiServer:
         Returns (201):
             ``{"status": "spawned", "thread_id": "...", "thread_name": "..."}``
         """
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
         if not isinstance(data, dict):
             return web.json_response({"error": "The body must be a JSON object"}, status=400)
         return await self.spawn_from_data(data)
@@ -2733,18 +2746,8 @@ class ApiServer:
         # Validated here rather than swallowed downstream: a typo'd user_id is a
         # caller bug and should say so, while a Discord-side failure to add the
         # member is only a visibility miss and must never fail the spawn.
-        raw_parent_id = data.get("parent_thread_id")
-        parent_thread_id: int | None = None
-        if raw_parent_id is not None:
-            try:
-                parent_thread_id = int(raw_parent_id)
-            except (TypeError, ValueError):
-                return web.json_response(
-                    {"error": "parent_thread_id must be an integer"}, status=400
-                )
-            if parent_thread_id <= 0:
-                return web.json_response({"error": "parent_thread_id must be positive"}, status=400)
         try:
+            parent_thread_id = _spawn_id(data, "parent_thread_id")
             notify_opt_in = parse_notify_opt_in(data.get("notify_parent"))
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
@@ -2765,15 +2768,10 @@ class ApiServer:
             if gate is not None and gate.parent_mode and notify_opt_in is None:
                 notify_parent = True
 
-        raw_user_id = data.get("user_id")
-        invite_user_id: int | None = None
-        if raw_user_id is not None:
-            try:
-                invite_user_id = int(raw_user_id)
-            except (TypeError, ValueError):
-                return web.json_response({"error": "user_id must be an integer"}, status=400)
-            if invite_user_id <= 0:
-                return web.json_response({"error": "user_id must be positive"}, status=400)
+        try:
+            invite_user_id = _spawn_id(data, "user_id")
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
 
         # Optional attachments to post into the new thread (e.g. files attached
         # to a Forgejo Issue forwarded by a watcher). Decoded here; posting is
@@ -2804,8 +2802,9 @@ class ApiServer:
 
         router = frontend_router(self.bot)
         owner = router.frontend_for_parent(data.get("channel_id")) if router is not None else None
+        created = None
         if router is not None and owner is not None:
-            response = await self._spawn_on_frontend(
+            created = await self._spawn_on_frontend(
                 router.host(owner),
                 owner,
                 parent_id=str(data["channel_id"]),
@@ -2816,18 +2815,8 @@ class ApiServer:
                 parent_thread_id=parent_thread_id,
                 ai=ai,
             )
-            if response.status == 201 and parent_thread_id is not None:
-                body = json.loads(response.text or "{}")
-                response = await self._apply_notify_opt_in(
-                    response, int(body["thread_id"]), notify_parent
-                )
-            if policy is not None and response.status == 201:
-                body = json.loads(response.text or "{}")
-                await self._record_job_run(policy, job_id, int(body["thread_id"]), ai)
-            return response
-
-        if getattr(self.bot, "headless", False) is True:
-            response = await self._spawn_console(
+        elif getattr(self.bot, "headless", False) is True:
+            created = await self._spawn_console(
                 prompt=prompt,
                 title=thread_name or prompt[:100],
                 auto_start=auto_start,
@@ -2835,53 +2824,32 @@ class ApiServer:
                 parent_thread_id=parent_thread_id,
                 ai=ai,
             )
-            if response.status == 201 and parent_thread_id is not None:
-                body = json.loads(response.text or "{}")
-                response = await self._apply_notify_opt_in(
-                    response, int(body["thread_id"]), notify_parent
-                )
-            if policy is not None and response.status == 201:
-                body = json.loads(response.text or "{}")
-                await self._record_job_run(policy, job_id, int(body["thread_id"]), ai)
+        if isinstance(created, web.Response):
+            return created
+        if created is not None:
+            key, name = created
+            response = await self._spawn_response(
+                key,
+                name,
+                parent_thread_id,
+                notify_parent,
+                frontend=owner if owner is not None else "console",
+            )
+            if policy is not None:
+                await self._record_job_run(policy, job_id, key, ai)
             return response
 
         raw_channel_id = data.get("channel_id") or self.default_channel_id
         if not raw_channel_id:
             return web.json_response({"error": "No channel specified"}, status=400)
 
-        # Resolve ClaudeChatCog lazily from the bot (zero-config; no constructor change).
-        from ..cogs.claude_chat import ClaudeChatCog  # avoid circular import at module level
-
-        cog: ClaudeChatCog | None = self.bot.cogs.get("ClaudeChatCog")  # type: ignore[assignment]
-        if cog is None:
-            return web.json_response(
-                {"error": "ClaudeChatCog is not loaded"},
-                status=503,
-            )
-
-        try:
-            channel_id = int(raw_channel_id)
-        except (TypeError, ValueError):
-            return web.json_response({"error": "channel_id must be an integer"}, status=400)
-
-        import discord as _discord
-
-        raw = self.bot.get_channel(channel_id)
-        if raw is None:
-            try:
-                raw = await self.bot.fetch_channel(channel_id)
-            except Exception as exc:
-                return web.json_response({"error": str(exc)}, status=500)
-
-        if not isinstance(raw, _discord.TextChannel):
-            return web.json_response(
-                {"error": "Channel must be a text channel that supports threads"},
-                status=400,
-            )
-
+        target = await self._discord_spawn_target(raw_channel_id)
+        if isinstance(target, web.Response):
+            return target
+        cog, channel = target
         try:
             thread = await cog.spawn_session(
-                raw,
+                channel,
                 prompt,
                 thread_name=thread_name,
                 auto_start=auto_start,
@@ -2909,18 +2877,36 @@ class ApiServer:
         if policy is not None:
             await self._record_job_run(policy, job_id, thread.id, ai)
         logger.info("Spawned new Claude session in thread %s (%s)", thread.id, thread.name)
-        body: dict[str, str] = {
-            "status": "spawned",
-            "thread_id": str(thread.id),
-            "thread_name": thread.name,
-        }
-        if parent_thread_id is not None:
-            body["parent_thread_id"] = str(parent_thread_id)
-            body["family"] = family_code(parent_thread_id)
-            return await self._apply_notify_opt_in(
-                web.json_response(body, status=201), thread.id, notify_parent
+        return await self._spawn_response(thread.id, thread.name, parent_thread_id, notify_parent)
+
+    async def _discord_spawn_target(
+        self, raw_channel_id: Any
+    ) -> tuple[ClaudeChatCog, discord.TextChannel] | web.Response:
+        """Resolve the cog and a thread-capable channel after endpoint-specific checks."""
+        cog: ClaudeChatCog | None = self.bot.cogs.get("ClaudeChatCog")  # type: ignore[assignment]
+        if cog is None:
+            return web.json_response({"error": "ClaudeChatCog is not loaded"}, status=503)
+
+        try:
+            channel_id = int(raw_channel_id)
+        except (TypeError, ValueError):
+            return web.json_response({"error": "channel_id must be an integer"}, status=400)
+
+        import discord as _discord
+
+        raw = self.bot.get_channel(channel_id)
+        if raw is None:
+            try:
+                raw = await self.bot.fetch_channel(channel_id)
+            except Exception as exc:
+                return web.json_response({"error": str(exc)}, status=500)
+
+        if not isinstance(raw, _discord.TextChannel):
+            return web.json_response(
+                {"error": "Channel must be a text channel that supports threads"},
+                status=400,
             )
-        return web.json_response(body, status=201)
+        return cog, raw
 
     async def _spawn_on_frontend(
         self,
@@ -2934,7 +2920,7 @@ class ApiServer:
         attachments: list[tuple[str, bytes]],
         parent_thread_id: int | None,
         ai: Any,
-    ) -> web.Response:
+    ) -> tuple[int, str] | web.Response:
         """Open a child conversation on *frontend* (Teams) through its session host (#1846)."""
         if host is None or not hasattr(host, "spawn"):
             return web.json_response(
@@ -2955,44 +2941,45 @@ class ApiServer:
         except Exception as exc:
             logger.error("spawn on %s failed: %s", frontend, exc, exc_info=True)
             return web.json_response({"error": str(exc)}, status=500)
-        body: dict[str, str] = {
+        if parent_thread_id is not None and self.lineage_repo is not None:
+            try:
+                await self.lineage_repo.record(key, parent_thread_id, family_code(parent_thread_id))
+            except Exception:
+                logger.exception(
+                    "Could not record spawn lineage for %s conversation %s", frontend, key
+                )
+        logger.info("Spawned a new session in %s conversation %s (%s)", frontend, key, name)
+        return key, name
+
+    async def _spawn_response(
+        self,
+        key: int,
+        name: str,
+        parent_thread_id: int | None,
+        notify_parent: bool,
+        *,
+        frontend: str | None = None,
+    ) -> web.Response:
+        """Serialize once, after recording the actual notification opt-in for a child."""
+        body: dict[str, str | bool] = {
             "status": "spawned",
             "thread_id": str(key),
             "thread_name": name,
-            "frontend": frontend,
         }
+        if frontend is not None:
+            body["frontend"] = frontend
         if parent_thread_id is not None:
             body["parent_thread_id"] = str(parent_thread_id)
             body["family"] = family_code(parent_thread_id)
-            if self.lineage_repo is not None:
+            # A failed write must not fail a conversation that already exists.
+            stored = False
+            if notify_parent and self.lineage_repo is not None:
                 try:
-                    await self.lineage_repo.record(
-                        key, parent_thread_id, family_code(parent_thread_id)
-                    )
+                    stored = await self.lineage_repo.set_notify_parent(key, True)
                 except Exception:
-                    logger.exception(
-                        "Could not record spawn lineage for %s conversation %s", frontend, key
-                    )
-        logger.info("Spawned a new session in %s conversation %s (%s)", frontend, key, name)
+                    logger.exception("Could not store notify_parent for thread %s", key)
+            body["notify_parent"] = stored
         return web.json_response(body, status=201)
-
-    async def _apply_notify_opt_in(
-        self, response: web.Response, thread_id: int, enabled: bool
-    ) -> web.Response:
-        """Store the child→parent report opt-in and echo what was stored.
-
-        Bookkeeping after the thread exists: a failed write never fails the
-        spawn, it only reports ``notify_parent: false``.
-        """
-        stored = False
-        if enabled and self.lineage_repo is not None:
-            try:
-                stored = await self.lineage_repo.set_notify_parent(thread_id, True)
-            except Exception:
-                logger.exception("Could not store notify_parent for thread %s", thread_id)
-        body = json.loads(cast(bytes, response.body))
-        body["notify_parent"] = stored
-        return web.json_response(body, status=response.status)
 
     def _backend_settings(self) -> Any:
         return getattr(self.components, "backend_settings", None)
@@ -3131,29 +3118,13 @@ class ApiServer:
 
         dest_dir = self._ingest_root() / thread_id
         saved: list[Path] = []
-        total = 0
+        remaining = _MAX_INGEST_TOTAL_BYTES
         for i, att in enumerate(attachments):
-            if not isinstance(att, dict):
-                return [], web.json_response(
-                    {"error": f"Attachment {i} must be an object"}, status=400
-                )
-            data_b64 = att.get("data")
-            if not data_b64:
-                return [], web.json_response(
-                    {"error": f"Attachment {i} missing 'data'"}, status=400
-                )
-            try:
-                blob = base64.b64decode(str(data_b64), validate=True)
-            except (binascii.Error, ValueError):
-                return [], web.json_response(
-                    {"error": f"Attachment {i} has invalid base64 'data'"}, status=400
-                )
-            total += len(blob)
-            if total > _MAX_INGEST_TOTAL_BYTES:
-                return [], web.json_response(
-                    {"error": "Attachments exceed total size limit"}, status=413
-                )
-            filename = _safe_attachment_name(att.get("filename"), i)
+            file = _decode_attachment(att, i, remaining)
+            if isinstance(file, web.Response):
+                return [], file
+            filename, blob = file
+            remaining -= len(blob)
             dest_dir.mkdir(parents=True, exist_ok=True)
             path = self._unique_path(dest_dir / filename)
             if path is None:
@@ -3373,7 +3344,7 @@ class ApiServer:
         attachments: list[tuple[str, bytes]],
         parent_thread_id: int | None,
         ai: TurnAI | None = None,
-    ) -> web.Response:
+    ) -> tuple[int, str] | web.Response:
         from ..console.host import ConsoleSessionHost
 
         console = getattr(self.bot, "console_sessions", None)
@@ -3393,17 +3364,7 @@ class ApiServer:
         except Exception:
             logger.exception("Console spawn failed")
             return web.json_response({"error": "Could not create Console conversation"}, status=500)
-        body = {
-            "status": "spawned",
-            "thread_id": str(key),
-            "thread_name": conversation.name if conversation else title,
-            "frontend": "console",
-        }
-        if parent_thread_id is not None:
-            body.update(
-                parent_thread_id=str(parent_thread_id), family=family_code(parent_thread_id)
-            )
-        return web.json_response(body, status=201)
+        return key, conversation.name if conversation else title
 
     async def ingest(self, request: web.Request) -> web.Response:
         """POST /api/ingest — authenticated spawn for untrusted external clients.
@@ -3436,10 +3397,9 @@ class ApiServer:
         if err := await self._check_ingest_token(request):
             return err
 
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         content = (data.get("content") or data.get("prompt") or "").strip()
         if not content:
@@ -3500,31 +3460,10 @@ class ApiServer:
         if headless and not isinstance(console, ConsoleSessionHost):
             return web.json_response({"error": "Console session host is not available"}, status=503)
         if not headless:
-            from ..cogs.claude_chat import ClaudeChatCog  # avoid circular import
-
-            cog: ClaudeChatCog | None = self.bot.cogs.get("ClaudeChatCog")  # type: ignore[assignment]
-            if cog is None:
-                return web.json_response({"error": "ClaudeChatCog is not loaded"}, status=503)
-
-            try:
-                channel_id = int(raw_channel_id or 0)
-            except (TypeError, ValueError):
-                return web.json_response({"error": "channel_id must be an integer"}, status=400)
-
-            import discord as _discord
-
-            raw = self.bot.get_channel(channel_id)
-            if raw is None:
-                try:
-                    raw = await self.bot.fetch_channel(channel_id)
-                except Exception as exc:
-                    return web.json_response({"error": str(exc)}, status=500)
-
-            if not isinstance(raw, _discord.TextChannel):
-                return web.json_response(
-                    {"error": "Channel must be a text channel that supports threads"},
-                    status=400,
-                )
+            target = await self._discord_spawn_target(raw_channel_id)
+            if isinstance(target, web.Response):
+                return target
+            cog, channel = target
 
         # Save attachments under a stable per-request id reused for the dir name.
         request_id = uuid.uuid4().hex
@@ -3652,7 +3591,7 @@ class ApiServer:
                 created_name = conversation.name if conversation else (thread_name or content[:80])
             else:
                 thread = await cog.spawn_session(
-                    raw,
+                    channel,
                     prompt,
                     thread_name=thread_name,
                     auto_start=auto_start,
@@ -3804,15 +3743,6 @@ class ApiServer:
             kwargs["content"] = f"{kwargs.get('content', '')} {body}".strip()
             await thread.send(**kwargs)
 
-    def _require_ingest_repo(self) -> web.Response | None:
-        """Return a 503 response if ingest result retrieval is not configured."""
-        if self.ingest_repo is None:
-            return web.json_response(
-                {"error": "Ingest result retrieval not configured (ingest_repo is None)"},
-                status=503,
-            )
-        return None
-
     async def get_ingest_result(self, request: web.Request) -> web.Response:
         """GET /api/ingest/{result_id} — poll the final result of an ingest run.
 
@@ -3823,11 +3753,11 @@ class ApiServer:
         if err := await self._check_ingest_token(request):
             return err
 
-        if err := self._require_ingest_repo():
-            return err
+        if self.ingest_repo is None:
+            return _unavailable(_INGEST_REPO_UNAVAILABLE)
 
         result_id = request.match_info["result_id"]
-        record = await self.ingest_repo.get(result_id)  # type: ignore[union-attr]
+        record = await self.ingest_repo.get(result_id)
         if record is None:
             return web.json_response({"error": "ingest result not found"}, status=404)
 
@@ -3848,15 +3778,6 @@ class ApiServer:
 
     #: Upper bound on a client-provided summary key; it is opaque otherwise.
     MAX_SUMMARY_KEY_LEN = 512
-
-    def _require_summary_repo(self) -> web.Response | None:
-        """Return a 503 response if the thread summary store is not configured."""
-        if self.summary_repo is None:
-            return web.json_response(
-                {"error": "Thread summaries not configured (summary_repo is None)"},
-                status=503,
-            )
-        return None
 
     async def _check_ingest_token(self, request: web.Request) -> web.Response | None:
         """Authenticate an ingest / Teams sync request.
@@ -3890,19 +3811,18 @@ class ApiServer:
 
     async def _read_teams_request(
         self, request: web.Request, *, require_body: bool
-    ) -> tuple[tuple[ThreadRef, list, dict], None] | tuple[None, web.Response]:
+    ) -> tuple[ThreadRef, list[teams_sync.IncomingMessage], dict] | web.Response:
         """Auth + parse the shared body shape of both sync endpoints."""
         if err := await self._check_ingest_token(request):
-            return None, err
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return None, web.json_response({"error": "Invalid JSON"}, status=400)
+            return err
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
         try:
             ref = teams_sync.parse_thread_ref(data.get("thread"))
             messages = teams_sync.parse_messages(data.get("messages"), require_body=require_body)
         except teams_sync.ValidationError as exc:
-            return None, web.json_response({"error": str(exc)}, status=400)
+            return web.json_response({"error": str(exc)}, status=400)
         raw_coverage = data.get("coverage")
         coverage: dict = {}
         if isinstance(raw_coverage, dict):
@@ -3925,7 +3845,7 @@ class ApiServer:
                         "detected": detected,
                         "ignored": ignored,
                     }
-        return (ref, messages, coverage), None
+        return ref, messages, coverage
 
     async def teams_sync_plan(self, request: web.Request) -> web.Response:
         """POST /api/teams/sync/plan — "what don't you have?".
@@ -3938,10 +3858,10 @@ class ApiServer:
         the whole design: the client keeps no sync state, so there is no state to
         drift, and pressing the button twice is harmless.
         """
-        parsed, err = await self._read_teams_request(request, require_body=False)
-        if err is not None:
-            return err
-        ref, messages, _coverage = parsed  # type: ignore[misc]
+        parsed = await self._read_teams_request(request, require_body=False)
+        if isinstance(parsed, web.Response):
+            return parsed
+        ref, messages, _coverage = parsed
 
         store = self._teams_store()
         thread_dir = store.find_thread_dir(ref)
@@ -3995,10 +3915,10 @@ class ApiServer:
         that has not changed is a no-op beyond a refreshed timestamp, so a client
         that skips the plan step still converges — it just sends more.
         """
-        parsed, err = await self._read_teams_request(request, require_body=True)
-        if err is not None:
-            return err
-        ref, messages, coverage = parsed  # type: ignore[misc]
+        parsed = await self._read_teams_request(request, require_body=True)
+        if isinstance(parsed, web.Response):
+            return parsed
+        ref, messages, coverage = parsed
         if not messages:
             return web.json_response({"error": "messages is empty"}, status=400)
 
@@ -4084,10 +4004,9 @@ class ApiServer:
         """
         if err := await self._check_ingest_token(request):
             return err
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
         if not isinstance(data, dict):
             return web.json_response({"error": "body must be an object"}, status=400)
         try:
@@ -4125,16 +4044,14 @@ class ApiServer:
         copied or has to be regenerated. It keeps no state of its own, so a popup
         reopened on any thread gets the right answer.
         """
-        parsed, err = await self._read_teams_request(request, require_body=False)
-        if err is not None:
-            return err
-        if err := self._require_ingest_repo():
-            return err
-        ref, visible, _coverage = parsed  # type: ignore[misc]
+        parsed = await self._read_teams_request(request, require_body=False)
+        if isinstance(parsed, web.Response):
+            return parsed
+        if self.ingest_repo is None:
+            return _unavailable(_INGEST_REPO_UNAVAILABLE)
+        ref, visible, _coverage = parsed
 
-        run = await self.ingest_repo.latest_for_teams_thread(  # type: ignore[union-attr]
-            teams_reply.thread_key(ref)
-        )
+        run = await self.ingest_repo.latest_for_teams_thread(teams_reply.thread_key(ref))
         store = self._teams_store()
         thread_dir = store.find_thread_dir(ref)
         file_draft = None
@@ -4171,6 +4088,15 @@ class ApiServer:
             }
         )
 
+    async def _reply_thread_ids(self, request: web.Request) -> list[int] | web.Response:
+        parsed = await self._read_teams_request(request, require_body=False)
+        if isinstance(parsed, web.Response):
+            return parsed
+        if self.ingest_repo is None:
+            return _unavailable(_INGEST_REPO_UNAVAILABLE)
+        ref, _visible, _coverage = parsed
+        return await self.ingest_repo.thread_ids_for_teams_thread(teams_reply.thread_key(ref))
+
     async def teams_reply_done(self, request: web.Request) -> web.Response:
         """POST /api/teams/reply/done — the person answered; close the reply threads.
 
@@ -4178,15 +4104,9 @@ class ApiServer:
         """
         from .teams_reply_done_api import handle_reply_done
 
-        parsed, err = await self._read_teams_request(request, require_body=False)
-        if err is not None:
-            return err
-        if err := self._require_ingest_repo():
-            return err
-        ref, _visible, _coverage = parsed  # type: ignore[misc]
-        thread_ids = await self.ingest_repo.thread_ids_for_teams_thread(  # type: ignore[union-attr]
-            teams_reply.thread_key(ref)
-        )
+        thread_ids = await self._reply_thread_ids(request)
+        if isinstance(thread_ids, web.Response):
+            return thread_ids
         return await handle_reply_done(
             thread_ids,
             running_thread_ids=self._running_thread_ids,
@@ -4200,15 +4120,9 @@ class ApiServer:
         """
         from .teams_reply_stop_api import handle_reply_stop
 
-        parsed, err = await self._read_teams_request(request, require_body=False)
-        if err is not None:
-            return err
-        if err := self._require_ingest_repo():
-            return err
-        ref, _visible, _coverage = parsed  # type: ignore[misc]
-        thread_ids = await self.ingest_repo.thread_ids_for_teams_thread(  # type: ignore[union-attr]
-            teams_reply.thread_key(ref)
-        )
+        thread_ids = await self._reply_thread_ids(request)
+        if isinstance(thread_ids, web.Response):
+            return thread_ids
         return await handle_reply_stop(
             thread_ids,
             running_thread_ids=self._running_thread_ids,
@@ -4279,14 +4193,14 @@ class ApiServer:
         """
         if err := await self._check_ingest_token(request):
             return err
-        if err := self._require_summary_repo():
-            return err
+        if self.summary_repo is None:
+            return _unavailable(_SUMMARY_REPO_UNAVAILABLE)
 
         key = self._valid_summary_key(request.query.get("key"))
         if key is None:
             return web.json_response({"error": "key is required"}, status=400)
 
-        record = await self.summary_repo.get(key)  # type: ignore[union-attr]
+        record = await self.summary_repo.get(key)
         if record is None:
             return web.json_response({"key": key, "exists": False, "summary": "", "marker": None})
         return web.json_response(
@@ -4313,12 +4227,11 @@ class ApiServer:
             {"result_id": "...", "summary": "..."}  (primary: marker from the row)
             {"key": "...", "summary": "...", "marker": "..."}  (direct, for tests)
         """
-        if err := self._require_summary_repo():
-            return err
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        if self.summary_repo is None:
+            return _unavailable(_SUMMARY_REPO_UNAVAILABLE)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         summary = data.get("summary")
         if not isinstance(summary, str):
@@ -4348,9 +4261,7 @@ class ApiServer:
             raw_marker = data.get("marker")
             marker = str(raw_marker) if raw_marker is not None else None
 
-        record = await self.summary_repo.upsert(  # type: ignore[union-attr]
-            key, summary=summary, marker=marker
-        )
+        record = await self.summary_repo.upsert(key, summary=summary, marker=marker)
         return web.json_response({"status": "saved", "key": key, "marker": record["marker"]})
 
     async def delete_thread_summary(self, request: web.Request) -> web.Response:
@@ -4362,26 +4273,17 @@ class ApiServer:
         """
         if err := await self._check_ingest_token(request):
             return err
-        if err := self._require_summary_repo():
-            return err
+        if self.summary_repo is None:
+            return _unavailable(_SUMMARY_REPO_UNAVAILABLE)
         key = self._valid_summary_key(request.query.get("key"))
         if key is None:
             return web.json_response({"error": "key is required"}, status=400)
-        removed = await self.summary_repo.delete(key)  # type: ignore[union-attr]
+        removed = await self.summary_repo.delete(key)
         return web.json_response({"status": "deleted" if removed else "not_found", "key": key})
 
     # ------------------------------------------------------------------
     # Startup resume endpoint (/api/mark-resume)
     # ------------------------------------------------------------------
-
-    def _require_resume_repo(self) -> web.Response | None:
-        """Return a 503 response if resume_repo is not configured."""
-        if self.resume_repo is None:
-            return web.json_response(
-                {"error": "PendingResumeRepository not configured (resume_repo is None)"},
-                status=503,
-            )
-        return None
 
     async def mark_resume(self, request: web.Request) -> web.Response:
         """POST /api/mark-resume — mark a thread for resumption after bot restart.
@@ -4401,13 +4303,12 @@ class ApiServer:
         Returns (201):
             ``{"status": "marked", "id": <row_id>}``
         """
-        if err := self._require_resume_repo():
-            return err
+        if self.resume_repo is None:
+            return _unavailable(_RESUME_REPO_UNAVAILABLE)
 
-        try:
-            data = await request.json()
-        except json.JSONDecodeError:
-            return web.json_response({"error": "Invalid JSON"}, status=400)
+        data, json_error = await read_json(request)
+        if json_error is not None:
+            return json_error
 
         raw_thread_id = data.get("thread_id")
         if not raw_thread_id:
@@ -4440,7 +4341,7 @@ class ApiServer:
                     exc_info=True,
                 )
 
-        row_id = await self.resume_repo.mark(  # type: ignore[union-attr]
+        row_id = await self.resume_repo.mark(
             thread_id,
             session_id=session_id,
             reason=reason,

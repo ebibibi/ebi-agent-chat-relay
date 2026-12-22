@@ -1,0 +1,187 @@
+# Contribuindo para Ebi Agent Chat Relay
+
+Obrigado pelo seu interesse em contribuir! Este projeto foi construído com Claude Code e recebe contribuições de humanos e agentes de IA.
+
+## Pull requests externos são bem-vindos
+
+Para corrigir um bug, adicionar um teste, corrigir a documentação ou traduzir, você não precisa ser colaborador nem pedir autorização antes. Faça um fork do repositório e abra um pull request.
+
+- **Sem DCO nem CLA.** Você não precisa assinar nada nem adicionar linhas `Signed-off-by`. O projeto usa a licença MIT e, ao abrir um pull request, você concorda em licenciar sua contribuição sob a mesma licença MIT (entrada = saída).
+- **Aceitamos pull requests escritos por IA**, do seu próprio Claude Code, Codex ou qualquer outra coisa. O critério é o mesmo aplicado a uma pessoa. O código precisa funcionar, ter testes e você deve saber explicá-lo.
+- **Mudanças maiores** (novo backend, novo frontend, alteração no modelo de segurança ou na configuração pública): abra uma issue ou uma [discussão](https://github.com/ebibibi/ebi-agent-chat-relay/discussions) primeiro para chegarmos a um acordo sobre o design antes de investir tempo.
+- **Não abra issues para problemas de segurança.** Relate-os em particular; ver [`.github/SECURITY.md`](../../.github/SECURITY.md).
+
+## Do fork ao lançamento
+
+| Passo | O que acontece | Quem |
+|---|---|---|
+| 1. Issue | Todo pull request para `main` deve fechar uma issue (verificação `require-linked-issue`). Use uma issue existente ou abra uma descrevendo o problema e o critério de conclusão | Você |
+| 2. Branch | Faça um fork e crie uma branch a partir de `main` (nomes abaixo) | Você |
+| 3. Pull request | Abra-o contra `main` com `Closes #<issue>` na descrição. O modelo lista as verificações | Você |
+| 4. Aprovação da CI | As execuções de workflows de forks aguardam aprovação de um mantenedor (o repositório exige aprovação para todos os colaboradores externos). É uma medida de segurança, sem relação com o mérito da mudança. Se a espera passar de alguns dias, comente no pull request | Mantenedor |
+| 5. CI | `test (3.12)` e `test (3.13)`: `ruff check`, `ruff format --check`, `pyright` e `pytest` com cobertura de branches de pelo menos 75%. Também CodeQL (`Analyze`) e `require-linked-issue`. Todos devem passar | Automático |
+| 6. Revisão | Um mantenedor revisa cada pull request externo. Só os pull requests do proprietário recebem aprovação automática. Essa distinção é intencional. Espere perguntas ou pedidos de alteração | Mantenedor |
+| 7. Merge | Merge com squash em `main` | Mantenedor |
+| 8. Lançamento | Quando há um PR de atualização aberto, os merges elegíveis são agrupados em um único lançamento automático de patch (veja [Versionamento](#versionamento)). Você nunca incrementa a versão | Automático |
+
+Se a CI falhar por algo sem relação com sua alteração, informe isso no pull request. Não desative verificações nem reduza a cobertura mínima para passar.
+
+## Fluxo de branches
+
+Nós usamos **GitHub Flow** — um fluxo de trabalho simples, baseado em PR:
+
+```
+main (always releasable)
+  ├── feature/add-xxx   → PR → CI passes → review → merge
+  ├── fix/issue-123     → PR → CI passes → review → merge
+  └── (direct push to main is not allowed)
+```
+
+### Passos
+
+1. **Abra ou escolha uma issue** (obrigatório, pois o pull request deve fechar uma)
+2. **Faça um fork** do repositório (ou crie uma branch se tiver acesso de escrita)
+3. **Crie uma branch** a partir de `main`:
+   ```bash
+   git checkout -b feature/your-feature-name
+   ```
+4. **Faça suas mudanças** — escrever código, adicionar testes
+5. **Envie** sua branch e **abra um PR** para `main`, com `Closes #<issue>` na descrição
+6. **A CI é executada** após a aprovação de um mantenedor — testes, lint e verificação de tipos em Python 3.12./3.13, além de verificação de segurança CodeQL
+7. Após a aprovação da CI e a revisão do PR, ele é **integrado à main por squash**
+
+### Nomes das branches
+
+- `feature/description` — Nova funcionalidade
+- `fix/description` ou `fix/issue-123` — Correções de bugs
+- `docs/description` — Apenas documentação
+- `refactor/description` — Reestruturação de código sem mudança de comportamento
+
+## Configuração do Desenvolvimento
+
+```bash
+git clone https://github.com/ebibibi/ebi-agent-chat-relay.git
+cd ebi-agent-chat-relay
+uv sync --dev
+make setup   # register git hooks (one-time per clone)
+```
+
+> **`make setup` é necessário** após cada clone novo. Isso configura o Git para usar o
+> hook de pré-commit em `.githooks/`, que formata e verifica automaticamente os arquivos Python preparados para commit.
+> Sem isso, o hook nunca roda e erros podem passar despercebidos localmente (a CI ainda
+> detectará os erros, mas você terá a surpresa de um build com falha).
+>
+> Corra `make check-setup` a qualquer momento para verificar se o seu ambiente está pronto.
+
+## Como executar os testes
+
+```bash
+uv run pytest tests/ -v --cov=claude_discord
+```
+
+Todos os testes devem passar antes de enviar um PR.
+
+## Testes com um bot em execução (modo de desenvolvimento em worktree)
+
+Os testes unitários não cobrem tudo o que uma superfície Discord faz. Se você executa um bot deste repositório, pode apontá-lo para uma worktree para carregar sua branch no lugar da árvore principal — sem reinstalar nem ajustar instalações editáveis:
+
+```bash
+git worktree add ../wt-my-feature -b feature/my-feature
+cd ../wt-my-feature
+make dev-on    # write ~/.ccdb-dev-worktree and restart the bot
+# ... exercise the change on Discord ...
+make dev-off   # remove the marker and restart back onto the main tree
+make drift     # is the bot running the newest code on origin/main?
+```
+
+`make dev-on` escreve o caminho da árvore de trabalho para `~/.ccdb-dev-worktree`; o gancho de importação que `scripts/pre-start.sh` instala lê esse marcador e redireciona as importações `claude_discord` / `claude_code_core` para a árvore de trabalho. `dev-on` / `dev-off` reiniciar uma unidade systemd chamado `discord-bot` — Ajuste o Makefile se a sua implantação for diferente.
+
+**O modo de desenvolvimento não expira.** Esquecer um `make dev-on` mantém uma branch secundária em produção indefinidamente. Cada PR integrado *parece* entrar em produção sem que isso aconteça. `make drift` (`scripts/check-deploy-drift.sh`) mostra a worktree e a branch, informa se o commit é ancestral de `origin/main`, conta quantos commits integrados ficaram fora da execução e indica há quanto tempo o modo de desenvolvimento está ativo. Compara-se contra o ref remoto em vez de um `main` local, que pode ser obsoleto. `pre-start.sh` imprime o mesmo relatório em cada bota.
+
+**A árvore principal também pode ficar desatualizada.** Verificar apenas a worktree de desenvolvimento e retornar `OK` nos demais casos deixaria passar todos os outros problemas. Só `pre-start.sh` atualiza a cópia local. Assim, um bot que não reiniciou continua executando o código integrado antes da inicialização — E isso é silencioso exatamente da mesma maneira: a árvore diz `main` e cada `git pull` continua tendo sucesso. Por isso, `make drift` também compara o *processo em execução* com `origin/main`. Um pull sem reinicialização não muda nada. A medida relevante é quais commits entraram após o início do bot, calculada com base em `ActiveEnterTimestamp` do serviço. O relatório mostra há quanto tempo o commit **mais antigo** desse grupo aguarda implantação, o que mede a espera real em vez da idade do commit mais recente. Como as reinicializações são agrupadas de propósito — nenhuma sessão em andamento sobrevive a uma reinicialização — o relatório aparece desde o primeiro dia, mas a verificação só falha após `CCDB_STALE_DAYS` (padrão `3`). Se a máquina não tiver systemd ou se a unidade não puder ser lida, a verificação informará isso em vez de passar silenciosamente. O `CCDB_SERVICE` substitui o nome da unidade (padrão `discord-bot`).
+
+**Só contam commits cuja aplicação depende de reiniciar.** Reiniciar encerra todas as sessões em andamento, portanto o alerta deve ter uma boa justificativa — caso contrário, o operador recusa e a verificação fica vermelha por dias até ninguém mais ler o aviso. Um commit que só altera `docs/`, `tests/`, `examples/`, `.github/`, `LICENSE` ou um `*.md` na raiz não afeta o comportamento do bot. O mesmo vale para atualizações do Dependabot que alteram apenas `uv.lock` e classificam todas as dependências atualizadas como `dependency-type: direct:development`. Ambos ficam de fora. A idade exibida é a do commit mais antigo que *realmente* exige reinicialização. Tudo o resto conta, incluindo um commit cuja lista de arquivos não pode ser lida: inclassificável tem que significar "contagens", nunca "assumir que é inofensivo".
+
+Códigos de saída: `0` código mais recente em execução ou modo de desenvolvimento em código já integrado. `1` divergência — modo de desenvolvimento com código não integrado ou commits integrados sem implantação além do prazo. `2` modo de desenvolvimento configurado, mas inutilizável, com marcador inválido (o hook volta silenciosamente à árvore principal).
+
+Antes de voltar, verifique `.env`: um valor que apenas o seu ramo entende cai de volta para um padrão na árvore principal, que muda o comportamento sem errar.
+
+## Estilo de código
+
+- **Formatador**: `ruff format`
+- **Linter**: `ruff check`
+- **Anotações de tipo**: Necessário em todas as assinaturas de função
+- **Python**3.12+ (use `from __future__ import annotations` para sintaxe moderna)
+
+```bash
+uv run ruff check claude_discord/
+uv run ruff format claude_discord/
+```
+
+## Criação de threads no Discord
+
+Cada chamada `create_thread()` deve passar pela janela de auto-arquivamento compartilhada:
+
+```python
+from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
+
+thread = await channel.create_thread(
+    name=name,
+    auto_archive_duration=THREAD_AUTO_ARCHIVE_MINUTES,
+)
+```
+
+O Discord fixa o prazo ao criar a thread e usa um prazo curto por padrão. Uma thread arquivada deixa a lista de threads do canal, então uma conversa que o usuário ainda considera aberta parece excluída. `tests/test_thread_policy.py` verifica tanto `claude_discord/` quanto os Cogs de exemplo em `examples/ebibot/cogs/` e falha quando uma chamada omite o argumento nomeado ou usa um número literal no lugar da constante. A regra se aplica ao comportamento do Discord em qualquer pacote, inclusive em Cogs personalizados.
+
+## Mantenha dados pessoais fora do código distribuído
+
+Este repositório é público, e `examples/ebibot/` é a configuração de uma instância real — que o torna o lugar onde os detalhes pessoais vazam. Ao escrever uma docstring explicando *por que* um Cog existe, é natural mencionar a pessoa cujo fluxo de trabalho ele atende.
+
+`tests/test_no_personal_identifiers.py` digitaliza `claude_discord/`, `claude_code_core/`, `claude_teams/` e `examples/`, e falha quando o código-fonte enviado nomeia uma pessoa real. O controle é deliberadamente estreito — nomes, não temas. Uma regra ampla de “não japonês”, ou uma lista de ferramentas que alguém pode usar, produz falsos positivos que são suprimidos, e um guarda suprimido não é um guarda.
+
+Quando um recurso realmente precisa de convenções de uma pessoa, aponte para eles de fora do repositório, em vez de incorporá-los. `ThreadCompletionCog` é o exemplo de referência. O Cog mantém a parte genérica (processamento em lote, resolução da sessão e transcrição, manifesto) e lê as instruções específicas da instância no arquivo indicado por `THREAD_COMPLETION_PROMPT_FILE`. Se não puder ler o arquivo, usa um prompt genérico e prossegue com a tarefa.
+
+## Estrutura do projeto
+
+- `claude_code_core/` — Biblioteca central independente de backend: protocolo `SessionBackend`, `ClaudeRunner`, `CodexRunner`, fábrica `create_backend()`, analisador, tipos e modelos SQLite
+- `claude_discord/claude/` — Reexportações do `claude_code_core` para compatibilidade com versões anteriores
+- `claude_discord/cogs/` — Discord.py Cogs (chat, comando de habilidade, gatilho de webhook, auto-upgrade)
+- `claude_discord/database/` — Persistência de sessão e notificação SQLite
+- `claude_discord/discord_ui/` — Componentes de interface do usuário Discord (status, chunker, incorpora)
+- `claude_discord/console/` — API autenticada do Console, armazenamento de conversas, pesquisa de mensagens e integração opcional do Workspace; `static/` contém o cliente web. Veja o [Guia console](../console.md)
+- `claude_discord/ext/` — Extensões opcionais (servidor REST API — requer aiohttp)
+- `tests/` — suíte de teste pytest
+
+## Submeter Alterações
+
+1. Faça um fork do repositório e crie uma branch para o recurso
+2. Escreva testes para novas funcionalidades
+3. Execute localmente antes do push (os mesmos comandos da CI):
+   ```bash
+   uv run ruff check claude_discord/ claude_teams/
+   uv run ruff format --check claude_discord/ claude_teams/
+   uv run pyright claude_discord/ claude_teams/
+   uv run pytest tests/ --cov=claude_discord --cov-branch --cov-fail-under=75
+   ```
+4. Abra um PR que feche uma issue (`Closes #123`) e descreva claramente a alteração e sua motivação
+5. A CI roda após um mantenedor aprovar a execução — Todas as verificações devem passar
+
+## Versionamento
+
+Este projeto utiliza o controle de versão automático — **Você nunca precisa incrementar a versão manualmente** para contribuições regulares.
+
+- **Lançamento automático de patch**: Cada merge elegível em `main` incrementa automaticamente a versão de patch (por exemplo, `1.3.0` → `1.3.1`). O merge dessa atualização publica uma versão no GitHub (`v1.3.1`) com notas geradas automaticamente. Publicamos anúncios de lançamento nas versões principais e secundárias. Edite a documentação em inglês. A [sincronização das traduções](../translation-sync.md) acompanha as alterações em inglês independentemente dos lançamentos. A atualização não entra diretamente em `main` — O conjunto de regras de `issue-driven-main` não admite exceções. O workflow abre um PR `auto/bump-v<version>` com sua própria issue (todo PR deve fechar uma) e ele é integrado como qualquer outro. Os merges seguintes compartilham o PR de atualização aberto. Se o lançamento travar, consulte [Como o workflow verifica um PR de atualização aberto](merge-events.md#como-o-workflow-verifica-um-pr-de-atualização-aberto).
+- **Lançamento manual de versão minor ou major**: Para lançar uma versão minor ou major (por exemplo, `1.4.0`), atualize `pyproject.toml` e `CHANGELOG.md` manualmente, execute `uv lock` para que a entrada editável em `uv.lock` tenha a mesma versão e inclua `[release]` no título do PR. Isso cria a tag e publica a versão atual no GitHub sem incrementar o patch.
+- **Teste em máquina limpa**: Uma versão minor ou major precisa que a verificação [`clean-install`](../clean-install-test.md) seja aprovada. Ela segue o README em uma máquina nova, usa o Console, reinicia-o, atualiza a partir da versão anterior e reverte a atualização. O workflow de lançamento não cria a tag `x.y.0` sem ela.
+
+## Como adicionar um novo Cog
+
+1. Criar `claude_discord/cogs/your_cog.py`
+2. Use `_run_helper.run_claude_with_config(RunConfig(...))` para execução Claude CLI (O legado `run_claude_in_thread()` shim ainda está disponível, mas prefira `run_claude_with_config`)
+3. Exporte em `claude_discord/cogs/__init__.py`
+4. Adicione à API pública em `claude_discord/__init__.py`
+5. Escreva testes em `tests/test_your_cog.py`
+
+## Uma nota sobre o código gerado por IA
+
+Este projeto foi escrito por Claude Code. Se você usar Claude Code ou outras ferramentas de IA para contribuir, tudo bem. — Apenas certifique-se de que o código funciona, é testado e faz sentido.

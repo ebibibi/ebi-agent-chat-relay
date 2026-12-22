@@ -2,16 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from unittest.mock import MagicMock
 
 import pytest
-from aiohttp import web
-from aiohttp.test_utils import TestClient, TestServer
 
-from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
-from claude_discord.console.server import ConsoleServer
-from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.switches_repo import (
     MAX_GROUPS,
     MAX_SWITCHES,
@@ -20,12 +14,9 @@ from claude_discord.database.switches_repo import (
     SwitchRepository,
 )
 from claude_discord.ext import switches_api
-
-TOKEN = "t" * 40
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
-WRITE = {**AUTH, "X-Console-Request": "1"}
-
-Handler = Callable[[web.Request, SwitchRepository], Awaitable[web.Response]]
+from tests.panel_clients import AUTH, WRITE
+from tests.panel_clients import console_client as console_client
+from tests.panel_clients import rest_client as rest_client
 
 DEFINITION = {
     "title": "Delivery",
@@ -43,45 +34,10 @@ DEFINITION = {
 
 
 @pytest.fixture
-async def repo(tmp_path) -> SwitchRepository:
+async def repo(tmp_path):
     switches = SwitchRepository(str(tmp_path / "sessions.db"))
     await switches.init_db()
     return switches
-
-
-@pytest.fixture
-async def rest(repo):
-    def route(handler: Handler):
-        async def wrapped(request: web.Request) -> web.Response:
-            return await handler(request, repo)
-
-        return wrapped
-
-    app = web.Application()
-    app.router.add_get("/api/switches", route(switches_api.handle_list_groups))
-    app.router.add_get("/api/switches/{slug}", route(switches_api.handle_get_group))
-    app.router.add_put("/api/switches/{slug}", route(switches_api.handle_put_group))
-    app.router.add_delete("/api/switches/{slug}", route(switches_api.handle_delete_group))
-    app.router.add_patch("/api/switches/{slug}/{switch_id}", route(switches_api.handle_set_value))
-    async with TestClient(TestServer(app)) as client:
-        yield client
-
-
-@pytest.fixture
-async def console(tmp_path, repo):
-    work = WorkItemRepository(str(tmp_path / "sessions.db"))
-    await work.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
-    api.switch_repo = repo
-    server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(server.app)) as client:
-        yield client
 
 
 async def test_an_unset_switch_reads_its_default(repo) -> None:
@@ -138,6 +94,8 @@ async def test_setting_the_default_still_counts_as_set(repo) -> None:
     ("slug", "body", "message"),
     [
         ("Bad", DEFINITION, "slug"),
+        ("ok", {**DEFINITION, "title": None}, "title is required"),
+        ("ok", {**DEFINITION, "switches": [None]}, "each switch must be a JSON object"),
         ("ok", {**DEFINITION, "extra": 1}, "unknown fields"),
         ("ok", {**DEFINITION, "title": ""}, "title is required"),
         ("ok", {**DEFINITION, "switches": []}, "non-empty"),
@@ -167,6 +125,13 @@ async def test_setting_the_default_still_counts_as_set(repo) -> None:
 async def test_invalid_definitions_are_refused(repo, slug, body, message) -> None:
     with pytest.raises(SwitchError, match=message):
         await repo.put_group(slug, body)
+
+
+async def test_null_descriptions_are_empty(repo) -> None:
+    switch = {"id": "x", "label": " X ", "description": None}
+    group = await repo.put_group("ok", {"title": "T", "description": None, "switches": [switch]})
+    assert group.description == group.switches[0].description == ""
+    assert group.switches[0].label == "X"
 
 
 async def test_the_number_of_groups_is_limited(repo) -> None:
@@ -259,3 +224,9 @@ async def test_console_requires_sign_in_and_the_write_header(console, repo) -> N
         "/console/api/switches/delivery/nope", json={"value": True}, headers=WRITE
     )
     assert missing.status == 404
+
+
+async def test_rest_refuses_invalid_json(rest) -> None:
+    response = await rest.put("/api/switches/news", data=b"{")
+    assert response.status == 400
+    assert await response.json() == {"error": "Invalid JSON"}

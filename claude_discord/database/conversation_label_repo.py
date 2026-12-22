@@ -8,7 +8,7 @@ here, keyed like every other table by the conversation's ThreadKey.
 
 from __future__ import annotations
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 __all__ = ["ConversationLabelRepository"]
 
@@ -20,19 +20,18 @@ class ConversationLabelRepository:
         self.db_path = db_path
 
     async def get(self, thread_key: int) -> str | None:
-        async with pooled_connect(self.db_path) as conn:
-            cursor = await conn.execute(
-                "SELECT label FROM conversation_labels WHERE thread_key = ?", (thread_key,)
-            )
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_tuple(
+            self.db_path,
+            "SELECT label FROM conversation_labels WHERE thread_key = ?",
+            (thread_key,),
+        )
         return str(row[0]) if row is not None else None
 
     async def set(self, thread_key: int, label: str) -> None:
-        async with pooled_connect(self.db_path) as conn:
+        async with sqlite_pool.write(self.db_path) as conn:
             await conn.execute(
                 "INSERT INTO conversation_labels (thread_key, label) VALUES (?, ?) "
                 "ON CONFLICT(thread_key) DO UPDATE SET label = excluded.label, "
                 "updated_at = datetime('now', 'localtime')",
                 (thread_key, label),
             )
-            await conn.commit()

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp import web
@@ -32,12 +32,14 @@ from claude_discord.review_deck import (
     parse_submission,
     result_message,
 )
+from tests.console_http import console_api, console_http
 
 THREAD = 1576734515441696819  # larger than 2**53, as real thread ids are
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 WRITE = {**AUTH, "X-Console-Request": "1"}
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+MP4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 32
 
 
 def _deck(**over: Any) -> dict[str, Any]:
@@ -385,8 +387,7 @@ async def test_an_uploaded_image_answers_a_url_a_card_can_list(rest) -> None:
 
 
 async def test_only_images_can_be_uploaded(rest) -> None:
-    video = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 32
-    resp = await rest.post("/api/reviews/files", data=video, headers={"Content-Type": "video/mp4"})
+    resp = await rest.post("/api/reviews/files", data=MP4, headers={"Content-Type": "video/mp4"})
     assert resp.status == 415
     fake = await rest.post(
         "/api/reviews/files", data=b"<svg/>", headers={"Content-Type": "image/png"}
@@ -401,19 +402,13 @@ async def test_only_images_can_be_uploaded(rest) -> None:
 async def console(tmp_path, repo):
     work = WorkItemRepository(str(tmp_path / "sessions.db"))
     await work.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
+    api = console_api()
     api.decision_repo = None
     api.page_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
     api.review_repo = repo
     server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
     server._deliver = AsyncMock(return_value=web.json_response({"status": "delivered"}, status=202))
-    async with TestClient(TestServer(server.app)) as client:
+    async with console_http(server) as client:
         yield client, server
 
 
@@ -522,22 +517,36 @@ async def test_a_submission_needs_the_console_header(console, repo) -> None:
     assert resp.status == 403
 
 
+async def _stored_review_file(repo, data: bytes, mime: str, name: str) -> str:
+    async def chunks():
+        yield data
+
+    stored = await repo.files.save("decks", chunks(), mime, name)
+    token = stored.url.split("/")[-2]
+    return f"/console/api/reviews/files/{token}/{stored.name}"
+
+
 async def test_an_uploaded_image_is_served_inert_to_a_signed_in_person(console, repo) -> None:
     client, _ = console
-
-    async def chunks():
-        yield PNG
-
-    stored = await repo.files.save("decks", chunks(), "image/png", "shot.png")
-    token = stored.url.split("/")[-2]
-    path = f"/console/api/reviews/files/{token}/shot.png"
-
+    path = await _stored_review_file(repo, PNG, "image/png", "shot.png")
     assert (await client.get(path)).status == 401
     resp = await client.get(path, headers=AUTH)
     assert resp.status == 200
     assert resp.headers["Content-Type"] == "image/png"
     assert resp.headers["X-Content-Type-Options"] == "nosniff"
     assert "sandbox" in resp.headers["Content-Security-Policy"]
-    assert (
-        await client.get(f"/console/api/reviews/files/{token}/x.png", headers=AUTH)
-    ).status == 404
+    assert resp.headers["Cache-Control"] == "private, max-age=300"
+    # The page download option does not apply to review images.
+    requested = await client.get(path + "?download=1", headers=AUTH)
+    assert requested.headers["Content-Disposition"] == "inline; filename*=UTF-8''shot.png"
+    assert await requested.read() == PNG
+    missing = path.removesuffix("shot.png") + "x.png"
+    assert (await client.get(missing, headers=AUTH)).status == 404
+
+
+async def test_review_files_only_serve_images_even_if_storage_contains_video(console, repo) -> None:
+    client, _ = console
+    path = await _stored_review_file(repo, MP4, "video/mp4", "clip.mp4")
+    resp = await client.get(path, headers=AUTH)
+    assert resp.status == 404
+    assert await resp.json() == {"error": "unknown file"}

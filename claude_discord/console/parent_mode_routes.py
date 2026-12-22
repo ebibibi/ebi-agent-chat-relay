@@ -16,7 +16,6 @@ Console middleware before these handlers run.
 
 from __future__ import annotations
 
-import json
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -24,6 +23,8 @@ from typing import Any
 from aiohttp import web
 
 from ..parent_mode import MAX_CHILDREN_LIMIT, ParentModeSettings, parse_mode
+from .http_helpers import error_response as _error
+from .http_helpers import settings_body
 
 __all__ = ["ParentModeRoutes"]
 
@@ -31,10 +32,6 @@ logger = logging.getLogger(__name__)
 
 KeyResolver = Callable[[str], Awaitable[tuple[int | None, web.Response | None]]]
 ParentLookup = Callable[[int], Awaitable[int | None]]
-
-
-def _error(message: str, status: int) -> web.Response:
-    return web.json_response({"error": message}, status=status)
 
 
 class ParentModeRoutes:
@@ -60,21 +57,12 @@ class ParentModeRoutes:
         owner = self._backend_settings()
         return None if owner is None else ParentModeSettings(owner.repo)
 
-    async def _body(self, request: web.Request) -> tuple[dict[str, Any], web.Response | None]:
-        try:
-            body = await request.json()
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return {}, _error("body must be JSON", 400)
-        if not isinstance(body, dict):
-            return {}, _error("body must be a JSON object", 400)
-        return body, None
-
     async def defaults(self, request: web.Request) -> web.Response:
         settings = self._settings()
         if settings is None:
             return _error("this deployment has no settings store", 503)
         if request.method == "POST":
-            body, err = await self._body(request)
+            body, err = await settings_body(request)
             if err:
                 return err
             if "enabled" in body:
@@ -111,7 +99,7 @@ class ParentModeRoutes:
             return err
         assert key is not None
         if request.method == "POST":
-            body, err = await self._body(request)
+            body, err = await settings_body(request)
             if err:
                 return err
             try:

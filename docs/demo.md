@@ -24,7 +24,9 @@ instance is a separate OS user, so the boundary is the operating system's, not t
 ## Scenarios
 
 A scenario is a folder (see [`examples/demo/ja-it-admin`](../examples/demo/ja-it-admin), a
-one-person IT department in Japanese):
+one-person IT department in Japanese, or [`goals-en`](../examples/demo/goals-en) and
+[`goals-ja`](../examples/demo/goals-ja), the long-term goals used for the documentation
+screenshots):
 
 ```
 scenario.toml   places and Console items

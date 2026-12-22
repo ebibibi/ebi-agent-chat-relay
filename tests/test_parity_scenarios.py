@@ -7,6 +7,7 @@ otherwise the page would keep sending people away from something that works.
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,7 @@ import pytest
 from claude_code_core.conformance import check_frontend
 from claude_code_core.frontend import SessionFrontend
 from claude_discord.parity import load_matrix
-from tests.parity_rigs import RIGS, ParityRig, build_rig
+from tests.parity_rigs import RIGS, ConsoleRig, ParityRig, TeamsRig, build_rig
 from tests.parity_scenarios import SCENARIOS
 
 ROWS = load_matrix()
@@ -85,3 +86,46 @@ async def test_scenario_matches_the_matrix(
             "claude_discord/parity/matrix.toml to yes and regenerate docs/parity.md "
             f"(it was recorded as a gap: {cell.reason})"
         )
+
+
+@pytest.mark.parametrize("frontend", ["console", "teams"])
+async def test_drain_runs_pending_done_callbacks_and_nested_turns(
+    frontend: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = await build_rig(frontend, tmp_path)
+    assert isinstance(rig, (ConsoleRig, TeamsRig))
+    tasks = rig.host._tasks
+    nested_finished = asyncio.Event()
+
+    async def nested() -> None:
+        await asyncio.sleep(0)
+        nested_finished.set()
+
+    def start_nested(done: asyncio.Task[None]) -> None:
+        tasks.discard(done)
+        child = asyncio.create_task(nested())
+        tasks.add(child)
+        child.add_done_callback(tasks.discard)
+
+    first = asyncio.create_task(asyncio.sleep(0))
+    await first
+    tasks.add(first)
+    first.add_done_callback(start_nested)
+
+    # Model gather's synchronous fast path on every Python version. A timeout
+    # cannot interrupt a spin that never gives the event loop control.
+    gather = asyncio.gather
+    fast_paths = 0
+
+    async def guarded_gather(*batch: asyncio.Task[None], return_exceptions: bool):
+        nonlocal fast_paths
+        if all(task.done() for task in batch):
+            fast_paths += 1
+            assert fast_paths <= 2, "drain starved the done callbacks"
+            return [task.result() for task in batch]
+        return await gather(*batch, return_exceptions=return_exceptions)
+
+    monkeypatch.setattr(asyncio, "gather", guarded_gather)
+    await rig.drain()
+    assert nested_finished.is_set()
+    assert not tasks

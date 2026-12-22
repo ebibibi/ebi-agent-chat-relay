@@ -131,3 +131,18 @@ async def test_a_checkout_with_local_work_is_left_alone(repos, slots) -> None:
 
     assert not (checkout / "docs/x.md").exists()
     assert "local work" in _posted(thread)
+
+
+async def test_idle_only_upgrade_keeps_accepting_work(repos, slots, monkeypatch) -> None:
+    monkeypatch.setenv("CCDB_AUTO_UPGRADE_IDLE_ONLY", "1")
+    upstream, checkout = repos
+    _commit(upstream, "claude_discord/bot.py", "v2\n")
+    thread = _thread()
+    lease = await slots.acquire(1)
+    await _cog(checkout)._run_pipeline(thread, status_target=None)
+    reservation = get_restart_reservation()
+    assert reservation is not None and reservation.idle_only
+    assert "queued work reach zero" in _posted(thread)
+    assert not slots.held
+    reservation.cancel()
+    slots.release(lease)

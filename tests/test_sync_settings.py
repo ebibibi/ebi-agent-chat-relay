@@ -4,77 +4,27 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
-import discord
+from claude_discord.commands import CONSOLE, CommandContext
+from claude_discord.commands.resume import sync_settings_command
 
-from claude_discord.database.repository import SessionRecord
-
-
-def _make_record(
-    thread_id: int = 100,
-    session_id: str = "abc-123",
-    origin: str = "cli",
-    summary: str | None = "Test session",
-) -> SessionRecord:
-    return SessionRecord(
-        thread_id=thread_id,
-        session_id=session_id,
-        working_dir="/home/user",
-        model="sonnet",
-        origin=origin,
-        summary=summary,
-        created_at="2026-02-19 10:00:00",
-        last_used_at="2026-02-19 11:00:00",
-    )
+from .session_helpers import channel_interaction, make_record, make_sync_cog, write_cli_session
 
 
-def _make_interaction() -> MagicMock:
-    interaction = MagicMock(spec=discord.Interaction)
-    interaction.channel = MagicMock(spec=discord.TextChannel)
-    interaction.response = MagicMock()
-    interaction.response.send_message = AsyncMock()
-    interaction.response.defer = AsyncMock()
-    interaction.followup = MagicMock()
-    interaction.followup.send = AsyncMock()
-    return interaction
-
-
-def _make_cog(
-    cli_sessions_path: str | None = None,
-    channel_id: int = 999,
-):
-    from claude_discord.cogs.session_manage import SessionManageCog
-
-    bot = MagicMock()
-    bot.channel_id = channel_id
-    channel = MagicMock(spec=discord.TextChannel)
-    channel.id = channel_id
-    thread = MagicMock(spec=discord.Thread)
-    thread.id = 50000
-    thread.send = AsyncMock()
-    # For message-based threads: channel.send() returns msg, msg.create_thread()
-    summary_msg = MagicMock()
-    summary_msg.create_thread = AsyncMock(return_value=thread)
-    channel.send = AsyncMock(return_value=summary_msg)
-    # For channel-based threads: channel.create_thread()
-    channel.create_thread = AsyncMock(return_value=thread)
-    bot.get_channel = MagicMock(return_value=channel)
-
-    repo = MagicMock()
-    repo.get = AsyncMock(return_value=None)
-    repo.save = AsyncMock(return_value=_make_record())
-    repo.list_all = AsyncMock(return_value=[])
-    repo.get_by_session_id = AsyncMock(return_value=None)
-
+def _make_cog(cli_sessions_path: str | None = None, *, style: str | None = None):
     settings_repo = MagicMock()
-    settings_repo.get = AsyncMock(return_value=None)
+    settings_repo.get = AsyncMock(return_value=style)
     settings_repo.set = AsyncMock()
-
-    return SessionManageCog(
-        bot=bot,
-        repo=repo,
+    cog = make_sync_cog(
         cli_sessions_path=cli_sessions_path,
         settings_repo=settings_repo,
+        saved_record=make_record(origin="cli", summary="Test session"),
     )
+    # Both paths create the same thread, via the channel or a summary message.
+    channel = cog.bot.get_channel.return_value
+    summary = MagicMock()
+    summary.create_thread = AsyncMock(return_value=channel.create_thread.return_value)
+    channel.send = AsyncMock(return_value=summary)
+    return cog
 
 
 class TestSyncSettings:
@@ -83,8 +33,7 @@ class TestSyncSettings:
     async def test_shows_current_style_default_channel(self):
         """When no setting is stored, shows 'channel' as current."""
         cog = _make_cog()
-        cog.settings_repo.get = AsyncMock(return_value=None)
-        interaction = _make_interaction()
+        interaction = channel_interaction()
         await cog.sync_settings.callback(cog, interaction)
         call_args = interaction.response.send_message.call_args
         embed = call_args.kwargs.get("embed")
@@ -93,14 +42,31 @@ class TestSyncSettings:
 
     async def test_shows_current_style_message(self):
         """When setting is 'message', shows it."""
-        cog = _make_cog()
-        cog.settings_repo.get = AsyncMock(return_value="message")
-        interaction = _make_interaction()
+        cog = _make_cog(style="message")
+        interaction = channel_interaction()
         await cog.sync_settings.callback(cog, interaction)
         call_args = interaction.response.send_message.call_args
         embed = call_args.kwargs.get("embed")
         assert embed is not None
         assert "message" in embed.description.lower()
+
+    async def test_invalid_stored_style_only_falls_back_on_discord(self):
+        cog = _make_cog()
+        stored = {"sync_thread_style": "legacy", "sync_since_hours": "0", "sync_min_results": "-1"}
+        cog.settings_repo.get.side_effect = stored.get
+        interaction = channel_interaction()
+        await cog.sync_settings.callback(cog, interaction)
+        description = interaction.response.send_message.call_args.kwargs["embed"].description
+        assert "**Thread style**: channel" in description
+        assert "**Since hours**: 0" in description
+        assert "**Min results**: 10" in description
+
+        ctx = CommandContext(CONSOLE, None, True, extras={"settings_repo": cog.settings_repo})
+        shown = await sync_settings_command(ctx, "")
+        assert "Thread style: **legacy**" in shown.text
+        assert "Since hours: **no time filter**" in shown.text
+        assert "Min results: **10**" in shown.text
+        cog.settings_repo.set.assert_not_called()
 
 
 class TestSyncThreadStyleChannel:
@@ -108,29 +74,10 @@ class TestSyncThreadStyleChannel:
 
     async def test_channel_style_uses_create_thread(self, tmp_path):
         """With channel style, should use channel.create_thread() directly."""
-        import json
-
-        session_id = "aaa11111-1234-5678-9abc-def012345678"
-        jsonl_path = tmp_path / f"{session_id}.jsonl"
-        with open(jsonl_path, "w") as f:
-            f.write(
-                json.dumps(
-                    {
-                        "type": "user",
-                        "isMeta": False,
-                        "sessionId": session_id,
-                        "cwd": "/home/user/project",
-                        "timestamp": "2026-02-19T10:00:00.000Z",
-                        "message": {"role": "user", "content": "Build the API"},
-                    }
-                )
-                + "\n"
-            )
+        write_cli_session(tmp_path, "aaa11111-1234-5678-9abc-def012345678", "Build the API")
 
         cog = _make_cog(cli_sessions_path=str(tmp_path))
-        # Default style = channel
-        cog.settings_repo.get = AsyncMock(return_value=None)
-        interaction = _make_interaction()
+        interaction = channel_interaction()
         await cog.sync_sessions.callback(cog, interaction)
 
         channel = cog.bot.get_channel(999)
@@ -142,28 +89,10 @@ class TestSyncThreadStyleChannel:
 
     async def test_message_style_uses_msg_create_thread(self, tmp_path):
         """With message style, should post embed then create thread from it."""
-        import json
+        write_cli_session(tmp_path, "bbb22222-1234-5678-9abc-def012345678", "Fix bug")
 
-        session_id = "bbb22222-1234-5678-9abc-def012345678"
-        jsonl_path = tmp_path / f"{session_id}.jsonl"
-        with open(jsonl_path, "w") as f:
-            f.write(
-                json.dumps(
-                    {
-                        "type": "user",
-                        "isMeta": False,
-                        "sessionId": session_id,
-                        "cwd": "/home/user/project",
-                        "timestamp": "2026-02-19T10:00:00.000Z",
-                        "message": {"role": "user", "content": "Fix bug"},
-                    }
-                )
-                + "\n"
-            )
-
-        cog = _make_cog(cli_sessions_path=str(tmp_path))
-        cog.settings_repo.get = AsyncMock(return_value="message")
-        interaction = _make_interaction()
+        cog = _make_cog(cli_sessions_path=str(tmp_path), style="message")
+        interaction = channel_interaction()
         await cog.sync_sessions.callback(cog, interaction)
 
         channel = cog.bot.get_channel(999)

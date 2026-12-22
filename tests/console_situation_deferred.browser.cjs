@@ -2,10 +2,9 @@
 // "戻す"), instead of vanishing from beside the conversation and surviving only on the secretary
 // home. It is not counted as something waiting on the person.
 // Run: NODE_PATH=<dir with playwright> node tests/console_situation_deferred.browser.cjs
-const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {runBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 const fixture = (id, title, status) => ({id, title, parent_id: null, status, thread_id: id.slice(1),
   bucket: 'me', running: false, priority: 2, focus: 100, last_activity_at: '2026-11-15T09:00:00Z'});
 const items = [fixture('t41', 'tailscale を入れられない端末から Console に入る', 'waiting'), fixture('t42', 'ほかの単独スレッド', 'idle')];
@@ -19,19 +18,11 @@ const later = {...card, request_id: 52, deferred_at: '2026-11-15T08:30:00Z',
   card: {...card.card, title: 'Buffer に登録して X をつなぐ'}};
 const secretary = {deferred: [later], deferred_more: 0, decide: [card], decide_more: 0, review: [], review_more: 0, unexplained: [], unexplained_more: 0,
   working: [], working_more: 0, done_today: [], calm: false};
-(async () => {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+runBrowser(async browser => {
   const page = await browser.newPage({viewport: {width: 1440, height: 900}, locale: 'ja-JP'});
   const errors = [], deferCalls = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.route('http://console.test/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    if (pathname === '/') return route.fulfill({contentType: 'text/html', body: fs.readFileSync(root + 'index.html', 'utf8')});
-    if (pathname.startsWith('/static/')) {
-      const file = pathname.split('/').pop();
-      const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-      return route.fulfill({contentType: type, body: fs.readFileSync(root + file)});
-    }
+  await routeConsole(page, async (route, {pathname}) => {
     let data = {};
     if (pathname.endsWith('/defer')) { deferCalls.push([pathname, route.request().postDataJSON()]); data = {ok: true}; }
     else if (pathname.endsWith('/secretary/events')) return route.fulfill({status: 204, body: ''});
@@ -39,7 +30,7 @@ const secretary = {deferred: [later], deferred_more: 0, decide: [card], decide_m
     else if (pathname.endsWith('/board')) data = {items, slots: {}, places: [], secretary};
     else if (pathname.endsWith('/messages')) data = {messages: []};
     return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
-  });
+  }, 'image/svg+xml');
   await page.goto('http://console.test/');
   await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.removeItem('situationHidden'); });
   await page.reload();
@@ -69,6 +60,5 @@ const secretary = {deferred: [later], deferred_more: 0, decide: [card], decide_m
   const order = await asks.locator('.sec-card').evaluateAll((els) => els.map((e) => e.dataset.requestId));
   assert.deepEqual(order, ['51', '52']);
   assert.deepEqual(errors, []);
-  await browser.close();
-  console.log('A deferred decision card stays visible beside its conversation: passed');
-})().catch((e) => { console.error(e); process.exit(1); });
+  return 'A deferred decision card stays visible beside its conversation: passed';
+});

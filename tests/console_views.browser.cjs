@@ -2,14 +2,11 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_views.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset, routeConsole} = require('./console_static.cjs');
 
 test('a rule saved as a view selects threads across lists', {timeout: 30000}, async t => {
-  const browser = await chromium.launch({headless:true,executablePath:process.env.CONSOLE_TEST_CHROMIUM,args:['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
   page.setDefaultTimeout(5000);
   page.on('pageerror', e => console.log('PAGEERROR', e.message));
@@ -19,14 +16,7 @@ test('a rule saved as a view selects threads across lists', {timeout: 30000}, as
     row('t3','Old reply','done','done',['teams-exporter']), row('t4','Fix bug','waiting','me',[])];
   let views = [];
   const posted = [];
-  await page.route('http://console.test/**', async route => {
-    const req = route.request();
-    const p = new URL(req.url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-        file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-    }
+  await routeConsole(page, async (route, {request: req, pathname: p}) => {
     let data = {};
     if (p.endsWith('/board')) data = {items,slots:{},places:[],views};
     else if (p.endsWith('/views') && req.method() === 'POST') {
@@ -72,25 +62,21 @@ test('a rule saved as a view selects threads across lists', {timeout: 30000}, as
 
 // Existing tags must be discoverable without creating a saved view first.
 for (const width of [1440, 390]) test(`tag views are automatic and survive refresh (${width}px)`, {timeout: 30000}, async t => {
-  const browser = await chromium.launch({headless:true,executablePath:process.env.CONSOLE_TEST_CHROMIUM,args:['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({viewport:{width,height:900},locale:'ja-JP'});
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const row = (id, bucket, tags) => ({id, title:id, thread_id:id.slice(1), bucket,
     status:bucket === 'done' ? 'done' : bucket === 'ai' ? 'running' : 'review', priority:2, tags});
-  let items = [row('t1','me',['teams-exporter','source/日本語','goal:g1234abcd']), row('t2','ai',['teams-exporter']),
+  let items = [row('t1','me',['teams-exporter','source/日本語','goal:g1234abcd',`target:${'a1'.repeat(16)}`]), row('t2','ai',['teams-exporter']),
     row('t3','done',['teams-exporter','auto-closed','auto-closed:sweep','finished-only']), row('t4','me',[])];
   let mutations = 0;
   await page.route('http://console.test/**', async route => {
     const req = route.request(), p = new URL(req.url()).pathname;
     if (req.method() !== 'GET') mutations++;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-        file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-    }
+    const asset = staticAsset(p);
+    if (asset) return route.fulfill(asset);
     let data = {};
     if (p.endsWith('/board')) data = {items,slots:{},places:[],views:[],pages:[{slug:'p1',title:'メモ帳',open_count:0}]};
     else if (p.endsWith('/workspace/plan')) data = {available:false};
@@ -126,6 +112,8 @@ for (const width of [1440, 390]) test(`tag views are automatic and survive refre
   await page.reload();
   await page.waitForFunction(() => document.getElementById('view-title').textContent === '#source/日本語');
   assert.equal(await page.locator('#list .row').count(), 1);
+  // The row names its own tags, not the goal keys the Console files it under.
+  assert.deepEqual(await page.locator('#list .row .tag.label').allInnerTexts(), ['#teams-exporter', '#source/日本語']);
   // A board refresh updates the navigation and removes an active tag that no longer exists.
   items = items.map(i => ({...i, tags:i.tags.filter(tag => tag !== 'source/日本語')}));
   await page.evaluate(() => refresh());

@@ -8,7 +8,6 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import ConsoleServer
@@ -27,6 +26,7 @@ from claude_discord.console.triage import (
 )
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.console.workspace import Workspace
+from tests.console_http import console_api, console_http
 
 NOW = datetime(2026, 10, 12, 3, 0, tzinfo=UTC)
 TOKEN = "t" * 40
@@ -240,20 +240,14 @@ async def test_board_shows_guesses_and_a_human_edit_pins_them(tmp_path) -> None:
     await work.init_db()
     triage = TriageRepository(db)
     await triage.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     console = ConsoleServer(
         api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0, triage=triage
     )
     console.workspace = Workspace(None)
     auth = {"Authorization": f"Bearer {TOKEN}"}
     write = {**auth, "X-Console-Request": "1"}
-    async with TestClient(TestServer(console.app)) as client:
+    async with console_http(console) as client:
         created = await client.post("/console/api/items", json={"title": "Taxes"}, headers=write)
         item_id = (await created.json())["item"]["id"]
         await triage.save(
@@ -285,13 +279,7 @@ async def test_triage_messages_include_synthetic_embed_error_text_only(
     db = str(tmp_path / "sessions.db")
     work = WorkItemRepository(db)
     await work.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     console = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
 
     async def decision_messages(item):
@@ -454,19 +442,13 @@ async def test_setting_a_place_from_the_console_pins_it(tmp_path) -> None:
     await work.init_db()
     triage = TriageRepository(db)
     await triage.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     console = ConsoleServer(
         api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0, triage=triage
     )
     auth = {"Authorization": f"Bearer {TOKEN}"}
     write = {**auth, "X-Console-Request": "1"}
-    async with TestClient(TestServer(console.app)) as client:
+    async with console_http(console) as client:
         created = await client.post(
             "/console/api/items", json={"title": "Swap the router", "place": "自宅"}, headers=write
         )

@@ -144,8 +144,8 @@ window.ConsolePaste = (() => {
   function clear(id) { pending.delete(id); open.delete(id); draw(id); }
 
   // Upload before sending JSON: long Unicode messages can exceed its byte limit too.
-  async function prepareText(text, files) {
-    if (text.length <= 4000) return { text, files };
+  async function prepareText(text, files, limit = 4000) {
+    if (text.length <= limit) return { text, files };
     if (files.length >= MAX_COUNT) throw new Error(T.attach_many(MAX_COUNT));
     const file = new File([text], "message.txt", { type: "text/plain;charset=utf-8" });
     if (file.size > MAX_FILE) throw new Error(T.attach_big(file.name, sizeText(MAX_FILE)));

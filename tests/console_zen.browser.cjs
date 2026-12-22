@@ -2,17 +2,14 @@
 // The Focus effort chips narrow the list and the queue to one time bucket.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
-const fs=require('node:fs'),path=require('node:path');
-const root=path.resolve(__dirname,'../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const item=(id,title,focus,effort,minutes,extra={})=>({id,thread_id:id.slice(1),title,status:'waiting',bucket:'me',priority:1,focus,actionable:true,effort,ai:{priority:1,minutes,next_step:'answer'},last_activity_at:'2026-10-24T01:00:00Z',...extra});
 async function open(t,width,items,replies){
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width,height:800},isMobile:width<900,hasTouch:width<900});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
- await page.route('http://console.test/**',async route=>{
-  const name=new URL(route.request().url()).pathname;
-  if(name==='/'||name.startsWith('/static/')){const file=name==='/'?'index.html':path.basename(name);return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});}
+ await routeConsole(page, async (route, {pathname: name}) => {
   if(name.endsWith('/reply')){const id=decodeURIComponent(name.split('/').slice(-2)[0]);replies.push(id);const it=items.find(i=>i.id===id);Object.assign(it,{status:'running',bucket:'ai',running:true,focus:null});return route.fulfill({contentType:'application/json',body:JSON.stringify({delivery:'started'})});}
   const data=name.endsWith('/board')?{items,slots:{},places:[]}:name.endsWith('/messages')?{messages:[{id:'1',kind:'agent',content:'Question for you.'}]}:{};
   return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});

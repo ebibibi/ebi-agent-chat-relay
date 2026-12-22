@@ -23,7 +23,6 @@ Generate a key with ``python -m claude_discord.console.push keygen <path>``.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import os
@@ -37,6 +36,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from ..background import BackgroundWorker, repeat
+from .board import item_title
 from .console_state import ConsoleStateRepository
 from .night import NightSettings
 
@@ -269,10 +270,6 @@ class BoardMemory:
     requests: set[str] = field(default_factory=set)
 
 
-def _title(item: Mapping[str, Any]) -> str:
-    return str(item.get("title") or item.get("thread_name") or item.get("id") or "")
-
-
 def detect(
     memory: BoardMemory | None,
     items: Iterable[Mapping[str, Any]],
@@ -294,7 +291,7 @@ def detect(
             continue
         if item.get("bucket") == "snoozed":
             continue
-        events[item_id] = PushEvent(item_id, _title(item), status, status=status)
+        events[item_id] = PushEvent(item_id, item_title(item), status, status=status)
     for request in requests:
         if str(request.get("id")) in memory.requests:
             continue
@@ -304,7 +301,7 @@ def detect(
         item_id = str(item["id"])
         # A card says more than the status it came with: one message, about the card.
         events[item_id] = PushEvent(
-            item_id, _title(item), EVENT_DECISION, status=str(item.get("status") or "")
+            item_id, item_title(item), EVENT_DECISION, status=str(item.get("status") or "")
         )
     return list(events.values()), now
 
@@ -372,7 +369,7 @@ def webpush_sender(config: VapidConfig) -> Send:
     return send
 
 
-class PushNotifier:
+class PushNotifier(BackgroundWorker):
     """Watches the board and pushes what needs the person to every subscribed device."""
 
     def __init__(
@@ -395,7 +392,6 @@ class PushNotifier:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._memory: BoardMemory | None = None
         self._alerted: dict[str, float] = {}
-        self._task: asyncio.Task[None] | None = None
 
     @property
     def public_key(self) -> str:
@@ -405,20 +401,13 @@ class PushNotifier:
         if self._task is None:
             self._task = asyncio.ensure_future(self._loop())
 
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
-
     async def _loop(self) -> None:
-        while True:
-            try:
-                await self.tick()
-            except Exception:
-                logger.exception("push: a pass failed; trying again next time")
-            await asyncio.sleep(INTERVAL_SECONDS)
+        await repeat(
+            lambda: self.tick(),
+            lambda: INTERVAL_SECONDS,
+            logger,
+            "push: a pass failed; trying again next time",
+        )
 
     async def tick(self) -> int:
         """One pass: diff the board, push what is new. Answers how many messages were sent."""
@@ -437,6 +426,11 @@ class PushNotifier:
             raise PushError("an alert for this thread was sent moments ago")
         self._alerted[item_id] = now
         event = PushEvent(item_id, title, EVENT_ALERT, text=text.strip(), urgent=urgent)
+        return await self._deliver(audible([event], await self._quiet(), self._clock()))
+
+    async def routine_failure(self, key: str, status: str) -> int:
+        """The engine already deduplicates incidents across runs and restarts."""
+        event = PushEvent(f"routine-{key}", "Routine failed", EVENT_ALERT, text=f"{key} ({status})")
         return await self._deliver(audible([event], await self._quiet(), self._clock()))
 
     async def test(self, who: str) -> int:

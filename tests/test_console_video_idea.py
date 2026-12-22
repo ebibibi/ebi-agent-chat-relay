@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from unittest.mock import MagicMock
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import ConsoleServer
@@ -21,6 +19,7 @@ from claude_discord.console.triage import (
 )
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.console.workspace import Workspace
+from tests.console_http import console_api, console_http
 
 NOW = datetime(2026, 10, 12, 3, 0, tzinfo=UTC)
 TOKEN = "v" * 40
@@ -150,13 +149,7 @@ async def test_pinning_the_video_keeps_the_other_pins(repo) -> None:
 
 
 def _console(db: str, work: WorkItemRepository, triage: TriageRepository) -> ConsoleServer:
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     console = ConsoleServer(
         api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0, triage=triage
     )
@@ -172,7 +165,7 @@ async def test_removing_the_tag_in_the_console_pins_it_off(tmp_path) -> None:
     await triage.init_db()
     auth = {"Authorization": f"Bearer {TOKEN}"}
     write = {**auth, "X-Console-Request": "1"}
-    async with TestClient(TestServer(_console(db, work, triage).app)) as client:
+    async with console_http(_console(db, work, triage)) as client:
         created = await client.post("/console/api/items", json={"title": "Idea"}, headers=write)
         item_id = (await created.json())["item"]["id"]
         other = await client.post("/console/api/items", json={"title": "Plain"}, headers=write)

@@ -1,28 +1,18 @@
 // The situation panel can be read and answered on its own, and folded away.
-const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {runBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 const fixture = (id, title, parent_id, status = 'idle') => ({id, title, parent_id, status,
   thread_id: id, bucket: status === 'done' ? 'done' : status === 'running' ? 'ai' : 'idle',
   running: status === 'running', priority: 2, last_activity_at: '2026-10-13T11:00:00Z'});
 const items = [fixture('p','サイト公開をまとめる'), fixture('c','画面を改善','p','running'),
   fixture('w','レビュー結果を確認','p','waiting'), fixture('g','古い作業','p','done')];
 const reportOf = {p:'親の報告です。', c:'画面の実装が完了。スマートフォン表示を確認しています。', w:'レビューの指摘3件の扱いを決めてください。'};
-(async () => {
-  const browser = await chromium.launch({headless:true, executablePath:process.env.CONSOLE_TEST_CHROMIUM, args:['--no-sandbox']});
+runBrowser(async browser => {
   const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
   const errors = [], sent = [];
   page.on('pageerror',e => errors.push(e.message));
-  await page.route('http://console.test/**', async route => {
-    const url = new URL(route.request().url());
-    const pathname = url.pathname;
-    if (pathname === '/') return route.fulfill({contentType:'text/html',body:fs.readFileSync(root+'index.html','utf8')});
-    if (pathname.startsWith('/static/')) {
-      const file = pathname.split('/').pop();
-      const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-      return route.fulfill({contentType:type,body:fs.readFileSync(root+file)});
-    }
+  await routeConsole(page, async (route, {url, pathname}) => {
     const id = decodeURIComponent((pathname.match(/\/items\/([^/]+)\//) || [])[1] || '');
     let data = {};
     if (pathname.endsWith('/reply')) { sent.push({id, body: route.request().postDataJSON()}); data = {delivery:'queued'}; }
@@ -31,7 +21,7 @@ const reportOf = {p:'親の報告です。', c:'画面の実装が完了。ス�
     else if (pathname.endsWith('/board')) data = {items,slots:{},places:[]};
     else if (pathname.endsWith('/messages')) data = {messages:[{id:'m-'+id,kind:'agent',is_bot:true,content:reportOf[id]||'',created_at:'2026-10-13T11:00:00Z'}]};
     return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
-  });
+  }, 'image/svg+xml');
   await page.goto('http://console.test/');
   await page.evaluate(() => { localStorage.setItem('lang','ja'); localStorage.removeItem('situationHidden'); });
   await page.reload();
@@ -101,6 +91,5 @@ const reportOf = {p:'親の報告です。', c:'画面の実装が完了。ス�
   assert.ok(scroll <= 390, `overflow width ${scroll}`);
 
   assert.deepEqual(errors, []);
-  await browser.close();
-  console.log('Situation panel: read, answer, reply to a child, fold, remember, narrow: passed');
-})().catch(e => {console.error(e);process.exit(1)});
+  return 'Situation panel: read, answer, reply to a child, fold, remember, narrow: passed';
+}, {executablePath: process.env.CONSOLE_TEST_CHROMIUM});

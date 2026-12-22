@@ -2,7 +2,7 @@
 // the next item's button, and a board poll does not swap the button out from under a click.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
+const {launchBrowser} = require('./console_browser.cjs');
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'../claude_discord/console/static');
 const items=[
@@ -10,7 +10,7 @@ const items=[
  {id:'n1',thread_id:null,title:'Next',status:'todo',bucket:'todo'},
 ];
 async function open(t){
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width:980,height:800}});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  await page.route('http://console.test/**',async route=>{
@@ -49,4 +49,64 @@ test('a board refresh keeps the same finish button node',async t=>{
   return before===document.querySelector('#d-head .d-finish')&&before.isConnected;
  });
  assert.equal(same,true);
+});
+
+test('handoff survives board repaint and native close unlocks Finish',async t=>{
+ const page=await open(t);
+ await page.goto('http://console.test/?lang=en#idle/t100');
+ await page.waitForSelector('#d-head .d-finish');
+ await page.evaluate(()=>{window.ConsoleWorkspace.available=()=>true;});
+ const finish=page.locator('#d-head .d-finish');
+ const review=page.getByRole('dialog',{name:'Review handoff before finishing'});
+ let posts=0;
+ page.on('request',req=>{if(req.url().endsWith('/done')) posts++;});
+ await finish.click();
+ await review.waitFor();
+ await page.evaluate(()=>window.ConsoleBoards.paint());
+ assert.ok(await review.isVisible());
+ await review.evaluate(d=>d.close());
+ await page.waitForSelector('#d-head .d-finish:enabled');
+ assert.equal(posts,0);
+ await finish.click();
+ await review.getByText('Confirm and finish').click();
+ await page.waitForSelector('.toast.undo');
+ assert.equal(posts,1);
+});
+
+test('handoff inserts an English closeout draft without finishing or sending',async t=>{
+ const page=await open(t);
+ await page.goto('http://console.test/?lang=ja#idle/t100');
+ const reply=page.locator('#reply');
+ await reply.fill('メモ');
+ await page.evaluate(()=>{window.ConsoleWorkspace.available=()=>true;});
+ const posts=[];
+ page.on('request',r=>{if(r.method()==='POST') posts.push(new URL(r.url()).pathname);});
+ for(let i=0;i<2;i++){
+  await page.locator('#d-head .d-finish').click();
+  await page.getByRole('button',{name:'終了処理の依頼文を挿入'}).click();
+  assert.equal(await reply.evaluate(box=>box===document.activeElement),true);
+ }
+ const draft=await reply.inputValue();
+ assert.match(draft,/^メモ\n\nPlease/);
+ assert.equal(draft.split('Please').length,2);
+ for(const phrase of ['Obsidian','CI','untracked','worktrees','Never force','automatic resumption','completion candidate'])
+  assert.ok(draft.includes(phrase),phrase);
+ assert.ok(posts.every(p=>p.endsWith('/workspace/handoff')),posts.join(','));
+});
+
+test('choosing a child leaves the parent draft untouched',async t=>{
+ const page=await open(t);
+ await page.goto('http://console.test/?lang=en#idle/t100');
+ await page.locator('#reply').fill('parent');
+ await page.evaluate(()=>{
+  window.ConsoleWorkspace.available=()=>true;
+  const child={...state.byId.get('t100'),id:'t101',thread_id:'101',parent_id:'t100',title:'Child'};
+  state.items.push(child);
+  state.byId.set(child.id,child);
+ });
+ await page.locator('#d-head .d-finish').click();
+ await page.locator('dialog section').filter({hasText:'Child'}).getByText('Insert wrap-up prompt').click();
+ assert.equal(await page.evaluate(()=>state.open),'t101');
+ assert.equal(await page.evaluate(()=>state.drafts.t100),'parent');
+ assert.match(await page.locator('#reply').inputValue(),/^Please wrap up/);
 });

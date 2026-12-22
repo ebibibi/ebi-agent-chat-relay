@@ -30,7 +30,7 @@ doc fix or a translation. Fork the repository and open a pull request.
 | 5. CI | `test (3.12)` and `test (3.13)`: `ruff check`, `ruff format --check`, `pyright`, and `pytest` with branch coverage of at least 75%. Also CodeQL (`Analyze`) and `require-linked-issue`. All must pass | Automatic |
 | 6. Review | A maintainer reviews every external pull request. Owner pull requests are auto-approved; yours are not, and that is intended. Expect questions or requested changes | Maintainer |
 | 7. Merge | Squash merge into `main` | Maintainer |
-| 8. Release | Every merge becomes a patch release automatically (see [Versioning](#versioning)). You never bump the version | Automatic |
+| 8. Release | Eligible merges share an automatic patch release when a bump PR is open (see [Versioning](#versioning)). You never bump the version | Automatic |
 
 If CI fails on something unrelated to your change, say so in the pull request; do not disable a
 check or lower the coverage threshold to get green.
@@ -232,8 +232,9 @@ unreadable path falls back to a generic prompt rather than dropping the work.
 
 This project uses automatic versioning — **you never need to manually bump the version** for regular contributions.
 
-- **Automatic patch release**: Every PR merged to `main` triggers an automatic patch version increment (e.g., `1.3.0` → `1.3.1`), and merging that bump publishes it as a tagged GitHub Release (`v1.3.1`) with generated notes. Patch releases skip the full docs translation and the release announcement; those run for minor/major releases. The bump does not land on `main` directly — the `issue-driven-main` ruleset has an empty bypass list, so the workflow opens an `auto/bump-v<version>` PR (with an issue of its own, because the ruleset requires every PR to close one) and that PR is merged like any other. If a bump PR is already open, merges that land in the meantime collapse into it rather than opening a second one.
+- **Automatic patch release**: Each eligible merge to `main` triggers an automatic patch version increment (e.g., `1.3.0` → `1.3.1`), and merging that bump publishes it as a tagged GitHub Release (`v1.3.1`) with generated notes. Release announcements run for minor and major releases. Edit documentation in English. [Translation sync](docs/translation-sync.md) tracks English changes independently of releases. The bump does not land on `main` directly — the `issue-driven-main` ruleset has an empty bypass list, so the workflow opens an `auto/bump-v<version>` PR (with an issue of its own, because the ruleset requires every PR to close one) and that PR is merged like any other. Later merges share the open bump PR. If the release stalls, see [How the workflow checks an open bump PR](docs/merge-events.md#how-the-workflow-checks-an-open-bump-pr).
 - **Manual minor/major release**: To cut a minor or major release (e.g., `1.4.0`), update `pyproject.toml` and `CHANGELOG.md` manually, run `uv lock` so the editable entry in `uv.lock` carries the same version, then include `[release]` in your PR title. This tags and publishes the current version as a GitHub Release without bumping the patch.
+- **Clean-machine test**: A minor or major release needs a passing [`clean-install`](docs/clean-install-test.md) check. It follows the README on a new machine, uses the Console, restarts it, upgrades from the previous release and rolls back. The release workflow does not tag `x.y.0` without it.
 
 ## Adding a New Cog
 

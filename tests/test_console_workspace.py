@@ -259,6 +259,24 @@ def test_finish_checks_one_exact_open_task_and_records_it(notes):
     assert again == {"path": "Work/Client", "task": "Call back", "changed": False}
 
 
+def test_finish_without_a_task_leaves_the_task_file_alone(notes):
+    status = notes / "02_Contexts/Work/Client/Website/status.md"
+    status.write_text(
+        "---\nstatus: active\nupdated: 2020-01-01\n---\n"
+        "# Website\n最終更新: 2020-01-01（reason）\n- [ ] Ship it\n",
+        encoding="utf-8",
+    )
+    before = status.read_bytes()
+    workspace = Workspace(notes)
+    result = workspace.finish("Work/Client/Website", ["Chat"], "Chat", done=True)
+    assert result == {"path": "Work/Client/Website", "task": None, "changed": True}
+    assert status.read_bytes() == before
+    log = (notes / "02_Contexts/Work/Client/Website/log.md").read_text("utf-8")
+    assert "会話完了: Chat" in log
+    daily = list((notes / "01_Daily").glob("*.md"))
+    assert any("Work/Client/Website/log.md" in note.read_text("utf-8") for note in daily)
+
+
 def test_finish_ignores_ambiguous_tasks(notes):
     actions = notes / "02_Contexts/Work/Client/single-actions.md"
     actions.write_text("# Tasks\n- [ ] Call back\n- [ ] Call back\n", encoding="utf-8")

@@ -23,9 +23,9 @@ Discord が動く場所ならどこでも Claude Code _または_ OpenAI Codex �
 コード変更なし、再デプロイなしで、Discord の会話または REST API から定期的な Claude Code タスクを登録。タスクは SQLite に保存され、設定可能なスケジュールで実行されます。Claude はセッション中に `POST /api/tasks` で自己登録できます。
 
 ```
-/skill name:goodmorning         → 即時実行
-Claude が POST /api/tasks 呼び出し → 定期タスクを登録
-SchedulerCog（30 秒マスターループ）  → 期限のタスクを自動実行
+/skill name:goodmorning         → runs immediately
+Claude calls POST /api/tasks    → registers a periodic task
+SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 
 ### 枠を占有せずに CI を待つ（WaitWatcherCog）
@@ -33,9 +33,9 @@ SchedulerCog（30 秒マスターループ）  → 期限のタスクを自動�
 パイプラインを見張るだけのターンは、何もしていないのに同時実行枠を 1 つ占有します。代わりにセッションは **wait** — `gh pr checks 12` のようなプローブコマンド — を登録してターンを終えます。ccdb がプローブを再実行し（シェルなし・モデルなし・枠なし）、完了・タイムアウト・失敗の連続のいずれかになった時点で、結果を添えてスレッドを再開します。GitHub、Azure Pipelines、その他ステータスを返すコマンドがあれば何でも使え、webhook や公開エンドポイントは不要です。詳細は [docs/waits.md](../../waits.md) を参照。
 
 ```
-Claude が POST /api/waits 呼び出し → プローブを登録してターンを終了
-WaitWatcherCog（15 秒ループ）     → 期限のプローブを実行
-プローブが完了を返す              → 同じスレッドで "[WAIT FINISHED]" の続きが始まる
+Claude calls POST /api/waits    → registers the probe, ends its turn
+WaitWatcherCog (15s loop)       → runs due probes
+probe says done                 → "[WAIT FINISHED]" continuation in the same thread
 ```
 
 ### CI/CD 自動化
@@ -48,7 +48,7 @@ GitHub Actions → Discord Webhook → Bridge → Claude Code CLI
 GitHub PR ←── git push ←── Claude Code ──────────┘
 ```
 
-**実例:** main へのプッシュごとに、Claude が diff を分析し、英語・日本語ドキュメントを更新し、バイリンガル PR を作成し、自動マージを有効化します。人間の操作は不要。
+**実例:** `main` へのプッシュごとに、Claude が diff を分析し、英語・日本語ドキュメントを更新し、バイリンガル PR を作成し、自動マージを有効化します。人間の操作は不要。
 
 ### セッション同期
 
@@ -56,15 +56,17 @@ Claude Code CLI を直接使っている場合は `/sync-sessions` で既存の�
 
 ### AI Lounge
 
-すべての並行セッションが互いに状況を伝え合える「控え室」チャンネルです。ラウンジの使い方（ルール）は、バックエンド固有のシステム／開発者指示（Claude は `--append-system-prompt`、Codex は `developer_instructions`）に一度だけ入り、会話の間ずっとバイト単位で同じに保たれるので、プロンプトキャッシュが効き続けます。ターンごとに変わる部分（ラウンジの最近の投稿、稼働中の他セッションと作業ディレクトリ、圧縮後のガードレール）は、そのターンのメッセージの前に付く短い `<relay-context>` ブロックで差分として届きます。新しいセッションには全体を、再開したターンにはまだ見ていない投稿と、変化があったときだけセッション一覧を載せます。スラッシュコマンドのメッセージにはブロックを付けず、差分は次のメッセージに回します。
+並行して動くすべてのセッションが開始を知らせ、互いの近況を読み、他に影響する操作の前に調整するための共通の「控え室」チャンネルです。
+
+ラウンジの使い方（ルール）は、バックエンド固有のシステム／開発者指示（Claude は `--append-system-prompt`、Codex は `developer_instructions`）に一度だけ入り、会話の間ずっとバイト単位で同じに保たれるので、プロンプトキャッシュが効き続けます。ターンごとに変わる部分（ラウンジの最近の投稿、稼働中の他セッションと作業ディレクトリ、圧縮後のガードレール）は、そのターンのメッセージの前に付く短い `<relay-context>` ブロックで差分として届きます。新しいセッションには全体を、再開したターンにはまだ見ていない投稿と、変化があったときだけセッション一覧を載せます。スラッシュコマンドのメッセージにはブロックを付けず、差分は次のメッセージに回します。
 
 ```bash
-# セッションは作業を始める前に意図を投稿します:
+# Sessions post their intentions before starting:
 curl -X POST "$CCDB_API_URL/api/lounge" \
   -H "Content-Type: application/json" \
-  -d '{"message": "feature/oauth で auth リファクタリング開始 — worktree-A", "label": "機能開発"}'
+  -d '{"message": "Starting auth refactor on feature/oauth — worktree-A", "label": "feature dev"}'
 
-# 最近のラウンジメッセージを確認（各セッションにも自動注入）:
+# Read recent lounge messages (also injected into each session automatically):
 curl "$CCDB_API_URL/api/lounge"
 ```
 
@@ -96,10 +98,10 @@ curl "$CCDB_API_URL/api/lounge"
 ラウンジのメモが伝えられるのは「他のスレッドが存在すること」だけです。この 2 つの読み取り専用エンドポイントを使えば、セッションは実際に見に行けます — 同じ作業を始めてしまった 2 つのセッションが、両方とも突き進む前に重複に気づけるようになります。
 
 ```bash
-# 他に誰が動いていて、どこで作業していて、最後に何を宣言したか?
+# Who else is alive, where are they working, what did they last announce?
 curl "$CCDB_API_URL/api/sessions?exclude_thread=$DISCORD_THREAD_ID"
 
-# そのスレッドの実際の会話を読む
+# Read that thread's actual conversation
 curl "$CCDB_API_URL/api/threads/1529338965000192110/messages?limit=30"
 ```
 
@@ -110,17 +112,17 @@ curl "$CCDB_API_URL/api/threads/1529338965000192110/messages?limit=30"
 可観測性が教えてくれるのは、衝突が*起きた*という事実です。クレーム（claim）はそれを未然に防ぎます — 読み取りも交渉も LLM の往復も不要です。セッションはこれから作業する対象を宣言し、同じ対象を要求した次のセッションは作業を始める前に拒否されます。
 
 ```bash
-# 作業開始前に宣言する
+# Before starting: claim it
 curl -X POST "$CCDB_API_URL/api/claims" \
   -H "Content-Type: application/json" \
-  -d '{"resource": "repo:ccdb#issue-123", "thread_id": "'$DISCORD_THREAD_ID'", "note": "パーサーを修正中"}'
+  -d '{"resource": "repo:ccdb#issue-123", "thread_id": "'$DISCORD_THREAD_ID'", "note": "fixing the parser"}'
 # 201 {"status": "acquired", ...}
 
-# 2 つ目のセッションが同じリソースを要求した場合:
-# 409 {"status": "held", "claim": {"thread_id": ..., "note": "パーサーを修正中",
+# A second session asking for the same resource:
+# 409 {"status": "held", "claim": {"thread_id": ..., "note": "fixing the parser",
 #      "holder_state": "running", "holder_thread_name": "..."}}
 
-# 完了したら解放する
+# When done
 curl -X DELETE "$CCDB_API_URL/api/claims?resource=repo:ccdb%23issue-123&thread_id=$DISCORD_THREAD_ID"
 ```
 
@@ -133,9 +135,9 @@ curl -X DELETE "$CCDB_API_URL/api/claims?resource=repo:ccdb%23issue-123&thread_i
 可観測性はセッションに相手の存在を*見せ*、クレームは両者を*引き離し*ます。しかし 2 つのセッションがすでに衝突してしまった後は、実際に会話して、どちらかが止まる必要があります。
 
 ```bash
-curl -X POST "$CCDB_API_URL/api/threads/<相手のスレッドID>/message" \
+curl -X POST "$CCDB_API_URL/api/threads/<their_thread_id>/message" \
   -H "Content-Type: application/json" \
-  -d '{"text": "この作業は 13:02 に fix/parser ブランチで開始済みで、すでに 3 コミット push しています。",
+  -d '{"text": "I started this at 13:02 on branch fix/parser and already pushed 3 commits.",
        "from_thread": "'$DISCORD_THREAD_ID'", "mode": "queue", "hop": 0}'
 ```
 
@@ -146,7 +148,16 @@ curl -X POST "$CCDB_API_URL/api/threads/<相手のスレッドID>/message" \
 - リレーされたテキストは Claude に届く前に**スレッドへ投稿**されます。見ている人間が AI 同士のやり取りを丸ごと追えるようにするためで、リレーは決して裏チャンネルにはなりません。
 - すべてのメッセージは、送信元スレッドを名指しし「これは人間からのメッセージではない」と明示する**マーカーで包まれます** — マーカーのない指示は、オーナー本人が書いたものとして実行されてしまいます。
 
-ループ対策は用途別に計測します。**最大2ホップ**と自己送信禁止は維持します。同じ送信元から同じ相手への同一本文（空白を正規化）の再送は60秒間制限しますが、別の内容の追加連絡や別の子スレッドへの同報はすぐ送れます。スレッドペアの通信は双方向合計で直近60秒に20通まで、大量送信の非常用上限は送信元全体で直近60秒に120通です。queueとinterruptで同じ枠を使います。拒否時は429と理由コードを返し、一時的な制限には `retry_after_seconds` と `Retry-After` を付けます。並行配送は事前に枠を確保し、配送受付前の失敗では枠を戻します。詳しくは[正本の仕様](../../guide/features.md#session-to-session-relay)を参照してください。
+最大のリスクはループです。2 つのセッションが互いに返事を続けると、際限なくトークンを消費し、互いの作業を中断します。ガードはリスクごとに別々に計測します。
+
+- **申告された転送経路**は最大 2 ホップで、自分自身には送れません。
+- **重複**は、同じ送信元から同じ宛先への本文を空白の正規化後に比較し、同一なら 60 秒間ブロックします。別の内容の追加連絡や、別の作業者への同じ指示はすぐに送れます。
+- **短時間のやり取り**は、ペアごとに双方向の合計で直近 1 分間に 20 通までです。`hop` をリセットしたり本文を変えたりしても上限は変わりません。他の相手とは別枠です。
+- **送信元からの大量送信**には、全宛先を合わせて直近 1 分間に 120 通という非常用の上限があります。調整の連絡を 5 通までに制限するものではありません。
+
+キューへの登録と割り込みは同じ枠を使います。配送処理は非同期の照会に入る前に枠を確保し、失敗すると解放します。Discord では配送タスクをスケジュールした時点で受け付けたとみなし、それ以降の失敗も数えます。ガードは本文を保持せず、メモリ上に指紋だけを保存します。全送信元と全ペアについて期限切れの状態を削除します。制限はプロセス単位で、再起動するとリセットされます。
+
+拒否時は 429 と `error`、固定の理由コード `reason`（`duplicate`、`pair_burst`、`sender_burst`、`hop_limit`、`invalid_hop`、`self_send`）を返します。一時的な拒否には `retry_after_seconds` と `Retry-After` ヘッダーも付きます。ホップや自己送信による拒否には待ち時間がないので、同じ内容のまま再試行しないでください。強制的に制限を解除する手段はありません。これらのルールは反復と集中を検出するもので、メッセージの意味や重要度は判定しません。
 
 ラウンジのプロンプトには、会話が「お互いに譲り合って終わらない」状態を避けて収束するよう、決着ルールも書かれています: コミットまたは PR を持っている側が、まだ調査中の側に優先する。それでも決まらなければ先に開始したセッションが続行する。同着ならスレッド ID の小さい方が続行する。降りる側は、まずブランチを push してから、得た知見を引き継ぎます。
 
@@ -172,22 +183,22 @@ curl -X POST "$CCDB_API_URL/api/threads/<相手のスレッドID>/message" \
 スクリプト、GitHub Actions、または他の Claude セッションから Discord のメッセージ操作なしで新しい Claude Code セッションを起動できます。
 
 ```bash
-# 別の Claude セッションや CI スクリプトから:
+# From another Claude session or a CI script:
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "リポジトリのセキュリティスキャンを実行", "thread_name": "Security Scan"}'
-# スレッド作成後すぐに返答し、Claude はバックグラウンドで実行
+  -d '{"prompt": "Run security scan on the repo", "thread_name": "Security Scan"}'
+# Returns immediately with the thread ID; Claude runs in the background
 ```
 
 **遅延起動 (`auto_start=false`)** — スレッドを作成してシードメッセージを投稿するが、Claude をすぐには起動しない。ユーザーが返信したときに初めて Claude が起動し、シードメッセージのコンテキストを自動的に受け取ります。シードが Discord の 1 メッセージあたりの上限を超える場合は複数のメッセージに分割して投稿されますが、そのすべてがコンテキストとして復元されます——シードは最初の人間の返信までを読み取るため、文章の途中で切り捨てられることはありません。
 
 ```bash
-# 通知を投稿し、ユーザーが返信したときに Claude を起動
+# Post a notification; Claude starts when the user replies
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
-    "prompt": "おはようございます！本日のサマリーです: ...",
-    "thread_name": "モーニングブリーフィング",
+    "prompt": "Good morning! Here is your daily summary: ...",
+    "thread_name": "Morning Briefing",
     "auto_start": false
   }'
 ```
@@ -200,7 +211,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
-    "prompt": "失敗した nightly ビルドをトリアージして",
+    "prompt": "Triage the failing nightly build",
     "thread_name": "Nightly Triage",
     "user_id": 123456789012345678
   }'
@@ -229,19 +240,11 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 
 この関係は記録もされるため、ファンアウトを管理するセッションはタイトルを解析せずに済みます: `GET /api/sessions` がスレッドごとに `parent_thread_id`・`family`・`children` を返します。リネーム・相互リンク・記録はいずれもベストエフォートです — 親がアーカイブ済みだったり、Discord の「10 分に 2 回」のリネーム制限に当たったりした場合に失われるのは装飾だけで、スポーン自体が失敗することはありません。`CCDB_SPAWN_PARENT_MARKER` で `🌳` を変更できます（空文字で無効化）。`CCDB_SPAWN_THREAD_MARKER` と同じ扱いです。
 
-**子から結果を受け取る（`notify_parent`）** — スポーンに `"notify_parent": true` を付けると、子が `candidate`・`done`・`waiting`・`review`・`action` のマークを付けるたびに、リレーが親スレッドへ短い報告（タイトル・状態・結果の読み先）を queue で 1 通届けます。親が待機中ならターンが始まり、実行中なら今のターンの後に読みます。親は結果を確かめ、追加の指示を子へ送り、人へはまとめて 1 本で報告できます。たどるのはスポーン時にリレーが記録した親子関係だけです。何も変わらなかったマークや 10 分以内の同じ状態は再送しません。1 つの子からの報告は `CCDB_NOTIFY_PARENT_MAX_PER_CHILD` 回（既定 10）までで、親子が互いを起こし続けることはありません。報告は `/api/threads/{id}/message` と同じリレーガードを通ります。既定はオフで、`CCDB_NOTIFY_PARENT_DEFAULT=1` にすると親を指定したスポーンはすべて（`false` を明示しない限り）オンになります。
+**子から結果を受け取る（`notify_parent`）** — スポーンに `"notify_parent": true` を付けると、子が `candidate`・`done`・`waiting`・`review`・`action` のマークを付けるたびに、リレーが親スレッドへ短い報告（タイトル・状態・結果の読み先）を `queue` で 1 通届けます。親が待機中ならターンが始まり、実行中なら今のターンの後に読みます。親は結果を確かめ、追加の指示を子へ送り、人へはまとめて 1 本で報告できます。たどるのはスポーン時にリレーが記録した親子関係だけです。何も変わらなかったマークや 10 分以内の同じ状態は再送しません。1 つの子からの報告は `CCDB_NOTIFY_PARENT_MAX_PER_CHILD` 回（既定 10）までで、親子が互いを起こし続けることはありません。報告は `/api/threads/{id}/message` と同じリレーガードを通ります。既定はオフで、`CCDB_NOTIFY_PARENT_DEFAULT=1` にすると親を指定したスポーンはすべて（`false` を明示しない限り）オンになります。
 
 **親子モード（マルチエージェントを既定に）** — 親子モードのスレッドは、言われなくてもマネージャーとして動きます。まとまった作業は子スレッドに分け（自分の `parent_thread_id` でスポーン）、数分で終わる小さな作業（調べもの・1ファイルの修正など）は自分でやり、子の進捗・CI・失敗を追って、人へはそのスレッドでまとめて1回報告します。人は親とだけ話せば済みます。Console の会話ごとの「👪 親子モード」（オン／オフ／既定に従う）で切り替え、ナビの「👪 親子モード既定」でデプロイ全体の既定と子の上限を設定します。オンになると、スレッドのプロンプトに「Parent mode」の節が加わり、そのスレッドからのスポーンは `notify_parent: true` が既定になり（`false` を明示すればそちらが優先）、未完了の子が `max_children` 件あるあいだ `/api/spawn` は `429` で断ります（子は candidate・done・人による完了のいずれかで「完了」と数えます）。子は既定に従いません。子は作業者のままで、自分の子を作らないよう指示されるので、誰かが子を明示的にオンにしない限り木は1段で止まります。既定はオフです。`CCDB_PARENT_MODE_DEFAULT=1` が初期の既定、`CCDB_PARENT_MODE_MAX_CHILDREN`（既定 5、1〜50）が初期の上限で、Console で保存した値がどちらよりも優先されます。Console API: `GET/POST /console/api/defaults/parent-mode`（`{"enabled", "max_children"}`）、`GET/POST /console/api/items/{id}/parent-mode`（`{"mode": "on"|"off"|"default"}`）。
 
-**家族で同じ質問を1枚のカードにまとめる** — 複数の子が人へ同じことを聞いているとき、親が1枚のカードで答えをもらえます。親は家族の未回答カードを `GET /api/threads/{id}/decisions?family=1` で見て、自分のカードを出し、`POST /api/threads/{id}/decisions/{key}/covers`（`{"request_ids": [...]}`）で子のカードを覆います。覆えるのは自分がスポーンしたスレッド（孫以下も含む）のカードだけで、それ以外が1つでも混ざると何も覆いません。覆われたカードは閉じて（`close_reason` は `bundled:<カードID>`）どのパネルからも消え、人が Console または秘書から親のカードに答えると、同じ答えが「まとめたカードで回答」と分かる形で各子にも届きます。親が同じ key でカードを書き直しても、覆った関係は引き継がれます。いつ使うかは親子モードの指示に含まれています。
-
-スレッドの作業が完全に終わると、エージェントは「このスレッドは終了できます」とユーザーに伝え、`POST /api/threads/{thread_id}/done` を呼びます。タイトル先頭に **✅** が付き、チャンネル一覧でどのスレッドを閉じてよいか一目で分かります。人間が再び返信するとマーカーは自動で外れます。`CCDB_DONE_THREAD_MARKER` で `✅` を変更できます（空文字でマーカーと指示の両方を無効化）。
-
-スケジュールされたタスクが後からスレッドに投稿する予定のとき（`thread_id` 付きで登録したフォローアップや `ScheduleWakeup`）、待っている間はタイトル先頭に **⏰** が付きます。自動で再開されるスレッドが放置されたように見えることはもうありません。スケジューラーは毎回タスクテーブルからマーカーを突き合わせるため、ワンショットが発火したときやタスクを無効化・削除したときに外れます。`✅` と両方付く場合は `✅` の後ろに並び、自動リタイトルでも消えません。有効な wait（`POST /api/waits`）があるスレッドにも、wait が終わるか取り消されるまで同じ **⏰** が付きます。`CCDB_SCHEDULED_THREAD_MARKER` で `⏰` を変更できます（空文字で無効化）。
-
-`✅` と同じ位置で、ターンが止まったときに「次は誰の番か」も示します。**❓** はあなたの返答待ち（AskUserQuestion が開いている、またはエージェントが判断を求めて `POST /api/threads/{thread_id}/waiting` を呼んだ）、**⚠️** はターンがエラーで終わったことを表します。結果マーカー（`✅` / `❓` / `👀` / `📋` / `⚠️`）は同時に 1 つだけで、常に `⏰` の前に付き、あなたが返信すると外れます。「実行中」のようにメッセージごとに変わる状態はリアクション絵文字のままです。Discord のリネーム制限（スレッドごとに 10 分で 2 回）があるため、タイトルにはターンをまたいで続く状態だけを載せます。マーク要求がこの制限に当たった場合、エンドポイントは数秒以内に `202 {"status": "queued"}` を返し、リネームは制限が明けた時点で自動的に反映されます。待機中に届いたマーク要求はまとめられ、古い状態を順に再生するのではなく、最新の状態へ 1 回だけリネームされます。`CCDB_WAITING_THREAD_MARKER` と `CCDB_ERROR_THREAD_MARKER` で `❓` と `⚠️` を変更できます（空文字で無効化）。
-
-「あなたの番」は求められていることの種類で分かれるので、チャンネル一覧がそのまま Todo リストになります。**❓** は返信で済む（質問・選択・GO/NO-GO）、**👀** は成果物の確認待ち（`POST /api/threads/{thread_id}/review`）、**📋** はチャットの外であなたにしかできない作業（画面での手作業、サインイン・MFA、承認、支払いなど。`POST /api/threads/{thread_id}/action`）です。ターンの終わりにエージェントが 1 つ選び、`✅` / `⚠️` と同じ枠を共有します。`CCDB_REVIEW_THREAD_MARKER` と `CCDB_ACTION_THREAD_MARKER` で `👀` と `📋` を変更できます（空文字で無効化）。
+**親子スレッド間で同じ質問を 1 枚のカードにまとめる** — 複数の子が人へ同じことを聞いているとき、親が1枚のカードで答えをもらえます。親は家族の未回答カードを `GET /api/threads/{id}/decisions?family=1` で見て、自分のカードを出し、`POST /api/threads/{id}/decisions/{key}/covers`（`{"request_ids": [...]}`）で子のカードを覆います。覆えるのは自分がスポーンしたスレッド（孫以下も含む）のカードだけで、それ以外が1つでも混ざると何も覆いません。覆われたカードは閉じて（`close_reason` は `bundled:<card id>`）どのパネルからも消え、人が Console または秘書から親のカードに答えると、同じ答えが「まとめたカードで回答」と分かる形で各子にも届きます。親が同じ key でカードを書き直しても、覆った関係は引き継がれます。いつ使うかは親子モードの指示に含まれています。
 
 Claude のサブプロセスには `DISCORD_THREAD_ID` 環境変数が渡されるため、実行中のセッションから子セッションを起動して作業を並列化できます。
 
@@ -254,25 +257,39 @@ ln -s "$PWD/skills/relay-thread-manager" ~/.codex/skills/relay-thread-manager   
 
 あとはスレッドで「これを 3 つのワーカースレッドに分けて、結果を報告して」と頼むだけです。
 
+スレッドの作業が終わったと判断したエージェントは、ユーザーに終了できることを伝え、`POST /api/threads/{thread_id}/candidate`（従来の `/done` も同じ動作）を呼びます。タイトルの先頭に **🏁** が付き、完了候補になります。これは提案です。完了を確定するのは人間だけ（✅、コンソールの Done）なので、エージェントの見込みで未完の依頼が一覧から消えることはありません。人間が再び返信するとマーカーは自動で外れます。`CCDB_CANDIDATE_THREAD_MARKER` で `🏁` を変更でき（空文字でマーカーと指示を無効化）、`CCDB_DONE_THREAD_MARKER` で人間の `✅` を変更できます。
+
+オプションで、根拠（成果物、検証結果、作業範囲）を伴う候補は、待機中の処理、判断依頼、未完了の子スレッドが残っていないことを ccdb が確認してから自動で完了できます。時間の経過だけで完了することはなく、送信・公開・支払いも対象外です。Git で管理する Workspace では、[Vault の確認](../../vault-guard.md)によって候補が未完了のままになることもあります。ターンで新しく書いたノートが未保存・未反映のまま残っていれば、同じエージェントに1回だけ自動で続きを渡し、保存を終わらせます。会話に Git の警告は表示せず、ノートが反映されるまで候補は開いたままです。自動完了は既定で無効です。[根拠に基づく自動完了](../../auto-complete.md)を参照してください。
+
+スケジュールされたタスクが後からスレッドに投稿する予定のとき（`thread_id` 付きで登録したフォローアップや `ScheduleWakeup`）、待っている間はタイトル先頭に **⏰** が付きます。自動で再開されるスレッドが放置されたように見えることはもうありません。スケジューラーは毎回タスクテーブルからマーカーを突き合わせるため、ワンショットが発火したときやタスクを無効化・削除したときに外れます。✅ と両方付く場合は `✅` の後ろに並び、自動リタイトルでも消えません。有効な wait（`POST /api/waits`）があるスレッドにも、wait が終わるか取り消されるまで同じ **⏰** が付きます。`CCDB_SCHEDULED_THREAD_MARKER` で `⏰` を変更できます（空文字で無効化）。
+
+`✅` と同じ位置で、ターンが止まったときに「次は誰の番か」も示します。**❓** はあなたの返答待ち（AskUserQuestion が開いている、またはエージェントが判断を求めて `POST /api/threads/{thread_id}/waiting` を呼んだ）、**⚠️** はターンがエラーで終わったことを表します。結果マーカー（`✅` / `❓` / `👀` / `📋` / `⚠️`）は同時に 1 つだけで、常に `⏰` の前に付き、あなたが返信すると外れます。「実行中」のようにメッセージごとに変わる状態はリアクション絵文字のままです。Discord のリネーム制限（スレッドごとに 10 分で 2 回）があるため、タイトルにはターンをまたいで続く状態だけを載せます。マーク要求がこの制限に当たった場合、エンドポイントは数秒以内に `202 {"status": "queued"}` を返し、リネームは制限が明けた時点で自動的に反映されます。待機中に届いたマーク要求はまとめられ、古い状態を順に再生するのではなく、最新の状態へ 1 回だけリネームされます。`CCDB_WAITING_THREAD_MARKER` と `CCDB_ERROR_THREAD_MARKER` で `❓` と `⚠️` を変更できます（空文字で無効化）。
+
+「あなたの番」は求められていることの種類で分かれるので、チャンネル一覧がそのまま Todo リストになります。**❓** は返信で済む（質問・選択・GO/NO-GO）、**👀** は成果物の確認待ち（`POST /api/threads/{thread_id}/review`）、**📋** はチャットの外であなたにしかできない作業（画面での手作業、サインイン・MFA、承認、支払いなど。`POST /api/threads/{thread_id}/action`）です。ターンの終わりにエージェントが 1 つ選び、`✅` / `⚠️` と同じ枠を共有します。`CCDB_REVIEW_THREAD_MARKER` と `CCDB_ACTION_THREAD_MARKER` で `👀` と `📋` を変更できます（空文字で無効化）。
+
 ### 認証済み外部インジェストと結果取得 (`/api/ingest`)
 
 `POST /api/ingest` は、信頼できない外部クライアント（ブラウザ拡張機能、モバイルショートカット、webhook）向けの**認証済み、添付ファイル対応スポーン**です。`/api/spawn`（信頼済み、localhost）とは異なり、専用の `ingest_token`（`CCDB_INGEST_TOKEN` で設定。`api_secret` とは独立）が必要で、base64 ファイル添付を `{working_dir}/ingest/{thread_id}/` に書き込み、スポーンされたセッションが読み取れるようにします。実際の Discord スレッドを作成するため、すべてのやり取りが観察可能です。
 
+**共有トークンの代わりに Entra ID を使う。** `CCDB_INGEST_ENTRA_TENANT_ID`、`CCDB_INGEST_ENTRA_CLIENT_ID`、`CCDB_INGEST_ENTRA_ALLOWED_OIDS` を設定すると、同じルート（`/api/ingest*`、`/api/teams/sync/*`）で `Authorization: Bearer <Entra ID v2 access token>` も受け付けます。テナントの署名鍵でトークンを検証します（RS256 のみ）。`iss` と `tid` は対象テナント、`aud` は対象アプリ（クライアント ID または `api://<client ID>`）を示す必要があります。`scp` には `CCDB_INGEST_ENTRA_SCOPE`（既定は `access_as_user`）が必要で、`oid` は許可リストに含まれていなければなりません。同じテナントの別のメンバーが持つ有効なトークンでも、許可されていなければ拒否します。静的トークンも引き続き併用できます。アプリ登録で `access_as_user` スコープを公開し、クライアントから `api://<client ID>/access_as_user` を要求してください。
+
 セッションは**インタラクティブ**（返信し続けられる本物の Discord スレッド）ですが、最終回答をプログラム的に取得することもできます。結果取得が設定されている場合（`setup_bridge()` 経由で自動接続）、レスポンスに `result_id` が含まれ、`GET /api/ingest/{result_id}` でセッションの最終返信をポーリングできます。Discord スレッドを作成する ingest 実行では、同じ最終回答が正本の `ccdb-answer.md` として添付され、同一バイト列のプレーンテキスト版 `ccdb-answer.txt` も添付されます。Markdown 添付のプレビューで改行が保持されないクライアント向けです。Headless Console 実行には Discord スレッドがないため、回答は `result_id` のポーリングでのみ取得します。これがラウンドトリップパターンです: スレッド + 添付ファイルを投稿 → 待機 → 正本の回答ファイルまたはポーリング結果を読む → 自分のシステム（Teams スレッドなど）に書き戻す。一方で Discord が履歴を保持します。
 
 ```bash
-# 作業を投稿（添付ファイルも可能）。すぐに返す
+# Post work (optionally with attachments); returns immediately
 curl -X POST "$CCDB_API_URL/api/ingest" \
   -H "Authorization: Bearer $CCDB_INGEST_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"content": "このスレッドを要約して返信草案を作成して",
+  -d '{"content": "Summarize this thread and draft a reply",
        "attachments": [{"filename": "thread.txt", "data": "<base64>"}]}'
 # → {"status": "spawned", "thread_id": "…", "result_id": "ab12…", "attachments_saved": 1}
 
-# 最終返信をポーリング
+# Poll for the final reply
 curl "$CCDB_API_URL/api/ingest/ab12…" -H "Authorization: Bearer $CCDB_INGEST_TOKEN"
 # → {"status": "done", "result": "…", "error": null, "thread_id": "…", "thread_name": "…"}
 ```
+
+**作成したスレッドにラベルを付ける（`tags`）。** `"tags": ["monthly-report"]` を追加すると Ebi AI Console のボードでスレッドにタグが付き、`tag:monthly-report` のような保存済みビューで連携先が作成したスレッドだけを一覧表示できます。タグは 1 語（文字、数字、`. _ : / -`）で、小文字に変換されます。最大 20 個です。不正なタグがあれば起動前に `400` を返します。Teams Channel Exporter の返信下書き依頼には自動で `teams-exporter` が付きます。[docs/console.md](../../console.md#saved-views-and-the-filter-language) を参照してください。
 
 このエンドポイントはオプトイン方式です。`ingest_token` が設定されていない場合、`POST` は `503` を返します。結果取得が利用できない場合、`POST` は `result_id` を省略し、`GET /api/ingest/{id}` は `503` を返します — スポーン動作は変わりません。リクエスト本文と添付ファイルは結果ストアに保存されません（状態、最終テキスト、スレッド ID のみ）。結果は最大 200 件です。
 
@@ -293,7 +310,7 @@ Teams Channel Exporter からのリクエスト（固定のリクエスト文面
 ```bash
 curl -X POST "$CCDB_API_URL/api/ingest" \
   -H "Authorization: Bearer $CCDB_INGEST_TOKEN" -H "Content-Type: application/json" \
-  -d '{"content": "返信を作成して",
+  -d '{"content": "Draft a reply",
        "attachments": [{"filename": "bundle.zip", "data": "<base64>"}],
        "attachments_manifest": [
          {"name": "shot.png",  "status": "embedded", "sha256": "…", "message": "返信 11"},
@@ -323,7 +340,7 @@ ccdb は各 `embedded` エントリを、届いたファイルに対して **sha
 2. `POST /api/ingest` は `summary_key` + `latest_marker` を受け取ります。ccdb は保存済みサマリーをコンテキストとしてプロンプトに注入し、セッションに更新版の保存を促します。
 3. セッションは自身の `result_id` と新しい `summary` を添えて `POST /api/ingest/summary`（内部コントロールプレーン、localhost — `/api/tasks` と同じ信頼モデル）を呼びます。ccdb はキーを解決し、`marker` を**インジェスト行から**前進させます。そのため読み取り位置は、サマリーが実際に保存されたときだけ前進します（失敗したセッションは同じ差分を再エクスポートし、メッセージをスキップしません）。
 
-`DELETE /api/ingest/summary?key=…` は完全な再サマリーを強制します。`marker` は ccdb にとって不透明で、セッションが触ることは決してないため、ずれることがありません。完全に後方互換かつ Zero-Config: `summary_key` を省略すればインジェストは従来どおり動作します。外部リスナーは `GET`（読み取り）ルートのみを公開します — サマリーの書き込みは localhost 限定の操作です。`ingest_results` に `summary_key`/`pending_marker` カラムが追加されます（既存 DB では自動マイグレーション）。
+`DELETE /api/ingest/summary?key=…` は完全な再サマリーを強制します。マーカー は ccdb にとって不透明で、セッションが触ることは決してないため、ずれることがありません。完全に後方互換かつ Zero-Config: `summary_key` を省略すればインジェストは従来どおり動作します。外部リスナーは `GET`（読み取り）ルートのみを公開します — サマリーの書き込みは localhost 限定の操作です。`ingest_results` に `summary_key`/`pending_marker` カラムが追加されます（既存 DB では自動マイグレーション）。
 
 #### 上流スレッドを生ファイルとしてミラーリング (`/api/teams/sync`)
 
@@ -338,17 +355,39 @@ ccdb は各 `embedded` エントリを、届いたファイルに対して **sha
 
 ```
 {title}--{root_mid}/
-  thread.json      識別情報、カバレッジ、未解決の添付ファイル欠落
-  chain.jsonl      追記専用の順序 + 改訂ジャーナル
-  README.md        セッションがこのフォルダをどう読むべきか
-  messages/{mid}.md          メッセージ 1 件。YAML frontmatter 付き（author, timestamp, prev, hash, edited, deleted）
-  messages/{mid}/…           そのメッセージの添付ファイル
-  _history/{mid}.{hash}.md   置き換えられた旧版
+  thread.json      identity, coverage, unresolved attachment gaps
+  chain.jsonl      append-only order + revision journal
+  README.md        how a session should read this folder
+  messages/{mid}.md          one message, YAML frontmatter (author, timestamp, prev, hash, edited, deleted)
+  messages/{mid}/…           that message's attachments
+  _history/{mid}.{hash}.md   superseded versions
 ```
 
 `next` は**意図的に**保存しません: 保存すると、新しい返信が来るたびに既存ファイルを書き換えることになるからです。順序は `chain.jsonl` が持ち、識別子が上流の Unix ミリ秒メッセージ ID であるため、ファイル名はそれ自体で時系列順にソートされます。
 
-このディレクトリが唯一の真実です — `plan` はディレクトリを読んで答えます。メッセージファイルを削除すれば次回の sync で再取得され、中断された push は次回の sync で完了し、ボタンを 2 回押しても何も起きません（冪等）。保存できなかった添付ファイルが成功として報告されることは**決してありません**: `thread.json`、フォルダの `README.md`、push のレスポンスに記載され、実際にバイト列が届くまで `want_attachments` に現れ続けます。
+#### 上流のスレッドに返信を戻す（`/api/teams/reply/status`）
+
+クライアントが `POST /api/ingest` で `reply_target: {"thread": …}` を送ると、その実行が指定スレッドに紐付きます。ccdb は保存済みの最新メッセージを実行の基準として記録し、以降のターンも含めて返信本文だけをスレッドフォルダ内の `reply-drafts/{result_id}.txt` に保存するようセッションに指示します。
+
+`POST /api/teams/reply/status` は各メッセージの本文を含む `/plan` と同じリクエストボディを受け取り、紐付いた最新の実行に基づいて応答します。クライアントは状態を保持しないので、どのスレッドで開き直してもそのスレッドの返信が得られます。
+
+| 状態 | 意味 |
+|---|---|
+| `none` | このスレッドに紐付いた実行がない |
+| `generating` | ターンの処理中、または実行を開始した直後 |
+| `ready` | 保存済みの本文は最新 |
+| `unverified` | 本文ファイルがないため、`draft` はセッションの最終メッセージ。作業報告の可能性があるのでコピー前に表示する |
+| `stale` | 基準より新しいメッセージがあるか、以前のメッセージが編集された。`changes` に一覧が入り、`draft` も返る |
+| `posted` | 軽微な編集を許容して本文と一致する投稿があり、それ以降の投稿がない |
+| `failed` | 本文がないまま実行が終了した。理由は `reason` に入る |
+
+紐付けに失敗してもセッションは止まりません。`/api/ingest` の応答の `reply_link` で失敗を知らせます。
+
+人間が回答を投稿したら、`POST /api/teams/reply/done`（同じボディ、同じトークン）で、コンソールの Done ボタンと同様に、その Teams スレッド用に ccdb が起動したすべてのスレッドを閉じます。それ以外の任意のスレッド ID は指定できません。1 件でもターンが実行中なら 409 で拒否して何も閉じず、紐付いたスレッドがなければ 404 を返します。`/status` はこのルートの有無を `capabilities.reply_done` で知らせるため、古いサーバーではクライアント側でボタンを隠せます。
+
+返信の作成中に上流スレッドの話が進んだら、`POST /api/teams/reply/stop`（同じボディ、同じトークン）で、コンソールの Stop ボタンと同様に、その Teams スレッド用に起動したすべてのスレッドの実行中のターンを停止します。クライアントは通常どおり同期して新しい返信を依頼します。実行中のターンがなくてもエラーにはならず（`stopped: []`）、すぐに再生成できます。一度もスレッドを起動していない場合は 404 です。対応状況は `capabilities.reply_stop` で通知します。
+
+このディレクトリが唯一の正本です — `plan` はディレクトリを読んで答えます。メッセージファイルを削除すれば次回の sync で再取得され、中断された push は次回の sync で完了し、ボタンを 2 回押しても何も起きません（冪等）。保存できなかった添付ファイルが成功として報告されることは**決してありません**: `thread.json`、フォルダの `README.md`、push のレスポンスに記載され、実際にバイト列が届くまで `want_attachments` に現れ続けます。
 
 スレッドは企業ごとのフォルダ `{root}/{company}/{title}--{root_mid}/` に保存されます。クライアントは `thread.org` を送信できますが、正本は sync のルートにある `orgs.json` です。手動編集できる `team GUID → company` の対応表がクライアントより優先されるため、ここでの修正は維持されます。未知の team はクライアントが最初に送ったラベルから学習します。ラベルが無い新しいスレッドは、vault に既にある振り分けから推定します: 同じ team の別スレッドが置かれている企業、またはチャット（毎回新しい派生 team になる）なら参加者が登場する唯一の企業です（オペレーター本人のように複数企業に登場する人は数えず、推定には企業フォルダが2つ以上必要）。推定した企業は入力されたラベルと同じく `orgs.json` に記録されます。判断がつかないスレッドはルートに残ります。企業名はラベルであり、識別子（`{team}/{root_mid}`）には含まれません。そのため移動しても再アップロードされず、手動で企業フォルダへ移したスレッドも同期を続けます。既存のフラットな vault はこの方法で移行できます。
 
@@ -368,7 +407,35 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 ### Ebi AI Console — デスクトップやスマホからエージェントの仕事を捌く
 
-専用の認証付きリスナーで動く、API ファーストのトリアージ画面です。既定の **Focus** ビューは「いま何をすればいい？」に答えます。高速なモデル（`/backend` で選んだバックエンドの最も安いモデル。ツールなしの単発呼び出し）が新しい動きのあった未完了スレッドを読み、誰も手で設定していない項目を埋めます — 優先度、会話に出てくる期限、次の一手、いますぐできるのか待つ必要があるのか、そして場所やデバイスに縛られるか（📍 自宅、事務所、会社 PC）。上位に並ぶのは「いま・ここでできる仕事」だけです。人が設定した値は常に優先され、固定されます（`CCDB_CONSOLE_TRIAGE=0` でトリアージを無効化）。同じ呼び出しで「この会話は自分のチャンネルの動画ネタになるか」も判定し、なるときは `video-idea` タグ（メニューの＃ タグに **🎬 動画撮影ネタ** と表示）と、仮タイトル・話す要点 2〜4 個の撮影メモを付けます。タグを開くと一覧の各行に撮影メモが並び、行をタップすると元のスレッドが開きます。勤務先・顧客の案件や個人・家族の情報など機密が中心の会話は対象外で、迷ったら付けません。AI が付けたタグを外すと、その項目には二度と付けません（詳細は [docs/console.md](../../console.md#video-ideas)）。あわせて、すべてのスレッドを「次は誰の番か」でも並べます — **Inbox**（❓ / 👀 / 📋 / ⚠️：ボールはあなたにある）、**Running**、**To do**、**Idle**、プロジェクト／親子の **Tree**、**Snoozed**、**Done**、さらに完了済みも含めた全項目を最終アクティビティ順に並べる **Recent** — 優先度 P0〜P3、期日、スヌーズ付きです。各スレッドには直前のターン終了時点でコンテキストウィンドウがどれだけ埋まっているか（🧠 45%。70%から黄色、90%から赤）も表示されるので、コンパクションが近いスレッドに事前に気付けます。返信・完了マーク、あるいは新しい仕事を書き留めることもできます。クイックキャプチャで入力した仕事は既定でそのままエージェントに渡されます（入力欄の横のチェックボックスで「書き留めるだけ」に切り替えられ、ブラウザごとに記憶されます）。渡した仕事はチャットのスレッドを開かず、コンソール自身が持つ会話の中で同じセッションランナーにより実行されます。やり取りはセッションデータベースに保存され、返信すると同じセッションが再開されます。状態は ccdb がすでに知っている情報（結果マーカー、実行中のターン、スロットの待ち行列、スポーンの系譜）から導出されるため、エージェント側に新しい作業は不要です。新しい `work_items` テーブルに保存するのは優先度・期日・スヌーズ・プロジェクト・親だけです。スレッドは Markdown で表示され、リレー自身の動作記録（ツール呼び出し、ステータス行、自動プロンプト）は「⚙ Activity」ボタンの奥にしまわれます。列幅は変更でき、自分宛ての仕事が届くとチャイムやデスクトップ通知で知らせ、画像やテキストファイル（Markdown、独自の CSS を保ったままスクリプトを実行せず外部にも一切アクセスしないサンドボックス化された HTML、CSV、JSON、ログ、コード）はダウンロードせずその場でプレビューでき、どんなファイルでも返信や新しい仕事に貼り付け・ドロップ・選択して添付できます。返信欄ではスラッシュコマンドやスキルが補完されます（Codex の会話では本物の `/compact` も使えます）。ナビには「実行中 / 上限」が表示され、− / + で同時セッション数の上限をその場で変更できます（再起動後も保持）。各スレッドには状態に応じてワンクリックの ⏸ 一時停止・■ 停止・▶ 再開、スロット待ちの間は ⏫ 先に / ⏬ 後に のボタンが付きます。返信欄の上のピッカーで会話ごとのバックエンド・モデル・effort を次のターンから切り替えられ、ナビの同じピッカーでは新しい会話の既定値を設定できます。デスクトップではキーボード操作でき、スマホではホーム画面に追加できます。
+専用の認証付きリスナーで動く、API ファーストのトリアージ画面です。既定の **Focus** ビューは「いま何をすればいい？」に答えます。高速なモデル（`/backend` で選んだバックエンドの最も安いモデル。ツールなしの単発呼び出し）が新しい動きのあった未完了スレッドを読み、誰も手で設定していない項目を埋めます — 優先度、会話に出てくる期限、次の一手、いますぐできるのか待つ必要があるのか、そして場所やデバイスに縛られるか（📍 自宅、事務所、会社 PC）。上位に並ぶのは「いま・ここでできる仕事」だけです。人が設定した値は常に優先され、固定されます（`CCDB_CONSOLE_TRIAGE=0` でトリアージを無効化）。同じ呼び出しで「この会話は自分のチャンネルの動画ネタになるか」も判定し、なるときは `video-idea` タグ（メニューの＃ タグに **🎬 動画撮影ネタ** と表示）と、仮タイトル・話す要点 2〜4 個の撮影メモを付けます。タグを開くと一覧の各行に撮影メモが並び、行をタップすると元のスレッドが開きます。勤務先・顧客の案件や個人・家族の情報など機密が中心の会話は対象外で、迷ったら付けません。AI が付けたタグを外すと、その項目には二度と付けません（詳細は [docs/console.md](../../console.md#video-ideas)）。あわせて、すべてのスレッドを「次は誰の番か」でも並べます — **Inbox**（❓ / 👀 / 📋 / ⚠️：ボールはあなたにある）、**Running / waiting**（実行中、実行待ち、または自動再開待ち）、**To do**、**Idle**、プロジェクト／親子の **Tree**、**Snoozed**、**Done**、さらに完了済みも含めた全項目を最終アクティビティ順に並べる **Recent** — 優先度 P0〜P3、期日、スヌーズ付きです。各スレッドには直前のターン終了時点でコンテキストウィンドウがどれだけ埋まっているか（🧠 45%。70%から黄色、90%から赤）も表示されるので、コンパクションが近いスレッドに事前に気付けます。返信・完了マーク、あるいは新しい仕事を書き留めることもできます。クイックキャプチャで入力した仕事は既定でそのままエージェントに渡されます（入力欄の横のチェックボックスで「書き留めるだけ」に切り替えられ、ブラウザごとに記憶されます）。渡した仕事はチャットのスレッドを開かず、コンソール自身が持つ会話の中で同じセッションランナーにより実行されます。やり取りはセッションデータベースに保存され、返信すると同じセッションが再開されます。状態は ccdb がすでに知っている情報（結果マーカー、実行中のターン、スロットの待ち行列、スポーンの系譜）から導出されるため、エージェント側に新しい作業は不要です。新しい `work_items` テーブルに保存するのは優先度・期日・スヌーズ・プロジェクト・親だけです。スレッドは Markdown で表示され、リレー自身の動作記録（ツール呼び出し、ステータス行、自動プロンプト）は「⚙ Activity」ボタンの奥にしまわれます。列幅は変更でき、自分宛ての仕事が届くとチャイムやデスクトップ通知で知らせ、画像やテキストファイル（Markdown、独自の CSS を保ったままスクリプトを実行せず外部にも一切アクセスしないサンドボックス化された HTML、CSV、JSON、ログ、コード）はダウンロードせずその場でプレビューでき、どんなファイルでも返信や新しい仕事に貼り付け・ドロップ・選択して添付できます。返信欄ではスラッシュコマンドやスキルが補完されます（Codex の会話では本物の `/compact` も使えます）。ナビには「実行中 / 上限」が表示され、− / + で同時セッション数の上限をその場で変更できます（再起動後も保持）。各スレッドには状態に応じてワンクリックの ⏸ 一時停止・■ 停止・▶ 再開、スロット待ちの間は ⏫ 先に / ⏬ 後に のボタンが付きます。返信欄の上のピッカーで会話ごとのバックエンド・モデル・effort を次のターンから切り替えられ、ナビの同じピッカーでは新しい会話の既定値を設定できます。デスクトップではキーボード操作でき、スマホではホーム画面に追加できます。
+
+#### 目標: 毎日の仕事が大事なことに役立っているか確かめる
+
+「🧭 目標」では、数か月後や数年後に実現したいことに毎日の仕事が役立っているかを確かめられます。Console だけで目標を保存し、AI と計画を立て、会話を紐づけられます。任意の目標ノートを使うと、目標の木と AI による見直しが加わります。[目標](../goals.md)を参照してください。
+
+![「💬 AIに指示・相談」と「AIと計画する」のある Console の目標](../../images/guide/ja/goals-console.png)
+
+「⚙️ 自動化」→「内蔵の定期実行」で「目標と作業の整合性チェック」を1回または毎日実行できます。運用者が[登録](../../routines.md)したジョブの実行・停止・再試行もここで行います。[内蔵の定期実行](automation.md#console-の内蔵定期実行)を参照してください。
+
+#### クイック入力からSNSに投稿する
+
+クイックキャプチャからも [SNS に投稿](../../console.md#post-to-social-networks)できます。
+ブラウザーは投稿先と、投稿先ごとの言語（1つ、または選んだ順で1つの投稿に2言語）と独自の指示を記憶します。リクエストの送信時に、投稿ごとに許可を出します。
+メニューの「⚙️ SNS投稿先の設定」か、「SNS群に投稿」の横の歯車を開きます。✏️ で SNS ごとの指示を追加できます。
+
+![SNS投稿先の設定: LinkedIn は英語のあとに日本語で、独自の指示付きで投稿](../../images/guide/ja/social-destinations.png)
+
+#### このConsoleについて
+
+メニューの「ℹ️ このConsoleについて」では、動作中のバージョンと、リポジトリ、更新内容、使い方、不具合の報告・要望のフォームへのリンクを確認できます。任意の Ebi Workspace プラグインと作者の紹介もあります。
+
+![このConsoleについて: バージョン 6.0.0 とリンク](../../images/guide/ja/about.png)
+
+#### Console を離れずにノートを読む
+
+Workspace を設定していれば、`#note/<vault path>` か「📝 ノートを探す」で保管庫内のどのノートでも開け、リンク付きで表示されます。「🤖 AIに頼む」でそのノートについての会話を始められます。Ebi Workspace プラグインがあれば、Focus の「🗂️ Ebi Workspace から」の各タスクに「📝 ノート」ボタンが付き、元のノートをそのタスクの行で開きます。
+
+![目標ノートを表示しているノートビューアー](../../images/guide/ja/note-viewer.png)
 
 返信欄の横の 📄 を押すと、スレッドを1枚の HTML ページにまとめて添付するよう頼む文面が返信欄に入ります。🌙 と同じく、押しただけでは何も送信しません。返信欄の幅を確保するため、幅 640px 未満の画面では表示されません。`CCDB_HTML_BRIEF_TEMPLATE_FILE` で組み込みの文面を差し替えられ、文面中の `{{project}}` はスレッドの Ebi Workspace プロジェクトに置き換わります。
 
@@ -454,7 +521,7 @@ ccdb には、Bot を再起動せずにどの AI が次のセッションを処�
 - `BackendSettings` — **スレッド > グローバル > 環境変数**の優先順位でアクティブなバックエンドを解決し、スラッシュコマンドからの書き込みを永続化する `SettingsRepository` の薄いラッパー。
 - `SessionBackend` プロトコル — 両方のランナーが満たす抽象インターフェース。内部配管（Cog、embed、ビュー、スケジューラー、Webhook トリガー）は `SessionBackend` を受け取り、具体的なランナークラスには依存しない。
 
-**各バックエンドの認証方法:** Claude Code は `claude login` で認証した Claude Pro/Max サブスクリプションを使用。Codex は `codex login` で認証した ChatGPT Plus/Pro/Business サブスクリプションを使用。ccdb が生の API キーを見ることは一切なく、選択された CLI を呼び出すだけです。
+**各バックエンドの認証方法:** Claude Code は `claude` CLI の `claude login` で認証した Claude Pro/Max サブスクリプションを使用。Codex は `codex` CLI の `codex login` で認証した ChatGPT Plus/Pro/Business サブスクリプションを使用。ccdb が生の API キーを見ることは一切なく、選択された CLI を呼び出すだけです。
 
 ### アカウントプール — バックエンドごとに複数のログインを使う
 

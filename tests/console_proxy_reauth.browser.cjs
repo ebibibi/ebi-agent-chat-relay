@@ -10,9 +10,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const http = require('node:http');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {staticAsset} = require('./console_static.cjs');
 const listen = (handler) => new Promise((resolve) => {
   const server = http.createServer(handler);
   server.listen(0, '127.0.0.1', () => resolve(server));
@@ -37,10 +35,9 @@ async function setup(t) {
       res.writeHead(302, { Location: `${env.idpOrigin}/authorize?back=${back}` }).end();
       return;
     }
-    if (url.pathname === '/' || url.pathname.startsWith('/static/')) {
-      const file = url.pathname === '/' ? 'index.html' : path.basename(url.pathname);
-      const type = file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html';
-      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(fs.readFileSync(path.join(root, file)));
+    const asset = staticAsset(url.pathname);
+    if (asset) {
+      res.writeHead(200, {'Content-Type': asset.contentType, 'Cache-Control': 'no-store'}).end(asset.body);
       return;
     }
     env.apiCalls += 1;

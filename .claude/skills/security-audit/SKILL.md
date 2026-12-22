@@ -39,7 +39,7 @@ This project runs **arbitrary Claude Code sessions** triggered by Discord messag
 
 ### Environment Security
 
-- [ ] `_STRIPPED_ENV_KEYS` includes all secret environment variables
+- [ ] `STRIPPED_ENV_KEYS` includes all secret environment variables
 - [ ] `DISCORD_BOT_TOKEN` is stripped from subprocess env
 - [ ] `CLAUDECODE` is stripped (prevents nesting detection bypass)
 - [ ] No secrets in log output (check `logger.info/debug/warning/error` calls)
@@ -73,7 +73,7 @@ grep -rn "subprocess\.call" claude_discord/
 grep -rn "subprocess\.run" claude_discord/
 
 # Check that secrets are stripped
-grep -n "_STRIPPED_ENV_KEYS" claude_discord/claude/runner.py
+grep -n "STRIPPED_ENV_KEYS" claude_code_core/child_env.py
 
 # Verify .env is gitignored
 grep "\.env" .gitignore

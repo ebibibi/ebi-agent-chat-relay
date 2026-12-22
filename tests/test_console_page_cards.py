@@ -9,23 +9,18 @@ are skipped after the days the page sets. Nothing here names a network.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from unittest.mock import MagicMock
 
 import aiosqlite
 import pytest
-from aiohttp import web
-from aiohttp.test_utils import TestClient, TestServer
 
-from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
-from claude_discord.console.server import ConsoleServer
-from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.pages_cards import list_cards
 from claude_discord.database.pages_repo import PageError, PageRepository
-from claude_discord.ext import pages_api
+from tests.panel_clients import AUTH, WRITE
+from tests.panel_clients import console_client as console_client
+from tests.panel_clients import legacy_page_repo as legacy_page_repo
+from tests.panel_clients import page_repo as page_repo
+from tests.panel_clients import rest_client as rest_client
 
-TOKEN = "t" * 40
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
-WRITE = {**AUTH, "X-Console-Request": "1"}
 T0 = datetime(2026, 11, 24, 0, 0, tzinfo=UTC)
 
 
@@ -34,11 +29,9 @@ def _iso(moment: datetime) -> str:
 
 
 @pytest.fixture
-async def repo(tmp_path) -> PageRepository:
-    pages = PageRepository(str(tmp_path / "sessions.db"))
-    await pages.init_db()
-    await pages.put_page("out", {"title": "📣 配信", "fade_days": 3, "expire_days": 7})
-    return pages
+async def repo(page_repo) -> PageRepository:
+    await page_repo.put_page("out", {"title": "📣 配信", "fade_days": 3, "expire_days": 7})
+    return page_repo
 
 
 async def _video(repo: PageRepository, group: str = "yt-abc", **extra) -> None:
@@ -277,52 +270,13 @@ async def test_items_can_be_listed_for_one_group(repo) -> None:
     assert {i.group for i in items} == {"two"} and len(items) == 4
 
 
-async def test_a_database_from_before_cards_keeps_working(tmp_path) -> None:
-    path = str(tmp_path / "old.db")
-    async with aiosqlite.connect(path) as db:
-        await db.executescript(
-            """
-            CREATE TABLE console_pages (slug TEXT PRIMARY KEY, title TEXT NOT NULL,
-                open_label TEXT NOT NULL DEFAULT '', done_label TEXT NOT NULL DEFAULT '',
-                skip_label TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
-            CREATE TABLE console_page_items (page_slug TEXT NOT NULL, key TEXT NOT NULL,
-                title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',
-                url TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '',
-                state TEXT NOT NULL DEFAULT 'open', resolved_by TEXT NOT NULL DEFAULT '',
-                result_url TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
-                resolved_at TEXT NOT NULL DEFAULT '', PRIMARY KEY (page_slug, key));
-            INSERT INTO console_pages VALUES ('old', 'Old', '', '', '', 0, 'x', 'x');
-            INSERT INTO console_page_items (page_slug, key, body, created_at)
-                VALUES ('old', 'k', 'kept', '2026-01-01T00:00:00Z');
-            """
-        )
-        await db.commit()
-    repo = PageRepository(path)
-    await repo.init_db()
-    [card] = await list_cards(repo, "old")
+async def test_a_database_from_before_cards_keeps_working(legacy_page_repo) -> None:
+    [card] = await list_cards(legacy_page_repo, "x-posts")
     assert card["items"][0]["body"] == "kept"
     assert card["items"][0]["mode"] == "manual"
 
 
 # -- the HTTP side ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-async def rest(repo):
-    def route(handler):
-        async def wrapped(request: web.Request) -> web.Response:
-            return await handler(request, repo)
-
-        return wrapped
-
-    app = web.Application()
-    app.router.add_get("/api/pages/{slug}/cards", route(pages_api.handle_list_cards))
-    app.router.add_get("/api/pages/{slug}/items", route(pages_api.handle_list_items))
-    app.router.add_post("/api/pages/{slug}/items", route(pages_api.handle_add_item))
-    app.router.add_patch("/api/pages/{slug}/items/{key}", route(pages_api.handle_resolve_item))
-    async with TestClient(TestServer(app)) as client:
-        yield client
 
 
 async def test_the_rest_api_registers_and_reports_an_automatic_post(rest) -> None:
@@ -352,23 +306,6 @@ async def test_the_rest_api_refuses_a_bad_card_state(rest) -> None:
     assert resp.status == 400
     resp = await rest.get("/api/pages/missing/cards")
     assert resp.status == 404
-
-
-@pytest.fixture
-async def console(tmp_path, repo):
-    work = WorkItemRepository(str(tmp_path / "sessions.db"))
-    await work.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
-    api.page_repo = repo
-    server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(server.app)) as client:
-        yield client
 
 
 async def test_the_console_lists_cards(console, repo) -> None:

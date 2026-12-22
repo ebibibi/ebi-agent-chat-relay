@@ -34,6 +34,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from claude_code_core.async_tasks import cancel_and_wait
+
 from ..auto_close import KIND_UPGRADE, Closure, close_system_thread
 from ..core_events import (
     KIND_UPGRADE_REQUESTED,
@@ -825,12 +827,19 @@ class AutoUpgradeCog(commands.Cog):
                 "but no restart can be reserved (no session limit is configured)."
             )
         created = reservation.reserve(
-            requested_by="auto-upgrade", reason=f"{len(needed)} file(s) need a restart: {shown}"
+            idle_only=os.getenv("CCDB_AUTO_UPGRADE_IDLE_ONLY") == "1",
+            requested_by="auto-upgrade",
+            reason=f"{len(needed)} file(s) need a restart: {shown}",
         )
         minutes = reservation.quiet_seconds / 60
         verb = "Restart reserved" if created else "Joined the restart already waiting"
+        when = (
+            "when running, finishing and queued work reach zero"
+            if reservation.idle_only
+            else f"once nobody has used the bot for {minutes:.0f} min"
+        )
         return (
-            f"🕒 {verb}: it happens once nobody has used the bot for {minutes:.0f} min "
+            f"🕒 {verb}: it happens {when} "
             f"({len(needed)} of {total} changed file(s) need it: {shown}). "
             "The Ebi AI Console shows it and can restart now or later."
         )
@@ -1089,9 +1098,7 @@ class AutoUpgradeCog(commands.Cog):
             message_actions.clear(*offered)
 
         for task in pending:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+            await cancel_and_wait(task)
 
         # Propagate unexpected exceptions from finished tasks.
         for task in done:

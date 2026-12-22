@@ -21,8 +21,6 @@ See ADR-0034.
 from __future__ import annotations
 
 import asyncio
-import contextlib
-import json
 import logging
 import os
 import time
@@ -31,18 +29,21 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
+from claude_code_core.async_tasks import map_limited
 
+from ..background import BackgroundWorker, repeat
+from ..timestamps import now_timestamp, parse_timestamp
 from .goals import chosen_goal
 from .triage import (
-    _JSON_OBJECT,
-    MAX_MESSAGE_CHARS,
-    MAX_MESSAGES,
-    MAX_PROMPT_CHARS,
     WORKSPACE_CONFIDENCE,
+    Ask,
+    ReadMessages,
     _confidence,
     _workspace_answer,
     _workspace_lines,
+    prompt_messages,
+    reply_object,
 )
 
 logger = logging.getLogger(__name__)
@@ -105,20 +106,6 @@ def enabled() -> bool:
     return os.environ.get(ENABLE_ENV, "1").strip().lower() not in ("0", "false", "off", "no")
 
 
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _stamp(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
-
 def basis(item: dict[str, Any]) -> str:
     """What an answer was based on: asked again when the thread or its binding changes."""
     stamp = item.get("last_activity_at") or item.get("created_at") or ""
@@ -147,7 +134,9 @@ def needs_placement(
     if chosen_goal(item) is not None:
         return False
     if item.get("bucket") == "done" or item.get("status") == "done":
-        when = _stamp(item.get("last_activity_at")) or _stamp(item.get("created_at"))
+        when = parse_timestamp(item.get("last_activity_at")) or parse_timestamp(
+            item.get("created_at")
+        )
         if when is None or now - when > timedelta(days=window_days):
             return False
     path = item.get("workspace_path")
@@ -165,35 +154,21 @@ def build_prompt(
     first: Iterable[str] = (),
 ) -> str:
     """The question for one thread; entries in *first* are listed ahead of the rest."""
-    lines = [
-        f"[{who}] {' '.join(text.split())[:MAX_MESSAGE_CHARS]}"
-        for who, text in messages[-MAX_MESSAGES:]
-        if text.strip()
-    ]
-    body = "\n".join(lines)
-    if len(body) > MAX_PROMPT_CHARS:
-        body = "…" + body[-MAX_PROMPT_CHARS:]
-    leading = list(dict.fromkeys(first))
+    leading = dict.fromkeys(first)
     ordered = [e for p in leading for e in workspace if e[0] == p]
-    ordered += [e for e in workspace if e[0] not in set(leading)]
+    ordered += [e for e in workspace if e[0] not in leading]
     return _PROMPT.format(
         title=" ".join(title.split())[:200] or "(untitled)",
         current=_CURRENT_CONTEXT.format(context=context) if context else "It is not filed yet.",
-        messages=body or "(no messages)",
+        messages=prompt_messages(messages),
         entries=_workspace_lines(ordered),
     )
 
 
 def parse_answer(raw: str) -> tuple[str | None, float] | None:
     """(entry path or None, confidence) from the model's JSON; None when unusable."""
-    match = _JSON_OBJECT.search(raw or "")
-    if not match:
-        return None
-    try:
-        data = json.loads(match.group(0))
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(data, dict) or "workspace" not in data:
+    data = reply_object(raw)
+    if data is None or "workspace" not in data:
         return None
     return _workspace_answer(data.get("workspace")), _confidence(data.get("workspace_confidence"))
 
@@ -216,15 +191,13 @@ class BackfillRepository:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
-            await db.executescript(_SCHEMA)
-            await db.commit()
+        await sqlite_pool.apply_schema(self._db_path, _SCHEMA)
 
     async def all(self) -> dict[str, Mark]:
-        async with pooled_connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT item_id, basis, answer, confidence, bound FROM workspace_backfill"
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            "SELECT item_id, basis, answer, confidence, bound FROM workspace_backfill",
+        )
         return {r[0]: Mark(r[0], r[1], r[2], r[3], bool(r[4])) for r in rows}
 
     async def save(
@@ -237,7 +210,7 @@ class BackfillRepository:
         bound: bool,
         model: str,
     ) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO workspace_backfill"
                 " (item_id, basis, answer, confidence, bound, model, updated_at)"
@@ -245,20 +218,17 @@ class BackfillRepository:
                 " basis = excluded.basis, answer = excluded.answer,"
                 " confidence = excluded.confidence, bound = excluded.bound,"
                 " model = excluded.model, updated_at = excluded.updated_at",
-                (item_id, basis, answer, confidence, int(bound), model, _now()),
+                (item_id, basis, answer, confidence, int(bound), model, now_timestamp()),
             )
-            await db.commit()
 
 
 Board = Callable[[], Awaitable[list[dict[str, Any]]]]
-Ask = Callable[[str], Awaitable[str | None]]
-ReadMessages = Callable[[dict[str, Any]], Awaitable[list[tuple[str, str]]]]
 Index = Callable[[], Awaitable[list[tuple[str, str]]]]
 Kinds = Callable[[], Awaitable[dict[str, str]]]
 Bind = Callable[[dict[str, Any], str], Awaitable[None]]
 
 
-class PlacementBackfill:
+class PlacementBackfill(BackgroundWorker):
     """Asks about a few unplaced threads per pass, in the background, and binds the sure ones."""
 
     def __init__(
@@ -286,7 +256,6 @@ class PlacementBackfill:
         self._concurrency = concurrency
         self._window_days = window_days
         self._failed: dict[str, tuple[str, float]] = {}
-        self._task: asyncio.Task[None] | None = None
 
     def due(
         self,
@@ -325,13 +294,10 @@ class PlacementBackfill:
         if not batch:
             return 0
         workspace = await self._index()
-        gate = asyncio.Semaphore(self._concurrency)
-
-        async def one(item: dict[str, Any]) -> bool:
-            async with gate:
-                return await self._place(item, workspace, kinds)
-
-        return sum(await asyncio.gather(*(one(i) for i in batch)))
+        results = await map_limited(
+            batch, self._concurrency, lambda item: self._place(item, workspace, kinds)
+        )
+        return sum(results)
 
     async def _place(
         self, item: dict[str, Any], workspace: Sequence[tuple[str, str]], kinds: dict[str, str]
@@ -377,20 +343,12 @@ class PlacementBackfill:
         return usable
 
     def start(self, board: Board, interval: float = INTERVAL_SECONDS) -> None:
+        async def run() -> None:
+            await self.run_once(await board())
+
         async def loop() -> None:
             await self.repo.init_db()
-            while True:
-                await asyncio.sleep(interval)
-                try:
-                    await self.run_once(await board())
-                except Exception:
-                    logger.exception("console placement: pass failed")
+            await asyncio.sleep(interval)
+            await repeat(run, lambda: interval, logger, "console placement: pass failed")
 
         self._task = asyncio.ensure_future(loop())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None

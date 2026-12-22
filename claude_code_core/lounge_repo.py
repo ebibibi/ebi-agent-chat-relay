@@ -13,9 +13,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 
-import aiosqlite
-
-from .sqlite_pool import connect as pooled_connect
+from . import sqlite_pool
 
 logger = logging.getLogger(__name__)
 
@@ -54,8 +52,7 @@ class LoungeRepository:
         label = (label or "AI")[:50]  # safety cap
         message = (message or "")[:1000]  # safety cap
 
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             cursor = await db.execute(
                 "INSERT INTO lounge_messages (label, message, thread_id) VALUES (?, ?, ?)",
                 (label, message, thread_id),
@@ -97,16 +94,15 @@ class LoungeRepository:
         Args:
             limit: Maximum number of messages to return (default 10).
         """
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            # Pick the N newest via subquery, then sort ascending for display
-            rows = await db.execute_fetchall(
-                "SELECT id, label, message, thread_id, posted_at FROM ("
-                "  SELECT id, label, message, thread_id, posted_at FROM lounge_messages"
-                "  ORDER BY id DESC LIMIT ?"
-                ") ORDER BY id ASC",
-                (limit,),
-            )
+        # Pick the N newest via subquery, then sort ascending for display
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path,
+            "SELECT id, label, message, thread_id, posted_at FROM ("
+            "  SELECT id, label, message, thread_id, posted_at FROM lounge_messages"
+            "  ORDER BY id DESC LIMIT ?"
+            ") ORDER BY id ASC",
+            (limit,),
+        )
 
         return [
             LoungeMessage(
@@ -121,7 +117,5 @@ class LoungeRepository:
 
     async def count(self) -> int:
         """Return the total number of stored lounge messages."""
-        async with pooled_connect(self._db_path) as db:
-            cur = await db.execute("SELECT COUNT(*) FROM lounge_messages")
-            row = await cur.fetchone()
+        row = await sqlite_pool.fetch_tuple(self._db_path, "SELECT COUNT(*) FROM lounge_messages")
         return row[0] if row else 0

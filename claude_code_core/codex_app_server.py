@@ -16,6 +16,7 @@ import uuid
 from collections.abc import AsyncGenerator
 from typing import TYPE_CHECKING, Any
 
+from .async_tasks import cancel_and_wait
 from .execution import ExecutionRefusedError, prepare_launch, refusal_event
 from .types import ImageData, InjectedMessage, MessageType, StreamEvent, ToolCategory, ToolUseEvent
 
@@ -313,6 +314,7 @@ class AppServerSession:
                         message_type=MessageType.RESULT,
                         is_complete=True,
                         error=error,
+                        interrupted=turn.get("status") == "interrupted",
                         input_tokens=self._usage.get("inputTokens"),
                         output_tokens=self._usage.get("outputTokens"),
                         cache_read_tokens=self._usage.get("cachedInputTokens"),
@@ -358,9 +360,7 @@ class AppServerSession:
                 await self.runner.kill()
         for task in (self._reader, self._stderr):
             if task:
-                task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await task
+                await cancel_and_wait(task)
 
 
 def user_input(text: str, images: list[ImageData] | None = None) -> list[dict[str, str]]:

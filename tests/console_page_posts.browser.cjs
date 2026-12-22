@@ -1,9 +1,8 @@
 // A page as a posting queue for any network (#1518): targets to filter by, attachments to
 // preview and save, a character count, and a post URL pasted when marking an item done.
-const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {runBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 const asCards = (list) => list.map((i) => ({group:'', title:i.title, state:i.state, created_at:i.created_at, items:[i]}));
 
 const PNG = Buffer.from(
@@ -25,8 +24,7 @@ const fixtures = () => [
 const definition = (n) => [{slug:'posts', title:'📣 投稿待ち', open_label:'投稿画面を開く', done_label:'投稿した', skip_label:'',
   position:0, open_count:n, max_chars:0, count:'chars'}];
 
-(async () => {
-  const browser = await chromium.launch({headless:true, executablePath:process.env.CONSOLE_TEST_CHROMIUM, args:['--no-sandbox']});
+runBrowser(async browser => {
   for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     let open = fixtures();
     const patches = [];
@@ -35,15 +33,7 @@ const definition = (n) => [{slug:'posts', title:'📣 投稿待ち', open_label:
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.route('http://console.test/**', async (route) => {
-      const request = route.request();
-      const url = new URL(request.url());
-      if (url.pathname === '/') return route.fulfill({contentType:'text/html', body:fs.readFileSync(root + 'index.html')});
-      if (url.pathname.startsWith('/static/')) {
-        const file = url.pathname.split('/').pop();
-        const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-        return route.fulfill({contentType:type, body:fs.readFileSync(root + file)});
-      }
+    await routeConsole(page, async (route, {request, url}) => {
       if (url.pathname.startsWith(FILES)) {
         fileRequests.push(url.pathname);
         if (url.searchParams.get('download') === '1') {
@@ -64,7 +54,7 @@ const definition = (n) => [{slug:'posts', title:'📣 投稿待ち', open_label:
         data = {item:{key}};
       }
       return route.fulfill({contentType:'application/json', body:JSON.stringify(data)});
-    });
+    }, 'image/svg+xml');
     await page.goto('http://console.test/');
     await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.removeItem('page-target:posts'); });
     await page.reload();
@@ -190,14 +180,7 @@ const definition = (n) => [{slug:'posts', title:'📣 投稿待ち', open_label:
     const context = await browser.newContext({locale:'ja-JP'});
     const page = await context.newPage();
     const open = fixtures();
-    await page.route('http://console.test/**', async (route) => {
-      const url = new URL(route.request().url());
-      if (url.pathname === '/') return route.fulfill({contentType:'text/html', body:fs.readFileSync(root + 'index.html')});
-      if (url.pathname.startsWith('/static/')) {
-        const file = url.pathname.split('/').pop();
-        const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-        return route.fulfill({contentType:type, body:fs.readFileSync(root + file)});
-      }
+    await routeConsole(page, async (route, {url}) => {
       if (url.pathname.startsWith(FILES)) {
         assert.equal(route.request().headers().authorization, 'Bearer tok', 'the token rides along');
         return route.fulfill({contentType:url.pathname.endsWith('.png') ? 'image/png' : 'video/mp4',
@@ -207,7 +190,7 @@ const definition = (n) => [{slug:'posts', title:'📣 投稿待ち', open_label:
       if (url.pathname.endsWith('/board')) data = {items:[], slots:{}, places:[], pages:definition(open.length)};
       else if (url.pathname.endsWith('/pages/posts/cards')) data = {cards: asCards(url.searchParams.get('state') === 'open' ? open : [])};
       return route.fulfill({contentType:'application/json', body:JSON.stringify(data)});
-    });
+    }, 'image/svg+xml');
     await page.goto('http://console.test/');
     await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.setItem('token', 'tok'); });
     await page.reload();
@@ -217,6 +200,5 @@ const definition = (n) => [{slug:'posts', title:'📣 投稿待ち', open_label:
     await page.waitForFunction(() => document.querySelector('video.page-player')?.src.startsWith('blob:'));
     await context.close();
   }
-  await browser.close();
-  console.log('Console page posts ok');
-})().catch((e) => { console.error(e); process.exit(1); });
+  return 'Console page posts ok';
+}, {executablePath: process.env.CONSOLE_TEST_CHROMIUM});

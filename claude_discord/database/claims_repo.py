@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 import aiosqlite
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 logger = logging.getLogger(__name__)
 
@@ -81,8 +81,7 @@ class ClaimRepository:
             when another live thread holds it.
         """
         ttl = max(1, min(MAX_TTL_SECONDS, ttl_seconds))
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             # IMMEDIATE takes the write lock up front so two sessions racing for
             # the same resource cannot both read "unclaimed" and both insert.
             await db.execute("BEGIN IMMEDIATE")
@@ -121,8 +120,7 @@ class ClaimRepository:
 
     async def list_active(self, resource: str | None = None) -> list[Claim]:
         """Return unexpired claims, most recently created first."""
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             await self._delete_expired(db)
             await db.commit()
             sql = "SELECT * FROM resource_claims WHERE expires_at > datetime('now', 'localtime')"
@@ -145,7 +143,7 @@ class ClaimRepository:
         Returns:
             True when a row was removed.
         """
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             if force:
                 cursor = await db.execute(
                     "DELETE FROM resource_claims WHERE resource = ?",
@@ -161,13 +159,9 @@ class ClaimRepository:
 
     async def release_all_for_thread(self, thread_id: int) -> int:
         """Drop every claim held by a thread.  Returns the number removed."""
-        async with pooled_connect(self._db_path) as db:
-            cursor = await db.execute(
-                "DELETE FROM resource_claims WHERE thread_id = ?",
-                (thread_id,),
-            )
-            await db.commit()
-            return cursor.rowcount
+        return await sqlite_pool.execute_write(
+            self._db_path, "DELETE FROM resource_claims WHERE thread_id = ?", (thread_id,)
+        )
 
     @staticmethod
     async def _delete_expired(db: aiosqlite.Connection) -> None:

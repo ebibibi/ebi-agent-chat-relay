@@ -19,7 +19,7 @@ The bridge's security goal is:
 | Skill name injection | Strict regex validation: `^[\w-]+$` |
 | Path traversal via ingest attachments | Client filenames reduced to a safe basename, then re-checked against the ingest root inside the function that makes each filesystem call (`_contained_path`, and the same test written out in `_unique_path`) |
 | Zip slip via ingest archives | Each archive member is resolved and refused if it escapes the extraction directory or the ingest root |
-| Secrets leaking to Claude subprocess | `_STRIPPED_ENV_KEYS` removes `DISCORD_BOT_TOKEN`, `CLAUDECODE`, etc. from subprocess env |
+| Secrets leaking to Claude subprocess | `STRIPPED_ENV_KEYS` removes `DISCORD_BOT_TOKEN`, `CLAUDECODE`, etc. from subprocess env |
 | Claude reading Discord secrets via Bash tool | Environment stripping prevents `echo $DISCORD_BOT_TOKEN` in Claude's Bash |
 | Nesting detection bypass | `CLAUDECODE` env var stripped — subprocess won't think it's already inside Claude Code |
 
@@ -239,7 +239,7 @@ Before merging changes to `runner.py`, `_run_helper.py`, `ext/api_server.py`, or
 - [ ] All external input validated (session IDs, skill names, channel IDs)
 - [ ] Any new filesystem write under the ingest root goes through `_contained_path` / `_unique_path`
 - [ ] Containment checks stay in the function that makes the filesystem call — don't "clean up" an inline guard into a helper, it stops propagating for CodeQL
-- [ ] `_STRIPPED_ENV_KEYS` covers any new secret variables
+- [ ] `STRIPPED_ENV_KEYS` covers any new secret variables
 - [ ] No string formatting in SQL queries (use `?` placeholders)
 - [ ] `allowed_user_ids` check present in any new message handler
 - [ ] No new `os.system()`, `subprocess.run(shell=True)`, or `eval()` calls

@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
+
+from ..timestamps import now_timestamp
+from .http_helpers import error_response as _error
 
 if TYPE_CHECKING:
     from .server import ConsoleServer
@@ -61,10 +63,6 @@ def _text(value: object, field: str, limit: int) -> str:
     return text
 
 
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 class SavedViewRepository:
     """CRUD for ``console_views``. One short-lived connection per call."""
 
@@ -72,15 +70,13 @@ class SavedViewRepository:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
-            await db.executescript(_SCHEMA)
-            await db.commit()
+        await sqlite_pool.apply_schema(self._db_path, _SCHEMA)
 
     async def list(self) -> list[SavedView]:
-        async with pooled_connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT id, name, query, position FROM console_views ORDER BY position, created_at"
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            "SELECT id, name, query, position FROM console_views ORDER BY position, created_at",
+        )
         return [SavedView(*row) for row in rows]
 
     async def add(self, name: object, query: object) -> SavedView:
@@ -95,13 +91,12 @@ class SavedViewRepository:
             query=clean_query,
             position=max((v.position for v in views), default=-1) + 1,
         )
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO console_views (id, name, query, position, created_at)"
                 " VALUES (?, ?, ?, ?, ?)",
-                (view.id, view.name, view.query, view.position, _now()),
+                (view.id, view.name, view.query, view.position, now_timestamp()),
             )
-            await db.commit()
         return view
 
     async def update(self, view_id: str, changes: dict[str, Any]) -> SavedView:
@@ -124,18 +119,16 @@ class SavedViewRepository:
             else current.query,
             position=position,
         )
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "UPDATE console_views SET name = ?, query = ?, position = ? WHERE id = ?",
                 (updated.name, updated.query, updated.position, updated.id),
             )
-            await db.commit()
         return updated
 
     async def delete(self, view_id: str) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             cursor = await db.execute("DELETE FROM console_views WHERE id = ?", (view_id,))
-            await db.commit()
         if cursor.rowcount == 0:
             raise ViewError("unknown view")
 
@@ -167,11 +160,11 @@ class ViewRoutes:
 
     async def delete(self, request: web.Request) -> web.Response:
         if self.repo is None:
-            return web.json_response({"error": "saved views are not available"}, status=404)
+            return _error("saved views are not available", 404)
         try:
             await self.repo.delete(request.match_info["view_id"])
         except ViewError as exc:
-            return web.json_response({"error": str(exc)}, status=404)
+            return _error(str(exc), 404)
         return await self._listing()
 
     def _repo(self) -> SavedViewRepository:
@@ -180,7 +173,7 @@ class ViewRoutes:
 
     async def _change(self, request: web.Request, change: Any) -> web.Response:
         if self.repo is None:
-            return web.json_response({"error": "saved views are not available"}, status=404)
+            return _error("saved views are not available", 404)
         body, err = await self.server._json(request)
         if err:
             return err
@@ -188,5 +181,5 @@ class ViewRoutes:
             await change(body)
         except ViewError as exc:
             status = 404 if str(exc) == "unknown view" else 400
-            return web.json_response({"error": str(exc)}, status=status)
+            return _error(str(exc), status)
         return await self._listing()

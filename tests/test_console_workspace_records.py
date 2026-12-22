@@ -15,10 +15,9 @@ from claude_discord.console.workspace_records import (
     entry_for,
     record_writes,
 )
-from tests.test_console_conversations import env as conversation_env
+from tests.console_sessions import env as env
 from tests.test_console_workspace import notes as workspace_notes
 
-env = conversation_env
 notes = workspace_notes
 
 VAULT = "/home/u/notes/02_Contexts"

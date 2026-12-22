@@ -28,9 +28,11 @@ import asyncio
 import logging
 import os
 import time
+from collections.abc import AsyncIterator, Iterable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from types import TracebackType
-from typing import Any
+from typing import Any, cast
 
 import aiosqlite
 
@@ -220,6 +222,81 @@ def connect(database: str | os.PathLike[str], **kwargs: Any) -> _Lease | _Plain:
     if not _enabled() or not _poolable(path):
         return _Plain(path, kwargs)
     return _Lease(path, kwargs)
+
+
+@asynccontextmanager
+async def connect_rows(
+    database: str | os.PathLike[str], **kwargs: Any
+) -> AsyncIterator[aiosqlite.Connection]:
+    """Borrow a connection with column-name lookup for this lease only."""
+    async with connect(database, **kwargs) as db:
+        db.row_factory = aiosqlite.Row
+        yield db
+
+
+# aiosqlite annotates every result as Row and fetchall as Iterable. The SQLite
+# cursor returns a list, with tuples on a plain connection and Row on connect_rows.
+async def fetch_tuples(
+    database: str | os.PathLike[str], sql: str, params: Iterable[Any] = ()
+) -> list[tuple[Any, ...]]:
+    """Run one standalone query. Keep related reads on an explicit connection."""
+    async with connect(database) as db:
+        return cast(list[tuple[Any, ...]], await db.execute_fetchall(sql, params))
+
+
+async def fetch_rows(
+    database: str | os.PathLike[str], sql: str, params: Iterable[Any] = ()
+) -> list[aiosqlite.Row]:
+    """Run one standalone query with column-name lookup."""
+    async with connect_rows(database) as db:
+        return cast(list[aiosqlite.Row], await db.execute_fetchall(sql, params))
+
+
+async def fetch_tuple(
+    database: str | os.PathLike[str], sql: str, params: Iterable[Any] = ()
+) -> tuple[Any, ...] | None:
+    """Fetch only the first tuple, or None for an empty result."""
+    async with connect(database) as db:
+        cursor = await db.execute(sql, params)
+        return cast(tuple[Any, ...] | None, await cursor.fetchone())
+
+
+async def fetch_row(
+    database: str | os.PathLike[str], sql: str, params: Iterable[Any] = ()
+) -> aiosqlite.Row | None:
+    """Fetch only the first named row, or None for an empty result."""
+    async with connect_rows(database) as db:
+        cursor = await db.execute(sql, params)
+        return await cursor.fetchone()
+
+
+@asynccontextmanager
+async def write(
+    database: str | os.PathLike[str], **kwargs: Any
+) -> AsyncIterator[aiosqlite.Connection]:
+    """Commit once on normal exit, including return. A failed lease rolls back pending work.
+
+    Use connect() for conditional commits or when the precise commit point matters.
+    """
+    async with connect(database, **kwargs) as db:
+        yield db
+        await db.commit()
+
+
+async def execute_write(
+    database: str | os.PathLike[str], sql: str, params: Iterable[Any] = ()
+) -> int:
+    """Commit one standalone statement and return its affected row count."""
+    async with connect(database) as db:
+        cursor = await db.execute(sql, params)
+        await db.commit()
+        return cursor.rowcount
+
+
+async def apply_schema(database: str | os.PathLike[str], schema: str) -> None:
+    """Run a repository's standalone schema script with SQLite's executescript semantics."""
+    async with write(database) as db:
+        await db.executescript(schema)
 
 
 async def close_all() -> None:

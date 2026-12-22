@@ -22,6 +22,8 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from ..timestamps import format_timestamp, parse_timestamp
+from .board import item_title
 from .secretary import build_secretary
 
 logger = logging.getLogger(__name__)
@@ -89,24 +91,6 @@ STATUS_ICON = {
 }
 
 
-def _parse(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
-
-def _stamp(at: datetime) -> str:
-    return at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _title(item: Mapping[str, Any]) -> str:
-    return str(item.get("title") or item.get("thread_name") or item.get("id") or "")
-
-
 def _link(item_id: str, base_url: str) -> str:
     return f"{base_url.rstrip('/')}/#focus/{item_id}"
 
@@ -146,7 +130,7 @@ async def build_morning_brief(
             i
             for i in items
             if i.get("status") in _FINISHED
-            and (moment := _parse(i.get("last_activity_at"))) is not None
+            and (moment := parse_timestamp(i.get("last_activity_at"))) is not None
             and moment >= since
         ),
         key=lambda i: i.get("last_activity_at") or "",
@@ -157,13 +141,13 @@ async def build_morning_brief(
     working = [i for i in items if i.get("status") == "running" or i.get("running")]
     working.sort(key=lambda i: i.get("last_activity_at") or "", reverse=True)
     return {
-        "generated_at": _stamp(now),
-        "since": _stamp(since),
+        "generated_at": format_timestamp(now),
+        "since": format_timestamp(since),
         "hours": hours,
         "done": [
             {
                 "id": i["id"],
-                "title": _title(i),
+                "title": item_title(i),
                 "candidate": i.get("status") == "candidate",
                 "link": _link(i["id"], base_url),
             }
@@ -203,14 +187,14 @@ def _night(
     by_id = {str(i.get("id")): i for i in items}
     out = []
     for entry in shift.get("items") or []:
-        sent = _parse(entry.get("sent_at"))
+        sent = parse_timestamp(entry.get("sent_at"))
         if entry.get("state") != "sent" or sent is None or sent < since:
             continue
         item = by_id.get(str(entry.get("id")))
         out.append(
             {
                 "id": entry.get("id"),
-                "title": _title(item) if item else entry.get("title"),
+                "title": item_title(item) if item else entry.get("title"),
                 "status": (item or {}).get("status"),
                 "link": _link(str(entry.get("id")), base_url),
             }
@@ -233,7 +217,7 @@ async def _continuing(
         doing = str(lines[0]) if lines else None
     return {
         "id": item["id"],
-        "title": _title(item),
+        "title": item_title(item),
         "doing": doing,
         "link": _link(str(item["id"]), base_url),
     }
@@ -252,7 +236,7 @@ def _span(minutes: int, t: Mapping[str, str]) -> str:
 def _why(decision: Mapping[str, Any], t: Mapping[str, str]) -> str:
     """Why a decision ranks where it does, in one short phrase list (ADR-0041)."""
     rank = decision.get("rank") or {}
-    due = _parse(rank.get("due_at"))
+    due = parse_timestamp(rank.get("due_at"))
     when = due.astimezone().strftime("%m/%d %H:%M") if due else ""
     minutes = rank.get("ai_minutes") or 0
     words = []
@@ -266,7 +250,7 @@ def _why(decision: Mapping[str, Any], t: Mapping[str, str]) -> str:
 def render_markdown(brief: Mapping[str, Any], lang: str = "ja") -> str:
     """The brief as one message, ready to post."""
     t = LABELS.get(lang, LABELS["en"])
-    since = _parse(brief.get("since"))
+    since = parse_timestamp(brief.get("since"))
     when = since.astimezone().strftime("%m/%d %H:%M") if since else ""
     lines = [f"**{t['title']}** — {t['window'].format(since=when)}", ""]
 

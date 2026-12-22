@@ -10,13 +10,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from aiohttp import web
-from aiohttp.test_utils import TestClient, TestServer
-
 from claude_teams.endpoint import TeamsEndpoint
 from claude_teams.interactions import InteractionRegistry
+from tests.teams_http import APP_ID, AcceptingVerifier, RejectingVerifier, client_for
 
-APP_ID = "11111111-2222-3333-4444-555555555555"
 SERVICE_URL = "https://smba.trafficmanager.net/emea/"
 CONVERSATION = "19:abc@thread.tacv2"
 
@@ -34,29 +31,9 @@ def invoke_body(data: dict[str, Any], *, conversation: str = CONVERSATION) -> di
     }
 
 
-class AcceptingVerifier:
-    async def verify(self, authorization: str | None, *, service_url: str | None) -> dict[str, Any]:
-        return {"aud": APP_ID}
-
-
-class RejectingVerifier:
-    async def verify(self, authorization: str | None, *, service_url: str | None) -> dict[str, Any]:
-        from claude_teams.auth import TokenError
-
-        raise TokenError("nope")
-
-
 class NullConnector:
     async def send_text(self, ref: Any, text: str) -> None:
         return None
-
-
-async def client_for(endpoint: TeamsEndpoint) -> TestClient:
-    app = web.Application()
-    endpoint.add_routes(app)
-    client = TestClient(TestServer(app))
-    await client.start_server()
-    return client
 
 
 def build(registry: InteractionRegistry, *, verifier: Any = None) -> TeamsEndpoint:
@@ -73,8 +50,7 @@ class TestTheInvokeResponse:
         registry = InteractionRegistry()
         pending = registry.register_choice(CONVERSATION, values=("allow",), multi_select=False)
         endpoint = build(registry)
-        client = await client_for(endpoint)
-        try:
+        async with client_for(endpoint) as client:
             response = await client.post(
                 endpoint.path,
                 json=invoke_body({"ccdb_prompt": pending.id, "ccdb_value": "allow"}),
@@ -84,36 +60,28 @@ class TestTheInvokeResponse:
             # Not a bare {"status": "ok"} — Teams reads this body as the answer.
             assert payload["statusCode"] == 200
             assert payload["type"].endswith("activity.message")
-        finally:
-            await client.close()
 
     async def test_the_waiting_caller_gets_the_value(self) -> None:
         registry = InteractionRegistry()
         pending = registry.register_choice(CONVERSATION, values=("allow",), multi_select=False)
         endpoint = build(registry)
-        client = await client_for(endpoint)
-        try:
+        async with client_for(endpoint) as client:
             await client.post(
                 endpoint.path,
                 json=invoke_body({"ccdb_prompt": pending.id, "ccdb_value": "allow"}),
             )
             assert pending.future.result() == ("allow",)
-        finally:
-            await client.close()
 
     async def test_a_refused_press_still_answers_200_with_a_message(self) -> None:
         # An expired prompt is an ordinary thing for a user to press. Failing
         # the invoke would show them an error for doing nothing wrong.
         endpoint = build(InteractionRegistry())
-        client = await client_for(endpoint)
-        try:
+        async with client_for(endpoint) as client:
             response = await client.post(
                 endpoint.path, json=invoke_body({"ccdb_prompt": "gone", "ccdb_value": "allow"})
             )
             assert response.status == 200
             assert (await response.json())["statusCode"] == 200
-        finally:
-            await client.close()
 
     async def test_the_refusal_does_not_say_why(self) -> None:
         # "Wrong conversation" and "expired" are both free information to
@@ -121,8 +89,7 @@ class TestTheInvokeResponse:
         registry = InteractionRegistry()
         pending = registry.register_choice(CONVERSATION, values=("allow",), multi_select=False)
         endpoint = build(registry)
-        client = await client_for(endpoint)
-        try:
+        async with client_for(endpoint) as client:
             response = await client.post(
                 endpoint.path,
                 json=invoke_body(
@@ -133,8 +100,6 @@ class TestTheInvokeResponse:
             text = await response.text()
             assert "conversation" not in text.lower()
             assert not pending.future.done()
-        finally:
-            await client.close()
 
 
 class TestAuthenticationStillApplies:
@@ -145,16 +110,13 @@ class TestAuthenticationStillApplies:
         registry = InteractionRegistry()
         pending = registry.register_choice(CONVERSATION, values=("allow",), multi_select=False)
         endpoint = build(registry, verifier=RejectingVerifier())
-        client = await client_for(endpoint)
-        try:
+        async with client_for(endpoint) as client:
             response = await client.post(
                 endpoint.path,
                 json=invoke_body({"ccdb_prompt": pending.id, "ccdb_value": "allow"}),
             )
             assert response.status == 401
             assert not pending.future.done()
-        finally:
-            await client.close()
 
 
 class TestOtherInvokes:
@@ -162,26 +124,20 @@ class TestOtherInvokes:
         # Teams sends invokes ccdb does not implement (task/fetch, and more
         # over time). Answering them with a failure surfaces as a broken bot.
         endpoint = build(InteractionRegistry())
-        client = await client_for(endpoint)
-        try:
+        async with client_for(endpoint) as client:
             body = invoke_body({})
             body["name"] = "task/fetch"
             response = await client.post(endpoint.path, json=body)
             assert response.status == 200
             assert (await response.json())["statusCode"] == 200
-        finally:
-            await client.close()
 
     async def test_an_invoke_with_no_action_data_is_refused_quietly(self) -> None:
         endpoint = build(InteractionRegistry())
-        client = await client_for(endpoint)
-        try:
+        async with client_for(endpoint) as client:
             body = invoke_body({})
             body["value"] = "not an object"
             response = await client.post(endpoint.path, json=body)
             assert response.status == 200
-        finally:
-            await client.close()
 
 
 class TestMessagesAreUnaffected:
@@ -200,13 +156,10 @@ class TestMessagesAreUnaffected:
             interactions=InteractionRegistry(),
             on_message=on_message,
         )
-        client = await client_for(endpoint)
-        try:
+        async with client_for(endpoint) as client:
             body = invoke_body({})
             body["type"] = "message"
             body["text"] = "hello"
             response = await client.post(endpoint.path, json=body)
             assert (await response.json()) == {"status": "ok"}
             assert seen == ["hello"]
-        finally:
-            await client.close()

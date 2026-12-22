@@ -18,6 +18,7 @@ from aiohttp import web
 
 from . import goal_brief, goal_tasks, goal_tree_preview
 from . import goals as gl
+from .http_helpers import error_response as _error
 from .unchanged import signed_response
 from .vault import VaultConflictError, VaultError
 from .work_repo import WorkItemError, thread_item_id
@@ -45,10 +46,6 @@ def _read_plain(path: Path) -> str | None:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return None
-
-
-def _error(message: str, status: int, **extra: Any) -> web.Response:
-    return web.json_response({"error": message, **extra}, status=status)
 
 
 class GoalRoutes:
@@ -214,8 +211,8 @@ class GoalRoutes:
             holder["deliverables"] = self._deliverables(situations, ids)
         data["doing"] = self._doing(situations, listed)
         if await goal_tree_preview.active(getattr(self.server._backend_settings(), "repo", None)):
-            # ADR-0042 preview: the screen draws the goal tree instead of the dashboard.
-            # The key is absent when the preview is off, so the answer stays as it was.
+            # Keep the ADR-0042 wire key for clients predating the stable tree.
+            # The key is absent in flat layout, so the answer stays as it was.
             data["tree_preview"] = True
         return signed_response(data, since=request.rel_url.query.get("since"))
 

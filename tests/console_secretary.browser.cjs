@@ -3,10 +3,8 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_secretary.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString().replace(/\.\d+Z$/, 'Z');
 const row = (id, title, status, bucket, extra = {}) =>
@@ -35,37 +33,32 @@ const secretary = {
       {reasons: ['auth', 'due', 'leverage', 'action'], rank: {due_at: '2026-12-10T09:00:00Z', ai_minutes: 120}}),
     card(13, 't1', 'waiting', 'Third question', [
       {label: 'Yes', effect: 'Go', recommended: true}, {label: 'No', effect: 'Stop', recommended: false}],
-      {files: [{name: 'plan.md', url: '/console/files/plan.md'}]}),
+      {files: [{name: 'plan.md', url: '/console/files/plan.md'},
+        {name: 'archive.zip', url: '/console/files/archive.zip'},
+        {name: 'image.png', url: '/console/files/image.png'},
+        {name: 'data.csv', url: '/console/files/data.csv'}]}),
     card(14, 't1', 'waiting', 'Fourth question', [
       {label: 'Yes', effect: 'Go', recommended: true}, {label: 'No', effect: 'Stop', recommended: false}]),
   ],
   decide_more: 0, review: [], review_more: 0,
   unexplained: [{id: 't5', title: 'Old thread', status: 'waiting', since: ago(600)}], unexplained_more: 0,
   working: [{id: 't3', title: 'Docs sync', since: ago(3)}], working_more: 0,
-  done_today: [{id: 't4', title: 'Weekly digest', since: ago(60), candidate: true}], calm: false,
+  done_today: [{id:'t6', title:'Closed report', candidate:false, since:ago(30)}, {id: 't4', title: 'Weekly digest', since: ago(60), candidate: true}], calm: false,
 };
 
-async function open(t, storage = {}, hash = '#secretary') {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
-  t.after(() => browser.close());
+async function open(t, storage = {}, hash = '#secretary', home = secretary) {
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport: {width: 1280, height: 900}, locale: 'ja-JP'});
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const posted = [];
   const fetched = [];
-  await page.route('http://console.test/**', async (route) => {
-    const req = route.request();
-    const p = new URL(req.url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body: fs.readFileSync(path.join(root, file)), contentType:
-        file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
-    }
+  await routeConsole(page, async (route, {request: req, pathname: p}) => {
     if (p.endsWith('.md')) { fetched.push(p); return route.fulfill({contentType: 'text/markdown', body: '# The plan\n\nLong draft.'}); }
     if (req.method() === 'POST') posted.push({path: p, body: req.postDataJSON()});
     let data = {};
-    if (p.endsWith('/board')) data = {items, slots: {}, places: [], views: [], secretary};
+    if (p.endsWith('/board')) data = {items, slots: {}, places: [], views: [], secretary: home};
     else if (p.endsWith('/messages')) data = {messages: []};
     else if (p.endsWith('/workspace/plan')) data = {available: false};
     else if (p.endsWith('/workspace')) data = {available: false, entries: []};
@@ -79,14 +72,14 @@ async function open(t, storage = {}, hash = '#secretary') {
   return {page, posted, errors, fetched};
 }
 
-test('one display mode: goals is the home, the secretary sits after Focus, no switch', {timeout: 30000}, async (t) => {
+test('one display mode: goals is the home, the secretary sits before Focus, no switch', {timeout: 30000}, async (t) => {
   const {page, errors} = await open(t, {}, '');
   assert.equal(await page.evaluate(() => state.view), 'goals');
   assert.equal(await page.locator('.mode-switch').count(), 0);
   const nav = await page.locator('#nav-views > button').allInnerTexts();
   assert.match(nav[0], /目標/);
-  assert.match(nav[1], /今やること/);
-  assert.match(nav[2], /🗂 秘書/);
+  assert.match(nav[2], /今やること/);
+  assert.match(nav[1], /🗂 秘書/);
   assert.deepEqual(errors, []);
 });
 
@@ -121,6 +114,11 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   assert.match(await page.locator('.sec-unexplained').innerText(), /Old thread/);
   assert.match(await page.locator('.sec-working').innerText(), /Docs sync/);
   assert.match(await page.locator('.sec-done').innerText(), /Weekly digest/);
+  assert.match(await page.locator('.sec-done').innerText(), /Closed report/);
+  await page.evaluate(() => setHideDone(true));
+  assert.doesNotMatch(await page.locator('.sec-done').innerText(), /Closed report/);
+  assert.match(await page.locator('.sec-done').innerText(), /Weekly digest/);
+  await page.evaluate(() => setHideDone(false));
   assert.equal(await page.locator('#empty').isHidden(), true);
   await page.locator('.sec-decide').getByRole('button', {name: 'ほか 1 件を表示'}).click();
   assert.equal(await cards.count(), 4);
@@ -154,6 +152,43 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   await cards.nth(1).getByRole('button', {name: /Customer form/}).click();
   await page.waitForFunction(() => state.open === 't2');
   assert.ok(posted.some((p) => p.path.endsWith('/secretary/events') && p.body.kind === 'open' && p.body.item_id === 't2'));
+  assert.deepEqual(errors, []);
+});
+
+test('a mobile preview decision needs no attachment or thread visit', async (t) => {
+  const decision = card(41, 't1', 'waiting', '資料プレビューを本番に反映しますか？', [
+    {label: 'マージして本番に反映', effect: '変更を反映します', recommended: true},
+    {label: '保留', effect: '下書きにします'}], {material: 'none', detail: {}});
+  const review = {...decision, kind: 'review', request_id: 42};
+  const {page, posted, errors} = await open(t, {}, '#secretary', {...secretary, decide: [decision], review: [review]});
+  await page.setViewportSize({width: 390, height: 844});
+  await page.locator('.sec-decide .sec-card').waitFor();
+  assert.equal(await page.locator('.sec-decide .no-material').count(), 0);
+  assert.equal(await page.locator('.sec-review .no-material').count(), 1);
+  await page.locator('.sec-decide').getByRole('button', {name: /マージして本番に反映/}).click();
+  await page.locator('.sec-card.sent').waitFor();
+  const replies = posted.filter(p => p.path.endsWith('/items/t1/reply'));
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].body.request_id, 41);
+  assert.deepEqual(replies[0].body.choice.options, [0]);
+  assert.equal(await page.evaluate(() => state.view), 'secretary');
+  assert.deepEqual(errors, []);
+});
+
+test('preview a fourth attachment without leaving the secretary card', async (t) => {
+  const {page, errors} = await open(t);
+  await page.route('**/files/data.csv', route => route.fulfill({contentType: 'text/csv', body: 'a,b\n1,2'}));
+  const files = page.locator('.sec-decide .sec-card').nth(2).locator('.sec-files');
+  const preview = files.getByRole('button', {name: /プレビュー/});
+  assert.equal(await preview.count(), 2);
+  assert.equal(await files.getByRole('link', {name: 'archive.zip'}).count(), 1);
+  await preview.last().click();
+  await page.locator('.pv-table td', {hasText: '2'}).waitFor();
+  await page.locator('.pv-panel [aria-label="close"]').click();
+  await preview.first().click();
+  await page.locator('.pv-doc h1', {hasText: 'The plan'}).waitFor();
+  await page.keyboard.press('Escape');
+  await files.waitFor();
   assert.deepEqual(errors, []);
 });
 
@@ -255,7 +290,7 @@ for (const width of [1440, 390]) test(`dismiss removes just one card without rep
     assert.equal(route.request().method(), 'DELETE'); removed = true;
     return route.fulfill({contentType:'application/json',body:'{"closed":1}'});
   });
-  await page.route('**/board', route => route.fulfill({contentType:'application/json',body:JSON.stringify({items,slots:{},places:[],views:[],
+  await page.route(url => url.pathname === '/console/api/board', route => route.fulfill({contentType:'application/json',body:JSON.stringify({items,slots:{},places:[],views:[],
     secretary:{...secretary,decide:secretary.decide.filter(c => !removed || c.request_id !== 11)}})}));
   await page.locator('.sec-card').filter({hasText:'Publish release 5.3 now?'}).getByRole('button',{name:'消す',exact:true}).click();
   await page.waitForFunction(() => !document.querySelector('.sec-title')?.textContent.includes('Publish release'));
@@ -279,7 +314,7 @@ for (const width of [1440,390]) test(`defer and restore one unanswered card (${w
     deferred=route.request().postDataJSON().deferred;
     return route.fulfill({contentType:'application/json',body:'{"changed":1}'});
   });
-  await page.route('**/board',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({items,slots:{},places:[],views:[],
+  await page.route(url => url.pathname === '/console/api/board',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({items,slots:{},places:[],views:[],
     secretary:{...secretary,decide:secretary.decide.filter(c=>!deferred||c.request_id!==11),
       deferred:deferred?[{...secretary.decide[0],deferred_at:ago(0)}]:[]}})}));
   await page.locator('.sec-decide .sec-card').filter({hasText:'Publish release 5.3 now?'}).getByRole('button',{name:'後回し',exact:true}).click();

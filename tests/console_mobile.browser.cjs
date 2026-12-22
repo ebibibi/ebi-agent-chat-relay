@@ -1,10 +1,9 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
-const fs=require('node:fs'),path=require('node:path');
-const root=path.resolve(__dirname,'../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 for(const [width,height] of [[320,700],[390,844],[844,390]])test(`mobile reading and composing ${width}x${height}`,async t=>{
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  await page.addInitScript(({width,height})=>{
@@ -17,9 +16,7 @@ for(const [width,height] of [[320,700],[390,844],[844,390]])test(`mobile reading
  const items=[{id:'t100',thread_id:'100',title:'A long mobile conversation with a manager',status:'idle',bucket:'idle'},
  {id:'t101',thread_id:'101',title:'Delegated work',parent_id:'t100',status:'idle',bucket:'idle'}];
  let messages=Array.from({length:40},(_,i)=>({id:String(i),kind:i%2?'agent':'human',content:`Message ${i}\n\n${'Reading the earlier conversation while keeping my draft visible. '.repeat(4)}`}));
- await page.route('http://console.test/**',async route=>{
-  const name=new URL(route.request().url()).pathname;
-  if(name==='/'||name.startsWith('/static/')){const file=name==='/'?'index.html':path.basename(name);return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});}
+ await routeConsole(page, async (route, {pathname: name}) => {
   const data=name.endsWith('/board')?{items,slots:{},places:[]}:name.endsWith('/messages')?{messages}:name.endsWith('/live')?{running:items[0].running,live:items[0].running?{can_stop:true,status:'tool_read',activities:[{title:'Reading file'}],draft:'Draft output '.repeat(100)}:null}:name.endsWith('/uploads')?{url:'/console/api/files/1/test/file.txt'}:/\/(commands|children|defaults)$/.test(name)?{backend:'claude',model:'opus',effort:'high',backends:['claude','pi'],models:[],efforts:['high'],skills:[]}:{};
   return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
  });
@@ -55,6 +52,18 @@ for(const [width,height] of [[320,700],[390,844],[844,390]])test(`mobile reading
  await page.locator('#detail input[type=file]').setInputFiles({name:'file.txt',mimeType:'text/plain',buffer:Buffer.from('notes')});
  await page.waitForFunction(()=>ConsolePaste.ready('t100')?.length===1);
  await page.locator('.d-more').click();
+ const shares=[];
+ await page.route('**/board/share/**',route=>{
+  shares.push([route.request().method(),new URL(route.request().url()).pathname,route.request().headers()['x-console-request']]);
+  return route.fulfill({json:{shared:true}});
+ });
+ page.once('dialog',dialog=>dialog.dismiss());
+ await page.locator('.share-board').click();
+ assert.equal(shares.length,0);
+ page.once('dialog',dialog=>dialog.accept());
+ await page.locator('.share-board').click();
+ await page.getByText(/Ask this thread to test/).waitFor();
+ assert.deepEqual(shares,[['POST','/console/api/board/share/100','1']]);
  // The AI pickers fold behind the "Auto" line (#1760); it is in the same panel, one tap away.
  assert.equal(await page.locator('.team-child-ai').isVisible(),false);
  await page.locator('.ai-fold-toggle').click();

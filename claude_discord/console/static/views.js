@@ -28,7 +28,10 @@ window.ConsoleViews = (() => {
   // Bookkeeping the Console writes for itself: why a thread was closed automatically, and the
   // goal a thread was filed under (the Goals screen shows those by name). They are not a way a
   // person sorts work, so they stay out of the menu; the filter box still selects on them.
-  const SYSTEM_TAG = /^(auto-closed(:|$)|goal:)/;
+  const GOAL_LINK = /^(goal:|target:[0-9a-f]{32}$)/;
+  const isSystemTag = (tag) => /^auto-closed(:|$)/.test(tag) || GOAL_LINK.test(tag);
+  // On a row, too, a goal's machine key says nothing; why a thread was closed does.
+  const rowTags = (item) => (item.tags || []).filter((tag) => !GOAL_LINK.test(tag));
   // Tags an integration sets, named for a person rather than by their machine key.
   const TAG_LABELS = {
     "teams-exporter": { ja: "Teams 返信の下書き", en: "Teams reply drafts" },
@@ -38,7 +41,7 @@ window.ConsoleViews = (() => {
   // Tags already on the board become views without writes or per-device setup. Encode the
   // whole tag so slashes and non-ASCII labels round-trip through #view/item deep links.
   const boardTags = () => [...new Set(state.items.flatMap((i) => i.tags || []))]
-    .filter((tag) => !SYSTEM_TAG.test(tag)).sort()
+    .filter((tag) => !isSystemTag(tag)).sort()
     .map((tag) => ({ id: `tag:${encodeURIComponent(tag)}`, name: tag, query: `tag:${tag}`, tag: true }));
   const current = () => [...views, ...tags].find((v) => v.id === state.view) || null;
   const isKey = (key) => /^v[0-9a-f]{10}$/.test(key || "") || /^tag:.+/.test(key || "");
@@ -145,5 +148,5 @@ window.ConsoleViews = (() => {
     $("filter").title = `${L().syntax}: ${SYNTAX}`;
   }
 
-  return { onBoard, active, isKey, query, title, nav, tagNav, rows, bar, save, syncSaveButton, list: () => views };
+  return { onBoard, active, isKey, query, title, nav, tagNav, rowTags, rows, bar, save, syncSaveButton, list: () => views };
 })();

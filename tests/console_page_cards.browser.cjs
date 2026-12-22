@@ -4,10 +4,9 @@
 // the composer, posted. Nothing reads a file before it is asked for, and no share sheet is used.
 // A card lists each file once at its top, saying which rows use it; rows only point at it, and a
 // file saved on this device says so (#1601).
-const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {runBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(64)]);
 const FILES = '/console/api/pages/out/files/' + 'b'.repeat(32);
@@ -48,15 +47,7 @@ async function open(browser, viewport) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.route('http://console.test/**', async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (url.pathname === '/') return route.fulfill({contentType:'text/html', body:fs.readFileSync(root + 'index.html')});
-    if (url.pathname.startsWith('/static/')) {
-      const file = url.pathname.split('/').pop();
-      const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-      return route.fulfill({contentType:type, body:fs.readFileSync(root + file)});
-    }
+  await routeConsole(page, async (route, {request, url}) => {
     if (url.pathname.startsWith(FILES)) {
       fetched.push(url.pathname.split('/').pop());
       return route.fulfill({contentType:'video/mp4', body:MP4,
@@ -75,7 +66,7 @@ async function open(browser, viewport) {
       data = {item:row};
     }
     return route.fulfill({contentType:'application/json', body:JSON.stringify(data)});
-  });
+  }, 'image/svg+xml');
   await page.goto('http://console.test/');
   await page.evaluate(() => { localStorage.setItem('lang', 'ja'); localStorage.removeItem('page-target:out'); });
   await page.reload();
@@ -86,8 +77,7 @@ async function open(browser, viewport) {
   return {context, page, patches, errors, fetched};
 }
 
-(async () => {
-  const browser = await chromium.launch({headless:true, executablePath:process.env.CONSOLE_TEST_CHROMIUM, args:['--no-sandbox']});
+runBrowser(async browser => {
   for (const viewport of [{width:1280, height:900}, {width:390, height:844}]) {
     const phone = viewport.width < 640;
     const {context, page, patches, errors, fetched} = await open(browser, viewport);
@@ -182,6 +172,5 @@ async function open(browser, viewport) {
     assert.deepEqual(errors, []);
     await context.close();
   }
-  await browser.close();
-  console.log('Console page cards ok');
-})().catch((err) => { console.error(err); process.exit(1); });
+  return 'Console page cards ok';
+}, {executablePath: process.env.CONSOLE_TEST_CHROMIUM});

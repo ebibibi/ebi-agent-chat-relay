@@ -8,23 +8,20 @@ and CSRF header like every other change; see :mod:`.cli_login`.
 
 from __future__ import annotations
 
-import json
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from aiohttp import web
 
 from .cli_login import BACKENDS, CliLogin, LoginError
+from .http_helpers import error_response as _error
+from .http_helpers import json_object
 from .logsafe import q as _q
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
-
-
-def _error(message: str, status: int) -> web.Response:
-    return web.json_response({"error": message}, status=status)
 
 
 class CliLoginRoutes:
@@ -47,12 +44,9 @@ class CliLoginRoutes:
         backend = request.match_info["backend"]
         if backend not in BACKENDS or backend not in self._login.backends:
             return _error(f"{backend} cannot be signed in from here", 404)
-        try:
-            body: Any = await request.json()
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return _error("invalid JSON", 400)
-        if not isinstance(body, dict):
-            return _error("the body must be a JSON object", 400)
+        body, err = await json_object(request)
+        if err is not None:
+            return err
         action = body.get("action")
         try:
             if action == "start":

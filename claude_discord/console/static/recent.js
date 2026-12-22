@@ -10,10 +10,8 @@ window.ConsoleRecent = (() => {
 
   function dayKey(d) { return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
 
-  function dayLabel(iso, today, yesterday) {
-    if (!iso) return "—";
-    const d = new Date(iso);
-    const key = dayKey(d);
+  function dayLabel(d, key, today, yesterday) {
+    if (!d) return "—";
     if (key === dayKey(today)) return T.today;
     if (key === dayKey(yesterday)) return T.yesterday;
     const opts = { month: "numeric", day: "numeric", weekday: "short" };
@@ -24,15 +22,18 @@ window.ConsoleRecent = (() => {
   // Sorted on the parsed time, not the string: the platform and the session table do not
   // write timestamps in one format.
   function rows(items) {
-    const stamp = (i) => (when(i) ? new Date(when(i)).getTime() : 0);
-    const sorted = [...items].sort((a, b) => stamp(b) - stamp(a));
+    const sorted = items.map(item => ({ item, date: when(item) ? new Date(when(item)) : null }));
+    sorted.sort((a, b) => b.date - a.date);
     const today = new Date();
     const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
     const out = [];
     let current = null;
-    for (const item of sorted) {
-      const label = dayLabel(when(item), today, yesterday);
-      if (label !== current) { out.push({ group: label }); current = label; }
+    for (const { item, date } of sorted) {
+      const key = date ? dayKey(date) : "";
+      if (key !== current) {
+        out.push({ group: dayLabel(date, key, today, yesterday) });
+        current = key;
+      }
       out.push({ item, depth: 0 });
     }
     return out;

@@ -13,6 +13,7 @@ window.ConsoleNotes = (() => {
   let md = null;
   let panel = null;
   let current = null; // {path, text, links, ...}
+  let target = null; // {path, line}: where the open note was asked to start
   let returnHash = "";
   const ja = () => document.documentElement.lang === "ja";
   const L = () => ja() ? {
@@ -274,6 +275,7 @@ window.ConsoleNotes = (() => {
     editing = true;
     frame(note.path, host);
     editing = window.ConsoleNoteEdit.start(note, host, {
+      line: target ? target.line : null,
       render: (text) => render(text),
       imageUrl,
       done: (saved) => {
@@ -309,9 +311,20 @@ window.ConsoleNotes = (() => {
   }
   const askContext = { ask, reload, editing: () => Boolean(editing) };
 
+  // Bring the block that holds the asked-for line into view and mark it.
+  function showTarget(body) {
+    if (!target) return;
+    const blocks = [...body.querySelectorAll("[data-line]")].filter((el) => Number(el.dataset.line) <= target.line);
+    const block = blocks.reduce((best, el) => (best && Number(best.dataset.line) > Number(el.dataset.line) ? best : el), null);
+    if (!block) return;
+    block.classList.add("note-target");
+    block.scrollIntoView({ block: "center" });
+  }
+
   async function show(path, known) {
     if (editing && editing.dirty && editing.dirty() && !confirm(ja() ? "保存していない変更があります。破棄しますか？" : "Discard unsaved changes?")) return;
     editing = null;
+    if (target && target.path !== path) target = null;
     frame(path, h("p", { class: "dim", text: L().loading }));
     try {
       const [fetched] = await Promise.all([known ? null : api(`/workspace/note?path=${encodeURIComponent(path)}`), ensureLibs()]);
@@ -324,6 +337,7 @@ window.ConsoleNotes = (() => {
       const back = h("div", { class: "note-backlinks" }, h("h3", { text: L().backlinks }), h("p", { class: "dim", text: L().loading }));
       frame(note.path, body, back);
       panel.querySelector(".note-body").focus();
+      showTarget(body);
       if (window.ConsoleNoteAsk) {
         window.ConsoleNoteAsk.attach(note, panel.querySelector(".note-body"), askContext);
         if (askAfterShow) { askAfterShow = false; window.ConsoleNoteAsk.compose(); }
@@ -429,7 +443,8 @@ window.ConsoleNotes = (() => {
     try { return location.hash.slice(PREFIX.length).split("/").map(decodeURIComponent).join("/"); }
     catch { return null; }
   }
-  function open(path) {
+  function open(path, line = null) {
+    target = line ? { path, line } : null;
     if (!location.hash.startsWith(PREFIX)) returnHash = location.hash;
     location.hash = noteHref(path);
   }
@@ -440,8 +455,9 @@ window.ConsoleNotes = (() => {
     editing = null;
     if (panel) panel.hidden = true;
     current = null;
+    target = null;
     if (window.ConsoleNoteAsk) window.ConsoleNoteAsk.stop();
-    const here = typeof state === "object" && state.view ? `#${state.view}${state.open ? "/" + state.open : ""}` : returnHash;
+    const here = typeof state === "object" && state.view ? viewHash() : returnHash;
     history.replaceState(null, "", here || "#focus");
   }
   function route() {

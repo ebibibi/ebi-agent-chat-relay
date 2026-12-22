@@ -7,96 +7,98 @@
 ## アーキテクチャ
 
 ```
-claude_code_core/          # バックエンド非依存のコアライブラリ
-  backend.py               # SessionBackend プロトコル + create_backend() ファクトリー
-  codex_runner.py          # OpenAI Codex CLI バックエンド
-  runner.py                # Claude CLI subprocess マネージャー
-  parser.py                # stream-json イベントパーサー
-  types.py                 # SDK メッセージの型定義
-  models.py                # SQLite スキーマ
-  session_repo.py          # セッション CRUD
-  thread_search.py         # /search のオーケストレーション — サマリー + 本文をマージしスレッド単位で重複排除
-  transcript_search.py     # ~/.claude/projects トランスクリプトの grep/スキャン + スニペット抽出。
-                           # find_transcript() は作業ディレクトリを知らなくても単一セッションのファイルを特定する
-  lounge_repo.py           # AI Lounge メッセージ CRUD
-  rewind.py                # セッションリワインドヘルパー
+claude_code_core/          # Shared core library (backend-agnostic)
+  backend.py               # SessionBackend protocol + create_backend() factory
+  codex_runner.py          # OpenAI Codex CLI backend
+  runner.py                # Claude CLI subprocess manager
+  parser.py                # stream-json event parser
+  types.py                 # Type definitions for SDK messages
+  models.py                # SQLite schema
+  session_repo.py          # Session CRUD
+  thread_search.py         # /search orchestration — summary + body merge, dedupe by thread
+  transcript_search.py     # grep/scan of ~/.claude/projects transcripts + snippet extraction;
+                           # find_transcript() locates one session's file without knowing its cwd
+  lounge_repo.py           # AI Lounge message CRUD
+  rewind.py                # Session rewind helpers
 claude_discord/
-  main.py                  # スタンドアロンエントリーポイント（setup_bridge + カスタム Cog ローダー）
-  cli.py                   # CLI エントリーポイント（ccdb setup/start コマンド）
-  setup.py                 # setup_bridge() — 1 行で Cog を配線
-  cog_loader.py            # 動的カスタム Cog ローダー（CUSTOM_COGS_DIR）
-  bot.py                   # Discord Bot クラス
-  protocols.py             # 共有プロトコル（DrainAware）
+  main.py                  # Standalone entry point (setup_bridge + custom cog loader)
+  cli.py                   # CLI entry point (ccdb setup/start commands)
+  setup.py                 # setup_bridge() — one-call Cog wiring
+  cog_loader.py            # Dynamic custom Cog loader (CUSTOM_COGS_DIR)
+  bot.py                   # Discord Bot class
+  protocols.py             # Shared protocols (DrainAware)
   frontend.py              # DiscordFrontend — resolve/create a conversation by key
   stores.py                # build_session_stores() — every repo, no frontend
-  concurrency.py           # Worktree 指示 + アクティブセッションレジストリ
-  collision.py             # ファイル書き込み追跡 + 衝突判定ルール（純粋関数・時刻注入）
-  lounge.py                # AI Lounge プロンプトビルダー
-  session_view.py          # GET /api/sessions 用のクロスセッションビュー（純粋なマージロジック）
-  relay.py                 # RelayGuard + リレープロンプトのラッパー（ホップ／クールダウン／レート制限）
-  session_slots.py         # 操作できるセッション枠キュー（優先 / 後回し / 一時停止 + 自動再開）
-  session_sync.py          # CLI セッションの検出とインポート
-  worktree.py              # WorktreeManager — git worktree の安全なライフサイクル管理
+  concurrency.py           # Worktree instructions + active session registry
+  collision.py             # File-write tracking + collision rules (pure, clock-injected)
+  lounge.py                # AI Lounge prompt builder
+  session_turns.py         # Console and Teams turn preparation, resume, and dispatch
+  session_view.py          # Cross-session views for GET /api/sessions (pure merge logic)
+  session_slots.py         # Steerable session slot queue (prioritize / defer / pause + auto-resume)
+  relay.py                 # RelayGuard + relay prompt wrapper (hop/duplicate/burst limits)
+  session_sync.py          # CLI session discovery and import
+  worktree.py              # WorktreeManager — safe git worktree lifecycle
   cogs/
-    claude_chat.py         # インタラクティブチャット（スレッド作成、メッセージ処理）
-    skill_command.py       # /skill スラッシュコマンド（オートコンプリート付き）
+    claude_chat.py         # Interactive chat (thread creation, message handling)
+    skill_command.py       # /skill slash command with autocomplete
+    _session_command.py    # Shared Discord thread and session checks for slash commands
     session_manage.py      # /sessions, /search, /sync-sessions, /resume, /resume-info, /sync-settings
-    session_queue.py       # /queue — セッション枠キューの確認と操作
-    session_sync.py        # sync-sessions のスレッド作成・メッセージ投稿ロジック
-    prompt_builder.py      # build_prompt_and_images() — 純粋関数、Cog/Bot 状態に非依存
-    scheduler.py           # 定期 Claude Code タスク実行エンジン
-    webhook_trigger.py     # Webhook → Claude Code タスク実行（CI/CD）
-    auto_upgrade.py        # Webhook → パッケージアップグレード + DrainAware 再起動
-    collision_watch.py     # 同一ファイルへ書き込むセッションを通知（60 秒ループ）
-    event_processor.py     # EventProcessor — stream-json イベントのステートマシン
-    run_config.py          # RunConfig データクラス — CLI 実行パラメーターをまとめる
-    _run_helper.py         # 薄いオーケストレーション層（run_claude_with_config + shim）
+    session_queue.py       # /queue — see and steer the session slot queue
+    session_sync.py        # Thread-creation and message-posting logic for sync-sessions
+    prompt_builder.py      # build_prompt_and_images() — pure function, no Cog/Bot state
+    scheduler.py           # Periodic Claude Code task executor
+    webhook_trigger.py     # Webhook → Claude Code task execution (CI/CD)
+    auto_upgrade.py        # Webhook → package upgrade + drain-aware restart
+    collision_watch.py     # Announces sessions writing the same files (60s loop)
+    event_processor.py     # EventProcessor — state machine for stream-json events
+    run_config.py          # RunConfig dataclass — bundles all CLI execution params
+    _run_helper.py         # Thin orchestration layer (run_claude_with_config + shim)
   claude/
-    runner.py              # claude_code_core からの ClaudeRunner 再エクスポート
-    parser.py              # claude_code_core からの parse_line 再エクスポート
-    types.py               # claude_code_core からの型定義再エクスポート
+    runner.py              # Re-exports ClaudeRunner from claude_code_core
+    parser.py              # Re-exports parse_line from claude_code_core
+    types.py               # Re-exports type definitions from claude_code_core
   database/
-    models.py              # SQLite スキーマ
-    repository.py          # セッション CRUD
-    task_repo.py           # スケジュールタスク CRUD
-    ask_repo.py            # 保留中 AskUserQuestion CRUD
-    notification_repo.py   # スケジュール通知 CRUD
-    lounge_repo.py         # AI Lounge メッセージ CRUD
-    claims_repo.py         # アドバイザリなリソースクレーム CRUD（TTL 付き）
-    resume_repo.py         # スタートアップリジューム CRUD（Bot 再起動をまたいだ保留リジューム）
-    settings_repo.py       # ギルドごとの設定
-    frontend_thread_repo.py  # ThreadKey → 会話の実際の場所
-    inbox_repo.py          # スレッドインボックス CRUD（THREAD_INBOX_ENABLED）
+    models.py              # SQLite schema
+    repository.py          # Session CRUD
+    task_repo.py           # Scheduled task CRUD
+    ask_repo.py            # Pending AskUserQuestion CRUD
+    notification_repo.py   # Scheduled notification CRUD
+    lounge_repo.py         # AI Lounge message CRUD
+    claims_repo.py         # Advisory resource claim CRUD (TTL-bound)
+    resume_repo.py         # Startup resume CRUD (pending resumes across bot restarts)
+    settings_repo.py       # Per-guild settings
+    frontend_thread_repo.py  # ThreadKey → where the conversation lives
+    inbox_repo.py          # Thread inbox CRUD (THREAD_INBOX_ENABLED)
   discord_ui/
-    status.py              # 絵文字リアクションステータスマネージャー（デバウンス付き）
-    chunker.py             # フェンス・テーブル対応メッセージ分割
-    embeds.py              # Discord embed ビルダー
-    views.py               # 停止ボタンと共有 UI コンポーネント
+    status.py              # Emoji reaction manager (debounced)
+    chunker.py             # Fence- and table-aware message splitting
+    embeds.py              # Discord embed builders
+    views.py               # Stop button and shared UI components
     prompt_views.py        # ChoiceView / FormModal — renders the protocol's prompts
-    mentions.py            # user_mention_kwargs() — Claude が入力待ちのときリクエスターに通知
-    ask_bus.py             # AskUserQuestion 通信用イベントバス
-    ask_view.py            # AskUserQuestion 用 Discord ボタン / Select Menu
-    ask_handler.py         # collect_ask_answers() — AskUserQuestion UI + DB ライフサイクル
-    streaming_manager.py   # StreamingMessageManager — デバウンス付きインプレース編集
-    tool_timer.py          # LiveToolTimer — 長時間ツール実行の経過時間カウンター
-    thread_dashboard.py    # スレッドのセッション状態を表示する live ピン embed
-    slot_views.py          # 待機メッセージと /queue 用のキュー操作ボタン・メニュー（⏫ / ⏬ / ⏸）
-    file_sender.py         # .ccdb-attachments 経由のファイル配信
-    inbox_classifier.py    # classify() — セッションにラベルを付ける軽量 claude -p 呼び出し
-    thread_renamer.py      # suggest_title() — スレッド自動リネーム用バックグラウンド claude -p 呼び出し
+    mentions.py            # user_mention_kwargs() — notify requester when Claude pauses for input
+    ask_bus.py             # Event bus for AskUserQuestion communication
+    ask_view.py            # Buttons/Select Menus for AskUserQuestion
+    ask_handler.py         # collect_ask_answers() — AskUserQuestion UI + DB lifecycle
+    streaming_manager.py   # StreamingMessageManager — debounced in-place message edits
+    tool_timer.py          # LiveToolTimer — elapsed time counter for long-running tools
+    thread_dashboard.py    # Live pinned embed showing session states
+    slot_views.py          # Queue buttons/menus (⏫ / ⏬ / ⏸) for the waiting message and /queue
+    file_sender.py         # File delivery via .ccdb-attachments
+    inbox_classifier.py    # classify() — lightweight claude -p call to label sessions
+    thread_renamer.py      # suggest_title() — background claude -p call for auto thread naming
   ext/
-    api_server.py          # REST API サーバー（オプション、aiohttp が必要）
-    ingest_manifest.py     # attachments_manifest と実際に届いたファイルの突合
-    teams_sync.py          # /api/teams/sync（plan + push）の have/want ネゴシエーション
-    teams_store.py         # TeamsVaultStore — 1 メッセージ 1 ファイル、chain.jsonl、_history/
+    api_server.py          # REST API (optional, requires aiohttp)
+    ingest_manifest.py     # Reconciles attachments_manifest against delivered files
+    teams_sync.py          # have/want negotiation behind /api/teams/sync (plan + push)
+    teams_store.py         # TeamsVaultStore — one file per message, chain.jsonl, _history/
   utils/
-    logger.py              # ロギング設定
+    logger.py              # Logging setup
 examples/
-  ebibot/                  # 実例: カスタム Cog を使った個人 Bot
+  ebibot/                  # Real-world example: personal bot with custom Cogs
     cogs/
-      reminder.py          # /remind スラッシュコマンド + スケジュール通知
-      auto_upgrade.py      # GitHub webhook 経由の自己更新
-      docs_sync.py         # push 時のドキュメント自動翻訳
+      reminder.py          # /remind slash command + scheduled notifications
+      auto_upgrade.py      # Self-update via GitHub webhook
+      docs_sync.py         # Auto-translate docs on push
 ```
 
 ### 設計思想
@@ -133,7 +135,7 @@ uv run pytest tests/ -v --cov=claude_discord
 
 **[`examples/ebibot/`](../../../examples/ebibot)** — このフレームワーク上に構築された個人 Discord Bot がこのリポジトリに同梱されています。カスタム Cog ローダーを以下のもので実演しています:
 
-- **ReminderCog** — `/remind HH:MM "メッセージ"` スラッシュコマンド + 30 秒送信ループ
+- **ReminderCog** — `/remind HH:MM "message"` スラッシュコマンド + 30 秒送信ループ
 - **AutoUpgradeCog** — GitHub webhook + systemctl restart による自己更新
 - **DocsSyncCog** — push 時の Webhook 経由でドキュメントを自動翻訳
 - **AlertResponderCog** — 汎用アラート監視 Cog。設定可能なソースを監視し、重要度付き通知を Discord に投稿

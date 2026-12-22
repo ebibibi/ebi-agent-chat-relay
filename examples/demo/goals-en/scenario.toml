@@ -1,0 +1,17 @@
+# Fictional scenario for the documentation screenshots. See docs/demo.md.
+name = "Sam's goals"
+timezone = "UTC"
+places = ["Office", "Home"]
+
+[[items]]
+title = "Write the release checklist so anyone can ship"
+note = "Draft it from the last three releases. Do not publish."
+priority = 1
+project = "release-handover"
+due = "+3"
+
+[[items]]
+title = "Book the 10 km race in March"
+priority = 2
+project = "half-marathon"
+due = "+5"

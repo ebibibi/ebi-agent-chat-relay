@@ -10,15 +10,13 @@ Covers:
 from __future__ import annotations
 
 import asyncio
-import os
-import tempfile
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock
 
 import discord
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from claude_discord.database.models import init_db
 from claude_discord.database.notification_repo import NotificationRepository
 from claude_discord.ext.api_server import ApiServer
 from claude_discord.relay import (
@@ -124,15 +122,6 @@ def test_relay_prompt_marks_the_sender_and_the_reply_path() -> None:
 
 
 @pytest.fixture
-async def db_path() -> str:
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    await init_db(path)
-    yield path
-    os.unlink(path)
-
-
-@pytest.fixture
 def cog() -> MagicMock:
     c = MagicMock()
     c.deliver_relayed_message = AsyncMock()
@@ -156,14 +145,12 @@ def bot(cog: MagicMock, thread: MagicMock) -> MagicMock:
 
 
 @pytest.fixture
-async def api_client(db_path: str, bot: MagicMock) -> TestClient:
-    notif_repo = NotificationRepository(db_path)
-    await notif_repo.init_db()
-    api = ApiServer(repo=notif_repo, bot=bot, host="127.0.0.1", port=0)
-    client = TestClient(TestServer(api.app))
-    await client.start_server()
-    yield client
-    await client.close()
+async def api_client(
+    api_notifications: NotificationRepository, bot: MagicMock
+) -> AsyncIterator[TestClient]:
+    api = ApiServer(repo=api_notifications, bot=bot, host="127.0.0.1", port=0)
+    async with TestClient(TestServer(api.app)) as client:
+        yield client
 
 
 async def test_relay_delivers_wrapped_message_in_queue_mode_by_default(

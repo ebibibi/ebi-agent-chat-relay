@@ -1,74 +1,50 @@
-"""Tests for _post_statusline_footer.
-
-The footer now always surfaces the current API provider line (when known),
-even if no ``statusLine`` is configured, and appends the statusLine output
-below it when present.
-"""
+"""The active Claude footer combines the API label and optional statusLine in that order."""
 
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
-from claude_discord.cogs.event_processor import _post_statusline_footer
+import pytest
+
+from claude_discord.cogs.event_processor import _post_engine_status_footer
 
 _STATUSLINE_MOD = "claude_discord.discord_ui.statusline"
 
 
-async def test_posts_api_line_when_no_statusline_configured() -> None:
-    thread = AsyncMock()
-    with patch(f"{_STATUSLINE_MOD}.read_statusline_command", return_value=None):
-        await _post_statusline_footer(
-            thread=thread,
-            working_dir=None,
-            model="opus",
-            context_window=None,
-            input_tokens=None,
-            cache_creation_tokens=None,
-            cache_read_tokens=None,
-            api_label="Anthropic API (direct)",
-        )
-    thread.send.assert_awaited_once()
-    body = thread.send.await_args.args[0]
-    assert "API: Anthropic API (direct)" in body
-
-
-async def test_no_post_when_neither_api_label_nor_statusline() -> None:
-    thread = AsyncMock()
-    with patch(f"{_STATUSLINE_MOD}.read_statusline_command", return_value=None):
-        await _post_statusline_footer(
-            thread=thread,
-            working_dir=None,
-            model="opus",
-            context_window=None,
-            input_tokens=None,
-            cache_creation_tokens=None,
-            cache_read_tokens=None,
-            api_label=None,
-        )
-    thread.send.assert_not_awaited()
-
-
-async def test_combines_api_line_and_statusline_output() -> None:
+@pytest.mark.parametrize(
+    ("label", "statusline", "expected"),
+    [
+        ("Anthropic API (direct)", None, "🔗 API: Anthropic API (direct)"),
+        (None, None, None),
+        (None, "Ctx 45%", "Ctx 45%"),
+        ("Foundry", "Ctx 45% | quota OK", "🔗 API: Foundry\nCtx 45% | quota OK"),
+    ],
+)
+async def test_claude_footer(
+    label: str | None, statusline: str | None, expected: str | None
+) -> None:
     thread = AsyncMock()
     with (
-        patch(f"{_STATUSLINE_MOD}.read_statusline_command", return_value="cmd"),
         patch(
-            f"{_STATUSLINE_MOD}.render_statusline",
-            new=AsyncMock(return_value="Ctx 45% | quota OK"),
+            f"{_STATUSLINE_MOD}.read_statusline_command", return_value="cmd" if statusline else None
         ),
+        patch(f"{_STATUSLINE_MOD}.render_statusline", new=AsyncMock(return_value=statusline)),
     ):
-        await _post_statusline_footer(
+        await _post_engine_status_footer(
             thread=thread,
+            backend="claude",
+            backend_settings=None,
+            thread_id=1,
+            codex_command="codex",
             working_dir=None,
             model="opus",
             context_window=200000,
             input_tokens=1000,
             cache_creation_tokens=0,
             cache_read_tokens=0,
-            api_label="Azure AI Foundry (jbs-llm-platform)",
+            api_label=label,
         )
-    body = thread.send.await_args.args[0]
-    assert "API: Azure AI Foundry (jbs-llm-platform)" in body
-    assert "Ctx 45%" in body
-    # The API line should appear above the statusline output.
-    assert body.index("API:") < body.index("Ctx 45%")
+    if expected is None:
+        thread.send.assert_not_awaited()
+    else:
+        thread.send.assert_awaited_once_with(f"```\n{expected}\n```")

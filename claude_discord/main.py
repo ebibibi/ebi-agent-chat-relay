@@ -17,11 +17,12 @@ from pathlib import Path
 
 from dotenv import find_dotenv, load_dotenv
 
+from .allowed_tools import parse_tool_list
 from .bot import ClaudeDiscordBot
 from .cog_loader import load_custom_cogs
 from .deployment import DataLayout
 from .ext.entra_auth import EntraTokenVerifier
-from .setup import setup_bridge
+from .setup import parse_channel_ids, setup_bridge
 from .teams_integration import FrontendRouter, build_teams_runtime, parse_frontends
 from .utils.logger import setup_logging
 
@@ -141,17 +142,8 @@ async def main() -> None:
     # 0 matches no channel: a headless bot has none and never looks one up.
     channel_id = int(config["channel_id"]) if config["channel_id"] else 0
 
-    # Parse optional multi-channel IDs
-    claude_channel_ids: set[int] | None = None
-    if config["channel_ids"]:
-        claude_channel_ids = {
-            int(x.strip()) for x in config["channel_ids"].split(",") if x.strip().isdigit()
-        } or None
-
-    # Parse allowed tools
-    allowed_tools: list[str] | None = None
-    if config["allowed_tools"]:
-        allowed_tools = [t.strip() for t in config["allowed_tools"].split(",") if t.strip()] or None
+    claude_channel_ids = parse_channel_ids(config["channel_ids"])
+    allowed_tools = parse_tool_list(config["allowed_tools"]) or None
 
     # Create runner via backend factory (CCDB_BACKEND=claude|codex)
     backend_name = config["backend"]
@@ -255,12 +247,19 @@ async def main() -> None:
         if deleted:
             logger.info("Cleaned up %d old sessions", deleted)
 
-        # Start API server if configured
-        if api_server is not None:
-            await api_server.start()
+        stop = asyncio.Event()
+        handles_signals = sys.platform != "win32"  # no add_signal_handler on Windows
+        if headless and handles_signals:
+            # Before anything is served: a signal during startup must still run the cleanup below.
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                asyncio.get_running_loop().add_signal_handler(sig, stop.set)
 
         teams_runtime = None
         try:
+            # Start API server if configured
+            if api_server is not None:
+                await api_server.start()
+
             if "teams" in enabled_frontends:
                 if (
                     components.backend_settings is None
@@ -283,25 +282,26 @@ async def main() -> None:
                 await teams_runtime.start()
                 logger.info("Teams activity puller started beside Discord")
 
-            stop = asyncio.Event()
-            # Handle signals (add_signal_handler is not supported on Windows)
-            if sys.platform != "win32":
-                loop = asyncio.get_running_loop()
-                for sig in (signal.SIGINT, signal.SIGTERM):
-                    if headless:
-                        loop.add_signal_handler(sig, stop.set)
-                    else:
-                        loop.add_signal_handler(sig, lambda: asyncio.create_task(bot.close()))
-
             if headless:
-                await _resume_headless_sessions(bot)
+                if not stop.is_set():
+                    await _resume_headless_sessions(bot)
                 await _run_headless(stop)
             else:
+                if handles_signals:
+                    loop = asyncio.get_running_loop()
+                    for sig in (signal.SIGINT, signal.SIGTERM):
+                        loop.add_signal_handler(sig, lambda: asyncio.create_task(bot.close()))
                 await bot.start(config["token"])
         finally:
-            if teams_runtime is not None:
-                await teams_runtime.close()
-                logger.info("Teams activity puller stopped")
+            try:
+                if teams_runtime is not None:
+                    await teams_runtime.close()
+                    logger.info("Teams activity puller stopped")
+            finally:
+                # Before the loop ends: asyncio would otherwise cancel the Console's
+                # tasks and close its generators in no particular order.
+                if api_server is not None:
+                    await api_server.stop()
 
 
 if __name__ == "__main__":

@@ -212,6 +212,7 @@ class RestartReservation:
         self._deadline: float | None = None
         self._last_error: str | None = None
         self._resumes: dict[int, str | None] = {}
+        self._idle_only = False
         self._urgent = False
         self._not_before: float | None = None
         self._drain_started: float | None = None
@@ -225,6 +226,10 @@ class RestartReservation:
     @property
     def quiet_seconds(self) -> float:
         return self._quiet_seconds
+
+    @property
+    def idle_only(self) -> bool:
+        return self._idle_only and not self._urgent
 
     def status(self) -> dict[str, object]:
         snapshot = self._slots.snapshot()
@@ -241,6 +246,8 @@ class RestartReservation:
             "last_error": self._last_error,
             "resume_thread_id": (str(next(iter(self._resumes))) if self._resumes else None),
             "urgent": self._urgent,
+            "idle_only": self.idle_only,
+            "finishing": self._slots.finishing_count,
             "requests": self._requests,
             "quiet_seconds": self._quiet_seconds,
             "last_human_activity": last,
@@ -267,6 +274,7 @@ class RestartReservation:
         resume_prompt: str | None = None,
         max_wait_seconds: float | None = None,
         urgent: bool = False,
+        idle_only: bool = False,
     ) -> bool:
         """Start the reservation. False when one is already pending.
 
@@ -301,12 +309,13 @@ class RestartReservation:
         self._reserved_at = self._clock()
         self._deadline = self._reserved_at + max_wait_seconds if max_wait_seconds else None
         self._last_error = None
+        self._idle_only = idle_only
         self._urgent = urgent
         self._not_before = None
         self._requests = 1
         self._events.clear()
         self._event(f"reserved by {who} ({why}){' — urgent' if urgent else ''}")
-        if self._ready():
+        if not self.idle_only and self._ready():
             self._start_drain()
         else:
             self._phase = "waiting_for_quiet"
@@ -353,6 +362,8 @@ class RestartReservation:
 
     def _quiet_at(self, last: float | None) -> float | None:
         """When the quiet period ends (None: nobody has acted, already quiet)."""
+        if self.idle_only:
+            return self._not_before
         quiet = last + self._quiet_seconds if last is not None else None
         if self._not_before is None:
             return quiet
@@ -361,12 +372,20 @@ class RestartReservation:
     def _ready(self) -> bool:
         if self._urgent:
             return True
+        if self.idle_only and (
+            self._slots.running_count
+            or self._slots.finishing_count
+            or self._slots.waiting_entries()
+        ):
+            return False
         at = self._quiet_at(self._last_activity())
         return at is None or self._clock() >= at
 
     def _waiting_text(self) -> str:
         if self._not_before is not None and self._clock() < self._not_before:
             return "postponed; waiting for that time to pass"
+        if self.idle_only:
+            return "waiting for running, finishing and queued work to reach zero"
         return f"waiting until nobody has used the bot for {self._quiet_seconds / 60:.0f} min"
 
     def _interrupted(self) -> bool:
@@ -410,6 +429,7 @@ class RestartReservation:
             if self._timed_out():
                 return False
             await asyncio.sleep(self._poll_interval)
+        # No await between the empty check and hold: admissions share this loop.
         self._start_drain()
         return True
 

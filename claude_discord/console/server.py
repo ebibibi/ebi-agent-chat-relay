@@ -14,7 +14,6 @@ one consumer of it; a terminal or desktop client can be another.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import hashlib
 import json
 import logging
@@ -32,8 +31,10 @@ import discord
 from aiohttp import web
 
 from claude_code_core.account_pool import HOME_ENV_VAR
+from claude_code_core.async_tasks import cancel_and_wait
 from claude_code_core.attention_repo import AttentionRecorder
 
+from .. import workspace_adapter
 from ..account_turns import session_home
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
 from ..commands import CONSOLE, CommandContext, CommandRegistry, default_registry
@@ -44,15 +45,20 @@ from ..decision_request import card_closed_note
 from ..human_activity import note_human_activity
 from ..message_actions import message_actions
 from ..notice_kinds import NOTICE_ORIGIN
+from ..routines import Engine as RoutineEngine
+from ..server_shutdown import STOP_GRACE_SECONDS
 from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
-from . import placement
+from ..version import running_version
+from . import board_slots, handoff, placement, pull_boards
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
-from .board import SessionInfo, ThreadSnapshot, build_board, trim_done
+from .board import DONE_KEEP_DAYS, SessionInfo, ThreadSnapshot, build_board, trim_done
+from .board_delta import BoardVersions, Digests, digest_signature, item_digests
+from .board_preview import BOARDS, PreviewRoutes
 from .cli_login import CliLogin, login_commands
 from .cli_login_routes import CliLoginRoutes
 from .codex_compact import CompactError, compact_codex_session
@@ -69,19 +75,23 @@ from .commands import (
 from .completion_followup import CompletionFollowup, FollowupContext
 from .completion_followup_routes import CompletionFollowupRoutes
 from .console_state import ConsoleStateRepository
-from .conversations import ConversationRepository
+from .conversations import Conversation, ConversationRepository
+from .db_version import DbVersion
 from .decision_cleanup import DecisionReviewer
 from .decision_defaults import DecisionDefaulter
 from .decision_defaults_routes import DecisionDefaultsRoutes
 from .deliverables import DeliverableCollector
 from .files import resolve_file
-from .finder import Ask, FinderRoutes
+from .finder import Agent, FinderRoutes, finder_agent
 from .front_door import FrontDoorConfig, install_front_door
 from .goal_tree_api import GoalTreeRoutes
 from .goals_api import GoalRoutes
 from .guide import build_guide
 from .html_brief import html_brief_template
+from .http_helpers import error_response as _error
+from .http_helpers import json_object
 from .logsafe import q as _q
+from .memo import Memo
 from .messages import KIND_ACTIVITY, serialize_message, with_kind
 from .night import NightSettings
 from .night_desk import NightDesk
@@ -89,7 +99,7 @@ from .night_routes import NightRoutes
 from .night_shift import NightShift
 from .note_ask import NoteAskRoutes
 from .oidc import OidcClient, OidcConfig, provider_name
-from .pages import PageRoutes
+from .pages import PageRoutes, register_actions
 from .parent_mode_routes import ParentModeRoutes
 from .passkey_store import PasskeyStore
 from .passkeys import PasskeyService
@@ -98,11 +108,13 @@ from .places import clean_name as clean_place
 from .push import PushNotifier, PushSubscriptions, load_vapid
 from .push_routes import PushRoutes
 from .ratelimit import RateLimiter
+from .recent_rows import read_recent
 from .request_files import DISCORD_CACHE_SECONDS, DISCORD_SCAN, attachment_files, files_for
 from .restart_routes import RestartRoutes, restart_state
 from .reviews import ReviewRoutes
 from .search import SearchRoutes
 from .secretary import SecretaryEventRepository, SecretaryRoutes, apply_deferrals, build_secretary
+from .shared_runs import SharedRuns
 from .starter import OPENING_MESSAGES, started_by
 from .surface import apply_outcome
 from .switches import SwitchRoutes
@@ -116,7 +128,7 @@ from .triage import (
 )
 from .triage_models import CLAUDE_TRIAGE_MODEL, BackendAsk, installed
 from .ui_defaults import ui_defaults
-from .unchanged import signed_response
+from .unchanged import signature, signed_response
 from .uploads import (
     MAX_ATTACHMENTS_PER_REPLY,
     UploadError,
@@ -141,9 +153,13 @@ from .workspace_api import WorkspaceRoutes
 from .workspace_plan import WorkspacePlan
 from .workspace_records import RecordWatcher
 
+#: The Workspace entries, and per path the tasks and stamps the guide compares.
+WorkspaceState = tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]
+
 if TYPE_CHECKING:
     from claude_code_core.account_router import AccountRouter
 
+    from ..database.decision_repo import DecisionRequest, DecisionRequestRepository
     from ..ext.api_server import ApiServer
     from .host import ConsoleSessionHost
 
@@ -286,11 +302,6 @@ def _listed(value: object) -> list[object]:
     return list(value) if isinstance(value, list) else [value]
 
 
-def _board_response(payload: dict[str, Any], *, since: str | None) -> web.Response:
-    """The board, or only ``unchanged`` when the client already holds this exact content."""
-    return signed_response(payload, since=since)
-
-
 class _StaticFiles:
     """The shell's files, read once per change and named by a version of their content."""
 
@@ -330,10 +341,6 @@ class _StaticFiles:
             return f"{quote}/static/{name}?v={self.read(path)[1]}{quote}"
 
         return self._REFERENCE.sub(versioned, page.decode("utf-8")).encode("utf-8")
-
-
-def _error(message: str, status: int) -> web.Response:
-    return web.json_response({"error": message}, status=status)
 
 
 _COMPRESSIBLE = frozenset(
@@ -426,6 +433,12 @@ class ConsoleServer:
         #: Threads being compacted; a reply waits instead of racing the rewrite.
         self._compacting: set[int] = set()
         self.work_repo = work_repo
+        #: Overlapping polls share one board computation instead of slowing each other down.
+        self._shared = SharedRuns()
+        #: The board is rebuilt only when what it is made of changed (#2006).
+        self._memo = Memo()
+        self._versions = BoardVersions()
+        self._db_version = DbVersion(work_repo.db_path)
         self.workspace = Workspace.discover()
         self.workspace_plan = WorkspacePlan.discover(self.workspace)
         #: Reads session transcripts for the Workspace records each thread wrote.
@@ -470,8 +483,8 @@ class ConsoleServer:
         self._starters: dict[int, str] = {}
         self._archive_lock = asyncio.Lock()
         self._search_threads: dict[int, Any] = {}
-        #: The cheap one-shot model for the AI thread finder (#1921); None = plain search.
-        self.quick_ask: Ask | None = None
+        #: The read-only agent of the AI thread finder (#1972); None = plain search.
+        self.finder_agent: Agent | None = None
         self._runner: web.AppRunner | None = None
         self._start_locks: dict[str, asyncio.Lock] = {}
         # Strong references: the loop keeps only weak ones to running tasks.
@@ -494,6 +507,7 @@ class ConsoleServer:
             self.night_desk.night_shift = self.night_shift
         #: Web Push to subscribed devices (#1812); None without a VAPID key or a state table.
         self.push = self._build_push(state_repo)
+        self.board_slots: dict[str, board_slots.BoardSlots] = {}
         self.app = self._build_app()
 
     def _background(self, coro: Any) -> None:
@@ -516,11 +530,15 @@ class ConsoleServer:
         r.add_get("/sw.js", self.service_worker)
         r.add_get(f"{API_PREFIX}/me", self.me)
         r.add_get(f"{API_PREFIX}/board", self.board)
+        r.add_post(f"{API_PREFIX}/board/share/{{thread}}", self.share_board)
         search_routes = SearchRoutes(self)
         r.add_get(f"{API_PREFIX}/search", search_routes.search)
         r.add_get(f"{API_PREFIX}/archive/{{thread_id}}", search_routes.archived)
-        finder = FinderRoutes(self, search_routes.hits, lambda request: request[IDENTITY])
+        finder = FinderRoutes(
+            self, search_routes.hits, search_routes.resolve, lambda request: request[IDENTITY]
+        )
         r.add_post(f"{API_PREFIX}/find", finder.find)
+        r.add_post(f"{API_PREFIX}/find/cancel", finder.cancel)
         workspace_routes = WorkspaceRoutes(self)
         r.add_get(f"{API_PREFIX}/workspace", workspace_routes.read)
         r.add_get(f"{API_PREFIX}/workspace/document", workspace_routes.document)
@@ -540,6 +558,7 @@ class ConsoleServer:
         r.add_put(f"{API_PREFIX}/workspace/exclude", workspace_routes.excludes)
         r.add_post(f"{API_PREFIX}/workspace/tasks", workspace_routes.change)
         r.add_patch(f"{API_PREFIX}/workspace/tasks", workspace_routes.change)
+        r.add_post(f"{API_PREFIX}/workspace/handoff", self.workspace_handoff)
         r.add_post(f"{API_PREFIX}/workspace/run", workspace_routes.run)
         goal_routes = self.goal_routes = GoalRoutes(self)
         r.add_get(f"{API_PREFIX}/goals", goal_routes.read)
@@ -567,6 +586,20 @@ class ConsoleServer:
         r.add_post(f"{API_PREFIX}/places", self.place_add)
         r.add_patch(f"{API_PREFIX}/places", self.place_rename)
         r.add_delete(f"{API_PREFIX}/places", self.place_delete)
+
+        async def routine_alert(key: str, status: str) -> None:
+            if self.push is not None:
+                await self.push.routine_failure(key, status)
+
+        self._routines = RoutineEngine(self.work_repo.db_path, routine_alert)
+        self._routines.add(
+            "goal-check",
+            tree_routes.check.review,
+            name="Goal consistency check",
+            interval_seconds=86400,
+        )
+        workspace_adapter.register_workspace_delivery(self._routines.add)
+        self._routines.register(app, API_PREFIX)
         AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
@@ -587,7 +620,15 @@ class ConsoleServer:
         r.add_post(f"{API_PREFIX}/views", view_routes.add)
         r.add_patch(f"{API_PREFIX}/views/{{view_id}}", view_routes.patch)
         r.add_delete(f"{API_PREFIX}/views/{{view_id}}", view_routes.delete)
-        page_routes = PageRoutes(self.api)
+        page_routes = self._page_routes = PageRoutes(self.api, self._settings_repo)
+        register_actions(r, self, API_PREFIX, lambda req: req[IDENTITY])
+        self.goal_ask: Any = None
+        self.providers = pull_boards.Runtime(self, tree_routes, workspace_routes, note_ask)
+        board_slots.register(r, self, API_PREFIX, lambda req: req[IDENTITY])
+        board_preview = PreviewRoutes(BOARDS, self._settings_repo, lambda req: req[IDENTITY])
+        r.add_get(f"{API_PREFIX}/preview/boards", board_preview.read)
+        r.add_post(f"{API_PREFIX}/preview/boards", board_preview.change)
+        r.add_get(f"{API_PREFIX}/pages/{{slug}}/board", self.providers.read)
         SwitchRoutes(self.api, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         self.review_routes = ReviewRoutes(self, IDENTITY)
         self.review_routes.register(r, API_PREFIX)
@@ -680,18 +721,25 @@ class ConsoleServer:
         return await handler(request)
 
     async def start(self) -> None:
-        self._runner = web.AppRunner(self.app)
-        await self._runner.setup()
-        site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
-        await site.start()
-        logger.info("Ebi AI Console started: http://%s:%d", self.host, self.port)
-        if self.workspace.root is not None and self._records_task is None:
-            self._records_task = asyncio.ensure_future(self._records_loop())
-        self._start_decision_defaults()
-        if self.night_shift is not None:
-            self.night_shift.start()
-        if self.push is not None:
-            self.push.start()
+        self._runner = web.AppRunner(self.app, shutdown_timeout=STOP_GRACE_SECONDS)
+        try:
+            await self._runner.setup()
+            site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
+            await site.start()
+            logger.info("Ebi AI Console started: http://%s:%d", self.host, self.port)
+            if self.workspace.root is not None and self._records_task is None:
+                self._records_task = asyncio.ensure_future(self._records_loop())
+            self._start_decision_defaults()
+            if self.night_shift is not None:
+                self.night_shift.start()
+            if self.push is not None:
+                self.push.start()
+            self._routines.start_timer()
+        except BaseException:
+            # AppRunner.setup may already hold the routine database lock.
+            await self.stop()
+            self._runner = None
+            raise
 
     async def _decision_policy(self) -> DefaultPolicy | None:
         """The owner's approved scopes: the scope file and the Console switches (#1759)."""
@@ -726,6 +774,8 @@ class ConsoleServer:
             if decisions is not None
             else None
         )
+        if os.getenv("CCDB_CONSOLE_GOAL_ADVICE", "1").lower() not in ("0", "false", "off", "no"):
+            self.goal_ask = ask
         self._triager = Triager(
             self.triage,
             ask=ask,
@@ -848,9 +898,7 @@ class ConsoleServer:
             await self._defaulter.stop()
             self._defaulter = None
         if self._records_task is not None:
-            self._records_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._records_task
+            await cancel_and_wait(self._records_task)
             self._records_task = None
         if self._triager is not None:
             await self._triager.stop()
@@ -860,6 +908,7 @@ class ConsoleServer:
             await self.cli_login.close()
         if self._runner:
             await self._runner.cleanup()
+        await self._db_version.close()
 
     async def workspace_index(self) -> list[tuple[str, str]]:
         """Workspace entries with one line about each, for the triage model (cached)."""
@@ -899,6 +948,7 @@ class ConsoleServer:
                 await self.bind_recorded()
             except Exception:
                 logger.exception("console: Workspace record pass failed")
+            await self.providers.tick()
             await asyncio.sleep(RECORD_INTERVAL_SECONDS)
 
     async def session_home(self, thread_key: int, backend: str | None) -> Path | None:
@@ -994,7 +1044,9 @@ class ConsoleServer:
 
     # -- reads -------------------------------------------------------------
     async def me(self, request: web.Request) -> web.Response:
-        return web.json_response({"identity": request[IDENTITY], "ui": ui_defaults()})
+        return web.json_response(
+            {"identity": request[IDENTITY], "ui": ui_defaults(), "version": running_version()}
+        )
 
     async def html_brief(self, request: web.Request) -> web.Response:
         """The 📄 button's text (see :mod:`.html_brief`)."""
@@ -1058,35 +1110,82 @@ class ConsoleServer:
             logger.exception("console: could not read lineage")
             return {}
 
+    async def share_board(self, request: web.Request) -> web.Response:
+        thread = request.match_info["thread"]
+        if request[IDENTITY] == "token" or not thread.isascii() or not thread.isdecimal():
+            raise web.HTTPForbidden()
+        payload, _ = await self._board_payload(
+            all_done=request.query.get("done") == "all", lang="en"
+        )
+        self.api.board_shares.grant(thread, payload["items"])
+        return web.json_response({"shared": True})
+
     async def board(self, request: web.Request) -> web.Response:
-        items = await self._board_items()
-        records = None
+        all_done = request.query.get("done") == "all"
+        lang = "ja" if request.query.get("lang") == "ja" else "en"
+        payload, sig = await self._shared.run(
+            ("board", all_done, lang), lambda: self._board_payload(all_done=all_done, lang=lang)
+        )
+        since = request.query.get("since")
+        if since and since != sig and request.query.get("delta") == "1":
+            changes = self._versions.delta(payload, all_done=all_done, since=since, sig=sig)
+            payload = changes or payload
+        return signed_response(payload, since=since, sig=sig, always={"pages": payload["pages"]})
+
+    async def _board_payload(self, *, all_done: bool, lang: str) -> tuple[dict[str, Any], str]:
+        """Everything the board answers with, and its signature. Shared: do not change it."""
+        inputs = await self._item_inputs()
+        workspace = None
         if self.workspace.root is not None:
-            bound, records = await asyncio.to_thread(self._bind_workspace, items)
+            workspace = await asyncio.to_thread(self._workspace_state)
+        core, core_sig, digests = await self._memo.get(
+            ("board", all_done),
+            None if inputs is None else (inputs, workspace),
+            lambda: self._board_core(all_done=all_done, workspace=workspace),
+        )
+        live = {"slots": self._slots(), "restart": restart_state()}
+        pages = await self._page_list(lang)
+        # A pull page's version is a clock that says "read me again"; it is no new content,
+        # so it must not make every poll carry the whole board.
+        steady = [
+            {k: v for k, v in p.items() if k != "board_version"} if p.get("pull") else p
+            for p in pages
+        ]
+        sig = signature({"core": core_sig, **live, "pages": steady})
+        self._versions.remember(all_done, sig, digests)
+        return {**core, **live, "pages": pages}, sig
+
+    async def _board_core(
+        self, *, all_done: bool, workspace: WorkspaceState | None
+    ) -> tuple[dict[str, Any], str, Digests]:
+        """What the board derives from the database and the Workspace, its signature and digests."""
+        items = await (self._board_items() if all_done else self._recent_items())
+        records = None
+        if workspace is not None:
+            entries, records = workspace
+            bound = await asyncio.to_thread(self.workspace.bind_items, items, entries)
             if await self._write_back_drift(bound, records):
-                bound, records = await asyncio.to_thread(self._bind_workspace, items)
+                entries, records = await asyncio.to_thread(self._workspace_state)
+                bound = await asyncio.to_thread(self.workspace.bind_items, items, entries)
             items = bound
         if self.triage is not None:
             try:
-                items = apply_triage(items, await self.triage.all())
+                items = apply_triage(items, await self.triage.many(i["id"] for i in items))
             except Exception:
                 # Guesses are garnish; the board still answers without them.
                 logger.exception("console: could not read triage")
-        # Everything derived is computed from every item; only the list sent is trimmed.
-        all_done = request.query.get("done") == "all"
-        payload = {
+        # The guide and the rest look at every item read; only the list sent is trimmed.
+        core = {
             "items": items if all_done else trim_done(items, now=datetime.now(UTC)),
             "done_scope": "all" if all_done else "recent",
             "guide": build_guide(items, records=records),
             "secretary": build_secretary(items, await self._open_requests()),
-            "slots": self._slots(),
-            "restart": restart_state(),
             "places": await self._place_list(items),
             "views": await self._view_list(),
-            "pages": await self._page_list(),
             "reviews": await self.review_routes.open_decks(),
         }
-        return _board_response(payload, since=request.query.get("since"))
+        digests = item_digests(core["items"])
+        return core, signature({**core, "items": digest_signature(digests)}), digests
 
     async def _open_requests(self) -> list[dict[str, Any]]:
         """The decision requests agents sent and nobody has answered (ADR-0024)."""
@@ -1133,6 +1232,25 @@ class ConsoleServer:
         )
         return files
 
+    async def _decision_target(
+        self, request: web.Request
+    ) -> tuple[DecisionRequestRepository, int, int] | web.Response:
+        """Resolve a card action against the visible board before changing the card."""
+        item_id = request.match_info["item_id"]
+        thread = _thread_of(item_id)
+        try:
+            rid = int(request.match_info["request_id"])
+        except ValueError:
+            return _error("Invalid request_id", 400)
+        if not 0 < rid <= 2**63 - 1:
+            return _error("Invalid request_id", 400)
+        if thread is None or not any(i["id"] == item_id for i in await self._board_items()):
+            return _error("Item not found", 404)
+        repo = getattr(self.api, "decision_repo", None)
+        if repo is None:
+            return _error("Decision requests unavailable", 503)
+        return repo, thread, rid
+
     async def defer_request(self, request: web.Request) -> web.Response:
         """Persist a per-card Later/Restore action without sending a reply."""
         body, err = await self._json(request)
@@ -1140,37 +1258,19 @@ class ConsoleServer:
             return err
         if type(body.get("deferred")) is not bool:
             return _error("deferred must be a boolean", 400)
-        item_id = request.match_info["item_id"]
-        thread = _thread_of(item_id)
-        try:
-            rid = int(request.match_info["request_id"])
-        except ValueError:
-            return _error("Invalid request_id", 400)
-        if not 0 < rid <= 2**63 - 1:
-            return _error("Invalid request_id", 400)
-        if thread is None or not any(i["id"] == item_id for i in await self._board_items()):
-            return _error("Item not found", 404)
-        repo = getattr(self.api, "decision_repo", None)
-        if repo is None:
-            return _error("Decision requests unavailable", 503)
+        target = await self._decision_target(request)
+        if isinstance(target, web.Response):
+            return target
+        repo, thread, rid = target
         changed = await repo.defer(thread, rid, deferred=body["deferred"])
         return web.json_response({"changed": changed})
 
     async def dismiss_request(self, request: web.Request) -> web.Response:
         """Dismiss this exact card without replying or changing the thread's state."""
-        item_id = request.match_info["item_id"]
-        thread = _thread_of(item_id)
-        try:
-            rid = int(request.match_info["request_id"])
-        except ValueError:
-            return _error("Invalid request_id", 400)
-        if not 0 < rid <= 2**63 - 1:
-            return _error("Invalid request_id", 400)
-        if thread is None or not any(i["id"] == item_id for i in await self._board_items()):
-            return _error("Item not found", 404)
-        repo = getattr(self.api, "decision_repo", None)
-        if repo is None:
-            return _error("Decision requests unavailable", 503)
+        target = await self._decision_target(request)
+        if isinstance(target, web.Response):
+            return target
+        repo, thread, rid = target
         closed = await repo.close(thread, reason="dismissed", request_id=rid)
         return web.json_response({"closed": closed})
 
@@ -1190,6 +1290,18 @@ class ConsoleServer:
             # The item is done; a card left open is hidden while it stays done.
             logger.exception("console: could not close the cards of %s", item_id)
 
+    def _reply_target(
+        self, item_id: str, request_id: Any
+    ) -> tuple[DecisionRequestRepository, int] | None:
+        """Plain replies have no card. JSON booleans must never select a numeric ID."""
+        repo = getattr(self.api, "decision_repo", None)
+        thread_id = _thread_of(item_id)
+        if repo is None or thread_id is None:
+            return None
+        if not isinstance(request_id, int) or isinstance(request_id, bool):
+            return None
+        return repo, thread_id
+
     async def _close_requests(self, item_id: str, request_id: Any) -> None:
         """A person answered a card: that one request is settled.
 
@@ -1197,14 +1309,13 @@ class ConsoleServer:
         and a word about something else must not take them all away. The agent closes a card
         its chat settled (``DELETE /api/threads/{id}/decisions/{key}``).
         """
-        repo = getattr(self.api, "decision_repo", None)
-        thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None:
+        target = self._reply_target(item_id, request_id)
+        if target is None:
             return
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return
+        repo, thread_id = target
         try:
-            await repo.close(thread_id, reason="answered", request_id=request_id)
+            if await repo.close(thread_id, reason="answered", request_id=request_id):
+                self.providers.goal_event(thread_id, "answer")
         except Exception:
             # The reply has gone through; the card disappears anyway once the thread runs.
             logger.exception("console: could not close the requests of %s", item_id)
@@ -1219,23 +1330,23 @@ class ConsoleServer:
             logger.exception("console: could not read saved views")
             return []
 
-    async def _page_list(self) -> list[dict[str, Any]]:
+    async def _page_list(self, language: str = "en") -> list[dict[str, Any]]:
         """Pages added over ``/api/pages``, sent with every board so the menu stays current."""
         repo = getattr(self.api, "page_repo", None)
-        if not isinstance(repo, PageRepository):
-            return []
         try:
-            return [p.as_dict() for p in await repo.list_pages()]
+            pages = await self._page_routes.listed(repo) if isinstance(repo, PageRepository) else []
+            for page in pages:
+                if page["kind"] == "board" and (slots := self.board_slots.get(page["slug"])):
+                    page.update(slots.public())
+            return await self.providers.menu(pages, language)
         except Exception:
             logger.exception("console: could not read pages")
             return []
 
-    def _bind_workspace(
-        self, items: list[dict[str, Any]]
-    ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
-        """Bind items to Workspace entries and read their records, from one snapshot."""
+    def _workspace_state(self) -> WorkspaceState:
+        """The Workspace entries and their records, from one snapshot."""
         entries = self.workspace.snapshot()["entries"]
-        return self.workspace.bind_items(items, entries), self.workspace.records(entries)
+        return entries, self.workspace.records(entries)
 
     async def _write_back_drift(
         self, items: list[dict[str, Any]], records: dict[str, dict[str, Any]]
@@ -1323,9 +1434,58 @@ class ConsoleServer:
         return await self._place_change(request, delete)
 
     async def _board_items(self) -> list[dict[str, Any]]:
+        """Every board item; callers that overlap share one read and get their own rows."""
+        return await self._shared_items("items", self._compute_board_items)
+
+    async def _recent_items(self) -> list[dict[str, Any]]:
+        """The board items without the finished ones the polled board leaves out anyway."""
+        if self.conversations is None or self.conversations.db_path != self.work_repo.db_path:
+            return await self._board_items()
+        return await self._shared_items("recent", self._compute_recent_items)
+
+    async def _shared_items(
+        self, key: str, compute: Callable[[], Awaitable[list[dict[str, Any]]]]
+    ) -> list[dict[str, Any]]:
+        async def current() -> list[dict[str, Any]]:
+            return await self._memo.get(key, await self._item_inputs(), compute)
+
+        return [dict(item) for item in await self._shared.run(key, current)]
+
+    async def _item_inputs(self) -> tuple[Any, ...] | None:
+        """What the items are made of; None when the database cannot say whether it changed."""
+        version = await self._db_version.read()
+        if version is None:
+            return None
+        return (
+            version,
+            frozenset(self.api._running_thread_ids()),
+            frozenset(self._queued_thread_ids()),
+            await self._thread_snapshots(),
+        )
+
+    async def _compute_board_items(self) -> list[dict[str, Any]]:
         threads = await self._thread_snapshots() + await self._conversation_snapshots()
-        overlays = await self.work_repo.list_all()
+        return await self._build_items(
+            threads, await self.work_repo.list_all(), await self._lineage()
+        )
+
+    async def _compute_recent_items(self) -> list[dict[str, Any]]:
+        listed = await self._thread_snapshots()
         lineage = await self._lineage()
+        standing = await self._standing_keys()
+        keep = {t.thread_id for t in listed} | set(self.api._running_thread_ids()) | set(standing)
+        rows = await read_recent(
+            self.work_repo.db_path,
+            cutoff=datetime.now(UTC) - timedelta(days=DONE_KEEP_DAYS),
+            keep=keep,
+            lineage=lineage,
+        )
+        threads = listed + self._conversation_threads(rows.conversations, standing)
+        return await self._build_items(threads, rows.overlays, lineage)
+
+    async def _build_items(
+        self, threads: list[ThreadSnapshot], overlays: list[WorkItem], lineage: dict[int, int]
+    ) -> list[dict[str, Any]]:
         sessions = await self._sessions()
         running = self.api._running_thread_ids()
         items = build_board(
@@ -1748,6 +1908,22 @@ class ConsoleServer:
             return _error(str(exc), 400)
         return web.json_response({"ok": True})
 
+    async def workspace_handoff(self, request: web.Request) -> web.Response:
+        """Preview the exact batch the person is considering closing."""
+        body, err = await self._json(request)
+        if err is not None:
+            return err
+        ids = body.get("ids")
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            return _error("Expected item ids", 400)
+        wanted = set(ids)
+        items = [item for item in await self._recent_items() if item["id"] in wanted]
+
+        def read() -> dict[str, Any]:
+            return handoff.summarize(self.workspace.snapshot()["entries"], items)
+
+        return web.json_response(await asyncio.to_thread(read))
+
     async def done(self, request: web.Request) -> web.Response:
         try:
             item, workspace = await self.complete_item(request.match_info["item_id"])
@@ -1787,6 +1963,7 @@ class ConsoleServer:
                 workspace = await self._workspace_finish(item, done=True)
                 if followup is not None and workspace is not None:
                     workspace = {**workspace, "followup": followup}
+        self.providers.goal_event(item.thread_id, "done")
         return item, workspace
 
     async def _start_followup(self, item: WorkItem) -> dict[str, Any] | None:
@@ -1882,9 +2059,10 @@ class ConsoleServer:
             return err
         text = str(body.get("text") or "").strip()
         item_id = request.match_info["item_id"]
+        request_id = body.get("request_id")
         # A tap on a card sends what was chosen; the relay writes the answer from the
         # stored card, so it is complete and the agent need not ask again (#1946).
-        answered = await self._card_answer(item_id, body.get("request_id"), body.get("choice"))
+        answered = await self._card_answer(item_id, request_id, body.get("choice"))
         if answered is not None:
             text = answered
         retitle_text = text
@@ -1902,9 +2080,9 @@ class ConsoleServer:
             ai = parse_turn_ai(body.get("ai"))
         except TurnAIError as exc:
             return _error(str(exc), 400)
-        if await self._close_notice_card(item_id, body.get("request_id")):
+        if await self._close_notice_card(item_id, request_id):
             return web.json_response({"status": "closed", "closed": 1})
-        note = await self._card_closed_note(item_id, body.get("request_id"))
+        note = await self._card_closed_note(item_id, request_id)
         if note is not None and answered is not None:
             note += COMPLETE_ANSWER_NOTE
         response = await self._deliver(
@@ -1917,8 +2095,8 @@ class ConsoleServer:
             note=note,
         )
         if response.status < 300:
-            await self._close_requests(item_id, body.get("request_id"))
-            await self._answer_covered(item_id, body.get("request_id"), text)
+            await self._close_requests(item_id, request_id)
+            await self._answer_covered(item_id, request_id, text)
         return response
 
     async def _close_notice_card(self, item_id: str, request_id: Any) -> bool:
@@ -1927,36 +2105,41 @@ class ConsoleServer:
         Such a card lives in the standing Notifications conversation, which is a feed:
         delivering "Done" there would start a turn nobody asked for.
         """
-        repo = getattr(self.api, "decision_repo", None)
-        thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None:
+        target = self._reply_target(item_id, request_id)
+        if target is None:
             return False
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return False
+        repo, thread_id = target
         try:
             card = await repo.find(request_id)
             if card is None or card.thread_id != thread_id or card.origin != NOTICE_ORIGIN:
                 return False
-            await repo.close(thread_id, reason="answered", request_id=request_id)
+            if await repo.close(thread_id, reason="answered", request_id=request_id):
+                self.providers.goal_event(thread_id, "answer")
         except Exception:
             logger.exception("console: notice card %s not closed", request_id)
             return False
         return True
 
+    async def _reply_card(
+        self, item_id: str, request_id: Any, purpose: str
+    ) -> DecisionRequest | None:
+        target = self._reply_target(item_id, request_id)
+        if target is None:
+            return None
+        repo, thread_id = target
+        try:
+            card = await repo.find(request_id)
+        except Exception:
+            logger.exception("console: card %s unreadable for %s", request_id, purpose)
+            return None
+        return card if card is not None and card.thread_id == thread_id else None
+
     async def _card_answer(self, item_id: str, request_id: Any, raw_choice: Any) -> str | None:
         """The answer text for a choice made on card *request_id*, or None to keep the text."""
-        repo = getattr(self.api, "decision_repo", None)
-        thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None or raw_choice is None:
+        if raw_choice is None:
             return None
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return None
-        try:
-            stored = await repo.find(request_id)
-        except Exception:
-            logger.exception("console: card %s unreadable for its answer", request_id)
-            return None
-        if stored is None or stored.thread_id != thread_id:
+        stored = await self._reply_card(item_id, request_id, "its answer")
+        if stored is None:
             return None
         card = stored.as_dict()["card"]
         choice = read_choice(raw_choice, card)
@@ -1968,20 +2151,8 @@ class ConsoleServer:
         The answer reaches the agent as ordinary text, so without this an agent whose
         card was only partly answered says the card "still stands" while it is gone.
         """
-        repo = getattr(self.api, "decision_repo", None)
-        thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None:
-            return None
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return None
-        try:
-            card = await repo.find(request_id)
-        except Exception:
-            logger.exception("console: card %s unreadable for the closed note", request_id)
-            return None
-        if card is None or card.thread_id != thread_id:
-            return None
-        return card_closed_note(card.title, card.key)
+        card = await self._reply_card(item_id, request_id, "the closed note")
+        return card_closed_note(card.title, card.key) if card is not None else None
 
     async def _answer_covered(self, item_id: str, request_id: Any, text: str) -> None:
         """Give the answer to a combined card to every child question it covers (#1493).
@@ -1989,12 +2160,10 @@ class ConsoleServer:
         Best-effort per child: the person's answer reached the card's own thread, and a
         delivery that fails here is logged rather than turned into an error for the reply.
         """
-        repo = getattr(self.api, "decision_repo", None)
-        parent = _thread_of(item_id)
-        if repo is None or parent is None:
+        target = self._reply_target(item_id, request_id)
+        if target is None:
             return
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return
+        repo, parent = target
         try:
             covered = await repo.covered_by(request_id)
         except Exception:
@@ -2078,6 +2247,9 @@ class ConsoleServer:
     # -- slash commands ----------------------------------------------------
     def _backend_settings(self) -> Any:
         return getattr(getattr(self.api, "components", None), "backend_settings", None)
+
+    def _settings_repo(self) -> Any:
+        return getattr(self._backend_settings(), "repo", None)
 
     async def _command_key(self, item_id: str) -> tuple[int | None, web.Response | None]:
         """The thread key commands apply to: a console conversation or a watched chat thread."""
@@ -2380,22 +2552,44 @@ class ConsoleServer:
         return await self._start_guarded(request.match_info["item_id"], body, request[IDENTITY])
 
     async def _start_guarded(
-        self, item_id: str, body: dict[str, Any], who: str, *, note: str | None = None
+        self,
+        item_id: str,
+        body: dict[str, Any],
+        who: str,
+        *,
+        note: str | None = None,
+        automatic: bool = False,
+        prepare: Callable[[int], Awaitable[None]] | None = None,
     ) -> web.Response:
         """Start a captured item's conversation. *note*: told to the agent beside the
-        Workspace brief, never posted as the human's words (e.g. the note it is about)."""
+        Workspace brief, never posted as the human's words (e.g. the note it is about).
+        *prepare*: run with the new thread key before its first turn (see the host)."""
         # A double click must not open two conversations for one item.
         lock = self._start_locks.setdefault(item_id, asyncio.Lock())
         if lock.locked():
             return _error("this item is already being started", 409)
         async with lock:
             try:
-                return await self._start_locked(item_id, body, who, note=note)
+                return await self._start_locked(
+                    item_id,
+                    body,
+                    who,
+                    note=note,
+                    prepare=prepare,
+                    **({"automatic": True} if automatic else {}),
+                )
             finally:
                 self._start_locks.pop(item_id, None)
 
     async def _start_locked(
-        self, item_id: str, body: dict[str, Any], who: str, *, note: str | None = None
+        self,
+        item_id: str,
+        body: dict[str, Any],
+        who: str,
+        *,
+        note: str | None = None,
+        automatic: bool = False,
+        prepare: Callable[[int], Awaitable[None]] | None = None,
     ) -> web.Response:
         item = await self.work_repo.get(item_id)
         if item is None or item.thread_id is not None:
@@ -2415,6 +2609,8 @@ class ConsoleServer:
         parent_thread_id = None
         if item.parent_id and item.parent_id.startswith("t") and item.parent_id[1:].isdigit():
             parent_thread_id = int(item.parent_id[1:])
+        # Only asked for when needed, so session hosts without the hook keep working.
+        extra_args: dict[str, Any] = {"prepare": prepare} if prepare is not None else {}
         try:
             thread_key = await self.sessions.start(
                 external_id=item_id,
@@ -2422,8 +2618,8 @@ class ConsoleServer:
                 prompt=prompt,
                 author=who,
                 brief=brief,
-                # The title, note and extra prompt are what the person wrote.
-                metered=True,
+                metered=not automatic,
+                **extra_args,
             )
         except Exception:
             logger.exception("console: start of %s failed", _q(item_id))
@@ -2523,8 +2719,9 @@ class ConsoleServer:
     async def _workspace_brief(self, item_id: str) -> str | None:
         """What the item's agent is told beside the human's text: the Workspace
         instructions and, while the thread serves a goal, the goal (``[GOAL CONTEXT]``)."""
+        extra = await board_slots.brief(self, item_id)
         if self.workspace.root is None:
-            return None
+            return extra or None
         path = await self._workspace_path(item_id)
         brief = None
         if path:
@@ -2534,7 +2731,9 @@ class ConsoleServer:
                 # A saved binding can outlive its entry (e.g. after archiving).
                 # Optional context must not block a turn or its completion follow-up.
                 logger.warning("console: Workspace brief unavailable for %s: %s", _q(item_id), exc)
-        parts = [brief]
+        if brief:
+            brief += "\n" + handoff.instruction(item_id)
+        parts = [brief, extra]
         routes = getattr(self, "goal_routes", None)
         if routes is not None:
             parts.append(await routes.brief(item_id))
@@ -2593,14 +2792,7 @@ class ConsoleServer:
         return path
 
     # -- helpers -----------------------------------------------------------
-    async def _json(self, request: web.Request) -> tuple[dict[str, Any], web.Response | None]:
-        try:
-            body = await request.json()
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return {}, _error("invalid JSON", 400)
-        if not isinstance(body, dict):
-            return {}, _error("the body must be a JSON object", 400)
-        return body, None
+    _json = staticmethod(json_object)
 
     def _chat_cog(self) -> Any:
         cogs = getattr(self.api.bot, "cogs", None)
@@ -2655,7 +2847,12 @@ class ConsoleServer:
         except Exception:
             logger.exception("console: could not read conversations")
             return []
-        standing = await self._standing_keys()
+        return self._conversation_threads(conversations, await self._standing_keys())
+
+    @staticmethod
+    def _conversation_threads(
+        conversations: list[Conversation], standing: dict[int, str]
+    ) -> list[ThreadSnapshot]:
         # The AI Lounge is where agent sessions coordinate; people do not read it,
         # so the Console does not list it at all (#1930). The echo still lands.
         return [
@@ -2885,7 +3082,7 @@ async def _start_console(api_server: ApiServer, raw_port: str) -> ConsoleServer 
     await _restore_slot_limit(api_server)
     if triage_ask is not None:
         console.start_triage(triage_ask, model=triage_ask.model)
-        console.quick_ask = triage_ask
+    console.finder_agent = finder_agent(api_server)
     if passkeys is not None:
         await passkeys.open_enrollment(force=os.getenv("CCDB_CONSOLE_ENROLL") == "1")
     return console

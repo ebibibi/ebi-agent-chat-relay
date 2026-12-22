@@ -154,8 +154,9 @@ def build_parent_section(thread_id: int, max_children: int) -> str:
         "- Split substantial work into child threads: POST $CCDB_API_URL/api/spawn with "
         f'parent_thread_id: {thread_id} and "notify_parent": true, one child per '
         "independent piece (separate repo, file set or question), each with a "
-        "self-contained brief: goal and done condition, what is already decided, scope and "
-        "prohibitions, how to report. The relay-thread-manager skill describes the "
+        "self-contained brief: desired outcome, how to verify it, prior decisions, scope, "
+        "prohibitions and evidence to report. Let the child choose the approach unless "
+        "a specific method is required. The relay-thread-manager skill describes the "
         "procedure if it is available.\n"
         "- Do small work yourself: a question you can answer, a lookup, a one-file edit, "
         "anything that takes a few minutes. A child thread costs a full session and the "

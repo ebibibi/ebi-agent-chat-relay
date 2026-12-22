@@ -150,6 +150,11 @@ class BridgeComponents:
         api_server.components = self
 
 
+def parse_channel_ids(raw: str) -> set[int] | None:
+    """Parse a channel list from the environment, ignoring non-digit entries."""
+    return {int(item.strip()) for item in raw.split(",") if item.strip().isdigit()} or None
+
+
 async def setup_bridge(
     bot: Bot,
     runner: SessionBackend,
@@ -279,26 +284,13 @@ async def setup_bridge(
     if claude_channel_ids is not None:
         _all_channel_ids.update(claude_channel_ids)
 
-    # Mention-only channels — fall back to MENTION_ONLY_CHANNEL_IDS env var
+    # Explicit sets, including empty sets, take precedence over the environment.
     if mention_only_channel_ids is None:
-        _env_mention = os.getenv("MENTION_ONLY_CHANNEL_IDS", "")
-        mention_only_channel_ids = {
-            int(x.strip()) for x in _env_mention.split(",") if x.strip().isdigit()
-        } or None
-
-    # Inline-reply channels — fall back to INLINE_REPLY_CHANNEL_IDS env var
+        mention_only_channel_ids = parse_channel_ids(os.getenv("MENTION_ONLY_CHANNEL_IDS", ""))
     if inline_reply_channel_ids is None:
-        _env_inline = os.getenv("INLINE_REPLY_CHANNEL_IDS", "")
-        inline_reply_channel_ids = {
-            int(x.strip()) for x in _env_inline.split(",") if x.strip().isdigit()
-        } or None
-
-    # Chat-only channels — fall back to CHAT_ONLY_CHANNEL_IDS env var
+        inline_reply_channel_ids = parse_channel_ids(os.getenv("INLINE_REPLY_CHANNEL_IDS", ""))
     if chat_only_channel_ids is None:
-        _env_chat_only = os.getenv("CHAT_ONLY_CHANNEL_IDS", "")
-        chat_only_channel_ids = {
-            int(x.strip()) for x in _env_chat_only.split(",") if x.strip().isdigit()
-        } or None
+        chat_only_channel_ids = parse_channel_ids(os.getenv("CHAT_ONLY_CHANNEL_IDS", ""))
 
     # Lounge channel — fall back to COORDINATION_CHANNEL_ID env var for backward compat
     if lounge_channel_id is None:

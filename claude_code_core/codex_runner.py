@@ -6,19 +6,17 @@ objects, providing the same interface as ClaudeRunner.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
 import re
-import signal
 from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
 from .account_pool import AccountBinding
-from .child_env import STRIPPED_ENV_KEYS
+from .cli_process import _UNSET, SinglePromptProcess
 from .codex_transcript import codex_message_from_line
 from .connections import Connection, codex_args
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
@@ -36,7 +34,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_UNSET = object()
 
 # Reasoning-effort levels accepted by the Codex CLI. Used to validate the value
 # before it is injected into a `-c model_reasoning_effort=` config override
@@ -297,15 +294,17 @@ def _build_resume_recovery_prompt(prompt: str, session_id: str, env: dict[str, s
     )
 
 
-class CodexRunner:
+class CodexRunner(SinglePromptProcess):
     """Manages OpenAI Codex CLI subprocess."""
 
-    # Execution environment (claude_code_core.execution). ``None`` = deployment
-    # default; ``execution_served`` records which one ran the last spawn.
-    execution_mode: str | None = None
-    execution_served: str | None = None
     # ``local`` reuses this runner; the environment needs to know which it is.
     _execution_backend = "codex"
+
+    _log = logger
+    _drain_warning = (
+        "Codex CLI kept stdout open {seconds:.0f}s after the terminal event; terminating"
+    )
+    _exit_warning = "Codex CLI did not exit {seconds:.0f}s after stdout closed; terminating"
 
     def __init__(
         self,
@@ -324,6 +323,7 @@ class CodexRunner:
         effort: str | None = None,
         **_kwargs: object,
     ) -> None:
+        super().__init__()
         self.command = command
         # ``model`` is optional: when falsy we omit ``--model`` so the Codex
         # CLI falls back to its own default (``model`` in ~/.codex/config.toml,
@@ -348,8 +348,6 @@ class CodexRunner:
         self.account: AccountBinding | None = None
         #: ChatGPT subscription or a config.toml provider (see :mod:`.connections`).
         self.connection: Connection | None = None
-        self._process: asyncio.subprocess.Process | None = None
-        self._interrupt_requested = False
         self._app_server: AppServerSession | None = None
         self._unconsumed_app_messages: list[InjectedMessage] = []
 
@@ -401,22 +399,7 @@ class CodexRunner:
             except ExecutionRefusedError as exc:
                 yield refusal_event(exc)
                 return
-            self.execution_served = launch.mode
-
-            self._process = await asyncio.create_subprocess_exec(
-                *launch.argv,
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                cwd=launch.cwd,
-                env=launch.env,
-                limit=10 * 1024 * 1024,
-            )
-
-            logger.info("Codex CLI started: pid=%s", self._process.pid)
-
-            if self._process.stdin is not None:
-                await self._send_prompt(attempt_prompt)
+            await self._start(launch, attempt_prompt)
 
             try:
                 async for event in self._read_stream():
@@ -455,12 +438,7 @@ class CodexRunner:
                     yield event
             except TimeoutError:
                 logger.warning("Codex CLI timed out after %ds", self.timeout_seconds)
-                yield StreamEvent(
-                    raw={},
-                    message_type=MessageType.RESULT,
-                    is_complete=True,
-                    error=f"Timed out after {self.timeout_seconds} seconds",
-                )
+                yield self._timeout_event()
             finally:
                 await self._cleanup()
 
@@ -480,25 +458,12 @@ class CodexRunner:
     ) -> CodexRunner:
         """Create a fresh runner with the same configuration but no active process."""
         cloned = CodexRunner(
-            command=self.command,
-            model=model if model is not None else self.model,
-            permission_mode=self.permission_mode,
-            working_dir=(
-                self.working_dir if working_dir is _UNSET else working_dir  # type: ignore[arg-type]
-            ),
-            timeout_seconds=self.timeout_seconds,
-            dangerously_skip_permissions=self.dangerously_skip_permissions,
-            allowed_tools=self.allowed_tools,
-            api_port=self.api_port,
-            api_secret=self.api_secret,
-            thread_id=thread_id if thread_id is not None else self.thread_id,
+            **self._clone_options(model, working_dir, thread_id, effort),
             append_system_prompt=(
                 append_system_prompt
                 if append_system_prompt is not None
                 else self.append_system_prompt
             ),
-            images=self.images,
-            effort=self.effort if effort is _UNSET else effort,  # type: ignore[arg-type]
         )
         cloned.account = self.account
         cloned.connection = self.connection
@@ -531,50 +496,11 @@ class CodexRunner:
                     return
             except (TimeoutError, ConnectionError, RuntimeError):
                 logger.warning("Codex app-server interrupt failed; terminating process")
-        if self._process and self._process.returncode is None:
-            self._interrupt_requested = True
-            if os.name == "nt":
-                self._process.terminate()
-            else:
-                self._process.send_signal(signal.SIGINT)
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=10)
-            except TimeoutError:
-                await self.kill()
-
-    async def kill(self) -> None:
-        """Terminate the subprocess."""
-        if self._process and self._process.returncode is None:
-            self._process.terminate()
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=5)
-            except TimeoutError:
-                self._process.kill()
-                await self._process.wait()
+        await super().interrupt()
 
     async def inject_tool_result(self, request_id: str, data: dict) -> None:
         """Codex CLI does not support stdin injection; this is a no-op."""
         logger.debug("inject_tool_result called on CodexRunner (no-op): %s", request_id)
-
-    async def _send_prompt(self, prompt: str) -> None:
-        """Write the initial prompt to stdin and close it.
-
-        ``codex exec -`` and ``codex exec resume <session_id> -`` read the
-        prompt from stdin. Keeping the prompt out of argv avoids OS E2BIG /
-        ``Argument list too long`` failures for large Discord attachments.
-        """
-        assert self._process is not None and self._process.stdin is not None
-        try:
-            self._process.stdin.write(prompt.encode())
-            await self._process.stdin.drain()
-            self._process.stdin.close()
-            wait_closed = getattr(self._process.stdin, "wait_closed", None)
-            if wait_closed is not None:
-                await wait_closed()
-        except (BrokenPipeError, ConnectionResetError):
-            logger.debug("Codex stdin closed before prompt write completed", exc_info=True)
-        except Exception:
-            logger.warning("_send_prompt: failed to write to stdin", exc_info=True)
 
     def _build_args(self, prompt: str, session_id: str | None) -> list[str]:
         """Build command-line arguments for codex CLI.
@@ -644,20 +570,9 @@ class CodexRunner:
         args.append("-")
         return args
 
-    _STRIPPED_ENV_KEYS = STRIPPED_ENV_KEYS
-
     def _build_env(self) -> dict[str, str]:
         """Build environment variables for the subprocess."""
-        env = {k: v for k, v in os.environ.items() if k not in self._STRIPPED_ENV_KEYS}
-        if self.account is not None:
-            env.update(self.account.env)
-        if self.api_port is not None:
-            env["CCDB_API_URL"] = f"http://127.0.0.1:{self.api_port}"
-        if self.api_secret is not None:
-            env["CCDB_API_SECRET"] = self.api_secret
-        if self.thread_id is not None:
-            env["DISCORD_THREAD_ID"] = str(self.thread_id)
-        return env
+        return self._turn_env(self.account)
 
     def describe_api(self) -> str:
         """Return a short label for the API endpoint this runner targets."""
@@ -670,33 +585,19 @@ class CodexRunner:
 
     async def _read_stream(self) -> AsyncGenerator[StreamEvent, None]:
         """Read and parse stdout line by line."""
-        if self._process is None or self._process.stdout is None:
-            raise RuntimeError("Process not started")
-
         saw_terminal_event = False
 
         while True:
-            read_timeout = (
-                POST_COMPLETION_DRAIN_SECONDS
-                if saw_terminal_event
-                else (self.timeout_seconds or None)
+            line = await self._read_line(
+                saw_terminal_event,
+                drain_seconds=POST_COMPLETION_DRAIN_SECONDS,
+                exit_seconds=PROCESS_EXIT_TIMEOUT_SECONDS,
             )
-            try:
-                line = await asyncio.wait_for(self._process.stdout.readline(), timeout=read_timeout)
-            except TimeoutError:
-                if not saw_terminal_event:
-                    raise
-                # The turn already reported its result; _cleanup() terminates
-                # the stuck CLI rather than leaving the thread waiting.
-                logger.warning(
-                    "Codex CLI kept stdout open %.0fs after the terminal event; terminating",
-                    POST_COMPLETION_DRAIN_SECONDS,
-                )
+            if line is None:
                 return
             if not line:
                 break
-            decoded = line.decode("utf-8", errors="replace")
-            event = parse_codex_line(decoded)
+            event = parse_codex_line(line)
             if event:
                 yield event
                 # ``turn.completed`` can arrive before the CLI process exits.
@@ -712,44 +613,15 @@ class CodexRunner:
                 if completion is not None:
                     yield completion
 
-        if self._process.returncode is None:
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=PROCESS_EXIT_TIMEOUT_SECONDS)
-            except TimeoutError:
-                logger.warning(
-                    "Codex CLI did not exit %.0fs after stdout closed; terminating",
-                    PROCESS_EXIT_TIMEOUT_SECONDS,
-                )
-                if saw_terminal_event:
-                    # Reporting a turn timeout here would contradict the result
-                    # the thread already received.
-                    return
-                raise
-
-        if self._process.returncode is not None and self._process.returncode > 0:
+        if self._process and self._process.returncode is not None and self._process.returncode > 0:
             if self._interrupt_requested:
                 logger.info(
                     "Codex CLI exited with code %d after an intentional interrupt",
                     self._process.returncode,
                 )
                 return
-            stderr_data = b""
-            if self._process.stderr:
-                stderr_data = await self._process.stderr.read()
-            stderr_text = stderr_data.decode("utf-8", errors="replace").strip()
-            logger.error(
-                "Codex CLI exited with code %d: %s",
-                self._process.returncode,
-                stderr_text[:200],
-            )
-            error = f"CLI exited with code {self._process.returncode}"
-            if stderr_text:
-                error = f"{error}: {stderr_text[:1000]}"
-            yield StreamEvent(
-                raw={},
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                error=error,
+            yield await self._exit_error(
+                "Codex CLI exited with code %d: %s", "CLI exited with code {code}"
             )
 
     async def _cleanup(self) -> None:

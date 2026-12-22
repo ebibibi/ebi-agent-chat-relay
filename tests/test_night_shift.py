@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import tempfile
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -20,6 +18,7 @@ from claude_discord.console.night_shift import (
     pick,
     scope_text,
 )
+from tests.console_http import console_api, console_http
 
 NOW = datetime(2026, 11, 23, 22, 0, tzinfo=UTC)
 
@@ -92,22 +91,12 @@ def test_shift_limit_is_a_setting_with_a_default() -> None:
 # -- the shift ------------------------------------------------------------------
 
 
-@pytest.fixture
-async def repo():
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    store = ConsoleStateRepository(path)
-    await store.init_db()
-    yield store
-    os.unlink(path)
-
-
 class World:
     def __init__(self) -> None:
         self.items = [_item(1), _item(2), _item(3, "waiting")]
         self.requests: list[dict[str, Any]] = []
         self.sent: list[tuple[str, str]] = []
-        self.clock = [NOW]
+        self.now = NOW
         self.fail: set[str] = set()
 
     async def board(self) -> list[dict[str, Any]]:
@@ -132,7 +121,15 @@ class World:
         return 8
 
 
-def _shift(repo: ConsoleStateRepository, world: World) -> NightShift:
+@pytest.fixture
+def world() -> World:
+    return World()
+
+
+@pytest.fixture
+async def night(tmp_path, world: World) -> NightShift:
+    repo = ConsoleStateRepository(str(tmp_path / "night.db"))
+    await repo.init_db()
     return NightShift(
         repo,
         board=world.board,
@@ -141,18 +138,16 @@ def _shift(repo: ConsoleStateRepository, world: World) -> NightShift:
         waiting=world.waiting,
         scopes=world.scopes,
         limit=world.limit,
-        clock=lambda: world.clock[0],
+        clock=lambda: world.now,
     )
 
 
-async def test_a_tap_plans_waits_for_the_grace_period_then_sends(repo) -> None:
-    world = World()
-    night = _shift(repo, world)
+async def test_a_tap_plans_waits_for_the_grace_period_then_sends(night, world) -> None:
     shift = await night.plan("  PRを優先  ", "ebi")
     assert [e["id"] for e in shift["items"]] == ["t1", "t2"]
     assert shift["note"] == "PRを優先" and shift["by"] == "ebi"
     assert await night.tick() == 0 and not world.sent  # still in the grace period
-    world.clock[0] = NOW + timedelta(seconds=GRACE_SECONDS)
+    world.now += timedelta(seconds=GRACE_SECONDS)
     assert await night.tick() == 2
     assert {i for i, _ in world.sent} == {"t1", "t2"}
     text = world.sent[0][1]
@@ -160,45 +155,38 @@ async def test_a_tap_plans_waits_for_the_grace_period_then_sends(repo) -> None:
     assert await night.tick() == 0  # nothing is sent twice
 
 
-async def test_items_can_be_taken_out_before_they_are_sent(repo) -> None:
-    world = World()
-    night = _shift(repo, world)
+async def test_items_can_be_taken_out_before_they_are_sent(night, world) -> None:
     await night.plan(None, "ebi")
     await night.cancel("t1")
-    world.clock[0] = NOW + timedelta(seconds=GRACE_SECONDS)
+    world.now += timedelta(seconds=GRACE_SECONDS)
     await night.tick()
     assert [i for i, _ in world.sent] == ["t2"]
     await night.plan(None, "ebi")
     await night.cancel()
-    world.clock[0] += timedelta(seconds=GRACE_SECONDS)
+    world.now += timedelta(seconds=GRACE_SECONDS)
     await night.tick()
     assert [i for i, _ in world.sent] == ["t2"]
 
 
-async def test_sending_re_checks_and_skips_what_changed(repo) -> None:
-    world = World()
-    night = _shift(repo, world)
+async def test_sending_re_checks_and_skips_what_changed(night, world) -> None:
     await night.plan(None, "ebi")
     world.requests = [{"thread_id": 1}]  # the agent asked something meanwhile
     world.fail = {"t2"}
-    world.clock[0] = NOW + timedelta(seconds=GRACE_SECONDS)
+    world.now += timedelta(seconds=GRACE_SECONDS)
     assert await night.tick() == 0
     states = {e["id"]: e["state"] for e in (await night.current())["items"]}
     assert states == {"t1": "skipped", "t2": "skipped"}
 
 
-async def test_a_second_tap_does_not_hand_the_same_thread_over_again(repo) -> None:
-    world = World()
-    night = _shift(repo, world)
+async def test_a_second_tap_does_not_hand_the_same_thread_over_again(night, world) -> None:
     await night.plan(None, "ebi")
-    world.clock[0] = NOW + timedelta(seconds=GRACE_SECONDS)
+    world.now += timedelta(seconds=GRACE_SECONDS)
     await night.tick()
     again = await night.plan(None, "ebi")
     assert [e["state"] for e in again["items"]] == ["sent", "sent"]
 
 
-async def test_a_long_note_is_refused(repo) -> None:
-    night = _shift(repo, World())
+async def test_a_long_note_is_refused(night) -> None:
     with pytest.raises(NightShiftError):
         await night.plan("x" * 1001, "ebi")
     with pytest.raises(NightShiftError):
@@ -222,9 +210,6 @@ async def test_the_morning_brief_shows_what_the_night_shift_handed_over() -> Non
 
 
 async def test_the_console_routes_plan_show_and_cancel(tmp_path) -> None:
-    from unittest.mock import MagicMock
-
-    from aiohttp.test_utils import TestClient, TestServer
 
     from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
     from claude_discord.console.server import ConsoleServer
@@ -235,14 +220,8 @@ async def test_the_console_routes_plan_show_and_cancel(tmp_path) -> None:
     await work.init_db()
     state_repo = ConsoleStateRepository(db)
     await state_repo.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
+    api = console_api()
     api.wait_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
     console = ConsoleServer(
         api,
         work,
@@ -250,7 +229,7 @@ async def test_the_console_routes_plan_show_and_cancel(tmp_path) -> None:
         port=0,
         state_repo=state_repo,
     )
-    client = TestClient(TestServer(console.app))
+    client = console_http(console)
     await client.start_server()
     headers = {"Authorization": "Bearer tok", "X-Console-Request": "1"}
     try:

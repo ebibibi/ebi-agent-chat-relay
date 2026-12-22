@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -81,7 +83,34 @@ class TestListAll:
         assert len(sessions) == 3
 
 
-def _write_session_jsonl(path: Path, session_id: str, messages: list[dict]) -> None:
+def _user(
+    session_id: str,
+    content: str | list[dict],
+    *,
+    timestamp: str = "2026-02-19T10:00:00.000Z",
+    cwd: str = "/home",
+    meta: bool = False,
+) -> dict:
+    return {
+        "type": "user",
+        "isMeta": meta,
+        "sessionId": session_id,
+        "cwd": cwd,
+        "timestamp": timestamp,
+        "message": {"role": "user", "content": content},
+    }
+
+
+def _assistant(session_id: str, content: str | list[dict], *, timestamp: str) -> dict:
+    return {
+        "type": "assistant",
+        "sessionId": session_id,
+        "timestamp": timestamp,
+        "message": {"role": "assistant", "content": content},
+    }
+
+
+def _write_session_jsonl(path: Path, *messages: dict) -> None:
     """Helper to write a mock session JSONL file."""
     with open(path, "w") as f:
         for msg in messages:
@@ -99,55 +128,32 @@ class TestScanCliSessions:
         session_id = "abc12345-1234-5678-9abc-def012345678"
         _write_session_jsonl(
             tmp_path / f"{session_id}.jsonl",
-            session_id,
-            [
-                {
-                    "type": "user",
-                    "isMeta": True,
-                    "sessionId": session_id,
-                    "cwd": "/home/user",
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {"role": "user", "content": "<command>clear</command>"},
-                },
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": session_id,
-                    "cwd": "/home/user/project",
-                    "timestamp": "2026-02-19T10:00:01.000Z",
-                    "message": {"role": "user", "content": "Fix the login bug"},
-                },
-            ],
+            _user(session_id, "<command>clear</command>", cwd="/home/user", meta=True),
+            _user(
+                session_id,
+                "Fix the login bug",
+                timestamp="2026-02-19T10:00:01.000Z",
+                cwd="/home/user/project",
+            ),
         )
         sessions = scan_cli_sessions(str(tmp_path))
         assert len(sessions) == 1
         assert sessions[0].session_id == session_id
         assert sessions[0].summary == "Fix the login bug"
+        assert sessions[0].timestamp == "2026-02-19T10:00:00.000Z"
         assert sessions[0].working_dir == "/home/user/project"
 
     def test_scan_skips_meta_messages(self, tmp_path):
         session_id = "def12345-1234-5678-9abc-def012345678"
         _write_session_jsonl(
             tmp_path / f"{session_id}.jsonl",
-            session_id,
-            [
-                {
-                    "type": "user",
-                    "isMeta": True,
-                    "sessionId": session_id,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {"role": "user", "content": "meta stuff"},
-                },
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": session_id,
-                    "cwd": "/home/project",
-                    "timestamp": "2026-02-19T10:01:00.000Z",
-                    "message": {"role": "user", "content": "Real prompt here"},
-                },
-            ],
+            _user(session_id, "meta stuff", meta=True),
+            _user(
+                session_id,
+                "Real prompt here",
+                timestamp="2026-02-19T10:01:00.000Z",
+                cwd="/home/project",
+            ),
         )
         sessions = scan_cli_sessions(str(tmp_path))
         assert sessions[0].summary == "Real prompt here"
@@ -157,23 +163,14 @@ class TestScanCliSessions:
         session_id = "444ddddd-1234-5678-9abc-def012345678"
         _write_session_jsonl(
             tmp_path / f"{session_id}.jsonl",
-            session_id,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": session_id,
-                    "cwd": "/home/project",
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": "Fix the login bug"},
-                            {"type": "text", "text": " and add tests"},
-                        ],
-                    },
-                },
-            ],
+            _user(
+                session_id,
+                [
+                    {"type": "text", "text": "Fix the login bug"},
+                    {"type": "text", "text": " and add tests"},
+                ],
+                cwd="/home/project",
+            ),
         )
         sessions = scan_cli_sessions(str(tmp_path))
         assert len(sessions) == 1
@@ -184,28 +181,8 @@ class TestScanCliSessions:
         session_id = "111aaaaa-1234-5678-9abc-def012345678"
         _write_session_jsonl(
             tmp_path / f"{session_id}.jsonl",
-            session_id,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": session_id,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {
-                        "role": "user",
-                        "content": "<local-command-stdout>output</local-command-stdout>",
-                    },
-                },
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": session_id,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:01.000Z",
-                    "message": {"role": "user", "content": "Actual user prompt"},
-                },
-            ],
+            _user(session_id, "<local-command-stdout>output</local-command-stdout>"),
+            _user(session_id, "Actual user prompt", timestamp="2026-02-19T10:00:01.000Z"),
         )
         sessions = scan_cli_sessions(str(tmp_path))
         assert sessions[0].summary == "Actual user prompt"
@@ -215,25 +192,8 @@ class TestScanCliSessions:
         session_id = "aaa11111-1234-5678-9abc-def012345678"
         _write_session_jsonl(
             tmp_path / f"{session_id}.jsonl",
-            session_id,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": session_id,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {"role": "user", "content": "   \n\t  "},
-                },
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": session_id,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:01.000Z",
-                    "message": {"role": "user", "content": "Real prompt"},
-                },
-            ],
+            _user(session_id, "   \n\t  "),
+            _user(session_id, "Real prompt", timestamp="2026-02-19T10:00:01.000Z"),
         )
         sessions = scan_cli_sessions(str(tmp_path))
         assert sessions[0].summary == "Real prompt"
@@ -243,17 +203,7 @@ class TestScanCliSessions:
         long_text = "x" * 200
         _write_session_jsonl(
             tmp_path / f"{session_id}.jsonl",
-            session_id,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": session_id,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {"role": "user", "content": long_text},
-                },
-            ],
+            _user(session_id, long_text),
         )
         sessions = scan_cli_sessions(str(tmp_path))
         assert len(sessions[0].summary) <= 100
@@ -270,31 +220,16 @@ class TestScanCliSessions:
 
         _write_session_jsonl(
             proj1 / f"{sid1}.jsonl",
-            sid1,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": sid1,
-                    "cwd": "/home/user/proj1",
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {"role": "user", "content": "Project 1 task"},
-                },
-            ],
+            _user(sid1, "Project 1 task", cwd="/home/user/proj1"),
         )
         _write_session_jsonl(
             proj2 / f"{sid2}.jsonl",
-            sid2,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": sid2,
-                    "cwd": "/home/user/proj2",
-                    "timestamp": "2026-02-19T11:00:00.000Z",
-                    "message": {"role": "user", "content": "Project 2 task"},
-                },
-            ],
+            _user(
+                sid2,
+                "Project 2 task",
+                timestamp="2026-02-19T11:00:00.000Z",
+                cwd="/home/user/proj2",
+            ),
         )
 
         sessions = scan_cli_sessions(str(tmp_path))
@@ -308,43 +243,28 @@ class TestScanCliSessions:
         jsonl_path = tmp_path / f"{session_id}.jsonl"
         with open(jsonl_path, "w") as f:
             f.write("not valid json\n")
-            f.write(
-                json.dumps(
-                    {
-                        "type": "user",
-                        "isMeta": False,
-                        "sessionId": session_id,
-                        "cwd": "/home",
-                        "timestamp": "2026-02-19T10:00:00.000Z",
-                        "message": {"role": "user", "content": "Valid line"},
-                    }
-                )
-                + "\n"
-            )
+            f.write(json.dumps(_user(session_id, "Valid line")) + "\n")
         sessions = scan_cli_sessions(str(tmp_path))
         assert len(sessions) == 1
         assert sessions[0].summary == "Valid line"
 
+    def test_scan_counts_blank_and_malformed_lines_but_history_reads_past_them(self, tmp_path):
+        sid = "333ccccc-1234-5678-9abc-def012345678"
+        path = tmp_path / f"{sid}.jsonl"
+        path.write_text("\n{broken\n" + json.dumps(_user(sid, "  Visible  ")), encoding="utf-8")
+        assert scan_cli_sessions(str(tmp_path), max_lines_per_file=2) == []
+        assert scan_cli_sessions(str(tmp_path), max_lines_per_file=3)[0].summary == "Visible"
+        assert [msg.content for msg in extract_recent_messages(str(tmp_path), sid)] == ["Visible"]
+
     def test_scan_respects_limit(self, tmp_path):
         """Only the newest N sessions should be returned when limit is set."""
-        import os
 
         for i in range(5):
             sid = f"aaa{i:05d}-1234-5678-9abc-def012345678"
             path = tmp_path / f"{sid}.jsonl"
             _write_session_jsonl(
                 path,
-                sid,
-                [
-                    {
-                        "type": "user",
-                        "isMeta": False,
-                        "sessionId": sid,
-                        "cwd": "/home",
-                        "timestamp": f"2026-02-19T1{i}:00:00.000Z",
-                        "message": {"role": "user", "content": f"Task {i}"},
-                    },
-                ],
+                _user(sid, f"Task {i}", timestamp=f"2026-02-19T1{i}:00:00.000Z"),
             )
             # Ensure distinct mtimes
             os.utime(path, (1000000 + i * 100, 1000000 + i * 100))
@@ -358,17 +278,7 @@ class TestScanCliSessions:
             sid = f"bbb{i:05d}-1234-5678-9abc-def012345678"
             _write_session_jsonl(
                 tmp_path / f"{sid}.jsonl",
-                sid,
-                [
-                    {
-                        "type": "user",
-                        "isMeta": False,
-                        "sessionId": sid,
-                        "cwd": "/home",
-                        "timestamp": f"2026-02-19T1{i}:00:00.000Z",
-                        "message": {"role": "user", "content": f"Task {i}"},
-                    },
-                ],
+                _user(sid, f"Task {i}", timestamp=f"2026-02-19T1{i}:00:00.000Z"),
             )
         sessions = scan_cli_sessions(str(tmp_path), limit=0)
         assert len(sessions) == 5
@@ -378,32 +288,15 @@ class TestScanCliSessions:
         sid = "ccc00000-1234-5678-9abc-def012345678"
         jsonl_path = tmp_path / f"{sid}.jsonl"
         # Write 25 assistant lines then one user line
-        with open(jsonl_path, "w") as f:
-            for i in range(25):
-                f.write(
-                    json.dumps(
-                        {
-                            "type": "assistant",
-                            "sessionId": sid,
-                            "timestamp": f"2026-02-19T10:00:{i:02d}.000Z",
-                            "message": {"role": "assistant", "content": f"resp {i}"},
-                        }
-                    )
-                    + "\n"
-                )
-            f.write(
-                json.dumps(
-                    {
-                        "type": "user",
-                        "isMeta": False,
-                        "sessionId": sid,
-                        "cwd": "/home",
-                        "timestamp": "2026-02-19T10:01:00.000Z",
-                        "message": {"role": "user", "content": "Late user message"},
-                    }
-                )
-                + "\n"
-            )
+        replies = [
+            _assistant(sid, f"resp {i}", timestamp=f"2026-02-19T10:00:{i:02d}.000Z")
+            for i in range(25)
+        ]
+        _write_session_jsonl(
+            jsonl_path,
+            *replies,
+            _user(sid, "Late user message", timestamp="2026-02-19T10:01:00.000Z"),
+        )
         # max_lines=5 should miss the user message at line 26
         sessions = scan_cli_sessions(str(tmp_path), max_lines_per_file=5)
         assert len(sessions) == 0
@@ -418,17 +311,12 @@ class TestScanCliSessions:
         session_id = "555eeeee-1234-5678-9abc-def012345678"
         _write_session_jsonl(
             tmp_path / f"{session_id}.jsonl",
-            session_id,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": session_id,
-                    "cwd": "/home/ユーザー/プロジェクト",
-                    "timestamp": "2026-03-12T10:00:00.000Z",
-                    "message": {"role": "user", "content": "バグを修正して 🔧"},
-                },
-            ],
+            _user(
+                session_id,
+                "バグを修正して 🔧",
+                timestamp="2026-03-12T10:00:00.000Z",
+                cwd="/home/ユーザー/プロジェクト",
+            ),
         )
         sessions = scan_cli_sessions(str(tmp_path))
         assert len(sessions) == 1
@@ -451,24 +339,12 @@ class TestScanSinceDays:
 
     def test_since_days_excludes_old_files(self, tmp_path):
         """Files older than since_days should be excluded."""
-        import os
-        import time
 
         # Recent file (today)
         recent_id = "aaa11111-1234-5678-9abc-def012345678"
         _write_session_jsonl(
             tmp_path / f"{recent_id}.jsonl",
-            recent_id,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": recent_id,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {"role": "user", "content": "Recent session"},
-                },
-            ],
+            _user(recent_id, "Recent session"),
         )
 
         # Old file (10 days ago)
@@ -476,17 +352,7 @@ class TestScanSinceDays:
         old_path = tmp_path / f"{old_id}.jsonl"
         _write_session_jsonl(
             old_path,
-            old_id,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": old_id,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-09T10:00:00.000Z",
-                    "message": {"role": "user", "content": "Old session"},
-                },
-            ],
+            _user(old_id, "Old session", timestamp="2026-02-09T10:00:00.000Z"),
         )
         # Set mtime to 10 days ago
         old_time = time.time() - (10 * 86400)
@@ -498,8 +364,6 @@ class TestScanSinceDays:
 
     def test_since_days_zero_means_no_filter(self, tmp_path):
         """since_days=0 should not filter any files."""
-        import os
-        import time
 
         for i, sid in enumerate(
             ["ccc33333-1234-5678-9abc-def012345678", "ddd44444-1234-5678-9abc-def012345678"]
@@ -507,17 +371,7 @@ class TestScanSinceDays:
             path = tmp_path / f"{sid}.jsonl"
             _write_session_jsonl(
                 path,
-                sid,
-                [
-                    {
-                        "type": "user",
-                        "isMeta": False,
-                        "sessionId": sid,
-                        "cwd": "/home",
-                        "timestamp": f"2026-02-0{i + 1}T10:00:00.000Z",
-                        "message": {"role": "user", "content": f"Session {i}"},
-                    },
-                ],
+                _user(sid, f"Session {i}", timestamp=f"2026-02-0{i + 1}T10:00:00.000Z"),
             )
             if i == 1:
                 old_time = time.time() - (30 * 86400)
@@ -528,24 +382,12 @@ class TestScanSinceDays:
 
     def test_since_days_default_is_no_filter(self, tmp_path):
         """Default behavior (no since_days) should return all sessions."""
-        import os
-        import time
 
         sid = "eee55555-1234-5678-9abc-def012345678"
         path = tmp_path / f"{sid}.jsonl"
         _write_session_jsonl(
             path,
-            sid,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": sid,
-                    "cwd": "/home",
-                    "timestamp": "2026-01-01T10:00:00.000Z",
-                    "message": {"role": "user", "content": "Ancient session"},
-                },
-            ],
+            _user(sid, "Ancient session", timestamp="2026-01-01T10:00:00.000Z"),
         )
         old_time = time.time() - (60 * 86400)
         os.utime(path, (old_time, old_time))
@@ -559,8 +401,6 @@ def _create_sessions_with_ages(tmp_path, ages_hours: list[int]) -> list[str]:
 
     Returns list of session IDs ordered same as ages_hours.
     """
-    import os
-    import time
 
     now = time.time()
     sids: list[str] = []
@@ -569,17 +409,7 @@ def _create_sessions_with_ages(tmp_path, ages_hours: list[int]) -> list[str]:
         path = tmp_path / f"{sid}.jsonl"
         _write_session_jsonl(
             path,
-            sid,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": sid,
-                    "cwd": "/home",
-                    "timestamp": f"2026-02-19T{10 + i:02d}:00:00.000Z",
-                    "message": {"role": "user", "content": f"Session aged {age_h}h"},
-                },
-            ],
+            _user(sid, f"Session aged {age_h}h", timestamp=f"2026-02-19T{10 + i:02d}:00:00.000Z"),
         )
         mtime = now - (age_h * 3600)
         os.utime(path, (mtime, mtime))
@@ -642,17 +472,7 @@ class TestTwoTierFiltering:
         path = tmp_path / f"{sid}.jsonl"
         _write_session_jsonl(
             path,
-            sid,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": sid,
-                    "cwd": "/home",
-                    "timestamp": "2026-01-01T10:00:00.000Z",  # Old timestamp in content
-                    "message": {"role": "user", "content": "Old session resumed"},
-                },
-            ],
+            _user(sid, "Old session resumed", timestamp="2026-01-01T10:00:00.000Z"),
         )
         # mtime is now (just created), so it's within 24h
         sessions = scan_cli_sessions(str(tmp_path), since_hours=24, min_results=10)
@@ -676,37 +496,10 @@ class TestExtractRecentMessages:
         sid = "aaa00000-1234-5678-9abc-def012345678"
         _write_session_jsonl(
             tmp_path / f"{sid}.jsonl",
-            sid,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": sid,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {"role": "user", "content": "Hello"},
-                },
-                {
-                    "type": "assistant",
-                    "sessionId": sid,
-                    "timestamp": "2026-02-19T10:00:01.000Z",
-                    "message": {"role": "assistant", "content": "Hi there!"},
-                },
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": sid,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:02.000Z",
-                    "message": {"role": "user", "content": "Fix the bug"},
-                },
-                {
-                    "type": "assistant",
-                    "sessionId": sid,
-                    "timestamp": "2026-02-19T10:00:03.000Z",
-                    "message": {"role": "assistant", "content": "Done!"},
-                },
-            ],
+            _user(sid, "Hello"),
+            _assistant(sid, "Hi there!", timestamp="2026-02-19T10:00:01.000Z"),
+            _user(sid, "Fix the bug", timestamp="2026-02-19T10:00:02.000Z"),
+            _assistant(sid, "Done!", timestamp="2026-02-19T10:00:03.000Z"),
         )
         messages = extract_recent_messages(str(tmp_path), sid, count=4)
         assert len(messages) == 4
@@ -721,20 +514,13 @@ class TestExtractRecentMessages:
 
     def test_extract_returns_last_n(self, tmp_path):
         sid = "bbb00000-1234-5678-9abc-def012345678"
-        messages_data = []
-        for i in range(10):
-            role = "user" if i % 2 == 0 else "assistant"
-            msg = {
-                "type": role,
-                "sessionId": sid,
-                "timestamp": f"2026-02-19T10:00:{i:02d}.000Z",
-                "message": {"role": role, "content": f"Message {i}"},
-            }
-            if role == "user":
-                msg["isMeta"] = False
-                msg["cwd"] = "/home"
-            messages_data.append(msg)
-        _write_session_jsonl(tmp_path / f"{sid}.jsonl", sid, messages_data)
+        messages_data = [
+            (_user if i % 2 == 0 else _assistant)(
+                sid, f"Message {i}", timestamp=f"2026-02-19T10:00:{i:02d}.000Z"
+            )
+            for i in range(10)
+        ]
+        _write_session_jsonl(tmp_path / f"{sid}.jsonl", *messages_data)
         result = extract_recent_messages(str(tmp_path), sid, count=3)
         assert len(result) == 3
         assert result[0].content == "Message 7"
@@ -745,17 +531,7 @@ class TestExtractRecentMessages:
         sid = "ccc00000-1234-5678-9abc-def012345678"
         _write_session_jsonl(
             tmp_path / f"{sid}.jsonl",
-            sid,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": sid,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {"role": "user", "content": "x" * 500},
-                },
-            ],
+            _user(sid, "x" * 500),
         )
         result = extract_recent_messages(str(tmp_path), sid, count=5, max_content_len=50)
         assert len(result) == 1
@@ -766,33 +542,9 @@ class TestExtractRecentMessages:
         sid = "ddd00000-1234-5678-9abc-def012345678"
         _write_session_jsonl(
             tmp_path / f"{sid}.jsonl",
-            sid,
-            [
-                {
-                    "type": "user",
-                    "isMeta": True,
-                    "sessionId": sid,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {"role": "user", "content": "meta stuff"},
-                },
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": sid,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:01.000Z",
-                    "message": {"role": "user", "content": "<xml>internal</xml>"},
-                },
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": sid,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:02.000Z",
-                    "message": {"role": "user", "content": "Real message"},
-                },
-            ],
+            _user(sid, "meta stuff", meta=True),
+            _user(sid, "<xml>internal</xml>", timestamp="2026-02-19T10:00:01.000Z"),
+            _user(sid, "Real message", timestamp="2026-02-19T10:00:02.000Z"),
         )
         result = extract_recent_messages(str(tmp_path), sid, count=10)
         assert len(result) == 1
@@ -807,23 +559,8 @@ class TestExtractRecentMessages:
         sid = "fff11111-1234-5678-9abc-def012345678"
         _write_session_jsonl(
             tmp_path / f"{sid}.jsonl",
-            sid,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": sid,
-                    "cwd": "/home",
-                    "timestamp": "2026-03-12T10:00:00.000Z",
-                    "message": {"role": "user", "content": "日本語テスト 🎉 emoji"},
-                },
-                {
-                    "type": "assistant",
-                    "sessionId": sid,
-                    "timestamp": "2026-03-12T10:00:01.000Z",
-                    "message": {"role": "assistant", "content": "はい、了解です 👍"},
-                },
-            ],
+            _user(sid, "日本語テスト 🎉 emoji", timestamp="2026-03-12T10:00:00.000Z"),
+            _assistant(sid, "はい、了解です 👍", timestamp="2026-03-12T10:00:01.000Z"),
         )
         result = extract_recent_messages(str(tmp_path), sid, count=5)
         assert len(result) == 2
@@ -834,21 +571,14 @@ class TestExtractRecentMessages:
         sid = "eee00000-1234-5678-9abc-def012345678"
         _write_session_jsonl(
             tmp_path / f"{sid}.jsonl",
-            sid,
-            [
-                {
-                    "type": "assistant",
-                    "sessionId": sid,
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {
-                        "role": "assistant",
-                        "content": [
-                            {"type": "text", "text": "Here is the fix"},
-                            {"type": "text", "text": " for your bug"},
-                        ],
-                    },
-                },
-            ],
+            _assistant(
+                sid,
+                [
+                    {"type": "text", "text": "Here is the fix"},
+                    {"type": "text", "text": " for your bug"},
+                ],
+                timestamp="2026-02-19T10:00:00.000Z",
+            ),
         )
         result = extract_recent_messages(str(tmp_path), sid, count=5)
         assert len(result) == 1
@@ -861,17 +591,7 @@ class TestExtractRecentMessages:
         subdir.mkdir()
         _write_session_jsonl(
             subdir / f"{sid}.jsonl",
-            sid,
-            [
-                {
-                    "type": "user",
-                    "isMeta": False,
-                    "sessionId": sid,
-                    "cwd": "/home",
-                    "timestamp": "2026-02-19T10:00:00.000Z",
-                    "message": {"role": "user", "content": "From subdir"},
-                },
-            ],
+            _user(sid, "From subdir"),
         )
         result = extract_recent_messages(str(tmp_path), sid, count=5)
         assert len(result) == 1

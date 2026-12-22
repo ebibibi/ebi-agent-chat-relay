@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from claude_code_core.backend import SessionBackend
 from claude_code_core.codex_runner import CodexRunner, parse_codex_line
 from claude_code_core.types import MessageType
+from tests.subprocess_helpers import StreamingProcess, running_process
 
 
 @pytest.fixture(autouse=True)
@@ -26,54 +27,24 @@ def _clean_codex_sandbox_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CCDB_CODEX_SANDBOX_OVERRIDE", raising=False)
 
 
-class _FakeStream:
-    def __init__(self, lines: list[bytes] | None = None, read_data: bytes = b"") -> None:
-        self._lines = list(lines or [])
-        self._read_data = read_data
-
-    async def readline(self) -> bytes:
-        if self._lines:
-            return self._lines.pop(0)
-        return b""
-
-    async def read(self) -> bytes:
-        return self._read_data
+def _jsonl(event_type: str, **fields: object) -> bytes:
+    return json.dumps({"type": event_type, **fields}).encode() + b"\n"
 
 
-class _FakeProcess:
-    def __init__(
-        self,
-        *,
-        stdout_lines: list[bytes] | None = None,
-        stderr: bytes = b"",
-        returncode: int = 0,
-        pid: int = 12345,
-    ) -> None:
-        self.stdout = _FakeStream(stdout_lines)
-        self.stderr = _FakeStream(read_data=stderr)
-        self.stdin = MagicMock()
-        self.stdin.drain = AsyncMock()
-        self.stdin.wait_closed = AsyncMock()
-        self.returncode = returncode
-        self.pid = pid
-
-    async def wait(self) -> int:
-        return self.returncode
-
-    def terminate(self) -> None:
-        self.returncode = -15
-
-    def kill(self) -> None:
-        self.returncode = -9
+_SESSION_ID = "019e29a0-d5b0-71f0-bdc0-46f09a06fdaf"
+_TURN_COMPLETED = _jsonl("turn.completed", usage={})
+_DISCONNECTED = _jsonl(
+    "error",
+    message=(
+        "stream disconnected before completion: "
+        "websocket closed by server before response.completed"
+    ),
+)
 
 
-class _InterruptibleStream:
-    def __init__(self, interrupted: asyncio.Event) -> None:
-        self._interrupted = interrupted
-
-    async def readline(self) -> bytes:
-        await self._interrupted.wait()
-        return b""
+class _FakeProcess(StreamingProcess):
+    def __init__(self, *, pid: int = 12345, **kwargs) -> None:
+        super().__init__(pid=pid, **kwargs)
 
 
 class _InterruptibleProcess(_FakeProcess):
@@ -81,7 +52,7 @@ class _InterruptibleProcess(_FakeProcess):
         super().__init__(returncode=0)
         self.returncode = None
         self.interrupted = asyncio.Event()
-        self.stdout = _InterruptibleStream(self.interrupted)
+        self.stdout = _HangingAfterLinesStream([], self.interrupted)
 
     async def wait(self) -> int:
         await self.interrupted.wait()
@@ -96,8 +67,8 @@ class _InterruptibleProcess(_FakeProcess):
 class _CompletesBeforeExitProcess(_FakeProcess):
     """Process that emits turn.completed before its natural exit is observed."""
 
-    def __init__(self, completed_line: bytes) -> None:
-        super().__init__(stdout_lines=[completed_line + b"\n"], returncode=0)
+    def __init__(self) -> None:
+        super().__init__(stdout_lines=[_TURN_COMPLETED], returncode=0)
         self.returncode = None
         self.terminated = False
         self.waited = False
@@ -112,29 +83,8 @@ class _CompletesBeforeExitProcess(_FakeProcess):
         super().terminate()
 
 
-class _HangsAfterCompletionProcess(_FakeProcess):
-    """Process that emits turn.completed and then never closes stdout or exits."""
-
-    def __init__(self, completed_line: bytes) -> None:
-        super().__init__(returncode=0)
-        self.returncode = None
-        self.terminated = False
-        self.exited = asyncio.Event()
-        self.stdout = _HangingAfterLinesStream([completed_line + b"\n"], self.exited)
-
-    async def wait(self) -> int:
-        await self.exited.wait()
-        assert self.returncode is not None
-        return self.returncode
-
-    def terminate(self) -> None:
-        self.terminated = True
-        self.returncode = -15
-        self.exited.set()
-
-
 class _HangingAfterLinesStream:
-    """Yields the given lines, then blocks forever instead of signalling EOF."""
+    """Yield the given lines and hold stdout open until the process is released."""
 
     def __init__(self, lines: list[bytes], released: asyncio.Event) -> None:
         self._lines = list(lines)
@@ -150,11 +100,11 @@ class _HangingAfterLinesStream:
         return b""
 
 
-class _NeverExitsAfterEofProcess(_FakeProcess):
-    """Process that closes stdout after turn.completed but never exits."""
+class _StalledProcess(_FakeProcess):
+    """Process that waits until explicitly terminated."""
 
-    def __init__(self, completed_line: bytes) -> None:
-        super().__init__(stdout_lines=[completed_line + b"\n"], returncode=0)
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs, returncode=0)
         self.returncode = None
         self.terminated = False
         self.exited = asyncio.Event()
@@ -168,6 +118,21 @@ class _NeverExitsAfterEofProcess(_FakeProcess):
         self.terminated = True
         self.returncode = -15
         self.exited.set()
+
+
+class _NeverExitsAfterEofProcess(_StalledProcess):
+    """Close stdout after turn.completed without exiting."""
+
+    def __init__(self) -> None:
+        super().__init__(stdout_lines=[_TURN_COMPLETED])
+
+
+class _HangsAfterCompletionProcess(_StalledProcess):
+    """Unlike the EOF case, keep stdout open until the process is terminated."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stdout = _HangingAfterLinesStream([_TURN_COMPLETED], self.exited)
 
 
 async def _collect(stream) -> list:
@@ -325,7 +290,7 @@ class TestCodexRunnerBuildArgs:
 
     @pytest.mark.parametrize(
         "session_id",
-        [None, "019e29a0-d5b0-71f0-bdc0-46f09a06fdaf"],
+        [None, _SESSION_ID],
     )
     def test_append_system_prompt_becomes_developer_instructions(
         self, session_id: str | None
@@ -401,9 +366,15 @@ class TestCodexRunnerClone:
 
 
 class TestCodexRunnerRun:
+    @pytest.fixture
+    def spawn(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        spawn = AsyncMock()
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+        return spawn
+
     @pytest.mark.asyncio
     async def test_drain_after_completion_is_bounded_and_falls_back_to_terminate(
-        self, monkeypatch
+        self, spawn, monkeypatch
     ) -> None:
         """A Codex CLI that hangs after its terminal event must not stall the turn."""
         monkeypatch.setattr(
@@ -411,16 +382,9 @@ class TestCodexRunnerRun:
             0.05,
             raising=False,
         )
-        completed_line = json.dumps({"type": "turn.completed", "usage": {}}).encode()
-        process = _HangsAfterCompletionProcess(completed_line)
+        process = _HangsAfterCompletionProcess()
 
-        async def fake_create_subprocess_exec(*args, **kwargs):
-            return process
-
-        monkeypatch.setattr(
-            "claude_code_core.codex_runner.asyncio.create_subprocess_exec",
-            fake_create_subprocess_exec,
-        )
+        spawn.return_value = process
         # Long enough that only the post-completion drain bound can end the read.
         runner = CodexRunner(command="codex", timeout_seconds=30)
 
@@ -435,7 +399,7 @@ class TestCodexRunnerRun:
 
     @pytest.mark.asyncio
     async def test_process_that_never_exits_after_eof_is_terminated_without_error(
-        self, monkeypatch
+        self, spawn, monkeypatch
     ) -> None:
         """A stuck exit after stdout EOF must be terminated, not reported as a turn timeout."""
         monkeypatch.setattr(
@@ -443,16 +407,9 @@ class TestCodexRunnerRun:
             0.05,
             raising=False,
         )
-        completed_line = json.dumps({"type": "turn.completed", "usage": {}}).encode()
-        process = _NeverExitsAfterEofProcess(completed_line)
+        process = _NeverExitsAfterEofProcess()
 
-        async def fake_create_subprocess_exec(*args, **kwargs):
-            return process
-
-        monkeypatch.setattr(
-            "claude_code_core.codex_runner.asyncio.create_subprocess_exec",
-            fake_create_subprocess_exec,
-        )
+        spawn.return_value = process
         runner = CodexRunner(command="codex", timeout_seconds=30)
 
         events = await asyncio.wait_for(_collect(runner.run("hello")), timeout=5)
@@ -462,21 +419,14 @@ class TestCodexRunnerRun:
         assert process.terminated is True
 
     @pytest.mark.asyncio
-    async def test_turn_completed_waits_for_natural_process_exit(self, monkeypatch) -> None:
+    async def test_turn_completed_waits_for_natural_process_exit(self, spawn) -> None:
         """A terminal event must not release the session while Codex still owns it."""
-        completed_line = json.dumps({"type": "turn.completed", "usage": {}}).encode()
-        process = _CompletesBeforeExitProcess(completed_line)
+        process = _CompletesBeforeExitProcess()
 
-        async def fake_create_subprocess_exec(*args, **kwargs):
-            return process
-
-        monkeypatch.setattr(
-            "claude_code_core.codex_runner.asyncio.create_subprocess_exec",
-            fake_create_subprocess_exec,
-        )
+        spawn.return_value = process
         runner = CodexRunner(command="codex")
 
-        events = [event async for event in runner.run("hello")]
+        events = await _collect(runner.run("hello"))
 
         assert len(events) == 1
         assert events[0].is_complete is True
@@ -484,9 +434,7 @@ class TestCodexRunnerRun:
         assert process.terminated is False
 
     @pytest.mark.asyncio
-    async def test_intentional_interrupt_is_not_reported_as_cli_error(
-        self, monkeypatch, caplog
-    ) -> None:
+    async def test_intentional_interrupt_is_not_reported_as_cli_error(self, spawn, caplog) -> None:
         process = _InterruptibleProcess()
         process_started = asyncio.Event()
 
@@ -494,16 +442,10 @@ class TestCodexRunnerRun:
             process_started.set()
             return process
 
-        monkeypatch.setattr(
-            "claude_code_core.codex_runner.asyncio.create_subprocess_exec",
-            fake_create_subprocess_exec,
-        )
+        spawn.side_effect = fake_create_subprocess_exec
         runner = CodexRunner(command="codex")
 
-        async def collect_events() -> list:
-            return [event async for event in runner.run("hello")]
-
-        run_task = asyncio.create_task(collect_events())
+        run_task = asyncio.create_task(_collect(runner.run("hello")))
         await process_started.wait()
         await runner.interrupt()
         events = await run_task
@@ -512,12 +454,9 @@ class TestCodexRunnerRun:
         assert "Codex CLI exited with code 1" not in caplog.text
 
     @pytest.mark.asyncio
-    async def test_resume_missing_rollout_falls_back_to_new_session(self, monkeypatch) -> None:
+    async def test_resume_missing_rollout_falls_back_to_new_session(self, spawn) -> None:
         stale_session = "13f2eb43-93cf-4df6-86d0-a20c035cc26e"
-        started_line = json.dumps(
-            {"type": "thread.started", "thread_id": "019f-new-session"}
-        ).encode()
-        completed_line = json.dumps({"type": "turn.completed", "usage": {}}).encode()
+        started_line = _jsonl("thread.started", thread_id="019f-new-session")
         processes = [
             _FakeProcess(
                 stderr=(
@@ -528,25 +467,17 @@ class TestCodexRunnerRun:
                 pid=100,
             ),
             _FakeProcess(
-                stdout_lines=[started_line + b"\n", completed_line + b"\n"],
+                stdout_lines=[started_line, _TURN_COMPLETED],
                 returncode=0,
                 pid=101,
             ),
         ]
-        calls: list[tuple[str, ...]] = []
-
-        async def fake_create_subprocess_exec(*args, **kwargs):
-            calls.append(args)
-            return processes.pop(0)
-
-        monkeypatch.setattr(
-            "claude_code_core.codex_runner.asyncio.create_subprocess_exec",
-            fake_create_subprocess_exec,
-        )
+        spawn.side_effect = processes
         runner = CodexRunner(command="codex", working_dir="/work")
 
-        events = [event async for event in runner.run("hello", session_id=stale_session)]
+        events = await _collect(runner.run("hello", session_id=stale_session))
 
+        calls = [call.args for call in spawn.await_args_list]
         assert len(calls) == 2
         assert calls[0][:3] == ("codex", "exec", "resume")
         assert stale_session in calls[0]
@@ -557,25 +488,13 @@ class TestCodexRunnerRun:
         assert events[0].session_id == "019f-new-session"
 
     @pytest.mark.asyncio
-    async def test_non_rollout_resume_error_is_reported(self, monkeypatch) -> None:
+    async def test_non_rollout_resume_error_is_reported(self, spawn) -> None:
         process = _FakeProcess(stderr=b"permission denied", returncode=1)
 
-        async def fake_create_subprocess_exec(*args, **kwargs):
-            return process
-
-        monkeypatch.setattr(
-            "claude_code_core.codex_runner.asyncio.create_subprocess_exec",
-            fake_create_subprocess_exec,
-        )
+        spawn.return_value = process
         runner = CodexRunner(command="codex")
 
-        events = [
-            event
-            async for event in runner.run(
-                "hello",
-                session_id="019e29a0-d5b0-71f0-bdc0-46f09a06fdaf",
-            )
-        ]
+        events = await _collect(runner.run("hello", session_id=_SESSION_ID))
 
         assert len(events) == 1
         assert events[0].error is not None
@@ -583,7 +502,7 @@ class TestCodexRunnerRun:
 
     @pytest.mark.asyncio
     async def test_resume_stream_disconnect_rolls_over_with_text_context(
-        self, monkeypatch, tmp_path
+        self, spawn, monkeypatch, tmp_path
     ) -> None:
         """Image-heavy Codex sessions must not leave a thread permanently stuck."""
         stale_session = "019f68db-1a72-7bc1-a222-af76b9dd4cdb"
@@ -614,40 +533,20 @@ class TestCodexRunnerRun:
         ]
         rollout.write_text("\n".join(json.dumps(record) for record in records) + "\n")
 
-        disconnect_line = json.dumps(
-            {
-                "type": "error",
-                "message": (
-                    "stream disconnected before completion: "
-                    "websocket closed by server before response.completed"
-                ),
-            }
-        ).encode()
-        started_line = json.dumps(
-            {"type": "thread.started", "thread_id": "019f-replacement-session"}
-        ).encode()
-        completed_line = json.dumps({"type": "turn.completed", "usage": {}}).encode()
-        first_process = _FakeProcess(stdout_lines=[disconnect_line + b"\n"], pid=100)
+        started_line = _jsonl("thread.started", thread_id="019f-replacement-session")
+        first_process = _FakeProcess(stdout_lines=[_DISCONNECTED], pid=100)
         replacement_process = _FakeProcess(
-            stdout_lines=[started_line + b"\n", completed_line + b"\n"],
+            stdout_lines=[started_line, _TURN_COMPLETED],
             pid=101,
         )
         processes = [first_process, replacement_process]
-        calls: list[tuple[str, ...]] = []
-
-        async def fake_create_subprocess_exec(*args, **kwargs):
-            calls.append(args)
-            return processes.pop(0)
-
+        spawn.side_effect = processes
         monkeypatch.setenv("CODEX_HOME", str(tmp_path))
-        monkeypatch.setattr(
-            "claude_code_core.codex_runner.asyncio.create_subprocess_exec",
-            fake_create_subprocess_exec,
-        )
         runner = CodexRunner(command="codex", working_dir="/work")
 
-        events = [event async for event in runner.run("continue", session_id=stale_session)]
+        events = await _collect(runner.run("continue", session_id=stale_session))
 
+        calls = [call.args for call in spawn.await_args_list]
         assert len(calls) == 2
         assert calls[0][:3] == ("codex", "exec", "resume")
         assert "resume" not in calls[1]
@@ -663,78 +562,39 @@ class TestCodexRunnerRun:
         assert all("Design a dashboard" not in arg for call in calls for arg in call)
 
     @pytest.mark.asyncio
-    async def test_new_session_stream_disconnect_does_not_retry(self, monkeypatch) -> None:
-        disconnect_line = json.dumps(
-            {
-                "type": "error",
-                "message": (
-                    "stream disconnected before completion: "
-                    "websocket closed by server before response.completed"
-                ),
-            }
-        ).encode()
-        process = _FakeProcess(stdout_lines=[disconnect_line + b"\n"])
-        calls = 0
-
-        async def fake_create_subprocess_exec(*args, **kwargs):
-            nonlocal calls
-            calls += 1
-            return process
-
-        monkeypatch.setattr(
-            "claude_code_core.codex_runner.asyncio.create_subprocess_exec",
-            fake_create_subprocess_exec,
-        )
+    async def test_new_session_stream_disconnect_does_not_retry(self, spawn) -> None:
+        process = _FakeProcess(stdout_lines=[_DISCONNECTED])
+        spawn.return_value = process
         runner = CodexRunner(command="codex")
 
-        events = [event async for event in runner.run("hello")]
+        events = await _collect(runner.run("hello"))
 
-        assert calls == 1
+        spawn.assert_awaited_once()
         assert len(events) == 1
         assert events[0].error is not None
         assert "websocket closed" in events[0].error
 
     @pytest.mark.asyncio
-    async def test_resume_disconnect_after_output_does_not_retry(self, monkeypatch) -> None:
-        message_line = json.dumps(
-            {
-                "type": "item.completed",
-                "item": {"id": "msg-1", "type": "agent_message", "text": "Partial output"},
-            }
-        ).encode()
-        disconnect_line = json.dumps(
-            {
-                "type": "error",
-                "message": (
-                    "stream disconnected before completion: "
-                    "websocket closed by server before response.completed"
-                ),
-            }
-        ).encode()
-        process = _FakeProcess(stdout_lines=[message_line + b"\n", disconnect_line + b"\n"])
-        calls = 0
-
-        async def fake_create_subprocess_exec(*args, **kwargs):
-            nonlocal calls
-            calls += 1
-            return process
-
-        monkeypatch.setattr(
-            "claude_code_core.codex_runner.asyncio.create_subprocess_exec",
-            fake_create_subprocess_exec,
+    async def test_resume_disconnect_after_output_does_not_retry(self, spawn) -> None:
+        message_line = _jsonl(
+            "item.completed",
+            item={"id": "msg-1", "type": "agent_message", "text": "Partial output"},
         )
+        process = _FakeProcess(stdout_lines=[message_line, _DISCONNECTED])
+        spawn.return_value = process
         runner = CodexRunner(command="codex")
 
-        events = [
-            event
-            async for event in runner.run(
-                "continue", session_id="019f68db-1a72-7bc1-a222-af76b9dd4cdb"
-            )
-        ]
+        events = await _collect(
+            runner.run("continue", session_id="019f68db-1a72-7bc1-a222-af76b9dd4cdb")
+        )
 
-        assert calls == 1
+        spawn.assert_awaited_once()
         assert [event.text for event in events if event.text] == ["Partial output"]
         assert len([event for event in events if event.error]) == 1
+
+
+def _item_line(event_type: str, **item: str) -> str:
+    return json.dumps({"type": event_type, "item": item})
 
 
 class TestParseCodexLine:
@@ -748,32 +608,19 @@ class TestParseCodexLine:
         assert event.session_id == "abc-123"
 
     def test_item_completed_agent_message(self) -> None:
-        line = json.dumps(
-            {
-                "type": "item.completed",
-                "item": {
-                    "id": "item_1",
-                    "type": "agent_message",
-                    "text": "Hello, world!",
-                },
-            }
-        )
+        line = _item_line("item.completed", id="item_1", type="agent_message", text="Hello, world!")
         event = parse_codex_line(line)
         assert event is not None
         assert event.message_type == MessageType.ASSISTANT
         assert event.text == "Hello, world!"
 
     def test_item_started_command_execution(self) -> None:
-        line = json.dumps(
-            {
-                "type": "item.started",
-                "item": {
-                    "id": "item_2",
-                    "type": "command_execution",
-                    "command": "ls -la",
-                    "status": "in_progress",
-                },
-            }
+        line = _item_line(
+            "item.started",
+            id="item_2",
+            type="command_execution",
+            command="ls -la",
+            status="in_progress",
         )
         event = parse_codex_line(line)
         assert event is not None
@@ -800,16 +647,12 @@ class TestParseCodexLine:
         assert event.cache_read_tokens == 500
 
     def test_item_completed_command_execution(self) -> None:
-        line = json.dumps(
-            {
-                "type": "item.completed",
-                "item": {
-                    "id": "item_2",
-                    "type": "command_execution",
-                    "command": "ls -la",
-                    "output": "total 42\ndrwxr-xr-x ...",
-                },
-            }
+        line = _item_line(
+            "item.completed",
+            id="item_2",
+            type="command_execution",
+            command="ls -la",
+            output="total 42\ndrwxr-xr-x ...",
         )
         event = parse_codex_line(line)
         assert event is not None
@@ -819,16 +662,12 @@ class TestParseCodexLine:
         """The completion must be a USER event so EventProcessor cancels the
         live timer via _on_tool_result. If it stays ASSISTANT, the timer runs
         forever and the embed is stuck on "Running ... Ns elapsed"."""
-        line = json.dumps(
-            {
-                "type": "item.completed",
-                "item": {
-                    "id": "item_2",
-                    "type": "command_execution",
-                    "command": "ls -la",
-                    "output": "total 42",
-                },
-            }
+        line = _item_line(
+            "item.completed",
+            id="item_2",
+            type="command_execution",
+            command="ls -la",
+            output="total 42",
         )
         event = parse_codex_line(line)
         assert event is not None
@@ -844,15 +683,8 @@ class TestParseCodexLine:
         assert event is None
 
     def test_item_completed_file_changes(self) -> None:
-        line = json.dumps(
-            {
-                "type": "item.completed",
-                "item": {
-                    "id": "item_3",
-                    "type": "file_changes",
-                    "text": "Modified src/main.py",
-                },
-            }
+        line = _item_line(
+            "item.completed", id="item_3", type="file_changes", text="Modified src/main.py"
         )
         event = parse_codex_line(line)
         assert event is not None
@@ -865,11 +697,8 @@ class TestParseCodexLine:
         paired with it to stop the timer."""
         from claude_code_core.codex_runner import _atomic_tool_completion
 
-        line = json.dumps(
-            {
-                "type": "item.completed",
-                "item": {"id": "item_3", "type": "file_changes", "text": "Modified main.py"},
-            }
+        line = _item_line(
+            "item.completed", id="item_3", type="file_changes", text="Modified main.py"
         )
         event = parse_codex_line(line)
         assert event is not None
@@ -883,12 +712,7 @@ class TestParseCodexLine:
         NOT receive a synthetic completion (that would double-cancel)."""
         from claude_code_core.codex_runner import _atomic_tool_completion
 
-        line = json.dumps(
-            {
-                "type": "item.started",
-                "item": {"id": "item_2", "type": "command_execution", "command": "ls"},
-            }
-        )
+        line = _item_line("item.started", id="item_2", type="command_execution", command="ls")
         event = parse_codex_line(line)
         assert event is not None
         assert _atomic_tool_completion(event) is None
@@ -943,24 +767,22 @@ class TestCodexRunnerArgvStructure:
         assert "resume" not in args
 
     def test_resume_starts_with_exec_resume(self) -> None:
-        sid = "019e29a0-d5b0-71f0-bdc0-46f09a06fdaf"
         runner = CodexRunner(command="codex", model="gpt-5.4")
-        args = runner._build_args("prompt", session_id=sid)
+        args = runner._build_args("prompt", session_id=_SESSION_ID)
         # The first three tokens must be exactly: codex exec resume
         assert args[:3] == ["codex", "exec", "resume"], (
             f"Codex resume must be invoked as `codex exec resume`, got: {args[:3]!r}"
         )
 
     def test_resume_flags_precede_session_id(self) -> None:
-        sid = "019e29a0-d5b0-71f0-bdc0-46f09a06fdaf"
         runner = CodexRunner(
             command="codex",
             model="gpt-5.4",
             permission_mode="acceptEdits",
             working_dir="/work",
         )
-        args = runner._build_args("hello", session_id=sid)
-        sid_idx = args.index(sid)
+        args = runner._build_args("hello", session_id=_SESSION_ID)
+        sid_idx = args.index(_SESSION_ID)
         # --json, --model must both come before SESSION_ID.
         # NOTE: --cd is NOT supported by `codex exec resume` (only by `codex exec`).
         for flag in ("--json", "--model"):
@@ -973,18 +795,16 @@ class TestCodexRunnerArgvStructure:
         """--sandbox is an exec-level option, rejected by `exec resume` when it
         appears after `resume` — the override must precede the subcommand."""
         monkeypatch.setenv("CCDB_CODEX_SANDBOX_OVERRIDE", "danger-full-access")
-        sid = "019e29a0-d5b0-71f0-bdc0-46f09a06fdaf"
         runner = CodexRunner(command="codex", model="gpt-5.4")
-        args = runner._build_args("hello", session_id=sid)
+        args = runner._build_args("hello", session_id=_SESSION_ID)
         assert args.index("--sandbox") < args.index("resume"), (
             "`codex exec resume --sandbox ...` is rejected by codex-cli with exit code 2"
         )
 
     def test_cd_flag_not_passed_on_resume(self) -> None:
         """codex exec resume does not accept --cd; must be omitted to avoid exit code 2."""
-        sid = "019e29a0-d5b0-71f0-bdc0-46f09a06fdaf"
         runner = CodexRunner(command="codex", model="gpt-5.4", working_dir="/work")
-        args = runner._build_args("hello", session_id=sid)
+        args = runner._build_args("hello", session_id=_SESSION_ID)
         assert "--cd" not in args, (
             "`codex exec resume` does not support --cd; passing it causes exit code 2"
         )
@@ -997,12 +817,11 @@ class TestCodexRunnerArgvStructure:
         assert "/work" in args
 
     def test_resume_session_id_before_stdin_marker(self) -> None:
-        sid = "019e29a0-d5b0-71f0-bdc0-46f09a06fdaf"
         runner = CodexRunner(command="codex", model="gpt-5.4")
-        args = runner._build_args("hello-prompt", session_id=sid)
+        args = runner._build_args("hello-prompt", session_id=_SESSION_ID)
         # SESSION_ID must come BEFORE the stdin marker in `codex exec resume`.
         assert "hello-prompt" not in args
-        assert args.index(sid) < args.index("-"), (
+        assert args.index(_SESSION_ID) < args.index("-"), (
             "SESSION_ID must precede stdin marker in codex exec resume"
         )
 
@@ -1013,27 +832,25 @@ class TestCodexRunnerArgvStructure:
         assert "the-prompt" not in args
         assert args[-1] == "-"
         # Resume
-        args = runner._build_args("the-prompt", session_id="019e29a0-d5b0-71f0-bdc0-46f09a06fdaf")
+        args = runner._build_args("the-prompt", session_id=_SESSION_ID)
         assert "the-prompt" not in args
         assert args[-1] == "-"
 
     def test_dangerously_bypass_flag_for_resume(self) -> None:
-        sid = "019e29a0-d5b0-71f0-bdc0-46f09a06fdaf"
         runner = CodexRunner(
             command="codex",
             model="gpt-5.4",
             dangerously_skip_permissions=True,
         )
-        args = runner._build_args("hi", session_id=sid)
+        args = runner._build_args("hi", session_id=_SESSION_ID)
         assert "--dangerously-bypass-approvals-and-sandbox" in args
         # Must precede SESSION_ID like the other flags
-        assert args.index("--dangerously-bypass-approvals-and-sandbox") < args.index(sid)
+        assert args.index("--dangerously-bypass-approvals-and-sandbox") < args.index(_SESSION_ID)
 
     def test_no_lingering_resume_top_level_form(self) -> None:
         """`codex resume` (without `exec`) is NOT a valid codex CLI form."""
-        sid = "019e29a0-d5b0-71f0-bdc0-46f09a06fdaf"
         runner = CodexRunner(command="codex", model="gpt-5.4")
-        args = runner._build_args("hi", session_id=sid)
+        args = runner._build_args("hi", session_id=_SESSION_ID)
         # If 'resume' appears at index 1, that means we built `codex resume <id>`
         # which is rejected by codex. Must be at index 2 (after `exec`).
         if "resume" in args:
@@ -1051,50 +868,27 @@ class TestCodexRunnerStdin:
 
     @pytest.mark.asyncio
     async def test_run_writes_prompt_to_stdin(self) -> None:
-        import asyncio as _asyncio
-
         runner = CodexRunner(command="codex")
         large_prompt = "x" * 200_000
 
-        written: list[bytes] = []
-
-        def capture_write(data: bytes) -> None:
-            written.append(data)
-
-        mock_stdin = MagicMock()
-        mock_stdin.write = capture_write
-        mock_stdin.drain = AsyncMock()
-        mock_stdin.close = MagicMock()
-        mock_stdin.wait_closed = AsyncMock()
-
-        mock_process = AsyncMock()
-        mock_process.pid = 42
-        mock_process.returncode = None
-        mock_process.stdout = AsyncMock()
-        mock_process.stdout.readline = AsyncMock(return_value=b"")
-        mock_process.stderr = AsyncMock()
-        mock_process.stderr.read = AsyncMock(return_value=b"")
-        mock_process.stdin = mock_stdin
-        mock_process.wait = AsyncMock(return_value=0)
-
+        mock_process = running_process()
         with (
             patch("asyncio.create_subprocess_exec", return_value=mock_process) as mock_exec,
             patch.object(runner, "_cleanup", new_callable=AsyncMock),
         ):
-            _ = [event async for event in runner.run(large_prompt)]
+            await _collect(runner.run(large_prompt))
 
         call_args = mock_exec.call_args.args
         call_kwargs = mock_exec.call_args.kwargs
         assert large_prompt not in call_args
         assert call_args[-1] == "-"
-        assert call_kwargs["stdin"] == _asyncio.subprocess.PIPE
-        assert written == [large_prompt.encode()]
-        mock_stdin.close.assert_called_once()
+        assert call_kwargs["stdin"] == asyncio.subprocess.PIPE
+        mock_process.stdin.write.assert_called_once_with(large_prompt.encode())
+        mock_process.stdin.drain.assert_awaited_once()
+        mock_process.stdin.close.assert_called_once()
 
 
 def test_resume_recovery_reads_current_codex_rollout_format(tmp_path) -> None:
-    import json
-
     from claude_code_core.codex_runner import _text_transcript_from_rollout
 
     session_id = "01a13cdc-b41b-7542-a916-ff28d3d65e17"

@@ -24,19 +24,16 @@ from claude_code_core.account_pool import AccountTurn
 from .. import live_runs
 from ..account_turns import (
     failover_notice,
-    history_reader_at,
     plan_account_turn,
     plan_notice,
     refresh_codex_usage,
-    session_home,
 )
-from ..backend_settings import session_is_resumable
 from ..cogs._run_helper import run_claude_with_config
 from ..cogs.run_config import RunConfig
-from ..connection_choice import apply_connection
 from ..conversation_reach import ResumeSession
-from ..cross_backend_handoff import ConversationHistoryReader, carry_history_across_backends
-from ..execution_settings import apply_thread_execution_mode, thread_execution_mode
+from ..cross_backend_handoff import ConversationHistoryReader
+from ..execution_settings import thread_execution_mode
+from ..session_turns import ResultSink, SessionTurns
 from ..thread_marker import (
     OUTCOME_ERROR,
     family_code,
@@ -53,7 +50,6 @@ if TYPE_CHECKING:
     from claude_code_core.attention_repo import AttentionRecorder
 
 logger = logging.getLogger(__name__)
-ResultSink = Callable[[str | None, str | None], Awaitable[None]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +60,7 @@ class StopResult:
     transcript_persisted: bool
 
 
-class ConsoleSessionHost:
+class ConsoleSessionHost(SessionTurns):
     """Start and continue console conversations."""
 
     def __init__(
@@ -95,21 +91,18 @@ class ConsoleSessionHost:
         # Account pools (CCDB_ACCOUNT_POOLS_FILE), the same router Discord turns
         # use. None = one implicit login per backend.
         self._account_router = account_router
-        self._conversation_history = conversation_history or ConversationHistoryReader()
-        self._session_repo = session_repo
-        self._factory = backend_factory
-        self._settings = backend_settings
-        self._run_session = run_session
-        self._lounge_repo = lounge_repo
-        self._ask_repo = ask_repo
-        self._usage_repo = usage_repo
-        self._registry = registry
-        self._worktree_manager = worktree_manager
-        self._locks: dict[int, asyncio.Lock] = {}
-        # Strong references: the loop keeps only weak ones to running tasks.
-        self._tasks: set[asyncio.Task[Any]] = set()
-        # Conversations whose next turn branches the session they resume (/fork).
-        self._forks: set[int] = set()
+        super().__init__(
+            session_repo=session_repo,
+            backend_factory=backend_factory,
+            backend_settings=backend_settings,
+            run_session=run_session,
+            lounge_repo=lounge_repo,
+            ask_repo=ask_repo,
+            usage_repo=usage_repo,
+            registry=registry,
+            worktree_manager=worktree_manager,
+            conversation_history=conversation_history,
+        )
 
     async def owns(self, thread_key: int) -> bool:
         return await self.frontend.owns(thread_key)
@@ -212,14 +205,7 @@ class ConsoleSessionHost:
 
         surface = await self.frontend.open(external_id="session:" + uuid.uuid4().hex, title=title)
         key = surface.thread_key
-        await self._session_repo.save(
-            thread_id=key,
-            session_id=resume.session_id,
-            working_dir=resume.working_dir,
-            origin=resume.origin,
-            summary=resume.summary,
-            backend=resume.backend,
-        )
+        await self._save_resume(key, resume)
         if ai is not None:
             await self._settings.pin_thread(key, ai.backend, ai.model, ai.effort, ai.connection)
         if resume.fork:
@@ -256,14 +242,25 @@ class ConsoleSessionHost:
         author: str,
         brief: str | None = None,
         metered: bool = False,
+        prepare: Callable[[int], Awaitable[None]] | None = None,
     ) -> int:
         """Open a conversation for *external_id* and start its first turn.
 
         Returns as soon as the conversation exists; the turn runs in the
         background. *brief* goes to the agent with the prompt (see ``_submit``).
         *metered* marks *prompt* as typed by a person (see ``_meter``).
+        *prepare* runs with the new thread key before the first turn is submitted
+        (e.g. a per-thread setting its system prompt must already see); when it
+        fails the conversation still starts, without it.
         """
         surface = await self.frontend.open(external_id=external_id, title=title)
+        if prepare is not None:
+            try:
+                await prepare(surface.thread_key)
+            except Exception:
+                logger.warning(
+                    "Preparing conversation %s failed", surface.thread_key, exc_info=True
+                )
         self._announce_started(surface.thread_key, title)
         await self._submit(surface, prompt, author, brief=brief, metered=metered)
         return surface.thread_key
@@ -469,7 +466,7 @@ class ConsoleSessionHost:
         result_sink: ResultSink | None = None,
         ai: TurnAI | None = None,
     ) -> None:
-        lock = self._locks.setdefault(surface.thread_key, asyncio.Lock())
+        lock = self._lock(surface.thread_key)
         try:
             async with lock:
                 release()
@@ -506,88 +503,32 @@ class ConsoleSessionHost:
         result_sink: ResultSink | None = None,
         ai: TurnAI | None = None,
     ) -> None:
-        user_prompt = prompt
-        thread_key = surface.thread_key
-        record = await self._session_repo.get(thread_key)
-        # A per-turn AI decides this turn only; the thread's settings are not touched.
-        backend = ai.backend if ai is not None else await self._settings.current_backend(thread_key)
-        model = (
-            ai.model
-            if ai is not None and ai.model
-            else await self._settings.current_model(backend, thread_key)
+        turn = await self._prepare_turn(
+            surface.thread_key, prompt, ai=ai, account_router=self._account_router
         )
-        runner = self._factory.build(backend=backend, model=model, thread_id=thread_key)
-        await apply_thread_execution_mode(runner, getattr(self._settings, "repo", None), thread_key)
-
-        session_id = None
-        if record is not None and session_is_resumable(record.backend, backend):
-            session_id = record.session_id
-            if record.working_dir:
-                runner.working_dir = record.working_dir
-            if thread_key in self._forks and hasattr(runner, "fork_session"):
-                runner.fork_session = True
-        else:
-            # A new backend cannot resume the old session natively; carry its
-            # text so the conversation continues instead of starting blank.
-            # Read it where it was written: a pool profile's home, not the
-            # ambient one. Before planning, which re-pins to the new backend.
-            reader = self._conversation_history
-            if record is not None and record.backend:
-                home = await session_home(self._account_router, thread_key, record.backend)
-                if home is not None:
-                    reader = history_reader_at(home)
-            prompt = await carry_history_across_backends(reader, record, backend, prompt)
-
-        # Only the first turn branches; the next ones continue the branch it made.
-        self._forks.discard(thread_key)
-        effort = (
-            ai.effort
-            if ai is not None and ai.effort
-            else await self._settings.current_effort(backend, thread_key)
-        )
-        if effort is not None and hasattr(runner, "effort"):
-            runner.effort = effort
-        connection = await apply_connection(
-            runner, self._settings, backend, thread_key, chosen=ai.connection if ai else None
-        )
-
         # The transcript names the model that wrote each answer, and the route it took.
-        model_name = getattr(runner, "model", None)
-        surface.agent_model = model_name if isinstance(model_name, str) and model_name else backend
-        if connection is not None:
-            surface.agent_model = f"{surface.agent_model} · {connection.label}"
-
-        account_turn, session_id, prompt = await self._plan_account(
-            surface, runner, backend, session_id, prompt
+        model_name = getattr(turn.runner, "model", None)
+        surface.agent_model = (
+            model_name if isinstance(model_name, str) and model_name else turn.backend
         )
+        if turn.connection is not None:
+            surface.agent_model = f"{surface.agent_model} · {turn.connection.label}"
 
-        await self._run_session(
-            RunConfig(
-                surface=surface,
-                runner=runner,
-                repo=self._session_repo,
-                prompt=prompt,
-                session_id=session_id,
-                lounge_repo=self._lounge_repo,
-                ask_repo=self._ask_repo,
-                usage_repo=self._usage_repo,
-                registry=self._registry,
-                worktree_manager=self._worktree_manager,
-                backend_settings=self._settings,
-                codex_command=self._factory.codex_command,
-                claude_command=runner.command,
-                session_origin=CONSOLE_FRONTEND,
-                account_turn=account_turn,
-                result_sink=result_sink,
-            )
+        account_turn, turn.session_id, turn.prompt = await self._plan_account(
+            surface, turn.runner, turn.backend, turn.session_id, turn.prompt
+        )
+        await self._run_prepared(
+            surface,
+            turn,
+            origin=CONSOLE_FRONTEND,
+            account_turn=account_turn,
+            result_sink=result_sink,
         )
         failover = await self._finish_account_turn(surface, account_turn)
         # Opt-in failover (retry_on_exhaustion): rerun the same message once on
         # the next profile, as a Discord thread does. A second rejection just reports.
         if failover is not None and failover.retry and not _account_retry:
-            await self._run(
-                surface, user_prompt, _account_retry=True, result_sink=result_sink, ai=ai
-            )
+            await self._run(surface, prompt, _account_retry=True, result_sink=result_sink, ai=ai)
 
     async def _plan_account(
         self,

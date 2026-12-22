@@ -21,9 +21,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-import aiosqlite
-
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +70,7 @@ class PendingResumeRepository:
         Returns the row id of the inserted/replaced row.
         The UNIQUE constraint on thread_id means only the latest mark survives.
         """
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             cursor = await db.execute(
                 """
                 INSERT OR REPLACE INTO pending_resumes
@@ -98,9 +96,7 @@ class PendingResumeRepository:
         Rows outside the TTL are pruned in the same call so they don't
         accumulate indefinitely.
         """
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             # Prune expired rows first
             await db.execute(
                 """
@@ -134,12 +130,12 @@ class PendingResumeRepository:
 
     async def delete(self, row_id: int) -> None:
         """Delete a pending resume by its row id (call after processing)."""
-        async with pooled_connect(self._db_path) as db:
-            await db.execute("DELETE FROM pending_resumes WHERE id = ?", (row_id,))
-            await db.commit()
+        await sqlite_pool.execute_write(
+            self._db_path, "DELETE FROM pending_resumes WHERE id = ?", (row_id,)
+        )
 
     async def delete_by_thread(self, thread_id: int) -> None:
         """Delete a pending resume by thread id (alternative cleanup path)."""
-        async with pooled_connect(self._db_path) as db:
-            await db.execute("DELETE FROM pending_resumes WHERE thread_id = ?", (thread_id,))
-            await db.commit()
+        await sqlite_pool.execute_write(
+            self._db_path, "DELETE FROM pending_resumes WHERE thread_id = ?", (thread_id,)
+        )

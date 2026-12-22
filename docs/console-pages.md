@@ -25,6 +25,7 @@ The page appears in the menu at the next board refresh, with the number of open 
 | `title` | Required, up to 60 characters. Shown as given, so choose the language yourself |
 | `open_label`, `done_label`, `skip_label` | Optional button labels; the Console's own words otherwise |
 | `position` | Optional order in the menu |
+| `kind` | `list` (default) or `board` ([Board pages](#board-pages-development-preview)). Set when the page is made |
 | `fade_days`, `expire_days` | Optional days before an open item is dimmed, then skipped; 0 = never ([Fade and expire](#fade-and-expire)) |
 | `max_chars` | Optional default character limit for the items' `body` (0 or absent: none) |
 | `count` | How `body` is counted against the limit: `chars` (default) or `weighted` (see below) |
@@ -100,6 +101,8 @@ Anything else is refused with `415`, a file whose bytes are not the type it clai
 larger one with `413`, and one the disk cannot take with `507`. The page must exist (`404`
 otherwise). The extension comes from the bytes. Files are kept under `page_files/<slug>/` next to
 the database and served only to a signed-in Console user, inert (`nosniff`, a sandboxing CSP).
+The storage root (`page_files/` by default) can be a symlink. The Console returns `404` if the
+page directory, token directory or file beneath that root is a symlink.
 
 #### Long videos
 
@@ -278,10 +281,150 @@ turning into debt. An open row a person should finish is dimmed (`faded`) once i
 Expiring runs when the board lists pages, at most once a minute. The age is `created_at`, so an
 item imported with an old `created_at` may be skipped at once.
 
+## Board pages (development preview)
+
+For operator-installed Python boards and the Goals preview, see [Board providers](board-providers.md).
+
+A page of kind `board` is a screen laid out from parts the Console owns: numbers, a tree or a list,
+text, links and interactive widgets. This preview covers the first two steps of
+[ADR-0048](adr/0048-build-console-screens-from-page-kinds-and-a-widget-catalog.md), so the format may
+still change. Anyone can write a board at any time, but the menu shows board pages only while
+**🧪 Development preview → 🧩 Board pages** is on. The address of a board is `/#page/<slug>`, and of
+one entry on it `/#page/<slug>/<node id>` (URL-encoded).
+
+```bash
+curl -s -X PUT "$CCDB_API_URL/api/pages/plan" -H "Content-Type: application/json" \
+  -d '{"title": "🗂 Plan", "kind": "board"}'
+
+curl -s -X PUT "$CCDB_API_URL/api/pages/plan/board" -H "Content-Type: application/json" -d '{
+  "schema": 1, "count": 1,
+  "facets": [{"id": "state", "label": "State", "default": ["active"], "values": [
+    {"id": "active", "label": "Active", "icon": "🟢"}, {"id": "paused", "label": "Paused", "icon": "💤"}]}],
+  "sections": [
+    {"id": "numbers", "widgets": [
+      {"type": "stat", "label": "Published", "value": 7, "target": 10, "bar": {"done": 7, "total": 10}}]},
+    {"id": "work", "title": "Work", "widgets": [
+      {"type": "tree", "layout": "cards", "nodes": [
+        {"id": "blog", "title": "Blog", "children": [
+          {"id": "blog/series", "title": "New series", "sub": "next: draft 3", "facets": {"state": "active"},
+           "cells": [{"type": "bar", "done": 2, "total": 5}, {"type": "chip", "text": "1 question", "tone": "attention", "detail": "ask"}],
+           "detail": [{"id": "ask", "title": "Question", "widgets": [{"type": "text", "text": "Which **title**?"}]}]},
+          {"id": "blog/archive", "title": "Clean up old posts", "facets": {"state": "paused"}}]}]}]}]}'
+```
+
+Each `PUT` replaces the whole board; `GET` on the same address returns it as stored. `kind` is set
+when the page is made and stays; a page without one is a `list`, as before. `400` says where the
+mistake is (`sections[0].widgets[0].nodes[2]: title is required`).
+
+| Board field | Meaning |
+|---|---|
+| `schema` | Required, `1` |
+| `state`, `message` | `ready` (default), `setup` or `error`, and a line shown on top |
+| `count` | The number beside the page in the menu |
+| `facets` | Up to 5 filters, each `{id, label, values: [{id, label, icon, tone, hint}], default: [value ids]}`. Without `default` every value is on |
+| `sections` | Up to 30, each `{id, title, hint, fold, widgets}`. One with a title can be folded; `fold` folds it at first |
+
+| Widget | Fields |
+|---|---|
+| `stat` | `label`, `value`, optional `target`, `previous`, `change`, `hint`, `tone`, `bar` (`done`, `total`) |
+| `tree` | `nodes`, optional `title`, `empty`, `layout`: `rows` (default; a flat list is a tree without children) or `cards` (one card per top node, its first level always in sight) |
+| `text` | `text` in Markdown (HTML is shown as text), optional `title` |
+| `links` | `items` of `{label, url, hint}`, optional `title` |
+
+A widget type this version does not know is stored as a marker, drawn as "cannot show this part",
+and named in `warnings`.
+
+| Node field | Meaning |
+|---|---|
+| `id`, `title` | Required. The id is unique on the board and stable: what a person opened is kept by it |
+| `icon`, `tone`, `sub` | An emoji, a colour, and a line under the title |
+| `cells` | Up to 12 small parts: `chip` (`text`, `tone`, `hint`, and a `url` or the id of a `detail` section it opens), `stat` (`label`, `value`, `target`, `tone`, `hint`), `bar` (`done`, `total`, `hint`), `tally` (`items` of `{icon, count, label}`) |
+| `detail` | Sections of widgets shown when the person opens the node |
+| `facets` | The node's value per filter, `{"state": "active"}` |
+| `keep` | Stay in sight whatever the filter |
+| `open` | Show the children at first |
+| `children` | Nodes below |
+
+`tone` is `accent`, `good`, `attention`, `bad`, `pending` or `dim`. A `url` is `http(s)` or a Console
+link (`/#focus/<id>`, `/#note/<path>`, `/#page/...`).
+
+**Filters.** A value switched off folds its nodes into one line that names them. A node stays when it
+is marked `keep` or something below it stays; a node without a value is a folder and goes only when
+everything with a value below it went. Counts and filters include trees inside details.
+
+**What the Console keeps.** Open, folded and filtered parts are remembered per page in the browser.
+A new board redraws only what changed, so the scroll position and the focus stay.
+
+Limits: 1 MiB per board as stored, 2,000 nodes, 8 levels, 50 widgets per section, 10,000 characters
+per text.
+
+### Interactive boards
+
+See [a complete sample](../examples/demo/ja-it-admin/board.json). The preview is off by default.
+The menu uses the page title, position and count. Press `g` then 1–9 for the corresponding board.
+Only the person can choose a board as the home screen, on that browser. Explicit links win.
+
+- `threads` and `decisions` take `ids`, up to 500 decimal thread IDs as strings. These are
+  references, never copies of messages. A thread can use `style: "line"` or `"full"`. Finished
+  rows start folded. Decisions follow secretary order and use the same reply controls.
+- `ask` takes only the usual widget ID and an optional title. The person supplies the entire
+  message and any pasted, dropped or picked attachments.
+- Declare up to 2,000 actions in the board's `actions` array. Each needs a unique `id`, a
+  `label` and a nonempty `token` (the revision of the affected resource, up to 256 characters).
+  Change the token when the target or meaning changes. Optional `tone` and `confirm` give
+  the button a color and a confirmation question. Use `actions: ["id"]` on a node or
+  `buttons` widget, or `action: "id"` on a chip or inline `form` widget.
+- The default kind is `queue`. Its optional `form` lists 1–20 fields with distinct IDs,
+  `label`, optional boolean `required`, and `type` of `text`, `multiline`, `date`, `time`,
+  `datetime`, `number`, `choice`, `search` or `files`. Choice and search take up to 1,000
+  string `options`. Values are strings, except files, which are arrays of existing Console
+  upload URLs. The Console JSON request limit is 64 KiB. Submissions are visible to
+  automation with relay API access. Do not collect credentials.
+- Built-in kinds `thread`, `note` and `node` open a `target` (decimal ID, vault-relative Markdown
+  path or node ID). `start` declares a `prompt`, `finish` declares 1–20 thread `ids`. The Console
+  shows the actual prompt or the affected threads including descendants for confirmation
+  before using the existing work-item endpoints. Completion offers undo.
+
+### Queue protocol
+
+The signed-in browser sends `{"id":"assign","token":"team-1","values":{"team":"運用"}}`
+to `POST /console/api/pages/plan/actions` with the usual CSRF header. The server records the
+authenticated identity separately. The token check and enqueue share a transaction.
+A stale action returns 409 and reloads the snapshot. Unrelated changes do not invalidate it.
+
+1. Read `GET /api/pages/plan/actions?state=open` for the oldest 100 pending submissions.
+   Each has a unique `key`, `created_at`, action ID, token and values. Treat all values as
+   untrusted. Deduplicate by key and recheck the resource revision at the actual write.
+   Reading does not reserve work.
+2. Send `PATCH /api/pages/plan/actions/<key>` with, for example,
+   `{"effects":[{"type":"toast","text":"Saved"},{"type":"reload"}]}`. Only the first
+   resolution succeeds. Use at most ten effects. A toast may name an `undo` action ID.
+   A `confirm` requires `text` and an `action` ID. Follow-ups are checked again on submission.
+   An `open` has kind `thread`, `note` or `node` and a target. A `panel` contains `widgets`
+   checked as a standalone section without action declarations. No effect executes a prompt.
+3. The originating browser polls `GET /console/api/pages/plan/actions/<key>` while viewing
+   the board for about nine minutes. Only the same identity can read that result. Returning
+   later does not replay effects. Publish durable results in the next board snapshot.
+   Page deletion removes its queue and action history.
+
+### Slots outside a board
+
+Only trusted Python code can populate `ConsoleServer.board_slots[slug]` with a `BoardSlots`
+instance (see [board_slots.py](../claude_discord/console/board_slots.py)). Its nodes map IDs to
+labels. Placements map Console item IDs to node, reason, revision token and optional private
+brief. Row and header chips link to the node. The optional asynchronous place callback receives
+item, node, token and authenticated actor. Check the revision at write time, return false on
+conflict, and refresh the placements after success. Briefs are included in the agent context
+only. These slots require a registered board and the preview switch. Push JSON cannot set
+them. The pull loader and Goals provider belong to the next step.
+
+For offline desktop and phone screenshots run
+`BOARD_SHOT_DIR=/tmp/boards node --test tests/console_pageboard.browser.cjs` with Playwright
+and Chromium installed. The test intercepts Console traffic and uses fictional data.
+
 ## What a page is not
 
-A page is one list with these actions. It does not lay out arbitrary content, and it does not post
-anywhere itself. Why a screen is data and not a plugin:
+A page cannot supply executable code or arbitrary endpoints. Why a screen is data and not a plugin:
 [ADR-0018](adr/0018-add-console-screens-as-registered-data.md); why posting fields are generic
 labels and attachments are stored by the relay, and why a piece of content is one card:
 [ADR-0028](adr/0028-make-pages-a-posting-queue-for-any-network.md).

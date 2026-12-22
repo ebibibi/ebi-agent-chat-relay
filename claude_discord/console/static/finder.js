@@ -1,30 +1,34 @@
 // ⚡ Find a thread by describing it (#1921). Ctrl+K (⌘K) or the ⚡ button.
-// A cheap model turns the words into searches and ranks what they find; nothing is
-// stored and no thread is started. Without the model the plain search results show,
-// with a line saying so. ↑/↓ move between results, Enter opens, Escape closes.
+// A read-only AI agent looks for it the way an ordinary session would (#1972); nothing
+// is stored and no thread is started. Closing the dialog stops the agent. Without it the
+// plain search results show, with a line saying so. ↑/↓ move, Enter opens, Escape closes.
 "use strict";
 window.ConsoleFinder = (() => {
-  let panel, input, results, status, sequence = 0, returnFocus;
+  let panel, input, results, status, sequence = 0, returnFocus, running = false, ticker;
   const L = () => document.documentElement.lang === "ja" ? {
     button: "⚡", hint: "AIでスレッドを探す（Ctrl+K）", title: "⚡ スレッドを探す", close: "閉じる", find: "探す",
     placeholder: "例: 先週の freee の見積もりのやつ",
-    scope: "覚えていることを話し言葉で。AIが検索語に分けて探し、近いものを5件まで並べます。スレッドは作りません。",
-    loading: "探しています…（数十秒かかることがあります）", empty: "見つかりませんでした。別の言い方で探せます。",
-    terms: (t) => `検索した言葉: ${t.join("、")}`,
+    scope: "覚えていることを話し言葉で。AIが会話や記録を読んで探し、近いものを5件まで並べます。スレッドは作らず、何も書き換えません。",
+    loading: (s) => `🔎 AIが探しています… ${s}秒（1〜2分かかることがあります。閉じると中止します）`,
+    stop: "中止", empty: "見つかりませんでした。別の言い方で探せます。",
     model_unavailable: "AIが使えないため、ふつうの検索結果を表示しています。",
     model_failed: "AIの応答が得られなかったため、ふつうの検索結果を表示しています。",
     partial: "検索の一部が時間切れになりました。見つかった分だけ表示しています。",
   } : {
     button: "⚡", hint: "Find a thread with AI (Ctrl+K)", title: "⚡ Find a thread", close: "Close", find: "Find",
     placeholder: "e.g. last week's freee estimate thing",
-    scope: "Describe what you remember. AI turns it into searches and lists up to 5 close matches. No thread is created.",
-    loading: "Looking… (this can take a few tens of seconds)", empty: "Nothing found. Try describing it another way.",
-    terms: (t) => `Searched for: ${t.join(", ")}`,
+    scope: "Describe what you remember. An AI reads past conversations and records and lists up to 5 close matches. No thread is created and nothing is changed.",
+    loading: (s) => `🔎 AI is looking… ${s}s (this can take a minute or two; closing stops it)`,
+    stop: "Stop", empty: "Nothing found. Try describing it another way.",
     model_unavailable: "AI is not available, so these are plain search results.",
     model_failed: "AI did not answer, so these are plain search results.",
     partial: "Part of the search timed out. Showing what was found.",
   };
-  function close() { sequence++; panel.hidden = true; returnFocus?.focus({ preventScroll: true }); }
+  function stop() {
+    sequence++; clearInterval(ticker);
+    if (running) { running = false; api("/find/cancel", { method: "POST" }).catch(() => {}); }
+  }
+  function close() { stop(); panel.hidden = true; returnFocus?.focus({ preventScroll: true }); }
   function build() {
     const l = L();
     input = h("input", { id: "thread-finder-query", type: "search", maxlength: 500, autocomplete: "off",
@@ -74,17 +78,32 @@ window.ConsoleFinder = (() => {
       h("span", { class: "dim", text: [when, hit.item.project].filter(Boolean).join(" · ") }),
       hit.snippet ? h("span", { text: hit.snippet }) : null);
   }
+  function waiting(current) {
+    const l = L(), started = Date.now(), button = h("button", { type: "button", class: "btn", text: l.stop,
+      onclick: () => { stop(); status.textContent = ""; input.focus(); } });
+    const text = h("span", { text: l.loading(0) });
+    status.replaceChildren(text, " ", button);
+    clearInterval(ticker);
+    ticker = setInterval(() => {
+      if (current !== sequence) return clearInterval(ticker);
+      text.textContent = l.loading(Math.round((Date.now() - started) / 1000));
+    }, 1000);
+  }
   async function find() {
+    // A new find replaces the running one on the server; cancelling here could race it.
+    clearInterval(ticker);
     const current = ++sequence, query = input.value.trim(), l = L();
-    results.replaceChildren(); status.textContent = query ? l.loading : "";
+    results.replaceChildren(); status.textContent = "";
     if (!query) return;
+    running = true; waiting(current);
     try {
       const data = await api("/find", { method: "POST", body: { q: query } });
       if (current !== sequence || panel.hidden) return;
       status.textContent = [data.results.length ? "" : l.empty, data.notice ? l[data.notice] || "" : "",
-        data.partial ? l.partial : "", data.terms?.length ? l.terms(data.terms) : ""].filter(Boolean).join(" ");
+        data.partial ? l.partial : ""].filter(Boolean).join(" ");
       results.replaceChildren(...data.results.map(row));
     } catch (err) { if (current === sequence && !panel.hidden) status.textContent = err.message; }
+    finally { if (current === sequence) { running = false; clearInterval(ticker); } }
   }
   function wire() {
     const button = $("find-thread");
@@ -100,7 +119,8 @@ window.ConsoleFinder = (() => {
     if (panel && !panel.hidden) input.focus(); else show();
   });
   window.addEventListener("console-language-change", () => {
-    sequence++; panel?.remove(); panel = null;
+    if (panel) stop();
+    panel?.remove(); panel = null;
     const button = $("find-thread"), l = L();
     if (button) { button.title = l.hint; button.setAttribute("aria-label", l.hint); }
   });

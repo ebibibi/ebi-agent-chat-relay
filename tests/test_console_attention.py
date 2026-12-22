@@ -9,13 +9,11 @@ injects is not, and history re-derives the same rows without doubling them.
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_code_core.attention import SOURCE_BACKFILL, AttentionConfig
 from claude_code_core.attention_repo import AttentionRecorder, HumanActivityRepository
@@ -23,39 +21,27 @@ from claude_discord.console.attention import backfill_console, is_human_author, 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.conversations import CONSOLE_FRONTEND, ConversationRepository
 from claude_discord.console.host import ConsoleSessionHost
-from claude_discord.console.server import CSRF_HEADER, RESUME_PROMPT, ConsoleServer
-from claude_discord.console.surface import ConsoleFrontend
+from claude_discord.console.server import RESUME_PROMPT, ConsoleServer
 from claude_discord.console.uploads import with_attachments
-from claude_discord.console.work_repo import WorkItemRepository
-from claude_discord.database.frontend_thread_repo import FrontendThreadRepository
-from claude_discord.database.models import init_db
+from tests.console_http import console_api, console_http
+from tests.console_sessions import (
+    TOKEN,
+    WRITE,
+    FakeSessions,
+    backend_settings,
+    console_storage,
+    settle,
+    start_conversation,
+)
 
-TOKEN = "k" * 40
-WRITE = {"Authorization": f"Bearer {TOKEN}", CSRF_HEADER: "1"}
 WIDE = (datetime(2000, 1, 1, tzinfo=UTC), datetime(2100, 1, 1, tzinfo=UTC))
 
 
-class FakeSessions:
-    def __init__(self) -> None:
-        self.records: dict[int, SimpleNamespace] = {}
-
-    async def get(self, key: int) -> SimpleNamespace | None:
-        return self.records.get(key)
-
-
 async def _env(tmp_path, *, console_author: str | None = None, metering: bool = True):
-    db = str(tmp_path / "sessions.db")
-    await init_db(db)
-    work = WorkItemRepository(db)
-    await work.init_db()
-    conversations = ConversationRepository(db)
-    await conversations.init_db()
+    db, work, conversations, frontend = await console_storage(tmp_path)
     activity = HumanActivityRepository(db)
     await activity.init_db()
     recorder = AttentionRecorder(activity, AttentionConfig(console_author=console_author))
-    frontend = ConsoleFrontend(
-        conversations, FrontendThreadRepository(db), files_dir=tmp_path / "console_files"
-    )
     sessions = FakeSessions()
     runs: list = []
 
@@ -67,11 +53,7 @@ async def _env(tmp_path, *, console_author: str | None = None, metering: bool = 
         )
         return "s"
 
-    settings = MagicMock()
-    settings.current_backend = AsyncMock(return_value="claude")
-    settings.current_model = AsyncMock(return_value=None)
-    settings.current_effort = AsyncMock(return_value=None)
-    settings.repo = None
+    settings = backend_settings()
     host = ConsoleSessionHost(
         frontend=frontend,
         session_repo=sessions,
@@ -80,13 +62,7 @@ async def _env(tmp_path, *, console_author: str | None = None, metering: bool = 
         run_session=run_session,
         attention_recorder=recorder if metering else None,
     )
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     api.components = SimpleNamespace(attention_recorder=recorder)
     console = ConsoleServer(
         api,
@@ -104,23 +80,9 @@ async def _env(tmp_path, *, console_author: str | None = None, metering: bool = 
 @pytest.fixture
 async def env(tmp_path):
     built = await _env(tmp_path)
-    async with TestClient(TestServer(built.console.app)) as client:
+    async with console_http(built.console) as client:
         built.client = client
         yield built
-
-
-async def _settle(host: ConsoleSessionHost) -> None:
-    while host._tasks:
-        await asyncio.gather(*list(host._tasks))
-
-
-async def _start(env, title: str = "Plan Sunday") -> str:
-    created = await env.client.post("/console/api/items", json={"title": title}, headers=WRITE)
-    item = (await created.json())["item"]["id"]
-    started = await env.client.post(f"/console/api/items/{item}/start", json={}, headers=WRITE)
-    assert started.status == 201
-    await _settle(env.host)
-    return (await started.json())["item"]["id"]
 
 
 async def _rows(env):
@@ -167,12 +129,12 @@ def test_only_signed_in_people_are_human_authors(author: str, human: bool) -> No
 
 
 async def test_starting_and_replying_from_the_console_are_recorded(env) -> None:
-    item_id = await _start(env, "Plan Sunday")
+    item_id = await start_conversation(env, "Plan Sunday")
     replied = await env.client.post(
         f"/console/api/items/{item_id}/reply", json={"text": "and Monday?"}, headers=WRITE
     )
     assert replied.status == 202
-    await _settle(env.host)
+    await settle(env.host)
 
     rows = await _rows(env)
     assert [(r.frontend, r.char_count, r.author_id) for r in rows] == [
@@ -187,7 +149,7 @@ async def test_starting_and_replying_from_the_console_are_recorded(env) -> None:
 
 
 async def test_relay_injected_turns_are_not_recorded(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
     before = len(await _rows(env))
 
@@ -196,7 +158,7 @@ async def test_relay_injected_turns_are_not_recorded(env) -> None:
     await env.host.relay(key, "[MESSAGE FROM ANOTHER AI SESSION]", "thread 42", interrupt=False)
     resumed = await env.client.post(f"/console/api/items/{item_id}/resume", headers=WRITE)
     assert resumed.status == 202
-    await _settle(env.host)
+    await settle(env.host)
 
     assert len(await _rows(env)) == before
     assert any(run.prompt == RESUME_PROMPT for run in env.runs)
@@ -204,9 +166,9 @@ async def test_relay_injected_turns_are_not_recorded(env) -> None:
 
 async def test_the_console_author_setting_merges_with_the_chat_identity(tmp_path) -> None:
     built = await _env(tmp_path, console_author="123456789")
-    async with TestClient(TestServer(built.console.app)) as client:
+    async with console_http(built.console) as client:
         built.client = client
-        await _start(built)
+        await start_conversation(built)
 
     [row] = await _rows(built)
     assert row.author_id == "123456789"
@@ -230,9 +192,9 @@ async def test_a_console_reply_into_a_chat_thread_counts_under_that_thread(env) 
 async def test_metering_switched_off_records_nothing(tmp_path) -> None:
     built = await _env(tmp_path)
     built.recorder.config = AttentionConfig(enabled=False)
-    async with TestClient(TestServer(built.console.app)) as client:
+    async with console_http(built.console) as client:
         built.client = client
-        await _start(built)
+        await start_conversation(built)
 
     assert await _rows(built) == []
 
@@ -274,11 +236,11 @@ async def test_backfill_recovers_what_was_typed_and_nothing_else(tmp_path) -> No
 
 
 async def test_backfill_does_not_double_what_was_recorded_live(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     await env.client.post(
         f"/console/api/items/{item_id}/reply", json={"text": "more"}, headers=WRITE
     )
-    await _settle(env.host)
+    await settle(env.host)
 
     stats = await backfill_console(env.db, env.activity, since=WIDE[0], until=WIDE[1])
 
