@@ -40,6 +40,17 @@ or orange band naming the action, and acts only when let go past a third of its 
 of that it springs back. Swipe right outside the rows to open Menu and left to close it. Text
 fields, the note editor and sideways-scrolling code blocks keep their own drags.
 
+On screens 900 pixels wide or narrower, Focus folds its controls so the work itself stays in view:
+
+- **Filters & queue** opens the workspace, status, place and time filters, along with
+  🔁 Work through. The number on the button is how many of those four filters are in use.
+- The [guide card](#the-focus-guide) shows only its headline, such as your next move. **Details**
+  opens the reasons, the next step and the remaining sections; `(+N)` counts the entries in those
+  sections (family decisions and records to update).
+- Long next steps and reasons on the rows are cut to two lines, and long tags to one.
+
+Both buttons stay open or closed while the board refreshes, until you reload the page.
+
 Changing lists from Menu returns to the list. Drafts and pending uploads survive returning to
 a conversation and rotating the screen. Bulk completion controls appear after selecting a row.
 Desktop controls retain their existing layout.
@@ -156,7 +167,8 @@ Two modes hide everything but the conversation — the navigation, the list and 
 
 - **🎯 Focus** (the button in a thread's header, or `z`) shows the open thread full screen.
   Esc, ✕ Exit or leaving the thread returns to the full console.
-- **🔁 Work through** (the button in the Focus view's time bar) runs a queue: the threads you can
+- **🔁 Work through** (the button in the Focus view's time bar; on a phone, open
+  **Filters & queue** first) runs a queue: the threads you can
   act on here and now, in Focus order, narrowed to the time bucket chosen in that bar.
   Only parent and standalone conversations enter the queue; children and grandchildren stay
   with their parent, even when that parent is absent from the board. If a queued thread
