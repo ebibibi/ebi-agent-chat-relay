@@ -147,14 +147,30 @@ async def test_ordinary_unrelated_chat_is_explicitly_kept(repo):
     assert "Unrelated replies" in ask.call_args.args[0]
 
 
-@pytest.mark.parametrize("reply", [None, "", " \n\t"])
-async def test_no_answer_preserves_cards_and_retries_after_cooldown(
+@pytest.mark.parametrize(
+    "reply",
+    [
+        None,
+        "",
+        " \n\t",
+        "not json",
+        '{"resolved":true}',
+        "[]",
+        "valid closure with trailing text",
+        '{"resolved": []}\n\nPRIVATE trailing output',
+        '{"resolved": []}\n{"resolved": []}',
+    ],
+)
+async def test_unusable_answer_preserves_cards_and_retries_after_cooldown(
     repo, reply, caplog, monkeypatch
 ):
     card = await repo.put(
         123, parse_request(_good(), kind="waiting"), origin="mark", source_thread_id=123
     )
     stamp = (datetime.now(UTC) + timedelta(seconds=5)).isoformat()
+    if reply == "valid closure with trailing text":
+        reply = json.dumps({"resolved": [{"id": card.id, "evidence": "Completed"}]})
+        reply += "\n\nPRIVATE trailing output"
     ask = AsyncMock(return_value=reply)
     review = DecisionReviewer(
         repo,
@@ -170,6 +186,7 @@ async def test_no_answer_preserves_cards_and_retries_after_cooldown(
         assert await review.run_once([item]) == 0
     assert [r.id for r in await repo.list_open()] == [card.id]
     assert caplog.records
+    assert "PRIVATE" not in caplog.text
     assert all(r.levelno == logging.WARNING and r.exc_info is None for r in caplog.records)
     clock.return_value = 159.0
     assert await review.run_once([item]) == 0
@@ -181,7 +198,8 @@ async def test_no_answer_preserves_cards_and_retries_after_cooldown(
     assert await repo.list_open() == []
 
 
-async def test_no_answer_does_not_skip_other_threads(repo):
+@pytest.mark.parametrize("reply", [None, '{"resolved": []}\n\nExtra output'])
+async def test_unusable_answer_does_not_skip_other_threads(repo, reply):
     first = await repo.put(
         123, parse_request(_good(), kind="waiting"), origin="mark", source_thread_id=123
     )
@@ -192,7 +210,7 @@ async def test_no_answer_does_not_skip_other_threads(repo):
 
     async def answer(prompt):
         if f'"id": {first.id},' in prompt:
-            return None
+            return reply
         return json.dumps({"resolved": [{"id": second.id, "evidence": "Completed"}]})
 
     review = DecisionReviewer(
@@ -206,13 +224,13 @@ async def test_no_answer_does_not_skip_other_threads(repo):
     assert [r.id for r in await repo.list_open()] == [first.id]
 
 
-@pytest.mark.parametrize("reply", ["not json", '{"resolved":true}'])
-async def test_nonempty_invalid_answer_still_logs_an_error(repo, reply, caplog):
+@pytest.mark.parametrize("error", [RuntimeError("backend failed"), ValueError("backend failed")])
+async def test_unexpected_backend_failure_still_logs_an_error(repo, error, caplog):
     await repo.put(123, parse_request(_good(), kind="waiting"), origin="mark", source_thread_id=123)
     stamp = (datetime.now(UTC) + timedelta(seconds=5)).isoformat()
     review = DecisionReviewer(
         repo,
-        ask=AsyncMock(return_value=reply),
+        ask=AsyncMock(side_effect=error),
         read_messages=AsyncMock(
             return_value=[{"kind": "human", "content": "Completed", "created_at": stamp}]
         ),

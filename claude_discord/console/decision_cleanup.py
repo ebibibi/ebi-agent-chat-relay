@@ -83,9 +83,20 @@ class DecisionReviewer:
                     )
                     self._retry[thread] = time.monotonic() + 60
                     continue
-                result = json.loads(raw)
+                try:
+                    result = json.loads(raw)
+                except json.JSONDecodeError:
+                    result = None
                 if not isinstance(result, dict) or not isinstance(result.get("resolved"), list):
-                    raise ValueError("invalid decision review")
+                    # Free-form model output can be malformed or contain trailing text.
+                    # Never salvage a prefix: an ambiguous answer cannot settle a card.
+                    logger.warning(
+                        "console: decision review returned an invalid answer for thread %s; "
+                        "keeping cards and retrying later",
+                        thread,
+                    )
+                    self._retry[thread] = time.monotonic() + 60
+                    continue
                 known = {c.id: c for c in cards}
                 for answer in result["resolved"]:
                     if not isinstance(answer, dict):
