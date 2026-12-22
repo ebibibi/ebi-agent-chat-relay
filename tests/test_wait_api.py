@@ -159,3 +159,20 @@ async def test_503_when_waits_are_not_configured(api_notifications: Notification
         assert (await c.post("/api/waits", json=_body())).status == 503
         assert (await c.get("/api/waits")).status == 503
         assert (await c.delete("/api/waits/1")).status == 503
+
+
+@pytest.mark.parametrize("thread_id", [2**63, -(2**63) - 1])
+@pytest.mark.parametrize("method,path", [("get", "/api/waits"), ("delete", "/api/waits/1")])
+async def test_filter_rejects_out_of_range_thread_id(
+    client: TestClient, thread_id: int, method: str, path: str
+) -> None:
+    resp = await client.request(method, path, params={"thread_id": str(thread_id)})
+    assert resp.status == 400
+    assert "error" in await resp.json()
+
+
+@pytest.mark.parametrize("thread_id", [-(2**63), 2**63 - 1])
+async def test_filter_accepts_sqlite_integer_boundaries(client: TestClient, thread_id: int) -> None:
+    resp = await client.get("/api/waits", params={"thread_id": str(thread_id)})
+    assert resp.status == 200
+    assert (await resp.json())["waits"] == []

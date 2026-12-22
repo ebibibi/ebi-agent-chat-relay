@@ -93,6 +93,11 @@ def _optional_thread_id(request: web.Request) -> tuple[int | None, web.Response 
     if raw is None or raw == "":
         return None, None
     try:
-        return int(raw), None
+        thread_id = int(raw)
     except ValueError:
         return None, web.json_response({"error": "thread_id must be an integer"}, status=400)
+    if not -(2**63) <= thread_id < 2**63:
+        return None, web.json_response(
+            {"error": "thread_id must fit in a signed 64-bit integer"}, status=400
+        )
+    return thread_id, None
