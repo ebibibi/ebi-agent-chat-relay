@@ -20,6 +20,7 @@ from ..database.board_actions import ConflictError, effects_for, values_for
 from ..database.board_schema import BoardError, check_board, declaration
 from ..database.pages_repo import PageRepository
 from .board_preview import BOARDS
+from .http_helpers import error_response as _error
 from .unchanged import signed_response
 from .vault import VaultConflictError
 
@@ -141,7 +142,17 @@ class Runtime:
     async def available(self, slug: str) -> bool:
         return slug == self.builtin or await self.optional_boards()
 
+    def goal_event(self, thread_id, kind):
+        if thread_id is not None and self.server.goal_ask:
+            self.providers[self.builtin].advice.signal(thread_id, kind)
+
     async def tick(self):
+        try:
+            await self.providers[self.builtin].review_tick(
+                Context(self, self.builtin, "scheduler", "en")
+            )
+        except Exception:
+            log.exception("Goal review tick failed")
         for slug, p in self.providers.items():
             try:
                 if hasattr(p, "tick") and await BOARDS.active(self.server._settings_repo()):
@@ -207,6 +218,7 @@ class Runtime:
                 board = check_board(await provider.board(ctx))
                 self.counts[slug] = board.count
                 return signed_response({"board": board.body}, since=request.query.get("since"))
+            ctx.data["validating"] = True
             body = await request.json()
             if not isinstance(body, dict) or set(body) - {"id", "token", "values", "scope"}:
                 raise BoardError("invalid action")
@@ -250,15 +262,15 @@ class Runtime:
             self.menu_slots.pop(slug, None)
             return web.json_response({"effects": checked_effects(result)})
         except (ConflictError, VaultConflictError, web.HTTPConflict):
-            return web.json_response({"error": "stale action"}, status=409)
+            return _error("stale action", 409)
         except (BoardError, json.JSONDecodeError) as exc:
             log.warning("Invalid board or action for %s", slug)
             if request.method == "POST":
-                return web.json_response({"error": str(exc)}, status=400)
+                return _error(str(exc), 400)
         except Exception:
             log.error("Board %s failed", slug)
         if request.method == "POST":
-            return web.json_response({"error": "Provider failed"}, status=500)
+            return _error("Provider failed", 500)
         return signed_response(
             {"board": {"schema": 1, "state": "error", "sections": []}}, since=None
         )

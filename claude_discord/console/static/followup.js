@@ -35,7 +35,8 @@ window.ConsoleFollowup = (() => {
   let state = null;
   let loading = false;
   let tried = false; // one automatic load: a relay without the route is not asked on every redraw
-  let panel = null;
+  const picker = window.ConsolePanels.picker();
+  const { close } = picker;
 
   async function load() {
     if (loading) return;
@@ -44,16 +45,6 @@ window.ConsoleFollowup = (() => {
     loading = false;
     if (state && typeof render === "function") render();
   }
-
-  function close() {
-    if (!panel) return;
-    panel.remove();
-    panel = null;
-    document.removeEventListener("keydown", onKey, true);
-    document.removeEventListener("click", onOutside, true);
-  }
-  function onKey(e) { if (e.key === "Escape") { e.stopPropagation(); close(); } }
-  function onOutside(e) { if (panel && !panel.contains(e.target)) close(); }
 
   async function save(body) {
     const next = valid(await api(PATH, { method: "POST", body }));
@@ -92,16 +83,14 @@ window.ConsoleFollowup = (() => {
   }
 
   function show(btn) {
-    close();
     const s = S();
     let custom = Boolean(state.ai);
-    panel = h("div", { class: "backend-picker", role: "dialog", "aria-label": s.head });
+    picker.create(s.head);
     const chip = (on, text, onclick, disabled) => h("button", { type: "button", class: "chip" + (on ? " on" : ""),
       "aria-pressed": on ? "true" : "false", text, onclick, disabled });
     const draw = () => {
-      panel.replaceChildren(
-        h("div", { class: "bp-head" }, h("strong", { text: s.head }),
-          h("button", { class: "icon-btn", type: "button", "aria-label": "close", onclick: close, text: "×" })),
+      picker.element.replaceChildren(...[
+        picker.header(s.head),
         h("p", { class: "dim bp-note", text: s.title }),
         h("div", { class: "chips" },
           chip(state.enabled, s.on, () => save({ enabled: true }).then(draw).catch((e) => toast(e.message)), state.forced || !state.store),
@@ -116,17 +105,10 @@ window.ConsoleFollowup = (() => {
           }),
           chip(custom, s.custom, () => { custom = true; draw(); })),
         custom ? aiForm(s) : null,
-        custom ? h("p", { class: "dim bp-note", text: s.note }) : null);
+        custom ? h("p", { class: "dim bp-note", text: s.note }) : null].filter(Boolean));
     };
     draw();
-    document.body.append(panel);
-    const r = btn.getBoundingClientRect();
-    panel.style.top = `${Math.max(8, Math.min(r.bottom + 6, window.innerHeight - panel.offsetHeight - 8))}px`;
-    panel.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8))}px`;
-    setTimeout(() => {
-      document.addEventListener("keydown", onKey, true);
-      document.addEventListener("click", onOutside, true);
-    }, 0);
+    picker.mount(btn);
   }
 
   // The nav line; null until the first answer (or on a relay without the route).

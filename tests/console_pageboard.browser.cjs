@@ -4,10 +4,9 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_pageboard.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
 const SHOTS = process.env.BOARD_SHOT_DIR;
 
 const hostile = '<img src=x onerror="window.pwned=1">';
@@ -47,14 +46,7 @@ async function open(browser, viewport, {hash = '', board = sample(), pages, star
       {slug: 'plan', title: '🗂 企画ボード', open_count: 2, kind: 'board', board_version: `v/${server.version}`}])};
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.route('http://console.test/**', async (route) => {
-    const url = new URL(route.request().url());
-    const p = url.pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body: fs.readFileSync(path.join(root, file)), contentType:
-        file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
-    }
+  await routeConsole(page, async (route, {url, pathname: p}) => {
     let data = {};
     if (p.endsWith('/pages/plan/board')) {
       server.gets.push(url.search);
@@ -72,14 +64,9 @@ async function open(browser, viewport, {hash = '', board = sample(), pages, star
 }
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({path: path.join(SHOTS, name)}); };
 const node = (page, id) => page.locator(`[data-node="${id}"]`);
-async function withBrowser(t) {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
-  t.after(() => browser.close());
-  return browser;
-}
 
 test('A board opens from the menu and is drawn from data only', {timeout: 60000}, async (t) => {
-  const browser = await withBrowser(t);
+  const browser = await launchBrowser(t);
   const {page, server, errors} = await open(browser, {width: 1280, height: 900});
   const entry = page.locator('.nav-page', {hasText: '企画ボード'});
   await entry.click();
@@ -118,7 +105,7 @@ test('A board opens from the menu and is drawn from data only', {timeout: 60000}
 });
 
 test('Filters fold what they take away, and say so', {timeout: 60000}, async (t) => {
-  const browser = await withBrowser(t);
+  const browser = await launchBrowser(t);
   const {page, errors} = await open(browser, {width: 1280, height: 900}, {hash: '#page/plan'});
   await node(page, 'p:blog').waitFor();
   // Paused is off by default: one is folded, the kept one stays, and a folder of paused ones goes.
@@ -147,7 +134,7 @@ test('Filters fold what they take away, and say so', {timeout: 60000}, async (t)
 });
 
 test('A new board keeps what is open, the focus, the scroll and the parts that did not change', {timeout: 60000}, async (t) => {
-  const browser = await withBrowser(t);
+  const browser = await launchBrowser(t);
   const long = sample();
   long.sections[1].widgets[0].nodes[1].children = Array.from({length: 60}, (_, n) => project(`f:v${n}`, `動画 ${n}`, 'active'));
   const {page, server, errors} = await open(browser, {width: 1280, height: 700}, {hash: '#page/plan', board: long});
@@ -176,7 +163,7 @@ test('A new board keeps what is open, the focus, the scroll and the parts that d
 });
 
 test('A chip opens the details at its part, and a link goes to a node', {timeout: 60000}, async (t) => {
-  const browser = await withBrowser(t);
+  const browser = await launchBrowser(t);
   const {page, errors} = await open(browser, {width: 1280, height: 900}, {hash: `#page/plan/${encodeURIComponent('f:blog/box/z')}`});
   // The node is filtered out, inside a closed folder: the link brings it in sight.
   await node(page, 'f:blog/box/z').waitFor();
@@ -199,7 +186,7 @@ test('A chip opens the details at its part, and a link goes to a node', {timeout
 });
 
 test('A missing, empty or failing board says so and recovers', {timeout: 60000}, async (t) => {
-  const browser = await withBrowser(t);
+  const browser = await launchBrowser(t);
   const {page, server, errors} = await open(browser, {width: 1280, height: 900}, {hash: '#page/other'});
   await page.getByText('このページは見つかりません').waitFor();
   server.fail = true;
@@ -222,7 +209,7 @@ test('A missing, empty or failing board says so and recovers', {timeout: 60000},
 });
 
 test('It fits a phone, and English', {timeout: 60000}, async (t) => {
-  const browser = await withBrowser(t);
+  const browser = await launchBrowser(t);
   const {page, errors} = await open(browser, {width: 390, height: 844}, {hash: '#page/plan'});
   await node(page, 'p:blog').waitFor();
   await page.getByRole('button', {name: '要確認 1'}).click();
@@ -237,7 +224,7 @@ test('It fits a phone, and English', {timeout: 60000}, async (t) => {
 });
 
 test('Live board keeps typing, answers cards and dispatches declared values', async t => {
-  const browser = await withBrowser(t);
+  const browser = await launchBrowser(t);
   for (const width of [1280,390]) {
     const board = sample();
     board.sections[1].widgets[0].nodes.pop();
@@ -297,7 +284,7 @@ test('Live board keeps typing, answers cards and dispatches declared values', as
 });
 
 test('Only explicit confirmation runs a privileged operation; placements have a separate route',async t=>{
-  const browser=await withBrowser(t);
+  const browser=await launchBrowser(t);
   const board={schema:1,state:'ready',actions:[{id:'check',kind:'start',prompt:'Read the draft',label:'Inspect',token:'v1'}],
     sections:[{id:'one',widgets:[{id:'buttons',type:'buttons',actions:['check']},{id:'rows',type:'threads',style:'full',ids:['1']}]}]};
   const pages=()=>[{slug:'plan',kind:'board',title:'Plan',board_version:'v1',targets:{a:'Design',b:'Build'},
@@ -327,7 +314,7 @@ test('Only explicit confirmation runs a privileged operation; placements have a 
 });
 
 test('A keyboard shortcut opens the board; home is opt-in and a stale action reloads without retry',async t=>{
-  const browser=await withBrowser(t);
+  const browser=await launchBrowser(t);
   const board=sample();
   board.actions=[{id:'x',token:'v1',kind:'queue',label:'Save'}];
   board.sections.unshift({id:'control',widgets:[{id:'btn',type:'buttons',actions:['x']}]});
@@ -354,7 +341,7 @@ test('A keyboard shortcut opens the board; home is opt-in and a stale action rel
 });
 
 test('Finish includes descendants and offers undo',async t=>{
-  const browser=await withBrowser(t);
+  const browser=await launchBrowser(t);
   const action={id:'finish',kind:'finish',ids:['1'],label:'Finish group',token:'r1'};
   const board={schema:1,state:'ready',actions:[action],sections:[{id:'main',widgets:[
     {id:'rows',type:'threads',style:'line',ids:['1']},{id:'b',type:'buttons',actions:['finish']}]}]};
@@ -375,6 +362,10 @@ test('Finish includes descendants and offers undo',async t=>{
   });
   page.once('dialog',d=>{assert.match(d.message(),/Child/);return d.accept();});
   await page.getByRole('button',{name:'Finish group'}).click();
+  const handoff = page.locator('.handoff-dialog');
+  await handoff.getByRole('heading', {name:'Child'}).waitFor();
+  await handoff.getByRole('button', {name:'確認して完了'}).click();
+  await page.locator('.toast.undo').waitFor();
   const reopened=page.waitForResponse('**/items/t1/reopen');
   await page.locator('.toast.undo button.btn').click();
   await page.waitForFunction(()=>document.querySelector('.toast.undo')===null);

@@ -15,7 +15,13 @@ import discord
 
 from ..database.repository import SessionRepository
 from ..discord_ui.embeds import COLOR_INFO
-from ..session_sync import CliSession, extract_recent_messages, scan_cli_sessions
+from ..session_sync import (
+    THREAD_STYLE_CHANNEL,
+    THREAD_STYLE_MESSAGE,
+    CliSession,
+    extract_recent_messages,
+    scan_cli_sessions,
+)
 from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
 
 logger = logging.getLogger(__name__)
@@ -30,6 +36,32 @@ class SyncResult:
     skipped: int
 
 
+def _session_embed(session: CliSession, *, thread_name: str | None = None) -> discord.Embed:
+    """Parent messages show a short directory. Standalone threads include full context."""
+    on_parent = thread_name is not None
+    title = thread_name[:80] if thread_name is not None else "Imported CLI Session"
+    description = f"```\nclaude --resume {session.session_id}\n```"
+    if not on_parent:
+        description = (
+            "This thread is linked to a Claude Code CLI session.\n"
+            "Reply here to continue the conversation.\n\n" + description
+        )
+    embed = discord.Embed(
+        title=f"\U0001f5a5\ufe0f {title}", description=description, color=COLOR_INFO
+    )
+    if session.working_dir:
+        directory = session.working_dir.rsplit("/", 1)[-1] if on_parent else session.working_dir
+        embed.add_field(
+            name="Directory" if on_parent else "Working Directory",
+            value=f"`{directory}`",
+            inline=True,
+        )
+    if session.timestamp:
+        embed.add_field(name="Created", value=session.timestamp[:10], inline=True)
+    embed.set_footer(text=f"Session: {session.session_id[:8]}...")
+    return embed
+
+
 async def create_sync_thread(
     channel: discord.TextChannel,
     cli_session: CliSession,
@@ -41,28 +73,17 @@ async def create_sync_thread(
     - channel: Creates a standalone thread in the Threads panel.
     - message: Posts a summary embed, then creates a thread from it.
     """
-    if style == "message":
-        embed = discord.Embed(
-            title=f"\U0001f5a5\ufe0f {thread_name[:80]}",
-            description=f"```\nclaude --resume {cli_session.session_id}\n```",
-            color=COLOR_INFO,
-        )
-        if cli_session.working_dir:
-            dir_short = cli_session.working_dir.rsplit("/", 1)[-1]
-            embed.add_field(name="Directory", value=f"`{dir_short}`", inline=True)
-        if cli_session.timestamp:
-            embed.add_field(name="Created", value=cli_session.timestamp[:10], inline=True)
-        embed.set_footer(text=f"Session: {cli_session.session_id[:8]}...")
-
-        summary_msg = await channel.send(embed=embed)
+    name = f"\U0001f5a5 {thread_name}"
+    if style == THREAD_STYLE_MESSAGE:
+        summary_msg = await channel.send(embed=_session_embed(cli_session, thread_name=thread_name))
         return await summary_msg.create_thread(
-            name=f"\U0001f5a5 {thread_name}",
+            name=name,
             auto_archive_duration=THREAD_AUTO_ARCHIVE_MINUTES,
         )
 
     # Default: channel thread
     return await channel.create_thread(
-        name=f"\U0001f5a5 {thread_name}",
+        name=name,
         type=discord.ChannelType.public_thread,
         auto_archive_duration=THREAD_AUTO_ARCHIVE_MINUTES,
     )
@@ -84,16 +105,11 @@ async def post_recent_messages(
     if not recent:
         return
 
-    lines: list[str] = []
-    for msg in recent:
-        if msg.role == "user":
-            lines.append(f"**You:** {msg.content}")
-        else:
-            lines.append(f"**Claude:** {msg.content}")
-
     # Split into chunks that fit Discord's 2000 char limit
     chunk = ""
-    for line in lines:
+    for msg in recent:
+        speaker = "You" if msg.role == "user" else "Claude"
+        line = f"**{speaker}:** {msg.content}"
         candidate = f"{chunk}\n\n{line}" if chunk else line
         if len(candidate) > 1900:
             if chunk:
@@ -150,29 +166,8 @@ async def sync_cli_sessions(
             summary=cli_session.summary,
         )
 
-        # Post info embed inside the thread (for channel-style threads
-        # this is the main content; for message-style the embed is on
-        # the parent message so we skip the duplicate here)
-        if thread_style == "channel":
-            info_embed = discord.Embed(
-                title="\U0001f5a5\ufe0f Imported CLI Session",
-                description=(
-                    f"This thread is linked to a Claude Code CLI session.\n"
-                    f"Reply here to continue the conversation.\n\n"
-                    f"```\nclaude --resume {cli_session.session_id}\n```"
-                ),
-                color=COLOR_INFO,
-            )
-            if cli_session.working_dir:
-                info_embed.add_field(
-                    name="Working Directory",
-                    value=f"`{cli_session.working_dir}`",
-                    inline=True,
-                )
-            if cli_session.timestamp:
-                info_embed.add_field(name="Created", value=cli_session.timestamp[:10], inline=True)
-            info_embed.set_footer(text=f"Session: {cli_session.session_id[:8]}...")
-            await thread.send(embed=info_embed)
+        if thread_style == THREAD_STYLE_CHANNEL:
+            await thread.send(embed=_session_embed(cli_session))
 
         # Post recent conversation messages for context
         await post_recent_messages(thread, cli_sessions_path, cli_session.session_id)

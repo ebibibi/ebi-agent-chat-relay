@@ -13,12 +13,10 @@ window.ConsoleNight = (() => {
   let loadedAt = 0;
   let loading = null;
 
-  function lang() { return (typeof LANG !== "undefined" && LANG === "en") ? "en" : "ja"; }
-
   async function load(force = false) {
     if (!force && data && Date.now() - loadedAt < REFRESH_MS) return data;
     if (!loading) {
-      loading = api(`/night?lang=${lang()}`)
+      loading = api(`/night?lang=${templateLanguage()}`)
         .then((d) => { data = d; loadedAt = Date.now(); return d; })
         .catch(() => data) // no settings: the button falls back to nothing, notifications ring as before
         .finally(() => { loading = null; });
@@ -26,24 +24,14 @@ window.ConsoleNight = (() => {
     return loading;
   }
 
-  // Put the template into *box*: replace an empty box, else add it below what is there.
   async function insert(box) {
     const d = await load();
-    if (!d || !d.template) { toast(lang() === "ja" ? "テンプレートを読めませんでした" : "Could not load the template"); return; }
-    const text = box.value.trim() ? `${box.value.replace(/\s+$/, "")}\n\n${d.template}` : d.template;
-    box.value = text;
-    box.dispatchEvent(new Event("input", { bubbles: true }));
-    box.focus();
-    // Put the caret on the first blank to fill in, so typing replaces it.
-    const at = box.value.indexOf("［");
-    const blank = at >= 0 ? at : box.value.indexOf("[");
-    if (blank < 0) return;
-    const close = box.value.indexOf(at >= 0 ? "］" : "]", blank);
-    box.setSelectionRange(blank, close >= 0 ? close + 1 : blank);
+    if (!d || !d.template) { toast(templateLanguage() === "ja" ? "テンプレートを読めませんでした" : "Could not load the template"); return; }
+    insertReplyTemplate(box, d.template, { includeDraft: true });
   }
 
   function button(box) {
-    const label = lang() === "ja" ? "夜の指示テンプレートを入れる（送信はしません）" : "Insert the night-instruction template (does not send)";
+    const label = templateLanguage() === "ja" ? "夜の指示テンプレートを入れる（送信はしません）" : "Insert the night-instruction template (does not send)";
     return h("button", { class: "btn night", type: "button", title: label, "aria-label": label,
       onclick: (e) => { e.preventDefault(); insert(typeof box === "function" ? box() : box); }, text: "🌙" });
   }
@@ -70,7 +58,7 @@ window.ConsoleNight = (() => {
   }
 
   // -- the night shift (#1511) ---------------------------------------------------
-  const L = () => lang() === "ja" ? {
+  const L = () => templateLanguage() === "ja" ? {
     title: "🌙 夜番に任せたもの", none: "今夜AIに任せられるスレッドはありませんでした。判断が要るものは朝の1通に出ます。",
     wait: (s) => `${s}秒後に送ります。外したいものは ✕ を押してください。`, sent: "送りました。結果は朝の1通に出ます。",
     cancelAll: "全部取り消す", take: "外す", close: "閉じる", note: "最優先の指示",
@@ -98,14 +86,14 @@ window.ConsoleNight = (() => {
       e.state === "planned" ? h("button", { class: "icon-btn", type: "button", title: l.take, "aria-label": l.take,
         onclick: () => cancel(e.id), text: "✕" }) : null));
     panel.hidden = false;
-    panel.replaceChildren(
+    panel.replaceChildren(...[
       h("div", { class: "night-head" }, h("strong", { text: l.title }),
         h("button", { class: "icon-btn", type: "button", "aria-label": l.close, onclick: closePanel, text: "×" })),
       shift && shift.note ? h("div", { class: "dim", text: `${l.note}: ${shift.note}` }) : null,
       items.length ? h("ul", { class: "night-list" }, ...rows) : h("p", { text: l.none }),
       planned.length ? h("div", { class: "night-foot" }, h("span", { text: l.wait(left) }),
         h("button", { class: "btn", type: "button", onclick: () => cancel(null), text: l.cancelAll }))
-        : items.some((e) => e.state === "sent") ? h("p", { class: "dim", text: l.sent }) : null);
+        : items.some((e) => e.state === "sent") ? h("p", { class: "dim", text: l.sent }) : null].filter(Boolean));
     clearTimeout(timer);
     if (planned.length) timer = setTimeout(refreshShift, left > 0 ? Math.min(left * 1000 + 1500, 10000) : 5000);
   }
@@ -126,7 +114,7 @@ window.ConsoleNight = (() => {
   async function startShift(box) {
     const note = box.value.trim();
     try {
-      const res = await api("/night/shift", { method: "POST", body: { note: note || null, lang: lang() } });
+      const res = await api("/night/shift", { method: "POST", body: { note: note || null, lang: templateLanguage() } });
       if (note) { box.value = ""; box.dispatchEvent(new Event("input", { bubbles: true })); }
       if (!panel) {
         panel = h("section", { class: "night-panel", id: "night-panel", "aria-live": "polite" });

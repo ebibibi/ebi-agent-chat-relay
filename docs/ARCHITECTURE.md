@@ -109,9 +109,14 @@ constructs the selected implementation at the start of each turn:
 - the local backend executes Codex against a ccdb-owned OpenAI-compatible configuration; and
 - `AgUiBackend` sends `RunAgentInput` over HTTP and parses JSON server-sent events.
 
-`BackendSettings` resolves values in thread → global → environment order. Session IDs are only
-resumed when the stored backend matches the selected backend; native Claude, Codex, and remote
-AG-UI identifiers are not interchangeable.
+`BackendSettings` resolves values in thread → global → environment order. Console and Teams
+share the `SessionTurns` base class to prepare each turn and build `RunConfig`. Each host
+manages its own queue and message delivery.
+
+When the stored backend matches the selected backend, both hosts reuse the session ID and
+restore the saved working directory if present. They also assume legacy records with no backend
+are compatible. When the backends differ, they start a new session and include available
+conversation history in the prompt.
 
 Every CLI runner hands its launch (argv, environment, working directory) to
 `claude_code_core.execution.prepare_launch` immediately before spawning. The operator-selected

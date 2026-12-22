@@ -21,14 +21,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
+from itertools import islice
 from typing import Any
 
-from .request_files import FILES_MARKER, _attachment_url
-from .surface import FILES_ROUTE
+from .request_files import DeliveredFile, bot_attachments, console_links
 
 logger = logging.getLogger(__name__)
 
@@ -43,8 +42,6 @@ CACHE_SECONDS = 600
 #: Chat threads read at once, so a family of twenty does not fire twenty API reads together.
 PARALLEL_READS = 4
 
-_LINK = re.compile(r"\[([^\]\n]{1,200})\]\((/console/api/files/(\d+)/[0-9a-f]{32}/[^)\s]{1,300})\)")
-
 
 def _iso(value: Any) -> str:
     """ISO 8601 of a datetime, or the string as given (console rows store text)."""
@@ -52,66 +49,33 @@ def _iso(value: Any) -> str:
     return str(iso()) if callable(iso) else str(value or "")
 
 
-def bot_files(messages: Iterable[Any], *, thread_id: int, bot_id: int | None) -> list[dict]:
-    """Files the relay's own bot attached in a chat thread, newest first.
-
-    Webhook posts and other bots are skipped: the list is the relay's word that this
-    thread delivered the file. Only Discord's attachment hosts are accepted.
-    """
-    found: list[dict[str, Any]] = []
-    if bot_id is None:
-        return found
-    for message in messages:
-        author = getattr(message, "author", None)
-        if getattr(author, "id", None) != bot_id or getattr(message, "webhook_id", None):
-            continue
-        for attachment in getattr(message, "attachments", None) or []:
-            url = _attachment_url(getattr(attachment, "url", ""))
-            if url is None:
-                continue
-            size = getattr(attachment, "size", None)
-            found.append(
-                {
-                    "source": "file",
-                    "thread_id": str(thread_id),
-                    "name": str(getattr(attachment, "filename", "") or "file"),
-                    "url": url,
-                    "content_type": getattr(attachment, "content_type", None),
-                    "size": size if isinstance(size, int) else None,
-                    "at": _iso(getattr(message, "created_at", "")),
-                }
-            )
-            if len(found) >= MAX_FILES_PER_THREAD:
-                return found
+def _panel_files(thread_id: int, files: Iterable[DeliveredFile]) -> list[dict]:
+    found = []
+    for file in islice(files, MAX_FILES_PER_THREAD):
+        size = getattr(file.attachment, "size", None)
+        found.append(
+            {
+                "source": "file",
+                "thread_id": str(thread_id),
+                "name": file.name,
+                "url": file.url,
+                "content_type": getattr(file.attachment, "content_type", None),
+                "size": size if isinstance(size, int) else None,
+                "at": _iso(getattr(file.message, "created_at", "")),
+            }
+        )
     return found
+
+
+def bot_files(messages: Iterable[Any], *, thread_id: int, bot_id: int | None) -> list[dict]:
+    """Files the relay's own bot attached in a chat thread, newest first."""
+    return _panel_files(thread_id, bot_attachments(messages, bot_id))
 
 
 def console_files(thread_key: int, messages: Iterable[Any]) -> list[dict]:
-    """Files a Console conversation delivered (``📎 Files:`` messages), newest first."""
-    found: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for message in messages:
-        content = str(getattr(message, "content", "") or "")
-        if not content.startswith(FILES_MARKER):
-            continue
-        for name, url, owner in _LINK.findall(content):
-            if owner != str(thread_key) or not url.startswith(FILES_ROUTE) or url in seen:
-                continue
-            seen.add(url)
-            found.append(
-                {
-                    "source": "file",
-                    "thread_id": str(thread_key),
-                    "name": name,
-                    "url": url,
-                    "content_type": None,
-                    "size": None,
-                    "at": _iso(getattr(message, "created_at", "")),
-                }
-            )
-            if len(found) >= MAX_FILES_PER_THREAD:
-                return found
-    return found
+    """Files a Console conversation delivered, newest first."""
+    rows = ((str(getattr(m, "content", "") or ""), m) for m in messages)
+    return _panel_files(thread_key, console_links(thread_key, rows))
 
 
 def merge(files: list[dict], records: list[Any]) -> list[dict]:

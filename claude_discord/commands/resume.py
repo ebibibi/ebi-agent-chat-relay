@@ -17,6 +17,14 @@ import re
 from typing import Any
 
 from ..conversation_reach import ResumeSession, SessionOpener
+from ..session_sync import (
+    SETTING_SYNC_MIN_RESULTS,
+    SETTING_SYNC_SINCE_HOURS,
+    SETTING_SYNC_THREAD_STYLE,
+    THREAD_STYLE_CHANNEL,
+    VALID_THREAD_STYLES,
+    sync_limits,
+)
 from ..turn_ai import TurnAI
 from .registry import CONSOLE, CommandContext, CommandReply
 
@@ -188,24 +196,6 @@ async def resume_info_command(ctx: CommandContext, _args: str) -> CommandReply:
 # --- /sync-sessions and /sync-settings ---------------------------------------
 
 
-async def _sync_numbers(repo: Any) -> tuple[int, int]:
-    from ..cogs.session_manage import (
-        _DEFAULT_MIN_RESULTS,
-        _DEFAULT_SINCE_HOURS,
-        SETTING_SYNC_MIN_RESULTS,
-        SETTING_SYNC_SINCE_HOURS,
-    )
-
-    async def number(key: str, default: int) -> int:
-        raw = await repo.get(key) if repo is not None else None
-        return int(raw) if raw is not None and raw.isdigit() else default
-
-    return (
-        await number(SETTING_SYNC_SINCE_HOURS, _DEFAULT_SINCE_HOURS),
-        await number(SETTING_SYNC_MIN_RESULTS, _DEFAULT_MIN_RESULTS),
-    )
-
-
 def _cli_sessions_path(ctx: CommandContext) -> str | None:
     configured = ctx.service("cli_sessions_path")
     if isinstance(configured, str) and configured:
@@ -236,7 +226,7 @@ async def sync_sessions_command(ctx: CommandContext, _args: str) -> CommandReply
         return CommandReply(
             "The CLI sessions path is not configured (`CLI_SESSIONS_PATH`).", ok=False
         )
-    since_hours, min_results = await _sync_numbers(ctx.service("settings_repo"))
+    since_hours, min_results = await sync_limits(ctx.service("settings_repo"))
     found = await asyncio.to_thread(
         scan_cli_sessions, path, since_hours=since_hours, min_results=min_results
     )
@@ -283,8 +273,6 @@ _SYNC_USAGE = (
 
 def _parse_sync_settings(args: str) -> dict[str, str] | None:
     """``key=value`` words; None when one is not understood."""
-    from ..cogs.session_manage import _VALID_THREAD_STYLES
-
     wanted: dict[str, str] = {}
     for word in args.split():
         key, sep, value = word.partition("=")
@@ -293,7 +281,7 @@ def _parse_sync_settings(args: str) -> dict[str, str] | None:
             return None
         if key in ("since_hours", "min_results") and value.isdigit():
             wanted[key] = value
-        elif key == "thread_style" and value.lower() in _VALID_THREAD_STYLES:
+        elif key == "thread_style" and value.lower() in VALID_THREAD_STYLES:
             wanted[key] = value.lower()
         else:
             return None
@@ -302,13 +290,6 @@ def _parse_sync_settings(args: str) -> dict[str, str] | None:
 
 async def sync_settings_command(ctx: CommandContext, args: str) -> CommandReply:
     """Show or change what ``/sync-sessions`` imports."""
-    from ..cogs.session_manage import (
-        SETTING_SYNC_MIN_RESULTS,
-        SETTING_SYNC_SINCE_HOURS,
-        SETTING_SYNC_THREAD_STYLE,
-        THREAD_STYLE_CHANNEL,
-    )
-
     repo = ctx.service("settings_repo")
     wanted = _parse_sync_settings(args)
     if wanted is None:
@@ -322,7 +303,7 @@ async def sync_settings_command(ctx: CommandContext, args: str) -> CommandReply:
     }
     for name, value in wanted.items():
         await repo.set(keys[name], value)
-    since_hours, min_results = await _sync_numbers(repo)
+    since_hours, min_results = await sync_limits(repo)
     style = (await repo.get(SETTING_SYNC_THREAD_STYLE) if repo is not None else None) or (
         THREAD_STYLE_CHANNEL
     )

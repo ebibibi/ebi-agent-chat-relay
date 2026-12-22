@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from claude_discord.console import goals as gl
 from claude_discord.console.workspace import Workspace
-from tests.test_console_conversations import AUTH, WRITE
-from tests.test_console_conversations import env as conversation_env
+from tests.console_sessions import AUTH, WRITE, settle
+from tests.console_sessions import env as env
 from tests.test_console_workspace import notes as workspace_notes
 
-env = conversation_env
 notes = workspace_notes
 
 FOCUS = """# Focus
@@ -174,8 +173,6 @@ async def test_link_refuses_an_unknown_project(env, notes, tmp_path, monkeypatch
 
 
 async def test_work_started_from_a_goal_lands_under_it(env, notes, tmp_path, monkeypatch):
-    from tests.test_console_conversations import _settle
-
     setup(env, notes, tmp_path, monkeypatch)
     data = await (await env.client.get("/console/api/goals", headers=AUTH)).json()
     hire = data["goals"][1]
@@ -191,7 +188,7 @@ async def test_work_started_from_a_goal_lands_under_it(env, notes, tmp_path, mon
     )
     assert created.status == 201
     item = (await created.json())["item"]
-    await _settle(env.host)
+    await settle(env.host)
     assert item["thread_id"]
     data = await (await env.client.get("/console/api/goals", headers=AUTH)).json()
     placed = next(g for g in data["goals"] if g["id"] == hire["id"])
@@ -202,8 +199,6 @@ async def test_work_started_from_a_goal_lands_under_it(env, notes, tmp_path, mon
 async def test_goal_context_reaches_the_first_turn_and_every_reply(
     env, notes, tmp_path, monkeypatch
 ):
-    from tests.test_console_conversations import _settle
-
     setup(env, notes, tmp_path, monkeypatch)
     data = await (await env.client.get("/console/api/goals", headers=AUTH)).json()
     hire = data["goals"][1]
@@ -213,7 +208,7 @@ async def test_goal_context_reaches_the_first_turn_and_every_reply(
         json={"title": "Write the job ad", "start": True, "tags": [f"goal:{hire['id']}"]},
     )
     item = (await created.json())["item"]
-    await _settle(env.host)
+    await settle(env.host)
     first = env.runs[-1].prompt
     assert first.startswith("Write the job ad")
     assert "[GOAL CONTEXT]" in first
@@ -224,14 +219,12 @@ async def test_goal_context_reaches_the_first_turn_and_every_reply(
         f"/console/api/items/{item['id']}/reply", headers=WRITE, json={"text": "Shorter please"}
     )
     assert reply.status == 202
-    await _settle(env.host)
+    await settle(env.host)
     assert env.runs[-1].prompt.startswith("Shorter please")
     assert '"Hire someone"' in env.runs[-1].prompt
 
 
 async def test_goal_context_follows_the_project_and_the_parent(env, notes, tmp_path, monkeypatch):
-    from tests.test_console_conversations import _settle
-
     setup(env, notes, tmp_path, monkeypatch)
     created = await env.client.post(
         "/console/api/items",
@@ -239,7 +232,7 @@ async def test_goal_context_follows_the_project_and_the_parent(env, notes, tmp_p
         json={"title": "Fix the footer", "start": True, "workspace_path": "Work/Client/Website"},
     )
     item = (await created.json())["item"]
-    await _settle(env.host)
+    await settle(env.host)
     prompt = env.runs[-1].prompt
     assert 'goal "Launch the website" (active, due 2026-12-20)' in prompt
     assert "Done when: the client signs off" in prompt
@@ -252,7 +245,7 @@ async def test_goal_context_follows_the_project_and_the_parent(env, notes, tmp_p
         json={"title": "Check the links", "parent_id": item["id"], "start": True},
     )
     assert child.status == 201
-    await _settle(env.host)
+    await settle(env.host)
     assert '"Launch the website"' in env.runs[-1].prompt
 
     # A person's "no goal" removes the block.
@@ -262,20 +255,18 @@ async def test_goal_context_follows_the_project_and_the_parent(env, notes, tmp_p
     await env.client.post(
         f"/console/api/items/{item['id']}/reply", headers=WRITE, json={"text": "Next"}
     )
-    await _settle(env.host)
+    await settle(env.host)
     assert "[GOAL CONTEXT]" not in env.runs[-1].prompt
 
 
 async def test_no_goals_note_means_no_goal_context(env, notes, tmp_path, monkeypatch):
-    from tests.test_console_conversations import _settle
-
     setup(env, notes, tmp_path, monkeypatch, configured=False)
     await env.client.post(
         "/console/api/items",
         headers=WRITE,
         json={"title": "Fix the footer", "start": True, "workspace_path": "Work/Client/Website"},
     )
-    await _settle(env.host)
+    await settle(env.host)
     assert "[EBI WORKSPACE CONTEXT]" in env.runs[-1].prompt
     assert "[GOAL CONTEXT]" not in env.runs[-1].prompt
 

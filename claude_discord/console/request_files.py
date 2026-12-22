@@ -1,4 +1,4 @@
-"""The files a thread delivered, for the decision cards that ask the person to look at them.
+"""The files a thread delivered, for decision cards and the family deliverables panel.
 
 A console conversation keeps a delivered file as a message ``📎 Files:`` followed by
 Markdown links into :data:`~.surface.FILES_ROUTE`. A card that says "review the draft" is only
@@ -10,7 +10,9 @@ card at another thread's files or at an outside address.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from itertools import islice
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -23,21 +25,36 @@ MAX_FILES = 6
 _LINK = re.compile(r"\[([^\]\n]{1,200})\]\((/console/api/files/(\d+)/[0-9a-f]{32}/[^)\s]{1,300})\)")
 
 
-def delivered_files(thread_key: int, contents: Iterable[str]) -> list[dict[str, str]]:
-    """``{"name", "url"}`` of the files in *contents* (newest first), this thread's only."""
-    found: list[dict[str, str]] = []
+@dataclass(frozen=True, slots=True)
+class DeliveredFile:
+    """A verified link, with its source objects for the panel's extra metadata."""
+
+    name: str
+    url: str
+    message: Any
+    attachment: Any = None
+
+
+def console_links(thread_key: int, rows: Iterable[tuple[str, Any]]) -> Iterator[DeliveredFile]:
+    """Keep the newest occurrence of each URL in this thread's own file area."""
     seen: set[str] = set()
-    for content in contents:
+    for content, message in rows:
         if not content.startswith(FILES_MARKER):
             continue
         for name, url, owner in _LINK.findall(content):
             if owner != str(thread_key) or not url.startswith(FILES_ROUTE) or url in seen:
                 continue
             seen.add(url)
-            found.append({"name": name, "url": url})
-            if len(found) >= MAX_FILES:
-                return found
-    return found
+            yield DeliveredFile(name, url, message)
+
+
+def _card_files(files: Iterable[DeliveredFile]) -> list[dict[str, str]]:
+    return [{"name": f.name, "url": f.url} for f in islice(files, MAX_FILES)]
+
+
+def delivered_files(thread_key: int, contents: Iterable[str]) -> list[dict[str, str]]:
+    """Links on the decision card, newest first."""
+    return _card_files(console_links(thread_key, ((text, None) for text in contents)))
 
 
 async def files_for(conversations: Any, thread_key: int) -> list[dict[str, str]]:
@@ -69,24 +86,21 @@ def _attachment_url(raw: Any) -> str | None:
     return url
 
 
-def attachment_files(messages: Iterable[Any], *, bot_id: int | None) -> list[dict[str, str]]:
-    """``{"name", "url"}`` of the files this relay's own bot posted in a thread, newest first.
-
-    Only messages from *bot_id* itself, not from webhooks or other bots: a card is the
-    relay's word that the thread delivered these files. Only Discord's attachment hosts.
-    """
-    found: list[dict[str, str]] = []
+def bot_attachments(messages: Iterable[Any], bot_id: int | None) -> Iterator[DeliveredFile]:
+    """Accept only this bot's non-webhook messages on Discord attachment hosts."""
     if bot_id is None:
-        return found
+        return
     for message in messages:
         author = getattr(message, "author", None)
         if getattr(author, "id", None) != bot_id or getattr(message, "webhook_id", None):
             continue
         for attachment in getattr(message, "attachments", None) or []:
             url = _attachment_url(getattr(attachment, "url", ""))
-            if url is None:
-                continue
-            found.append({"name": str(getattr(attachment, "filename", "") or "file"), "url": url})
-            if len(found) >= MAX_FILES:
-                return found
-    return found
+            if url is not None:
+                name = str(getattr(attachment, "filename", "") or "file")
+                yield DeliveredFile(name, url, message, attachment)
+
+
+def attachment_files(messages: Iterable[Any], *, bot_id: int | None) -> list[dict[str, str]]:
+    """Discord attachments on the decision card, newest first."""
+    return _card_files(bot_attachments(messages, bot_id))

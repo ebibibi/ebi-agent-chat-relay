@@ -12,11 +12,9 @@ bytes prove, inert (``nosniff`` and a sandboxing CSP).
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from typing import Any, Protocol
-from urllib.parse import quote
 
 from aiohttp import web
 
@@ -28,6 +26,8 @@ from ..review_deck import (
     refusal,
     result_message,
 )
+from .http_helpers import error_response as _error
+from .http_helpers import stored_file_response
 
 logger = logging.getLogger(__name__)
 
@@ -40,10 +40,6 @@ class _Server(Protocol):
     ) -> web.Response: ...
 
     async def _attach_long_text(self, text: str) -> tuple[str, web.Response | None]: ...
-
-
-def _error(message: str, status: int) -> web.Response:
-    return web.json_response({"error": message}, status=status)
 
 
 class ReviewRoutes:
@@ -118,18 +114,6 @@ class ReviewRoutes:
         repo = self._repo()
         if repo is None:
             return _error("review decks are not available", 404)
-        token, name = request.match_info["token"], request.match_info["name"]
-        found = await asyncio.to_thread(repo.files.describe, FILES_SLUG, token, name)
-        path = None if found is None else repo.files.resolve(FILES_SLUG, token, found.name)
-        if found is None or path is None or found.kind != "image":
-            return _error("unknown file", 404)
-        return web.FileResponse(
-            path,
-            headers={
-                "Content-Type": found.mime,
-                "Content-Disposition": f"inline; filename*=UTF-8''{quote(found.name)}",
-                "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "default-src 'none'; sandbox",
-                "Cache-Control": "private, max-age=300",
-            },
+        return await stored_file_response(
+            request, repo.files, FILES_SLUG, images_only=True, allow_download=False
         )

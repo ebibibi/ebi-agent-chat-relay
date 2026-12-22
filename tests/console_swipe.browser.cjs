@@ -1,10 +1,9 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
-const fs=require('node:fs'),path=require('node:path');
-const root=path.resolve(__dirname,'../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 test('mobile swipes go back, finish or pin a row, and open or close the menu',async t=>{
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  const items=[{id:'t100',thread_id:'100',title:'A thread',status:'idle',bucket:'idle'}];
@@ -13,7 +12,8 @@ test('mobile swipes go back, finish or pin a row, and open or close the menu',as
  await page.route('http://console.test/**',async route=>{
   const name=new URL(route.request().url()).pathname;
   if(!['GET','HEAD'].includes(route.request().method()))writes.push(`${route.request().method()} ${name} ${route.request().postData()||''}`);
-  if(name==='/'||name.startsWith('/static/')){const file=name==='/'?'index.html':path.basename(name);return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});}
+  const asset = staticAsset(name);
+  if (asset) return route.fulfill(asset);
   const data=name.endsWith('/board')?{items,slots:{},places:[]}:name.endsWith('/messages')?{messages}:/\/(commands|children|defaults)$/.test(name)?{backend:'claude',model:'opus',effort:'high',backends:['claude'],models:[],efforts:['high'],skills:[]}:{};
   return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
  });

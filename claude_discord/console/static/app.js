@@ -23,10 +23,10 @@ const I18N = {
     paused_toast: "Paused", stopping: "Stopping…", resumed_toast: "Resumed",
     stop_transcript_not_saved: "The stop was accepted, but its transcript note was not saved. Check the bot log.",
     slots_hint: "Threads running now / the most that may run at once", slots_up: "Allow one more at once",
-    slots_down: "Allow one fewer at once", slots_set: (n) => `Up to ${n} at once`, restart_waiting: "🔄 Update waiting", restart_draining: "🔄 Restarting when the running turns finish", restart_restarting: "🔄 Restarting…", restart_after: (t) => `Restarts once nobody has used the bot for a while (after ${t})`, restart_now: "Restart now", restart_later: "In 1 hour", restart_now_toast: "Restarting as soon as the running turns finish", restart_later_toast: "Postponed by 1 hour", restart_hint: "A merged change needs a restart. It waits until nobody has used the bot for a while, so it never restarts under you. ", pinned_group: "📌 Working on now", standing_group: "📡 Always here", status_filter: "Status:", status_all: "All", pin: "Pin", unpin: "Pinned",
+    slots_down: "Allow one fewer at once", slots_set: (n) => `Up to ${n} at once`, restart_idle: "Accepting work until running, finishing and queued counts reach zero", restart_waiting: "🔄 Update waiting", restart_draining: "🔄 Restarting when the running turns finish", restart_restarting: "🔄 Restarting…", restart_after: (t) => `Restarts once nobody has used the bot for a while (after ${t})`, restart_now: "Restart now", restart_later: "In 1 hour", restart_now_toast: "Restarting as soon as the running turns finish", restart_later_toast: "Postponed by 1 hour", restart_hint: "A merged change needs a restart. It waits until nobody has used the bot for a while, so it never restarts under you. ", pinned_group: "📌 Working on now", standing_group: "📡 Always here", status_filter: "Status:", status_all: "All", pin: "Pin", unpin: "Pinned",
     pin_up: "Move pin up", pin_down: "Move pin down", pin_first: "Move pin to top", pin_last: "Move pin to bottom",
     pin_hint: "Pin as what you are working on now; pinned threads lead the work lists; Recent stays chronological (p)", capture_pin: "📌 Pin", capture_pin_hint: "Pin this request as what you are working on now (this one only)", hide_done_off: "✅ Showing done", hide_done_on: "✅ Done hidden",
-    hide_done_hint: "Hide or show finished items in every list (h)", hide_done_in_done: "The Done list always shows finished items", context_hint: (d) => `Context window used by the last turn: ${d}`, due_over: "overdue", due_in: (x) => `in ${x}`, u_min: "m", u_hour: "h", u_day: "d", focus_ready: "can do now", ready_now: "Can do now", ready_wait: "Waiting", ready_hint: "Whether you can act on this now (click to switch). Dashed: the AI's guess", ready_yours: "Your call. New activity in the conversation hands it back to the AI", ready_back_ai: "Back to the AI's call", focus_from: (d) => `from ${d}`, ai_guess: "AI guess", ai_set: "set by AI", series: (n) => `×${n}`, series_hint: (n) => `${n} items share this title; Focus shows only the newest`,
+    hide_done_hint: "Hide or show finished items in every list (h)", hide_done_in_done: "The Done list and explicit searches for finished items always show them", context_hint: (d) => `Context window used by the last turn: ${d}`, due_over: "overdue", due_in: (x) => `in ${x}`, u_min: "m", u_hour: "h", u_day: "d", focus_ready: "can do now", ready_now: "Can do now", ready_wait: "Waiting", ready_hint: "Whether you can act on this now (click to switch). Dashed: the AI's guess", ready_yours: "Your call. New activity in the conversation hands it back to the AI", ready_back_ai: "Back to the AI's call", focus_from: (d) => `from ${d}`, ai_guess: "AI guess", ai_set: "set by AI", series: (n) => `×${n}`, series_hint: (n) => `${n} items share this title; Focus shows only the newest`,
     guide_title: "🧭 Your next move", guide_unblocks: "▶ Once you answer, the agent carries on", guide_open: "Open",
     guide_reasons: { overdue: "overdue", due_soon: "due within 24h", priority: "high priority", asked: "the agent asked you", review: "a deliverable to review", action: "a step only you can do", error: "the last turn failed" },
     guide_calm: "🌿 Nothing needs you right now.", guide_calm_more: "You can stop here — what remains is moving on its own.",
@@ -34,8 +34,10 @@ const I18N = {
     guide_elsewhere: (n) => `Nothing to do here; ${n} item(s) need another place.`,
     guide_batches: "🧺 Decide together", guide_batch: (t, n) => `${t} — ${n} decisions`,
     guide_drift: "🔍 Records the Console could not write back", guide_task_open: (t) => `finished, but the Workspace task "${t}" is still open`, guide_record_stale: "finished after its project records were last updated",
-    me: "Inbox", candidate: "Done?", ai: "Running", todo: "To do", idle: "Idle", recent: "Recent", goals: "🧭 Goals", tree: "Tree", snoozed: "Snoozed", done: "Done",
+    me: "Inbox", candidate: "Done?", ai: "Running / waiting", todo: "To do", idle: "Idle", recent: "Recent", goals: "🧭 Goals", tree: "Tree", snoozed: "Snoozed", done: "Done",
     filter: "Filter…", capture: "+ Write down work, Ctrl+Enter to add (c) — lines after the first become a note", capture_ai: "+ Write down work, Ctrl+Enter hands it to AI (c) — lines after the first become a note",
+    social: "Post to social networks", social_settings: "Social destinations",
+    social_hint: "✏️ adds your own instructions for a network. Saved in this browser. The agent needs posting access to each network.",
     autostart: "AI starts right away", empty: "Nothing here. 🎉",
     activity: (n) => `⚙ Activity (${n})`, details: "Details",
     activity_hint: "Show or hide tool calls, status lines and automatic prompts",
@@ -63,7 +65,7 @@ const I18N = {
     sync_reconnecting: "Reconnecting", sync_auth_required: "Sign-in required",
     sync_server_error: "Server error", sync_render_error: "Page update error",
     st: { running: "running", waiting: "waiting for you", review: "to review", action: "your task",
-          error: "failed", candidate: "done? (AI thinks so)", done: "done", someday: "someday", todo: "to do", idle: "idle", standing: "always here" },
+          error: "failed", candidate: "done? (AI thinks so)", done: "done", someday: "someday", todo: "to do", auto_resume: "Waiting to resume automatically", idle: "idle", standing: "always here" },
     help: [["j / k", "next / previous"], ["Enter", "open"], ["Esc", "close"], ["e", "done"],
            ["1–4", "priority P0–P3"], ["s", "snooze until tomorrow"], ["c", "write down work"],
            ["r", "reply"], ["/", "filter"], ["h", "hide / show done"], ["p", "pin / unpin (working on now)"], ["z", "focus mode: only this thread (Esc leaves)"], ["n", "work-through queue: skip to the next"], ["g then f/o/i/c/a/u/t/w/d", "go to a view"], ["Ctrl+K", "⚡ find a thread with AI"], ["?", "this help"]],
@@ -79,10 +81,10 @@ const I18N = {
     paused_toast: "一時停止しました", stopping: "停止中…", resumed_toast: "再開しました",
     stop_transcript_not_saved: "停止は受け付けられましたが、履歴メモを保存できませんでした。ボットログを確認してください。",
     slots_hint: "いま実行中の数 / 同時に動かせる上限", slots_up: "同時に動かせる数を1つ増やす",
-    slots_down: "同時に動かせる数を1つ減らす", slots_set: (n) => `同時実行の上限を ${n} にしました`, restart_waiting: "🔄 更新待ち", restart_draining: "🔄 実行中の処理が終わったら再起動します", restart_restarting: "🔄 再起動しています…", restart_after: (t) => `しばらく誰も使っていないときに再起動します（${t} 以降）`, restart_now: "今すぐ再起動", restart_later: "1時間後に", restart_now_toast: "実行中の処理が終わり次第、再起動します", restart_later_toast: "再起動を1時間延ばしました", restart_hint: "マージされた変更の反映に再起動が必要です。使っている最中には再起動せず、しばらく誰も使っていないときに行います。", pinned_group: "📌 いまやってる", standing_group: "📡 常設", status_filter: "ステータス：", status_all: "すべて", pin: "ピン留め", unpin: "ピン中",
+    slots_down: "同時に動かせる数を1つ減らす", slots_set: (n) => `同時実行の上限を ${n} にしました`, restart_idle: "通常受付中。実行中・結果送信中・順番待ちがすべてゼロで再起動", restart_waiting: "🔄 更新待ち", restart_draining: "🔄 実行中の処理が終わったら再起動します", restart_restarting: "🔄 再起動しています…", restart_after: (t) => `しばらく誰も使っていないときに再起動します（${t} 以降）`, restart_now: "今すぐ再起動", restart_later: "1時間後に", restart_now_toast: "実行中の処理が終わり次第、再起動します", restart_later_toast: "再起動を1時間延ばしました", restart_hint: "マージされた変更の反映に再起動が必要です。使っている最中には再起動せず、しばらく誰も使っていないときに行います。", pinned_group: "📌 いまやってる", standing_group: "📡 常設", status_filter: "ステータス：", status_all: "すべて", pin: "ピン留め", unpin: "ピン中",
     pin_up: "ピンを上へ移動", pin_down: "ピンを下へ移動", pin_first: "ピンを一番上へ移動", pin_last: "ピンを一番下へ移動",
     pin_hint: "いまやってる目印。ピン留めは作業一覧の先頭に表示。「更新順」は日時順のままです（p）", capture_pin: "📌 ピン留め", capture_pin_hint: "この依頼を「いまやってる」としてピン留めします（この1件だけ）", hide_done_off: "✅ 完了も表示", hide_done_on: "✅ 完了を隠す中",
-    hide_done_hint: "完了したタスクを全部の一覧で隠す／表示する（h）", hide_done_in_done: "「完了」の一覧では常に表示します", context_hint: (d) => `直近のターンで使ったコンテキスト：${d}`, due_over: "超過", due_in: (x) => `あと${x}`, u_min: "分", u_hour: "時間", u_day: "日", focus_ready: "今すぐできる", ready_now: "今できる", ready_wait: "待ち", ready_hint: "いま手を付けられるか（クリックで切り替え）。点線はAIの見立て", ready_yours: "あなたの判断。会話に新しい動きがあればAIの見立てに戻ります", ready_back_ai: "AIの見立てに戻す", focus_from: (d) => `${d}〜`, ai_guess: "AIの見立て", ai_set: "AIが推定", series: (n) => `×${n}`, series_hint: (n) => `同じ名前のスレッド${n}件を、いちばん新しいものにまとめています`,
+    hide_done_hint: "完了したタスクを全部の一覧で隠す／表示する（h）", hide_done_in_done: "「完了」一覧と完了を指定した検索では常に表示します", context_hint: (d) => `直近のターンで使ったコンテキスト：${d}`, due_over: "超過", due_in: (x) => `あと${x}`, u_min: "分", u_hour: "時間", u_day: "日", focus_ready: "今すぐできる", ready_now: "今できる", ready_wait: "待ち", ready_hint: "いま手を付けられるか（クリックで切り替え）。点線はAIの見立て", ready_yours: "あなたの判断。会話に新しい動きがあればAIの見立てに戻ります", ready_back_ai: "AIの見立てに戻す", focus_from: (d) => `${d}〜`, ai_guess: "AIの見立て", ai_set: "AIが推定", series: (n) => `×${n}`, series_hint: (n) => `同じ名前のスレッド${n}件を、いちばん新しいものにまとめています`,
     guide_title: "🧭 今やる一手", guide_unblocks: "▶ 返すとAIが続きを進めます", guide_open: "開く",
     guide_reasons: { overdue: "期限超過", due_soon: "24時間以内に期限", priority: "優先度が高い", asked: "AIが質問中", review: "成果物の確認待ち", action: "本人しかできない作業", error: "直前のターンが失敗" },
     guide_calm: "🌿 今はあなたの操作は要りません。", guide_calm_more: "残りは自動で進んでいます。今日は終えて大丈夫。",
@@ -90,8 +92,10 @@ const I18N = {
     guide_elsewhere: (n) => `ここでできることはありません。別の場所で ${n} 件。`,
     guide_batches: "🧺 まとめて判断", guide_batch: (t, n) => `${t} — ${n}件の判断`,
     guide_drift: "🔍 記録を自動で直せなかった会話", guide_task_open: (t) => `会話では完了、Workspaceのタスク「${t}」は未完了`, guide_record_stale: "会話のあとにプロジェクトの記録が更新されていません",
-    me: "受信箱", candidate: "完了候補", ai: "実行中", todo: "やること", idle: "止まっている", recent: "更新順", goals: "🧭 目標", tree: "ツリー", snoozed: "スヌーズ中", done: "完了",
+    me: "受信箱", candidate: "完了候補", ai: "実行中・再開待ち", todo: "やること", idle: "止まっている", recent: "更新順", goals: "🧭 目標", tree: "ツリー", snoozed: "スヌーズ中", done: "完了",
     filter: "絞り込み…", capture: "＋ 思いついた仕事を書いて Ctrl+Enter（c）。2行目以降はメモ", capture_ai: "＋ 思いついた仕事を書いて Ctrl+Enter → AIが着手（c）。2行目以降はメモ",
+    social: "SNS群に投稿", social_settings: "SNS投稿先の設定",
+    social_hint: "✏️ で媒体ごとの指示を自由に書けます。このブラウザーに保存します。投稿には各SNSへの連携が必要です。",
     autostart: "AIがすぐ着手", empty: "ここには何もありません 🎉",
     activity: (n) => `⚙ 内部の動き（${n}）`, details: "詳細",
     activity_hint: "ツール実行・状態表示・自動プロンプトの表示／非表示",
@@ -119,7 +123,7 @@ const I18N = {
     sync_reconnecting: "再接続中", sync_auth_required: "再ログインが必要です",
     sync_server_error: "サーバーエラー", sync_render_error: "画面更新エラー",
     st: { running: "実行中", waiting: "あなたの返事待ち", review: "確認待ち", action: "あなたの作業",
-          error: "失敗", candidate: "完了候補（AI判断）", done: "完了", someday: "いつか", todo: "やること", idle: "止まっている", standing: "常設" },
+          error: "失敗", candidate: "完了候補（AI判断）", done: "完了", someday: "いつか", todo: "やること", auto_resume: "自動再開待ち", idle: "止まっている", standing: "常設" },
     help: [["j / k", "次 / 前"], ["Enter", "開く"], ["Esc", "閉じる"], ["e", "完了"],
            ["1〜4", "優先度 P0〜P3"], ["s", "明日までスヌーズ"], ["c", "仕事を書き留める"],
            ["r", "返信"], ["/", "絞り込み"], ["h", "完了を隠す／表示"], ["p", "ピン留め／解除（いまやってる）"], ["z", "集中モード：このスレッドだけ表示（Escで戻る）"], ["n", "連続処理：スキップして次へ"], ["g → f/o/i/c/a/u/t/w/d", "画面を移動"], ["Ctrl+K", "⚡ AIでスレッドを探す"], ["?", "このヘルプ"]],
@@ -137,7 +141,7 @@ let T = I18N[LANG];
 document.documentElement.lang = LANG;
 
 const STATUS_ICON = { running: "⚙️", waiting: "❓", review: "👀", action: "📋", error: "⚠️",
-  candidate: "🏁", done: "✅", someday: "💤", todo: "○", idle: "·", standing: "📡" };
+  candidate: "🏁", done: "✅", someday: "💤", todo: "○", auto_resume: "⏳", idle: "·", standing: "📡" };
 const VIEWS = [
   { key: "goals" }, { key: "focus", hot: true }, { key: "me", hot: true }, { key: "candidate" }, { key: "ai" }, { key: "todo" }, { key: "idle" },
   { sep: true }, { key: "recent" }, { key: "tree" }, { key: "snoozed" }, { key: "done" },
@@ -183,6 +187,25 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 const $ = (id) => document.getElementById(id);
+function templateLanguage() { return (typeof LANG !== "undefined" && LANG === "en") ? "en" : "ja"; }
+
+// Night instructions select the first blank anywhere. HTML briefs select only in the new text.
+function insertReplyTemplate(box, text, { includeDraft = false } = {}) {
+  const draft = box.value.trimEnd();
+  box.value = draft ? `${draft}\n\n${text}` : text;
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  box.focus();
+  const start = draft && !includeDraft ? draft.length + 2 : 0;
+  const ja = box.value.indexOf("［", start);
+  const at = ja >= 0 ? ja : box.value.indexOf("[", start);
+  if (at < 0) {
+    if (!includeDraft) box.setSelectionRange(box.value.length, box.value.length);
+    return;
+  }
+  const close = box.value.indexOf(ja >= 0 ? "］" : "]", at);
+  box.setSelectionRange(at, close >= 0 ? close + 1 : at);
+}
+
 function toast(msg) {
   const t = h("div", { class: "toast", role: "status", text: msg });
   showToast(t);
@@ -268,8 +291,11 @@ async function pollBoard() {
   const mine = pollStarted = Date.now();
   try { await refresh(); } finally { if (pollStarted === mine) pollStarted = 0; }
 }
+let boardAsked = 0, boardShown = 0;
 async function refresh() {
   let boardResponseReceived = false;
+  const mine = ++boardAsked;
+  const openWhenAsked = state.open;
   try {
     const allDone = wantsAllDone();
     // The signature is for one scope; switching scope must bring the whole list.
@@ -277,6 +303,9 @@ async function refresh() {
     // Changes apply to the list this request was made from; another refresh may replace it meanwhile.
     const base = state.items.slice();
     const data = await api(boardPath(allDone));
+    // Requests overlap: an answer older than the list on screen would undo it.
+    if (mine < boardShown) return;
+    boardShown = mine;
     if (data?.delta) {
       data.items = window.ConsoleBoardDelta.merge(base, data.delta);
       if (!data.items) { state.boardSig = ""; return refresh(); }
@@ -308,6 +337,11 @@ async function refresh() {
     state.boardSig = data.sig || null;
     state.serverCount = data.items.length;
     state.renderedAt = Date.now();
+    // The API keeps idle as the turn outcome. Give registered waits a distinct
+    // Console status for rows, family panels and filters on full and delta loads.
+    data.items = data.items.map((i) =>
+      i.status === "idle" && i.awaiting_job && !i.running && !i.queued && !i.paused_at
+        ? { ...i, status: "auto_resume" } : i);
     state.items = data.items;
     state.byId = new Map(data.items.map((i) => [i.id, i]));
     window.ConsoleSlots.onBoard(data.items);
@@ -329,7 +363,8 @@ async function refresh() {
       window.ConsoleBackend.loadDefaults();
       if (window.ConsolePush) window.ConsolePush.load();
     }
-    if (state.open && !state.byId.has(state.open)) state.open = null;
+    // An item opened since the request may be newer than this answer.
+    if (state.open === openWhenAsked && !state.byId.has(state.open)) state.open = null;
     // Whatever is on screen is being read.
     if (state.open && !document.hidden) markSeen(state.open);
     pruneSeen();
@@ -430,7 +465,10 @@ function visibleRows() {
   if (window.ConsoleBoards.active()) return []; // a board page draws itself (pageboard.js)
   const ungrouped = ungroupedRows();
   // Recent is a timeline: family regrouping would pull an older parent above its child.
-  const rows = chronologicalView() ? ungrouped : window.ConsoleFamily.groupRows(ungrouped);
+  // Grouping adds ancestors for context. Exclude finished ancestors before
+  // finding roots so a folded group cannot hide its remaining active child.
+  const rows = chronologicalView() ? ungrouped : window.ConsoleFamily.groupRows(
+    ungrouped, hidingDone() ? state.items.filter(i => i.bucket !== "done") : state.items);
   const pins = rows.filter(r => r.pinId);
   pins.forEach((row, index) => {
     row.pinFirst = index > 0 ? pins[0].pinId : null;
@@ -452,7 +490,8 @@ function ungroupedRows() {
   const strip = standing.length
     ? [{ group: T.standing_group, cls: "group standing-group" }, ...standing.map((item) => ({ item, depth: 0 }))]
     : [];
-  const shown = state.items.filter((i) => !isStanding(i) && matches(i) && !(hidingDone() && i.bucket === "done"));
+  const hide = hidingDone();
+  const shown = state.items.filter((i) => !isStanding(i) && matches(i) && !(hide && i.bucket === "done"));
   // The Workspace chips count the view before either filter; the status chips, after it.
   const WF = window.ConsoleWsFilter;
   const inView = isWideView() ? shown : shown.filter((i) => i.bucket === state.view);
@@ -533,8 +572,10 @@ function treeRows(items) {
 // The Done view always shows its items, and so does a query that asks for finished ones;
 // everywhere else the switch decides.
 function hidingDone() {
-  if (!state.hideDone || state.view === "done") return false;
-  return !window.ConsoleQuery.wantsDone(`${window.ConsoleViews.query() || ""} ${state.filter}`);
+  return state.hideDone && !explicitDone();
+}
+function explicitDone() {
+  return state.view === "done" || window.ConsoleQuery.wantsDone(`${window.ConsoleViews.query() || ""} ${state.filter}`);
 }
 async function togglePin(id) {
   const item = state.byId.get(id);
@@ -568,10 +609,11 @@ function setHideDone(on) {
 function syncHideDone() {
   const btn = $("hide-done");
   if (!btn) return;
-  const inDone = state.view === "done";
-  btn.textContent = state.hideDone ? T.hide_done_on : T.hide_done_off;
-  btn.classList.toggle("on", state.hideDone);
-  btn.setAttribute("aria-pressed", state.hideDone ? "true" : "false");
+  const inDone = explicitDone();
+  const active = state.hideDone && !inDone;
+  btn.textContent = active ? T.hide_done_on : T.hide_done_off;
+  btn.classList.toggle("on", active);
+  btn.setAttribute("aria-pressed", active ? "true" : "false");
   btn.disabled = inDone;
   btn.title = inDone ? T.hide_done_in_done : T.hide_done_hint;
 }
@@ -579,7 +621,6 @@ function syncHideDone() {
 // ---------------------------------------------------------------- render
 function render() {
   syncHash();
-  syncHideDone();
   window.ConsoleViews.syncSaveButton();
   renderNav();
   renderList();
@@ -589,7 +630,39 @@ function render() {
   syncBoardScope();
 }
 
+// A poll between press and click can detach the button under the finger.
+// Keep the whole menu stable (including scroll position and custom views)
+// until the native click runs. Never synthesize a click for a scroll.
+let navPointer = null, navPending = false, navRelease;
+function releaseNav() {
+  clearTimeout(navRelease);
+  navPointer = null;
+  if (navPending) renderNav();
+}
+$("nav-views").addEventListener("pointerdown", (e) => {
+  if (!e.isPrimary || e.button !== 0) return;
+  clearTimeout(navRelease);
+  navPointer = e.pointerId;
+}, true);
+window.addEventListener("pointerup", (e) => {
+  // Some touch browsers delay the compatibility mouse events. A drag
+  // that produces no click must also let the menu catch up.
+  if (e.pointerId === navPointer) navRelease = setTimeout(releaseNav, 500);
+}, true);
+window.addEventListener("pointercancel", (e) => {
+  if (e.pointerId === navPointer) releaseNav();
+}, true);
+window.addEventListener("blur", releaseNav);
+window.addEventListener("click", () => {
+  if (navPointer !== null) {
+    clearTimeout(navRelease);
+    navRelease = setTimeout(releaseNav, 0);
+  }
+}, true);
+
 function renderNav() {
+  if (navPointer !== null) { navPending = true; return; }
+  navPending = false;
   const counts = {};
   for (const i of state.items) counts[i.bucket] = (counts[i.bucket] || 0) + 1;
   counts.tree = state.items.filter((i) => i.bucket !== "done").length;
@@ -634,6 +707,7 @@ function renderNav() {
     window.ConsolePush ? window.ConsolePush.nav() : null,
     h("button", { class: "nav-auth", onclick: () => window.ConsoleAuth.showDevices() },
       h("span", { text: `🔑 ${window.ConsoleAuth.label}` })),
+    window.ConsoleAbout ? window.ConsoleAbout.nav() : null,
   ].filter(Boolean));
   $("view-title").textContent = window.ConsoleViews.title() ||
     (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]) || window.ConsoleBoards.title();
@@ -642,8 +716,32 @@ function renderNav() {
   if (!window.ConsoleSolo.active()) document.title = hot ? `(${hot}) Ebi AI Console` : "Ebi AI Console";
 }
 
+// Keep filtering and keyboard navigation on the full timeline. Only build
+// controls and sync bulk actions for rows actually displayed on the phone.
+const RECENT_BATCH = 40;
+let recentLimit = RECENT_BATCH;
+function mobileRecentRows(rows) {
+  if (!chronologicalView() || !matchMedia("(max-width: 900px)").matches) {
+    recentLimit = RECENT_BATCH;
+    return rows;
+  }
+  let count = 0, end = 0;
+  for (const [index, row] of rows.entries()) {
+    if (!row.item) continue;
+    if (++count <= recentLimit) end = index + 1;
+  }
+  if (count <= recentLimit) return rows;
+  const more = h("button", {
+    class: "btn recent-more", type: "button",
+    text: LANG === "ja" ? `さらに表示（残り${count - recentLimit}件）` : `Show more (${count - recentLimit} remaining)`,
+    onclick: () => { recentLimit += RECENT_BATCH; renderList(); },
+  });
+  return [...rows.slice(0, end), { node: h("li", {}, more) }];
+}
+
 function renderList() {
-  const rows = visibleRows();
+  syncHideDone();
+  const rows = mobileRecentRows(visibleRows());
   window.ConsoleBulk?.sync(rows);
   document.querySelector(".list-pane").classList.toggle("secretary-view", state.view === window.ConsoleSecretary.VIEW);
   document.querySelector(".list-pane").classList.toggle("board-view", window.ConsoleBoards.active());
@@ -680,7 +778,8 @@ function renderList() {
   window.ConsoleSecretary.replaceContent(list, ...nodes);
   window.ConsoleBulk?.toolbar();
   const empty = $("empty");
-  empty.hidden = rows.some((r) => r.item) || state.view === window.ConsoleSecretary.VIEW ||
+  empty.hidden = rows.some((r) => r.item) || Boolean(list.querySelector(".ws-focus, .ws-focus-plan")) ||
+    state.view === window.ConsoleSecretary.VIEW ||
     window.ConsoleBoards.active();
   empty.textContent = T.empty;
   const restored = anchor && [...list.querySelectorAll('.row')].find((row) => row.dataset.itemId === anchor.dataset.itemId && row.dataset.occurrence === anchor.dataset.occurrence);
@@ -702,11 +801,11 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
   const familyTag = family && depth > 1 ? h('span', {class:'tag', text:`↳ ${state.byId.get(item.parent_id)?.title || item.parent_id}`}) : null;
   if (familyTag) meta.push(familyTag);
   // In Recent, name the list the item lives in now, unless its status already says so.
-  if (state.view === "recent" && T[item.bucket] && T[item.bucket] !== T.st[item.status]) {
+  if (state.view === "recent" && item.bucket !== "ai" && T[item.bucket] && T[item.bucket] !== T.st[item.status]) {
     meta.push(h("span", { class: "tag where", text: T[item.bucket] }));
   }
   if (state.view !== "tree" && item.project) meta.push(h("span", { class: "tag", text: item.project }));
-  for (const tag of item.tags || []) {
+  for (const tag of window.ConsoleViews.rowTags(item)) {
     meta.push(window.ConsoleVideo.chip(item, tag) || h("span", { class: "tag label", title: `tag:${tag}`, text: `#${tag}` }));
   }
   // Threads the relay started on its own wear a chip and a tinted row (#started_by).
@@ -898,6 +997,18 @@ function headParts(item) {
   return parts;
 }
 
+async function shareBoard(item) {
+  const ja = LANG === "ja";
+  const question = ja
+    ? "一覧全体のタイトル、ID、日時、状態、優先度、親子関係とピン情報を、このスレッドのAIに1回だけ共有しますか？ 取得期限は5分です。取得後は取り消せません。"
+    : "Share all list titles, IDs, dates, statuses, priorities, parent links and pin positions with this thread’s AI once? It has five minutes to fetch them. Retrieval cannot be undone.";
+  if (!confirm(question + "\n" + item.title)) return;
+  try {
+    await api("/board/share/" + encodeURIComponent(item.thread_id) + (state.boardAllDone ? "?done=all" : ""), {method:"POST"});
+    toast(ja ? "5分以内にこのスレッドで一覧の検証を依頼してください" : "Ask this thread to test the list within five minutes.");
+  } catch (e) { toast(e.message); }
+}
+
 function drawerParts(item) {
   const pri = h("select", { onchange: (e) => patch(item.id, { priority: Number(e.target.value) }) },
     [0, 1, 2, 3].map((p) => h("option", { value: p, selected: item.priority === p, text: `P${p}` })));
@@ -917,6 +1028,8 @@ function drawerParts(item) {
   if (item.snoozed_until) snooze.push(h("button", { class: "btn", onclick: () => patch(item.id, { snoozed_until: null }), text: T.clear }));
 
   const actions = [];
+  if (item.thread_id) actions.push(h("button", { class: "btn share-board", type: "button",
+    text: LANG === "ja" ? "一覧をAIに1回共有" : "Share list with AI once", onclick: () => shareBoard(item) }));
   if (item.url) actions.push(h("a", { class: "btn", href: item.url, target: "_blank", rel: "noopener", text: T.open_chat }));
   return [
     h("div", { class: "controls" },
@@ -1153,6 +1266,7 @@ function fillMessages(container, { force = false, toBottom = false } = {}) {
 // The address of what is on screen; notes.js and review.js go back to it when they close.
 const viewHash = () => window.ConsoleBoards.active() ? window.ConsoleBoards.hash(state.view, state.open)
   : "#" + state.view + (state.open ? "/" + state.open : "");
+let syncedHash = location.hash, hashPending = false;
 function syncHash() {
   // A popped-out window keeps its own route (solo.js).
   if (window.ConsoleSolo.active()) return window.ConsoleSolo.syncHash();
@@ -1160,8 +1274,17 @@ function syncHash() {
   if (location.hash.startsWith("#note/")) return;
   // So does the review screen #review/… (review.js).
   if (location.hash.startsWith("#review/")) return;
+  if (hashPending) return;
   const target = viewHash();
+  if (location.hash !== target && location.hash !== syncedHash) {
+    // Someone just went to another address and its hashchange has not run yet: writing ours
+    // now would undo that. Look again once it has.
+    hashPending = true;
+    setTimeout(() => { hashPending = false; syncedHash = location.hash; syncHash(); }, 50);
+    return;
+  }
   if (location.hash !== target) history.replaceState(null, "", target);
+  syncedHash = target;
 }
 function readHash() {
   if (location.hash.startsWith("#review/")) return; // review.js opens its own screen
@@ -1172,6 +1295,7 @@ function readHash() {
   if (item) { state.open = item; state.selected = item; }
 }
 function setView(view) {
+  recentLimit = RECENT_BATCH;
   if (matchMedia("(max-width: 900px)").matches) {
     markSeen(state.open); state.open = null; state.drawerOpen = false;
   }
@@ -1231,9 +1355,9 @@ async function openItem(id, { keepScroll = false } = {}) {
   render();
   if (!keepScroll) revealSelection();
   let item = state.byId.get(id);
-  if (!item && state.boardAllDone === false) {
-    // Linked but not on the polled board: an old finished item. Fetch all, then look again.
-    state.fetchAllFor = id;
+  if (!item) {
+    // Not on the board: just started, or an old finished item the poll leaves out. Fetch, look again.
+    if (state.boardAllDone === false) state.fetchAllFor = id;
     await refresh();
     if (state.open !== id) return;
     item = state.byId.get(id);
@@ -1319,6 +1443,92 @@ async function startItem(id) {
     openItem(data.item.id);
   } catch (err) { toast(err.message); }
 }
+// Goals and Focus share one live form, including its upload tray. Keep a goal
+// visible on other lists while it is selected so placement is never implicit.
+const goalDraftKey = "capture-goal-draft";
+let goalChoices = null;
+let ownsGoalDraft = false;
+function saveGoalDraft() {
+  if (!ownsGoalDraft) return;
+  const text = $("capture-input").value, goal = $("capture-goal").value;
+  try {
+    if (text || goal) sessionStorage.setItem(goalDraftKey, JSON.stringify({text, goal}));
+    else sessionStorage.removeItem(goalDraftKey);
+  } catch {}
+}
+function clearGoalDraft() {
+  $("capture-goal").value = "";
+  saveGoalDraft();
+  const action = goalChoices;
+  ownsGoalDraft = false;
+  goalChoices = null;
+  if (document.querySelector(".goal-capture")) syncGoalCapture(action);
+  else syncGoalCapture();
+}
+// A live draft wins. If it collides with a stored one, leave the latter
+// untouched until the active request has been accepted.
+function restoreGoalDraft(action, field, goal) {
+  const input = $("capture-input");
+  const key = id => JSON.stringify(["board-draft", "goals-preview", "", action.id, action.token, id]);
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(goalDraftKey) || "null");
+    ownsGoalDraft = !saved;
+    if (capturePending || input.value || goal || $("capture-pin").checked || $("capture-social")?.checked ||
+        window.ConsoleWorkspace?.path() || window.ConsolePaste.ready(CAPTURE)?.length !== 0) return goal;
+    const text = saved?.text ?? sessionStorage.getItem(key("text"));
+    const target = sessionStorage.getItem(key("target"));
+    if (!text && !saved?.goal && !target) return goal;
+    input.value = text || "";
+    grow(input);
+    goal = saved ? saved.goal : field?.goal_ids[field.options.indexOf(target)] || "";
+    ownsGoalDraft = true;
+    if (!saved) {
+      sessionStorage.setItem(goalDraftKey, JSON.stringify({text: input.value, goal}));
+      sessionStorage.removeItem(key("text"));
+      sessionStorage.removeItem(key("target"));
+    }
+  } catch { /* Storage may be unavailable. The live form still works. */ }
+  return goal;
+}
+// Collapse after click, never between pointerdown and click on the board.
+document.addEventListener("focusin", e => {
+  if (e.target.closest?.(".goal-capture #capture")) {
+    e.target.closest(".goal-capture").classList.add("goal-writing");
+  }
+});
+document.addEventListener("click", e => {
+  if (!e.target.closest?.("#capture,#workspace-capture")) {
+    document.querySelector(".goal-writing")?.classList.remove("goal-writing");
+  }
+});
+function syncGoalCapture(action) {
+  const pane = document.querySelector(".list-pane");
+  const select = $("capture-goal");
+  const field = action?.form?.find(f => f.id === "target");
+  // Older providers still need their own form to resolve display labels.
+  const shared = Boolean(action && (!field || field.goal_ids));
+  pane.classList.toggle("goal-capture", shared);
+  if (!shared) pane.classList.remove("goal-writing");
+  if (shared && goalChoices !== action) {
+    goalChoices = action;
+    let goal = select.value;
+    const ids = field?.goal_ids || [];
+    const label = field?.label || T.goals;
+    const options = ids.map((value, i) => h("option", {value, text: field.options[i]}));
+    if (!ownsGoalDraft) goal = restoreGoalDraft(action, field, goal);
+    select.setAttribute("aria-label", label);
+    select.replaceChildren(h("option", {value:"", text:label}), ...options);
+    if (goal && !ids.includes(goal)) {
+      select.append(h("option", {value:goal, text:document.documentElement.lang === "ja" ? "目標を選び直してください" : "Choose a goal again"}));
+    }
+    select.value = goal;
+    select.setCustomValidity(goal && !ids.includes(goal) ? select.selectedOptions[0].text : "");
+    saveGoalDraft();
+  }
+  select.hidden = !select.value && !(shared && field);
+  return shared;
+}
+
 // Capture submission is locked before the first await, including attachment preparation.
 let capturePending = false;
 function setCapturePending(pending) {
@@ -1337,6 +1547,8 @@ async function capture(text) {
     // First line is the title; anything after it is the note.
     const [first, ...rest] = text.split("\n");
     const body = { title: first.trim().slice(0, 200), start };
+    const goal = $("capture-goal")?.value;
+    if (goal) body.tags = ["goal:" + goal];
     if ($("capture-pin").checked) body.pinned = true;
     const workspacePath = window.ConsoleWorkspace?.path();
     if (workspacePath) body.workspace_path = workspacePath;
@@ -1345,9 +1557,18 @@ async function capture(text) {
     const files = window.ConsolePaste.ready(CAPTURE);
     if (files === null) { toast(T.paste_wait); return false; }
     if (files.length) body.files = files;
-    const prepared = await window.ConsolePaste.prepareText(text, files);
-    if (prepared.text !== text) body.note = prepared.text;
-    if (prepared.files.length) body.files = prepared.files;
+    const social = $("capture-social")?.checked ? window.ConsoleSocial : null;
+    if (social) {
+      if (!social.targets().length) { social.edit(); return false; }
+      if (!window.confirm(social.confirmText(files.length) + "\n\n" + text)) return false;
+      const post = await social.request(text, files, window.ConsolePaste.prepareText);
+      Object.assign(body, { title: post.title, note: post.note });
+      if (post.files.length) body.files = post.files;
+    } else {
+      const prepared = await window.ConsolePaste.prepareText(text, files);
+      if (prepared.text !== text) body.note = prepared.text;
+      if (prepared.files.length) body.files = prepared.files;
+    }
     const data = await api("/items", { method: "POST", body });
     accepted = true;
     // A Workspace picked for this capture applies to it only; the next one starts unresolved.
@@ -1355,6 +1576,7 @@ async function capture(text) {
     window.ConsolePaste.clear(CAPTURE);
     // The pin is for this request only, like the Workspace pick.
     $("capture-pin").checked = false;
+    if ($("capture-social")) $("capture-social").checked = false;
     const started = Boolean(data.item.thread_id);
     await refresh();
     // Stay on the view the user is on; the toast says where it went. Select it only when it
@@ -1377,6 +1599,10 @@ function syncCapture() {
   $("capture-start").checked = autostart();
   $("capture-input").placeholder = autostart() ? T.capture_ai : T.capture;
   $("capture-send").textContent = T.send;
+  $("capture-social-label").textContent = T.social;
+  $("social-settings").textContent = "⚙️ " + T.social_settings;
+  $("social-edit").title = T.social_settings;
+  $("social-edit").setAttribute("aria-label", T.social_settings);
   $("capture-pin-label").textContent = T.capture_pin;
   $("capture-pin-label").parentElement.title = T.capture_pin_hint;
 }
@@ -1386,6 +1612,7 @@ function move(delta) {
   if (!rows.length) return;
   let i = rows.findIndex((r) => r.item.id === state.selected);
   i = i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + delta));
+  if (chronologicalView() && i >= recentLimit) recentLimit = i + RECENT_BATCH;
   state.selected = rows[i].item.id;
   if (state.open) openItem(state.selected);
   else { renderList(); revealSelection(); }
@@ -1428,6 +1655,10 @@ function setLanguage(language) {
   refresh();
 }
 function wire() {
+  $("social-settings").onclick = $("social-edit").onclick = window.ConsoleSocial.edit;
+  $("capture-social").onchange = e => {
+    if (e.target.checked && !window.ConsoleSocial.targets().length) window.ConsoleSocial.edit();
+  };
   $("language-select").value = LANG;
   $("language-select").addEventListener("change", e => setLanguage(e.target.value));
   $("filter").placeholder = T.filter;
@@ -1447,8 +1678,8 @@ function wire() {
   const submitCapture = () => {
     const input = $("capture-input");
     const text = input.value.trim();
-    if (!text) return;
-    capture(text).then((ok) => { if (ok) { input.value = ""; grow(input); } });
+    if (!text || !$("capture-goal").reportValidity()) return;
+    capture(text).then((ok) => { if (ok) { input.value = ""; clearGoalDraft(); grow(input); } });
   };
   window.ConsolePaste.attach($("capture-input"), CAPTURE, $("capture-tray"));
   $("capture-attach").replaceWith(window.ConsolePaste.button(CAPTURE), window.ConsoleNight.shiftButton($("capture-input")));
@@ -1457,7 +1688,12 @@ function wire() {
   for (const type of ["drop", "paste"]) $("capture").addEventListener(type, (e) => {
     if (capturePending) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
-  $("capture-input").addEventListener("input", (e) => grow(e.target));
+  $("capture-input").addEventListener("input", (e) => { grow(e.target); saveGoalDraft(); });
+  $("capture-goal").addEventListener("change", e => {
+    e.target.setCustomValidity("");
+    if (!e.target.value && state.view !== "goals") e.target.hidden = true;
+    saveGoalDraft();
+  });
   $("capture-input").addEventListener("keydown", (e) => {
     if (isSendKey(e)) { e.preventDefault(); submitCapture(); }
   });
@@ -1500,7 +1736,7 @@ function wire() {
       case "1": case "2": case "3": case "4": if (id) patch(id, { priority: Number(e.key) - 1 }); break;
       case "s": if (id) patch(id, { snoozed_until: snoozeTarget("tomorrow").toISOString() }); break;
       case "c": $("capture-input").focus(); break;
-      case "h": setHideDone(!state.hideDone); break;
+      case "h": if (!explicitDone()) setHideDone(!state.hideDone); break;
       case "r": if ($("reply")) $("reply").focus(); break;
       case "z": window.ConsoleZen.toggle(); break;
       case "n": if (window.ConsoleZen.active() === "queue") window.ConsoleZen.skip(); else return; break;

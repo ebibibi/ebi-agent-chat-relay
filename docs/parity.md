@@ -18,8 +18,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 48 | 49 | 44 |
-| ❌ gap | 2 | 1 | 5 |
+| ✅ works | 48 | 51 | 44 |
+| ❌ gap | 4 | 1 | 7 |
 | ➖ n/a | 0 | 0 | 1 |
 
 **Discord only** (0): .
@@ -58,6 +58,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Mark the outcome (candidate, waiting, review, action) 🧪 | ✅ | ✅ | ✅ |
 | Complete and archive a conversation 🧪 | ✅ | ✅ | ✅ |
 | Update the project notes after a conversation is completed (ADR-0044) | ✅ | ✅ | ✅ |
+| Define an outcome, plan with AI and mark a goal achieved without a notes provider | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
+| Run, pause and retry registered routines and inspect run history | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Bring a goal tree scope's notes up to date, one project at a time (ADR-0047) | ✅ | ✅ | ✅ |
 | Receive upgrades after a merge (`/upgrade`) 🧪 | ✅ | ✅ | ✅ |
 | React to an external event (docs-sync, docs-translate) 🧪 | ✅ | ✅ | ✅ |
@@ -67,6 +69,10 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Answer a decision request card | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Review a deck of visual checks | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 
+- **Define an outcome, plan with AI and mark a goal achieved without a notes provider** on Discord: Managing Console goals requires the Goals screen.
+- **Define an outcome, plan with AI and mark a goal achieved without a notes provider** on Teams: Managing Console goals requires the Goals screen.
+- **Run, pause and retry registered routines and inspect run history** on Discord: The chat scheduler handles prompts. Routine controls require Console access.
+- **Run, pause and retry registered routines and inspect run history** on Teams: Routine controls and history require Console access.
 - **Post project links when a conversation starts** on Teams: A Teams conversation has no title to match a project against, so no conversation.started event is raised for it.
 - **Answer a decision request card** on Discord: Cards are shown and answered in the Console only; Discord shows the marker.
 - **Answer a decision request card** on Teams: Cards are shown and answered in the Console only.

@@ -39,10 +39,13 @@ from typing import Any
 
 import aiosqlite
 
+from claude_code_core import sqlite_pool
+from claude_code_core.async_tasks import map_limited
 from claude_code_core.child_env import strip_transport_credentials
 from claude_code_core.runner import resolve_cli_argv
-from claude_code_core.sqlite_pool import connect as pooled_connect
 
+from ..background import BackgroundWorker, repeat
+from ..timestamps import now_timestamp, parse_timestamp
 from .work_repo import DEFAULT_PRIORITY, READINESS_NOW, READINESS_WAITING
 
 logger = logging.getLogger(__name__)
@@ -194,10 +197,6 @@ that fits no entry get null.
 _JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 
 
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 @dataclass(frozen=True)
 class TriageResult:
     """What the model answered for one item."""
@@ -260,24 +259,20 @@ class TriageRepository:
         return self._db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.executescript(_SCHEMA)
             have = {row[1] for row in await db.execute_fetchall("PRAGMA table_info(ai_triage)")}
             for name, kind in _ADDED_COLUMNS:
                 if name not in have:
                     await db.execute(f"ALTER TABLE ai_triage ADD COLUMN {name} {kind}")
-            await db.commit()
 
     async def all(self) -> dict[str, Triage]:
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            rows = await db.execute_fetchall("SELECT * FROM ai_triage")
+        rows = await sqlite_pool.fetch_rows(self._db_path, "SELECT * FROM ai_triage")
         return {r["item_id"]: _to_triage(r) for r in rows}
 
     async def many(self, item_ids: Iterable[str]) -> dict[str, Triage]:
         """The rows of *item_ids* only: the board does not need the ones of old items."""
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT * FROM ai_triage WHERE item_id IN (SELECT value FROM json_each(?))",
                 (json.dumps(list(item_ids)),),
@@ -285,15 +280,13 @@ class TriageRepository:
         return {r["item_id"]: _to_triage(r) for r in rows}
 
     async def get(self, item_id: str) -> Triage | None:
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            rows = list(
-                await db.execute_fetchall("SELECT * FROM ai_triage WHERE item_id = ?", (item_id,))
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path, "SELECT * FROM ai_triage WHERE item_id = ?", (item_id,)
+        )
         return _to_triage(rows[0]) if rows else None
 
     async def save(self, item_id: str, result: TriageResult, *, basis: str, model: str) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO ai_triage (item_id, priority, due_at, reason, next_step, ready,"
                 " ready_at, waiting_for, place, minutes, needs_human, video_idea, video_title,"
@@ -326,10 +319,9 @@ class TriageRepository:
                     else None,
                     basis,
                     model,
-                    _now(),
+                    now_timestamp(),
                 ),
             )
-            await db.commit()
 
     async def pin(
         self,
@@ -343,7 +335,7 @@ class TriageRepository:
         """A human set these fields: the model's guess no longer applies to them."""
         if not priority and not due and not place and not video:
             return
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO ai_triage (item_id, pinned_priority, pinned_due, pinned_place,"
                 " pinned_video) VALUES (?, ?, ?, ?, ?) ON CONFLICT(item_id) DO UPDATE SET"
@@ -353,7 +345,6 @@ class TriageRepository:
                 " pinned_video = MAX(pinned_video, excluded.pinned_video)",
                 (item_id, int(priority), int(due), int(place), int(video)),
             )
-            await db.commit()
 
 
 def _to_triage(row: aiosqlite.Row) -> Triage:
@@ -395,6 +386,19 @@ def _load_points(raw: str | None) -> tuple[str, ...]:
 # -- the model -------------------------------------------------------------
 
 
+def prompt_messages(messages: Sequence[tuple[str, str]]) -> str:
+    """Keep the most recent conversation within the shared prompt budget."""
+    lines = [
+        f"[{who}] {' '.join(text.split())[:MAX_MESSAGE_CHARS]}"
+        for who, text in messages[-MAX_MESSAGES:]
+        if text.strip()
+    ]
+    body = "\n".join(lines)
+    if len(body) > MAX_PROMPT_CHARS:
+        body = "…" + body[-MAX_PROMPT_CHARS:]
+    return body or "(no messages)"
+
+
 def build_prompt(
     *,
     title: str,
@@ -409,20 +413,12 @@ def build_prompt(
     *workspace* lists Ebi Workspace entries as (path, one-line description); when given,
     the model also says which entry the work belongs to.
     """
-    lines = [
-        f"[{who}] {' '.join(text.split())[:MAX_MESSAGE_CHARS]}"
-        for who, text in messages[-MAX_MESSAGES:]
-        if text.strip()
-    ]
-    body = "\n".join(lines)
-    if len(body) > MAX_PROMPT_CHARS:
-        body = "…" + body[-MAX_PROMPT_CHARS:]
     return _PROMPT.format(
         now=now.astimezone().strftime("%Y-%m-%d %H:%M (%a)"),
         title=" ".join(title.split())[:200] or "(untitled)",
         status=status,
         places=", ".join(sorted({p for p in places if p})[:MAX_KNOWN_PLACES]) or "(none yet)",
-        messages=body or "(no messages)",
+        messages=prompt_messages(messages),
     ) + (_WORKSPACE_PROMPT.format(entries=_workspace_lines(workspace)) if workspace else "")
 
 
@@ -457,8 +453,8 @@ def _short(value: Any) -> str:
     return " ".join(str(value or "").split())[:MAX_NOTE_CHARS]
 
 
-def parse_reply(raw: str, *, now: datetime) -> TriageResult | None:
-    """The model's JSON, validated; None when it is not usable."""
+def reply_object(raw: str) -> dict[str, Any] | None:
+    """Extract the model's JSON object even when it is wrapped in prose."""
     match = _JSON_OBJECT.search(raw or "")
     if not match:
         return None
@@ -466,7 +462,13 @@ def parse_reply(raw: str, *, now: datetime) -> TriageResult | None:
         data = json.loads(match.group(0))
     except json.JSONDecodeError:
         return None
-    if not isinstance(data, dict):
+    return data if isinstance(data, dict) else None
+
+
+def parse_reply(raw: str, *, now: datetime) -> TriageResult | None:
+    """The model's JSON, validated; None when it is not usable."""
+    data = reply_object(raw)
+    if data is None:
         return None
     priority = data.get("priority")
     if isinstance(priority, bool) or not isinstance(priority, int | float):
@@ -594,16 +596,6 @@ async def ask_model(
 # -- the board -------------------------------------------------------------
 
 
-def _parse_ts(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
-
 def apply_triage(
     items: Iterable[dict[str, Any]], rows: dict[str, Triage], *, now: datetime | None = None
 ) -> list[dict[str, Any]]:
@@ -641,7 +633,7 @@ def apply_triage(
                 new["place"] = row.place
                 new["place_by"] = "ai"
             if row.due_at and not item.get("due_at") and not row.pinned_due:
-                due = _parse_ts(row.due_at)
+                due = parse_timestamp(row.due_at)
                 new["due_at"] = row.due_at
                 new["due_by"] = "ai"
                 new["overdue"] = (
@@ -753,8 +745,8 @@ def human_readiness(item: dict[str, Any]) -> bool | None:
     if value not in (READINESS_NOW, READINESS_WAITING):
         return None
     if item.get("thread_id"):
-        set_at = _parse_ts(item.get("readiness_at"))
-        activity = _parse_ts(item.get("last_activity_at"))
+        set_at = parse_timestamp(item.get("readiness_at"))
+        activity = parse_timestamp(item.get("last_activity_at"))
         if set_at is None or (activity is not None and activity > set_at):
             return None
     return value == READINESS_NOW
@@ -768,7 +760,7 @@ def actionable(row: Triage | None, *, now: datetime) -> bool:
     """
     if row is None or row.ready is None or row.ready:
         return True
-    ready_at = _parse_ts(row.ready_at)
+    ready_at = parse_timestamp(row.ready_at)
     return ready_at is not None and ready_at <= now
 
 
@@ -790,7 +782,7 @@ def focus_score(item: dict[str, Any], *, now: datetime) -> int | None:
     ):
         return None
     score = (3 - int(item.get("priority", DEFAULT_PRIORITY))) * 100
-    due = _parse_ts(item.get("due_at"))
+    due = parse_timestamp(item.get("due_at"))
     if due is not None:
         left = due - now
         if left < timedelta(0):
@@ -825,7 +817,7 @@ def _basis(item: dict[str, Any]) -> str:
     return f"{PROMPT_VERSION}|{stamp}|{item.get('status')}"
 
 
-class Triager:
+class Triager(BackgroundWorker):
     """Triages items with new activity, a few per pass, in the background."""
 
     def __init__(
@@ -853,7 +845,6 @@ class Triager:
         self._on_workspace = on_workspace
         self._review_requests = review_requests
         self._failed: dict[str, tuple[str, float]] = {}
-        self._task: asyncio.Task[None] | None = None
 
     def due(self, items: Iterable[dict[str, Any]], rows: dict[str, Triage]) -> list[dict[str, Any]]:
         """The items to triage this pass, most recently active first."""
@@ -885,13 +876,9 @@ class Triager:
                 workspace = await self._workspace_index()
             except Exception:
                 logger.exception("console triage: Workspace index unavailable")
-        gate = asyncio.Semaphore(self._concurrency)
-
-        async def one(item: dict[str, Any]) -> bool:
-            async with gate:
-                return await self._triage(item, places, workspace)
-
-        results = await asyncio.gather(*(one(i) for i in batch))
+        results = await map_limited(
+            batch, self._concurrency, lambda item: self._triage(item, places, workspace)
+        )
         if self._review_requests is not None:
             try:
                 await self._review_requests(items)
@@ -940,19 +927,9 @@ class Triager:
         return True
 
     def start(self, board: Callable[[], Awaitable[list[dict[str, Any]]]], interval: float) -> None:
-        async def loop() -> None:
-            while True:
-                try:
-                    await self.run_once(await board())
-                except Exception:
-                    logger.exception("console triage: pass failed")
-                await asyncio.sleep(interval)
+        async def run() -> None:
+            await self.run_once(await board())
 
-        self._task = asyncio.ensure_future(loop())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
+        self._task = asyncio.ensure_future(
+            repeat(run, lambda: interval, logger, "console triage: pass failed")
+        )

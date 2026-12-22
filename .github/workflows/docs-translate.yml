@@ -1,23 +1,61 @@
 name: Documentation Translation (All Languages)
 
 on:
-  release:
-    types: [published]
-  workflow_dispatch:  # Manual trigger from GitHub UI
+  push:
+    branches: [main]
+    paths:
+      - README.md
+      - CONTRIBUTING.md
+      - docs/guide/*.md
+      - docs/goals.md
+      - docs/merge-events.md
+      - docs/translations.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: docs-translate-main
+  cancel-in-progress: false
 
 jobs:
   trigger-docs-translate:
-    # Full translation runs for minor/major releases (X.Y.0) only; every merge
-    # is published as a patch release and docs-sync already keeps ja current.
-    if: github.event_name == 'workflow_dispatch' || endsWith(github.event.release.tag_name, '.0')
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, x64]
     steps:
-      - name: Trigger full translation via Discord webhook
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compare all locales with English on main
+        id: plan
+        run: |
+          python3 scripts/docs_translation.py pending > "$RUNNER_TEMP/docs-pending"
+          if test -s "$RUNNER_TEMP/docs-pending"; then
+            cat "$RUNNER_TEMP/docs-pending" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          else
+            python3 scripts/docs_translation.py check
+          fi
+
+      - name: Request translation unless a PR is already open
+        if: steps.plan.outputs.pending == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           WEBHOOK_URL: ${{ secrets.DOCS_SYNC_WEBHOOK_URL }}
         run: |
-          # Full translation to all languages (ja, zh-CN, ko, es, pt-BR, fr)
-          curl -s -o /dev/null -w "%{http_code}" \
-            -H "Content-Type: application/json" \
-            -d '{"content":"🔄 docs-sync-translate"}' \
-            "$WEBHOOK_URL"
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --author "$GITHUB_REPOSITORY_OWNER" \
+            --state open --search 'head:docs-sync/translations-' --json url --jq '.[].url')
+          if test -n "$open"; then
+            echo "Awaiting merge: $open" >> "$GITHUB_STEP_SUMMARY"
+          else
+            if test -z "$WEBHOOK_URL"; then
+              echo 'No Discord webhook. The local Relay audit handles this checkout.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            curl --fail --silent --show-error --output /dev/null \
+              -H 'Content-Type: application/json' \
+              -d '{"content":"🔄 docs-sync-translate"}' "$WEBHOOK_URL"
+            echo 'Requested translation. The merged files are still outstanding.' >> "$GITHUB_STEP_SUMMARY"
+          fi

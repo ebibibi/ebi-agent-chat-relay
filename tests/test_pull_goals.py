@@ -3,25 +3,26 @@
 import asyncio
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from claude_discord.console import goals as gl
+from tests.panel_clients import page_repo
 from tests.test_console_boards import (
     API,
     AUTH,
     WRITE,
     preview,
 )
-from tests.test_console_boards import _close_pooled_connections as pooled
 from tests.test_console_boards import console as board_console
-from tests.test_console_boards import repo as pages
 from tests.test_console_goals_api import notes as vault_notes
 from tests.test_console_goals_api import setup
 
-close_connections = pooled
 console = board_console
-repo = pages
+repo = page_repo
 notes = vault_notes
 URL = API + "/pages/goals-preview"
 
@@ -50,7 +51,7 @@ async def test_goal_board(console, notes, tmp_path, monkeypatch):
 async def test_flat_list(console, notes, tmp_path, monkeypatch):
     server = console.console_server
     setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
-    monkeypatch.delenv("CCDB_CONSOLE_GOAL_TREE", raising=False)
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "0")
     await preview(console, True)
 
     for limit, ja, en in [
@@ -216,7 +217,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     monkeypatch.setattr(server, "_board_items", sample_items)
     sample = await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json()
     sections = {s["id"]: s for s in sample["board"]["sections"]}
-    assert list(sections)[:3] == ["overview", "report", "week"]
+    assert list(sections)[:4] == ["request", "report", "overview", "week"]
     assert "the client signs off" in str(sections["overview"])
     assert sections["week"]["fold"]
     assert sections["tree"]["fold"] and sections["summary"]["fold"]
@@ -251,6 +252,16 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     saved = await server.work_repo.get(start.await_args.args[0])
     assert saved.title == "Practice twice" and saved.note == "Plan the week"
     assert list(saved.tags) == ["goal:" + quick[1]["id"].split("p:")[1]]
+    request_action = action(sample["board"], "goal-request")
+    await send(request_action, text="Check my notes", target="")
+    unbound = await server.work_repo.get(start.await_args.args[0])
+    assert not any(tag.startswith("goal:") for tag in unbound.tags)
+    assert request_action["form"][1]["goal_ids"][0] == gl.goal_id("Launch the website")
+    target = request_action["form"][1]["options"][0]
+    await send(request_action, text="Review progress\nFind gaps", target=target)
+    sent = await server.work_repo.get(start.await_args.args[0])
+    assert sent.title == "Review progress" and sent.note == "Find gaps"
+    assert list(sent.tags) == ["goal:" + gl.goal_id("Launch the website")]
     review = action(sample["board"], "review-week")
     before = note.read_text()
     await send(review)
@@ -289,6 +300,10 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     cycle = dict(title="Website", reports=["43", "42"], status="started")
     widgets = await daily(repo, {"p:launch": cycle}, lambda ja, en: en)
     assert widgets[0]["text"] == "Evidence 2"
+    # When it was written, as a clock on the wall shows it: no raw UTC stamp.
+    written = (await repo.history(42, 1))[0].as_dict()["created_at"]
+    local = datetime.fromisoformat(written).astimezone().strftime("%H:%M")
+    assert widgets[0]["title"].endswith(f"Website · {local}")
     assert widgets[1]["ids"] == ["42"]
     cycle["status"] = "changed"
     assert not await daily(repo, {"p:launch": cycle}, lambda ja, en: en)
@@ -405,6 +420,10 @@ async def test_inherited_projects_and_scoped_controls(console, notes, tmp_path, 
     panel = (await (await send("detail/" + node, "read")).json())["panel"]
     assert "Via context" in str(panel)
     actions = {a["id"]: a for a in panel["actions"]}
+    paths = {a["target"] for a in actions.values() if a["kind"] == "note"}
+    assert "02_Contexts/Work/Client/Website/status.md" in paths
+    assert "02_Contexts/Work/Client/AGENTS.md" in paths
+    assert "02_Contexts/Work/focus.md" in paths
     assert "unlink" not in actions
     assert (
         await send("unlink", actions["edit"]["token"], node, project="Work/Client/Website")
@@ -617,3 +636,393 @@ async def test_explicit_goal_ids(console, notes, tmp_path, monkeypatch):
     )
     panel = (await response.json())["panel"]
     assert any(a["id"] == "edit" for a in panel["actions"])
+    assert "edit/p:launch" in str(sections["overview"])
+
+    def action(board, key):
+        return next(a for a in board["actions"] if a["id"] == key)
+
+    assert action(panel, "refine")["confirm"]
+    assert action(board, "edit/p:launch")["form"] == action(panel, "edit")["form"]
+
+
+async def test_due_annotation_survives_board_and_edit(console, notes, tmp_path, monkeypatch):
+    setup(SimpleNamespace(console=console.console_server), notes, tmp_path, monkeypatch)
+    note = notes / "02_Contexts/Work/focus.md"
+    await preview(console, True)
+    original = note.read_text()
+    for tree, date, annotation, iso in [
+        ("1", "2027-04", "（公開済みの教材は対象外）", "2027-04-30"),
+        ("0", "2027-04-15", " (after review)", "2027-04-15"),
+    ]:
+        monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", tree)
+        note.write_text(original.replace("2026-12-20", date + annotation))
+        board = (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
+        sections = {s["id"]: s for s in board["sections"]}
+        for key in ("overview", "tree"):
+            node = next(w for w in sections[key]["widgets"] if w["type"] == "tree")["nodes"][0]
+            assert annotation.strip() in node["sub"]
+        assert iso in str(sections["overview"])
+        detail = next(a for a in board["actions"] if a["id"].startswith("detail/p:"))
+        response = await console.post(
+            URL + "/actions", headers=WRITE, json={"id": detail["id"], "token": "read"}
+        )
+        panel = (await response.json())["panel"]
+        assert annotation.strip() in str(panel["sections"])
+        edit = next(a for a in panel["actions"] if a["id"] == "edit")
+        values = {f["id"]: f["initial"] for f in edit["form"]}
+        assert values["due"] == date + annotation
+        values["done_when"] = "Approved"
+        saved = await console.post(
+            URL + "/actions",
+            headers=WRITE,
+            json=dict(id="edit", token=edit["token"], scope=detail["id"][7:], values=values),
+        )
+        assert saved.status == 200
+        assert date + annotation in note.read_text()
+
+
+async def test_axis_and_project_request(console, notes, tmp_path, monkeypatch):
+    setup(SimpleNamespace(console=console.console_server), notes, tmp_path, monkeypatch)
+    note = notes / "02_Contexts/Work/focus.md"
+    note.write_text("> **大切にする2つの軸**　仕事（1）、趣味（2）。\n" + note.read_text())
+    await preview(console, True)
+
+    async def read():
+        return (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
+
+    async def click(board, key):
+        a = next(a for a in board["actions"] if a["id"] == key)
+        response = await console.post(
+            URL + "/actions", headers=WRITE, json=dict(id=key, token=a["token"])
+        )
+        assert response.status == 200
+        return await response.json()
+
+    await click(await read(), "axis-1")
+    board = await read()
+    assert "Hire someone" not in str(board["sections"])
+    assert "goal-activity-" in str(board["sections"])
+    detail = next(a for a in board["actions"] if a["id"].startswith("detail/p:"))
+    panel = (await click(board, detail["id"]))["panel"]
+    assert "project-0" in str(panel["sections"])
+    await click(board, "axis-0")
+    assert "Hire someone" in str((await read())["sections"])
+
+
+@pytest.mark.parametrize("tree", [True, False])
+async def test_monthly_detail(console, notes, tmp_path, monkeypatch, tree):
+    from datetime import date
+
+    from claude_discord.console import goal_monthly as gm
+
+    setup(SimpleNamespace(console=console.console_server), notes, tmp_path, monkeypatch)
+    monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "0")
+    await preview(console, True)
+    monkeypatch.setenv(gm.ENV, str(tmp_path / "monthly.db"))
+    key = gl.goal_id("Launch the website")
+    if tree:
+        monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
+        note = notes / "02_Contexts/Work/focus.md"
+        key = "launch"
+        note.write_text(
+            note.read_text().replace("Launch the website", "Launch the website\n- **ID**: launch")
+        )
+    today = date.today().isoformat()
+    gm.register(
+        dict(goal=key, metric="Visitors", sources=["A"], unit="people"),
+        [dict(through=today, observed=today, source="A", value=1234)],
+    )
+    board = await (await console.get(URL + "/board?lang=en", headers=AUTH)).json()
+    overview = next(s for s in board["board"]["sections"] if s["id"] == "overview")
+    assert "1,234 people" in str(overview)
+    response = await console.post(
+        URL + "/actions?lang=en", headers=WRITE, json={"id": "detail/p:" + key, "token": "read"}
+    )
+    assert response.status == 200, await response.text()
+    panel = (await response.json())["panel"]
+    assert panel["sections"][0]["id"] == "related-notes" and panel["sections"][0]["fold"]
+    stat = next(s for s in panel["sections"] if s["id"] == "monthly")["widgets"][0]
+    assert stat["history"][-1]["parts"] == [1234]
+
+
+async def test_discuss_preserves_edited_message_across_review(
+    console, notes, tmp_path, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from aiohttp import web
+
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    await preview(console, False)
+    await server._settings_repo().set("pull.goals-preview.advice.schedule", '{"mode":"open"}')
+    engine = server.providers.providers["goals-preview"].advice
+    server.goal_ask = AsyncMock(return_value=json.dumps([dict(index=0, why="old", next="check")]))
+    start = AsyncMock(return_value=web.json_response({"item": {"thread_id": "42"}}, status=201))
+    monkeypatch.setattr(server, "_start_guarded", start)
+
+    async def read():
+        response = await console.get(URL + "/board?lang=ja", headers=AUTH)
+        return (await response.json())["board"]["actions"]
+
+    await read()
+    await engine.job
+    action = next(a for a in await read() if a["id"].startswith("discuss/"))
+    goal = action["id"].split("/", 1)[1]
+    if os.getenv("GOAL_SHOTS"):
+        proc = await asyncio.create_subprocess_exec(
+            "node",
+            str(Path(__file__).with_name("pull_goals.cjs")),
+            str(console.make_url("/")),
+            "discuss",
+        )
+        assert await proc.wait() == 0
+    engine.result[goal] = ("new", "updated")
+    body = dict(id=action["id"], token=action["token"], values={"text": "Question\nMy edits"})
+    response = await console.post(URL + "/actions?lang=ja", headers=WRITE, json=body)
+    assert response.status == 200, await response.text()
+    start.assert_awaited_once()
+    saved = await server.work_repo.get(start.await_args.args[0])
+    assert saved.note == "My edits"
+    engine.result.pop(goal)
+    assert (await console.post(URL + "/actions?lang=ja", headers=WRITE, json=body)).status == 409
+    start.assert_awaited_once()
+
+
+async def test_talk_about_a_goal(console, notes, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from aiohttp import web
+
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    await preview(console, False)
+    start = AsyncMock(return_value=web.json_response({"item": {"thread_id": "42"}}, status=201))
+    monkeypatch.setattr(server, "_start_guarded", start)
+
+    async def read():
+        return (await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json())["board"]
+
+    board = await read()
+    overview = next(s for s in board["sections"] if s["id"] == "overview")
+    cards = next(w for w in overview["widgets"] if w["type"] == "tree")["nodes"]
+    talks = [next(a for a in card["actions"] if a.startswith("talk/")) for card in cards]
+    assert len(set(talks)) == len(cards) > 1  # every goal, whether or not AI reviewed it
+    action = next(a for a in board["actions"] if a["id"] == talks[0])
+    assert not action["form"][0].get("initial")  # the person's own words, not a template
+    # Another goal changes while the message is being written: the draft still goes through.
+    add = next(a for a in board["actions"] if a["id"] == "add")
+    body = dict(id="add", token=add["token"], values={"title": "Visit Saturn"})
+    assert (await console.post(URL + "/actions", headers=WRITE, json=body)).status == 200
+    body = dict(id=action["id"], token=action["token"], values={"text": "What next?\nBe brief"})
+    response = await console.post(URL + "/actions?lang=ja", headers=WRITE, json=body)
+    assert response.status == 200, await response.text()
+    assert "open" in [e["type"] for e in (await response.json())["effects"]]
+    saved = await server.work_repo.get(start.await_args.args[0])
+    assert (saved.title, saved.note) == ("What next?", "Be brief")
+    assert list(saved.tags) == ["goal:" + talks[0].split("/", 1)[1]]
+
+
+async def test_review_controls(console, notes, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    await preview(console, False)
+    await server._settings_repo().set("pull.goals-preview.advice.schedule", '{"mode":"open"}')
+    engine = server.providers.providers["goals-preview"].advice
+    ask = AsyncMock(
+        return_value=json.dumps([dict(index=i, why="ok", next="check") for i in range(2)])
+    )
+    server.goal_ask = ask
+
+    async def read():
+        response = await console.get(URL + "/board", headers=AUTH)
+        assert response.status == 200, await response.text()
+        return {a["id"]: a for a in (await response.json())["board"]["actions"]}
+
+    async def submit(a, values, status=200):
+        response = await console.post(
+            URL + "/actions", headers=WRITE, json=dict(id=a["id"], token=a["token"], values=values)
+        )
+        assert response.status == status, await response.text()
+
+    await server.providers.tick()
+    ask.assert_not_called()
+    actions = await read()
+    await engine.job
+    assert engine.last and ask.await_count == 1
+    cfg = actions["analysis-settings"]
+    vals = {f["id"]: f["initial"] for f in cfg["form"]}
+    await submit(cfg, dict(vals, morning="25:61"), 400)
+    await submit(cfg, dict(vals, mode="Off · manual only"))
+    await submit(cfg, vals, 409)
+    engine.last = engine.started = 0
+    await server.providers.tick()
+    actions = await read()
+    assert ask.await_count == 1
+    await submit(actions["analyze-now"], {})
+    await engine.job
+    assert ask.await_count == 2
+    info = next(a for k, a in actions.items() if k.startswith("inform/"))
+    await submit(info, dict(text="x" * 501), 400)
+    await submit(info, dict(text="Owner note"))
+    await engine.job
+    assert ask.call_args.args[0].count("Owner note") == 1
+    await submit(info, dict(text="Stale"), 409)
+    actions = await read()
+    assert actions[info["id"]]["form"][0]["initial"] == "Owner note"
+    await submit(actions[info["id"]], dict(text=""))
+    await engine.job
+    assert "Owner note" not in ask.call_args.args[0]
+    await submit(actions["analysis-settings"], dict(vals, mode="On · background", minutes="30 min"))
+    engine.started = engine.last = 0
+    await server.providers.tick()
+    await engine.job
+    assert ask.await_count == 5
+    assert engine.due(dict(mode="auto", wake=False, minutes=30)) == engine.last + 1800
+    goal = next(iter(engine.linked))
+    engine.linked[goal].add("321")
+    server.providers.goal_event(321, "answer")
+    server.providers.goal_event(321, "done")
+    await read()  # polling can remove a completed thread during the debounce window
+    await server.providers.tick()
+    assert ask.await_count == 5
+    engine.event_at = 1
+    await server.providers.tick()
+    await engine.job
+    assert "answer, done" in ask.call_args.args[0] and ask.await_count == 6
+    server.providers.goal_event(555, "answer")
+    engine.event_at = 1
+    await server.providers.tick()
+    assert ask.await_count == 6
+    server.goal_ask = None
+    assert "analysis-settings" not in await read()
+
+
+async def test_console_goals(console, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from aiohttp import web
+
+    from claude_discord.console.server import ConsoleServer
+    from claude_discord.console.workspace import Workspace
+    from claude_discord.database.settings_repo import SettingsRepository
+    from tests.console_http import console_http
+
+    server = console.console_server
+    server.workspace = Workspace(None)
+    server.goal_ask = AsyncMock()
+    start = AsyncMock(return_value=web.json_response({"item": {"thread_id": "42"}}, status=201))
+    monkeypatch.setattr(server, "_start_guarded", start)
+    await preview(console, False)
+
+    async def read():
+        response = await console.get(URL + "/board?lang=en", headers=AUTH)
+        assert response.status == 200, await response.text()
+        return {a["id"]: a for a in (await response.json())["board"]["actions"]}
+
+    async def send(a, values, status=200):
+        body = dict(id=a["id"], token=a["token"], values=values)
+        res = await console.post(URL + "/actions?lang=en", headers=WRITE, json=body)
+        assert res.status == status, await res.text()
+
+    add = (await read())["local-add"]
+    values = dict(title="Launch", done_when="Customer signs off")
+    await send(add, dict(values, done_when="  "), 400)
+    await send(add, values)
+    await send(add, values, 409)
+    settings = server.api.components.backend_settings
+    settings.repo = SettingsRepository(settings.repo.db_path)
+    restarted = ConsoleServer(server.api, server.work_repo, server.auth, port=0)
+    restarted.workspace = Workspace(None)
+    async with console_http(restarted) as client:
+        response = await client.get(URL + "/board?lang=en", headers=AUTH)
+        assert response.status == 200
+        actions = {a["id"]: a for a in (await response.json())["board"]["actions"]}
+    edit = next(a for k, a in actions.items() if k.startswith("local-edit/"))
+    assert {f["id"]: f["initial"] for f in edit["form"]} == values
+    ai = next(a for k, a in actions.items() if k.startswith("local-ai/"))
+    assert ai["confirm"]
+    server.goal_ask.assert_not_called()
+    start.assert_not_called()
+    await send(edit, dict(values, done_when="Published"))
+    await send(ai, {}, 409)
+    await send((await read())[ai["id"]], {})
+    start.assert_awaited_once()
+    saved = await server.work_repo.get(start.await_args.args[0])
+    assert "Published" in saved.note
+    # Free-form: the goal reaches the agent with the message, every time it is used.
+    for text in ("Where do I start?", "And then?"):
+        talk = next(a for k, a in (await read()).items() if k.startswith("local-talk/"))
+        await send(talk, {"text": text})
+        asked = await server.work_repo.get(start.await_args.args[0])
+        assert asked.title == text and asked.tags == saved.tags
+        assert asked.note == "Goal: Launch\nDone when: Published"
+
+    async def linked_items():
+        return [dict(id="t42", thread_id="42", title="Plan", tags=saved.tags)]
+
+    monkeypatch.setattr(server, "_board_items", linked_items)
+    assert any(a.get("target") == "42" for a in (await read()).values())
+    actions = await read()
+    status = next(a for k, a in actions.items() if k.startswith("local-status/"))
+    await send(status, {})
+    done = await read()
+    assert ai["id"] not in done and not any(k.startswith("local-talk/") for k in done)
+    await send((await read())[status["id"]], {})
+    assert ai["id"] in await read()
+
+
+@pytest.mark.skipif(not os.getenv("LOCAL_GOALS_BROWSER"), reason="requires Playwright")
+async def test_console_goals_browser(console, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from claude_discord.backend_settings import BackendSettings
+    from claude_discord.console import commands
+    from claude_discord.console.workspace import Workspace
+
+    server = console.console_server
+    server.api.components.backend_settings = BackendSettings(
+        server._settings_repo(),
+        env_backend="claude",
+        env_model_for_claude="",
+        env_model_for_codex="",
+    )
+    monkeypatch.setattr(commands, "model_suggestions", AsyncMock(return_value=[]))
+    server.workspace = Workspace(None)
+    server.goal_ask = AsyncMock()
+    await preview(console, False)
+    proc = await asyncio.create_subprocess_exec(
+        "node", str(Path(__file__).with_name("local_goals.cjs")), str(console.make_url("/"))
+    )
+    assert await proc.wait() == 0
+    server.goal_ask.assert_not_called()
+    assert not await server._board_items()
+
+
+async def test_stable_layout_toggle_preserves_notes(console, notes, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    server = console.console_server
+    setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
+    monkeypatch.delenv("CCDB_CONSOLE_GOAL_TREE", raising=False)
+    server.goal_ask = AsyncMock()
+    await preview(console, False)
+
+    def contents():
+        return {p: p.read_bytes() for p in notes.rglob("*.md")}
+
+    before = contents()
+    for tree in (True, False, True):
+        board = (await (await console.get(URL + "/board", headers=AUTH)).json())["board"]
+        actions = {a["id"]: a for a in board["actions"]}
+        assert ("refresh" in actions) is tree
+        switch = actions["layout"]
+        assert switch["confirm"]
+        response = await console.post(
+            URL + "/actions", headers=WRITE, json=dict(id="layout", token=switch["token"])
+        )
+        assert response.status == 200
+        assert contents() == before
+        server.goal_ask.assert_not_called()

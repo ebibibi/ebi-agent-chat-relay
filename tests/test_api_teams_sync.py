@@ -22,6 +22,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from aiohttp import ClientResponse
 from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.database.notification_repo import NotificationRepository
@@ -64,7 +65,7 @@ async def client(db_path: str, vault: Path) -> Iterator[TestClient]:
         yield c
 
 
-def thread_body(**over) -> dict:
+def thread_body(*messages: dict, **over) -> dict:
     body = {
         "thread": {
             "team": TEAM,
@@ -72,7 +73,7 @@ def thread_body(**over) -> dict:
             "title": "ACME後のIntune登録に関して",
             "url": "https://teams.cloud.microsoft/x",
         },
-        "messages": [],
+        "messages": list(messages),
     }
     body.update(over)
     return body
@@ -90,18 +91,22 @@ def msg(mid: str, text: str, digest: str, **over) -> dict:
     return out
 
 
+async def post_push(client: TestClient, body: dict) -> ClientResponse:
+    return await client.post("/api/teams/sync/push", headers=AUTH, json=body)
+
+
+async def post_plan(client: TestClient, body: dict) -> ClientResponse:
+    return await client.post("/api/teams/sync/plan", headers=AUTH, json=body)
+
+
 # ---------------------------------------------------------------------------
 # have / want
 # ---------------------------------------------------------------------------
 
 
 async def test_plan_wants_everything_on_a_first_sync(client: TestClient) -> None:
-    resp = await client.post(
-        "/api/teams/sync/plan",
-        headers=AUTH,
-        json=thread_body(
-            messages=[{"mid": ROOT, "hash": "h1"}, {"mid": "1784885000000", "hash": "h2"}]
-        ),
+    resp = await post_plan(
+        client, thread_body({"mid": ROOT, "hash": "h1"}, {"mid": "1784885000000", "hash": "h2"})
     )
     assert resp.status == 200
     body = await resp.json()
@@ -112,17 +117,9 @@ async def test_plan_wants_everything_on_a_first_sync(client: TestClient) -> None
 
 
 async def test_plan_after_push_wants_nothing_new(client: TestClient) -> None:
-    await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(messages=[msg(ROOT, "最初の投稿", "h1")]),
-    )
-    resp = await client.post(
-        "/api/teams/sync/plan",
-        headers=AUTH,
-        json=thread_body(
-            messages=[{"mid": ROOT, "hash": "h1"}, {"mid": "1784885000000", "hash": "h2"}]
-        ),
+    await post_push(client, thread_body(msg(ROOT, "最初の投稿", "h1")))
+    resp = await post_plan(
+        client, thread_body({"mid": ROOT, "hash": "h1"}, {"mid": "1784885000000", "hash": "h2"})
     )
     body = await resp.json()
     assert body["have"] == 1
@@ -132,14 +129,8 @@ async def test_plan_after_push_wants_nothing_new(client: TestClient) -> None:
 
 async def test_changed_hash_is_wanted_again(client: TestClient) -> None:
     """An edit upstream is detected by the same comparison as a new message."""
-    await client.post(
-        "/api/teams/sync/push", headers=AUTH, json=thread_body(messages=[msg(ROOT, "before", "h1")])
-    )
-    resp = await client.post(
-        "/api/teams/sync/plan",
-        headers=AUTH,
-        json=thread_body(messages=[{"mid": ROOT, "hash": "h2"}]),
-    )
+    await post_push(client, thread_body(msg(ROOT, "before", "h1")))
+    resp = await post_plan(client, thread_body({"mid": ROOT, "hash": "h2"}))
     assert (await resp.json())["want_messages"] == [ROOT]
 
 
@@ -149,12 +140,8 @@ async def test_changed_hash_is_wanted_again(client: TestClient) -> None:
 
 
 async def test_push_writes_one_file_per_message(client: TestClient, vault: Path) -> None:
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[msg(ROOT, "ルート投稿", "h1"), msg("1784885000000", "返信です", "h2")]
-        ),
+    resp = await post_push(
+        client, thread_body(msg(ROOT, "ルート投稿", "h1"), msg("1784885000000", "返信です", "h2"))
     )
     assert resp.status == 200
     body = await resp.json()
@@ -169,12 +156,8 @@ async def test_push_writes_one_file_per_message(client: TestClient, vault: Path)
 
 
 async def test_chain_records_order_and_prev(client: TestClient) -> None:
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[msg("1784885000000", "二番目", "h2"), msg(ROOT, "ルート", "h1")]
-        ),
+    resp = await post_push(
+        client, thread_body(msg("1784885000000", "二番目", "h2"), msg(ROOT, "ルート", "h1"))
     )
     folder = Path((await resp.json())["folder"])
     chain = [json.loads(line) for line in (folder / "chain.jsonl").read_text().splitlines()]
@@ -189,10 +172,10 @@ async def test_chain_records_order_and_prev(client: TestClient) -> None:
 
 
 async def test_pushing_twice_is_idempotent(client: TestClient) -> None:
-    body = thread_body(messages=[msg(ROOT, "同じ本文", "h1")])
-    first = await client.post("/api/teams/sync/push", headers=AUTH, json=body)
+    body = thread_body(msg(ROOT, "同じ本文", "h1"))
+    first = await post_push(client, body)
     folder = Path((await first.json())["folder"])
-    second = await client.post("/api/teams/sync/push", headers=AUTH, json=body)
+    second = await post_push(client, body)
 
     assert (await second.json())["folder"] == str(folder)
     assert len(list(Path(folder / "messages").glob("*.md"))) == 1
@@ -202,12 +185,8 @@ async def test_pushing_twice_is_idempotent(client: TestClient) -> None:
 
 
 async def test_edit_archives_the_previous_version(client: TestClient) -> None:
-    await client.post(
-        "/api/teams/sync/push", headers=AUTH, json=thread_body(messages=[msg(ROOT, "旧本文", "h1")])
-    )
-    resp = await client.post(
-        "/api/teams/sync/push", headers=AUTH, json=thread_body(messages=[msg(ROOT, "新本文", "h2")])
-    )
+    await post_push(client, thread_body(msg(ROOT, "旧本文", "h1")))
+    resp = await post_push(client, thread_body(msg(ROOT, "新本文", "h2")))
     folder = Path((await resp.json())["folder"])
     note = (folder / "messages" / f"{ROOT}.md").read_text()
     assert "新本文" in note
@@ -220,15 +199,9 @@ async def test_edit_archives_the_previous_version(client: TestClient) -> None:
 
 
 async def test_deleted_message_keeps_its_file(client: TestClient) -> None:
-    await client.post(
-        "/api/teams/sync/push", headers=AUTH, json=thread_body(messages=[msg(ROOT, "本文", "h1")])
-    )
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[msg(ROOT, "このメッセージは削除されました", "h2", deleted=True)]
-        ),
+    await post_push(client, thread_body(msg(ROOT, "本文", "h1")))
+    resp = await post_push(
+        client, thread_body(msg(ROOT, "このメッセージは削除されました", "h2", deleted=True))
     )
     folder = Path((await resp.json())["folder"])
     note = (folder / "messages" / f"{ROOT}.md").read_text()
@@ -245,18 +218,15 @@ async def test_embedded_attachment_lands_next_to_its_message(
     client: TestClient,
 ) -> None:
     payload = base64.b64encode(b"evtx-bytes").decode()
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "取り急ぎ admin.evtx を確認しました",
-                    "h1",
-                    attachments=[{"name": "admin.evtx", "status": "embedded", "data": payload}],
-                )
-            ]
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "取り急ぎ admin.evtx を確認しました",
+                "h1",
+                attachments=[{"name": "admin.evtx", "status": "embedded", "data": payload}],
+            )
         ),
     )
     body = await resp.json()
@@ -272,24 +242,21 @@ async def test_a_33mb_attachment_is_stored_through_the_default_body_limit(
     # Diagnostic zips shared in Teams are routinely 30MB+. At 25MB per file
     # (and a ~68MB body limit) they stayed pending on every sync.
     blob = os.urandom(33 * 1024 * 1024)
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "ログを添付します",
-                    "h1",
-                    attachments=[
-                        {
-                            "name": "device.zip",
-                            "status": "embedded",
-                            "data": base64.b64encode(blob).decode(),
-                        }
-                    ],
-                )
-            ]
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "ログを添付します",
+                "h1",
+                attachments=[
+                    {
+                        "name": "device.zip",
+                        "status": "embedded",
+                        "data": base64.b64encode(blob).decode(),
+                    }
+                ],
+            )
         ),
     )
     assert resp.status == 200
@@ -303,24 +270,21 @@ async def test_an_attachment_over_the_cap_is_pending_not_dropped(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(teams_store, "MAX_ATTACHMENT_BYTES", 1024)
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "大きいファイル",
-                    "h1",
-                    attachments=[
-                        {
-                            "name": "big.zip",
-                            "status": "embedded",
-                            "data": base64.b64encode(b"x" * 2048).decode(),
-                        }
-                    ],
-                )
-            ]
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "大きいファイル",
+                "h1",
+                attachments=[
+                    {
+                        "name": "big.zip",
+                        "status": "embedded",
+                        "data": base64.b64encode(b"x" * 2048).decode(),
+                    }
+                ],
+            )
         ),
     )
     body = await resp.json()
@@ -333,20 +297,17 @@ async def test_unfetched_attachment_is_reported_and_asked_for_again(
     client: TestClient,
 ) -> None:
     """The failure mode that produced a false "✅ 完全" must not recur."""
-    push = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "ログを添付します",
-                    "h1",
-                    attachments=[
-                        {"name": "admin.evtx", "status": "failed", "reason": "URLを取得できず"}
-                    ],
-                )
-            ]
+    push = await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "ログを添付します",
+                "h1",
+                attachments=[
+                    {"name": "admin.evtx", "status": "failed", "reason": "URLを取得できず"}
+                ],
+            )
         ),
     )
     body = await push.json()
@@ -361,10 +322,8 @@ async def test_unfetched_attachment_is_reported_and_asked_for_again(
 
     # And the next plan asks for it again — a gap that stays visible is a gap
     # that can be closed by pressing the button once more.
-    plan = await client.post(
-        "/api/teams/sync/plan",
-        headers=AUTH,
-        json=thread_body(messages=[{"mid": ROOT, "hash": "h1", "attachments": ["admin.evtx"]}]),
+    plan = await post_plan(
+        client, thread_body({"mid": ROOT, "hash": "h1", "attachments": ["admin.evtx"]})
     )
     plan_body = await plan.json()
     assert plan_body["want_messages"] == []
@@ -372,38 +331,32 @@ async def test_unfetched_attachment_is_reported_and_asked_for_again(
 
 
 async def test_pending_clears_once_the_bytes_arrive(client: TestClient) -> None:
-    await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "x",
-                    "h1",
-                    attachments=[{"name": "a.log", "status": "failed", "reason": "取得失敗"}],
-                )
-            ]
+    await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "x",
+                "h1",
+                attachments=[{"name": "a.log", "status": "failed", "reason": "取得失敗"}],
+            )
         ),
     )
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "x",
-                    "h1",
-                    attachments=[
-                        {
-                            "name": "a.log",
-                            "status": "embedded",
-                            "data": base64.b64encode(b"ok").decode(),
-                        }
-                    ],
-                )
-            ]
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "x",
+                "h1",
+                attachments=[
+                    {
+                        "name": "a.log",
+                        "status": "embedded",
+                        "data": base64.b64encode(b"ok").decode(),
+                    }
+                ],
+            )
         ),
     )
     assert (await resp.json())["pending"] == []
@@ -413,25 +366,22 @@ async def test_source_unavailable_is_terminal_and_reported_separately(
     client: TestClient,
 ) -> None:
     """A confirmed source-side 404 is visible, but not retryable pending work."""
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "x",
-                    "h1",
-                    attachments=[
-                        {
-                            "name": "gone.txt",
-                            "status": "unavailable",
-                            "url": "https://contoso.sharepoint.com/sites/team/gone.txt",
-                            "reason": "Authenticated source returned HTTP 404",
-                        }
-                    ],
-                )
-            ],
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "x",
+                "h1",
+                attachments=[
+                    {
+                        "name": "gone.txt",
+                        "status": "unavailable",
+                        "url": "https://contoso.sharepoint.com/sites/team/gone.txt",
+                        "reason": "Authenticated source returned HTTP 404",
+                    }
+                ],
+            ),
             coverage={
                 "full_scan": True,
                 "attachment_scan": {"detected": 10, "ignored": 1},
@@ -457,10 +407,8 @@ async def test_source_unavailable_is_terminal_and_reported_separately(
         "pending": 0,
     }
 
-    plan = await client.post(
-        "/api/teams/sync/plan",
-        headers=AUTH,
-        json=thread_body(messages=[{"mid": ROOT, "hash": "h1", "attachments": ["gone.txt"]}]),
+    plan = await post_plan(
+        client, thread_body({"mid": ROOT, "hash": "h1", "attachments": ["gone.txt"]})
     )
     plan_body = await plan.json()
     assert plan_body["want_messages"] == []
@@ -473,38 +421,32 @@ async def test_obsolete_pending_clears_when_the_message_inventory_changes(
     client: TestClient,
 ) -> None:
     """A corrected client inventory is authoritative for the pushed message."""
-    await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "x",
-                    "h1",
-                    attachments=[{"name": "1.txt", "status": "failed", "reason": "誤検出"}],
-                )
-            ]
+    await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "x",
+                "h1",
+                attachments=[{"name": "1.txt", "status": "failed", "reason": "誤検出"}],
+            )
         ),
     )
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "x",
-                    "h2",
-                    attachments=[
-                        {
-                            "name": "テスト1.txt",
-                            "status": "embedded",
-                            "data": base64.b64encode(b"ok").decode(),
-                        }
-                    ],
-                )
-            ]
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "x",
+                "h2",
+                attachments=[
+                    {
+                        "name": "テスト1.txt",
+                        "status": "embedded",
+                        "data": base64.b64encode(b"ok").decode(),
+                    }
+                ],
+            )
         ),
     )
     body = await resp.json()
@@ -517,25 +459,18 @@ async def test_partial_push_preserves_pending_for_an_untouched_message(
     client: TestClient,
 ) -> None:
     """A partial batch must not erase gaps for messages outside that batch."""
-    await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "x",
-                    "h1",
-                    attachments=[{"name": "a.log", "status": "failed", "reason": "取得失敗"}],
-                )
-            ]
+    await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "x",
+                "h1",
+                attachments=[{"name": "a.log", "status": "failed", "reason": "取得失敗"}],
+            )
         ),
     )
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(messages=[msg("1784885000000", "reply", "h2")]),
-    )
+    resp = await post_push(client, thread_body(msg("1784885000000", "reply", "h2")))
     assert (await resp.json())["pending"] == [
         {"mid": ROOT, "name": "a.log", "reason": "取得失敗", "url": ""}
     ]
@@ -545,30 +480,27 @@ async def test_pending_merge_prefers_a_real_link_over_a_provisional_failure(
     client: TestClient,
 ) -> None:
     """A late provisional DOM fallback must not hide the actionable SharePoint URL."""
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "x",
-                    "h1",
-                    attachments=[
-                        {
-                            "name": "admin.evtx",
-                            "status": "linked",
-                            "url": "https://contoso.sharepoint.com/sites/team/admin.evtx",
-                            "reason": "HTTP 404",
-                        },
-                        {
-                            "name": "admin.evtx",
-                            "status": "failed",
-                            "reason": "本文で言及されていますが添付カードを検出できません",
-                        },
-                    ],
-                )
-            ]
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "x",
+                "h1",
+                attachments=[
+                    {
+                        "name": "admin.evtx",
+                        "status": "linked",
+                        "url": "https://contoso.sharepoint.com/sites/team/admin.evtx",
+                        "reason": "HTTP 404",
+                    },
+                    {
+                        "name": "admin.evtx",
+                        "status": "failed",
+                        "reason": "本文で言及されていますが添付カードを検出できません",
+                    },
+                ],
+            )
         ),
     )
 
@@ -582,23 +514,35 @@ async def test_pending_merge_prefers_a_real_link_over_a_provisional_failure(
     ]
 
 
+def test_redeclared_attachment_needs_fresh_evidence_to_stay_unavailable(vault: Path) -> None:
+    store = TeamsVaultStore(vault)
+    gap = {"mid": ROOT, "name": "a.txt"}
+    previous = {**gap, "url": "https://example.org/a.txt"}
+    (vault / "thread.json").write_text(json.dumps({"unavailable_attachments": [previous]}))
+    pushed = [teams_sync.IncomingMessage(ROOT, "h1", (teams_sync.AttachmentRef("a.txt"),))]
+
+    assert store.merge_unavailable(vault, []) == [previous]
+    assert store.merge_unavailable(vault, [], pushed=pushed) == []
+    # Terminal reports keep the last entry. Only retryable gaps prefer URLs.
+    assert store.merge_unavailable(vault, [gap], pushed=pushed) == [gap]
+    assert store.merge_pending(vault, [previous, gap], pushed=pushed) == [previous]
+    assert store.merge_pending(vault, [previous], pushed=pushed, unavailable=[gap]) == []
+
+
 async def test_plan_requests_a_message_with_obsolete_pending_metadata(
     client: TestClient,
 ) -> None:
     """Vaults affected before the fix self-heal on the next ordinary retry."""
     payload = base64.b64encode(b"ok").decode()
-    push = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "x",
-                    "h2",
-                    attachments=[{"name": "テスト1.txt", "status": "embedded", "data": payload}],
-                )
-            ]
+    push = await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "x",
+                "h2",
+                attachments=[{"name": "テスト1.txt", "status": "embedded", "data": payload}],
+            )
         ),
     )
     folder = Path((await push.json())["folder"])
@@ -609,10 +553,8 @@ async def test_plan_requests_a_message_with_obsolete_pending_metadata(
     ]
     meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
 
-    plan = await client.post(
-        "/api/teams/sync/plan",
-        headers=AUTH,
-        json=thread_body(messages=[{"mid": ROOT, "hash": "h2", "attachments": ["テスト1.txt"]}]),
+    plan = await post_plan(
+        client, thread_body({"mid": ROOT, "hash": "h2", "attachments": ["テスト1.txt"]})
     )
     body = await plan.json()
     assert body["want_messages"] == [ROOT]
@@ -626,34 +568,22 @@ async def test_plan_requests_a_message_with_obsolete_pending_metadata(
 
 async def test_a_deleted_file_is_fetched_again(client: TestClient) -> None:
     """The filesystem is the source of truth, not the chain journal."""
-    push = await client.post(
-        "/api/teams/sync/push", headers=AUTH, json=thread_body(messages=[msg(ROOT, "本文", "h1")])
-    )
+    push = await post_push(client, thread_body(msg(ROOT, "本文", "h1")))
     folder = Path((await push.json())["folder"])
     (folder / "messages" / f"{ROOT}.md").unlink()
 
-    plan = await client.post(
-        "/api/teams/sync/plan",
-        headers=AUTH,
-        json=thread_body(messages=[{"mid": ROOT, "hash": "h1"}]),
-    )
+    plan = await post_plan(client, thread_body({"mid": ROOT, "hash": "h1"}))
     assert (await plan.json())["want_messages"] == [ROOT]
 
 
 async def test_thread_is_found_after_the_folder_is_renamed(client: TestClient, vault: Path) -> None:
     """Identity lives in thread.json, so a hand-renamed folder keeps syncing."""
-    push = await client.post(
-        "/api/teams/sync/push", headers=AUTH, json=thread_body(messages=[msg(ROOT, "本文", "h1")])
-    )
+    push = await post_push(client, thread_body(msg(ROOT, "本文", "h1")))
     folder = Path((await push.json())["folder"])
     renamed = folder.parent / "胡田が名前を変えたフォルダ"
     folder.rename(renamed)
 
-    plan = await client.post(
-        "/api/teams/sync/plan",
-        headers=AUTH,
-        json=thread_body(messages=[{"mid": ROOT, "hash": "h1"}]),
-    )
+    plan = await post_plan(client, thread_body({"mid": ROOT, "hash": "h1"}))
     body = await plan.json()
     assert body["folder"] == str(renamed)
     assert body["want_messages"] == []
@@ -661,33 +591,28 @@ async def test_thread_is_found_after_the_folder_is_renamed(client: TestClient, v
 
 async def test_traversal_in_ids_is_refused(client: TestClient) -> None:
     for bad_thread in ({"team": "../../etc", "root_mid": ROOT}, {"team": TEAM, "root_mid": "../x"}):
-        resp = await client.post(
-            "/api/teams/sync/plan", headers=AUTH, json={"thread": bad_thread, "messages": []}
-        )
+        resp = await post_plan(client, {"thread": bad_thread, "messages": []})
         assert resp.status == 400
 
 
 async def test_traversal_in_an_attachment_name_is_flattened(
     client: TestClient, vault: Path
 ) -> None:
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "x",
-                    "h1",
-                    attachments=[
-                        {
-                            "name": "../../../../etc/passwd",
-                            "status": "embedded",
-                            "data": base64.b64encode(b"nope").decode(),
-                        }
-                    ],
-                )
-            ]
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "x",
+                "h1",
+                attachments=[
+                    {
+                        "name": "../../../../etc/passwd",
+                        "status": "embedded",
+                        "data": base64.b64encode(b"nope").decode(),
+                    }
+                ],
+            )
         ),
     )
     folder = Path((await resp.json())["folder"])
@@ -752,11 +677,7 @@ async def test_sync_writes_under_the_working_dir_by_default(
     await repo.init_db()
     api = ApiServer(repo=repo, bot=MagicMock(), ingest_token=TOKEN, working_dir=str(vault))
     async with TestClient(TestServer(api.app)) as c:
-        resp = await c.post(
-            "/api/teams/sync/push",
-            headers=AUTH,
-            json=thread_body(messages=[msg(ROOT, "本文", "h1")]),
-        )
+        resp = await post_push(c, thread_body(msg(ROOT, "本文", "h1")))
         folder = Path((await resp.json())["folder"])
     assert folder.parent == vault / "teams"
 
@@ -768,12 +689,11 @@ async def test_sync_writes_under_the_working_dir_by_default(
 
 async def test_thread_lands_in_its_company_folder(client: TestClient, vault: Path) -> None:
     """A labelled thread is filed under the company, not at the vault root."""
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(ROOT, "本文", "h1"),
             thread={"team": TEAM, "root_mid": ROOT, "title": "件名", "org": "Contoso"},
-            messages=[msg(ROOT, "本文", "h1")],
         ),
     )
     folder = Path((await resp.json())["folder"])
@@ -788,9 +708,7 @@ async def test_unlabelled_thread_stays_at_the_root(client: TestClient, vault: Pa
     nest the whole vault one level deeper for no gain. A thread sitting at the
     root is exactly what "not filed yet" should look like.
     """
-    resp = await client.post(
-        "/api/teams/sync/push", headers=AUTH, json=thread_body(messages=[msg(ROOT, "本文", "h1")])
-    )
+    resp = await post_push(client, thread_body(msg(ROOT, "本文", "h1")))
     assert Path((await resp.json())["folder"]).parent == vault
 
 
@@ -803,17 +721,14 @@ async def test_a_thread_already_filed_flat_is_reused_not_duplicated(
     it sits. Missing it would create a second folder and re-upload the whole
     history — silently, because every message would simply look new.
     """
-    first = await client.post(
-        "/api/teams/sync/push", headers=AUTH, json=thread_body(messages=[msg(ROOT, "本文", "h1")])
-    )
+    first = await post_push(client, thread_body(msg(ROOT, "本文", "h1")))
     flat = Path((await first.json())["folder"])
 
-    second = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
+    second = await post_push(
+        client,
+        thread_body(
+            msg(ROOT, "本文", "h1"),
             thread={"team": TEAM, "root_mid": ROOT, "title": "件名", "org": "Contoso"},
-            messages=[msg(ROOT, "本文", "h1")],
         ),
     )
     assert Path((await second.json())["folder"]) == flat
@@ -824,19 +739,13 @@ async def test_a_thread_moved_into_a_company_folder_by_hand_keeps_syncing(
     client: TestClient, vault: Path
 ) -> None:
     """Hand-filing the vault is the supported migration path, so find it there."""
-    first = await client.post(
-        "/api/teams/sync/push", headers=AUTH, json=thread_body(messages=[msg(ROOT, "本文", "h1")])
-    )
+    first = await post_push(client, thread_body(msg(ROOT, "本文", "h1")))
     flat = Path((await first.json())["folder"])
     moved = vault / "Contoso" / flat.name
     moved.parent.mkdir()
     flat.rename(moved)
 
-    plan = await client.post(
-        "/api/teams/sync/plan",
-        headers=AUTH,
-        json=thread_body(messages=[{"mid": ROOT, "hash": "h1"}]),
-    )
+    plan = await post_plan(client, thread_body({"mid": ROOT, "hash": "h1"}))
     body = await plan.json()
     assert body["folder"] == str(moved)
     assert body["want_messages"] == []
@@ -854,12 +763,11 @@ async def test_the_orgs_file_is_authoritative_over_the_client(
     (vault / "orgs.json").write_text(
         json.dumps({"teams": {TEAM: "Contoso"}}, ensure_ascii=False), encoding="utf-8"
     )
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(ROOT, "本文", "h1"),
             thread={"team": TEAM, "root_mid": ROOT, "title": "件名", "org": "打ち間違えた会社"},
-            messages=[msg(ROOT, "本文", "h1")],
         ),
     )
     assert Path((await resp.json())["folder"]).parent == vault / "Contoso"
@@ -873,22 +781,20 @@ async def test_a_new_company_label_is_remembered_for_the_team(
     Chats and channels both key off the (derived) team GUID, so labelling one
     conversation files every later one from the same company automatically.
     """
-    await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
+    await post_push(
+        client,
+        thread_body(
+            msg(ROOT, "本文", "h1"),
             thread={"team": TEAM, "root_mid": ROOT, "title": "件名", "org": "Contoso"},
-            messages=[msg(ROOT, "本文", "h1")],
         ),
     )
     assert json.loads((vault / "orgs.json").read_text())["teams"][TEAM] == "Contoso"
 
-    other = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
+    other = await post_push(
+        client,
+        thread_body(
+            msg("1784110000999", "本文", "h9"),
             thread={"team": TEAM, "root_mid": "1784110000999", "title": "別件"},
-            messages=[msg("1784110000999", "本文", "h9")],
         ),
     )
     assert Path((await other.json())["folder"]).parent == vault / "Contoso"
@@ -907,12 +813,10 @@ async def _file(client: TestClient, team: str, root: str, org: str, authors: lis
     messages = [
         msg(str(int(root) + i), "本文", f"h{i}", author=author) for i, author in enumerate(authors)
     ]
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            thread={"team": team, "root_mid": root, "title": "件名", "org": org},
-            messages=messages,
+    resp = await post_push(
+        client,
+        thread_body(
+            *messages, thread={"team": team, "root_mid": root, "title": "件名", "org": org}
         ),
     )
     return Path((await resp.json())["folder"])
@@ -927,11 +831,7 @@ async def _push_unlabelled(
     thread = {"team": team, "root_mid": root, "title": "新しい会話"}
     if org:
         thread["org"] = org
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(thread=thread, messages=messages),
-    )
+    resp = await post_push(client, thread_body(*messages, thread=thread))
     return Path((await resp.json())["folder"])
 
 
@@ -944,19 +844,16 @@ async def test_a_team_filed_by_hand_files_its_next_thread_too(
     does. The next thread of that team must follow it instead of landing at the
     root and waiting to be dragged again.
     """
-    first = await client.post(
-        "/api/teams/sync/push", headers=AUTH, json=thread_body(messages=[msg(ROOT, "本文", "h1")])
-    )
+    first = await post_push(client, thread_body(msg(ROOT, "本文", "h1")))
     flat = Path((await first.json())["folder"])
     (vault / "Contoso").mkdir()
     flat.rename(vault / "Contoso" / flat.name)
 
-    other = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
+    other = await post_push(
+        client,
+        thread_body(
+            msg("1784110000999", "本文", "h9"),
             thread={"team": TEAM, "root_mid": "1784110000999", "title": "別件"},
-            messages=[msg("1784110000999", "本文", "h9")],
         ),
     )
     assert Path((await other.json())["folder"]).parent == vault / "Contoso"
@@ -1027,12 +924,11 @@ async def test_a_hostile_company_name_cannot_escape_the_vault(
     client: TestClient, vault: Path
 ) -> None:
     """The label is free text from the network and becomes a path segment."""
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(ROOT, "本文", "h1"),
             thread={"team": TEAM, "root_mid": ROOT, "title": "件名", "org": "../../etc"},
-            messages=[msg(ROOT, "本文", "h1")],
         ),
     )
     folder = Path((await resp.json())["folder"])
@@ -1049,12 +945,11 @@ def test_org_dirname_keeps_a_readable_japanese_name() -> None:
 
 async def test_readme_names_the_company(client: TestClient) -> None:
     """The folder alone stops being visible once an agent is handed a path."""
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(ROOT, "本文", "h1"),
             thread={"team": TEAM, "root_mid": ROOT, "title": "件名", "org": "Contoso"},
-            messages=[msg(ROOT, "本文", "h1")],
         ),
     )
     readme = (Path((await resp.json())["folder"]) / "README.md").read_text()
@@ -1075,11 +970,17 @@ async def test_readme_names_the_company(client: TestClient) -> None:
 # root mid is free to move as the client works backwards through the history.
 
 
-def chat_body(root_mid: str, *, scope: str = "conversation", **over) -> dict:
-    body = thread_body()
+def chat_body(root_mid: str, *messages: dict, scope: str) -> dict:
+    body = thread_body(*messages)
     body["thread"] = dict(body["thread"], root_mid=root_mid, identity_scope=scope)
-    body.update(over)
     return body
+
+
+async def push_chat(
+    client: TestClient, root: str, text: str, digest: str, *, scope: str = "conversation"
+) -> ClientResponse:
+    """Push one chat message as the root of the current chunk."""
+    return await post_push(client, chat_body(root, msg(root, text, digest), scope=scope))
 
 
 @pytest.mark.asyncio
@@ -1087,18 +988,10 @@ async def test_conversation_scope_keeps_one_folder_as_the_root_mid_moves(
     client: TestClient, vault: Path
 ) -> None:
     """The newest chunk lands first; scrolling back must reuse the same folder."""
-    newest = await client.post(
-        "/api/teams/sync/push",
-        json=chat_body("1784800000000", messages=[msg("1784800000000", "new", "h1")]),
-        headers=AUTH,
-    )
+    newest = await push_chat(client, "1784800000000", "new", "h1")
     assert newest.status == 200
     # A later chunk reaches further back, so the oldest mid it can see is older.
-    older = await client.post(
-        "/api/teams/sync/push",
-        json=chat_body("1770000000000", messages=[msg("1770000000000", "old", "h2")]),
-        headers=AUTH,
-    )
+    older = await push_chat(client, "1770000000000", "old", "h2")
     assert older.status == 200
 
     folders = [p for p in vault.rglob("thread.json")]
@@ -1111,36 +1004,20 @@ async def test_conversation_scope_keeps_one_folder_as_the_root_mid_moves(
 async def test_conversation_scope_records_the_oldest_mid_seen_so_far(
     client: TestClient, vault: Path
 ) -> None:
-    await client.post(
-        "/api/teams/sync/push",
-        json=chat_body("1784800000000", messages=[msg("1784800000000", "new", "h1")]),
-        headers=AUTH,
-    )
-    await client.post(
-        "/api/teams/sync/push",
-        json=chat_body("1770000000000", messages=[msg("1770000000000", "old", "h2")]),
-        headers=AUTH,
-    )
+    await push_chat(client, "1784800000000", "new", "h1")
+    await push_chat(client, "1770000000000", "old", "h2")
     meta = json.loads(next(vault.rglob("thread.json")).read_text(encoding="utf-8"))
     assert meta["root_mid"] == "1770000000000", "the root must follow the history back"
     # A newer chunk arriving later must not drag the root forward again.
-    await client.post(
-        "/api/teams/sync/push",
-        json=chat_body("1790000000000", messages=[msg("1790000000000", "newer", "h3")]),
-        headers=AUTH,
-    )
+    await push_chat(client, "1790000000000", "newer", "h3")
     meta = json.loads(next(vault.rglob("thread.json")).read_text(encoding="utf-8"))
     assert meta["root_mid"] == "1770000000000"
 
 
 @pytest.mark.asyncio
 async def test_a_plan_finds_the_folder_by_conversation_alone(client: TestClient) -> None:
-    await client.post(
-        "/api/teams/sync/push",
-        json=chat_body("1784800000000", messages=[msg("1784800000000", "new", "h1")]),
-        headers=AUTH,
-    )
-    plan = await client.post("/api/teams/sync/plan", json=chat_body("1770000000000"), headers=AUTH)
+    await push_chat(client, "1784800000000", "new", "h1")
+    plan = await post_plan(client, chat_body("1770000000000", scope="conversation"))
     body = await plan.json()
     assert body["exists"] is True, "a different root mid must still find the chat"
     assert body["have"] == 1, "the stored message is already accounted for"
@@ -1156,11 +1033,7 @@ async def test_without_the_scope_a_different_root_is_still_a_different_thread(
     unrelated conversations into one folder.
     """
     for root in ("1784800000000", "1770000000000"):
-        res = await client.post(
-            "/api/teams/sync/push",
-            json=chat_body(root, scope="oldest-mid", messages=[msg(root, "x", "h" + root)]),
-            headers=AUTH,
-        )
+        res = await push_chat(client, root, "x", "h" + root, scope="oldest-mid")
         assert res.status == 200
     assert len(list(vault.rglob("thread.json"))) == 2
 
@@ -1171,11 +1044,7 @@ async def test_an_unknown_scope_falls_back_to_the_strict_key(
 ) -> None:
     """Never widen matching because of a value this version does not understand."""
     for root in ("1784800000000", "1770000000000"):
-        await client.post(
-            "/api/teams/sync/push",
-            json=chat_body(root, scope="something-new", messages=[msg(root, "x", "h" + root)]),
-            headers=AUTH,
-        )
+        await push_chat(client, root, "x", "h" + root, scope="something-new")
     assert len(list(vault.rglob("thread.json"))) == 2
 
 
@@ -1186,7 +1055,7 @@ async def test_plan_advertises_conversation_scope_support(client: TestClient) ->
     Without this it cannot know whether flushing a partial scan is safe, and the
     safe default (never flush) would keep long chats unsyncable forever.
     """
-    plan = await client.post("/api/teams/sync/plan", json=thread_body(), headers=AUTH)
+    plan = await post_plan(client, thread_body())
     body = await plan.json()
     assert body.get("capabilities", {}).get("conversation_scope") is True
 
@@ -1198,16 +1067,8 @@ async def test_plan_advertises_conversation_scope_support(client: TestClient) ->
 
 async def test_a_new_hash_scheme_is_not_an_edit(client: TestClient) -> None:
     """A client that changes its hash formula must not archive the whole thread."""
-    await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(messages=[msg(ROOT, "同じ本文", "fnv1a:aaaa1111")]),
-    )
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(messages=[msg(ROOT, "同じ本文", "fnv1a2:bbbb2222")]),
-    )
+    await post_push(client, thread_body(msg(ROOT, "同じ本文", "fnv1a:aaaa1111")))
+    resp = await post_push(client, thread_body(msg(ROOT, "同じ本文", "fnv1a2:bbbb2222")))
     body = await resp.json()
     folder = Path(body["folder"])
     note = (folder / "messages" / f"{ROOT}.md").read_text()
@@ -1215,25 +1076,13 @@ async def test_a_new_hash_scheme_is_not_an_edit(client: TestClient) -> None:
     assert "edited: false" in note
     assert not list((folder / "_history").glob("*.md"))
 
-    plan = await client.post(
-        "/api/teams/sync/plan",
-        headers=AUTH,
-        json=thread_body(messages=[{"mid": ROOT, "hash": "fnv1a2:bbbb2222"}]),
-    )
+    plan = await post_plan(client, thread_body({"mid": ROOT, "hash": "fnv1a2:bbbb2222"}))
     assert (await plan.json())["want_messages"] == []
 
 
 async def test_an_edit_within_the_same_scheme_is_still_archived(client: TestClient) -> None:
-    await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(messages=[msg(ROOT, "旧本文", "fnv1a2:aaaa1111")]),
-    )
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(messages=[msg(ROOT, "新本文", "fnv1a2:bbbb2222")]),
-    )
+    await post_push(client, thread_body(msg(ROOT, "旧本文", "fnv1a2:aaaa1111")))
+    resp = await post_push(client, thread_body(msg(ROOT, "新本文", "fnv1a2:bbbb2222")))
     folder = Path((await resp.json())["folder"])
     assert "edited: true" in (folder / "messages" / f"{ROOT}.md").read_text()
     assert len(list((folder / "_history").glob(f"{ROOT}.*.md"))) == 1
@@ -1244,25 +1093,18 @@ async def test_a_stored_attachment_stays_linked_when_a_later_push_misses_it(
 ) -> None:
     """Teams lazy-loads images; a pass that did not see one must not unlink it."""
     payload = base64.b64encode(b"png-bytes").decode()
-    await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "スクショです",
-                    "h1",
-                    attachments=[{"name": "画像.png", "status": "embedded", "data": payload}],
-                )
-            ]
+    await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "スクショです",
+                "h1",
+                attachments=[{"name": "画像.png", "status": "embedded", "data": payload}],
+            )
         ),
     )
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(messages=[msg(ROOT, "スクショです", "h1")]),
-    )
+    resp = await post_push(client, thread_body(msg(ROOT, "スクショです", "h1")))
     folder = Path((await resp.json())["folder"])
     note = (folder / "messages" / f"{ROOT}.md").read_text()
     assert f"- 📎 [[{ROOT}/画像.png]]" in note
@@ -1271,21 +1113,18 @@ async def test_a_stored_attachment_stays_linked_when_a_later_push_misses_it(
 
 
 async def test_a_duplicate_attachment_name_renders_once(client: TestClient) -> None:
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "仕様調査を添付します",
-                    "h1",
-                    attachments=[
-                        {"name": "仕様調査.pdf", "status": "unavailable", "reason": "HTTP 404"},
-                        {"name": "仕様調査.pdf", "status": "unavailable", "reason": "言及のみ"},
-                    ],
-                )
-            ]
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "仕様調査を添付します",
+                "h1",
+                attachments=[
+                    {"name": "仕様調査.pdf", "status": "unavailable", "reason": "HTTP 404"},
+                    {"name": "仕様調査.pdf", "status": "unavailable", "reason": "言及のみ"},
+                ],
+            )
         ),
     )
     folder = Path((await resp.json())["folder"])
@@ -1300,18 +1139,15 @@ async def test_a_duplicate_attachment_name_renders_once(client: TestClient) -> N
 
 
 async def _push_failed(client: TestClient, name: str = "gone.txt", status: str = "failed") -> Path:
-    resp = await client.post(
-        "/api/teams/sync/push",
-        headers=AUTH,
-        json=thread_body(
-            messages=[
-                msg(
-                    ROOT,
-                    "ログです",
-                    "h1",
-                    attachments=[{"name": name, "status": status, "reason": "消えている"}],
-                )
-            ]
+    resp = await post_push(
+        client,
+        thread_body(
+            msg(
+                ROOT,
+                "ログです",
+                "h1",
+                attachments=[{"name": name, "status": status, "reason": "消えている"}],
+            )
         ),
     )
     return Path((await resp.json())["folder"])
@@ -1326,11 +1162,7 @@ async def _ignore(client: TestClient, name: str = "gone.txt", ignore: bool = Tru
 
 
 async def _plan(client: TestClient, name: str = "gone.txt") -> dict:
-    resp = await client.post(
-        "/api/teams/sync/plan",
-        headers=AUTH,
-        json=thread_body(messages=[{"mid": ROOT, "hash": "h1", "attachments": [name]}]),
-    )
+    resp = await post_plan(client, thread_body({"mid": ROOT, "hash": "h1", "attachments": [name]}))
     return await resp.json()
 
 
@@ -1376,19 +1208,16 @@ async def test_a_later_push_does_not_bring_an_ignored_gap_back(client: TestClien
     await _push_failed(client)
     await _ignore(client)
     body = await (
-        await client.post(
-            "/api/teams/sync/push",
-            headers=AUTH,
-            json=thread_body(
-                messages=[
-                    msg(
-                        ROOT,
-                        "ログです（編集）",
-                        "h2",
-                        attachments=[{"name": "gone.txt", "status": "failed", "reason": "再"}],
-                    ),
-                    msg("1784110000500", "別の発言", "h3"),
-                ]
+        await post_push(
+            client,
+            thread_body(
+                msg(
+                    ROOT,
+                    "ログです（編集）",
+                    "h2",
+                    attachments=[{"name": "gone.txt", "status": "failed", "reason": "再"}],
+                ),
+                msg("1784110000500", "別の発言", "h3"),
             ),
         )
     ).json()
@@ -1421,24 +1250,21 @@ async def test_bytes_arriving_ends_the_ignore(client: TestClient) -> None:
     await _push_failed(client)
     await _ignore(client)
     body = await (
-        await client.post(
-            "/api/teams/sync/push",
-            headers=AUTH,
-            json=thread_body(
-                messages=[
-                    msg(
-                        ROOT,
-                        "ログです",
-                        "h1",
-                        attachments=[
-                            {
-                                "name": "gone.txt",
-                                "status": "embedded",
-                                "data": base64.b64encode(b"x").decode(),
-                            }
-                        ],
-                    )
-                ]
+        await post_push(
+            client,
+            thread_body(
+                msg(
+                    ROOT,
+                    "ログです",
+                    "h1",
+                    attachments=[
+                        {
+                            "name": "gone.txt",
+                            "status": "embedded",
+                            "data": base64.b64encode(b"x").decode(),
+                        }
+                    ],
+                )
             ),
         )
     ).json()

@@ -9,16 +9,14 @@ from unittest.mock import AsyncMock
 import pytest
 from aiohttp import web
 
+from tests.panel_clients import page_repo
 from tests.test_console_boards import API, AUTH, WRITE, preview
-from tests.test_console_boards import _close_pooled_connections as pooled
 from tests.test_console_boards import console as board_console
-from tests.test_console_boards import repo as pages
 from tests.test_console_goals_api import notes as vault_notes
 from tests.test_console_goals_api import setup
 
-close_connections = pooled
 console = board_console
-repo = pages
+repo = page_repo
 notes = vault_notes
 URL = API + "/pages/goals-preview"
 
@@ -53,7 +51,6 @@ class Comparison:
 @pytest.fixture
 async def pair(console, notes, tmp_path, monkeypatch):
     server = console.console_server
-    server.api.decision_repo = server.api.wait_repo = server.api.situation_repo = None
     setup(SimpleNamespace(console=server), notes, tmp_path, monkeypatch)
     monkeypatch.setenv("CCDB_CONSOLE_GOAL_TREE", "1")
     note = notes / "02_Contexts/Work/focus.md"
@@ -126,6 +123,16 @@ async def test_scopes(pair, monkeypatch):
         follow = {"actions": [confirm["action"]]}
         await pair.send(follow, "follow")
         await pair.send(follow, "follow", status=409)
+        refresh = next(a for a in source.get("panel", source)["actions"] if a["id"] == "refresh")
+        if scope is None:
+            assert refresh["confirm"]
+            assert "Reconcile all goals" in refresh["label"]
+            sections = {s["id"]: s for s in board["sections"]}
+            assert not sections["report"].get("fold")
+            assert any(w.get("actions") == ["refresh"] for w in sections["report"]["widgets"])
+            assert "refresh" not in str(sections["summary"]["widgets"])
+        else:
+            assert refresh["confirm"]
         await pair.send(source, "refresh")
         assert [c["node"] for c in calls[before:]] == [scope, scope]
         assert "🔍" in calls[-2]["title"] and "🔄" in calls[-1]["title"]
@@ -171,13 +178,23 @@ async def test_edit_and_order(pair):
 )
 @pytest.mark.parametrize("device,width,height", [("desktop", 1440, 1000), ("phone", 390, 844)])
 async def test_browser(pair, notes, mode, monkeypatch, device, width, height):
-    from claude_discord.console import goals
+    from claude_discord.backend_settings import BackendSettings
+    from claude_discord.console import commands, goals
 
     monkeypatch.setenv(
         "CCDB_CONSOLE_GOAL_TREE", "1" if mode in ("tree", "archive", "structure") else "0"
     )
     path = "02_Contexts/Work/focus.md"
     server = pair.client.console_server
+    # A browser also loads the command defaults. Keep model discovery local to the fixture.
+    components = server.api.components
+    components.backend_settings = BackendSettings(
+        components.backend_settings.repo,
+        env_backend="claude",
+        env_model_for_claude="",
+        env_model_for_codex="",
+    )
+    monkeypatch.setattr(commands, "model_suggestions", AsyncMock(return_value=[]))
     captured = []
 
     async def intercept(item_id, *args):
@@ -518,8 +535,8 @@ async def test_unavailable_workspace(pair):
     pair.client.console_server.workspace = Workspace(None)
     assert (await pair.read(API + "/goals"))["reason"] == "workspace"
     board = (await pair.read())["board"]
-    assert board["state"] == "error" and "Workspace" in board["message"]
-    assert not board.get("actions")
+    assert board["state"] == "ready"
+    assert [a["id"] for a in board["actions"]] == ["local-add"]
 
 
 async def test_findings_and_running_scopes(pair, monkeypatch):

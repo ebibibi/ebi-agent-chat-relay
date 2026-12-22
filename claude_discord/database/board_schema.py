@@ -223,7 +223,18 @@ class _Checker:
         return ids
 
     def _stat(self, raw: dict[str, Any], where: str, _depth: int) -> dict[str, Any]:
-        names = {"label", "value", "target", "previous", "change", "hint", "tone", "bar"}
+        names = {
+            "label",
+            "value",
+            "target",
+            "previous",
+            "change",
+            "hint",
+            "tone",
+            "bar",
+            "history",
+            "threshold",
+        }
         fields = _fields(raw, where, {"type", "id"} | names)
         stat: dict[str, Any] = {
             **_value_fields(fields, where, "previous", "change"),
@@ -232,6 +243,22 @@ class _Checker:
         if "bar" in fields:
             bar = _fields(fields["bar"], f"{where}.bar", {"done", "total"})
             stat["bar"] = _bar(bar, f"{where}.bar")
+        if "threshold" in fields:
+            stat["threshold"] = _number(fields, "threshold", where)
+        if "history" in fields:
+            history = []
+            for item in _list(fields, "history", 12, where):
+                row = _fields(item, where, {"month", "value", "details", "parts"})
+                parts = [_number({"v": v}, "v", where) for v in _list(row, "parts", 6, where)]
+                history.append(
+                    dict(
+                        month=_text(row, "month", 7, where, required=True),
+                        value=_text(row, "value", 60, where, required=True),
+                        details=_text(row, "details", 1000, where),
+                        parts=parts,
+                    )
+                )
+            stat["history"] = history
         return stat
 
     def _markdown(self, raw: dict[str, Any], where: str, _depth: int) -> dict[str, Any]:
@@ -564,7 +591,7 @@ def target(a: dict[str, Any], kind: str) -> str:
 
 
 def form_field(raw: Any) -> dict[str, Any]:
-    f = _fields(raw, "field", {"id", "label", "type", "options", "required", "initial"})
+    f = _fields(raw, "field", {"id", "label", "type", "options", "required", "initial", "goal_ids"})
     kind = _choice(
         f,
         "type",
@@ -588,4 +615,13 @@ def form_field(raw: Any) -> dict[str, Any]:
         out["options"] = [_id({"id": i}, "option") for i in opts]
     elif "options" in f:
         raise BoardError("unexpected options")
+    if "goal_ids" in f:
+        ids = _list(f, "goal_ids", 1000, "field")
+        if (
+            kind != "choice"
+            or len(ids) != len(out["options"])
+            or not all(isinstance(i, str) and re.fullmatch(r"g[0-9a-f]{8}", i) for i in ids)
+        ):
+            raise BoardError("invalid goal choices")
+        out["goal_ids"] = ids
     return out

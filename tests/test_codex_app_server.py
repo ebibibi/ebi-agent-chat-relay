@@ -225,6 +225,7 @@ async def test_terminal_status_and_resume(transport, tmp_path, status, error, ex
         events = [e async for e in runner.run("hello", "a1b2-1234")]
     assert events[-1].is_complete
     assert events[-1].error == expected
+    assert events[-1].interrupted == (status == "interrupted")
     assert runner._process.returncode == 0
 
 

@@ -11,10 +11,34 @@ import json
 import logging
 import re
 import time
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .database.settings_repo import SettingsRepository
 
 logger = logging.getLogger(__name__)
+
+SETTING_SYNC_THREAD_STYLE = "sync_thread_style"
+THREAD_STYLE_CHANNEL = "channel"
+THREAD_STYLE_MESSAGE = "message"
+VALID_THREAD_STYLES = {THREAD_STYLE_CHANNEL, THREAD_STYLE_MESSAGE}
+
+SETTING_SYNC_SINCE_HOURS = "sync_since_hours"
+SETTING_SYNC_MIN_RESULTS = "sync_min_results"
+
+
+async def sync_limits(repo: SettingsRepository | None) -> tuple[int, int]:
+    """Read the command defaults for (hours, minimum). Zero disables either filter."""
+
+    async def number(key: str, default: int) -> int:
+        raw = await repo.get(key) if repo is not None else None
+        return int(raw) if raw is not None and raw.isdigit() else default
+
+    return await number(SETTING_SYNC_SINCE_HOURS, 24), await number(SETTING_SYNC_MIN_RESULTS, 10)
+
 
 # UUID pattern for session JSONL files
 _SESSION_FILE_PATTERN = re.compile(r"^[a-f0-9\-]{36}\.jsonl$")
@@ -109,9 +133,7 @@ def scan_cli_sessions(
                     recent.append(p)
                 if len(recent) >= min_results:
                     break
-            jsonl_files = recent
-        else:
-            jsonl_files = recent
+        jsonl_files = recent
     # --- Legacy since_days filter (backward compat) ---
     elif since_days > 0:
         cutoff = time.time() - (since_days * 86400)
@@ -132,71 +154,51 @@ def scan_cli_sessions(
     return sessions
 
 
+def _session_records(
+    lines: Iterable[str], *, max_lines: int | None = None
+) -> Iterator[dict[str, Any]]:
+    """Count physical lines, including blank and malformed ones, against the scan limit."""
+    for number, line in enumerate(lines, start=1):
+        if max_lines is not None and number > max_lines:
+            break
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            yield json.loads(line)
+        except json.JSONDecodeError:
+            continue
+
+
+def _visible_text(record: dict[str, Any]) -> str:
+    """Hide metadata and XML-prefixed internal commands in both summary and history."""
+    if record.get("isMeta"):
+        return ""
+    text = _extract_content_text(record.get("message", {}).get("content", "")).strip()
+    return "" if text.startswith("<") else text
+
+
 def _parse_session_file(path: Path, *, max_lines: int = 20) -> CliSession | None:
-    """Parse a single session JSONL file to extract metadata.
-
-    Reads up to ``max_lines`` lines searching for the first real user message
-    (non-meta, non-XML-prefixed) to use as the session summary.
-    """
-    session_id = path.stem
-    working_dir: str | None = None
-    summary: str | None = None
+    """Use the first visible user message for the summary and working directory."""
     timestamp: str | None = None
-
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
-            lines_read = 0
-            for line in f:
-                lines_read += 1
-                if lines_read > max_lines:
-                    break
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    data = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-
+            for data in _session_records(f, max_lines=max_lines):
                 if data.get("type") != "user":
                     continue
-
-                # Capture timestamp from any user message
-                if not timestamp and data.get("timestamp"):
-                    timestamp = data["timestamp"]
-
-                # Skip meta messages
-                if data.get("isMeta"):
-                    continue
-
-                content = _extract_content_text(data.get("message", {}).get("content", "")).strip()
-                if not content:
-                    continue
-
-                # Skip XML-prefixed content (internal commands)
-                if content.startswith("<"):
-                    continue
-
-                # Found the first real user message
-                working_dir = data.get("cwd")
-                summary = content[:_MAX_SUMMARY_LEN]
-                if not timestamp:
-                    timestamp = data.get("timestamp")
-                break
-
+                # Even a hidden user message can supply the session start time.
+                timestamp = timestamp or data.get("timestamp")
+                content = _visible_text(data)
+                if content:
+                    return CliSession(
+                        session_id=path.stem,
+                        working_dir=data.get("cwd"),
+                        summary=content[:_MAX_SUMMARY_LEN],
+                        timestamp=timestamp,
+                    )
     except OSError:
         logger.debug("Failed to read session file: %s", path, exc_info=True)
-        return None
-
-    if not summary:
-        return None
-
-    return CliSession(
-        session_id=session_id,
-        working_dir=working_dir,
-        summary=summary,
-        timestamp=timestamp,
-    )
+    return None
 
 
 def _extract_content_text(content: object) -> str:
@@ -248,32 +250,14 @@ def extract_recent_messages(
 
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
+            for data in _session_records(f):
+                role = data.get("type")
+                if role not in ("user", "assistant"):
                     continue
-                try:
-                    data = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-
-                msg_type = data.get("type")
-                if msg_type not in ("user", "assistant"):
-                    continue
-
-                # Skip meta messages
-                if data.get("isMeta"):
-                    continue
-
-                content = _extract_content_text(data.get("message", {}).get("content", "")).strip()
+                content = _visible_text(data)
                 if not content:
                     continue
 
-                # Skip XML-prefixed internal content
-                if content.startswith("<"):
-                    continue
-
-                role = "user" if msg_type == "user" else "assistant"
                 truncated = content[:max_content_len]
                 if len(content) > max_content_len:
                     truncated += "..."

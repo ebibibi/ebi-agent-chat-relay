@@ -26,120 +26,28 @@ from claude_code_core.frontend import (
 from claude_discord.cogs import _run_helper
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.conversations import CONSOLE_FRONTEND, ConversationRepository
-from claude_discord.console.host import ConsoleSessionHost
-from claude_discord.console.server import CSRF_HEADER, ConsoleServer
+from claude_discord.console.server import ConsoleServer
 from claude_discord.console.surface import ConsoleFrontend, ConsoleSurface, apply_outcome
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.frontend_thread_repo import FrontendThreadRepository
 from claude_discord.database.models import init_db
 from claude_discord.thread_marker import OUTCOME_WAITING, thread_outcome
-
-TOKEN = "k" * 40
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
-WRITE = {**AUTH, CSRF_HEADER: "1"}
-
-
-class FakeSessions:
-    """What the session table would say: the last session id per key."""
-
-    def __init__(self) -> None:
-        self.records: dict[int, SimpleNamespace] = {}
-
-    async def get(self, key: int) -> SimpleNamespace | None:
-        return self.records.get(key)
-
-    async def delete(self, key: int) -> bool:
-        return self.records.pop(key, None) is not None
-
-    async def update_context_stats(self, thread_id, context_window, context_used):
-        self.records[thread_id].context_window = context_window
-        self.records[thread_id].context_used = context_used
-
-
-@pytest.fixture
-async def env(tmp_path):
-    db = str(tmp_path / "sessions.db")
-    await init_db(db)
-    work = WorkItemRepository(db)
-    await work.init_db()
-    conversations = ConversationRepository(db)
-    await conversations.init_db()
-    frontend = ConsoleFrontend(
-        conversations, FrontendThreadRepository(db), files_dir=tmp_path / "console_files"
-    )
-
-    runs: list = []
-    sessions = FakeSessions()
-
-    async def run_session(config) -> str | None:
-        runs.append(config)
-        await config.surface.send_text(f"answer to: {config.prompt}")
-        sessions.records[config.surface.thread_key] = SimpleNamespace(
-            session_id=f"s{len(runs)}", backend="claude", working_dir=None
-        )
-        return f"s{len(runs)}"
-
-    settings = MagicMock()
-    settings.current_backend = AsyncMock(return_value="claude")
-    settings.current_model = AsyncMock(return_value=None)
-    settings.current_effort = AsyncMock(return_value=None)
-    settings.repo = None
-    factory = MagicMock()
-    factory.codex_command = "codex"
-    host = ConsoleSessionHost(
-        frontend=frontend,
-        session_repo=sessions,
-        backend_factory=factory,
-        backend_settings=settings,
-        run_session=run_session,
-    )
-
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    chat_cog = MagicMock()
-    chat_cog.spawn_session = AsyncMock()
-    api.bot.cogs = {"ClaudeChatCog": chat_cog}
-    api._running_thread_ids.return_value = set()
-    console = ConsoleServer(
-        api,
-        work,
-        ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)),
-        port=0,
-        conversations=conversations,
-        host_session=host,
-    )
-    async with TestClient(TestServer(console.app)) as client:
-        yield SimpleNamespace(
-            client=client,
-            host=host,
-            runs=runs,
-            conversations=conversations,
-            chat_cog=chat_cog,
-            console=console,
-        )
-
-
-async def _settle(host: ConsoleSessionHost) -> None:
-    while host._tasks:
-        await asyncio.gather(*list(host._tasks))
-
-
-async def _start(env, title: str = "Plan Sunday") -> str:
-    created = await env.client.post("/console/api/items", json={"title": title}, headers=WRITE)
-    capture_id = (await created.json())["item"]["id"]
-    started = await env.client.post(
-        f"/console/api/items/{capture_id}/start", json={}, headers=WRITE
-    )
-    assert started.status == 201
-    await _settle(env.host)
-    return (await started.json())["item"]["id"]
+from tests.console_http import console_http
+from tests.console_sessions import (
+    AUTH,
+    PNG,
+    TOKEN,
+    WRITE,
+    FakeSessions,
+    settle,
+    start_conversation,
+    upload_file,
+)
+from tests.console_sessions import env as env
 
 
 async def test_starting_work_opens_no_chat_thread(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
 
     env.chat_cog.spawn_session.assert_not_called()
     [run] = env.runs
@@ -150,7 +58,7 @@ async def test_starting_work_opens_no_chat_thread(env) -> None:
 
 
 async def test_the_transcript_is_kept_by_the_console(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
 
     response = await env.client.get(f"/console/api/items/{item_id}/messages", headers=AUTH)
     assert response.status == 200
@@ -162,13 +70,13 @@ async def test_the_transcript_is_kept_by_the_console(env) -> None:
 
 
 async def test_a_reply_resumes_the_same_session(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
 
     replied = await env.client.post(
         f"/console/api/items/{item_id}/reply", json={"text": "and Monday?"}, headers=WRITE
     )
     assert replied.status == 202
-    await _settle(env.host)
+    await settle(env.host)
 
     first, second = env.runs
     assert second.surface.thread_key == first.surface.thread_key
@@ -177,7 +85,7 @@ async def test_a_reply_resumes_the_same_session(env) -> None:
 
 
 async def test_the_board_shows_the_conversation_and_its_outcome(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
 
     await apply_outcome(env.conversations, key, OUTCOME_WAITING)
@@ -190,13 +98,13 @@ async def test_the_board_shows_the_conversation_and_its_outcome(env) -> None:
     await env.client.post(
         f"/console/api/items/{item_id}/reply", json={"text": "yes"}, headers=WRITE
     )
-    await _settle(env.host)
+    await settle(env.host)
     conversation = await env.conversations.get(key)
     assert thread_outcome(conversation.name) is None
 
 
 async def test_done_marks_the_conversation_and_reopen_clears_it(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
 
     await env.client.post(f"/console/api/items/{item_id}/done", json={}, headers=WRITE)
@@ -207,7 +115,7 @@ async def test_done_marks_the_conversation_and_reopen_clears_it(env) -> None:
 
 
 async def test_turns_of_one_conversation_run_one_at_a_time(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     gate = asyncio.Event()
     order: list[str] = []
     original = env.host._run_session
@@ -227,7 +135,7 @@ async def test_turns_of_one_conversation_run_one_at_a_time(env) -> None:
         )
     await asyncio.sleep(0.05)
     gate.set()
-    await _settle(env.host)
+    await settle(env.host)
     assert order == ["start first", "end first", "start second", "end second"]
 
 
@@ -238,7 +146,7 @@ async def test_start_is_refused_where_agents_cannot_run(tmp_path) -> None:
     api = MagicMock()
     api.bot.cogs = {}
     console = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(console.app)) as client:
+    async with console_http(console) as client:
         created = await client.post("/console/api/items", json={"title": "x"}, headers=WRITE)
         capture_id = (await created.json())["item"]["id"]
         started = await client.post(
@@ -385,20 +293,20 @@ async def test_notify_maps_discord_not_found_and_forbidden(tmp_path) -> None:
 async def test_a_wait_resumes_a_console_conversation(env) -> None:
     from claude_discord.cogs.wait_watcher import WaitWatcherCog
 
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
     bot = MagicMock()
     bot.console_sessions = env.host
     watcher = WaitWatcherCog(bot, MagicMock())
 
     assert await watcher._deliver_to_discord(key, "CI finished: success") is True
-    await _settle(env.host)
+    await settle(env.host)
     assert env.runs[-1].prompt == "CI finished: success"
     bot.get_channel.assert_not_called()
 
 
 async def test_live_and_stop_endpoints(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     live = await env.client.get(f"/console/api/items/{item_id}/live", headers=AUTH)
     assert live.status == 200
     assert (await live.json()) == {"running": False, "live": None}
@@ -424,7 +332,7 @@ async def test_live_and_stop_endpoints(env) -> None:
 
 
 async def test_stop_stays_accepted_when_audit_append_hits_sqlite_lock(env, caplog) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     thread_key = int(item_id[1:])
     surface = await env.host.frontend.resolve_surface(thread_key)
     pressed: list[bool] = []
@@ -463,18 +371,8 @@ async def test_files_need_authentication_and_a_real_path(env) -> None:
     assert (await env.client.get(path, headers=AUTH)).status == 404
 
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
-
-
-async def _upload(env, data: bytes = PNG, content_type: str = "image/png", name: str | None = None):
-    headers = {**WRITE, "Content-Type": content_type}
-    if name is not None:
-        headers["X-Filename"] = quote(name)
-    return await env.client.post("/console/api/uploads", data=data, headers=headers)
-
-
 async def test_a_pasted_image_is_stored_and_served_back(env) -> None:
-    response = await _upload(env)
+    response = await upload_file(env)
     assert response.status == 201
     url = (await response.json())["url"]
     assert url.startswith("/console/api/files/0/") and url.endswith(".png")
@@ -485,10 +383,10 @@ async def test_a_pasted_image_is_stored_and_served_back(env) -> None:
 
 async def test_images_are_checked_and_bounded(env) -> None:
     # Says PNG, is not: the bytes decide, not the header.
-    assert (await _upload(env, b"GIF89a" + b"\x00" * 10, "image/png")).status == 400
-    assert (await _upload(env, b"", "image/png")).status == 400
+    assert (await upload_file(env, b"GIF89a" + b"\x00" * 10, "image/png")).status == 400
+    assert (await upload_file(env, b"", "image/png")).status == 400
     too_big = b"\x89PNG\r\n\x1a\n" + b"\x00" * (10 * 1024 * 1024)
-    assert (await _upload(env, too_big)).status == 413
+    assert (await upload_file(env, too_big)).status == 413
     assert (
         await env.client.post(
             "/console/api/uploads", data=PNG, headers={**AUTH, "Content-Type": "image/png"}
@@ -497,8 +395,8 @@ async def test_images_are_checked_and_bounded(env) -> None:
 
 
 async def test_a_reply_hands_pasted_images_to_the_agent_by_path(env) -> None:
-    item_id = await _start(env)
-    url = (await (await _upload(env)).json())["url"]
+    item_id = await start_conversation(env)
+    url = (await (await upload_file(env)).json())["url"]
 
     replied = await env.client.post(
         f"/console/api/items/{item_id}/reply",
@@ -506,7 +404,7 @@ async def test_a_reply_hands_pasted_images_to_the_agent_by_path(env) -> None:
         headers=WRITE,
     )
     assert replied.status == 202
-    await _settle(env.host)
+    await settle(env.host)
 
     prompt = env.runs[-1].prompt
     assert prompt.startswith("what is this?")
@@ -517,8 +415,8 @@ async def test_a_reply_hands_pasted_images_to_the_agent_by_path(env) -> None:
 
 
 async def test_a_reply_may_be_only_an_image_but_not_a_forged_link(env) -> None:
-    item_id = await _start(env)
-    url = (await (await _upload(env)).json())["url"]
+    item_id = await start_conversation(env)
+    url = (await (await upload_file(env)).json())["url"]
     only_image = await env.client.post(
         f"/console/api/items/{item_id}/reply", json={"images": [url]}, headers=WRITE
     )
@@ -533,11 +431,11 @@ async def test_a_reply_may_be_only_an_image_but_not_a_forged_link(env) -> None:
 
 async def test_a_screenshot_larger_than_the_json_limit_is_accepted(env) -> None:
     screenshot = PNG + b"\x00" * (2 * 1024 * 1024)
-    assert (await _upload(env, screenshot)).status == 201
+    assert (await upload_file(env, screenshot)).status == 201
 
 
 async def test_any_file_is_kept_under_its_own_safe_name_and_served_as_a_download(env) -> None:
-    response = await _upload(env, b"a,b\n1,2\n", "text/csv", "売上 2026(10月).csv")
+    response = await upload_file(env, b"a,b\n1,2\n", "text/csv", "売上 2026(10月).csv")
     assert response.status == 201
     url = (await response.json())["url"]
     assert url.startswith("/console/api/files/0/") and " " not in url
@@ -574,23 +472,23 @@ async def test_other_files_have_a_larger_bound(env) -> None:
     from claude_discord.console.uploads import MAX_UPLOAD_BYTES
 
     big = b"\x00" * (12 * 1024 * 1024)
-    assert (await _upload(env, big, "application/zip", "logs.zip")).status == 201
+    assert (await upload_file(env, big, "application/zip", "logs.zip")).status == 201
     too_big = b"\x00" * (MAX_UPLOAD_BYTES + 1)
-    assert (await _upload(env, too_big, "application/zip", "huge.zip")).status == 413
-    assert (await _upload(env, b"", "text/plain", "empty.txt")).status == 400
+    assert (await upload_file(env, too_big, "application/zip", "huge.zip")).status == 413
+    assert (await upload_file(env, b"", "text/plain", "empty.txt")).status == 400
 
 
 async def test_a_reply_hands_any_attachment_to_the_agent_by_path(env) -> None:
-    item_id = await _start(env)
-    pdf = (await (await _upload(env, b"%PDF-1.7", "application/pdf", "spec.pdf")).json())["url"]
-    png = (await (await _upload(env)).json())["url"]
+    item_id = await start_conversation(env)
+    pdf = (await (await upload_file(env, b"%PDF-1.7", "application/pdf", "spec.pdf")).json())["url"]
+    png = (await (await upload_file(env)).json())["url"]
     replied = await env.client.post(
         f"/console/api/items/{item_id}/reply",
         json={"text": "read these", "files": [pdf], "images": [png]},
         headers=WRITE,
     )
     assert replied.status == 202
-    await _settle(env.host)
+    await settle(env.host)
     prompt = env.runs[-1].prompt
     assert "📎 Attached files" in prompt
     assert "spec.pdf" in prompt and ".png" in prompt
@@ -607,14 +505,14 @@ async def test_a_reply_hands_any_attachment_to_the_agent_by_path(env) -> None:
 
 
 async def test_files_attached_to_a_capture_reach_the_agent(env) -> None:
-    url = (await (await _upload(env, b"# spec", "text/markdown", "spec.md")).json())["url"]
+    url = (await (await upload_file(env, b"# spec", "text/markdown", "spec.md")).json())["url"]
     created = await env.client.post(
         "/console/api/items",
         json={"title": "Read the spec", "note": "carefully", "files": [url], "start": True},
         headers=WRITE,
     )
     assert created.status == 201
-    await _settle(env.host)
+    await settle(env.host)
     prompt = env.runs[-1].prompt
     assert prompt.startswith("Read the spec\n\ncarefully")
     assert "📎 Attached files" in prompt and "spec.md" in prompt
@@ -666,7 +564,7 @@ async def test_slash_command_catalog_follows_the_backend(env) -> None:
     settings = FakeSettings()
     env.console.api.components.backend_settings = settings
     env.console._skills = lambda backend: SKILLS.get(backend, [])
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
 
     got = await (
@@ -701,7 +599,7 @@ async def test_model_and_effort_are_set_for_this_conversation_only(env) -> None:
     settings = FakeSettings()
     env.console.api.components.backend_settings = settings
     env.console._skills = lambda backend: []
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
 
     async def run(name, arg):
@@ -724,7 +622,7 @@ async def test_a_skill_is_sent_to_the_agent_in_the_backends_own_form(env) -> Non
     settings = FakeSettings()
     env.console.api.components.backend_settings = settings
     env.console._skills = lambda backend: SKILLS.get(backend, [])
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
 
     ran = await env.client.post(
@@ -733,14 +631,14 @@ async def test_a_skill_is_sent_to_the_agent_in_the_backends_own_form(env) -> Non
         headers=WRITE,
     )
     assert ran.status == 202
-    await _settle(env.host)
+    await settle(env.host)
     assert env.runs[-1].prompt == "/kb-save the CSP fix"
 
     settings.backend[key] = "codex"
     await env.client.post(
         f"/console/api/items/{item_id}/command", json={"name": "codex-only"}, headers=WRITE
     )
-    await _settle(env.host)
+    await settle(env.host)
     assert env.runs[-1].prompt == 'Use the "codex-only" skill.'
 
 
@@ -748,7 +646,7 @@ async def test_compact_on_codex_runs_through_app_server_not_as_a_reply(env) -> N
     settings = FakeSettings()
     env.console.api.components.backend_settings = settings
     env.console._skills = lambda backend: []
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
     settings.backend[key] = "codex"
     sessions = FakeSessions()
@@ -790,7 +688,7 @@ async def test_compact_runs_in_the_pool_profile_of_the_session(env, tmp_path) ->
     settings = FakeSettings()
     env.console.api.components.backend_settings = settings
     env.console._skills = lambda backend: []
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
     settings.backend[key] = "codex"
     sessions = FakeSessions()
@@ -815,7 +713,7 @@ async def test_compact_runs_in_the_pool_profile_of_the_session(env, tmp_path) ->
 
 
 async def test_a_reply_waits_while_the_conversation_is_compacted(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     env.console._compacting.add(int(item_id[1:]))
     sent = await env.client.post(
         f"/console/api/items/{item_id}/reply", json={"text": "hi"}, headers=WRITE
@@ -828,7 +726,7 @@ async def test_compact_failure_is_reported(env) -> None:
 
     settings = FakeSettings()
     env.console.api.components.backend_settings = settings
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
     settings.backend[key] = "codex"
     sessions = FakeSessions()
@@ -848,11 +746,11 @@ async def test_compact_failure_is_reported(env) -> None:
 
 
 async def test_a_queued_turn_replays_after_restart_without_a_second_human_message(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
 
     await env.host.resume_queued(key, "and Tuesday?")
-    await _settle(env.host)
+    await settle(env.host)
 
     _, replayed = env.runs
     assert replayed.prompt == "and Tuesday?"
@@ -869,13 +767,13 @@ async def test_replaying_an_unknown_conversation_raises(env) -> None:
 
 @pytest.mark.parametrize("length", [4000, 4001, 6000])
 async def test_long_reply_preserves_full_text_in_downloadable_attachment(env, length) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     text = ("日本語🎉\n" * length)[: length - 1] + "終"
     response = await env.client.post(
         f"/console/api/items/{item_id}/reply", json={"text": text}, headers=WRITE
     )
     assert response.status == 202
-    await _settle(env.host)
+    await settle(env.host)
     prompt = env.runs[-1].prompt
     if length == 4000:
         assert prompt.startswith(text.strip())
@@ -901,7 +799,7 @@ async def test_long_capture_autostarts_with_full_note_as_attachment(env) -> None
     data = await response.json()
     assert response.status == 201
     assert "start_error" not in data
-    await _settle(env.host)
+    await settle(env.host)
     files = list(env.host.frontend.files_dir.glob("0/*/message.txt"))
     assert len(files) == 1
     assert files[0].read_text(encoding="utf-8") == text.strip()
@@ -909,8 +807,8 @@ async def test_long_capture_autostarts_with_full_note_as_attachment(env) -> None
 
 
 async def test_long_reply_keeps_existing_attachments(env) -> None:
-    item_id = await _start(env)
-    upload = await _upload(env, b"supporting context", "text/plain", "context.txt")
+    item_id = await start_conversation(env)
+    upload = await upload_file(env, b"supporting context", "text/plain", "context.txt")
     url = (await upload.json())["url"]
     response = await env.client.post(
         f"/console/api/items/{item_id}/reply",
@@ -918,7 +816,7 @@ async def test_long_reply_keeps_existing_attachments(env) -> None:
         headers=WRITE,
     )
     assert response.status == 202
-    await _settle(env.host)
+    await settle(env.host)
     assert "message.txt" in env.runs[-1].prompt
     assert url in env.runs[-1].prompt
 
@@ -931,14 +829,14 @@ async def test_combined_start_prompt_over_limit_becomes_attachment(env) -> None:
     )
     assert response.status == 201
     assert "start_error" not in await response.json()
-    await _settle(env.host)
+    await settle(env.host)
     [file] = list(env.host.frontend.files_dir.glob("0/*/message.txt"))
     assert file.read_text(encoding="utf-8") == "t" * 200 + "\n\n" + "n" * 3900
     assert str(file) in env.runs[-1].prompt
 
 
 async def test_switching_backend_carries_the_conversation_into_the_new_session(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     reads: list[tuple[str, str]] = []
 
     class Reader:
@@ -952,7 +850,7 @@ async def test_switching_backend_carries_the_conversation_into_the_new_session(e
         f"/console/api/items/{item_id}/reply", json={"text": "and Monday?"}, headers=WRITE
     )
     assert sent.status == 202
-    await _settle(env.host)
+    await settle(env.host)
 
     resumed = env.runs[-1]
     assert reads == [("claude", "s1")]
@@ -965,7 +863,7 @@ async def test_a_reply_goes_into_the_turn_already_running(env) -> None:
     """Issue #1129: the agent reads a reply mid-turn instead of after it."""
     from claude_discord import live_runs
 
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
     received: list[str] = []
 
@@ -980,7 +878,7 @@ async def test_a_reply_goes_into_the_turn_already_running(env) -> None:
         replied = await env.client.post(
             f"/console/api/items/{item_id}/reply", json={"text": "also Monday"}, headers=WRITE
         )
-        await _settle(env.host)
+        await settle(env.host)
     finally:
         live_runs.unregister(key, run)
 
@@ -994,12 +892,12 @@ async def test_a_reply_goes_into_the_turn_already_running(env) -> None:
 
 
 async def test_a_reply_queues_when_the_running_turn_cannot_take_it(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
 
     replied = await env.client.post(
         f"/console/api/items/{item_id}/reply", json={"text": "and Monday?"}, headers=WRITE
     )
-    await _settle(env.host)
+    await settle(env.host)
 
     assert (await replied.json())["delivery"] == "queued"
     assert len(env.runs) == 2
@@ -1011,7 +909,7 @@ async def test_a_later_reply_does_not_overtake_one_already_waiting(env) -> None:
 
     from claude_discord import live_runs
 
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
     received: list[str] = []
 
@@ -1036,7 +934,7 @@ async def test_a_later_reply_does_not_overtake_one_already_waiting(env) -> None:
             live_runs.unregister(key, run)
     finally:
         lock.release()
-    await _settle(env.host)
+    await settle(env.host)
 
     assert (await replied.json())["delivery"] == "queued"
     assert received == []
@@ -1057,7 +955,7 @@ async def _relay_api(env, tmp_path):
 
 
 async def test_a_relayed_message_reaches_a_console_conversation(env, tmp_path) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
     api, bot = await _relay_api(env, tmp_path)
     async with TestClient(TestServer(api.app)) as client:
@@ -1068,7 +966,7 @@ async def test_a_relayed_message_reaches_a_console_conversation(env, tmp_path) -
         body = await response.json()
     assert response.status == 202
     assert body["frontend"] == "console"
-    await _settle(env.host)
+    await settle(env.host)
 
     bot.fetch_channel.assert_not_called()
     assert "child finished: PR merged" in env.runs[-1].prompt
@@ -1077,7 +975,7 @@ async def test_a_relayed_message_reaches_a_console_conversation(env, tmp_path) -
 
 
 async def test_an_interrupting_relay_stops_the_console_turn_first(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
     pressed: list[bool] = []
 
@@ -1088,7 +986,7 @@ async def test_an_interrupting_relay_stops_the_console_turn_first(env) -> None:
     await surface.offer_interrupt(on_stop)
 
     delivery = await env.host.relay(key, "stop, I have this", "thread 42", interrupt=True)
-    await _settle(env.host)
+    await settle(env.host)
 
     assert delivery == "interrupted" and pressed == [True]
     assert env.runs[-1].prompt == "stop, I have this"
@@ -1104,7 +1002,7 @@ async def test_a_relay_to_an_unknown_console_key_raises_lookup_error(env) -> Non
 async def test_manual_compact_invalidates_old_context_measurements(env):
     settings = FakeSettings()
     env.console.api.components.backend_settings = settings
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
     settings.backend[key] = "codex"
     sessions = FakeSessions()
@@ -1126,7 +1024,7 @@ async def test_failed_compact_keeps_context_measurements(env):
 
     settings = FakeSettings()
     env.console.api.components.backend_settings = settings
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
     settings.backend[key] = "codex"
     sessions = FakeSessions()
@@ -1145,7 +1043,7 @@ async def test_failed_compact_keeps_context_measurements(env):
 
 async def test_a_per_turn_ai_runs_one_turn_and_writes_no_setting(env) -> None:
     """A reply's ``ai``: this turn only; the thread's next turn uses its own settings."""
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     settings = env.host._settings
     factory = env.host._factory
     factory.build.reset_mock()
@@ -1155,7 +1053,7 @@ async def test_a_per_turn_ai_runs_one_turn_and_writes_no_setting(env) -> None:
         headers=WRITE,
     )
     assert replied.status == 202
-    await _settle(env.host)
+    await settle(env.host)
     assert factory.build.call_args.kwargs["backend"] == "codex"
     assert factory.build.call_args.kwargs["model"] == "gpt-6-astra"
     # Nothing was stored: no setter on the settings was called.
@@ -1164,12 +1062,12 @@ async def test_a_per_turn_ai_runs_one_turn_and_writes_no_setting(env) -> None:
     replied = await env.client.post(
         f"/console/api/items/{item_id}/reply", json={"text": "and again"}, headers=WRITE
     )
-    await _settle(env.host)
+    await settle(env.host)
     assert factory.build.call_args.kwargs["backend"] == "claude", "back to the thread's own"
 
 
 async def test_a_screen_ai_that_is_not_offered_is_refused(env) -> None:
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     for ai in (
         {"backend": "evil"},
         {"backend": "claude", "model": "--dangerously"},
@@ -1184,7 +1082,7 @@ async def test_a_screen_ai_that_is_not_offered_is_refused(env) -> None:
 
 async def test_the_transcript_answers_unchanged_when_the_client_has_it(env) -> None:
     # A running turn re-reads the messages every few seconds; most reads find nothing new.
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     url = f"/console/api/items/{item_id}/messages"
     first = await (await env.client.get(url, headers=AUTH)).json()
     assert first["sig"] and len(first["messages"]) == 2
@@ -1203,7 +1101,7 @@ async def test_registry_commands_run_from_the_reply_box(env) -> None:
     sessions = FakeSessions()
     env.console.api.components.session_repo = sessions
     env.console._skills = lambda backend: []
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
     key = int(item_id[1:])
 
     shown = await env.client.post(
@@ -1225,7 +1123,7 @@ async def test_registry_commands_run_from_the_reply_box(env) -> None:
     )
     assert goal.status == 200
     assert (await goal.json())["sent"] is True
-    await _settle(env.host)
+    await settle(env.host)
     assert env.runs[-1].prompt == "/goal all tests pass"
 
     sessions.records[key] = SimpleNamespace(session_id="s1", backend="claude", working_dir=None)
@@ -1253,7 +1151,7 @@ async def test_the_ai_lounge_is_not_on_the_board_but_notifications_is(env) -> No
         external_id=standing_external_id(NOTIFICATIONS), title="🔔 Notifications"
     )
     await notices.send_text("A job failed")
-    item_id = await _start(env)
+    item_id = await start_conversation(env)
 
     board = await (await env.client.get("/console/api/board", headers=AUTH)).json()
     by_id = {i["id"]: i for i in board["items"]}
@@ -1268,9 +1166,9 @@ async def test_the_ai_lounge_is_not_on_the_board_but_notifications_is(env) -> No
 
 
 async def test_the_board_says_who_started_each_conversation(env) -> None:
-    human_id = await _start(env, "Asked by a person")
+    human_id = await start_conversation(env, "Asked by a person")
     spawned = await env.host.spawn(prompt="# Scheduled job", title="Nightly sweep")
-    await _settle(env.host)
+    await settle(env.host)
 
     board = await (await env.client.get("/console/api/board", headers=AUTH)).json()
     by_id = {i["id"]: i for i in board["items"]}
@@ -1287,7 +1185,7 @@ async def test_start_prepares_the_new_thread_before_its_first_turn(env) -> None:
     key = await env.host.start(
         external_id="x1", title="Prepared", prompt="go", author="me", prepare=prepare
     )
-    await _settle(env.host)
+    await settle(env.host)
     # Called with the new key, and before any turn ran.
     assert seen == [(key, 0)]
     assert [r.surface.thread_key for r in env.runs] == [key]
@@ -1300,5 +1198,5 @@ async def test_a_failing_prepare_still_starts_the_conversation(env) -> None:
     key = await env.host.start(
         external_id="x2", title="Unprepared", prompt="go", author="me", prepare=prepare
     )
-    await _settle(env.host)
+    await settle(env.host)
     assert [r.surface.thread_key for r in env.runs] == [key]

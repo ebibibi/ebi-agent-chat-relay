@@ -15,6 +15,7 @@ from claude_discord.console.deliverables import (
     family_of,
     merge,
 )
+from claude_discord.console.request_files import attachment_files, delivered_files
 from claude_discord.database.models import init_db
 from claude_discord.database.situation_repo import (
     MAX_ENTRIES,
@@ -22,10 +23,9 @@ from claude_discord.database.situation_repo import (
     ThreadSituationRepository,
     parse_situation,
 )
-from tests.test_console_conversations import AUTH
-from tests.test_console_conversations import env as conversation_env
+from tests.console_sessions import AUTH
+from tests.console_sessions import env as env
 
-env = conversation_env
 BOT = 99
 PARENT, CHILD, GRANDCHILD, OTHER = 100, 200, 300, 400
 TOKEN = "0123456789abcdef0123456789abcdef"
@@ -161,6 +161,10 @@ def test_only_the_relays_own_attachments_on_discord_are_collected() -> None:
         "at": "2026-11-23T02:00:00+00:00",
     }
     assert bot_files(messages, thread_id=CHILD, bot_id=None) == []
+    assert attachment_files(messages, bot_id=None) == []
+    assert attachment_files(messages, bot_id=BOT) == [
+        {"name": f["name"], "url": f["url"]} for f in found
+    ]
 
 
 def test_a_console_conversation_lists_only_its_own_files() -> None:
@@ -171,6 +175,9 @@ def test_a_console_conversation_lists_only_its_own_files() -> None:
             content=f"📎 Files:\n- [plan.md]({own})\n- [s]({foreign})", created_at="t2"
         ),
         SimpleNamespace(content=f"See [plan.md]({own})", created_at="t1"),
+    ]
+    assert delivered_files(CHILD, (m.content for m in messages)) == [
+        {"name": "plan.md", "url": own}
     ]
     assert console_files(CHILD, messages) == [
         {
@@ -183,6 +190,26 @@ def test_a_console_conversation_lists_only_its_own_files() -> None:
             "at": "t2",
         }
     ]
+
+
+def test_cards_and_panel_keep_distinct_limits_and_source_specific_duplicates() -> None:
+    root = f"/console/api/files/{CHILD}/{TOKEN}"
+    rows = [
+        SimpleNamespace(content=f"📎 Files: [{i}]({root}/{i // 2}.md)", created_at=str(i))
+        for i in range(124)
+    ]
+    panel = console_files(CHILD, iter(rows))
+    assert [f["at"] for f in panel] == [str(i) for i in range(0, 120, 2)]
+    assert delivered_files(CHILD, (m.content for m in rows)) == [
+        {"name": str(2 * i), "url": f"{root}/{i}.md"} for i in range(6)
+    ]
+    # Discord can deliver the same attachment more than once.
+    repeated = _attachment("report.md")
+    messages = [_message(BOT, *([repeated] * 61))]
+    assert len(bot_files(messages, thread_id=CHILD, bot_id=BOT)) == 60
+    assert (
+        attachment_files(messages, bot_id=BOT) == [{"name": "report.md", "url": repeated.url}] * 6
+    )
 
 
 def test_a_family_is_its_root_and_every_descendant() -> None:

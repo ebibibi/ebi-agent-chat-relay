@@ -3,11 +3,10 @@
 // limits the list, so the cards shown are the ones at the front of the chosen order.
 // Run: NODE_PATH=<dir with playwright> node tests/console_page_order.browser.cjs
 // Set CONSOLE_TEST_SHOTS=<dir> to save desktop and phone screenshots of both orders.
-const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {runBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const root = path.resolve(__dirname, '../claude_discord/console/static') + '/';
 
 const row = (group, key, target, hour, extra = {}) => ({key:`${group}:${key}`, title:'', body:`${group} の本文（${target}）`,
   url:'', source:'promote', state:'open', created_at:`2026-12-0${hour < 24 ? 1 : 2}T${String(hour % 24).padStart(2, '0')}:00:00Z`,
@@ -41,14 +40,7 @@ async function open(browser, viewport, stored, {oldServer = false} = {}) {
   const errors = [];
   const asked = []; // the order each card request asked for
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.route('http://console.test/**', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === '/') return route.fulfill({contentType:'text/html', body:fs.readFileSync(root + 'index.html')});
-    if (url.pathname.startsWith('/static/')) {
-      const file = url.pathname.split('/').pop();
-      const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-      return route.fulfill({contentType:type, body:fs.readFileSync(root + file)});
-    }
+  await routeConsole(page, async (route, {url}) => {
     let data = {};
     if (url.pathname.endsWith('/board')) data = {items:[], slots:{}, places:[], pages:definition};
     else if (url.pathname.endsWith('/pages/out/cards')) {
@@ -58,7 +50,7 @@ async function open(browser, viewport, stored, {oldServer = false} = {}) {
       data = {cards: url.searchParams.get('state') === 'open' ? cardsOf(asks) : []};
     }
     return route.fulfill({contentType:'application/json', body:JSON.stringify(data)});
-  });
+  }, 'image/svg+xml');
   await page.goto('http://console.test/');
   await page.evaluate((saved) => {
     localStorage.setItem('lang', 'ja');
@@ -74,8 +66,7 @@ async function open(browser, viewport, stored, {oldServer = false} = {}) {
 
 const titles = (page) => page.locator('.page-card-title').allTextContents();
 
-(async () => {
-  const browser = await chromium.launch({headless:true, executablePath:process.env.CONSOLE_TEST_CHROMIUM, args:['--no-sandbox']});
+runBrowser(async browser => {
   const shots = process.env.CONSOLE_TEST_SHOTS;
   for (const viewport of [{width:1280, height:900}, {width:390, height:844}]) {
     const name = viewport.width < 640 ? 'phone' : 'desktop';
@@ -132,6 +123,5 @@ const titles = (page) => page.locator('.page-card-title').allTextContents();
     assert.deepEqual(odd.asked, ['newest']);
     await odd.context.close();
   }
-  await browser.close();
-  console.log('console_page_order.browser.cjs: ok');
-})().catch((err) => { console.error(err); process.exit(1); });
+  return 'console_page_order.browser.cjs: ok';
+}, {executablePath: process.env.CONSOLE_TEST_CHROMIUM});

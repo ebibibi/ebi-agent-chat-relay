@@ -10,9 +10,8 @@ import pytest
 from discord.ext import commands
 
 from claude_discord.cogs.auto_upgrade import AutoUpgradeCog, UpgradeApprovalView, UpgradeConfig
+from tests.subprocess_helpers import mock_subprocess
 
-_PATCH_EXEC = "asyncio.create_subprocess_exec"
-_PATCH_WAIT = "asyncio.wait_for"
 _PATCH_SLEEP = "asyncio.sleep"
 
 
@@ -51,16 +50,6 @@ def _make_message(
     thread.send = AsyncMock()
     msg.create_thread = AsyncMock(return_value=thread)
     return msg
-
-
-def _make_process(
-    returncode: int = 0,
-    stdout: bytes = b"ok",
-) -> MagicMock:
-    proc = MagicMock()
-    proc.returncode = returncode
-    proc.communicate = AsyncMock(return_value=(stdout, b""))
-    return proc
 
 
 class TestFiltering:
@@ -142,11 +131,7 @@ class TestUpgradeSteps:
     ) -> None:
         """If upgrade step fails, should add error reaction."""
         msg = _make_message()
-        proc_fail = _make_process(returncode=1, stdout=b"error")
-        with (
-            patch(_PATCH_EXEC, new_callable=AsyncMock, return_value=proc_fail),
-            patch(_PATCH_WAIT, new_callable=AsyncMock, return_value=(b"error", b"")),
-        ):
+        with mock_subprocess(returncode=1, stdout=b"error"):
             await cog.on_message(msg)
 
         msg.add_reaction.assert_called_with("❌")
@@ -158,11 +143,7 @@ class TestUpgradeSteps:
     ) -> None:
         """Successful upgrade should add check reaction."""
         msg = _make_message()
-        proc_ok = _make_process()
-        with (
-            patch(_PATCH_EXEC, new_callable=AsyncMock, return_value=proc_ok),
-            patch(_PATCH_WAIT, new_callable=AsyncMock, return_value=(b"ok", b"")),
-        ):
+        with mock_subprocess():
             await cog.on_message(msg)
 
         msg.add_reaction.assert_called_with("✅")
@@ -175,11 +156,7 @@ class TestUpgradeSteps:
         """When no restart_command, show completion message."""
         msg = _make_message()
         thread = msg.create_thread.return_value
-        proc_ok = _make_process()
-        with (
-            patch(_PATCH_EXEC, new_callable=AsyncMock, return_value=proc_ok),
-            patch(_PATCH_WAIT, new_callable=AsyncMock, return_value=(b"ok", b"")),
-        ):
+        with mock_subprocess():
             await cog.on_message(msg)
 
         send_calls = [str(c) for c in thread.send.call_args_list]
@@ -208,22 +185,14 @@ class TestUpgradeSteps:
         cog = AutoUpgradeCog(bot=bot, config=config)
         msg = _make_message(content="🔄 upgrade")
 
-        proc_ok = _make_process()
-        exec_calls: list[tuple] = []
-
-        async def mock_subprocess_exec(*args, **kwargs):
-            exec_calls.append(args)
-            return proc_ok
-
         with (
-            patch(_PATCH_EXEC, side_effect=mock_subprocess_exec),
-            patch(_PATCH_WAIT, new_callable=AsyncMock, return_value=(b"ok", b"")),
+            mock_subprocess() as spawn,
             patch(_PATCH_SLEEP, new_callable=AsyncMock),
         ):
             await cog.on_message(msg)
 
-        assert len(exec_calls) == 3
-        assert exec_calls[2] == (
+        assert spawn.await_count == 3
+        assert spawn.await_args_list[2].args == (
             "sudo",
             "systemctl",
             "restart",
@@ -634,25 +603,16 @@ class TestRestartApproval:
         cog = AutoUpgradeCog(bot=bot, config=config)
         msg = _make_message(content="🔄 upgrade")
 
-        proc_ok = _make_process()
-        exec_calls: list[tuple] = []
-
-        async def mock_subprocess(*args, **kwargs):
-            exec_calls.append(args)
-            return proc_ok
-
+        bot.wait_for = AsyncMock()
         with (
-            patch(_PATCH_EXEC, side_effect=mock_subprocess),
-            patch(_PATCH_WAIT, new_callable=AsyncMock, return_value=(b"ok", b"")),
+            mock_subprocess() as spawn,
             patch(_PATCH_SLEEP, new_callable=AsyncMock),
         ):
             await cog.on_message(msg)
 
-        # Should have restarted without calling wait_for
-        bot.wait_for = AsyncMock()
         bot.wait_for.assert_not_called()
         # restart command should have fired
-        assert len(exec_calls) == 3
+        assert spawn.await_count == 3
 
     def test_restart_approval_config_default_false(self) -> None:
         """restart_approval should default to False."""
@@ -672,7 +632,7 @@ class TestRestartApproval:
         thread.send = AsyncMock()
 
         with (
-            patch(_PATCH_EXEC, new_callable=AsyncMock) as mock_sub,
+            mock_subprocess() as mock_sub,
             patch(_PATCH_SLEEP, new_callable=AsyncMock),
         ):
             await cog._restart(trigger_msg, thread)
@@ -889,14 +849,9 @@ class TestMarkSessionsForResume:
         trigger_msg = _make_message(content="🔄 upgrade")
 
         with (
-            patch(_PATCH_EXEC, new_callable=AsyncMock) as mock_exec,
-            patch(_PATCH_WAIT, new_callable=AsyncMock) as mock_wait,
+            mock_subprocess(),
             patch(_PATCH_SLEEP, new_callable=AsyncMock),
         ):
-            proc = _make_process(returncode=0, stdout=b"ok")
-            mock_exec.return_value = proc
-            mock_wait.return_value = (b"ok", b"")
-
             # Drain check: return True immediately (no active sessions during drain)
             cog._drain_check = lambda: True
 
@@ -1403,7 +1358,7 @@ class TestThreadOutcome:
         seen, request = self._record()
         with (
             patch("claude_discord.cogs.auto_upgrade.request_thread_outcome", request),
-            patch(_PATCH_EXEC, new_callable=AsyncMock, return_value=_make_process()),
+            mock_subprocess(),
             patch(_PATCH_SLEEP, new_callable=AsyncMock),
         ):
             await cog.on_message(msg)
@@ -1418,7 +1373,7 @@ class TestThreadOutcome:
         seen, request = self._record()
         with (
             patch("claude_discord.cogs.auto_upgrade.request_thread_outcome", request),
-            patch(_PATCH_EXEC, new_callable=AsyncMock, return_value=_make_process(returncode=1)),
+            mock_subprocess(returncode=1),
         ):
             await cog.on_message(_make_message())
         assert seen == ["error"]
@@ -1474,7 +1429,7 @@ class TestRestartNotice:
         thread = MagicMock(id=555)
         thread.send = AsyncMock()
         with (
-            patch(_PATCH_EXEC, new_callable=AsyncMock, return_value=_make_process()),
+            mock_subprocess(),
             patch(_PATCH_SLEEP, new_callable=AsyncMock),
             patch("claude_discord.cogs.auto_upgrade.request_thread_outcome", MagicMock()),
         ):
@@ -1519,7 +1474,7 @@ class TestRestartNotice:
         thread = MagicMock(id=555)
         thread.send = AsyncMock()
         with (
-            patch(_PATCH_EXEC, new_callable=AsyncMock, return_value=_make_process()),
+            mock_subprocess(),
             patch(_PATCH_SLEEP, new_callable=AsyncMock),
             patch("claude_discord.cogs.auto_upgrade.request_thread_outcome", MagicMock()),
         ):

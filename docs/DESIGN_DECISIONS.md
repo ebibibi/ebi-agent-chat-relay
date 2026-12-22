@@ -131,7 +131,7 @@ in the [Architecture Decision Records](adr/_index.md). The first record adopts
 
 ## 8. SQLite for Session Storage
 
-**Decision:** Use SQLite (via aiosqlite) for the thread-to-session mapping, with one connection per operation.
+**Decision:** Use SQLite (via aiosqlite) for the thread-to-session mapping, with exclusive use of a connection for each operation.
 
 **Alternatives considered:**
 - In-memory dict — simpler but lost on restart
@@ -146,7 +146,20 @@ in the [Architecture Decision Records](adr/_index.md). The first record adopts
 - **Simple schema**: One table, one primary key. No joins, no migrations framework needed
 - **Good enough performance**: Single-user bot with dozens of sessions — SQLite handles this trivially
 
-**One connection per operation:** Rather than maintaining a connection pool, each repository method opens and closes its own connection. This is slightly less efficient but eliminates connection lifecycle management and works perfectly for the low query volume of this application.
+**Connection reuse.** Repositories use [the SQLite pool](../claude_code_core/sqlite_pool.py)
+to avoid opening the database and starting a worker thread for every query. Each
+`async with` block borrows a connection exclusively. Set `CCDB_SQLITE_POOL=0` to
+disable reuse. The pool always skips `:memory:` databases and `file:` URIs.
+
+- Use `connect(path)` for reads or when the caller controls when to commit.
+  Any pending transaction rolls back when the block ends.
+- Use `connect_rows(path)` to look up columns by name for that block only.
+- Use `await execute_write(path, sql, params)` to commit a single statement and
+  return the number of affected rows. Omit `params` if the SQL has no placeholders.
+- Use `write(path)` to commit once on normal exit, including an early `return`.
+  If an exception or cancellation escapes the block, pending changes roll back.
+- Use `await apply_schema(path, script)` for standalone schema scripts. SQLite's
+  `executescript` transaction rules apply.
 
 ## 9. Clone Pattern for Runner Instances
 

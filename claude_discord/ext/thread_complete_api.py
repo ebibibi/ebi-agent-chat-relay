@@ -22,15 +22,14 @@ the caller's family, 409 while the target is running, 503 without a Console.
 
 from __future__ import annotations
 
-import json
 import logging
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from aiohttp import web
 
-if TYPE_CHECKING:
-    from ..database.lineage_repo import ThreadLineageRepository
+from ..database.lineage_repo import ThreadLineageRepository, has_ancestor
+from .request_data import positive_int, read_close_request
 
 __all__ = ["MAX_LINEAGE_DEPTH", "handle_complete_thread", "is_descendant"]
 
@@ -48,23 +47,7 @@ async def is_descendant(
     """Whether *ancestor_id* spawned *thread_id*, directly or through its children."""
     if lineage is None:
         return False
-    current = thread_id
-    for _ in range(MAX_LINEAGE_DEPTH):
-        parent = await lineage.parent_of(current)
-        if parent is None:
-            return False
-        if parent == ancestor_id:
-            return True
-        current = parent
-    return False
-
-
-def _positive_int(value: object) -> int | None:
-    try:
-        number = int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
-    return number if number > 0 else None
+    return await has_ancestor(lineage, thread_id, ancestor_id, max_depth=MAX_LINEAGE_DEPTH)
 
 
 async def handle_complete_thread(
@@ -76,17 +59,12 @@ async def handle_complete_thread(
     mark_without_console: Callable[[web.Request], Awaitable[web.Response]] | None = None,
 ) -> web.Response:
     """Validate the request, then mark the thread done like the Console's Done button."""
-    thread_id = _positive_int(request.match_info.get("thread_id"))
-    if thread_id is None:
-        return web.json_response({"error": "Invalid thread_id"}, status=400)
-    try:
-        body = await request.json()
-    except json.JSONDecodeError:
-        return web.json_response({"error": "Invalid JSON"}, status=400)
-    if not isinstance(body, dict):
-        return web.json_response({"error": "Body must be a JSON object"}, status=400)
+    parsed = await read_close_request(request)
+    if isinstance(parsed, web.Response):
+        return parsed
+    thread_id, body = parsed
 
-    caller = _positive_int(body.get("from_thread"))
+    caller = positive_int(body.get("from_thread"))
     if caller is None:
         return web.json_response({"error": "from_thread (your thread ID) is required"}, status=400)
     user_request = str(body.get("user_request") or "").strip()

@@ -6,11 +6,10 @@ from pathlib import Path
 
 from claude_discord.console.note_ask import entry_for, note_brief
 from claude_discord.console.workspace import Workspace
-from tests.test_console_conversations import AUTH, WRITE, _settle
-from tests.test_console_conversations import env as conversation_env
+from tests.console_sessions import AUTH, WRITE, settle, upload_file
+from tests.console_sessions import env as env
 from tests.test_console_workspace import notes as workspace_notes
 
-env = conversation_env
 notes = workspace_notes
 
 ASK = "/console/api/workspace/note/ask"
@@ -55,7 +54,7 @@ async def test_ask_starts_a_pinned_thread_with_the_note_context(env, notes, tmp_
         "pinned",
         "note",
     )
-    await _settle(env.host)
+    await settle(env.host)
     prompt = env.runs[-1].prompt
     assert "The client approved the design" in prompt
     assert "[NOTE CONTEXT]" in prompt and NOTE in prompt and note["revision"] in prompt
@@ -75,7 +74,7 @@ async def test_ask_starts_a_pinned_thread_with_the_note_context(env, notes, tmp_
         ASK, headers=WRITE, json={**body, "text": "Also the footer", "item": item["id"]}
     )
     assert more.status == 202
-    await _settle(env.host)
+    await settle(env.host)
     assert env.runs[-1].prompt.startswith("Also the footer")
     assert "[NOTE CONTEXT]" in env.runs[-1].prompt
     listed = await (await env.client.get(THREADS, headers=AUTH, params={"path": NOTE})).json()
@@ -88,7 +87,7 @@ async def test_follow_up_only_into_a_thread_the_note_started(env, notes, tmp_pat
         "/console/api/items", headers=WRITE, json={"title": "Elsewhere", "start": True}
     )
     other_id = (await other.json())["item"]["id"]
-    await _settle(env.host)
+    await settle(env.host)
     refused = await env.client.post(
         ASK, headers=WRITE, json={"path": NOTE, "text": "hi", "item": other_id}
     )
@@ -105,7 +104,7 @@ async def test_notes_outside_entries_are_not_bound(env, notes, tmp_path, monkeyp
     assert started.status == 201
     item = (await started.json())["item"]
     assert item["workspace_path"] is None and item["workspace_source"] is None
-    await _settle(env.host)
+    await settle(env.host)
 
 
 async def test_bad_paths_excluded_notes_and_empty_text_are_refused(
@@ -152,7 +151,7 @@ async def test_a_goal_tree_node_asks_with_its_goal_milestones_and_next_step(
     item = (await started.json())["item"]
     assert item["workspace_path"] == "Work/Client/Website"
     assert item["title"].startswith("🧭 Website: What should come next?")
-    await _settle(env.host)
+    await settle(env.host)
     prompt = env.runs[-1].prompt
     assert "[GOAL TREE CONTEXT]" in prompt
     assert "Folder: Work/Client/Website (project)" in prompt
@@ -175,17 +174,17 @@ async def test_the_goal_tree_asks_about_the_goals_note_or_one_pillar(
     started = await env.client.post(ASK, headers=WRITE, json=base)
     assert started.status == 201
     assert (await started.json())["item"]["title"].startswith("🧭 Goals: Add a goal")
-    await _settle(env.host)
+    await settle(env.host)
     prompt = env.runs[-1].prompt
     assert "the goals note itself" in prompt and "Pillar:" not in prompt
     started = await env.client.post(ASK, headers=WRITE, json={**base, "pillar": pillar["id"]})
     assert started.status == 201
-    await _settle(env.host)
+    await settle(env.host)
     assert f"Pillar: {pillar['title']}" in env.runs[-1].prompt
     # An unknown pillar is not echoed into the brief.
     started = await env.client.post(ASK, headers=WRITE, json={**base, "pillar": "x\nInjected"})
     assert started.status == 201
-    await _settle(env.host)
+    await settle(env.host)
     assert "Injected" not in env.runs[-1].prompt
 
 
@@ -197,7 +196,7 @@ async def test_without_the_goal_tree_flag_the_brief_is_the_plain_note_one(
         ASK, headers=WRITE, json={"path": NOTE, "text": "Hello", "goal_tree": "yes"}
     )
     assert started.status == 201
-    await _settle(env.host)
+    await settle(env.host)
     assert "[GOAL TREE CONTEXT]" not in env.runs[-1].prompt
 
 
@@ -205,17 +204,15 @@ async def test_without_the_goal_tree_flag_the_brief_is_the_plain_note_one(
 async def test_pasted_images_reach_the_agent_by_path_and_forged_links_are_refused(
     env, notes, tmp_path, monkeypatch
 ):
-    from tests.test_console_conversations import _upload
-
     _setup(env, notes, tmp_path, monkeypatch)
-    url = (await (await _upload(env)).json())["url"]
+    url = (await (await upload_file(env)).json())["url"]
     base = {"path": NOTE, "goal_tree": True}
     # An image alone is enough to ask; the title does not list the attachment.
     started = await env.client.post(ASK, headers=WRITE, json={**base, "files": [url]})
     assert started.status == 201
     item = (await started.json())["item"]
     assert "Attached" not in item["title"]
-    await _settle(env.host)
+    await settle(env.host)
     prompt = env.runs[-1].prompt
     assert f"]({url})" in prompt and ".png" in prompt and "[NOTE CONTEXT]" in prompt
 
@@ -226,7 +223,7 @@ async def test_pasted_images_reach_the_agent_by_path_and_forged_links_are_refuse
         json={**base, "text": "And this one", "item": item["id"], "files": [url]},
     )
     assert more.status == 202
-    await _settle(env.host)
+    await settle(env.host)
     assert env.runs[-1].prompt.startswith("And this one") and f"]({url})" in env.runs[-1].prompt
 
     forged = "/console/api/files/0/" + "0" * 32 + "/nope.png"
@@ -239,15 +236,13 @@ async def test_pasted_images_reach_the_agent_by_path_and_forged_links_are_refuse
 async def test_long_words_with_images_keep_the_words_whole_in_a_file(
     env, notes, tmp_path, monkeypatch
 ):
-    from tests.test_console_conversations import _upload
-
     _setup(env, notes, tmp_path, monkeypatch)
-    url = (await (await _upload(env)).json())["url"]
+    url = (await (await upload_file(env)).json())["url"]
     text = "あ" * 3990
     started = await env.client.post(
         ASK, headers=WRITE, json={"path": NOTE, "text": text, "files": [url]}
     )
     assert started.status == 201
-    await _settle(env.host)
+    await settle(env.host)
     prompt = env.runs[-1].prompt
     assert "message.txt" in prompt and f"]({url})" in prompt

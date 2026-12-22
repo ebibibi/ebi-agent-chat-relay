@@ -15,10 +15,9 @@ from claude_discord.database.situation_repo import (
     parse_situation,
 )
 from claude_discord.ext.situation_api import handle_get_situation, handle_put_situation
-from tests.test_console_conversations import AUTH
-from tests.test_console_conversations import env as conversation_env
+from tests.console_sessions import AUTH
+from tests.console_sessions import env as env
 
-env = conversation_env
 THREAD = 1567765910595440741
 
 

@@ -21,9 +21,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from .page_files import PageFiles, StoredFile, kind_of_name, parse_url
+from .panel_fields import PanelFields
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,6 @@ _FLAG_LETTERS = range(0x1F1E6, 0x1F200)
 # A link ends at the first space or non-ASCII character: "https://e.com/a。続き" is a link and text.
 _URL = re.compile(r"https?://[\x21-\x7e]+", re.IGNORECASE)
 
-_SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _KEY = re.compile(r"[\w.:-]{1,128}")
 _LABELS = ("open_label", "done_label", "skip_label")
 _DAYS = ("fade_days", "expire_days")
@@ -190,6 +190,10 @@ class PageNotFoundError(LookupError):
     """The page or item a request names does not exist."""
 
 
+_validate = PanelFields(PageError)
+check_slug = _validate.check_slug
+
+
 @dataclass(frozen=True)
 class Page:
     slug: str
@@ -290,30 +294,9 @@ def now_stamp() -> str:
     return datetime.now(UTC).strftime(_TIME_FORMAT)
 
 
-def _object(body: Any, allowed: frozenset[str]) -> dict[str, Any]:
-    if not isinstance(body, dict):
-        raise PageError("the body must be a JSON object")
-    unknown = sorted(set(body) - allowed)
-    if unknown:
-        raise PageError(f"unknown fields: {', '.join(unknown)}")
-    return body
-
-
-def _text(body: dict[str, Any], field: str, limit: int, *, required: bool = False) -> str:
-    value = body.get(field, "")
-    if not isinstance(value, str):
-        raise PageError(f"{field} must be a string")
-    text = value.strip()
-    if required and not text:
-        raise PageError(f"{field} is required")
-    if len(text) > limit:
-        raise PageError(f"{field} must be at most {limit} characters")
-    return text
-
-
 def _link(body: dict[str, Any], field: str) -> str:
     """Only http(s): this value becomes the target of a link a person clicks."""
-    url = _text(body, field, MAX_URL_CHARS)
+    url = _validate.text(body, field, MAX_URL_CHARS)
     return _check_link(url, field) if url else ""
 
 
@@ -409,12 +392,6 @@ def _check_link(url: str, field: str) -> str:
     return url
 
 
-def check_slug(slug: str) -> str:
-    if not _SLUG.fullmatch(slug):
-        raise PageError("slug must be lowercase letters, digits and hyphens (at most 40)")
-    return slug
-
-
 def _check_key(key: object) -> str:
     if not isinstance(key, str) or not _KEY.fullmatch(key):
         raise PageError("key must be 1-128 letters, digits, '_', '.', ':' or '-'")
@@ -482,7 +459,7 @@ class PageRepository:
         return self._db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.executescript(_SCHEMA)
             for table, columns in _ADDED_COLUMNS.items():
                 rows = await db.execute_fetchall(f"PRAGMA table_info({table})")
@@ -490,7 +467,6 @@ class PageRepository:
                 for name, definition in columns:
                     if name not in present:
                         await db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
-            await db.commit()
 
     async def list_pages(self, now: datetime | None = None) -> list[Page]:
         """Every page with the number of open items a person should finish.
@@ -515,9 +491,9 @@ class PageRepository:
     async def _pages(self, now: datetime | None = None) -> list[Page]:
         # An automatic item counts once it has waited too long for its outcome.
         cutoff = _stamp((now or datetime.now(UTC)) - AUTO_RESULT_WAIT)
-        async with pooled_connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                f"""
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            f"""
                 SELECT {_PAGE_COLUMNS},
                        (SELECT COUNT(*) FROM console_page_items i
                          WHERE i.page_slug = p.slug AND i.state = 'open'
@@ -528,8 +504,8 @@ class PageRepository:
                   LEFT JOIN console_page_boards b ON b.page_slug = p.slug
                  ORDER BY p.position, p.created_at
                 """,  # noqa: S608 (constants)
-                (cutoff,),
-            )
+            (cutoff,),
+        )
         return [
             Page(
                 *row[:6],
@@ -556,7 +532,7 @@ class PageRepository:
         """
         moment = now or datetime.now(UTC)
         total = 0
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             pages = await db.execute_fetchall(
                 "SELECT slug, expire_days FROM console_pages WHERE expire_days > 0"
             )
@@ -574,7 +550,6 @@ class PageRepository:
                     ),
                 )
                 total += max(cursor.rowcount, 0)
-            await db.commit()
         return total
 
     async def _require_page(self, slug: str) -> Page:
@@ -586,9 +561,9 @@ class PageRepository:
     async def put_page(self, slug: str, body: Any) -> Page:
         """Create the page or replace its definition; its items are left as they are."""
         check_slug(slug)
-        fields = _object(body, _PAGE_FIELDS)
-        title = _text(fields, "title", MAX_TITLE_CHARS, required=True)
-        labels = [_text(fields, label, MAX_LABEL_CHARS) for label in _LABELS]
+        fields = _validate.object(body, _PAGE_FIELDS)
+        title = _validate.text(fields, "title", MAX_TITLE_CHARS, required=True)
+        labels = [_validate.text(fields, label, MAX_LABEL_CHARS) for label in _LABELS]
         position = fields.get("position", 0)
         if isinstance(position, bool) or not isinstance(position, int):
             raise PageError("position must be an integer")
@@ -604,9 +579,9 @@ class PageRepository:
         if existing is None and len(await self._pages()) >= MAX_PAGES:
             raise PageError(f"at most {MAX_PAGES} pages")
         now = now_stamp()
-        async with pooled_connect(self._db_path) as db:
-            await db.execute(
-                """
+        await sqlite_pool.execute_write(
+            self._db_path,
+            """
                 INSERT INTO console_pages (slug, title, open_label, done_label, skip_label,
                                            position, created_at, updated_at, max_chars, count,
                                            fade_days, expire_days, kind)
@@ -618,9 +593,8 @@ class PageRepository:
                     max_chars = excluded.max_chars, count = excluded.count,
                     fade_days = excluded.fade_days, expire_days = excluded.expire_days
                 """,
-                (slug, title, *labels, position, now, now, max_chars, rule, *days, kind),
-            )
-            await db.commit()
+            (slug, title, *labels, position, now, now, max_chars, rule, *days, kind),
+        )
         page = await self.get_page(slug)
         if page is None:
             raise RuntimeError(f"page {slug} was not stored")
@@ -628,13 +602,12 @@ class PageRepository:
 
     async def delete_page(self, slug: str) -> None:
         """Remove the page, its items and the files uploaded to it."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             # Explicit: SQLite ignores ON DELETE CASCADE unless each connection turns it on.
             await db.execute("DELETE FROM console_page_items WHERE page_slug = ?", (slug,))
             await db.execute("DELETE FROM console_board_actions WHERE page_slug = ?", (slug,))
             await db.execute("DELETE FROM console_page_boards WHERE page_slug = ?", (slug,))
             cursor = await db.execute("DELETE FROM console_pages WHERE slug = ?", (slug,))
-            await db.commit()
         if cursor.rowcount == 0:
             raise PageNotFoundError(f"unknown page: {slug}")
         # Off the event loop: a page may hold large videos.
@@ -651,11 +624,11 @@ class PageRepository:
         if days <= 0:
             return 0
         cutoff = ((now or datetime.now(UTC)) - timedelta(days=days)).strftime(_TIME_FORMAT)
-        async with pooled_connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT state, resolved_at, attachments FROM console_page_items"
-                " WHERE attachments != ''"
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            "SELECT state, resolved_at, attachments FROM console_page_items"
+            " WHERE attachments != ''",
+        )
         keep: set[tuple[str, str]] = set()
         stale: set[tuple[str, str]] = set()
         for state, resolved_at, attachments in rows:
@@ -680,11 +653,11 @@ class PageRepository:
         and a copy no item lists any more is deleted. Answers the bytes freed. Running it again
         changes nothing.
         """
-        async with pooled_connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT page_slug, key, attachments FROM console_page_items"
-                " WHERE attachments != '' ORDER BY created_at, key"
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            "SELECT page_slug, key, attachments FROM console_page_items"
+            " WHERE attachments != '' ORDER BY created_at, key",
+        )
         digests: dict[tuple[str, str, str], str | None] = {}
         canonical: dict[tuple[str, str], StoredFile] = {}
         dropped: set[tuple[str, str]] = set()
@@ -712,12 +685,11 @@ class PageRepository:
             if merged != entries:
                 updates.append((json.dumps(merged, ensure_ascii=False), slug, key))
         if updates:
-            async with pooled_connect(self._db_path) as db:
+            async with sqlite_pool.write(self._db_path) as db:
                 await db.executemany(
                     "UPDATE console_page_items SET attachments = ? WHERE page_slug = ? AND key = ?",
                     updates,
                 )
-                await db.commit()
         return await self._remove_unlisted(dropped)
 
     async def _canonical(
@@ -750,10 +722,9 @@ class PageRepository:
         """Delete the copies in *candidates* that no item lists; answer the bytes freed."""
         if not candidates:
             return 0
-        async with pooled_connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT attachments FROM console_page_items WHERE attachments != ''"
-            )
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path, "SELECT attachments FROM console_page_items WHERE attachments != ''"
+        )
         listed = {
             stored[:2]
             for (raw,) in rows
@@ -807,7 +778,7 @@ class PageRepository:
             if value is not None:
                 where += f" AND {column} = ?"
                 params = (*params, value)
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             rows = await db.execute_fetchall(
                 f"SELECT {ITEM_COLUMNS} FROM console_page_items"  # noqa: S608 (constants)
                 f" WHERE {where} ORDER BY {order} LIMIT ?",
@@ -821,20 +792,20 @@ class PageRepository:
         Registering again refreshes the text, links, target and attachments but never the
         state: a generator that runs twice must not bring back what a person already finished.
         """
-        fields = _object(body, _ITEM_FIELDS)
+        fields = _validate.object(body, _ITEM_FIELDS)
         key = _check_key(fields.get("key"))
-        title = _text(fields, "title", MAX_ITEM_TITLE_CHARS)
-        text = _text(fields, "body", MAX_BODY_CHARS)
+        title = _validate.text(fields, "title", MAX_ITEM_TITLE_CHARS)
+        text = _validate.text(fields, "body", MAX_BODY_CHARS)
         if not title and not text:
             raise PageError("an item needs a title or a body")
         url = _link(fields, "url")
         link = _link(fields, "link")
-        source = _text(fields, "source", MAX_SOURCE_CHARS)
-        target = _text(fields, "target", MAX_TARGET_CHARS)
+        source = _validate.text(fields, "source", MAX_SOURCE_CHARS)
+        target = _validate.text(fields, "target", MAX_TARGET_CHARS)
         max_chars = _limit(fields)
         rule = _count_rule(fields, "")
         group = _group(fields)
-        group_title = _text(fields, "group_title", MAX_GROUP_TITLE_CHARS)
+        group_title = _validate.text(fields, "group_title", MAX_GROUP_TITLE_CHARS)
         mode = _mode(fields) or MODE_MANUAL
         created_at = _timestamp(fields) or now_stamp()
         page = await self._require_page(slug)
@@ -843,7 +814,7 @@ class PageRepository:
         attachments = json.dumps(self._attachments(slug, fields.get("attachments")))
         values = (title, text, url, source, target, attachments, max_chars, rule, link)
         values += (group, group_title)
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             cursor = await db.execute(
                 """
                 INSERT INTO console_page_items
@@ -865,7 +836,6 @@ class PageRepository:
                     " WHERE page_slug = ? AND key = ?",
                     (*values, slug, key),
                 )
-            await db.commit()
         return await self._require_item(slug, key), created
 
     def _attachments(self, slug: str, raw: object) -> list[dict[str, Any]]:
@@ -881,9 +851,11 @@ class PageRepository:
     def _attachment(self, slug: str, entry: object) -> dict[str, Any]:
         if not isinstance(entry, str | dict):
             raise PageError("attachments: each entry must be a URL or an object with a url")
-        fields = _object({"url": entry} if isinstance(entry, str) else entry, _ATTACHMENT_FIELDS)
-        url = _text(fields, "url", MAX_URL_CHARS, required=True)
-        name = _text(fields, "name", MAX_ATTACHMENT_NAME_CHARS)
+        fields = _validate.object(
+            {"url": entry} if isinstance(entry, str) else entry, _ATTACHMENT_FIELDS
+        )
+        url = _validate.text(fields, "url", MAX_URL_CHARS, required=True)
+        name = _validate.text(fields, "name", MAX_ATTACHMENT_NAME_CHARS)
         stored = parse_url(url)
         if stored is not None:
             file_slug, token, file_name = stored
@@ -914,21 +886,21 @@ class PageRepository:
         "error": "..."}``: the row stays on its card for a person, with the reason. The error is
         cleared when the item is finished, since it no longer describes the row.
         """
-        fields = _object(body, _RESOLVE_FIELDS)
+        fields = _validate.object(body, _RESOLVE_FIELDS)
         state = check_state(fields.get("state"))
         result_url = _link(fields, "result_url")
         resolver = (
             resolved_by
             if resolved_by is not None
-            else _text(fields, "resolved_by", MAX_RESOLVER_CHARS)
+            else _validate.text(fields, "resolved_by", MAX_RESOLVER_CHARS)
         )
         mode = _mode(fields)
-        error = _text(fields, "error", MAX_ERROR_CHARS)
+        error = _validate.text(fields, "error", MAX_ERROR_CHARS)
         reopened = state == STATE_OPEN
         if error and not reopened:
             raise PageError("error describes a row still open: send it with state open")
         current = await self._require_item(slug, key)
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "UPDATE console_page_items"
                 " SET state = ?, resolved_by = ?, result_url = ?, resolved_at = ?,"
@@ -945,18 +917,16 @@ class PageRepository:
                     key,
                 ),
             )
-            await db.commit()
         return await self._require_item(slug, key)
 
     async def _require_item(self, slug: str, key: str) -> PageItem:
         page = await self._require_page(slug)
-        async with pooled_connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                f"SELECT {ITEM_COLUMNS} FROM console_page_items"  # noqa: S608 (constants)
-                " WHERE page_slug = ? AND key = ?",
-                (slug, key),
-            )
-        rows = list(rows)
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            f"SELECT {ITEM_COLUMNS} FROM console_page_items"  # noqa: S608 (constants)
+            " WHERE page_slug = ? AND key = ?",
+            (slug, key),
+        )
         if not rows:
             raise PageNotFoundError(f"unknown item: {key}")
         return make_item(tuple(rows[0]), page)

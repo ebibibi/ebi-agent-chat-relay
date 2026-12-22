@@ -467,3 +467,17 @@ def test_projects_in_a_linked_context_follow_it_unless_a_goal_links_them() -> No
     assert [p["path"] for p in by[relay_id]["context_projects"]] == ["biz/deep/lab"]
     assert [p["path"] for p in out["outside"]] == ["dev/tool"]
     assert out["unlinked"] == []
+
+
+def test_edit_criteria_preserves_untouched_month_and_note():
+    text = NOTE.replace("- **なぜ**:", "- **期限**: 2027-04 (launch window)\n- **なぜ**:")
+    action = dict(
+        op="update",
+        id=gid("Ship the website"),
+        title="Ship the website",
+        due="2027-04-30",
+        done_when="A visitor can sign up",
+    )
+    assert gl.edit(text, action) == text.replace(
+        "search impressions reach double digits", "A visitor can sign up"
+    )

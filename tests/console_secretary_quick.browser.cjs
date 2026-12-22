@@ -4,10 +4,8 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_secretary_quick.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString().replace(/\.\d+Z$/, 'Z');
 const row = (id, title, status, bucket, extra = {}) =>
@@ -31,26 +29,22 @@ const secretary = {
   done_today: [{...line('t1'), candidate: true}, {...line('t7'), candidate: true}], calm: false,
 };
 const longText = ['First line of the report.', 'Second line.', 'Third.', 'Fourth.', 'Fifth.', 'Sixth line is cut.'].join('\n');
-const goals = {goals: [{id: 'g12345678', title: 'Ship the AD check', state: 'active', tasks: {open: 2, list: [
+const goals = {goals: [{id: 'g12345678', title: 'Ship the AD check', state: 'active', tasks: {open: 5, list: [
+  {path: 'P/ad', line: 9, text: '🧑 Approve', role: 'owner', window: 'overdue', revision: 'r1', name: 'ad'},
+  {path: 'P/ad', line: 10, text: '⏳ Reply', role: 'waiting', window: 'week', revision: 'r1', name: 'ad'},
+  {path: 'P/ad', line: 11, text: '🤖 Outline', role: 'ai', window: 'today', revision: 'r1', name: 'ad'},
   {path: 'P/ad', line: 12, text: 'Write the sales page', revision: 'r1', thread: null, name: 'ad'},
   {path: 'P/ad', line: 13, text: 'Already running', revision: 'r1', thread: 't9', name: 'ad'}]}}]};
 
 async function open(t, {board = () => ({items, secretary}), onDone = () => {}, fail = new Set()} = {}) {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport: {width: 1280, height: 1400}, locale: 'ja-JP'});
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const calls = [];
-  await page.route('http://console.test/**', async (route) => {
-    const req = route.request();
-    const p = new URL(req.url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body: fs.readFileSync(path.join(root, file)), contentType:
-        file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
-    }
+  const snapshot = structuredClone(goals);
+  await routeConsole(page, async (route, {request: req, pathname: p}) => {
     if (req.method() !== 'GET') calls.push({method: req.method(), path: p, body: req.postDataJSON()});
     let data = {};
     if (p.endsWith('/board')) data = {slots: {}, places: [], views: [], ...board()};
@@ -58,12 +52,12 @@ async function open(t, {board = () => ({items, secretary}), onDone = () => {}, f
       {kind: 'agent', content: 'older'}, {kind: 'activity', content: 'tool call'},
       {kind: 'agent', content: longText}, {kind: 'human', content: 'thanks'}]};
     else if (p.endsWith('/messages')) data = {messages: [{kind: 'agent', content: `Last words of ${p.split('/')[4]}`}]};
-    else if (p.endsWith('/goals')) data = goals;
+    else if (p.endsWith('/goals')) data = snapshot;
     else if (p.endsWith('/workspace/plan')) data = {available: false};
     else if (p.endsWith('/workspace')) data = {available: false, entries: []};
     else if (p.endsWith('/secretary/events')) return route.fulfill({status: 204, body: ''});
     else if (p.endsWith('/reply')) data = {status: 'delivered'};
-    else if (p.endsWith('/workspace/run')) data = {item: {id: 'c1'}};
+    else if (p.endsWith('/workspace/run')) { snapshot.goals[0].tasks.list.find(row => row.line === req.postDataJSON().line).thread = 'c1'; data = {item: {id: 'c1'}}; }
     else if (p.endsWith('/done') && fail.has(p.split('/')[4])) return route.fulfill({status: 500, contentType: 'application/json', body: JSON.stringify({error: 'boom'})});
     else if (p.endsWith('/done')) { onDone(p.split('/')[4]); data = {item: {id: p.split('/')[4]}}; }
     return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
@@ -94,9 +88,13 @@ test('candidates, waits, stops and goal tasks are one-tap cards', {timeout: 3000
   assert.equal(await stops.count(), 4);
 
   // Goal tasks nobody has started; one already running is not offered again.
-  await page.locator('.sec-goals .sq-card').first().waitFor();
-  assert.equal(await page.locator('.sec-goals .sq-card').count(), 1);
-  assert.match(await page.locator('.sec-goals').innerText(), /Write the sales page[\s\S]*目標：Ship the AD check/);
+  await page.locator('.sec-goals-later .sq-card').first().waitFor();
+  assert.equal(await page.locator('.sec-goals-later .sq-card').count(), 1);
+  assert.match(await page.locator('.sec-goals-later').innerText(), /Write the sales page[\s\S]*目標：Ship the AD check/);
+
+  assert.match(await page.locator('.sec-goals-overdue').innerText(), /AIに準備だけ依頼/);
+  assert.match(await page.locator('.sec-goals-week').innerText(), /状況確認・催促案のみ/);
+  assert.match(await page.locator('.sec-goals-today').innerText(), /Outline/);
 
   // ▶ Continue: the reply endpoint, as if typed in the thread.
   await stops.first().getByRole('button', {name: '▶ 続けて'}).click();
@@ -133,8 +131,8 @@ test('candidates, waits, stops and goal tasks are one-tap cards', {timeout: 3000
   assert.ok(calls.some((c) => c.method === 'POST' && c.path.endsWith('/items/t1/done')));
 
   // ▶ Have AI start it: the goals dashboard's own run endpoint, with the goal.
-  await page.locator('.sec-goals').getByRole('button', {name: '▶ AIに始めさせる'}).click();
-  await page.locator('.sec-goals .sq-card.sent').waitFor();
+  await page.locator('.sec-goals-later').getByRole('button', {name: '▶ AIに始めさせる'}).click();
+  await page.locator('.sec-goals-later').waitFor({state: 'detached'});
   assert.deepEqual(calls.find((c) => c.path.endsWith('/workspace/run')).body,
     {path: 'P/ad', line: 12, revision: 'r1', goal: 'g12345678'});
   assert.deepEqual(errors, []);
@@ -198,4 +196,15 @@ test('a failed candidate stays, and the retry is shown on the secretary page', {
   await page.locator('#bulk-finish').click();
   await page.waitForFunction(() => !document.querySelector('.sec-candidates'));
   assert.ok(!(await page.locator('#bulk-bar').isVisible()));
+});
+
+test('going back from handoff review leaves the candidate actionable', async t => {
+  const {page, calls} = await open(t);
+  await page.evaluate(() => { window.ConsoleWorkspace.available = () => true; });
+  const candidate = page.locator('.sec-candidates .sq-card').first();
+  await candidate.locator('.sq-complete').click();
+  await page.locator('dialog').getByText('戻る').click();
+  await page.waitForFunction(() => document.querySelector('.sec-candidates .sq-complete:enabled'));
+  assert.equal(await candidate.locator('.sq-complete:enabled').count(), 1);
+  assert.ok(!calls.some(c => c.path.endsWith('/done')));
 });

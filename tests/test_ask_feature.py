@@ -4,17 +4,21 @@ Covers:
 - types: AskOption, AskQuestion, ToolCategory.ASK
 - parser: AskUserQuestion tool_use → ask_questions
 - embeds: ask_embed
-- run_helper: _collect_ask_answers (answer formatting)
+- ask_handler: collect_ask_answers (answer formatting, notifications and timeout)
 """
 
 from __future__ import annotations
 
 import json
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from claude_discord.claude.parser import _parse_ask_questions, parse_line
 from claude_discord.claude.types import AskOption, AskQuestion, ToolCategory
+from claude_discord.discord_ui.ask_bus import AskAnswerBus, ask_bus
+from claude_discord.discord_ui.ask_handler import collect_ask_answers
+from claude_discord.discord_ui.ask_view import _RESTART_MSG, AskModal, AskView
 from claude_discord.discord_ui.embeds import ask_embed
 
 # ---------------------------------------------------------------------------
@@ -49,42 +53,29 @@ class TestAskTypes:
 # parser
 # ---------------------------------------------------------------------------
 
-_ASK_LINE = json.dumps(
+
+def _tool_line(tool_id: str, name: str, tool_input: dict) -> str:
+    tool = {"type": "tool_use", "id": tool_id, "name": name, "input": tool_input}
+    return json.dumps({"type": "assistant", "message": {"content": [tool]}})
+
+
+_ASK_LINE = _tool_line(
+    "toolu_ask1",
+    "AskUserQuestion",
     {
-        "type": "assistant",
-        "message": {
-            "content": [
-                {
-                    "type": "tool_use",
-                    "id": "toolu_ask1",
-                    "name": "AskUserQuestion",
-                    "input": {
-                        "questions": [
-                            {
-                                "question": "Which auth approach?",
-                                "header": "Auth method",
-                                "multiSelect": False,
-                                "options": [
-                                    {
-                                        "label": "JWT tokens",
-                                        "description": "Stateless, good for APIs",
-                                    },
-                                    {
-                                        "label": "Session cookies",
-                                        "description": "Simple, stateful",
-                                    },
-                                    {
-                                        "label": "OAuth2",
-                                        "description": "Federated identity",
-                                    },
-                                ],
-                            }
-                        ]
-                    },
-                }
-            ]
-        },
-    }
+        "questions": [
+            {
+                "question": "Which auth approach?",
+                "header": "Auth method",
+                "multiSelect": False,
+                "options": [
+                    {"label": "JWT tokens", "description": "Stateless, good for APIs"},
+                    {"label": "Session cookies", "description": "Simple, stateful"},
+                    {"label": "OAuth2", "description": "Federated identity"},
+                ],
+            }
+        ]
+    },
 )
 
 
@@ -120,52 +111,25 @@ class TestParserAskUserQuestion:
         assert opts[2].label == "OAuth2"
 
     def test_normal_tool_has_no_ask_questions(self) -> None:
-        line = json.dumps(
-            {
-                "type": "assistant",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "toolu_bash",
-                            "name": "Bash",
-                            "input": {"command": "ls"},
-                        }
-                    ]
-                },
-            }
-        )
+        line = _tool_line("toolu_bash", "Bash", {"command": "ls"})
         event = parse_line(line)
         assert event is not None
         assert event.ask_questions is None
 
     def test_multi_select_question(self) -> None:
-        line = json.dumps(
+        line = _tool_line(
+            "toolu_ask2",
+            "AskUserQuestion",
             {
-                "type": "assistant",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "toolu_ask2",
-                            "name": "AskUserQuestion",
-                            "input": {
-                                "questions": [
-                                    {
-                                        "question": "Which features?",
-                                        "header": "Features",
-                                        "multiSelect": True,
-                                        "options": [
-                                            {"label": "Auth"},
-                                            {"label": "Logging"},
-                                        ],
-                                    }
-                                ]
-                            },
-                        }
-                    ]
-                },
-            }
+                "questions": [
+                    {
+                        "question": "Which features?",
+                        "header": "Features",
+                        "multiSelect": True,
+                        "options": [{"label": "Auth"}, {"label": "Logging"}],
+                    }
+                ]
+            },
         )
         event = parse_line(line)
         assert event is not None
@@ -240,24 +204,10 @@ class TestParserAskUserQuestion:
         assert _parse_ask_questions({"questions": "totally not json"}) == []
 
     def test_parse_line_with_string_questions_does_not_raise(self) -> None:
-        line = json.dumps(
-            {
-                "type": "assistant",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "tool-ask",
-                            "name": "AskUserQuestion",
-                            "input": {
-                                "questions": json.dumps(
-                                    [{"question": "Pick?", "options": [{"label": "Red"}]}]
-                                )
-                            },
-                        }
-                    ]
-                },
-            }
+        line = _tool_line(
+            "tool-ask",
+            "AskUserQuestion",
+            {"questions": json.dumps([{"question": "Pick?", "options": [{"label": "Red"}]}])},
         )
         event = parse_line(line)
         assert event is not None
@@ -296,216 +246,107 @@ class TestAskEmbed:
 
 
 # ---------------------------------------------------------------------------
-# _collect_ask_answers (answer formatting helper)
+# Answer collection and Discord feedback
 # ---------------------------------------------------------------------------
+
+
+def _question(text: str = "Which option?") -> AskQuestion:
+    return AskQuestion(question=text, options=[AskOption(label="A"), AskOption(label="B")])
+
+
+def _answer_on_send(thread: MagicMock, *answers: list[str]) -> None:
+    """Post each answer as soon as the corresponding controls appear."""
+    pending = iter(answers)
+
+    def answer(**kwargs):
+        assert ask_bus.post_answer(thread.id, next(pending))
+        return thread.send.return_value
+
+    thread.send.side_effect = answer
 
 
 class TestCollectAskAnswers:
-    """Tests for the _collect_ask_answers answer string format.
-
-    We test the pure formatting logic by constructing what the function
-    would return given a mocked AskView response.  The Discord interaction
-    itself (buttons/modals) is tested separately via integration tests.
-    """
-
-    def _format_answer(self, question: AskQuestion, selected: list[str]) -> str:
-        """Replicate the formatting logic from _collect_ask_answers."""
-        answer_text = ", ".join(selected)
-        return f"**{question.question}**\nAnswer: {answer_text}"
-
-    def test_single_answer_formatted(self) -> None:
-        q = AskQuestion(question="Which auth?", options=[AskOption(label="JWT")])
-        result = self._format_answer(q, ["JWT"])
-        assert "**Which auth?**" in result
-        assert "Answer: JWT" in result
-
-    def test_multi_select_answer_joined(self) -> None:
-        q = AskQuestion(
-            question="Which features?",
-            multi_select=True,
-            options=[AskOption(label="Auth"), AskOption(label="Logging")],
+    @pytest.mark.parametrize(
+        ("question", "selected", "expected"),
+        [
+            (
+                AskQuestion(question="Which auth?", options=[AskOption(label="JWT")]),
+                ["JWT"],
+                "**Which auth?**\nAnswer: JWT",
+            ),
+            (
+                AskQuestion(
+                    question="Which features?",
+                    multi_select=True,
+                    options=[AskOption(label="Auth"), AskOption(label="Logging")],
+                ),
+                ["Auth", "Logging"],
+                "**Which features?**\nAnswer: Auth, Logging",
+            ),
+            (AskQuestion(question="Q?"), ["A"], "**Q?**\nAnswer: A"),
+        ],
+        ids=["single", "multiple", "free-text"],
+    )
+    async def test_resume_prompt(self, thread, question, selected, expected) -> None:
+        _answer_on_send(thread, selected)
+        result = await collect_ask_answers(thread, [question], session_id="abc123")
+        assert result == (
+            f"[Response to AskUserQuestion]\n\n{expected}\n\n"
+            "Please continue based on these answers."
         )
-        result = self._format_answer(q, ["Auth", "Logging"])
-        assert "Answer: Auth, Logging" in result
+        assert not ask_bus.post_answer(thread.id, selected)
 
-    def test_full_resume_prompt_format(self) -> None:
-        """The resume prompt must start with the [Response] marker."""
-        q = AskQuestion(question="Q?")
-        part = self._format_answer(q, ["A"])
-        resume_prompt = (
-            "[Response to AskUserQuestion]\n\n"
-            + part
-            + "\n\nPlease continue based on these answers."
+    async def test_mentions_requester(self, thread) -> None:
+        _answer_on_send(thread, ["A"])
+        await collect_ask_answers(thread, [_question()], session_id="abc123", notify_user_id=42)
+        thread.send.assert_awaited_once()
+        assert thread.send.await_args.kwargs["content"] == "<@42>"
+
+    async def test_multiple_questions_skip_empty_answers(self, thread) -> None:
+        _answer_on_send(thread, ["A"], [], ["B"])
+        questions = [_question(text) for text in ("First?", "Skipped?", "Last?")]
+        result = await collect_ask_answers(
+            thread, questions, session_id="abc123", notify_user_id=42
         )
-        assert resume_prompt.startswith("[Response to AskUserQuestion]")
-        assert "Please continue" in resume_prompt
-
-
-class TestCollectAskAnswersTimeout:
-    """Tests for asyncio.TimeoutError handling in collect_ask_answers (Python 3.10 compat)."""
-
-    @pytest.mark.asyncio
-    async def test_collect_ask_answers_handles_asyncio_timeout(self) -> None:
-        """collect_ask_answers does not raise on asyncio.TimeoutError (Python 3.10 compat).
-
-        On Python 3.10, asyncio.TimeoutError is NOT a subclass of the built-in
-        TimeoutError. If the wait_for call times out, collect_ask_answers must
-        catch the exception and return None (graceful timeout) rather than
-        propagating an unhandled exception to _run_helper.
-        """
-        import asyncio
-        from unittest.mock import AsyncMock, MagicMock, patch
-
-        from claude_discord.claude.types import AskOption, AskQuestion
-        from claude_discord.discord_ui.ask_handler import collect_ask_answers
-
-        q = AskQuestion(
-            question="Which option?",
-            options=[AskOption(label="A"), AskOption(label="B")],
+        assert result == (
+            "[Response to AskUserQuestion]\n\n**First?**\nAnswer: A\n\n"
+            "**Last?**\nAnswer: B\n\nPlease continue based on these answers."
         )
-        mock_msg = AsyncMock()
-        mock_msg.edit = AsyncMock()
-        thread = MagicMock()
-        thread.id = 12345
-        thread.send = AsyncMock(return_value=mock_msg)
+        assert [call.kwargs["content"] for call in thread.send.await_args_list] == ["<@42>"] * 3
 
-        with patch(
-            "claude_discord.discord_ui.ask_handler.asyncio.wait_for",
-            side_effect=asyncio.TimeoutError,
-        ):
-            result = await collect_ask_answers(thread, [q], session_id="abc123")
+    async def test_timeout_removes_controls(self, thread) -> None:
+        with patch("claude_discord.discord_ui.ask_handler.ASK_ANSWER_TIMEOUT", 0):
+            result = await collect_ask_answers(thread, [_question()], session_id="abc123")
 
-        assert result is None  # timeout → no answer → returns None
+        assert result is None
+        thread.send.return_value.edit.assert_awaited_once()
+        assert thread.send.return_value.edit.await_args.kwargs["view"] is None
+        assert not ask_bus.post_answer(thread.id, ["A"])
 
 
-class TestCollectAskAnswersMention:
-    """AskUserQuestion messages mention the requester when configured."""
+@pytest.mark.parametrize(
+    ("thread_id", "active", "answer", "expected"),
+    [
+        (42, True, "My custom answer", "-# ✅ **Selected:** My custom answer"),
+        (99, False, "Some answer", _RESTART_MSG),
+    ],
+    ids=["active", "session-gone"],
+)
+async def test_other_callback_edits_original_message(thread_id, active, answer, expected) -> None:
+    bus = AskAnswerBus()
+    if active:
+        bus.register(thread_id)
 
-    @pytest.mark.asyncio
-    async def test_collect_ask_answers_mentions_notify_user(self) -> None:
-        import asyncio
-        from unittest.mock import AsyncMock, MagicMock
+    view = AskView(_question("Which style?"), thread_id=thread_id, q_idx=0, bus=bus)
+    interaction = MagicMock()
+    interaction.message.edit = AsyncMock()
+    interaction.response.send_modal = AsyncMock()
+    modal = MagicMock(spec=AskModal)
+    modal.wait = AsyncMock(return_value=False)
+    modal.answer = answer
 
-        from claude_discord.claude.types import AskOption, AskQuestion
-        from claude_discord.discord_ui.ask_bus import ask_bus
-        from claude_discord.discord_ui.ask_handler import collect_ask_answers
+    with patch("claude_discord.discord_ui.ask_view.AskModal", return_value=modal):
+        await view._other_callback(interaction)
 
-        q = AskQuestion(
-            question="Which option?",
-            options=[AskOption(label="A"), AskOption(label="B")],
-        )
-        thread = MagicMock()
-        thread.id = 12345
-        thread.send = AsyncMock(return_value=MagicMock())
-
-        async def answer() -> None:
-            await asyncio.sleep(0)
-            ask_bus.post_answer(thread.id, ["A"])
-
-        answer_task = asyncio.create_task(answer())
-        await collect_ask_answers(thread, [q], session_id="abc123", notify_user_id=42)
-        await answer_task
-
-        thread.send.assert_called_once()
-        assert thread.send.call_args.kwargs["content"] == "<@42>"
-
-
-# ---------------------------------------------------------------------------
-# AskView._other_callback — visual feedback after modal submission
-# ---------------------------------------------------------------------------
-
-
-class TestAskViewOtherCallback:
-    """Tests that 'Other' modal submission gives immediate visual feedback.
-
-    Before this fix, the original Ask message was never updated after the modal
-    was submitted, leaving the user uncertain whether their answer was received.
-    """
-
-    def _make_question(self) -> AskQuestion:
-        return AskQuestion(
-            question="Which style?",
-            options=[AskOption(label="A"), AskOption(label="B")],
-        )
-
-    @pytest.mark.asyncio
-    async def test_other_callback_edits_original_message_on_success(self) -> None:
-        """After modal submission the original Ask message is replaced with
-        '✅ Selected: <answer>' so the user sees immediate feedback."""
-        from unittest.mock import AsyncMock, MagicMock, patch
-
-        from claude_discord.discord_ui.ask_bus import AskAnswerBus
-        from claude_discord.discord_ui.ask_view import AskModal, AskView
-
-        bus = AskAnswerBus()
-        bus.register(thread_id=42)
-
-        question = self._make_question()
-        view = AskView(question, thread_id=42, q_idx=0, bus=bus)
-
-        # Simulate the original Discord message that holds the Ask embed.
-        original_msg = MagicMock()
-        original_msg.edit = AsyncMock()
-
-        # Simulate the button interaction that opens the modal.
-        interaction = MagicMock()
-        interaction.message = original_msg
-        interaction.response = MagicMock()
-        interaction.response.send_modal = AsyncMock()
-
-        # Patch AskModal so wait() resolves immediately with an answer.
-        async def fake_wait():
-            return False  # not timed out
-
-        mock_modal = MagicMock(spec=AskModal)
-        mock_modal.wait = fake_wait
-        mock_modal.answer = "My custom answer"
-
-        with patch("claude_discord.discord_ui.ask_view.AskModal", return_value=mock_modal):
-            await view._other_callback(interaction)
-
-        # The original message must be edited to confirm the submission.
-        original_msg.edit.assert_awaited_once()
-        call_kwargs = original_msg.edit.call_args.kwargs
-        assert "✅" in call_kwargs["content"]
-        assert "My custom answer" in call_kwargs["content"]
-        assert call_kwargs["view"] is None  # buttons removed
-
-    @pytest.mark.asyncio
-    async def test_other_callback_edits_original_message_when_session_gone(self) -> None:
-        """If the session is gone (bot restarted), the original message is updated
-        with the restart warning instead of silently leaving the ask message."""
-        from unittest.mock import AsyncMock, MagicMock, patch
-
-        from claude_discord.discord_ui.ask_bus import AskAnswerBus
-        from claude_discord.discord_ui.ask_view import _RESTART_MSG, AskModal, AskView
-
-        bus = AskAnswerBus()
-        # No register() call → post_answer returns False (session gone).
-
-        question = self._make_question()
-        view = AskView(question, thread_id=99, q_idx=0, bus=bus)
-
-        original_msg = MagicMock()
-        original_msg.edit = AsyncMock()
-
-        interaction = MagicMock()
-        interaction.message = original_msg
-        interaction.response = MagicMock()
-        interaction.response.send_modal = AsyncMock()
-
-        async def fake_wait():
-            return False
-
-        mock_modal = MagicMock(spec=AskModal)
-        mock_modal.wait = fake_wait
-        mock_modal.answer = "Some answer"
-
-        with patch("claude_discord.discord_ui.ask_view.AskModal", return_value=mock_modal):
-            await view._other_callback(interaction)
-
-        # Must edit the original message to show the restart warning.
-        original_msg.edit.assert_awaited_once()
-        call_kwargs = original_msg.edit.call_args.kwargs
-        assert _RESTART_MSG in call_kwargs["content"]
-        assert call_kwargs["view"] is None
+    interaction.response.send_modal.assert_awaited_once_with(modal)
+    interaction.message.edit.assert_awaited_once_with(content=expected, embed=None, view=None)

@@ -14,7 +14,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ class PendingAskRepository:
         question_idx: int = 0,
     ) -> None:
         """Insert or replace the pending ask for *thread_id*."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 """
                 INSERT OR REPLACE INTO pending_asks
@@ -54,7 +54,6 @@ class PendingAskRepository:
                 """,
                 (thread_id, session_id, json.dumps(questions), question_idx),
             )
-            await db.commit()
         logger.debug(
             "PendingAskRepository: saved pending ask for thread %d (q_idx=%d)",
             thread_id,
@@ -64,7 +63,7 @@ class PendingAskRepository:
     async def get(self, thread_id: int) -> PendingAskRecord | None:
         """Return the pending ask for *thread_id*, or None."""
         async with (
-            pooled_connect(self._db_path) as db,
+            sqlite_pool.connect(self._db_path) as db,
             db.execute(
                 "SELECT thread_id, session_id, questions_json, question_idx, created_at "
                 "FROM pending_asks WHERE thread_id = ?",
@@ -84,15 +83,15 @@ class PendingAskRepository:
 
     async def delete(self, thread_id: int) -> None:
         """Remove the pending ask for *thread_id* (called after answer received)."""
-        async with pooled_connect(self._db_path) as db:
-            await db.execute("DELETE FROM pending_asks WHERE thread_id = ?", (thread_id,))
-            await db.commit()
+        await sqlite_pool.execute_write(
+            self._db_path, "DELETE FROM pending_asks WHERE thread_id = ?", (thread_id,)
+        )
         logger.debug("PendingAskRepository: deleted pending ask for thread %d", thread_id)
 
     async def list_all(self) -> list[PendingAskRecord]:
         """Return all pending asks (used on bot startup for view recovery)."""
         async with (
-            pooled_connect(self._db_path) as db,
+            sqlite_pool.connect(self._db_path) as db,
             db.execute(
                 "SELECT thread_id, session_id, questions_json, question_idx, created_at "
                 "FROM pending_asks ORDER BY created_at"
@@ -112,11 +111,9 @@ class PendingAskRepository:
 
     async def cleanup_old(self, hours: int = 48) -> int:
         """Delete pending asks older than *hours* hours. Returns count deleted."""
-        async with pooled_connect(self._db_path) as db:
-            cursor = await db.execute(
-                "DELETE FROM pending_asks "
-                "WHERE created_at < datetime('now', 'localtime', ? || ' hours')",
-                (f"-{hours}",),
-            )
-            await db.commit()
-            return cursor.rowcount
+        return await sqlite_pool.execute_write(
+            self._db_path,
+            "DELETE FROM pending_asks "
+            "WHERE created_at < datetime('now', 'localtime', ? || ' hours')",
+            (f"-{hours}",),
+        )

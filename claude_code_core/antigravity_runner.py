@@ -30,22 +30,19 @@ that combination instead of silently exceeding the list. Only agy's default
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
 import re
-import signal
 from collections.abc import AsyncGenerator
 from typing import Any
 
-from .child_env import STRIPPED_ENV_KEYS
+from .cli_process import _UNSET, SinglePromptProcess, TurnUsage
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
 from .types import TOOL_CATEGORIES, ImageData, MessageType, StreamEvent, ToolCategory, ToolUseEvent
 
 logger = logging.getLogger(__name__)
 
-_UNSET = object()
 
 BACKEND_NAME = "antigravity"
 
@@ -123,9 +120,7 @@ class AntigravityStreamParser:
         self._text: dict[int, str] = {}
         self._tools_started: set[int] = set()
         self._session_id: str | None = None
-        self._input_tokens: int | None = None
-        self._output_tokens = 0
-        self._cache_read_tokens = 0
+        self._usage = TurnUsage()
         self.saw_result = False
 
     def feed(self, line: str) -> list[StreamEvent]:
@@ -166,20 +161,16 @@ class AntigravityStreamParser:
                     )
                 ]
             usage = step.get("usage") or {}
-            if usage.get("input_tokens") is not None:
-                self._input_tokens = max(self._input_tokens or 0, usage["input_tokens"])
-            self._output_tokens += usage.get("output_tokens") or 0
-            self._cache_read_tokens += usage.get("cache_read_tokens") or 0
-            return [
-                StreamEvent(
-                    raw=raw,
-                    message_type=MessageType.ASSISTANT,
-                    text=text.rstrip() or None,
-                    input_tokens=usage.get("input_tokens"),
-                    output_tokens=usage.get("output_tokens"),
-                    cache_read_tokens=usage.get("cache_read_tokens"),
-                )
-            ]
+            event = StreamEvent(
+                raw=raw,
+                message_type=MessageType.ASSISTANT,
+                text=text.rstrip() or None,
+                input_tokens=usage.get("input_tokens"),
+                output_tokens=usage.get("output_tokens"),
+                cache_read_tokens=usage.get("cache_read_tokens"),
+            )
+            self._usage.add(event)
+            return [event]
         if step_type == "tool":
             info = step.get("tool_info") or {}
             tool_id = f"{step.get('conversation_id', '')}:{index}"
@@ -219,61 +210,39 @@ class AntigravityStreamParser:
 
     def _result(self, raw: dict, result: dict) -> list[StreamEvent]:
         self.saw_result = True
-        usage = {
-            "input_tokens": self._input_tokens,
-            "output_tokens": self._output_tokens or None,
-            "cache_read_tokens": self._cache_read_tokens or None,
-        }
-        session_id = result.get("conversation_id") or self._session_id
+        # The result's own usage includes previous turns on resume.
+        terminal = StreamEvent(
+            raw=raw,
+            message_type=MessageType.RESULT,
+            is_complete=True,
+            session_id=result.get("conversation_id") or self._session_id,
+        )
+        events: list[StreamEvent] = []
         if result.get("status") != "SUCCESS":
             error = result.get("error") or f"agy ended with status {result.get('status')!r}"
-            return [
-                StreamEvent(
-                    raw=raw,
-                    message_type=MessageType.RESULT,
-                    is_complete=True,
-                    session_id=session_id,
-                    error=str(error),
-                    **usage,
-                )
-            ]
-        response = (result.get("response") or "").rstrip()
-        denied = result.get("denied_actions") or []
-        if denied and not response:
-            return [
-                StreamEvent(
-                    raw=raw,
-                    message_type=MessageType.RESULT,
-                    is_complete=True,
-                    session_id=session_id,
-                    error=_denial_text(denied),
-                    **usage,
-                )
-            ]
-        events: list[StreamEvent] = []
-        if denied:
-            # SYSTEM text without a session_id renders as a warning notice.
-            events.append(
-                StreamEvent(raw={}, message_type=MessageType.SYSTEM, text=_denial_text(denied))
-            )
-        events.append(
-            StreamEvent(
-                raw=raw,
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                session_id=session_id,
-                text=response or None,
-                **usage,
-            )
-        )
+            terminal.error = str(error)
+        else:
+            terminal.text = (result.get("response") or "").rstrip() or None
+            denied = result.get("denied_actions") or []
+            if denied:
+                warning = _denial_text(denied)
+                if terminal.text:
+                    # SYSTEM text without a session_id renders as a warning notice.
+                    events.append(
+                        StreamEvent(raw={}, message_type=MessageType.SYSTEM, text=warning)
+                    )
+                else:
+                    terminal.error = warning
+        events.append(self._usage.with_totals(terminal))
         return events
 
 
-class AntigravityRunner:
+class AntigravityRunner(SinglePromptProcess):
     """Manages one ``agy --print`` subprocess per turn."""
 
-    execution_mode: str | None = None
-    execution_served: str | None = None
+    _log = logger
+    _drain_warning = "agy kept stdout open after its result; terminating"
+    _exit_warning = "agy did not exit after stdout closed; terminating"
 
     def __init__(
         self,
@@ -291,6 +260,7 @@ class AntigravityRunner:
         effort: str | None = None,
         **_kwargs: object,
     ) -> None:
+        super().__init__()
         self.command = command
         # ``None`` omits --model so agy uses its own configured default.
         self.model = model
@@ -305,8 +275,6 @@ class AntigravityRunner:
         self.thread_id = thread_id
         self.images = images
         self.account = None
-        self._process: asyncio.subprocess.Process | None = None
-        self._interrupt_requested = False
 
     def _skips_permissions(self) -> bool:
         return self.dangerously_skip_permissions or self.permission_mode == "bypassPermissions"
@@ -345,31 +313,15 @@ class AntigravityRunner:
         except ExecutionRefusedError as exc:
             yield refusal_event(exc)
             return
-        self.execution_served = launch.mode
-
-        self._process = await asyncio.create_subprocess_exec(
-            *launch.argv,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            cwd=launch.cwd,
-            env=launch.env,
-            limit=10 * 1024 * 1024,
-        )
-        logger.info("agy CLI started: pid=%s", self._process.pid)
-        await self._send_prompt(prompt)
+        message = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
+        await self._start(launch, message)
 
         try:
             async for event in self._read_stream():
                 yield event
         except TimeoutError:
             logger.warning("agy CLI timed out after %ds", self.timeout_seconds)
-            yield StreamEvent(
-                raw={},
-                message_type=MessageType.RESULT,
-                is_complete=True,
-                error=f"Timed out after {self.timeout_seconds} seconds",
-            )
+            yield self._timeout_event()
         finally:
             await self._cleanup()
 
@@ -383,67 +335,14 @@ class AntigravityRunner:
     ) -> AntigravityRunner:
         """Create a fresh runner with the same configuration but no process."""
         cloned = AntigravityRunner(
-            command=self.command,
-            model=model if model is not None else self.model,
-            permission_mode=self.permission_mode,
-            working_dir=(
-                self.working_dir if working_dir is _UNSET else working_dir  # type: ignore[arg-type]
-            ),
-            timeout_seconds=self.timeout_seconds,
-            dangerously_skip_permissions=self.dangerously_skip_permissions,
-            allowed_tools=self.allowed_tools,
-            api_port=self.api_port,
-            api_secret=self.api_secret,
-            thread_id=thread_id if thread_id is not None else self.thread_id,
-            images=self.images,
-            effort=self.effort if effort is _UNSET else effort,  # type: ignore[arg-type]
+            **self._clone_options(model, working_dir, thread_id, effort),
         )
         cloned.account = self.account
         return carry_execution_mode(self, cloned)
 
-    async def interrupt(self) -> None:
-        """Interrupt with SIGINT, escalating to terminate after 10 seconds."""
-        if self._process and self._process.returncode is None:
-            self._interrupt_requested = True
-            if os.name == "nt":
-                self._process.terminate()
-            else:
-                self._process.send_signal(signal.SIGINT)
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=10)
-            except TimeoutError:
-                await self.kill()
-
-    async def kill(self) -> None:
-        """Terminate the subprocess."""
-        if self._process and self._process.returncode is None:
-            self._process.terminate()
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=5)
-            except TimeoutError:
-                self._process.kill()
-                await self._process.wait()
-
     async def inject_tool_result(self, request_id: str, data: dict) -> None:
         """agy's print mode has no channel for answering a tool; no-op."""
         logger.debug("inject_tool_result called on AntigravityRunner (no-op): %s", request_id)
-
-    async def _send_prompt(self, prompt: str) -> None:
-        """Write the prompt as one stream-input message and close stdin (ends the run)."""
-        if self._process is None or self._process.stdin is None:
-            return
-        message = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
-        try:
-            self._process.stdin.write(message.encode())
-            await self._process.stdin.drain()
-            self._process.stdin.close()
-            wait_closed = getattr(self._process.stdin, "wait_closed", None)
-            if wait_closed is not None:
-                await wait_closed()
-        except (BrokenPipeError, ConnectionResetError):
-            logger.debug("agy stdin closed before prompt write completed", exc_info=True)
-        except Exception:
-            logger.warning("agy: failed to write the prompt to stdin", exc_info=True)
 
     def _build_args(self, session_id: str | None) -> list[str]:
         """Build argv. ``--print ""`` selects print mode; the prompt comes over stdin."""
@@ -477,20 +376,9 @@ class AntigravityRunner:
             args.extend(["--mode", _MODE_MAP[self.permission_mode]])
         return args
 
-    _STRIPPED_ENV_KEYS = STRIPPED_ENV_KEYS
-
     def _build_env(self) -> dict[str, str]:
         """Build environment variables for the subprocess."""
-        env = {k: v for k, v in os.environ.items() if k not in self._STRIPPED_ENV_KEYS}
-        if self.account is not None:
-            env.update(self.account.env)
-        if self.api_port is not None:
-            env["CCDB_API_URL"] = f"http://127.0.0.1:{self.api_port}"
-        if self.api_secret is not None:
-            env["CCDB_API_SECRET"] = self.api_secret
-        if self.thread_id is not None:
-            env["DISCORD_THREAD_ID"] = str(self.thread_id)
-        return env
+        return self._turn_env(self.account)
 
     def describe_api(self) -> str:
         """Return a short label for the endpoint this runner targets."""
@@ -498,50 +386,25 @@ class AntigravityRunner:
 
     async def _read_stream(self) -> AsyncGenerator[StreamEvent, None]:
         """Read and parse stdout until the ``result`` event and process exit."""
-        if self._process is None or self._process.stdout is None:
-            raise RuntimeError("Process not started")
         parser = AntigravityStreamParser()
 
         while True:
-            read_timeout = (
-                POST_COMPLETION_DRAIN_SECONDS
-                if parser.saw_result
-                else (self.timeout_seconds or None)
+            line = await self._read_line(
+                parser.saw_result,
+                drain_seconds=POST_COMPLETION_DRAIN_SECONDS,
+                exit_seconds=PROCESS_EXIT_TIMEOUT_SECONDS,
             )
-            try:
-                line = await asyncio.wait_for(self._process.stdout.readline(), timeout=read_timeout)
-            except TimeoutError:
-                if not parser.saw_result:
-                    raise
-                logger.warning("agy kept stdout open after its result; terminating")
+            if line is None:
                 return
             if not line:
                 break
-            for event in parser.feed(line.decode("utf-8", errors="replace")):
+            for event in parser.feed(line):
                 yield event
-
-        if self._process.returncode is None:
-            try:
-                await asyncio.wait_for(self._process.wait(), timeout=PROCESS_EXIT_TIMEOUT_SECONDS)
-            except TimeoutError:
-                logger.warning("agy did not exit after stdout closed; terminating")
-                if parser.saw_result:
-                    return
-                raise
 
         if parser.saw_result or self._interrupt_requested:
             return
 
-        stderr_text = ""
-        if self._process.stderr:
-            stderr_text = (await self._process.stderr.read()).decode("utf-8", "replace").strip()
-        code = self._process.returncode
-        logger.error("agy ended without a result (code=%s): %s", code, stderr_text[:200])
-        error = f"agy exited with code {code} before completing the turn"
-        if stderr_text:
-            error = f"{error}: {stderr_text[:1000]}"
-        yield StreamEvent(raw={}, message_type=MessageType.RESULT, is_complete=True, error=error)
-
-    async def _cleanup(self) -> None:
-        await self.kill()
-        self._process = None
+        yield await self._exit_error(
+            "agy ended without a result (code=%s): %s",
+            "agy exited with code {code} before completing the turn",
+        )

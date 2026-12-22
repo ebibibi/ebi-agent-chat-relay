@@ -9,10 +9,8 @@ import pytest
 
 from claude_discord.console.vault import Vault, VaultError, excluded, parse_patterns
 from claude_discord.console.workspace import Workspace
-from tests.test_console_conversations import AUTH, WRITE
-from tests.test_console_conversations import env as conversation_env
-
-env = conversation_env
+from tests.console_sessions import AUTH, WRITE
+from tests.console_sessions import env as env
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 16
 

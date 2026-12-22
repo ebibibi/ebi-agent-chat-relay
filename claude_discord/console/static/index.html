@@ -28,6 +28,7 @@
   <nav id="nav" class="nav" aria-label="Views">
     <div class="brand">Ebi AI Console</div>
     <div id="nav-views"></div>
+    <button type="button" class="btn" id="social-settings"></button>
     <label class="language-picker" for="language-select">🌐 日本語 / English
       <select id="language-select"><option value="ja">日本語</option><option value="en">English</option></select>
     </label>
@@ -46,10 +47,15 @@
     <form id="capture" class="capture">
       <div id="capture-tray" class="paste-tray capture-tray" hidden></div>
       <textarea id="capture-input" rows="1" autocomplete="off" maxlength="4200" aria-describedby="capture-status"></textarea>
+      <select id="capture-goal" hidden></select>
       <div class="capture-actions">
         <span class="capture-options">
           <label class="autostart"><input id="capture-start" type="checkbox"> <span id="capture-start-label"></span></label>
           <label class="autostart"><input id="capture-pin" type="checkbox"> <span id="capture-pin-label"></span></label>
+          <span class="autostart">
+            <label><input id="capture-social" type="checkbox"> <span id="capture-social-label"></span></label>
+            <button type="button" class="icon-btn" id="social-edit">⚙️</button>
+          </span>
         </span>
         <span id="capture-attach"></span>
         <button id="capture-send" class="btn primary" type="submit"></button>
@@ -79,6 +85,7 @@
 <script src="/static/bulk.js"></script>
 <script src="/static/preview.js"></script>
 <script src="/static/recent.js"></script>
+<script src="/static/panels.js"></script>
 <script src="/static/backend.js"></script>
 <script src="/static/followup.js"></script>
 <script src="/static/automation.js"></script>
@@ -124,6 +131,8 @@
 <script src="/static/readhold.js"></script>
 <script src="/static/sync_error.js"></script>
 <script src="/static/boarddelta.js"></script>
+<script src="/static/social.js"></script>
+<script src="/static/about.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/resize.js"></script>
 <script src="/static/navfold.js"></script>

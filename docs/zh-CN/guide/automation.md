@@ -1,10 +1,20 @@
-# 自动化、定时任务与 REST API
+# 自动化、调度器与 REST API
 
-> 若有差异，请以[英文版](../../../README.md)为准。
+← 返回 [README](../README.md) · [功能指南](features.md) · [功能参考](reference.md) · [快速开始与配置](getting-started.md) · **自动化、调度器与 REST API** · [架构与项目背景](architecture.md)
 
-[中文首页](../README.md) · [上一指南](getting-started.md) · [下一指南](architecture.md)
+## Console 中的内置定时任务
 
----
+打开 **⚙️ Automation → Built-in schedules**。管理员在启动时注册受信任的任务。不需要外部调度器或 Workspace。这里不能输入命令或路径。列表下方的 AI 设置单独适用于外部任务。
+
+每个 Console 都包含 **Goal consistency check**。它会查找已达成目标上仍未完成的工作以及相互矛盾的记录，不使用 AI，也不编辑任何内容。它初始为暂停状态：先选择 **Run once** 试运行，再选择 **Enable** 让它每 24 小时运行一次。
+
+![Automation：运行一次后的 Goal consistency check，带有 Enable、Run once 和运行历史](../../images/guide/en/automation.png)
+
+<sub>虚构示例数据。可运行 [`scripts/docs_screenshots/run.sh`](../../../scripts/docs_screenshots/run.sh) 重新生成。</sub>
+
+- **Enable** 启动定时运行。**Pause** 停止之后的运行。**Cancel and pause** 还会请求取消正在进行的运行，但无法撤销已经完成的工作。
+- **Run once** 在暂停时也能使用。**Refresh** 以设备的本地时间显示下次运行时间和最新结果。展开 **Run history** 可查看开始和结束时间、尝试次数以及超时设置。
+- **Pending review** 表示你应检查任务输出。常规定时运行会继续，但不会针对该结果自动重试。运行失败、超时或中断后，请先检查日志和部分结果，再选择 **Retry once**，以免重复产生副作用。如果已有运行正在进行，请刷新而不是再次提交。
 
 ## GitHub + Claude Code 自动化
 
@@ -59,7 +69,7 @@ await bot.add_cog(WebhookTriggerCog(
 ))
 ```
 
-**安全性：** 提示在服务器端定义。Webhook 只选择触发哪个触发器——不存在任意提示注入。
+**安全性：** 提示词在服务端定义。Webhook 只能选择触发器，无法注入任意提示词。
 
 ### 示例：自动批准所有者的 PR
 
@@ -75,32 +85,35 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
-      contents: write
     steps:
-      - env:
+      - name: Approve with the workflow token
+        env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          gh pr review "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --approve
-          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash
+        run: gh pr review "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --approve
+      - name: Enable auto-merge as the repository owner
+        env:
+          GH_TOKEN: ${{ secrets.ADMIN_PAT }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash
 ```
 
----
+为 `ADMIN_PAT` 使用权限范围尽量小的所有者令牌，存为仓库 Actions 密钥，像保护其他发布凭据一样保护工作流。启用自动合并的身份最终会成为合并者，因此令牌很重要。归属 `GITHUB_TOKEN` 的合并不会产生 `push` 事件，也不会关闭 `Closes #123` 指定的 issue，归属所有者的合并两者都会做。将合并后操作放到独立工作流，由推送（`push`）到 `main` 触发，避免当前任务持续轮询。实测和取舍见 [docs/merge-events.md](../merge-events.md)。
 
 ## 定时任务
 
-在运行时注册定期 Claude Code 任务——无需修改代码，无需重新部署。
+在运行时注册周期性 Claude Code 任务，无需改代码或重新部署。
 
-在 Discord 会话中，Claude 可以注册一个任务：
+在 Discord 会话中，Claude 可注册任务：
 
 ```bash
-# Claude 在会话中调用：
+# Claude calls this inside a session:
 curl -X POST "$CCDB_API_URL/api/tasks" \
   -H "Content-Type: application/json" \
   -d '{"prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
 ```
 
-或从你自己的脚本注册：
+或从自己的脚本注册：
 
 ```bash
 curl -X POST http://localhost:8080/api/tasks \
@@ -109,9 +122,27 @@ curl -X POST http://localhost:8080/api/tasks \
   -d '{"prompt": "Weekly security scan", "interval_seconds": 604800}'
 ```
 
-30 秒主循环会拾取到期任务并自动派生 Claude Code 会话。
+每 30 秒运行一次的主循环拾取到期任务，自动启动 Claude Code 会话。
 
----
+### 为任务指定后端和模型
+
+任务触发时使用 `/backend` 解析出的后端。通常这正合心意，部署切换到 Codex，夜间任务也随之切换。但低成本摘要无论人用什么都该跑小模型，而依赖某个代理特定工具名称的任务也不应悄悄换到别的代理。
+
+`backend` 固定后端，`model` 固定其中的模型：
+
+```bash
+curl -X POST http://localhost:8080/api/tasks \
+  -H "Content-Type: application/json" \
+  -d '{"name": "nightly-digest", "prompt": "Summarise today'"'"'s commits",
+       "interval_seconds": 86400, "channel_id": 123,
+       "backend": "codex", "model": "gpt-5.6-sol"}'
+```
+
+- `backend` 必须是 `claude`、`codex`、`local`、`agui`、`pi`、`antigravity` 之一。
+- `model` 为自由文本，接受与 `/model set` 相同的 ID，但**必须同时指定后端**，因为模型 ID 属于特定后端。只发模型会返回 `400`，避免任务每晚在碰巧启用的后端上失败。
+- 两项都省略则维持原样，和所有已有任务一样跟随线程或全局设置。
+- `PATCH /api/tasks/{id}` 设置或更改指定值，`null` 清除。出于同样原因，仍指定模型时不能清除后端。
+- `/effort` **不会**固定。取值来自任务最终使用的后端设置，因此调整 effort 仍会影响已固定的任务。
 
 ## 自动升级
 
@@ -125,8 +156,8 @@ config = UpgradeConfig(
     trigger_prefix="🔄 bot-upgrade",
     working_dir="/home/user/my-bot",
     restart_command=["sudo", "systemctl", "restart", "my-bot.service"],
-    restart_approval=True,       # 在线程中 ✅ 反应，或点击频道中的按钮
-    slash_command_enabled=True,  # 启用 /upgrade 斜杠命令（选择启用，默认 False）
+    restart_approval=True,       # React ✅ in thread, or click button in channel
+    slash_command_enabled=True,  # Enable /upgrade slash command (opt-in, default False)
 )
 
 await bot.add_cog(AutoUpgradeCog(bot, config))
@@ -135,6 +166,8 @@ await bot.add_cog(AutoUpgradeCog(bot, config))
 #### 通过 `/upgrade` 手动触发
 
 当 `slash_command_enabled=True` 时，任何授权用户都可以直接在 Discord 中运行 `/upgrade` 来触发同样的升级流水线——无需 webhook。该命令在文本频道和线程中都能工作（在线程内运行会在父频道中创建升级线程）。它遵守 `upgrade_approval` 和 `restart_approval` 关卡，创建一个进度线程，并优雅地处理并发运行（若升级已在进行中，则以临时消息回复）。
+
+升级线程标题与代理线程使用同样的结果标记：📋 等待批准，✅ 开始重启（或无需重启即完成升级），⚠️ 某步失败。若批准前机器人就已重启，遗留提示会以 ✅ 关闭，下次发布再开新线程。这样控制台只列出真正等你处理的升级。
 
 重启前，`AutoUpgradeCog`：
 
@@ -156,14 +189,12 @@ class MyCog(commands.Cog):
 
 > **覆盖范围：** `AutoUpgradeCog` 覆盖升级触发的重启。对于*所有其他*关闭（`systemctl stop`、`bot.close()`、SIGTERM），`ClaudeChatCog.cog_unload()` 提供了第二道自动安全网。
 
----
-
 ## REST API
 
 可选的 REST API，用于通知和任务管理。需要 aiohttp：
 
 ```bash
-uv add "claude-code-discord-bridge[api]"
+uv sync --extra api
 ```
 
 ### 端点
@@ -171,7 +202,7 @@ uv add "claude-code-discord-bridge[api]"
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/api/health` | 健康检查 |
-| POST | `/api/notify` | 发送即时通知 |
+| POST | `/api/notify` | 立即通知（`channel_id` 也可为 [Ebi AI Console](../../console.md) 对话 ID，此时移除 Discord 提及并投递到该对话）。目标不可达时，可选的 `kind`（`action` / `incident` / `fyi`）和 `key` 将通知分发为卡片、调查线程或每日摘要，见[通知类型](../../notice-kinds.md) |
 | POST | `/api/schedule` | 安排一条通知 |
 | GET | `/api/scheduled` | 列出待处理通知 |
 | DELETE | `/api/scheduled/{id}` | 取消一条通知 |
@@ -179,33 +210,65 @@ uv add "claude-code-discord-bridge[api]"
 | GET | `/api/tasks` | 列出已注册任务 |
 | DELETE | `/api/tasks/{id}` | 删除一个任务 |
 | PATCH | `/api/tasks/{id}` | 更新一个任务（启用/禁用，更改计划） |
-| POST | `/api/spawn` | 创建新 Discord 线程并启动 Claude Code 会话（非阻塞）；传入 `auto_start: false` 可将 Claude 推迟到首条用户回复 |
+| POST | `/api/spawn` | 创建 Discord 新线程并启动 Claude Code 会话（非阻塞）。传 `auto_start: false` 可推迟到用户首次回复，`user_id` 将请求者加入线程，`ai`（`{backend, model, effort, connection}`）为该线程全部轮次指定 AI（见[后端](../../backends.md#choosing-the-ai-per-spawn)） |
 | POST | `/api/ingest` | 认证的外部派生（浏览器扩展 / webhook），支持 base64 附件；配置结果检索时返回 `result_id` |
 | GET | `/api/ingest/{result_id}` | 轮询派生会话的最终回复（`status`/`result`/`error`/`thread_id`） |
+| GET | `/api/ingest/summary` | 读取长摄取线程的滚动摘要和 `marker`，按 `key` 查询（需摄取令牌），客户端只需导出差异 |
+| POST | `/api/ingest/summary` | 从会话保存更新的滚动摘要（`result_id` + `summary`），仅限本机控制面，ccdb 根据摄取记录推进 `marker` |
+| DELETE | `/api/ingest/summary` | 清除 `key` 的摘要，下次摄取时强制完整重做摘要 |
+| POST | `/api/teams/sync/plan` | 查询上游线程镜像的缺失内容，发送 ID 和哈希，返回 `want_messages`/`want_attachments`/`newest_have_mid`（需摄取令牌） |
+| POST | `/api/teams/sync/push` | 在知识库下按消息分别存文件，同时保存附件和只追加的 `chain.jsonl` |
+| POST | `/api/teams/sync/ignore` | 停止（`ignore: true`）或恢复（`ignore: false`）跟踪线程附件缺口。忽略的文件移出 `pending`/`unavailable`，不再请求，但仍列在 `ignored` 和 README 中 |
+| POST | `/api/teams/reply/status` | 只读，需摄取令牌。根据屏幕消息返回线程最新答复状态（`none`、`generating`、`ready`、`unverified`、`stale`、`posted` 或 `failed`）、正文及变化 |
+| POST | `/api/teams/reply/done` | 需摄取令牌。人已答复，像控制台 Done 按钮一样关闭为该 Teams 线程创建的全部答复线程。有运行中线程则 409（均不关闭），无对应线程则 404 |
+| POST | `/api/teams/reply/stop` | 需摄取令牌。像控制台 Stop 按钮一样停止该 Teams 线程所有答复线程的当前轮次。无运行任务返回 `stopped: []`，无对应线程则 404 |
 | POST | `/api/mark-resume` | 标记一个线程在下次 Bot 启动时自动恢复 |
 | GET | `/api/lounge` | 读取最近的 AI 休息室消息 |
-| POST | `/api/lounge` | 向 AI 休息室发布一条消息（带可选 `label`） |
+| POST | `/api/lounge` | 向 AI Lounge 发消息（可选 `label`），超过 200 字符返回 `hint` 字段 |
 | GET | `/api/sessions` | 列出每个会话——活跃与已存储——带状态、工作目录和最新休息室笔记（`state=running`、`exclude_thread`、`limit`） |
+| GET | `/api/slots` | 会话槽位队列：`max_slots`、占用槽位的线程（`running`）及按启动顺序排列的队列（`waiting`） |
+| GET | `/api/restart` | 预约重启状态：`reserved`、`phase`（`idle` / `draining` / `restarting`）、运行数和等待数、`last_error` |
+| POST | `/api/restart` | 预约重启：冻结队列，运行数归零后重启，再重放所有排队项（202，已预约则 200） |
+| DELETE | `/api/restart` | 取消预约，恢复队列（无预约 404，已在重启 409） |
+| POST | `/api/slots/{thread_id}/{action}` | 管理队列：等待线程可 `prioritize` / `defer`，运行线程可 `pause`（状态错误 404，`nothing_waiting` 等冲突 409，未配置上限 503） |
+| GET | `/api/search` | 按关键词查历史线程，对摘要和工作目录用 `LIKE`，加 `body=1` 还会搜索本地 Claude 记录（此时每项带 `snippet` 和 `source`）。每项返回 Discord `deep_link`（必填 `q`，可选 `origin`，`limit` 最大 50） |
 | GET | `/api/threads/{thread_id}/messages` | 读取另一个线程的对话，最早在前（`limit`） |
 | POST | `/api/claims` | 在工作前占用一个资源——获取成功时 201，被占用时 409 并附上持有者 |
 | GET | `/api/claims` | 列出活跃占用（可选 `resource` 过滤） |
 | DELETE | `/api/claims` | 释放一个占用（`resource`、`thread_id`、可选 `force=true`） |
+| POST | `/api/threads/{thread}/board-snapshot` | [与此线程共享的 Console 列表](../../console.md#test-menu-navigation-with-local-data)可通过环回接口获取一次。除所需的 API 身份验证信息外，还要在 `X-Board-Key` 请求头中发送该线程的 `CCDB_BOARD_KEY`。请求来自非本机或密钥无效时返回 403，快照不存在、已过期或已取用时返回 404。 |
+| POST | `/api/waits` | CI 运行时结束本轮：注册探针（`thread_id`、`argv`、`pending_exit_codes` 和/或 `done_values`，可选 `interval_seconds`、`timeout_seconds`、`label`、`note`、`cwd`），完成、超时或连续失败 5 次时恢复线程。创建成功 201，同一探针已在等待 200，超限 429，等待功能关闭 503。见 [docs/waits.md](../../waits.md) |
+| GET | `/api/waits` | 活跃等待项及上次探测结果（可选 `thread_id`） |
+| DELETE | `/api/waits/{id}` | 取消等待（提供 `thread_id`，仅限所属线程） |
 | POST | `/api/threads/{thread_id}/message` | 将一条消息从一个会话转发到另一个（`text`、`from_thread`、`mode`、`hop`） |
+| POST | `/api/threads/{thread_id}/candidate` | 提议关闭线程，标为完成候选（标题前加 `🏁`，幂等）。只有人能标为完成 |
+| POST | `/api/threads/{thread_id}/done` | 同 `/candidate`，保留以兼容现有提示 |
+| POST | `/api/threads/{thread_id}/complete` | **仅在用户明确要求时**关闭线程，效果同控制台 Done。请求体 `{"from_thread": <caller>, "user_request": "<the user's words>"}`，调用方可关闭自身或自己派生的任意层级线程。缺少 `user_request` 返回 400，超出调用方家族返回 403，目标仍在运行返回 409 |
+| POST | `/api/threads/{thread_id}/waiting` | 标为等待人工回复（标题加前缀 `❓`，替换 `✅`/`⚠️`，下次人工回复时移除，幂等） |
+| POST | `/api/threads/{thread_id}/review` | 标为有交付物待人工审查（标题加前缀 `👀`，替换其他结果标记，下次人工回复时移除，幂等） |
+| POST | `/api/threads/{thread_id}/action` | 标为等待人在聊天外完成任务，即待办（标题加前缀 `📋`，替换其他结果标记，下次人工回复时移除，幂等） |
+
+四个标记端点返回 `200` 及 `marked` 或 `unchanged`，若因 Discord 限流等待改名则返回 `202` 和 `queued`（后台生效，请勿重试）。
 
 ```bash
-# 发送通知（embed 格式，默认）
+# Send notification (embed format, default)
 curl -X POST http://localhost:8080/api/notify \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
   -d '{"message": "Build succeeded!", "title": "CI/CD"}'
 
-# 发送纯文本通知（无 embed）
+# A notice the person must act on: a card on the Console's secretary home
+curl -X POST http://localhost:8080/api/notify \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Meeting starts in 21 minutes", "kind": "action", "key": "meeting:weekly"}'
+
+# Send plain text notification (no embed)
 curl -X POST http://localhost:8080/api/notify \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
   -d '{"message": "Deployment done!", "format": "text"}'
 
-# 发送一个 Discord 投票
+# Send a Discord Poll
 curl -X POST http://localhost:8080/api/notify \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
@@ -219,9 +282,13 @@ curl -X POST http://localhost:8080/api/notify \
     }
   }'
 
-# 注册一个循环任务
+# Register a recurring task
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
   -d '{"prompt": "Daily standup summary", "interval_seconds": 86400}'
 ```
+
+---
+
+[功能指南](features.md) · [功能参考](reference.md) · [快速开始与配置](getting-started.md) · **自动化、调度器与 REST API** · [架构与项目背景](architecture.md)

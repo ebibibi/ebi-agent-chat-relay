@@ -595,8 +595,9 @@ window.ConsoleSecretary = (() => {
     out.push(block("sec-working", s.working, sum.working.map((e) => line(e)), s.none_working, sum.working_more));
     // A candidate with its own card above is not listed again here.
     const carded = quick ? quick.candidateIds(sum) : new Set();
-    const doneToday = sum.done_today.filter((e) => !carded.has(e.id));
-    out.push(block("sec-done", s.done, doneToday.map((e) => line(e, confirm(e))), s.none_done, 0));
+    const hide = hidingDone();
+    const doneToday = sum.done_today.filter((e) => !carded.has(e.id) && (!hide || e.candidate));
+    if (!hide || doneToday.length) out.push(block("sec-done", s.done, doneToday.map((e) => line(e, confirm(e))), s.none_done, 0));
     // What proceeds when nobody answers (decisiondefaults.js): folded, last.
     const defaults = window.ConsoleDecisionDefaults?.block();
     if (defaults) out.push(defaults);

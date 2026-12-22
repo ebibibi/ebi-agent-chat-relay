@@ -486,6 +486,16 @@ class Workspace:
             _revision(old),
         )
 
+    def _check_records(self, path: str) -> None:
+        """Refuse unsafe log paths before the first write, avoiding partial records."""
+        if self.root is None:
+            raise WorkspaceError("Ebi Workspace is not configured")
+        _read(self._directory(path) / "log.md")
+        daily = self.root / "01_Daily"
+        if daily.is_symlink():
+            raise WorkspaceError("Daily notes must not be a symbolic link")
+        _read(daily / f"{datetime.now().astimezone():%Y-%m-%d}.md")
+
     def _write_tasks(self, path: str, content: str, revision: str, action: str) -> None:
         directory = self._directory(path)
         entry = self.entry(path)
@@ -496,13 +506,7 @@ class Workspace:
             if end >= 0:
                 front = re.sub(r"(?m)^updated:.*$", f"updated: {today}", content[:end])
                 content = front + content[end:]
-        # Preflight log paths before changing the task, avoiding partial writes on unsafe paths.
-        _read(directory / "log.md")
-        if self.root is None:
-            raise WorkspaceError("Ebi Workspace is not configured")
-        if (self.root / "01_Daily").is_symlink():
-            raise WorkspaceError("Daily notes must not be a symbolic link")
-        _read(self.root / "01_Daily" / f"{today}.md")
+        self._check_records(path)
         self._save(directory / entry["file"], content, revision)
         self._record(path, action)
 
@@ -627,8 +631,10 @@ class Workspace:
 
         The task is the one open (or done) task whose text equals one of *texts*,
         tried in order; an ambiguous match picks none rather than guess. Finishing
-        with no task still records the conversation in log.md and the daily note;
-        a task already in the wanted state is left alone, since the agent wrote it.
+        with no task still records the conversation in log.md and the daily note, but
+        leaves the task file alone: nothing in it changed, and a date-only edit would
+        collide with another writer's pending change. A task already in the wanted
+        state is left alone, since the agent wrote it.
         """
         with self._lock:
             entry = self.entry(path)
@@ -639,12 +645,13 @@ class Workspace:
                     task = same[0]
                     break
             result: dict[str, Any] = {"path": path, "task": task["text"] if task else None}
-            content = _read(self._directory(path) / entry["file"])
             if task is None or task["done"] == done:
                 result["changed"] = task is None and done
                 if result["changed"]:
-                    self._write_tasks(path, content, entry["revision"], f"会話完了: {label}")
+                    self._check_records(path)
+                    self._record(path, f"会話完了: {label}")
                 return result
+            content = _read(self._directory(path) / entry["file"])
             lines = content.splitlines(keepends=True)
             edited = _edit_line(lines[task["line"] - 1], done=done)
             if edited is None:

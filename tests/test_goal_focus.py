@@ -68,7 +68,8 @@ async def test_ai_brief_scoped_and_cached():
     )
     advice = Advice()
     rows = [{"id": "one", "title": "Course"}]
-    assert not advice.read(ask, rows, "en")
+    assert not advice.read(ask, rows, "en", force=True)
+    assert advice.job
     await advice.job
     assert advice.read(ask, rows, "en") == {"one": ("Due soon", "Check results")}
     assert not advice.read(ask, [dict(rows[0], title="Updated")], "en")
@@ -81,7 +82,7 @@ def test_advice_keeps_evidence_on_one_project():
     row = dict(
         id="course",
         title="Course",
-        focus="Unrelated",
+        focus="Priority",
         rollup={"next": dict(name="Demo", project="Training")},
         tasks={
             "list": [
@@ -94,3 +95,47 @@ def test_advice_keeps_evidence_on_one_project():
     assert "Test recording" in text and "Unrelated" not in text
     for bad in ("not json", "{}", '[{"index":0,"next":"https://example.com","why":"a"}]'):
         assert parse(bad, [row]) == {}
+
+
+async def test_all_active_goals_keep_priority_and_only_reuse_matching_evidence():
+    import json
+    from unittest.mock import AsyncMock
+
+    from claude_discord.console.goal_advice import Advice
+
+    rows = [dict(id=str(i), title=f"Goal {i}", measure="incomplete") for i in range(8)]
+    answer = [dict(index=i, why=f"Record {i}", next="Verify") for i in reversed(range(8))]
+    ask = AsyncMock(return_value=json.dumps(answer))
+    advice = Advice()
+    assert not advice.read(ask, rows, "en", force=True)
+    assert advice.job
+    await advice.job
+    assert list(advice.read(ask, rows, "en")) == [str(i) for i in reversed(range(8))]
+    rows[2]["measure"] = "complete"
+    assert set(advice.read(ask, rows[1:4], "en")) == {"1", "3"}
+    assert not advice.read(ask, rows, "ja")
+    assert ask.await_count == 1
+
+
+def test_goal_review_manual_by_default_and_daily_when_opted_in():
+    from claude_discord.console.goal_schedule import DEFAULT, next_time
+
+    last = 1000
+    assert next_time(DEFAULT, last, last, 0) is None
+    assert next_time(dict(DEFAULT, mode="open"), last, last, 0) == last + 24 * 3600
+
+
+def test_morning_review_is_independent_of_interval():
+    from datetime import datetime
+
+    from claude_discord.console.goal_schedule import DEFAULT, next_time
+
+    auto = dict(DEFAULT, mode="auto", minutes=60)
+    last = datetime(2026, 12, 19, 5, 51).timestamp()
+    six = datetime(2026, 12, 19, 6).timestamp()
+    assert next_time(auto, last, last, 0) == six
+    assert next_time(auto, six, six, 0) == six + 3600
+    assert next_time(auto, six, last, 0) == six + 900
+    assert next_time(auto, six, six, six + 60) == six + 60
+    assert next_time(dict(auto, wake=False), last, last, 0) == last + 3600
+    assert next_time(dict(auto, mode="off"), last, last, last + 1) is None

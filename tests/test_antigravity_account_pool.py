@@ -1,6 +1,5 @@
 """Antigravity profile isolation, quota selection, and session continuity."""
 
-import sqlite3
 import time
 from unittest.mock import AsyncMock
 
@@ -15,6 +14,7 @@ from claude_code_core.antigravity_runner import AntigravityRunner
 from claude_code_core.session_repo import UsageStatsRepository
 from claude_code_core.types import RateLimitInfo
 from claude_discord.account_turns import plan_account_turn, plan_notice
+from tests.sqlite_helpers import transaction
 
 SID = "ec8eb879-174f-443c-83fd-51f63b962aae"
 
@@ -36,7 +36,7 @@ def test_copy_sqlite_and_brain_roundtrip(tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
     db = a / ".gemini/antigravity-cli/conversations" / f"{SID}.db"
     db.parent.mkdir(parents=True)
-    with sqlite3.connect(db) as con:
+    with transaction(db) as con:
         con.execute("create table messages (text)")
         con.execute("insert into messages values ('a')")
     brain = a / ".gemini/antigravity-cli/brain" / SID / "note"
@@ -44,10 +44,10 @@ def test_copy_sqlite_and_brain_roundtrip(tmp_path):
     brain.write_text("scratch")
     assert copy_transcript("antigravity", SID, a, b)
     copied = b / db.relative_to(a)
-    with sqlite3.connect(copied) as con:
+    with transaction(copied) as con:
         con.execute("insert into messages values ('b')")
     assert copy_transcript("antigravity", SID, b, a)
-    with sqlite3.connect(db) as con:
+    with transaction(db) as con:
         assert con.execute("select text from messages").fetchall() == [("a",), ("b",)]
     assert (b / brain.relative_to(a)).read_text() == "scratch"
 

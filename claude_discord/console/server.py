@@ -14,7 +14,6 @@ one consumer of it; a terminal or desktop client can be another.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import hashlib
 import json
 import logging
@@ -32,8 +31,10 @@ import discord
 from aiohttp import web
 
 from claude_code_core.account_pool import HOME_ENV_VAR
+from claude_code_core.async_tasks import cancel_and_wait
 from claude_code_core.attention_repo import AttentionRecorder
 
+from .. import workspace_adapter
 from ..account_turns import session_home
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
 from ..commands import CONSOLE, CommandContext, CommandRegistry, default_registry
@@ -44,11 +45,14 @@ from ..decision_request import card_closed_note
 from ..human_activity import note_human_activity
 from ..message_actions import message_actions
 from ..notice_kinds import NOTICE_ORIGIN
+from ..routines import Engine as RoutineEngine
+from ..server_shutdown import STOP_GRACE_SECONDS
 from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
-from . import board_slots, placement, pull_boards
+from ..version import running_version
+from . import board_slots, handoff, placement, pull_boards
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
@@ -84,6 +88,8 @@ from .goal_tree_api import GoalTreeRoutes
 from .goals_api import GoalRoutes
 from .guide import build_guide
 from .html_brief import html_brief_template
+from .http_helpers import error_response as _error
+from .http_helpers import json_object
 from .logsafe import q as _q
 from .memo import Memo
 from .messages import KIND_ACTIVITY, serialize_message, with_kind
@@ -153,6 +159,7 @@ WorkspaceState = tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]
 if TYPE_CHECKING:
     from claude_code_core.account_router import AccountRouter
 
+    from ..database.decision_repo import DecisionRequest, DecisionRequestRepository
     from ..ext.api_server import ApiServer
     from .host import ConsoleSessionHost
 
@@ -334,10 +341,6 @@ class _StaticFiles:
             return f"{quote}/static/{name}?v={self.read(path)[1]}{quote}"
 
         return self._REFERENCE.sub(versioned, page.decode("utf-8")).encode("utf-8")
-
-
-def _error(message: str, status: int) -> web.Response:
-    return web.json_response({"error": message}, status=status)
 
 
 _COMPRESSIBLE = frozenset(
@@ -527,6 +530,7 @@ class ConsoleServer:
         r.add_get("/sw.js", self.service_worker)
         r.add_get(f"{API_PREFIX}/me", self.me)
         r.add_get(f"{API_PREFIX}/board", self.board)
+        r.add_post(f"{API_PREFIX}/board/share/{{thread}}", self.share_board)
         search_routes = SearchRoutes(self)
         r.add_get(f"{API_PREFIX}/search", search_routes.search)
         r.add_get(f"{API_PREFIX}/archive/{{thread_id}}", search_routes.archived)
@@ -554,6 +558,7 @@ class ConsoleServer:
         r.add_put(f"{API_PREFIX}/workspace/exclude", workspace_routes.excludes)
         r.add_post(f"{API_PREFIX}/workspace/tasks", workspace_routes.change)
         r.add_patch(f"{API_PREFIX}/workspace/tasks", workspace_routes.change)
+        r.add_post(f"{API_PREFIX}/workspace/handoff", self.workspace_handoff)
         r.add_post(f"{API_PREFIX}/workspace/run", workspace_routes.run)
         goal_routes = self.goal_routes = GoalRoutes(self)
         r.add_get(f"{API_PREFIX}/goals", goal_routes.read)
@@ -581,6 +586,20 @@ class ConsoleServer:
         r.add_post(f"{API_PREFIX}/places", self.place_add)
         r.add_patch(f"{API_PREFIX}/places", self.place_rename)
         r.add_delete(f"{API_PREFIX}/places", self.place_delete)
+
+        async def routine_alert(key: str, status: str) -> None:
+            if self.push is not None:
+                await self.push.routine_failure(key, status)
+
+        self._routines = RoutineEngine(self.work_repo.db_path, routine_alert)
+        self._routines.add(
+            "goal-check",
+            tree_routes.check.review,
+            name="Goal consistency check",
+            interval_seconds=86400,
+        )
+        workspace_adapter.register_workspace_delivery(self._routines.add)
+        self._routines.register(app, API_PREFIX)
         AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
@@ -702,18 +721,25 @@ class ConsoleServer:
         return await handler(request)
 
     async def start(self) -> None:
-        self._runner = web.AppRunner(self.app)
-        await self._runner.setup()
-        site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
-        await site.start()
-        logger.info("Ebi AI Console started: http://%s:%d", self.host, self.port)
-        if self.workspace.root is not None and self._records_task is None:
-            self._records_task = asyncio.ensure_future(self._records_loop())
-        self._start_decision_defaults()
-        if self.night_shift is not None:
-            self.night_shift.start()
-        if self.push is not None:
-            self.push.start()
+        self._runner = web.AppRunner(self.app, shutdown_timeout=STOP_GRACE_SECONDS)
+        try:
+            await self._runner.setup()
+            site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
+            await site.start()
+            logger.info("Ebi AI Console started: http://%s:%d", self.host, self.port)
+            if self.workspace.root is not None and self._records_task is None:
+                self._records_task = asyncio.ensure_future(self._records_loop())
+            self._start_decision_defaults()
+            if self.night_shift is not None:
+                self.night_shift.start()
+            if self.push is not None:
+                self.push.start()
+            self._routines.start_timer()
+        except BaseException:
+            # AppRunner.setup may already hold the routine database lock.
+            await self.stop()
+            self._runner = None
+            raise
 
     async def _decision_policy(self) -> DefaultPolicy | None:
         """The owner's approved scopes: the scope file and the Console switches (#1759)."""
@@ -872,9 +898,7 @@ class ConsoleServer:
             await self._defaulter.stop()
             self._defaulter = None
         if self._records_task is not None:
-            self._records_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._records_task
+            await cancel_and_wait(self._records_task)
             self._records_task = None
         if self._triager is not None:
             await self._triager.stop()
@@ -1020,7 +1044,9 @@ class ConsoleServer:
 
     # -- reads -------------------------------------------------------------
     async def me(self, request: web.Request) -> web.Response:
-        return web.json_response({"identity": request[IDENTITY], "ui": ui_defaults()})
+        return web.json_response(
+            {"identity": request[IDENTITY], "ui": ui_defaults(), "version": running_version()}
+        )
 
     async def html_brief(self, request: web.Request) -> web.Response:
         """The 📄 button's text (see :mod:`.html_brief`)."""
@@ -1083,6 +1109,16 @@ class ConsoleServer:
             # Who spawned whom is garnish; the board still answers without it.
             logger.exception("console: could not read lineage")
             return {}
+
+    async def share_board(self, request: web.Request) -> web.Response:
+        thread = request.match_info["thread"]
+        if request[IDENTITY] == "token" or not thread.isascii() or not thread.isdecimal():
+            raise web.HTTPForbidden()
+        payload, _ = await self._board_payload(
+            all_done=request.query.get("done") == "all", lang="en"
+        )
+        self.api.board_shares.grant(thread, payload["items"])
+        return web.json_response({"shared": True})
 
     async def board(self, request: web.Request) -> web.Response:
         all_done = request.query.get("done") == "all"
@@ -1196,6 +1232,25 @@ class ConsoleServer:
         )
         return files
 
+    async def _decision_target(
+        self, request: web.Request
+    ) -> tuple[DecisionRequestRepository, int, int] | web.Response:
+        """Resolve a card action against the visible board before changing the card."""
+        item_id = request.match_info["item_id"]
+        thread = _thread_of(item_id)
+        try:
+            rid = int(request.match_info["request_id"])
+        except ValueError:
+            return _error("Invalid request_id", 400)
+        if not 0 < rid <= 2**63 - 1:
+            return _error("Invalid request_id", 400)
+        if thread is None or not any(i["id"] == item_id for i in await self._board_items()):
+            return _error("Item not found", 404)
+        repo = getattr(self.api, "decision_repo", None)
+        if repo is None:
+            return _error("Decision requests unavailable", 503)
+        return repo, thread, rid
+
     async def defer_request(self, request: web.Request) -> web.Response:
         """Persist a per-card Later/Restore action without sending a reply."""
         body, err = await self._json(request)
@@ -1203,37 +1258,19 @@ class ConsoleServer:
             return err
         if type(body.get("deferred")) is not bool:
             return _error("deferred must be a boolean", 400)
-        item_id = request.match_info["item_id"]
-        thread = _thread_of(item_id)
-        try:
-            rid = int(request.match_info["request_id"])
-        except ValueError:
-            return _error("Invalid request_id", 400)
-        if not 0 < rid <= 2**63 - 1:
-            return _error("Invalid request_id", 400)
-        if thread is None or not any(i["id"] == item_id for i in await self._board_items()):
-            return _error("Item not found", 404)
-        repo = getattr(self.api, "decision_repo", None)
-        if repo is None:
-            return _error("Decision requests unavailable", 503)
+        target = await self._decision_target(request)
+        if isinstance(target, web.Response):
+            return target
+        repo, thread, rid = target
         changed = await repo.defer(thread, rid, deferred=body["deferred"])
         return web.json_response({"changed": changed})
 
     async def dismiss_request(self, request: web.Request) -> web.Response:
         """Dismiss this exact card without replying or changing the thread's state."""
-        item_id = request.match_info["item_id"]
-        thread = _thread_of(item_id)
-        try:
-            rid = int(request.match_info["request_id"])
-        except ValueError:
-            return _error("Invalid request_id", 400)
-        if not 0 < rid <= 2**63 - 1:
-            return _error("Invalid request_id", 400)
-        if thread is None or not any(i["id"] == item_id for i in await self._board_items()):
-            return _error("Item not found", 404)
-        repo = getattr(self.api, "decision_repo", None)
-        if repo is None:
-            return _error("Decision requests unavailable", 503)
+        target = await self._decision_target(request)
+        if isinstance(target, web.Response):
+            return target
+        repo, thread, rid = target
         closed = await repo.close(thread, reason="dismissed", request_id=rid)
         return web.json_response({"closed": closed})
 
@@ -1253,6 +1290,18 @@ class ConsoleServer:
             # The item is done; a card left open is hidden while it stays done.
             logger.exception("console: could not close the cards of %s", item_id)
 
+    def _reply_target(
+        self, item_id: str, request_id: Any
+    ) -> tuple[DecisionRequestRepository, int] | None:
+        """Plain replies have no card. JSON booleans must never select a numeric ID."""
+        repo = getattr(self.api, "decision_repo", None)
+        thread_id = _thread_of(item_id)
+        if repo is None or thread_id is None:
+            return None
+        if not isinstance(request_id, int) or isinstance(request_id, bool):
+            return None
+        return repo, thread_id
+
     async def _close_requests(self, item_id: str, request_id: Any) -> None:
         """A person answered a card: that one request is settled.
 
@@ -1260,14 +1309,13 @@ class ConsoleServer:
         and a word about something else must not take them all away. The agent closes a card
         its chat settled (``DELETE /api/threads/{id}/decisions/{key}``).
         """
-        repo = getattr(self.api, "decision_repo", None)
-        thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None:
+        target = self._reply_target(item_id, request_id)
+        if target is None:
             return
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return
+        repo, thread_id = target
         try:
-            await repo.close(thread_id, reason="answered", request_id=request_id)
+            if await repo.close(thread_id, reason="answered", request_id=request_id):
+                self.providers.goal_event(thread_id, "answer")
         except Exception:
             # The reply has gone through; the card disappears anyway once the thread runs.
             logger.exception("console: could not close the requests of %s", item_id)
@@ -1860,6 +1908,22 @@ class ConsoleServer:
             return _error(str(exc), 400)
         return web.json_response({"ok": True})
 
+    async def workspace_handoff(self, request: web.Request) -> web.Response:
+        """Preview the exact batch the person is considering closing."""
+        body, err = await self._json(request)
+        if err is not None:
+            return err
+        ids = body.get("ids")
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            return _error("Expected item ids", 400)
+        wanted = set(ids)
+        items = [item for item in await self._recent_items() if item["id"] in wanted]
+
+        def read() -> dict[str, Any]:
+            return handoff.summarize(self.workspace.snapshot()["entries"], items)
+
+        return web.json_response(await asyncio.to_thread(read))
+
     async def done(self, request: web.Request) -> web.Response:
         try:
             item, workspace = await self.complete_item(request.match_info["item_id"])
@@ -1899,6 +1963,7 @@ class ConsoleServer:
                 workspace = await self._workspace_finish(item, done=True)
                 if followup is not None and workspace is not None:
                     workspace = {**workspace, "followup": followup}
+        self.providers.goal_event(item.thread_id, "done")
         return item, workspace
 
     async def _start_followup(self, item: WorkItem) -> dict[str, Any] | None:
@@ -1994,9 +2059,10 @@ class ConsoleServer:
             return err
         text = str(body.get("text") or "").strip()
         item_id = request.match_info["item_id"]
+        request_id = body.get("request_id")
         # A tap on a card sends what was chosen; the relay writes the answer from the
         # stored card, so it is complete and the agent need not ask again (#1946).
-        answered = await self._card_answer(item_id, body.get("request_id"), body.get("choice"))
+        answered = await self._card_answer(item_id, request_id, body.get("choice"))
         if answered is not None:
             text = answered
         retitle_text = text
@@ -2014,9 +2080,9 @@ class ConsoleServer:
             ai = parse_turn_ai(body.get("ai"))
         except TurnAIError as exc:
             return _error(str(exc), 400)
-        if await self._close_notice_card(item_id, body.get("request_id")):
+        if await self._close_notice_card(item_id, request_id):
             return web.json_response({"status": "closed", "closed": 1})
-        note = await self._card_closed_note(item_id, body.get("request_id"))
+        note = await self._card_closed_note(item_id, request_id)
         if note is not None and answered is not None:
             note += COMPLETE_ANSWER_NOTE
         response = await self._deliver(
@@ -2029,8 +2095,8 @@ class ConsoleServer:
             note=note,
         )
         if response.status < 300:
-            await self._close_requests(item_id, body.get("request_id"))
-            await self._answer_covered(item_id, body.get("request_id"), text)
+            await self._close_requests(item_id, request_id)
+            await self._answer_covered(item_id, request_id, text)
         return response
 
     async def _close_notice_card(self, item_id: str, request_id: Any) -> bool:
@@ -2039,36 +2105,41 @@ class ConsoleServer:
         Such a card lives in the standing Notifications conversation, which is a feed:
         delivering "Done" there would start a turn nobody asked for.
         """
-        repo = getattr(self.api, "decision_repo", None)
-        thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None:
+        target = self._reply_target(item_id, request_id)
+        if target is None:
             return False
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return False
+        repo, thread_id = target
         try:
             card = await repo.find(request_id)
             if card is None or card.thread_id != thread_id or card.origin != NOTICE_ORIGIN:
                 return False
-            await repo.close(thread_id, reason="answered", request_id=request_id)
+            if await repo.close(thread_id, reason="answered", request_id=request_id):
+                self.providers.goal_event(thread_id, "answer")
         except Exception:
             logger.exception("console: notice card %s not closed", request_id)
             return False
         return True
 
+    async def _reply_card(
+        self, item_id: str, request_id: Any, purpose: str
+    ) -> DecisionRequest | None:
+        target = self._reply_target(item_id, request_id)
+        if target is None:
+            return None
+        repo, thread_id = target
+        try:
+            card = await repo.find(request_id)
+        except Exception:
+            logger.exception("console: card %s unreadable for %s", request_id, purpose)
+            return None
+        return card if card is not None and card.thread_id == thread_id else None
+
     async def _card_answer(self, item_id: str, request_id: Any, raw_choice: Any) -> str | None:
         """The answer text for a choice made on card *request_id*, or None to keep the text."""
-        repo = getattr(self.api, "decision_repo", None)
-        thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None or raw_choice is None:
+        if raw_choice is None:
             return None
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return None
-        try:
-            stored = await repo.find(request_id)
-        except Exception:
-            logger.exception("console: card %s unreadable for its answer", request_id)
-            return None
-        if stored is None or stored.thread_id != thread_id:
+        stored = await self._reply_card(item_id, request_id, "its answer")
+        if stored is None:
             return None
         card = stored.as_dict()["card"]
         choice = read_choice(raw_choice, card)
@@ -2080,20 +2151,8 @@ class ConsoleServer:
         The answer reaches the agent as ordinary text, so without this an agent whose
         card was only partly answered says the card "still stands" while it is gone.
         """
-        repo = getattr(self.api, "decision_repo", None)
-        thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None:
-            return None
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return None
-        try:
-            card = await repo.find(request_id)
-        except Exception:
-            logger.exception("console: card %s unreadable for the closed note", request_id)
-            return None
-        if card is None or card.thread_id != thread_id:
-            return None
-        return card_closed_note(card.title, card.key)
+        card = await self._reply_card(item_id, request_id, "the closed note")
+        return card_closed_note(card.title, card.key) if card is not None else None
 
     async def _answer_covered(self, item_id: str, request_id: Any, text: str) -> None:
         """Give the answer to a combined card to every child question it covers (#1493).
@@ -2101,12 +2160,10 @@ class ConsoleServer:
         Best-effort per child: the person's answer reached the card's own thread, and a
         delivery that fails here is logged rather than turned into an error for the reply.
         """
-        repo = getattr(self.api, "decision_repo", None)
-        parent = _thread_of(item_id)
-        if repo is None or parent is None:
+        target = self._reply_target(item_id, request_id)
+        if target is None:
             return
-        if not isinstance(request_id, int) or isinstance(request_id, bool):
-            return
+        repo, parent = target
         try:
             covered = await repo.covered_by(request_id)
         except Exception:
@@ -2674,6 +2731,8 @@ class ConsoleServer:
                 # A saved binding can outlive its entry (e.g. after archiving).
                 # Optional context must not block a turn or its completion follow-up.
                 logger.warning("console: Workspace brief unavailable for %s: %s", _q(item_id), exc)
+        if brief:
+            brief += "\n" + handoff.instruction(item_id)
         parts = [brief, extra]
         routes = getattr(self, "goal_routes", None)
         if routes is not None:
@@ -2733,14 +2792,7 @@ class ConsoleServer:
         return path
 
     # -- helpers -----------------------------------------------------------
-    async def _json(self, request: web.Request) -> tuple[dict[str, Any], web.Response | None]:
-        try:
-            body = await request.json()
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return {}, _error("invalid JSON", 400)
-        if not isinstance(body, dict):
-            return {}, _error("the body must be a JSON object", 400)
-        return body, None
+    _json = staticmethod(json_object)
 
     def _chat_cog(self) -> Any:
         cogs = getattr(self.api.bot, "cogs", None)

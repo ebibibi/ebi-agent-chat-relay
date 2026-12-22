@@ -27,7 +27,11 @@ from claude_discord.claude.types import (
     ToolCategory,
     ToolUseEvent,
 )
-from claude_discord.cogs.event_processor import EventProcessor, _backend_name_from_runner
+from claude_discord.cogs.event_processor import (
+    EventProcessor,
+    _backend_name_from_runner,
+    _error_notice,
+)
 from claude_discord.cogs.run_config import RunConfig
 from claude_discord.discord_ui.prompt_views import ChoiceView
 from claude_discord.surface import DiscordActivity, FormLauncher
@@ -96,6 +100,27 @@ def _make_result_event(**kwargs) -> StreamEvent:
 def test_backend_name_does_not_unwrap_arbitrary_mock_attributes() -> None:
     """Only real backend wrappers should have their ``inner`` traversed."""
     assert _backend_name_from_runner(MagicMock()) == "claude"
+
+
+@pytest.mark.parametrize(
+    ("message", "seconds"),
+    [
+        ("Timed out after 300 seconds", 300),
+        ("Timed out after 120 seconds", 120),
+        ("Process Timed out after 300 seconds", 300),
+    ],
+)
+def test_timeout_notice_includes_duration_and_recovery(message: str, seconds: int) -> None:
+    notice = _error_notice(message)
+    assert notice.title == "Session timed out"
+    assert f"{seconds} seconds" in notice.body
+    assert "/clear" in notice.body
+
+
+def test_generic_error_notice_preserves_the_message() -> None:
+    notice = _error_notice("Something went wrong")
+    assert notice.title == "Error"
+    assert notice.body == "Something went wrong"
 
 
 class TestEventProcessorProperties:

@@ -2,74 +2,21 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from unittest.mock import MagicMock
 
 import pytest
-from aiohttp import web
-from aiohttp.test_utils import TestClient, TestServer
 
-from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
-from claude_discord.console.server import ConsoleServer
-from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.pages_repo import (
     MAX_PAGES,
     PageError,
     PageNotFoundError,
-    PageRepository,
 )
 from claude_discord.ext import pages_api
+from tests.panel_clients import AUTH, WRITE, page_repo
+from tests.panel_clients import console_client as console_client
+from tests.panel_clients import rest_client as rest_client
 
-TOKEN = "t" * 40
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
-WRITE = {**AUTH, "X-Console-Request": "1"}
-
-Handler = Callable[[web.Request, PageRepository], Awaitable[web.Response]]
-
-
-@pytest.fixture
-async def repo(tmp_path) -> PageRepository:
-    pages = PageRepository(str(tmp_path / "sessions.db"))
-    await pages.init_db()
-    return pages
-
-
-@pytest.fixture
-async def console(tmp_path, repo, monkeypatch):
-    monkeypatch.setenv("EBI_WORKSPACE_NOTES_FOLDER", str(tmp_path / "empty-vault"))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
-    work = WorkItemRepository(str(tmp_path / "sessions.db"))
-    await work.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
-    api.page_repo = repo
-    server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(server.app)) as client:
-        yield client
-
-
-@pytest.fixture
-async def rest(repo):
-    def route(handler: Handler):
-        async def wrapped(request: web.Request) -> web.Response:
-            return await handler(request, repo)
-
-        return wrapped
-
-    app = web.Application()
-    app.router.add_get("/api/pages", route(pages_api.handle_list_pages))
-    app.router.add_put("/api/pages/{slug}", route(pages_api.handle_put_page))
-    app.router.add_delete("/api/pages/{slug}", route(pages_api.handle_delete_page))
-    app.router.add_get("/api/pages/{slug}/items", route(pages_api.handle_list_items))
-    app.router.add_post("/api/pages/{slug}/items", route(pages_api.handle_add_item))
-    app.router.add_patch("/api/pages/{slug}/items/{key}", route(pages_api.handle_resolve_item))
-    async with TestClient(TestServer(app)) as client:
-        yield client
+repo = page_repo
 
 
 async def test_registering_again_never_reopens_a_finished_item(repo) -> None:
@@ -129,6 +76,10 @@ async def test_a_slug_that_is_not_safe_is_refused(repo, slug: str) -> None:
 async def test_invalid_definitions_are_refused(repo) -> None:
     with pytest.raises(PageError, match="title"):
         await repo.put_page("posts", {})
+    with pytest.raises(PageError, match="open_label must be a string"):
+        await repo.put_page("posts", {"title": "T", "open_label": None})
+    with pytest.raises(PageError, match="unknown fields: a, z"):
+        await repo.put_page("posts", {"z": 0, "a": 1})
     with pytest.raises(PageError, match="unknown fields: titel"):
         await repo.put_page("posts", {"title": "T", "titel": "typo"})
     await repo.put_page("posts", {"title": "T"})
@@ -247,3 +198,17 @@ async def test_a_signed_in_person_can_define_a_page(console) -> None:
         "/console/api/pages/mine/items", json={"key": "a", "body": "x"}, headers=WRITE
     )
     assert (await added.json())["item"]["state"] == "open"
+
+
+async def test_missing_repository_takes_precedence_over_invalid_payload() -> None:
+    request = MagicMock()
+    response = await pages_api.handle_put_page(request=request, repo=None)
+    assert response.status == 503
+    assert response.text == '{"error": "Pages are not available"}'
+    request.json.assert_not_called()
+
+
+async def test_rest_refuses_invalid_json(rest) -> None:
+    response = await rest.put("/api/pages/news", data=b"{")
+    assert response.status == 400
+    assert await response.json() == {"error": "Invalid JSON"}

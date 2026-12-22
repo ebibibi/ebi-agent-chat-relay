@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from claude_code_core import sqlite_pool
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import ConsoleServer
 from claude_discord.console.shared_runs import SharedRuns
 from claude_discord.console.work_repo import WorkItemRepository
+from tests.console_http import console_api
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -100,15 +100,10 @@ async def console(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     repo = WorkItemRepository(str(tmp_path / "sessions.db"))
     await repo.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
-    yield ConsoleServer(api, repo, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    await sqlite_pool.close_all()
+    api = console_api()
+    server = ConsoleServer(api, repo, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
+    yield server
+    await server.stop()
 
 
 async def test_overlapping_board_requests_read_the_items_at_most_twice(console) -> None:

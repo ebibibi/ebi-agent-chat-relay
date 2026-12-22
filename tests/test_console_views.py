@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from unittest.mock import MagicMock
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.board import SessionInfo, ThreadSnapshot, build_board
 from claude_discord.console.server import ConsoleServer
 from claude_discord.console.views import MAX_VIEWS, SavedViewRepository, ViewError
 from claude_discord.console.work_repo import WorkItemRepository, thread_item_id
+from tests.console_http import console_api, console_http
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -26,17 +25,11 @@ async def env(tmp_path):
     await work.init_db()
     views = SavedViewRepository(db)
     await views.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     console = ConsoleServer(
         api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0, views=views
     )
-    async with TestClient(TestServer(console.app)) as client:
+    async with console_http(console) as client:
         yield client, views
 
 

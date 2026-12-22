@@ -1,29 +1,19 @@
 // Switches registered as data show in the menu, flip with one tap, and their text stays text.
-const { chromium } = require('playwright');
-const fs = require('node:fs');
+const {runBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
-const root = require('node:path').resolve(__dirname, '../claude_discord/console/static') + '/';
 const hostile = '<img src=x onerror="window.pwned=1">配信方法';
 let groups = [{slug:'delivery', title:hostile, description:'説明', updated_at:'', switches:[
   {id:'direct', label:'直接投稿', description:'今の仕組み', default:true, value:true, set:false, changed_at:'', changed_by:''},
   {id:'mail', label:'メールで依頼', description:'', default:false, value:false, set:false, changed_at:'', changed_by:''},
 ]}];
 const patches = [];
-(async () => {
-  const browser = await chromium.launch({headless:true, executablePath:process.env.CONSOLE_TEST_CHROMIUM, args:['--no-sandbox']});
+runBrowser(async browser => {
   for (const viewport of [{width:1280,height:900},{width:390,height:800}]) {
     const page = await browser.newPage({viewport, locale:'ja-JP'});
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.route('http://console.test/**', async (route) => {
-      const request = route.request();
-      const url = new URL(request.url());
-      if (url.pathname === '/') return route.fulfill({contentType:'text/html', body:fs.readFileSync(root + 'index.html')});
-      if (url.pathname.startsWith('/static/')) {
-        const file = url.pathname.split('/').pop();
-        const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'image/svg+xml';
-        return route.fulfill({contentType:type, body:fs.readFileSync(root + file)});
-      }
+    await routeConsole(page, async (route, {request, url}) => {
       let data = {};
       if (url.pathname.endsWith('/board')) data = {items:[], slots:{}, places:[], pages:[]};
       else if (url.pathname.endsWith('/switches')) data = {groups};
@@ -36,7 +26,7 @@ const patches = [];
         data = {switch: sw};
       }
       return route.fulfill({contentType:'application/json', body:JSON.stringify(data)});
-    });
+    }, 'image/svg+xml');
     await page.goto('http://console.test/');
     await page.evaluate(() => localStorage.setItem('lang', 'ja'));
     await page.reload();
@@ -61,6 +51,5 @@ const patches = [];
     await page.close();
   }
   assert.deepEqual(patches, [['mail', true], ['mail', false], ['mail', true], ['mail', false]]);
-  await browser.close();
-  console.log('console_switches.browser: ok');
-})().catch((e) => { console.error(e); process.exit(1); });
+  return 'console_switches.browser: ok';
+}, {executablePath: process.env.CONSOLE_TEST_CHROMIUM});

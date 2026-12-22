@@ -8,22 +8,14 @@ it done. A human reply clears the marker; a retitle never carries it forward.
 from __future__ import annotations
 
 import asyncio
-import os
-import tempfile
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import discord
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
+from aiohttp.test_utils import TestClient
 
-from claude_code_core.memory_surface import MemorySurface
 from claude_discord.cogs._run_helper import _build_system_context
 from claude_discord.cogs.claude_chat import ClaudeChatCog
-from claude_discord.cogs.run_config import RunConfig
-from claude_discord.database.models import init_db
-from claude_discord.database.notification_repo import NotificationRepository
-from claude_discord.discord_ui.chunker import DISCORD_CAPABILITIES
-from claude_discord.ext.api_server import ApiServer
 from claude_discord.thread_marker import (
     CANDIDATE_MARKER_ENV_VAR,
     DEFAULT_CANDIDATE_MARKER,
@@ -36,6 +28,9 @@ from claude_discord.thread_marker import (
     retag_thread_name,
     unmark_done_thread_name,
 )
+from tests.marker_helpers import api_client as api_client
+from tests.marker_helpers import bot as bot
+from tests.marker_helpers import editable_thread, marker_config
 
 DONE = DEFAULT_DONE_MARKER
 CANDIDATE = DEFAULT_CANDIDATE_MARKER
@@ -105,43 +100,12 @@ class TestRetitleDropsDone:
 # ---------------------------------------------------------------------------
 
 
-def _thread(name: str) -> MagicMock:
-    thread = MagicMock(spec=discord.Thread)
-    thread.name = name
-    thread.edit = AsyncMock()
-    return thread
-
-
-@pytest.fixture
-def bot() -> MagicMock:
-    b = MagicMock()
-    b.cogs = {}
-    b.get_channel.return_value = None
-    b.fetch_channel = AsyncMock(side_effect=RuntimeError("Unknown Channel"))
-    return b
-
-
-@pytest.fixture
-async def api_client(bot: MagicMock):
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
-    await init_db(path)
-    repo = NotificationRepository(path)
-    await repo.init_db()
-    api = ApiServer(repo=repo, bot=bot, default_channel_id=1, host="127.0.0.1", port=0)
-    client = TestClient(TestServer(api.app))
-    await client.start_server()
-    yield client
-    await client.close()
-    os.unlink(path)
-
-
 @pytest.mark.parametrize("path", ["done", "candidate"])
 async def test_endpoint_marks_a_completion_candidate_not_done(
     api_client: TestClient, bot: MagicMock, path: str
 ) -> None:
     """An agent can only propose closing: ✅ (done) is the human's to set."""
-    thread = _thread("Fix the build")
+    thread = editable_thread("Fix the build")
     bot.get_channel.return_value = thread
 
     resp = await api_client.post(f"/api/threads/42/{path}")
@@ -156,7 +120,7 @@ async def test_endpoint_marks_a_completion_candidate_not_done(
 
 
 async def test_endpoint_does_not_rename_twice(api_client: TestClient, bot: MagicMock) -> None:
-    thread = _thread(f"{CANDIDATE} Fix the build")
+    thread = editable_thread(f"{CANDIDATE} Fix the build")
     bot.get_channel.return_value = thread
 
     resp = await api_client.post("/api/threads/42/done")
@@ -177,7 +141,7 @@ async def test_endpoint_rejects_a_non_thread(api_client: TestClient, bot: MagicM
 
 
 async def test_endpoint_reports_a_failed_rename(api_client: TestClient, bot: MagicMock) -> None:
-    thread = _thread("Fix the build")
+    thread = editable_thread("Fix the build")
     thread.edit.side_effect = RuntimeError("rate limited")
     bot.get_channel.return_value = thread
 
@@ -202,7 +166,7 @@ def _cog() -> ClaudeChatCog:
 
 
 async def test_reply_clears_the_done_marker() -> None:
-    thread = _thread(f"{DONE} Fix the build")
+    thread = editable_thread(f"{DONE} Fix the build")
 
     _cog()._schedule_clear_done_marker(thread)
     await asyncio.sleep(0)
@@ -211,7 +175,7 @@ async def test_reply_clears_the_done_marker() -> None:
 
 
 async def test_reply_in_an_unmarked_thread_does_not_rename() -> None:
-    thread = _thread("Fix the build")
+    thread = editable_thread("Fix the build")
 
     _cog()._schedule_clear_done_marker(thread)
     await asyncio.sleep(0)
@@ -220,7 +184,7 @@ async def test_reply_in_an_unmarked_thread_does_not_rename() -> None:
 
 
 async def test_a_failed_clear_is_swallowed() -> None:
-    thread = _thread(f"{DONE} Fix the build")
+    thread = editable_thread(f"{DONE} Fix the build")
     thread.edit.side_effect = RuntimeError("rate limited")
 
     _cog()._schedule_clear_done_marker(thread)
@@ -234,19 +198,8 @@ async def test_a_failed_clear_is_swallowed() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _runner(api_port: int | None) -> MagicMock:
-    runner = MagicMock()
-    runner.working_dir = "/tmp/example"
-    runner.api_port = api_port
-    return runner
-
-
 async def test_prompt_explains_the_candidate_endpoint() -> None:
-    config = RunConfig(
-        surface=MemorySurface(capabilities=DISCORD_CAPABILITIES),
-        runner=_runner(8080),
-        prompt="do it",
-    )
+    config = marker_config("do it")
     context = await _build_system_context(config)
     assert "/api/threads/$DISCORD_THREAD_ID/candidate" in context
     assert CANDIDATE in context
@@ -261,35 +214,23 @@ async def test_prompt_explains_the_candidate_endpoint() -> None:
 
 
 async def test_prompt_omits_it_without_the_api() -> None:
-    config = RunConfig(
-        surface=MemorySurface(capabilities=DISCORD_CAPABILITIES),
-        runner=_runner(None),
-        prompt="do it",
-    )
+    config = marker_config("do it", api_port=None)
     assert "/candidate" not in (await _build_system_context(config) or "")
 
 
 async def test_prompt_omits_it_where_threads_cannot_be_renamed() -> None:
-    config = RunConfig(surface=MemorySurface(), runner=_runner(8080), prompt="do it")
+    config = marker_config("do it", discord_surface=False)
     assert "/candidate" not in (await _build_system_context(config) or "")
 
 
 async def test_prompt_omits_it_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(CANDIDATE_MARKER_ENV_VAR, "")
-    config = RunConfig(
-        surface=MemorySurface(capabilities=DISCORD_CAPABILITIES),
-        runner=_runner(8080),
-        prompt="do it",
-    )
+    config = marker_config("do it")
     assert "/candidate" not in (await _build_system_context(config) or "")
 
 
 async def test_finishing_instructions_keep_customer_drafts_and_exporter_threads_open() -> None:
-    config = RunConfig(
-        surface=MemorySurface(capabilities=DISCORD_CAPABILITIES),
-        runner=_runner(8080),
-        prompt="Prepare a customer reply",
-    )
+    config = marker_config("Prepare a customer reply")
     context = await _build_system_context(config)
     assert "Preparing a draft is NOT sending it to the customer" in context
     assert "Teams Channel Exporter" in context
@@ -300,11 +241,7 @@ async def test_finishing_instructions_keep_customer_drafts_and_exporter_threads_
 async def test_prompt_documents_evidence_only_when_auto_complete_is_on(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config = RunConfig(
-        surface=MemorySurface(capabilities=DISCORD_CAPABILITIES),
-        runner=_runner(8080),
-        prompt="do it",
-    )
+    config = marker_config("do it")
     monkeypatch.delenv("CCDB_AUTO_COMPLETE", raising=False)
     assert '"evidence"' not in (await _build_system_context(config) or "")
     monkeypatch.setenv("CCDB_AUTO_COMPLETE", "on")

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.backend_settings import BackendSettings
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
@@ -15,6 +14,7 @@ from claude_discord.database.lineage_repo import ThreadLineageRepository
 from claude_discord.database.models import init_db
 from claude_discord.database.settings_repo import SettingsRepository
 from claude_discord.parent_mode import ParentModeSettings
+from tests.console_http import console_api, console_http
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -30,19 +30,14 @@ async def env(tmp_path, monkeypatch):
     await work.init_db()
     await init_db(db)
     repo = SettingsRepository(db)
-    api = MagicMock()
-    api.default_channel_id = None
+    api = console_api()
     api.lineage_repo = ThreadLineageRepository(db)
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
     api.components.backend_settings = BackendSettings(
         repo, env_backend="claude", env_model_for_claude="", env_model_for_codex=""
     )
     monkeypatch.setattr(ConsoleServer, "_command_key", AsyncMock(return_value=(123, None)))
     console = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(console.app)) as client:
+    async with console_http(console) as client:
         yield client, ParentModeSettings(repo), api.lineage_repo
 
 
@@ -103,3 +98,16 @@ async def test_item_reports_a_child(env):
 async def test_bad_item_changes_are_400(env, body):
     client, _, _ = env
     assert (await client.post(ITEM, json=body, headers=WRITE)).status == 400
+
+
+@pytest.mark.parametrize("path", [DEFAULTS, ITEM, "/console/api/defaults/decision-defaults"])
+async def test_settings_json_errors(env, path):
+    client, _, _ = env
+    for data, message in (
+        (b"{", "body must be JSON"),
+        (b"\xff", "body must be JSON"),
+        (b"null", "body must be a JSON object"),
+    ):
+        response = await client.post(path, data=data, headers=WRITE)
+        assert response.status == 400
+        assert await response.json() == {"error": message}

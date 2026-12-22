@@ -16,6 +16,10 @@ ccdb:    probe says done / wait times out / probe keeps failing
 ccdb:    post "[WAIT FINISHED — automatic continuation] …" into the thread → next turn
 ```
 
+In the Console, look under **Running / waiting** for **⏳ Waiting to resume automatically**.
+Use [the status filter](console.md#saved-views-and-the-filter-language) to show only these
+threads. They need no reply and leave the slot free for other work.
+
 ## The probe
 
 A wait is an `argv` ccdb runs without a shell, with the relay's environment minus its own

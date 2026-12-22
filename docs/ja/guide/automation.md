@@ -4,11 +4,25 @@
 
 ← [README](../README.md) に戻る · [できること](features.md) · [機能リファレンス](reference.md) · [はじめかた](getting-started.md) · **自動化・スケジューラー・REST API** · [アーキテクチャとプロジェクトの背景](architecture.md)
 
+## Console の内蔵定期実行
+
+**⚙️ 自動化 → 内蔵の定期実行** で、管理者が起動時に登録したジョブを操作できます。外部スケジューラーや Workspace は不要です。コマンドやパスは入力できません。一覧の下の AI 設定は外部連携ジョブ用です。
+
+どの Console にも **目標と作業の整合性チェック** があります。達成済みの目標に残っている作業や、食い違っている記録を、AI を使わず、何も編集せずに探します。初期状態は停止中です。**1回実行** で試してから、**有効にする** で24時間ごとに実行します。
+
+![自動化: 1回実行したあとの「目標と作業の整合性チェック」。「有効にする」「1回実行」と実行履歴](../../images/guide/ja/automation.png)
+
+<sub>架空のサンプルデータです。[`scripts/docs_screenshots/run.sh`](../../../scripts/docs_screenshots/run.sh) で再生成できます。</sub>
+
+- **有効にする** で定期実行を開始し、**停止** で次回以降の実行を止めます。**中断して停止** は実行中の処理にも中断を要求します。すでに行った処理は取り消せません。
+- 停止中でも **1回実行** できます。**更新** で次回と直近の結果を確認できます。時刻は端末の現地時間です。**実行履歴** を開くと、開始・終了時刻、試行番号、制限時間を確認できます。
+- **保留・要確認** の場合は処理結果を確認します。自動再試行はなく、通常の定期実行は続きます。失敗・タイムアウト・中断の後は、二重処理を避けるためログと処理済みの内容を確認してから **1回再試行** を押します。実行中の場合は **更新** で状況を確認します。
+
 ## GitHub + Claude Code 自動化
 
 ### 例: 自動ドキュメント同期
 
-main へのプッシュごとに Claude Code が:
+`main` へのプッシュごとに Claude Code が:
 1. 最新の変更をプルして diff を分析
 2. 英語ドキュメントを更新
 3. 日本語（または任意の対象言語）に翻訳
@@ -43,7 +57,7 @@ runner = ClaudeRunner(command="claude", model="sonnet")
 
 triggers = {
     "🔄 docs-sync": WebhookTrigger(
-        prompt="変更を分析し、ドキュメントを更新し、バイリンガルな要約付き PR を作成し、自動マージを有効化。",
+        prompt="Analyze changes, update docs, create a PR with bilingual summary, enable auto-merge.",
         working_dir="/home/user/my-project",
         timeout=600,
     ),
@@ -74,12 +88,12 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - name: ワークフロートークンで承認
+      - name: Approve with the workflow token
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: gh pr review "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --approve
-      - name: リポジトリ所有者として auto-merge を有効化
+      - name: Enable auto-merge as the repository owner
         env:
           GH_TOKEN: ${{ secrets.ADMIN_PAT }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -102,10 +116,10 @@ auto-merge を有効化した主体が、後で完了するマージの主体に
 Discord セッション内から Claude がタスクを登録:
 
 ```bash
-# Claude がセッション内で呼び出す:
+# Claude calls this inside a session:
 curl -X POST "$CCDB_API_URL/api/tasks" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "古い依存関係をチェックして見つかったら Issue を開く", "interval_seconds": 604800}'
+  -d '{"prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
 ```
 
 または独自のスクリプトから登録:
@@ -114,7 +128,7 @@ curl -X POST "$CCDB_API_URL/api/tasks" \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "週次セキュリティスキャン", "interval_seconds": 604800}'
+  -d '{"prompt": "Weekly security scan", "interval_seconds": 604800}'
 ```
 
 30 秒マスターループが期限のタスクを検出し、Claude Code セッションを自動起動します。
@@ -151,8 +165,8 @@ config = UpgradeConfig(
     trigger_prefix="🔄 bot-upgrade",
     working_dir="/home/user/my-bot",
     restart_command=["sudo", "systemctl", "restart", "my-bot.service"],
-    restart_approval=True,       # スレッドの ✅ リアクション、またはチャンネルのボタンで承認
-    slash_command_enabled=True,  # /upgrade スラッシュコマンドを有効化（オプトイン、デフォルト False）
+    restart_approval=True,       # React ✅ in thread, or click button in channel
+    slash_command_enabled=True,  # Enable /upgrade slash command (opt-in, default False)
 )
 
 await bot.add_cog(AutoUpgradeCog(bot, config))
@@ -197,7 +211,7 @@ uv sync --extra api
 | メソッド | パス | 説明 |
 |----------|------|------|
 | GET | `/api/health` | ヘルスチェック |
-| POST | `/api/notify` | 即時通知の送信（`channel_id` に [Ebi AI Console](../../console.md) の会話 ID を指定すると、その会話に投稿します。Discord のメンションは取り除かれます） |
+| POST | `/api/notify` | 即時通知の送信（`channel_id` に [Ebi AI Console](../../console.md) の会話 ID を指定すると、その会話に投稿します。Discord のメンションは取り除かれます）。任意の `kind`（`action` / `incident` / `fyi`）と `key` を指定すると、到達可能な宛先がない通知をカード、調査スレッド、日次ダイジェストに振り分ける。[通知の種類](../../notice-kinds.md)を参照 |
 | POST | `/api/schedule` | 通知のスケジュール |
 | GET | `/api/scheduled` | 保留中の通知一覧 |
 | DELETE | `/api/scheduled/{id}` | スケジュール済み通知のキャンセル |
@@ -205,7 +219,7 @@ uv sync --extra api
 | GET | `/api/tasks` | 登録済みタスクの一覧 |
 | DELETE | `/api/tasks/{id}` | タスクの削除 |
 | PATCH | `/api/tasks/{id}` | タスクの更新（有効/無効、スケジュール変更、バックエンド/モデルの固定） |
-| POST | `/api/spawn` | 新しい Discord スレッドを作成し Claude Code セッションを起動（非ブロッキング）。`auto_start: false` を指定するとユーザーの最初の返信まで Claude の起動を延期でき、`user_id` を指定するとリクエスト元をスレッドに追加できる |
+| POST | `/api/spawn` | 新しい Discord スレッドを作成し Claude Code セッションを起動（非ブロッキング）。`auto_start: false` を指定するとユーザーの最初の返信まで Claude の起動を延期でき、`user_id` を指定するとリクエスト元をスレッドに追加できる。`ai`（`{backend, model, effort, connection}`）でスレッドの全ターンに使う AI を固定できる（[バックエンド](../../backends.md#choosing-the-ai-per-spawn)を参照） |
 | POST | `/api/ingest` | 認証済み外部スポーン（ブラウザ拡張機能 / webhook）。base64 添付ファイル対応。結果取得が設定されている場合 `result_id` を返す |
 | GET | `/api/ingest/{result_id}` | スポーンされたセッションの最終返信をポーリング（`status`/`result`/`error`/`thread_id`） |
 | GET | `/api/ingest/summary` | 長時間続くインジェストスレッドの継続サマリー + `marker` を `key` で読み取り（ingest-token 認証）。クライアントは差分だけをエクスポートできる |
@@ -214,6 +228,9 @@ uv sync --extra api
 | POST | `/api/teams/sync/plan` | 上流スレッドのミラーに何が足りないかを問い合わせる — ID + ハッシュを送ると `want_messages`/`want_attachments`/`newest_have_mid` が返る（ingest-token 認証） |
 | POST | `/api/teams/sync/push` | plan が要求したメッセージを Vault 配下に 1 件 1 ファイルで保存。添付ファイルと追記専用の `chain.jsonl` を伴う |
 | POST | `/api/teams/sync/ignore` | スレッドの未取得添付の追跡をやめる（`ignore: true`）または再開する（`ignore: false`）。無視した添付は `pending` / `unavailable` から外れて再要求されなくなり、`ignored` と README には残る |
+| POST | `/api/teams/reply/status` | 読み取り専用。インジェストトークンが必要。画面上のメッセージに照らしたスレッドの最新返信の状態（`none`、`generating`、`ready`、`unverified`、`stale`、`posted`、`failed`）と本文、変更点を返す |
+| POST | `/api/teams/reply/done` | インジェストトークンが必要。人間の回答後、コンソールの Done ボタンと同様に、その Teams スレッド用に起動した返信スレッドをすべて閉じる。実行中のものがあれば 409（何も閉じない）、対象がなければ 404 |
+| POST | `/api/teams/reply/stop` | インジェストトークンが必要。コンソールの Stop ボタンと同様に、その Teams スレッド用に起動した全返信スレッドの実行中のターンを停止する。実行中のターンがなければ `stopped: []`、対象スレッドがなければ 404 |
 | POST | `/api/mark-resume` | 次回 Bot 起動時のスレッド自動リジュームを登録 |
 | GET | `/api/lounge` | AI Lounge の最近のメッセージを取得 |
 | POST | `/api/lounge` | AI Lounge にメッセージを投稿（`label` オプション）。200 文字を超えると `hint` フィールドを返す |
@@ -228,11 +245,14 @@ uv sync --extra api
 | POST | `/api/claims` | 作業開始前にリソースを宣言 — 取得成功で 201、取得済みなら保持者情報付きで 409 |
 | GET | `/api/claims` | 有効なクレームの一覧（`resource` フィルター任意） |
 | DELETE | `/api/claims` | クレームの解放（`resource`、`thread_id`、任意で `force=true`） |
+| POST | `/api/threads/{thread}/board-snapshot` | [このスレッドに共有された Console の一覧](../../console.md#test-menu-navigation-with-local-data)をループバック経由で一度だけ取得します。必要な API 認証情報に加え、スレッドの `CCDB_BOARD_KEY` を `X-Board-Key` ヘッダーで送信します。ローカル以外からのリクエストや無効なキーには 403、スナップショットが存在しない場合や期限切れ、取得済みの場合には 404 を返します。 |
 | POST | `/api/waits` | CI 実行中にターンを終える: プローブを登録（`thread_id`、`argv`、`pending_exit_codes` と `done_values` の少なくとも一方、任意で `interval_seconds`・`timeout_seconds`・`label`・`note`・`cwd`）。完了・タイムアウト・5 回連続の失敗でスレッドを再開。作成時 201、同じプローブが既に待機中なら 200、上限超過は 429、無効時は 503。詳細は [docs/waits.md](../../waits.md) |
 | GET | `/api/waits` | 有効な wait と直近のプローブ結果の一覧（任意で `thread_id`） |
 | DELETE | `/api/waits/{id}` | wait を取り消す（`thread_id` を付けると、そのスレッドが所有する場合のみ） |
 | POST | `/api/threads/{thread_id}/message` | あるセッションから別のセッションへメッセージをリレー（`text`、`from_thread`、`mode`、`hop`） |
-| POST | `/api/threads/{thread_id}/done` | スレッドを「終了してよい」状態にする（タイトル先頭に `✅`。冪等） |
+| POST | `/api/threads/{thread_id}/candidate` | スレッドの終了を提案して完了候補にする（タイトル先頭に `🏁`、冪等）。完了を確定するのは人間だけ |
+| POST | `/api/threads/{thread_id}/done` | `/candidate` と同じ。既存のプロンプトとの互換性のために残している |
+| POST | `/api/threads/{thread_id}/complete` | **ユーザーから明示的に依頼された場合に限り**、コンソールの Done と同様にスレッドを閉じる。ボディは `{"from_thread": <caller>, "user_request": "<the user's words>"}`。呼び出し元自身か、そこから起動した子孫スレッド（深さ不問）が対象。`user_request` がなければ 400、親子関係の範囲外なら 403、対象が実行中なら 409 |
 | POST | `/api/threads/{thread_id}/waiting` | スレッドを「人間の返答待ち」状態にする（タイトル先頭に `❓`。`✅`/`⚠️` を置き換え、次に人間が返信すると外れる。冪等） |
 | POST | `/api/threads/{thread_id}/review` | スレッドを「成果物の確認待ち」状態にする（タイトル先頭に `👀`。他の結果マーカーを置き換え、次に人間が返信すると外れる。冪等） |
 | POST | `/api/threads/{thread_id}/action` | スレッドを「チャット外での人間の作業待ち（Todo）」状態にする（タイトル先頭に `📋`。他の結果マーカーを置き換え、次に人間が返信すると外れる。冪等） |
@@ -240,37 +260,42 @@ uv sync --extra api
 4 つのマーク用エンドポイントは `200`（`marked` または `unchanged`）を返します。Discord のレート制限でリネームが待機中の場合は `202`（`queued`）を返し、バックグラウンドで反映されます（再試行は不要です）。
 
 ```bash
-# 通知の送信（埋め込み形式、デフォルト）
+# Send notification (embed format, default)
 curl -X POST http://localhost:8080/api/notify \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"message": "ビルド成功！", "title": "CI/CD"}'
+  -d '{"message": "Build succeeded!", "title": "CI/CD"}'
 
-# プレーンテキスト通知の送信（埋め込みなし）
+# A notice the person must act on: a card on the Console's secretary home
+curl -X POST http://localhost:8080/api/notify \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Meeting starts in 21 minutes", "kind": "action", "key": "meeting:weekly"}'
+
+# Send plain text notification (no embed)
 curl -X POST http://localhost:8080/api/notify \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"message": "デプロイ完了！", "format": "text"}'
+  -d '{"message": "Deployment done!", "format": "text"}'
 
-# Discord Poll の送信
+# Send a Discord Poll
 curl -X POST http://localhost:8080/api/notify \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
   -d '{
-    "message": "投票してください",
+    "message": "Vote now",
     "poll": {
-      "question": "次のリリーストラックは？",
-      "answers": ["安定版", "ベータ版", "ナイトリー"],
+      "question": "Which release track?",
+      "answers": ["Stable", "Beta", "Nightly"],
       "duration_hours": 24,
       "allow_multiselect": false
     }
   }'
 
-# 定期タスクの登録
+# Register a recurring task
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "デイリースタンドアップ要約", "interval_seconds": 86400}'
+  -d '{"prompt": "Daily standup summary", "interval_seconds": 86400}'
 ```
 
 ---

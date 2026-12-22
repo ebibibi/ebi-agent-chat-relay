@@ -3,10 +3,8 @@
 // Run with Playwright installed: node --test tests/console_read_stability.browser.cjs
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
 const fixture = (id, title, parent_id, status = 'idle') => ({ id, title, parent_id, status, thread_id: id,
   bucket: status === 'running' ? 'ai' : 'idle', running: status === 'running', priority: 2,
@@ -18,22 +16,14 @@ const message = (id, n) => ({ id: `${id}-${n}`, kind: n % 2 ? 'agent' : 'human',
 
 for (const width of [1440, 1920, 1536, 390]) {
   test(`the text being read stays still across polls at width ${width}`, async (t) => {
-    const browser = await chromium.launch({ headless: true,
-      executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox'] });
-    t.after(() => browser.close());
+    const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
     const page = await browser.newPage({ viewport: { width, height: width > 900 ? 1100 : 844 }, locale: 'ja-JP' });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     let tail = '書きかけ';
     let report = '短い報告';
     const items = [fixture('p', '親'), fixture('c', '子', 'p', 'running'), fixture('d', '別の子', 'p', 'running')];
-    await page.route('http://console.test/**', async route => {
-      const pathname = new URL(route.request().url()).pathname;
-      if (pathname === '/' || pathname.startsWith('/static/')) {
-        const file = pathname === '/' ? 'index.html' : path.basename(pathname);
-        return route.fulfill({ body: fs.readFileSync(path.join(root, file)),
-          contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html' });
-      }
+    await routeConsole(page, async (route, {pathname}) => {
       if (pathname.startsWith('/console/api/files/')) return route.fulfill({ body: PNG, contentType: 'application/octet-stream' });
       const id = decodeURIComponent((pathname.match(/\/items\/([^/]+)\//) || [])[1] || '');
       let data = {};
@@ -108,21 +98,13 @@ for (const width of [1440, 1920, 1536, 390]) {
 // conversation under it jumped by the list's height, and once hidden for good the children
 // could not be checked from the conversation at all.
 test('a parent\'s family list stays one steady line beside the panel', async (t) => {
-  const browser = await chromium.launch({ headless: true,
-    executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox'] });
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'ja-JP' });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   // Many children: their reports arrive three at a time, each batch a separate redraw.
   const items = [fixture('p', '親'), ...Array.from({ length: 9 }, (_, n) => fixture(`k${n}`, `子 ${n}`, 'p', 'running'))];
-  await page.route('http://console.test/**', async route => {
-    const pathname = new URL(route.request().url()).pathname;
-    if (pathname === '/' || pathname.startsWith('/static/')) {
-      const file = pathname === '/' ? 'index.html' : path.basename(pathname);
-      return route.fulfill({ body: fs.readFileSync(path.join(root, file)),
-        contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html' });
-    }
+  await routeConsole(page, async (route, {pathname}) => {
     const id = decodeURIComponent((pathname.match(/\/items\/([^/]+)\//) || [])[1] || '');
     let data = {};
     if (pathname.endsWith('/board')) data = { items, slots: {}, places: [] };

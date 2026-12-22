@@ -1,21 +1,16 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname,'../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 test('message search shows safe snippets, ignores stale requests and resumes the original thread', {timeout:20000}, async t=>{
-  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
-  t.after(()=>browser.close());
+  const browser = await launchBrowser(t);
   const page=await browser.newPage({viewport:{width:390,height:844},locale:'ja-JP'});
   page.setDefaultTimeout(4000);
   const item={id:'t1',thread_id:'1',title:'Original conversation',bucket:'done',status:'done',priority:2};
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url()), p=url.pathname;
-    if(p==='/'||p.startsWith('/static/')){
-      const file=p==='/'?'index.html':path.basename(p);
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-    }
+    const asset = staticAsset(p);
+    if (asset) return route.fulfill(asset);
     let data={};
     if(p.endsWith('/board'))data={items:[item],slots:{},places:[]};
     if(p.endsWith('/messages'))data={messages:[{id:'m1',is_bot:true,content:'Migration done'}]};
@@ -26,7 +21,7 @@ test('message search shows safe snippets, ignores stale requests and resumes the
     }
     return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
   });
-  await page.goto('http://console.test/');
+  await page.goto('http://console.test/#focus');
   await page.waitForFunction(()=>state.items.length===1);
   await page.locator('#filter').fill('migration');
   await page.locator('#search-messages').click();

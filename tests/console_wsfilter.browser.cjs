@@ -2,27 +2,18 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_wsfilter.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 test('Workspace context filter and grouping', {timeout: 30000}, async t => {
-  const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
   page.setDefaultTimeout(5000);
   const row = (id, title, ws) => ({id, thread_id:id.slice(1), title, status:'waiting', bucket:'me', priority:2,
     workspace_path:ws, workspace_source: ws ? 'pinned' : null});
   const items = [row('t1','Site fix','Work/Site'), row('t2','Site docs','Work/Site'), row('t3','Report','Work/Report'),
     row('t4','Garden','Home/Garden'), row('t5','Chat',null)];
-  await page.route('http://console.test/**', async route => {
-    const p = new URL(route.request().url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-        file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-    }
+  await routeConsole(page, async (route, {pathname: p}) => {
     let data = {};
     if (p.endsWith('/board')) data = {items,slots:{},places:[]};
     else if (p.endsWith('/workspace/plan')) data = {available:false};

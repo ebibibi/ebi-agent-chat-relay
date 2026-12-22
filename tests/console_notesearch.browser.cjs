@@ -2,26 +2,16 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_notesearch.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 test('Note search and links in replies', {timeout: 30000}, async t => {
-  const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport:{width:1280,height:900},locale:'ja-JP'});
   page.setDefaultTimeout(10000);
   const opened = [];
   const items = [{id:'t1',thread_id:'1',title:'Chat',status:'waiting',bucket:'me',priority:2}];
-  await page.route('http://console.test/**', async route => {
-    const url = new URL(route.request().url());
-    const p = url.pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-        file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-    }
+  await routeConsole(page, async (route, {url, pathname: p}) => {
     let data = {}, status = 200;
     if (p.endsWith('/board')) data = {items,slots:{},places:[]};
     else if (p.endsWith('/workspace/notes')) data = {notes:['A/Plan.md','B/Plan old.md'].filter(n => n.toLowerCase().includes(url.searchParams.get('q').toLowerCase()))};

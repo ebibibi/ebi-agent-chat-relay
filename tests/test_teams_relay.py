@@ -13,14 +13,11 @@ import asyncio
 from typing import Any
 
 import pytest
-from aiohttp import web
-from aiohttp.test_utils import TestClient, TestServer
 
-from claude_teams.auth import TokenError
 from claude_teams.relay import ActivityPuller, Envelope, MemoryQueue, RelayReceiver
 from claude_teams.relay.envelope import MAX_ENVELOPE_BYTES, EnvelopeTooLargeError
+from tests.teams_http import APP_ID, RejectingVerifier, client_for
 
-APP_ID = "11111111-2222-3333-4444-555555555555"
 SERVICE_URL = "https://smba.trafficmanager.net/apac/"
 CONVERSATION = "19:abc@thread.tacv2"
 
@@ -56,22 +53,9 @@ class AcceptingVerifier:
         }
 
 
-class RejectingVerifier:
-    async def verify(self, authorization: str | None, *, service_url: str | None) -> dict[str, Any]:
-        raise TokenError("nope")
-
-
 class BrokenQueue:
     async def push(self, text: str) -> None:
         raise RuntimeError("queue unavailable")
-
-
-async def client_for(receiver: RelayReceiver) -> TestClient:
-    app = web.Application()
-    receiver.add_routes(app)
-    client = TestClient(TestServer(app))
-    await client.start_server()
-    return client
 
 
 # ---------------------------------------------------------------------------
@@ -80,28 +64,54 @@ async def client_for(receiver: RelayReceiver) -> TestClient:
 
 
 class TestTheReceiverVerifiesBeforeEnqueueing:
+    @pytest.mark.parametrize(
+        ("body", "status", "error"),
+        [
+            (b"{", 400, "invalid request"),
+            (b"\xff", 400, "invalid request"),
+            (b"{} ", 413, "payload too large"),
+        ],
+    )
+    async def test_invalid_bodies_stop_before_verification(
+        self, body: bytes, status: int, error: str
+    ) -> None:
+        verifier, queue = AcceptingVerifier(), MemoryQueue()
+        receiver = RelayReceiver(verifier, queue, max_body_bytes=2)
+        async with client_for(receiver) as client:
+            response = await client.post(receiver.path, data=body)
+            assert response.status == status
+            assert await response.json() == {"error": error}
+            assert verifier.seen == []
+            assert queue.depth == 0
+
+    async def test_exact_limit_reaches_verification_with_the_body_url(self) -> None:
+        verifier, queue = AcceptingVerifier(), MemoryQueue()
+        body = b'{"serviceUrl":"https://example.org/"}'
+        receiver = RelayReceiver(verifier, queue, max_body_bytes=len(body))
+        async with client_for(receiver) as client:
+            response = await client.post(
+                receiver.path, data=body, headers={"Authorization": "test"}
+            )
+            assert response.status == 200
+            assert verifier.seen == [("test", "https://example.org/")]
+            assert queue.depth == 1
+
     async def test_a_verified_activity_reaches_the_queue(self) -> None:
         queue = MemoryQueue()
-        client = await client_for(RelayReceiver(AcceptingVerifier(), queue))
-        try:
+        async with client_for(RelayReceiver(AcceptingVerifier(), queue)) as client:
             response = await client.post("/api/teams/messages", json=activity())
             assert response.status == 200
             assert queue.depth == 1
-        finally:
-            await client.close()
 
     async def test_an_unverified_activity_never_reaches_the_queue(self) -> None:
         # If unverified bodies could be queued, the queue would become the
         # trust boundary and the session host would need the Bot Connector's
         # keys to judge what is in it.
         queue = MemoryQueue()
-        client = await client_for(RelayReceiver(RejectingVerifier(), queue))
-        try:
+        async with client_for(RelayReceiver(RejectingVerifier(), queue)) as client:
             response = await client.post("/api/teams/messages", json=activity())
             assert response.status == 401
             assert queue.depth == 0
-        finally:
-            await client.close()
 
     async def test_the_envelope_carries_the_token_claim_not_the_body(self) -> None:
         # The body's serviceUrl is attacker-influenced; the token's claim is
@@ -109,45 +119,33 @@ class TestTheReceiverVerifiesBeforeEnqueueing:
         # not quietly lose that distinction.
         queue = MemoryQueue()
         verifier = AcceptingVerifier(service_url="https://smba.trafficmanager.net/apac/")
-        client = await client_for(RelayReceiver(verifier, queue))
-        try:
+        async with client_for(RelayReceiver(verifier, queue)) as client:
             await client.post(
                 "/api/teams/messages", json=activity(serviceUrl="https://evil.example.com/")
             )
             envelope = Envelope.decode((await queue.pull())[0].text)
             assert envelope.service_url == "https://smba.trafficmanager.net/apac/"
-        finally:
-            await client.close()
 
     async def test_a_queue_outage_answers_503_so_teams_redelivers(self) -> None:
         # Unlike a failure after the work is stored, this one lost the message.
         # 5xx is exactly right here: Teams will send it again.
-        client = await client_for(RelayReceiver(AcceptingVerifier(), BrokenQueue()))
-        try:
+        async with client_for(RelayReceiver(AcceptingVerifier(), BrokenQueue())) as client:
             assert (await client.post("/api/teams/messages", json=activity())).status == 503
-        finally:
-            await client.close()
 
     async def test_an_oversized_activity_is_dropped_not_retried(self) -> None:
         # Retrying would fail identically forever. Answer 200 so Teams stops,
         # and log it — the operator can act on "too big", not on a retry loop.
         queue = MemoryQueue()
-        client = await client_for(RelayReceiver(AcceptingVerifier(), queue))
-        try:
+        async with client_for(RelayReceiver(AcceptingVerifier(), queue)) as client:
             response = await client.post(
                 "/api/teams/messages", json=activity(text="x" * (MAX_ENVELOPE_BYTES + 1000))
             )
             assert response.status == 200
             assert queue.depth == 0
-        finally:
-            await client.close()
 
     async def test_the_health_check_identifies_nothing(self) -> None:
-        client = await client_for(RelayReceiver(AcceptingVerifier(), MemoryQueue()))
-        try:
+        async with client_for(RelayReceiver(AcceptingVerifier(), MemoryQueue())) as client:
             assert await (await client.get("/healthz")).json() == {"status": "ok"}
-        finally:
-            await client.close()
 
 
 class TestTheInvokeCompromise:
@@ -156,8 +154,7 @@ class TestTheInvokeCompromise:
         # process cannot know whether the prompt is still live, so it accepts
         # and lets the host decide the effect.
         queue = MemoryQueue()
-        client = await client_for(RelayReceiver(AcceptingVerifier(), queue))
-        try:
+        async with client_for(RelayReceiver(AcceptingVerifier(), queue)) as client:
             response = await client.post(
                 "/api/teams/messages",
                 json=activity(type="invoke", name="adaptiveCard/action"),
@@ -166,16 +163,11 @@ class TestTheInvokeCompromise:
             assert payload["statusCode"] == 200
             assert payload["type"].endswith("activity.message")
             assert queue.depth == 1
-        finally:
-            await client.close()
 
     async def test_a_message_keeps_the_plain_body(self) -> None:
-        client = await client_for(RelayReceiver(AcceptingVerifier(), MemoryQueue()))
-        try:
+        async with client_for(RelayReceiver(AcceptingVerifier(), MemoryQueue())) as client:
             response = await client.post("/api/teams/messages", json=activity())
             assert await response.json() == {"status": "ok"}
-        finally:
-            await client.close()
 
 
 # ---------------------------------------------------------------------------

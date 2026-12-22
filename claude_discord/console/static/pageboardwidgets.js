@@ -31,12 +31,28 @@ window.ConsoleBoardWidgets = (() => {
   }
 
   // -- simple widgets --------------------------------------------------------------------------
+  function monthly(w) {
+    const peak = Math.max(1, w.threshold || 0, ...w.history.map(r => r.parts.reduce((a,b) => a+b, 0)));
+    const colors = ["#158e85", "#e69a31", "#7283d9", "#c85d83", "#73ab51", "#9773c1"];
+    return h("div", {class:"pb-months"}, ...w.history.map(r =>
+      h("details", {},
+        h("summary", {},
+          h("span", {text:r.month}),
+          h("span", {class:"pb-track", "aria-hidden":"true"},
+            ...r.parts.map((v,i) => h("i", {style:{width:100*v/peak+"%", background:colors[i]}})),
+            w.threshold ? h("b", {style:{left:100*w.threshold/peak+"%"}}) : null),
+          h("strong", {text:r.value})),
+        ...r.details.split("\n").map((line,i) => h("div", {},
+          h("i", {style:{background:colors[i]}}), h("span", {text:line}))))));
+  }
+
   function stat(w) {
     const l = L();
     const facts = [w.target && `${l.target} ${w.target}`, w.previous && `${l.previous} ${w.previous}`, w.change, w.hint];
     return h("div", { class: `pb-stat${tone(w.tone)}` },
       h("div", { class: "pb-stat-label", text: w.label }),
       h("div", { class: "pb-stat-value", text: w.value }),
+      w.history?.length ? monthly(w) : null,
       w.bar ? bar(w.bar.done, w.bar.total, "wide") : null,
       facts.some(Boolean) ? h("div", { class: "pb-stat-more dim", text: facts.filter(Boolean).join(" · ") }) : null);
   }
@@ -103,9 +119,17 @@ window.ConsoleBoardWidgets = (() => {
     const seen = board.filtered.get(node.id);
     // The first level under a card is always in sight; a card itself does not fold.
     const open = head || board.isOpen(node);
-    const detail = node.detail ? board.detailOf(node.id) : null;
+    const inline = board.goalBoard && node.detail?.[0]?.id === "goal-decisions";
+    const detail = !inline && node.detail ? board.detailOf(node.id) : null;
     const composing = Boolean(node.compose && board.composing === node.id);
-    const out = [line(node, depth, { composing, head, fixed: head, open, off: Boolean(seen?.off), detail: Boolean(detail) }, board)];
+    const out = [line(inline ? {...node, detail:null} : node, depth, { composing, head, fixed: head, open, off: Boolean(seen?.off), detail: Boolean(detail) }, board)];
+    if (inline) {
+      const ids = node.detail[0].widgets.flatMap(w => w.ids);
+      const cards = ConsoleSecretary.cardsFor(new Set(ids));
+      if (cards.length) out.push(plain("decisions:"+node.id, [cards,ConsoleSecretary.stateKey()], () =>
+        h("li", {class:"pb-detail", "data-goal-cards":node.id},
+          h("ul", {class:"pb-decisions"}, cards.map(c=>ConsoleSecretary.card(c))))));
+    }
     if (composing) {
       const action = board.action(node.compose);
       out.push(plain("compose:" + node.id, action, () =>
@@ -165,7 +189,14 @@ window.ConsoleBoardWidgets = (() => {
       const id = `${scope}${s.id}`;
       // Keep secretary ranking across batches of ids (500 per widget).
       const widgets = s.widgets.length > 1 && s.widgets.every(w => w.type === "decisions" && !w.title)
-        ? [{...s.widgets[0], ids: s.widgets.flatMap(w => w.ids)}] : s.widgets;
+        ? [{...s.widgets[0], ids: s.widgets.flatMap(w => w.ids)}] : [...s.widgets];
+      if (s.id === "overview" && board.goalBoard) {
+        const activity = widgets.filter(w => w.type === "decisions" && w.id.startsWith("goal-activity-"));
+        if (activity.length > 1) {
+          widgets.splice(widgets.indexOf(activity[0]), activity.length,
+            {...activity[0], ids: [...new Set(activity.flatMap(w => w.ids))]});
+        }
+      }
       const closed = Boolean(s.title) && board.isFolded(id, Boolean(s.fold));
       return { ...plain(`s:${s.id}`, [s.title, s.hint, closed], () => h("section", { class: "pb-section", "data-section": s.id },
         s.title ? h("h2", { class: "pb-section-head" }, h("button", { type: "button", "aria-expanded": closed ? "false" : "true",

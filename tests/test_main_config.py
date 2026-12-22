@@ -7,61 +7,32 @@ from unittest.mock import patch
 import pytest
 
 
-class TestLoadConfig:
-    """Tests for load_config() environment parsing.
+def _load_config(**env: str) -> dict[str, str]:
+    """Use only the variables specified by the test, even when a .env exists."""
+    from claude_discord.main import load_config
 
-    load_dotenv() is patched out in all tests to prevent .env file
-    from polluting test results.
-    """
+    with patch("claude_discord.main.load_dotenv"), patch.dict("os.environ", env, clear=True):
+        return load_config()
+
+
+class TestLoadConfig:
+    """Tests for load_config() environment parsing."""
 
     def test_missing_token_exits(self) -> None:
         """Missing DISCORD_BOT_TOKEN causes sys.exit(1)."""
-        from claude_discord.main import load_config
-
-        with (
-            patch("claude_discord.main.load_dotenv"),
-            patch.dict(
-                "os.environ",
-                {"DISCORD_CHANNEL_ID": "123"},
-                clear=True,
-            ),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            load_config()
+        with pytest.raises(SystemExit) as exc_info:
+            _load_config(DISCORD_CHANNEL_ID="123")
         assert exc_info.value.code == 1
 
     def test_missing_channel_id_exits(self) -> None:
         """Missing DISCORD_CHANNEL_ID causes sys.exit(1)."""
-        from claude_discord.main import load_config
-
-        with (
-            patch("claude_discord.main.load_dotenv"),
-            patch.dict(
-                "os.environ",
-                {"DISCORD_BOT_TOKEN": "fake-token"},
-                clear=True,
-            ),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            load_config()
+        with pytest.raises(SystemExit) as exc_info:
+            _load_config(DISCORD_BOT_TOKEN="fake-token")
         assert exc_info.value.code == 1
 
     def test_valid_config_returns_dict(self) -> None:
         """Valid token + channel returns a dict with all keys."""
-        from claude_discord.main import load_config
-
-        with (
-            patch("claude_discord.main.load_dotenv"),
-            patch.dict(
-                "os.environ",
-                {
-                    "DISCORD_BOT_TOKEN": "fake-token",
-                    "DISCORD_CHANNEL_ID": "123456",
-                },
-                clear=True,
-            ),
-        ):
-            config = load_config()
+        config = _load_config(DISCORD_BOT_TOKEN="fake-token", DISCORD_CHANNEL_ID="123456")
 
         assert config["token"] == "fake-token"
         assert config["channel_id"] == "123456"
@@ -76,72 +47,42 @@ class TestLoadConfig:
         assert config["frontends"] == "discord"
 
     def test_discord_and_teams_frontends_are_loaded(self) -> None:
-        from claude_discord.main import load_config
-
-        with (
-            patch("claude_discord.main.load_dotenv"),
-            patch.dict(
-                "os.environ",
-                {
-                    "DISCORD_BOT_TOKEN": "tok",
-                    "DISCORD_CHANNEL_ID": "111",
-                    "CCDB_FRONTENDS": "discord,teams",
-                },
-                clear=True,
-            ),
-        ):
-            config = load_config()
+        config = _load_config(
+            DISCORD_BOT_TOKEN="tok",
+            DISCORD_CHANNEL_ID="111",
+            CCDB_FRONTENDS="discord,teams",
+        )
 
         assert config["frontends"] == "discord,teams"
 
     def test_invalid_frontend_selection_fails_before_startup(self) -> None:
-        from claude_discord.main import load_config
-
-        with (
-            patch("claude_discord.main.load_dotenv"),
-            patch.dict(
-                "os.environ",
-                {
-                    "DISCORD_BOT_TOKEN": "tok",
-                    "DISCORD_CHANNEL_ID": "111",
-                    "CCDB_FRONTENDS": "discord,email",
-                },
-                clear=True,
-            ),
-            pytest.raises(ValueError, match="CCDB_FRONTENDS"),
-        ):
-            load_config()
+        with pytest.raises(ValueError, match="CCDB_FRONTENDS"):
+            _load_config(
+                DISCORD_BOT_TOKEN="tok",
+                DISCORD_CHANNEL_ID="111",
+                CCDB_FRONTENDS="discord,email",
+            )
 
     def test_all_optional_env_vars(self) -> None:
         """Optional env vars are correctly read."""
-        from claude_discord.main import load_config
-
-        with (
-            patch("claude_discord.main.load_dotenv"),
-            patch.dict(
-                "os.environ",
-                {
-                    "DISCORD_BOT_TOKEN": "tok",
-                    "DISCORD_CHANNEL_ID": "111",
-                    "CLAUDE_COMMAND": "/usr/bin/claude",
-                    "CLAUDE_MODEL": "opus",
-                    "CLAUDE_PERMISSION_MODE": "bypassPermissions",
-                    "CLAUDE_WORKING_DIR": "/home/test",
-                    "MAX_CONCURRENT_SESSIONS": "5",
-                    "SESSION_TIMEOUT_SECONDS": "600",
-                    "DISCORD_OWNER_ID": "999",
-                    "CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS": "true",
-                    "CLAUDE_CHANNEL_IDS": "111,222,333",
-                    "API_HOST": "0.0.0.0",
-                    "API_PORT": "9000",
-                    "CLAUDE_ALLOWED_TOOLS": "Read,Write",
-                    "CUSTOM_COGS_DIR": "/my/cogs",
-                    "CLI_SESSIONS_PATH": "~/.claude/projects",
-                },
-                clear=True,
-            ),
-        ):
-            config = load_config()
+        config = _load_config(
+            DISCORD_BOT_TOKEN="tok",
+            DISCORD_CHANNEL_ID="111",
+            CLAUDE_COMMAND="/usr/bin/claude",
+            CLAUDE_MODEL="opus",
+            CLAUDE_PERMISSION_MODE="bypassPermissions",
+            CLAUDE_WORKING_DIR="/home/test",
+            MAX_CONCURRENT_SESSIONS="5",
+            SESSION_TIMEOUT_SECONDS="600",
+            DISCORD_OWNER_ID="999",
+            CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS="true",
+            CLAUDE_CHANNEL_IDS="111,222,333",
+            API_HOST="0.0.0.0",
+            API_PORT="9000",
+            CLAUDE_ALLOWED_TOOLS="Read,Write",
+            CUSTOM_COGS_DIR="/my/cogs",
+            CLI_SESSIONS_PATH="~/.claude/projects",
+        )
 
         assert config["command"] == "/usr/bin/claude"
         assert config["model"] == "opus"
@@ -157,77 +98,58 @@ class TestLoadConfig:
 
     def test_cli_sessions_path_defaults_to_empty(self) -> None:
         """CLI_SESSIONS_PATH defaults to empty string when not set."""
-        from claude_discord.main import load_config
-
-        with (
-            patch("claude_discord.main.load_dotenv"),
-            patch.dict(
-                "os.environ",
-                {
-                    "DISCORD_BOT_TOKEN": "tok",
-                    "DISCORD_CHANNEL_ID": "111",
-                },
-                clear=True,
-            ),
-        ):
-            config = load_config()
+        config = _load_config(DISCORD_BOT_TOKEN="tok", DISCORD_CHANNEL_ID="111")
 
         assert config["cli_sessions_path"] == ""
 
     def test_dangerously_skip_permissions_is_string(self) -> None:
         """dangerously_skip_permissions is returned as string, not bool."""
-        from claude_discord.main import load_config
-
-        with (
-            patch("claude_discord.main.load_dotenv"),
-            patch.dict(
-                "os.environ",
-                {
-                    "DISCORD_BOT_TOKEN": "tok",
-                    "DISCORD_CHANNEL_ID": "111",
-                    "CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS": "true",
-                },
-                clear=True,
-            ),
-        ):
-            config = load_config()
+        config = _load_config(
+            DISCORD_BOT_TOKEN="tok",
+            DISCORD_CHANNEL_ID="111",
+            CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS="true",
+        )
 
         # Must be str to satisfy dict[str, str] return type
         assert isinstance(config["dangerously_skip_permissions"], str)
 
 
-class TestAllowedToolsParsing:
-    """Tests for CLAUDE_ALLOWED_TOOLS env var parsing in main()."""
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Bash,Read,Write", ["Bash", "Read", "Write"]),
+        ("Bash , Read , Write", ["Bash", "Read", "Write"]),
+        ("", None),
+        (",,,", None),
+        ("Bash", ["Bash"]),
+        ("Bash,Read,", ["Bash", "Read"]),
+        (" Bash, Read Write, Bash ", ["Bash", "Read Write", "Bash"]),
+    ],
+)
+async def test_allowed_tools_passed_to_backend(raw: str, expected: list[str] | None) -> None:
+    """Check the actual launcher without starting a backend or connecting to Discord."""
+    from claude_discord.main import main
 
-    def _parse_allowed_tools(self, env_value: str) -> list[str] | None:
-        """Replicate the parsing logic from main() for unit testing."""
-        if not env_value:
-            return None
-        return [t.strip() for t in env_value.split(",") if t.strip()] or None
+    config = _load_config(
+        DISCORD_BOT_TOKEN="tok", DISCORD_CHANNEL_ID="111", CLAUDE_ALLOWED_TOOLS=raw
+    )
+    with (
+        patch("claude_discord.main.setup_logging"),
+        patch("claude_discord.main.load_config", return_value=config),
+        patch("claude_discord.backend_factory.BackendFactory", side_effect=SystemExit) as factory,
+        pytest.raises(SystemExit),
+    ):
+        await main()
+    factory.assert_called_once()
+    assert factory.call_args.kwargs["allowed_tools"] == expected
 
-    def test_comma_separated(self) -> None:
-        result = self._parse_allowed_tools("Bash,Read,Write")
-        assert result == ["Bash", "Read", "Write"]
 
-    def test_whitespace_trimmed(self) -> None:
-        result = self._parse_allowed_tools("Bash , Read , Write")
-        assert result == ["Bash", "Read", "Write"]
+def test_channel_ids_skip_invalid_items_and_collapse_duplicates() -> None:
+    from claude_discord.setup import parse_channel_ids
 
-    def test_empty_string_returns_none(self) -> None:
-        result = self._parse_allowed_tools("")
-        assert result is None
-
-    def test_only_commas_returns_none(self) -> None:
-        result = self._parse_allowed_tools(",,,")
-        assert result is None
-
-    def test_single_tool(self) -> None:
-        result = self._parse_allowed_tools("Bash")
-        assert result == ["Bash"]
-
-    def test_trailing_comma(self) -> None:
-        result = self._parse_allowed_tools("Bash,Read,")
-        assert result == ["Bash", "Read"]
+    assert parse_channel_ids(" 001,2, 1, -3, x, ,0,") == {0, 1, 2}
+    assert parse_channel_ids(", ,invalid,") is None
+    assert parse_channel_ids("") is None
 
 
 class TestExampleCogImports:

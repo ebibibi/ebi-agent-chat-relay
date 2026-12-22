@@ -151,10 +151,19 @@ window.ConsoleNoteEdit = (() => {
     return { use: (next) => { source = next; }, fromEditor };
   }
 
+  // CodeMirror only estimates the height of lines it has not drawn, so one jump by pixels can
+  // miss in a long note. Its own effect corrects the position once the lines are measured.
+  function startAt(view, line) {
+    const { doc } = view.state;
+    const at = doc.line(Math.min(doc.lines, Math.max(1, Math.floor(line)))).from;
+    view.dispatch({ effects: view.constructor.scrollIntoView(at, { y: "start" }) });
+  }
+
   const MODE_KEY = "ccdb.noteEditMode";
 
-  /** Replace *host*'s content with an editor for *note*; *render* turns Markdown into nodes. */
-  function start(note, host, { render, imageUrl, done }) {
+  /** Replace *host*'s content with an editor for *note*; *render* turns Markdown into nodes.
+   *  *line* is the source line to start at, if the note was opened at one. */
+  function start(note, host, { render, imageUrl, line = null, done }) {
     const l = L();
     let revision = note.revision;
     let saving = false;
@@ -249,7 +258,8 @@ window.ConsoleNoteEdit = (() => {
       split);
     draw();
     area.focus();
-    upgrade(area, (editor) => { source = editor; sync.use(editor); modeBtn.hidden = false; showMode(); }, {
+    upgrade(area, (editor) => { source = editor; sync.use(editor); modeBtn.hidden = false; showMode();
+      if (line) startAt(editor.view, line); }, {
       live,
       onChange: () => { clearTimeout(timer); timer = setTimeout(draw, 250); },
       onScroll: () => sync.fromEditor(),

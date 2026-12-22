@@ -5,22 +5,19 @@
 // Run with NODE_PATH pointing at a node_modules that has playwright. CONSOLE_SCREENSHOT_DIR=…
 // writes the screenshots used in the PR.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {chromium}=require('playwright');
-const fs=require('node:fs'),path=require('node:path');
-const root=path.resolve(__dirname,'../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const shots=process.env.CONSOLE_SCREENSHOT_DIR;
 
 async function setup(t,{width=1280,height=900,pct=34,operator='folded',stored=null,lang='en'}={}){
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const browser = await launchBrowser(t);
  const mobile=width<900;
  const context=await browser.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile,locale:'ja-JP'});
  const page=await context.newPage();page.setDefaultTimeout(4000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  if(stored!==null)await page.addInitScript(v=>{if(!sessionStorage.getItem('seeded')){localStorage.setItem('aiDetailsOpen',v);sessionStorage.setItem('seeded','1');}},stored);
  const ctx={used:Math.round(pct*2000),window:200000,pct};
- await page.route('http://console.test/**',async route=>{
-  const p=new URL(route.request().url()).pathname;
-  if(p==='/'||p.startsWith('/static/')){const file=p==='/'?'index.html':path.basename(p);return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});}
+ await routeConsole(page, async (route, {pathname: p}) => {
   let data={};
   if(p.endsWith('/me'))data={identity:'token',ui:{ai_details:operator}};
   else if(p.endsWith('/board'))data={items:[{id:'t100',thread_id:'100',title:'Fix the login page',status:'idle',bucket:'idle',context:ctx}],slots:{},places:[]};

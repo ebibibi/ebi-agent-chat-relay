@@ -1,8 +1,4 @@
-"""Authenticated goal tree routes (``/console/api/goals/tree``, ADR-0042 preview).
-
-Both answer 404 unless the preview is on (``CCDB_CONSOLE_GOAL_TREE`` or the Console's
-development preview setting, :mod:`goal_tree_preview`), so a deployment without it sees no new
-surface. The server owns auth and CSRF.
+"""Authenticated goal tree routes (ADR-0042). Flat layout hides the tree API.
 
 ``GET /console/api/preview/goal-tree`` answers ``{"enabled", "forced", "chosen", "store"}``;
 ``POST`` with ``{"enabled": bool}`` stores a person's choice (no restart needed).
@@ -31,6 +27,8 @@ from . import goal_tree as gt
 from . import goal_tree_check as gc
 from . import goal_tree_preview as preview
 from . import goals as gl
+from .http_helpers import error_response as _error
+from .http_helpers import preview_enabled
 from .unchanged import signed_response
 from .vault import VaultConflictError, VaultError
 from .work_repo import WorkItemError
@@ -45,10 +43,6 @@ logger = logging.getLogger(__name__)
 MAX_FILE_BYTES = 2_000_000
 #: Most bindings one rebind (or its undo) may touch.
 MAX_REBIND = 5000
-
-
-def _error(message: str, status: int, **extra: Any) -> web.Response:
-    return web.json_response({"error": message, **extra}, status=status)
 
 
 def _read_bytes(path: Path) -> bytes | None:
@@ -113,7 +107,7 @@ class GoalTreeRoutes:
         return getattr(self.server._backend_settings(), "repo", None)
 
     async def active(self) -> bool:
-        """Whether the preview is on: the operator's variable or a person's Console choice."""
+        """Whether the tree is selected."""
         return await preview.active(self._settings_repo())
 
     # -- the development preview setting ----------------------------------------------------
@@ -121,23 +115,20 @@ class GoalTreeRoutes:
         return web.json_response(await preview.status(self._settings_repo()))
 
     async def preview_change(self, request: web.Request) -> web.Response:
-        try:
-            body = await request.json()
-        except (ValueError, UnicodeDecodeError):
-            return _error("body must be JSON", 400)
-        if not isinstance(body, dict) or not isinstance(body.get("enabled"), bool):
-            return _error("enabled must be true or false", 400)
+        enabled = await preview_enabled(request)
+        if isinstance(enabled, web.Response):
+            return enabled
         repo = self._settings_repo()
         try:
-            await preview.choose(repo, body["enabled"])
+            await preview.choose(repo, enabled)
         except RuntimeError as exc:
             return _error(str(exc), 503)
         from .server import IDENTITY  # the server imports this module
 
         logger.info(
-            "console: %r turned the goal tree preview %s",
+            "console: %r turned the goal tree %s",
             request.get(IDENTITY, "?"),
-            "on" if body["enabled"] else "off",
+            "on" if enabled else "off",
         )
         return web.json_response(await preview.status(repo))
 

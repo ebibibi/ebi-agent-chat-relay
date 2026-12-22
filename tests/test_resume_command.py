@@ -2,46 +2,19 @@
 
 from __future__ import annotations
 
+from functools import partial
 from unittest.mock import AsyncMock, MagicMock
 
 import discord
 
-from claude_discord.database.repository import SessionRecord
+from .session_helpers import channel_interaction, make_record, make_session_repo
+
+_make_record = partial(make_record, working_dir="/home/user/project")
 
 
-def _make_record(
-    thread_id: int = 100,
-    session_id: str = "abc-123",
-    origin: str = "discord",
-    summary: str | None = "Fix login bug",
-    working_dir: str | None = "/home/user/project",
-    model: str | None = "sonnet",
-    last_used_at: str = "2026-02-19 11:00:00",
-) -> SessionRecord:
-    return SessionRecord(
-        thread_id=thread_id,
-        session_id=session_id,
-        working_dir=working_dir,
-        model=model,
-        origin=origin,
-        summary=summary,
-        created_at="2026-02-19 10:00:00",
-        last_used_at=last_used_at,
-    )
-
-
-def _make_interaction(*, in_thread: bool = False) -> MagicMock:
-    interaction = MagicMock(spec=discord.Interaction)
-    if in_thread:
-        interaction.channel = MagicMock(spec=discord.Thread)
-    else:
-        interaction.channel = MagicMock(spec=discord.TextChannel)
-        interaction.channel.id = 999
-    interaction.response = MagicMock()
-    interaction.response.send_message = AsyncMock()
-    interaction.response.defer = AsyncMock()
-    interaction.followup = MagicMock()
-    interaction.followup.send = AsyncMock()
+def _make_interaction() -> MagicMock:
+    interaction = channel_interaction()
+    interaction.channel.id = 999
     return interaction
 
 
@@ -52,11 +25,7 @@ def _make_cog():
     bot.channel_id = 999
     bot.get_channel = MagicMock(return_value=MagicMock(spec=discord.TextChannel))
     bot.get_cog = MagicMock(return_value=None)
-    repo = MagicMock()
-    repo.get = AsyncMock(return_value=None)
-    repo.list_all = AsyncMock(return_value=[])
-    repo.get_by_session_id = AsyncMock(return_value=None)
-    return SessionManageCog(bot=bot, repo=repo)
+    return SessionManageCog(bot=bot, repo=make_session_repo())
 
 
 class TestResumeCommand:

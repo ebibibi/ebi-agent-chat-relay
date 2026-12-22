@@ -7,30 +7,23 @@ TikTok or a video site a deployment has never heard of.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from pathlib import Path
-from unittest.mock import MagicMock
 from urllib.parse import quote
 
-import aiosqlite
 import pytest
 from aiohttp import web
-from aiohttp.test_utils import TestClient, TestServer
 
-from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
-from claude_discord.console.server import ConsoleServer
-from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database import page_files
 from claude_discord.database.pages_repo import (
     PageError,
-    PageRepository,
     count_chars,
 )
-from claude_discord.ext import pages_api
+from tests.panel_clients import AUTH, WRITE, page_repo
+from tests.panel_clients import console_client as console_client
+from tests.panel_clients import legacy_page_repo as legacy_page_repo
+from tests.panel_clients import rest_client as rest_client
 
-TOKEN = "t" * 40
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
-WRITE = {**AUTH, "X-Console-Request": "1"}
+repo = page_repo
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
@@ -38,50 +31,6 @@ MP4 = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 64
 MOV = b"\x00\x00\x00\x14ftypqt  " + b"\x00" * 64
 WEBM = b"\x1a\x45\xdf\xa3" + b"\x00" * 64
 HTML = b"<html><script>alert(1)</script></html>"
-
-Handler = Callable[[web.Request, PageRepository], Awaitable[web.Response]]
-
-
-@pytest.fixture
-async def repo(tmp_path) -> PageRepository:
-    pages = PageRepository(str(tmp_path / "sessions.db"))
-    await pages.init_db()
-    return pages
-
-
-@pytest.fixture
-async def rest(repo):
-    def route(handler: Handler):
-        async def wrapped(request: web.Request) -> web.Response:
-            return await handler(request, repo)
-
-        return wrapped
-
-    app = web.Application()
-    app.router.add_put("/api/pages/{slug}", route(pages_api.handle_put_page))
-    app.router.add_delete("/api/pages/{slug}", route(pages_api.handle_delete_page))
-    app.router.add_get("/api/pages/{slug}/items", route(pages_api.handle_list_items))
-    app.router.add_post("/api/pages/{slug}/items", route(pages_api.handle_add_item))
-    app.router.add_post("/api/pages/{slug}/files", route(pages_api.handle_upload_file))
-    async with TestClient(TestServer(app)) as client:
-        yield client
-
-
-@pytest.fixture
-async def console(tmp_path, repo):
-    work = WorkItemRepository(str(tmp_path / "sessions.db"))
-    await work.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
-    api.page_repo = repo
-    server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(server.app)) as client:
-        yield client
 
 
 async def _upload(rest, data: bytes, content_type: str, name: str = "clip") -> web.Response:
@@ -231,33 +180,9 @@ async def test_invalid_page_limits_are_refused(repo) -> None:
         await repo.put_page("posts", {"title": "T", "count": "x"})
 
 
-async def test_a_database_from_before_the_posting_fields_keeps_working(tmp_path) -> None:
-    db = str(tmp_path / "old.db")
-    async with aiosqlite.connect(db) as conn:
-        await conn.executescript(
-            """
-            CREATE TABLE console_pages (
-                slug TEXT PRIMARY KEY, title TEXT NOT NULL,
-                open_label TEXT NOT NULL DEFAULT '', done_label TEXT NOT NULL DEFAULT '',
-                skip_label TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
-            CREATE TABLE console_page_items (
-                page_slug TEXT NOT NULL, key TEXT NOT NULL,
-                title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',
-                url TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '',
-                state TEXT NOT NULL DEFAULT 'open', resolved_by TEXT NOT NULL DEFAULT '',
-                result_url TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
-                resolved_at TEXT NOT NULL DEFAULT '', PRIMARY KEY (page_slug, key));
-            INSERT INTO console_pages VALUES ('x-posts', 'X', '', '', '', 0, 't', 't');
-            INSERT INTO console_page_items (page_slug, key, body, created_at)
-                VALUES ('x-posts', 'old', 'kept', '2026-11-01T00:00:00Z');
-            """
-        )
-        await conn.commit()
-    pages = PageRepository(db)
-    await pages.init_db()
-    await pages.init_db()  # twice: the upgrade must be idempotent
-    [item] = await pages.list_items("x-posts")
+async def test_a_database_from_before_the_posting_fields_keeps_working(legacy_page_repo) -> None:
+    await legacy_page_repo.init_db()  # twice: the upgrade must be idempotent
+    [item] = await legacy_page_repo.list_items("x-posts")
     assert (item.key, item.body, item.target, item.attachments) == ("old", "kept", "", [])
     assert item.link == ""
 
@@ -300,9 +225,12 @@ async def test_an_uploaded_image_or_video_can_be_attached_and_served(
     assert shown.headers["Content-Type"] == served
     assert shown.headers["X-Content-Type-Options"] == "nosniff"
     assert "sandbox" in shown.headers["Content-Security-Policy"]
-    assert shown.headers["Content-Disposition"].startswith("inline")
+    assert shown.headers["Cache-Control"] == "private, max-age=300"
+    filename = "filename*=UTF-8''" + quote(file["name"])
+    assert shown.headers["Content-Disposition"] == f"inline; {filename}"
     saved = await console.get(file["url"] + "?download=1", headers=AUTH)
-    assert saved.headers["Content-Disposition"].startswith("attachment")
+    assert saved.headers["Content-Disposition"] == f"attachment; {filename}"
+    assert await saved.read() == data
     # Signed-in only.
     assert (await console.get(file["url"])).status == 401
 
@@ -367,6 +295,39 @@ async def test_a_stored_file_that_is_not_listed_is_not_served(console, repo) -> 
     base = "/console/api/pages/posts/files"
     for url in (f"{base}/{'0' * 32}/a.png", f"{base}/nothex/a.png", f"{base}/{'0' * 32}/..%2Fx"):
         assert (await console.get(url, headers=AUTH)).status == 404, url
+
+
+def test_file_lookup_rejects_invalid_components_instead_of_trimming_them(tmp_path: Path) -> None:
+    files = page_files.PageFiles(tmp_path)
+    token = "b" * 32
+    image = tmp_path / "posts" / token / "card.png"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(PNG)
+    assert files.resolve("posts", token, "card.png") == image.resolve()
+    assert files.resolve("nested/posts", token, "card.png") is None
+    assert files.resolve("posts", f"nested/{token}", "card.png") is None
+    for name in ("nested/card.png", "nested\\card.png", ".", "..", "", "\x00"):
+        assert files.resolve("posts", token, name) is None
+
+
+@pytest.mark.parametrize("part", ["page", "token", "file"])
+async def test_file_response_rejects_redirected_uploads(console, repo, part: str) -> None:
+    token = "a" * 32
+    page = repo.files.root / "posts"
+    image = page / token / "card.png"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(PNG)
+    url = page_files.file_url("posts", token, image.name)
+    assert (await console.get(url, headers=AUTH)).status == 200
+
+    original = {"page": page, "token": image.parent, "file": image}[part]
+    moved = original.rename(original.with_name("moved"))
+    try:
+        original.symlink_to(moved, target_is_directory=moved.is_dir())
+    except OSError as exc:
+        pytest.skip(f"Cannot create symlinks on this filesystem: {exc}")
+    assert (await console.get(url, headers=AUTH)).status == 404
+    assert repo.files.resolve("posts", token, image.name) is None
 
 
 async def test_deleting_a_page_removes_its_files(rest, repo) -> None:

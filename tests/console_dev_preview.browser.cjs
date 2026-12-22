@@ -2,10 +2,9 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_dev_preview.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
 const shot = (name) => process.env.GOALS_SHOT_DIR ? path.join(process.env.GOALS_SHOT_DIR, name) : `/tmp/${name}`;
 
 async function open(browser, viewport, {forced = false} = {}) {
@@ -13,13 +12,7 @@ async function open(browser, viewport, {forced = false} = {}) {
   const posts = [];
   let chosen = null;
   const status = () => ({enabled: forced || chosen === true, forced, chosen, store: true});
-  await page.route('http://console.test/**', async (route) => {
-    const p = new URL(route.request().url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body: fs.readFileSync(path.join(root, file)), contentType:
-        file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
-    }
+  await routeConsole(page, async (route, {pathname: p}) => {
     if (p.endsWith('/preview/goal-tree') && route.request().method() === 'POST') {
       const body = JSON.parse(route.request().postData());
       posts.push(body);
@@ -45,8 +38,7 @@ async function open(browser, viewport, {forced = false} = {}) {
 }
 
 test('A person turns the goal tree preview on and off from the menu', {timeout: 60000}, async (t) => {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const {page, posts} = await open(browser, {width: 1440, height: 1000});
   await page.getByText('Flat mode').waitFor();
   const entry = page.locator('.nav-devpreview-btn');
@@ -86,8 +78,7 @@ test('A person turns the goal tree preview on and off from the menu', {timeout: 
 });
 
 test('When the server forces the preview on, the switch says so and cannot be flipped', {timeout: 60000}, async (t) => {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const {page, posts} = await open(browser, {width: 390, height: 844}, {forced: true});
   await page.getByText('Tree mode').first().waitFor();
   await page.evaluate(() => window.ConsoleDevPreview.show());
@@ -103,8 +94,7 @@ test('When the server forces the preview on, the switch says so and cannot be fl
 });
 
 test('Board pages have a switch of their own, and a server without it shows no row', {timeout: 60000}, async (t) => {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const {page} = await open(browser, {width: 1280, height: 900});
   await page.locator('.nav-devpreview-btn').click();
   await page.locator('#dp-goal-tree').waitFor();

@@ -18,6 +18,32 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 <sub>Every screenshot in this README uses fictional sample data. Regenerate them with
 [`scripts/readme_screenshots.cjs`](scripts/readme_screenshots.cjs).</sub>
 
+## New in [6.0](docs/releases/v6.0.0.md)
+
+**You finished twenty threads today. How many moved you toward what matters?** Agents make it easy
+to get a lot done, including work that leads nowhere you care about. Use
+[Goals](docs/goals.md) for what you want to be true in six months, in a few years or
+in your life, and check whether your days move toward it. A single task needs no goal.
+
+![Goals: the share of your conversations that served a goal over 7 and 30 days, and each goal with its project, milestone and next action](docs/images/guide/en/goals-activity.png)
+
+- **🧭 Goals without plugins.** Save goals and what done looks like, then choose **Plan with AI**
+  or **💬 Talk to AI**. Conversations started from a goal stay linked to it. No plugin or
+  external scheduler is needed. [Start with the Console alone](docs/goals.md#start-with-console-alone).
+- **See where your attention went.** Connect a goals note, such as one from the optional
+  [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort conversations under your goals,
+  see the 7- and 30-day shares and spot goals that got none. **Review goals with AI** proposes
+  what to focus on or drop this week. You decide.
+- **⚙️ Built-in schedules.** Open **Automation** to run the
+  [goal consistency check](docs/routines.md) once or every day. It uses no model calls.
+  Operators can register trusted jobs; you can run, pause, review history and retry them.
+  [Guide](docs/guide/automation.md#built-in-schedules-in-console).
+- **📣 Social destinations per network.** Choose one language or two in one post and add your own
+  instructions for each network. [Guide](docs/guide/features.md#post-to-social-networks-from-quick-capture).
+- **ℹ️ About this Console** shows the running version, release notes, the guide and the issue form.
+
+Upgrading from 5.x? Read the [upgrade and rollback steps](docs/releases/v6.0.0.md#upgrade-from-5x).
+
 ## Why people use it
 
 | | |
@@ -39,8 +65,20 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 Running several agents is easy; keeping track of them is the hard part. The console answers one
 question first: **"what do I do now?"**
 
-- **Goals** — **Goals and outcomes** lists each active goal’s success criteria before its metrics.
-  Under **AI review and next steps**, select **Review goals with AI** and confirm to start
+- **Workspace goals** — Enter a request in the same box you use in Focus. Select a goal to link
+  the task to it. Check **AI starts right away** to start work on submission, or leave
+  it unchecked to save a to-do.
+  Choose **Social destinations** in the sidebar or with the gear next to **Post to social networks**.
+  For each network, choose one language or two in one post (such as **English → Japanese**),
+  and add your own instructions with ✏️. This browser saves the settings.
+  Check the box for one request and confirm the original text, attachment count,
+  destinations, languages and instructions. When work starts, the agent uses its
+  existing integrations to publish. Check the thread for results.
+  In **Goals and outcomes**, answer decision cards directly below each goal’s success criteria.
+  Select **All** in the axis filter to see **Unlinked decisions** for work without a goal.
+  In the **Goal tree**, choose **Reconcile all goals** under **AI review and next steps**.
+  Confirm to update progress and tasks for every goal, even in a filtered view.
+  Select **Review goals with AI** and confirm to start
   a conversation using your normal AI allowance. The agent reviews recent work, suggests
   what to prioritize or defer, and asks for approval before editing your goals note.
   The board shows the dated report and a link to the conversation. Changing the goals note
@@ -50,7 +88,7 @@ question first: **"what do I do now?"**
   focus without calling AI.
   Open a goal to see its completion criteria, due date, milestones and linked Workspace tasks.
   You can open a task’s thread, delegate the task, check it off or add another task.
-  Goals can embed HTTPS dashboards from origins you allow. The 7- and 30-day breakdowns
+  Dashboards named in the note appear as links. The 7- and 30-day breakdowns
   show the share of threads linked to goals, not time spent or progress toward completion.
 - **Focus view** — a cheap, tool-less model reads each thread with new activity and fills in
   priority, due date, the next step and whether it needs a particular place (📍 office, home).
@@ -66,6 +104,8 @@ question first: **"what do I do now?"**
 - **Answer in one tap** — when an agent needs you, it sends a decision card: options that say
   exactly what happens, a value to fill in (date, number…), several to check, or a free answer,
   plus a one-line note. The tap is a complete answer, so the agent proceeds without asking again.
+  Answer at the end of the conversation or in the situation panel. Both views show your note
+  as you type.
   The relay accepts every card and repairs what is malformed; agents send them with `ccdb-ask`.
   See [docs/decision-cards.md](docs/decision-cards.md).
 - **Act in place** — reply with files attached; preview images, Markdown, HTML, CSV and logs inline;
@@ -183,7 +223,9 @@ Each conversation is an isolated, persistent agent session. The relay injects co
 every one of them, regardless of backend:
 
 1. **Worktree isolation** — every session is told to create a git worktree and never touch the
-   main working directory.
+   main working directory. For a Git-backed Workspace, the relay also [checks session notes](docs/vault-guard.md)
+   at turn end. If a turn leaves new notes unsaved or undelivered, the same agent gets one automatic
+   continuation to finish saving them. The conversation shows no Git warnings.
 2. **Active session registry** — sessions can see who else is running and where.
 3. **AI Lounge** — a shared breakroom where sessions announce intent before acting, and which they
    check before disruptive operations such as restarts or force pushes.
@@ -287,7 +329,7 @@ If the relay saves you time, a star helps other people find it.
 *Formerly Claude Code Discord Bridge, then Claude & Codex Discord Bridge — see
 [ADR-0001](docs/adr/0001-adopt-ebi-agent-chat-relay.md). Every existing identifier still works:
 the package is `claude-code-discord-bridge` and the command is `ccdb`.
-Release notes: [v5.1.0](docs/releases/v5.1.0.md) · [v5.0.0](docs/releases/v5.0.0.md) ·
+Release notes: [v6.0.0](docs/releases/v6.0.0.md) · [v5.1.0](docs/releases/v5.1.0.md) · [v5.0.0](docs/releases/v5.0.0.md) ·
 [v4.0.0](docs/releases/v4.0.0.md) · [CHANGELOG](CHANGELOG.md).*
 
 > **Disclaimer:** This project is not affiliated with, endorsed by, or officially connected to Anthropic or OpenAI. "Claude" and "Claude Code" are trademarks of Anthropic, PBC; "OpenAI", "Codex", and "ChatGPT" are trademarks of OpenAI. This is an independent open-source tool that interfaces with the Claude Code CLI and the OpenAI Codex CLI.

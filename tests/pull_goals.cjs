@@ -61,17 +61,117 @@ async function checkFamilies(page) {
       await page.route('**/items/t2/reply',route=>route.fulfill({json:{ok:true}}));
       page.on('pageerror',e=>errors.push(e.message));
       page.setDefaultTimeout(6000);
+      const initialBoard=page.waitForResponse(r=>r.url().includes('/goals-preview/board?'));
       await page.goto(process.argv[2]+'#page/goals-preview');
       try{
+        if(process.argv[3]==='discuss'){
+          await page.getByRole('button',{name:'この提案を相談'}).first().click();
+          const dialog=page.locator('dialog.pb-dialog[open]');
+          await dialog.locator('textarea').fill('My edits');
+          await page.route('**/goals-preview/actions*',route=>route.fulfill({
+            status:409,json:{error:'stale action'}}),{times:1});
+          await dialog.locator('button.primary').click();
+          await dialog.getByRole('alert').filter({hasText:/送信できません|Not sent/}).waitFor();
+          assert.equal(await dialog.locator('textarea').inputValue(),'My edits');
+          assert.equal(actions.length,1);
+          assert.deepEqual(errors,[]);
+          await page.close();
+          continue;
+        }
         const card=page.locator('#page-board [data-node^="p:"]').first();
         const home=page.locator('#page-board');
         await home.locator('[data-node^="map:"]').first().waitFor();
+        assert.equal(await home.locator('[data-section="overview"] summary').count(),3);
+        await home.locator('[data-section="overview"] summary').first().click();
+        assert(await home.locator('[data-section="overview"] details').first().evaluate(el=>el.open));
         if (!flat) {
           const report=home.locator('[data-section="report"]');
           assert.equal((await report.innerText()).includes('6ページの制作'),name==='desktop');
           assert((await home.locator('[data-section="overview"]').innerText()).includes('the client signs off'));
         }
+        const request=page.locator('#capture-input');
+        assert.equal(await home.locator('[data-section="request"]').count(),0);
+        const goal=page.locator('#capture-goal');
+        const action=(await (await initialBoard).json()).board.actions.find(a=>a.id==='goal-request');
+        await page.evaluate(a=>{
+          const key=id=>JSON.stringify(['board-draft','goals-preview','',a.id,a.token,id]);
+          sessionStorage.setItem(key('text'),'Earlier draft');
+          sessionStorage.setItem(key('target'),a.form[1].options[0]);
+        },action);
+        await page.reload();
+        await goal.waitFor();
+        assert.equal(await request.inputValue(),'Earlier draft');
+        assert.equal(await goal.evaluate(el=>el.selectedIndex),1);
+        await request.evaluate(el=>{
+          const dataTransfer=new DataTransfer();
+          dataTransfer.items.add(new File(['demo'],'brief.txt',{type:'text/plain'}));
+          el.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
+        });
+        await page.locator('#capture-tray .paste-file:not(.busy)').waitFor();
+        const chosen=await goal.inputValue();
+        assert.match(chosen,/^g[a-f0-9]{8}$/);
+        await request.fill('Keep this draft');
+        await page.evaluate(()=>setView('focus'));
+        assert.equal(await request.inputValue(),'Keep this draft');
+        assert(await goal.isVisible());
+        await page.evaluate(()=>setView('goals'));
+        assert.equal(await goal.inputValue(),chosen);
+        assert.equal(await request.inputValue(),'Keep this draft');
+        // A failed submit preserves the whole request. Only acceptance consumes it.
+        const posts=[];
+        const capture=route=>{
+          posts.push(route.request().postDataJSON());
+          return posts.length===1 ? route.fulfill({status:400,json:{error:'Retry'}})
+            : route.fulfill({status:201,json:{item:{id:'test'}}});
+        };
+        await page.route('**/api/items',capture);
+        const picker=page.locator('#workspace-capture select');
+        const workspace=(await picker.selectOption({index:1}))[0];
+        const pin=page.locator('#capture-pin');
+        if(!await pin.isChecked()) await pin.press('Space');
+        assert(await pin.isChecked());
+        await page.locator('#capture-start').uncheck();
+        await request.press('Control+Enter');
+        await page.waitForFunction(()=>!document.querySelector('#capture-input').readOnly);
+        assert.equal(await request.inputValue(),'Keep this draft');
+        assert.equal(await goal.inputValue(),chosen);
+        await request.press('Meta+Enter');
+        await page.waitForFunction(()=>!document.querySelector('#capture-input').value);
+        assert.deepEqual(posts,[0,1].map(()=>({title:'Keep this draft',start:false,
+          tags:['goal:'+chosen],pinned:true,workspace_path:workspace,files:['/sample/brief.txt']})));
+        assert.equal(await goal.inputValue(),'');
+        assert.equal(await picker.inputValue(),'');
+        assert.equal(await page.locator('#capture-tray .paste-file').count(),0);
+        assert.equal(await page.evaluate(()=>sessionStorage.getItem('capture-goal-draft')),null);
+        assert.equal(await page.locator('#capture-pin').isChecked(),false);
+        await page.locator('#capture-start').check();
+        await page.unroute('**/api/items',capture);
+        if(name==='desktop'){
+          const app=page.locator('.app');
+          const wasClosed=await app.evaluate(el=>el.classList.contains('no-detail'));
+          await app.evaluate(el=>el.classList.remove('no-detail'));
+          assert(await home.evaluate(el=>el.clientWidth<600 && el.scrollWidth<=el.clientWidth));
+          await page.screenshot({path:path.join(process.env.GOAL_SHOTS,'split.png')});
+          if(wasClosed) await app.evaluate(el=>el.classList.add('no-detail'));
+        }
+        assert(await request.isVisible());
+        await request.fill('Check this goal');
+        await request.fill('');
         const firstGoal=home.locator('[data-node^="map:"]').first();
+        // The review leads even when the editor is expanded on a small phone.
+        const intro=home.locator('[data-section="report"]');
+        assert(await intro.evaluate(el=>el.getBoundingClientRect().top<innerHeight));
+        assert(await intro.evaluate(el=>el.getBoundingClientRect().top) <
+          await firstGoal.evaluate(el=>el.getBoundingClientRect().top));
+        if(!flat){
+          const button=intro.getByRole('button',{name:'🔄 全目標の整合性をとる',exact:true});
+          assert(await button.isVisible());
+          assert(await button.evaluate(el=>el.scrollWidth<=el.clientWidth));
+          await page.screenshot({path:path.join(process.env.GOAL_SHOTS,name+'-reconcile.png')});
+        }
+        await intro.locator(".pb-widget").first().click();
+        assert(!(await goal.isVisible()));
+        await firstGoal.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
         assert(await firstGoal.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
         await page.screenshot({path:path.join(process.env.GOAL_SHOTS,name+'-home.png')});
         assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
@@ -88,7 +188,7 @@ async function checkFamilies(page) {
         if(flat){
           const board=page.locator('#page-board');
           for(const label of ['進行中 2 / 上限 5','期限 2026-12-20','Launch the website']){
-            const el=board.getByText(label).first();
+            const el=board.getByText(label).filter({visible:true}).first();
             await el.waitFor();
             assert(await el.evaluate(e=>{
               const r=e.getBoundingClientRect();
@@ -106,7 +206,13 @@ async function checkFamilies(page) {
           assert.match(message,scope);
           assert.equal(actions.length,before);
         }
-        await cancelRefresh(page.locator('#page-board'), /目標の木全体/);
+        const reconcile=intro.getByRole('button',{name:'🔄 全目標の整合性をとる',exact:true});
+        assert(await reconcile.isVisible());
+        const stub=route=>route.fulfill({json:{effects:[]}});
+        await page.route('**/goals-preview/actions*',stub);
+        await Promise.all([page.waitForResponse(r=>r.url().includes('/goals-preview/actions')),reconcile.click()]);
+        await page.unroute('**/goals-preview/actions*',stub);
+        assert.deepEqual(actions.splice(0),['refresh']);
         const quick=page.locator('#page-board').getByRole('button',{name:'＋ タスク'});
         assert.equal(await quick.count(),2);
         await quick.first().click();
@@ -176,6 +282,7 @@ async function checkFamilies(page) {
         assert(await list.locator('details .row[data-item-id="t2"] select.pb-place').isVisible());
         assert(await list.locator('details .row[data-item-id="t2"]').evaluate(el=>
           el.clientWidth>el.closest('details').parentElement.clientWidth*0.7));
+        const acceptHandoff=()=>page.getByRole('button',{name:'確認して完了',exact:true}).click();
         await checkFamilies(page);
         assert(await list.evaluate(el=>el.scrollWidth<=el.clientWidth));
         for(const [label,ids] of [['完了',['t5']],['一括完了 1–2',['t5','t6']]]){
@@ -191,6 +298,7 @@ async function checkFamilies(page) {
               const prompt=await dialog;
               await (accept?prompt.accept():prompt.dismiss());
               await click;
+              if(accept) await acceptHandoff();
               await manage.locator('button:disabled').waitFor({state:'detached'});
               assert(await finish.isVisible());
               assert.equal(await page.locator('.toast.undo').count(),0);
@@ -204,6 +312,7 @@ async function checkFamilies(page) {
           }
           page.once('dialog',d=>d.accept());
           await finish.click();
+          await acceptHandoff();
           const undo=page.locator('.toast.undo button.btn');
           await undo.waitFor();
           assert.equal(await manage.count(),0);
@@ -217,6 +326,7 @@ async function checkFamilies(page) {
         await page.locator('#page-board [data-node="lost0"]').getByText('アーカイブ済み').click();
         page.once('dialog',d=>d.accept());
         await manage.getByRole('button',{name:'完了',exact:true}).first().click();
+        await acceptHandoff();
         const route=await pending;
         await manage.getByRole('button',{name:'閉じる'}).click();
         await card.getByText(/^開く$|^Open$/).first().click();
@@ -236,11 +346,11 @@ async function checkFamilies(page) {
           }))});
           ConsoleBoards.reload();
         });
-        const cards=page.locator('#page-board .sec-title');
+        const cards=page.locator('#page-board [data-goal-cards] .sec-title:visible');
         await cards.first().waitFor();
         assert.match(await cards.first().innerText(),/Decision 2/);
         const reply=page.waitForRequest('**/items/t2/reply');
-        await page.getByRole('button',{name:'Approve 2'}).first().click();
+        await home.locator('[data-goal-cards]').getByRole('button',{name:'Approve 2'}).first().click();
         assert.equal((await reply).postDataJSON().request_id,2);
         await page.close();
         assert.deepEqual(errors,[]);

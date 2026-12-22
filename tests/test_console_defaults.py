@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.backend_settings import BackendSettings
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
@@ -13,6 +10,7 @@ from claude_discord.console.server import ConsoleServer
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.models import init_db
 from claude_discord.database.settings_repo import SettingsRepository
+from tests.console_http import console_api, console_http
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -29,13 +27,7 @@ async def env(tmp_path, monkeypatch):
     settings = BackendSettings(
         repo, env_backend="claude", env_model_for_claude="", env_model_for_codex=""
     )
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
+    api = console_api()
     api.components.backend_settings = settings
     from claude_discord.console import commands
 
@@ -44,7 +36,7 @@ async def env(tmp_path, monkeypatch):
 
     monkeypatch.setattr(commands, "model_choices", no_discovery)
     console = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(console.app)) as client:
+    async with console_http(console) as client:
         yield client, settings
 
 

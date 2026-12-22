@@ -169,3 +169,12 @@ class TestConcurrencyNotice:
         # Warns that cwd / working directory is not preserved between messages
         assert "cwd" in notice or "working directory" in notice
         assert "absolute path" in notice
+
+
+def test_sync_guidance_preserves_isolation_and_reports_pending_notes():
+    notice = SessionRegistry().build_base_notice(42)
+    assert "NEVER modify the main working directory directly" in notice
+    assert "already applied" in notice
+    assert "managed sync" in notice
+    assert "Never ask the user to run Git commands" in notice
+    assert "report pending or failed Vault integration" in notice

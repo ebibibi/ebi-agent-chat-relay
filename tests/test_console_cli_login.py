@@ -15,13 +15,13 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console import cli_login
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.cli_login import CliLogin, LoginError, cli_env, parse_output
 from claude_discord.console.server import ConsoleServer
 from claude_discord.console.work_repo import WorkItemRepository
+from tests.console_http import console_http
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -225,9 +225,8 @@ async def client(tmp_path, fakes):
         port=0,
         cli_login=CliLogin(commands, env=env),
     )
-    async with TestClient(TestServer(console.app)) as c:
+    async with console_http(console) as c:
         yield c
-    await console.cli_login.close()
 
 
 async def test_routes_need_auth_and_the_csrf_header(client) -> None:
@@ -279,9 +278,20 @@ async def test_routes_without_a_login_are_empty(tmp_path) -> None:
     api = MagicMock()
     api.session_repo = None
     console = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(console.app)) as c:
+    async with console_http(console) as c:
         assert (await (await c.get("/console/api/cli-login", headers=AUTH)).json()) == {
             "backends": []
         }
         res = await c.post("/console/api/cli-login/claude", json={"action": "start"}, headers=WRITE)
         assert res.status == 404
+
+
+async def test_login_json_errors(client):
+    for data, message in (
+        (b"{", "invalid JSON"),
+        (b"\xff", "invalid JSON"),
+        (b"[]", "the body must be a JSON object"),
+    ):
+        response = await client.post("/console/api/cli-login/claude", data=data, headers=WRITE)
+        assert response.status == 400
+        assert await response.json() == {"error": message}

@@ -31,7 +31,6 @@ and its cost is one import, not an architecture.
 
 from __future__ import annotations
 
-import json
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
@@ -39,7 +38,6 @@ from typing import Any, Protocol
 from aiohttp import web
 
 from .activity import INVOKE, InboundActivity, parse_activity
-from .auth import TokenError
 from .config import DEFAULT_ENDPOINT_PATH
 from .conversation import ConversationRef
 from .files import (
@@ -48,21 +46,16 @@ from .files import (
     file_info_card,
     is_microsoft_upload_url,
 )
+from .inbound import DEFAULT_MAX_BODY_BYTES, Verifier, invoke_message, verify_request
 from .interactions import InteractionRegistry
 
 __all__ = ["TeamsEndpoint"]
 
 logger = logging.getLogger(__name__)
 
-#: Largest inbound body accepted. Teams activities are small; the cap exists
-#: for everyone who is not Teams.
-DEFAULT_MAX_BODY_BYTES = 512 * 1024
-
 #: The invoke Teams sends when a Universal Action (``Action.Execute``) is
 #: pressed.
 ADAPTIVE_CARD_ACTION = "adaptiveCard/action"
-
-_INVOKE_MESSAGE_TYPE = "application/vnd.microsoft.activity.message"
 
 #: What the user sees when their press could not be applied. Deliberately one
 #: sentence for every reason — "wrong conversation" and "expired" are both free
@@ -73,12 +66,6 @@ _REFUSED_TEXT = "This prompt is no longer active."
 _UPLOAD_FAILED_TEXT = "That file could not be sent."
 
 MessageHandler = Callable[[InboundActivity], Awaitable[None]]
-
-
-class Verifier(Protocol):
-    async def verify(
-        self, authorization: str | None, *, service_url: str | None
-    ) -> dict[str, Any]: ...
 
 
 class Connector(Protocol):
@@ -141,24 +128,10 @@ class TeamsEndpoint:
         app.router.add_post(self.path, self.handle)
 
     async def handle(self, request: web.Request) -> web.Response:
-        try:
-            payload = await self._read_body(request)
-        except _BodyTooLargeError:
-            return web.json_response({"error": "payload too large"}, status=413)
-        except _BadBodyError:
-            return web.json_response({"error": "invalid request"}, status=400)
-
-        service_url = payload.get("serviceUrl") if isinstance(payload, dict) else None
-        try:
-            await self._verifier.verify(
-                request.headers.get("Authorization"),
-                service_url=service_url if isinstance(service_url, str) else None,
-            )
-        except TokenError as exc:
-            # The reason is worth having locally and worth withholding from the
-            # caller, who may be probing.
-            logger.warning("Rejected inbound Teams activity: %s", exc)
-            return web.json_response({"error": "unauthorized"}, status=401)
+        result = await verify_request(request, self._verifier, self._max_body_bytes, logger)
+        if isinstance(result, web.Response):
+            return result
+        payload = result.payload
 
         try:
             activity = parse_activity(payload)
@@ -192,16 +165,16 @@ class TeamsEndpoint:
         if activity.raw.get("name") != ADAPTIVE_CARD_ACTION:
             # Teams sends invokes ccdb does not implement, and more over time.
             # Answering them with a failure surfaces as a broken bot.
-            return _invoke_message("")
+            return invoke_message("")
 
         value = activity.raw.get("value")
         action = value.get("action") if isinstance(value, dict) else None
         data = action.get("data") if isinstance(action, dict) else None
 
         if self._interactions.resolve(activity.conversation_id, data):
-            return _invoke_message("Recorded.")
+            return invoke_message("Recorded.")
         logger.info("A Teams card action did not match a live prompt")
-        return _invoke_message(_REFUSED_TEXT)
+        return invoke_message(_REFUSED_TEXT)
 
     async def _handle_file_consent(self, activity: InboundActivity) -> web.Response:
         """Transfer a file the user just accepted.
@@ -224,24 +197,24 @@ class TeamsEndpoint:
                 claimed = self._files.claim(activity.conversation_id, context)
                 if claimed is not None:
                     logger.info("The user declined a file transfer")
-            return _invoke_message("")
+            return invoke_message("")
 
         if action != "accept":
-            return _invoke_message("")
+            return invoke_message("")
 
         pending = self._files.claim(activity.conversation_id, value.get("context"))
         if pending is None:
-            return _invoke_message(_REFUSED_TEXT)
+            return invoke_message(_REFUSED_TEXT)
 
         upload_info = value.get("uploadInfo")
         upload_info = upload_info if isinstance(upload_info, dict) else {}
         upload_url = upload_info.get("uploadUrl")
         if not is_microsoft_upload_url(upload_url):
             logger.error("Refused to upload a file to a URL outside Microsoft's hosts")
-            return _invoke_message(_UPLOAD_FAILED_TEXT)
+            return invoke_message(_UPLOAD_FAILED_TEXT)
         if self._upload_bytes is None:
             logger.error("A file was accepted but this deployment has no upload transport")
-            return _invoke_message(_UPLOAD_FAILED_TEXT)
+            return invoke_message(_UPLOAD_FAILED_TEXT)
 
         try:
             await self._upload_bytes(upload_url, pending.content)
@@ -254,32 +227,8 @@ class TeamsEndpoint:
             )
         except Exception:
             logger.exception("Failed to upload an accepted Teams file")
-            return _invoke_message(_UPLOAD_FAILED_TEXT)
-        return _invoke_message("")
-
-    async def _read_body(self, request: web.Request) -> Any:
-        declared = request.content_length
-        if declared is not None and declared > self._max_body_bytes:
-            raise _BodyTooLargeError
-        raw = await request.content.read(self._max_body_bytes + 1)
-        if len(raw) > self._max_body_bytes:
-            raise _BodyTooLargeError
-        try:
-            return json.loads(raw)
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-            raise _BadBodyError from exc
+            return invoke_message(_UPLOAD_FAILED_TEXT)
+        return invoke_message("")
 
     async def _echo(self, activity: InboundActivity) -> None:
         await self._connector.send_text(activity.ref, f"echo: {activity.text}")
-
-
-def _invoke_message(text: str) -> web.Response:
-    return web.json_response({"statusCode": 200, "type": _INVOKE_MESSAGE_TYPE, "value": text})
-
-
-class _BodyTooLargeError(Exception):
-    pass
-
-
-class _BadBodyError(Exception):
-    pass

@@ -12,11 +12,18 @@ Open **Goals** or `/#goals`. The built-in board is available with Board pages of
 No environment variable or page registration is required. The reserved slug
 `goals-preview` keeps earlier links and saved browser preferences working.
 The Board pages switch still gates optional providers, push boards and daily follow-up.
-The existing Goal tree preview controls tree placement, checks, updates and scoped questions.
-Without it, the board uses the flat dashboard. A missing note offers the current setup form.
+With a connected goals note, the tree layout provides placement, checks, updates
+and scoped questions. A flat dashboard remains available. Without a note,
+use [Console goals](goals.md#start-with-console-alone).
+
+The built-in board shares the [Focus capture box](goals.md#delegate-and-track-work).
+When the `goal-request` action offers a `target` choice, its `goal_ids` array pairs each
+label in `options` with an ID in the same order. Each ID is `g` followed by eight lowercase
+hexadecimal digits. If the choice omits `goal_ids`, the Console keeps the board’s own
+request form so older providers can resolve labels.
 
 The **Manage** button loads controls for one node. An active pillar with completion criteria can
-opt into daily follow-up when both previews are on. It uses normal agent permissions and quota. Its prompt limits work to
+opt into daily follow-up when the tree and Board pages are enabled. It uses normal agent permissions and quota. Its prompt limits work to
 research, drafts and scoped notes. This is a prompt instruction, not process isolation. The
 Workspace pass reserves one due goal, defers busy or overlapping work and stops on a detected
 scope change. Stop the schedule from Manage before disabling the preview if it should stay off.
@@ -74,6 +81,8 @@ def setup():
   Markdown path selected on the server. Use that note's revision as the action token.
   The server recomputes the declaration and checks fields before invoking `act(ctx, action)`.
   A stale token or conflicting save gives HTTP 409. Recheck at the point of mutation.
+  Board forms show submission errors inline and keep the entered values. On a 409,
+  the Console refreshes the board and asks the user to copy the draft and reopen the form.
   Use field `initial` for an edit form. Treat `action["values"]` as untrusted input.
 - `await ctx.start(title=..., note=..., tags=[...], workspace_path=...)` uses Console capture
   and guarded start. Start only on an explicit request or a separately authorized schedule.

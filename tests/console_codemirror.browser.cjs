@@ -3,10 +3,10 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_codemirror.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
 const server = fs.readFileSync(path.resolve(__dirname, '../claude_discord/console/server.py'), 'utf8');
 // The CSP exactly as server.py sends it (adjacent Python string literals joined).
 const CSP = server.split('"Content-Security-Policy": (')[1].split(')')[0]
@@ -14,8 +14,7 @@ const CSP = server.split('"Content-Security-Policy": (')[1].split(')')[0]
 
 test('CodeMirror editor under the real CSP', {timeout: 40000}, async t => {
   assert.match(CSP, /style-src 'self'; script-src 'self'/);
-  const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport:{width:1280,height:900},locale:'ja-JP'});
   page.setDefaultTimeout(10000);
   const violations = [];
@@ -27,11 +26,11 @@ test('CodeMirror editor under the real CSP', {timeout: 40000}, async t => {
     const req = route.request();
     const url = new URL(req.url());
     const p = url.pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
+    const asset = staticAsset(p);
+    if (asset) {
+      const file = path.basename(p);
       if (file === 'vendor-codemirror.min.js') vendorLoads += 1;
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)),headers:{'Content-Security-Policy':CSP},
-        contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
+      return route.fulfill({...asset, headers: {'Content-Security-Policy': CSP}});
     }
     let data = {};
     if (p.endsWith('/board')) data = {items:[],slots:{},places:[]};

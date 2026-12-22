@@ -19,7 +19,9 @@ from typing import Any
 
 import aiosqlite
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
+
+from ..timestamps import now_timestamp
 
 #: Priorities run from 0 (drop everything) to 3 (whenever). New work is 2.
 MIN_PRIORITY = 0
@@ -96,10 +98,6 @@ _BAD_SOURCE = f"workspace_source must be one of {', '.join(WORKSPACE_SOURCES)}"
 def thread_item_id(thread_id: int) -> str:
     """The stable id of the item that overlays *thread_id*."""
     return f"t{int(thread_id)}"
-
-
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @dataclass(frozen=True)
@@ -308,7 +306,7 @@ def validate_changes(changes: dict[str, Any]) -> dict[str, Any]:
             if value is not None and value not in READINESS:
                 raise WorkItemError(f"readiness must be one of {', '.join(READINESS)} or null")
             clean[field] = value
-            clean["readiness_at"] = _now() if value else None
+            clean["readiness_at"] = now_timestamp() if value else None
         elif field == "pinned":
             if not isinstance(value, bool):
                 raise WorkItemError("pinned must be true or false")
@@ -321,7 +319,7 @@ def validate_changes(changes: dict[str, Any]) -> dict[str, Any]:
         elif field == "paused":
             if not isinstance(value, bool):
                 raise WorkItemError("paused must be true or false")
-            clean["paused_at"] = _now() if value else None
+            clean["paused_at"] = now_timestamp() if value else None
         elif field == "parent_id":
             clean[field] = _optional_text(value, field, 64)
         elif field == "tags":
@@ -340,7 +338,7 @@ class WorkItemRepository:
         return self._db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.executescript(_SCHEMA)
             have = {row[1] for row in await db.execute_fetchall("PRAGMA table_info(work_items)")}
             if "place" not in have:
@@ -368,20 +366,15 @@ class WorkItemRepository:
                 await db.execute("ALTER TABLE work_items ADD COLUMN readiness_at TEXT")
             if "tags" not in have:
                 await db.execute("ALTER TABLE work_items ADD COLUMN tags TEXT")
-            await db.commit()
 
     async def list_all(self) -> list[WorkItem]:
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            rows = await db.execute_fetchall("SELECT * FROM work_items")
+        rows = await sqlite_pool.fetch_rows(self._db_path, "SELECT * FROM work_items")
         return [row_to_item(r) for r in rows]
 
     async def get(self, item_id: str) -> WorkItem | None:
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            rows = list(
-                await db.execute_fetchall("SELECT * FROM work_items WHERE id = ?", (item_id,))
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path, "SELECT * FROM work_items WHERE id = ?", (item_id,)
+        )
         return row_to_item(rows[0]) if rows else None
 
     async def create_capture(self, changes: dict[str, Any]) -> WorkItem:
@@ -389,7 +382,7 @@ class WorkItemRepository:
         clean = validate_changes(changes)
         if not clean.get("title"):
             raise WorkItemError("title is required")
-        now = _now()
+        now = now_timestamp()
         item = WorkItem(
             id=f"c{uuid.uuid4().hex[:12]}",
             thread_id=None,
@@ -433,7 +426,7 @@ class WorkItemRepository:
             current = self._blank_thread_item(item_id)
         if "parent_id" in clean:
             await self._check_parent(item_id, clean["parent_id"], implicit_parents)
-        updated = replace(current, **clean, updated_at=_now())
+        updated = replace(current, **clean, updated_at=now_timestamp())
         await self._write(updated)
         return updated
 
@@ -444,7 +437,7 @@ class WorkItemRepository:
         """
         if placement not in ("before", "after") or item_id == target_id:
             raise WorkItemError("Choose a different pin and placement before or after")
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             await db.execute("BEGIN IMMEDIATE")
             rows = await db.execute_fetchall(
                 "SELECT id FROM work_items WHERE pinned_at IS NOT NULL"
@@ -506,22 +499,21 @@ class WorkItemRepository:
             id=thread_item_id(thread_id),
             thread_id=thread_id,
             state=STATE_OPEN,
-            updated_at=_now(),
+            updated_at=now_timestamp(),
         )
         # One transaction: a crash halfway must not lose the capture.
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute("DELETE FROM work_items WHERE id = ?", (item_id,))
             await db.execute(
                 "UPDATE work_items SET parent_id = ? WHERE parent_id = ?", (overlay.id, item_id)
             )
             await self._upsert(db, overlay)
-            await db.commit()
         return overlay
 
     def _blank_thread_item(self, item_id: str) -> WorkItem:
         if not item_id.startswith("t") or not item_id[1:].isdigit():
             raise WorkItemError("unknown item")
-        now = _now()
+        now = now_timestamp()
         return WorkItem(
             id=item_id,
             thread_id=int(item_id[1:]),
@@ -560,9 +552,8 @@ class WorkItemRepository:
             cursor = explicit or (implicit_parents or {}).get(cursor)
 
     async def _write(self, item: WorkItem) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await self._upsert(db, item)
-            await db.commit()
 
     @staticmethod
     async def _upsert(db: aiosqlite.Connection, item: WorkItem) -> None:

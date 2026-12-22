@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -26,6 +26,7 @@ from claude_code_core.pi_runner import (
     parse_pi_line,
 )
 from claude_code_core.types import MessageType, ToolCategory
+from tests.subprocess_helpers import StreamingProcess, running_process
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -52,47 +53,9 @@ def _allow_unsandboxed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
 
 
-class _FakeStream:
-    def __init__(self, lines: list[bytes] | None = None, read_data: bytes = b"") -> None:
-        self._lines = list(lines or [])
-        self._read_data = read_data
-
-    async def readline(self) -> bytes:
-        if self._lines:
-            return self._lines.pop(0)
-        return b""
-
-    async def read(self) -> bytes:
-        return self._read_data
-
-
-class _FakeProcess:
-    def __init__(
-        self,
-        *,
-        stdout_lines: list[bytes] | None = None,
-        stderr: bytes = b"",
-        returncode: int = 0,
-    ) -> None:
-        self.stdout = _FakeStream(stdout_lines)
-        self.stderr = _FakeStream(read_data=stderr)
-        self.stdin = MagicMock()
-        self.stdin.drain = AsyncMock()
-        self.stdin.wait_closed = AsyncMock()
-        self.returncode = returncode
-        self.pid = 4242
-
-    async def wait(self) -> int:
-        return self.returncode
-
-    def terminate(self) -> None:
-        self.returncode = -15
-
-    def kill(self) -> None:
-        self.returncode = -9
-
-
-async def _collect(runner: PiRunner, process: _FakeProcess, session_id: str | None = None) -> list:
+async def _collect(
+    runner: PiRunner, process: StreamingProcess, session_id: str | None = None
+) -> list:
     with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=process)):
         return [event async for event in runner.run("do a thing", session_id)]
 
@@ -211,7 +174,7 @@ class TestUsageAccounting:
         """pi reports usage per assistant message, ccdb reports it per turn."""
         lines = [line.encode() + b"\n" for line in _fixture_lines("pi_turn_with_tool.jsonl")]
         runner = PiRunner(command="pi")
-        events = await _collect(runner, _FakeProcess(stdout_lines=lines))
+        events = await _collect(runner, StreamingProcess(stdout_lines=lines))
 
         final = events[-1]
         assert final.is_complete
@@ -346,7 +309,7 @@ class TestProcessLifecycle:
     async def test_the_prompt_goes_over_stdin(self) -> None:
         """Keeping the prompt out of argv is what stops a large attachment
         from failing the spawn with E2BIG."""
-        process = _FakeProcess(stdout_lines=[b'{"type":"agent_settled"}\n'])
+        process = StreamingProcess(stdout_lines=[b'{"type":"agent_settled"}\n'])
         runner = PiRunner(command="pi")
         await _collect(runner, process)
         process.stdin.write.assert_called_once_with(b"do a thing")
@@ -354,7 +317,7 @@ class TestProcessLifecycle:
     @pytest.mark.asyncio
     async def test_a_stream_that_ends_without_a_terminal_event_reports_failure(self) -> None:
         """A silent CLI death must not leave the thread's status embed spinning."""
-        process = _FakeProcess(stdout_lines=[], stderr=b"pi: boom", returncode=1)
+        process = StreamingProcess(stdout_lines=[], stderr=b"pi: boom", returncode=1)
         events = await _collect(PiRunner(command="pi"), process)
         assert len(events) == 1
         assert events[0].is_complete
@@ -363,7 +326,7 @@ class TestProcessLifecycle:
     @pytest.mark.asyncio
     async def test_an_intentional_interrupt_is_not_reported_as_an_error(self) -> None:
         runner = PiRunner(command="pi")
-        process = _FakeProcess(stdout_lines=[], returncode=1)
+        process = StreamingProcess(stdout_lines=[], returncode=1)
         runner._process = process  # type: ignore[assignment]
         runner._interrupt_requested = True
         events = [e async for e in runner._read_stream()]
@@ -372,10 +335,8 @@ class TestProcessLifecycle:
     @pytest.mark.asyncio
     async def test_interrupt_sends_sigint(self) -> None:
         runner = PiRunner(command="pi")
-        process = _FakeProcess(returncode=None)  # type: ignore[arg-type]
-        process.send_signal = MagicMock()  # type: ignore[attr-defined]
-        process.wait = AsyncMock(return_value=0)  # type: ignore[method-assign]
-        runner._process = process  # type: ignore[assignment]
+        process = running_process(pid=4242)
+        runner._process = process
         await runner.interrupt()
         assert runner._interrupt_requested
         process.send_signal.assert_called_once()
@@ -404,7 +365,7 @@ class TestProtocolConformance:
 async def test_a_recorded_turn_renders_end_to_end() -> None:
     """The whole recording, through the runner, in the order Discord sees it."""
     lines = [line.encode() + b"\n" for line in _fixture_lines("pi_turn_with_tool.jsonl")]
-    events = await _collect(PiRunner(command="pi"), _FakeProcess(stdout_lines=lines))
+    events = await _collect(PiRunner(command="pi"), StreamingProcess(stdout_lines=lines))
 
     assert events[0].session_id == "95ca0ce4-11da-4aa1-9f56-6316ed216987"
     assert any(e.tool_use for e in events)

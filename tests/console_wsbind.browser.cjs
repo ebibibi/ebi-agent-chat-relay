@@ -3,14 +3,11 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_wsbind.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 test('Workspace binding badge and picker', {timeout: 30000}, async t => {
-  const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
   page.setDefaultTimeout(5000);
   const entries = [
@@ -22,14 +19,7 @@ test('Workspace binding badge and picker', {timeout: 30000}, async t => {
     workspace_path:'Work/Website',workspace_source:'heuristic',workspace_reason:'cwd'};
   const loose = {id:'t2',thread_id:'2',title:'Chat',status:'waiting',bucket:'me',priority:2};
   const patches = [], posts = [];
-  await page.route('http://console.test/**', async route => {
-    const req = route.request();
-    const p = new URL(req.url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-        file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-    }
+  await routeConsole(page, async (route, {request: req, pathname: p}) => {
     let data = {};
     if (p.endsWith('/board')) data = {items:[item,loose],slots:{},places:[]};
     else if (p.endsWith('/workspace/plan')) data = {available:false,reason:'plugin'};

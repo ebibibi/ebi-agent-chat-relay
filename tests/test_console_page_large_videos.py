@@ -7,31 +7,25 @@ cuts long responses), and not stay on disk for ever once it has been posted.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import aiosqlite
 import pytest
 from aiohttp import web
-from aiohttp.test_utils import TestClient, TestServer
 
-from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
-from claude_discord.console.server import ConsoleServer
-from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database import page_files
 from claude_discord.database.page_files import PageFiles
 from claude_discord.database.pages_repo import PageRepository
-from claude_discord.ext import pages_api
+from tests.panel_clients import AUTH
+from tests.panel_clients import console_client as console_client
+from tests.panel_clients import page_repo as page_repo
+from tests.panel_clients import rest_client as rest_client
 
-TOKEN = "t" * 40
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
 MB = 1024 * 1024
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 MP4 = b"\x00\x00\x00\x18ftypisom" + bytes(range(256)) * 4
-
-Handler = Callable[[web.Request, PageRepository], Awaitable[web.Response]]
 
 
 @pytest.fixture(autouse=True)
@@ -45,42 +39,9 @@ def _clean_env(monkeypatch) -> None:
 
 
 @pytest.fixture
-async def repo(tmp_path) -> PageRepository:
-    pages = PageRepository(str(tmp_path / "sessions.db"))
-    await pages.init_db()
-    await pages.put_page("posts", {"title": "To post"})
-    return pages
-
-
-@pytest.fixture
-async def rest(repo):
-    def route(handler: Handler):
-        async def wrapped(request: web.Request) -> web.Response:
-            return await handler(request, repo)
-
-        return wrapped
-
-    app = web.Application()
-    app.router.add_post("/api/pages/{slug}/files", route(pages_api.handle_upload_file))
-    async with TestClient(TestServer(app)) as client:
-        yield client
-
-
-@pytest.fixture
-async def console(tmp_path, repo):
-    work = WorkItemRepository(str(tmp_path / "sessions.db"))
-    await work.init_db()
-    api = MagicMock()
-    api.default_channel_id = None
-    api.lineage_repo = None
-    api.session_repo = None
-    api.bot.get_channel.return_value = None
-    api.bot.cogs = {}
-    api._running_thread_ids.return_value = set()
-    api.page_repo = repo
-    server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
-    async with TestClient(TestServer(server.app)) as client:
-        yield client
+async def repo(page_repo) -> PageRepository:
+    await page_repo.put_page("posts", {"title": "To post"})
+    return page_repo
 
 
 async def _upload(rest, data, content_type: str = "video/mp4") -> web.Response:

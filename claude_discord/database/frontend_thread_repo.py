@@ -21,8 +21,8 @@ from dataclasses import dataclass
 
 import aiosqlite
 
+from claude_code_core import sqlite_pool
 from claude_code_core.frontend import DISCORD_FRONTEND, ThreadKey, issue_thread_key
-from claude_code_core.sqlite_pool import connect as pooled_connect
 
 logger = logging.getLogger(__name__)
 
@@ -64,8 +64,7 @@ class FrontendThreadRepository:
         through — that is the address, not the identity, and a conversation can
         legitimately be seen from a channel we had not recorded before.
         """
-        async with pooled_connect(self.db_path) as conn:
-            conn.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self.db_path) as conn:
             cursor = await conn.execute(
                 "SELECT thread_key FROM frontend_threads WHERE frontend = ? AND external_id = ?",
                 (frontend, external_id),
@@ -94,24 +93,21 @@ class FrontendThreadRepository:
 
     async def resolve(self, thread_key: ThreadKey) -> FrontendThread | None:
         """Find where to post, given the key ccdb stores. None if unknown."""
-        async with pooled_connect(self.db_path) as conn:
-            conn.row_factory = aiosqlite.Row
-            cursor = await conn.execute(
-                "SELECT thread_key, frontend, external_id, parent_external_id "
-                "FROM frontend_threads WHERE thread_key = ?",
-                (thread_key,),
-            )
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_row(
+            self.db_path,
+            "SELECT thread_key, frontend, external_id, parent_external_id "
+            "FROM frontend_threads WHERE thread_key = ?",
+            (thread_key,),
+        )
         return _to_record(row) if row is not None else None
 
     async def key_for(self, frontend: str, external_id: str) -> ThreadKey | None:
         """The reverse lookup: what key did this conversation get, if any."""
-        async with pooled_connect(self.db_path) as conn:
-            cursor = await conn.execute(
-                "SELECT thread_key FROM frontend_threads WHERE frontend = ? AND external_id = ?",
-                (frontend, external_id),
-            )
-            row = await cursor.fetchone()
+        row = await sqlite_pool.fetch_tuple(
+            self.db_path,
+            "SELECT thread_key FROM frontend_threads WHERE frontend = ? AND external_id = ?",
+            (frontend, external_id),
+        )
         return int(row[0]) if row is not None else None
 
     async def backfill_discord(self) -> int:
@@ -127,14 +123,13 @@ class FrontendThreadRepository:
             How many rows were added this time — zero on every run after the
             first, which is what makes it safe to call unconditionally.
         """
-        async with pooled_connect(self.db_path) as conn:
+        async with sqlite_pool.write(self.db_path) as conn:
             cursor = await conn.execute(
                 "INSERT OR IGNORE INTO frontend_threads (thread_key, frontend, external_id) "
                 "SELECT thread_id, ?, CAST(thread_id AS TEXT) FROM sessions",
                 (DISCORD_FRONTEND,),
             )
             added = cursor.rowcount or 0
-            await conn.commit()
         if added:
             logger.info("Adopted %d existing Discord thread(s) into frontend_threads", added)
         return added

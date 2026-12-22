@@ -2,29 +2,19 @@
 // The board is kept up to date from deltas (#2020), also when refreshes overlap.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const item = (id, title) => ({ id, thread_id: id.slice(1), title, status: 'waiting', bucket: 'me', priority: 2, tags: [] });
 const full = (sig, items) => ({ items, slots: {}, places: [], pages: [], done_scope: 'recent', sig });
 const delta = (sig, changed, removed = []) => ({ delta: { changed, removed }, slots: {}, places: [], pages: [], done_scope: 'recent', sig });
 
 async function open(t) {
-  const browser = await chromium.launch({ headless: true,
-    executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox'] });
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({ locale: 'ja-JP' });
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
   const ctl = { page, asked: [], answer: () => full('s1', [item('t1', 'one'), item('t2', 'two'), item('t3', 'three')]) };
-  await page.route('http://console.test/**', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === '/' || url.pathname.startsWith('/static/')) {
-      const file = url.pathname === '/' ? 'index.html' : path.basename(url.pathname);
-      return route.fulfill({ body: fs.readFileSync(path.join(root, file)),
-        contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html' });
-    }
+  await routeConsole(page, async (route, {url}) => {
     let data = {};
     if (url.pathname.endsWith('/console/api/board')) {
       const since = url.searchParams.get('since');
@@ -74,4 +64,24 @@ test('answers that overlap never mix versions', async (t) => {
   await runs;
   assert.deepEqual(await c.titles(), ['five', 'one', 'two', 'three']);
   assert.equal(await c.page.evaluate(() => state.boardSig), 's3', 'a late "unchanged" does not bring s1 back');
+});
+
+test('registered waits are distinct from idle until the next board delta', async (t) => {
+  const c = await open(t);
+  const stopped = { ...item('t1', 'ordinary'), status: 'idle', bucket: 'idle' };
+  const pending = { ...item('t2', 'pipeline'), status: 'idle', bucket: 'ai', awaiting_job: true };
+  const active = { ...pending, id: 't3', thread_id: '3', title: 'active', status: 'running', running: true };
+  c.answer = () => full('s2', [stopped, pending, active]);
+  await c.page.evaluate(async () => { state.view = 'recent'; await refresh(); });
+  const rows = c.page.locator('.row');
+  assert.match(await rows.filter({ hasText: 'pipeline' }).innerText(), /自動再開待ち/);
+  assert.match(await rows.filter({ hasText: 'ordinary' }).innerText(), /止まっている/);
+  assert.doesNotMatch(await rows.filter({ hasText: 'active' }).innerText(), /自動再開待ち/);
+  const chip = c.page.locator('.status-bar button').filter({ hasText: '自動再開待ち 1' });
+  await chip.click({ timeout: 2000 });
+  assert.equal(await rows.count(), 1);
+  await chip.click();
+  c.answer = () => delta('s3', [{ after: 't1', item: { ...pending, awaiting_job: false, bucket: 'idle' } }]);
+  await c.page.evaluate(() => refresh());
+  assert.match(await rows.filter({ hasText: 'pipeline' }).innerText(), /止まっている/);
 });

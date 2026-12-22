@@ -85,7 +85,7 @@ window.ConsoleWsBind = (() => {
       const row = (e) => option(`${icon(e)} ${e.path}`, () => choose(() => pin(item, e.path)), e.path === item.workspace_path);
       const found = all.filter((e) => !q || matches(e.path, q));
       const recents = q ? [] : recent().filter((p) => known.has(p)).map((p) => all.find((e) => e.path === p));
-      list.replaceChildren(
+      list.replaceChildren(...[
         ...(q ? [] : [
           option(l.auto, () => choose(() => set(item, { workspace_path: null })), !item.workspace_source),
           option(`👤 ${l.none}`, () => choose(() => set(item, { workspace_path: null, workspace_source: "pinned" })),
@@ -95,7 +95,7 @@ window.ConsoleWsBind = (() => {
         ...recents.map(row),
         q ? null : h("div", { class: "ws-bind-head", text: l.all }),
         ...found.map(row),
-        found.length ? null : h("div", { class: "dim ws-bind-empty", text: l.nothing }));
+        found.length ? null : h("div", { class: "dim ws-bind-empty", text: l.nothing })].filter(Boolean));
     }
     input.addEventListener("input", draw);
     input.addEventListener("keydown", (e) => {

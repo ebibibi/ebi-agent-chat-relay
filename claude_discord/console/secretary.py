@@ -47,10 +47,12 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from ..decision_request import material_state
+from ..timestamps import format_timestamp, parse_timestamp
 from .guide import DUE_SOON, reasons
+from .http_helpers import error_response as _error
 
 if TYPE_CHECKING:
     from .server import ConsoleServer
@@ -69,16 +71,6 @@ _MARKED_STATUSES = frozenset({"waiting", "review", "action"})
 #: Statuses where the next move is the person's, request or not.
 _PERSON_STATUSES = _MARKED_STATUSES | {"error"}
 _FINISHED_STATUSES = frozenset({"done", "candidate"})
-
-
-def _parse(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _order(item: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -115,7 +107,7 @@ def _rank(
     auth = unblocks.get("kind") == "auth"
     minutes = unblocks.get("ai_minutes")
     minutes = minutes if isinstance(minutes, int) and not isinstance(minutes, bool) else None
-    due = _parse(card.get("due_at")) or _parse(item.get("due_at"))
+    due = parse_timestamp(card.get("due_at")) or parse_timestamp(item.get("due_at"))
     overdue = bool(item.get("overdue")) or (due is not None and due < now)
     due_soon = not overdue and due is not None and due - now < DUE_SOON
     leverage = (minutes or 0) >= LEVERAGE_MINUTES
@@ -215,7 +207,7 @@ def _recent_first(items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _local_day(value: str | None) -> date | None:
-    moment = _parse(value)
+    moment = parse_timestamp(value)
     return moment.astimezone().date() if moment is not None else None
 
 
@@ -283,7 +275,7 @@ def build_secretary(
         and not i.get("parent_id")
         and i["id"] not in explained
         and _quiet(i)
-        and (_parse(i.get("last_activity_at")) or idle_since) > idle_since
+        and (parse_timestamp(i.get("last_activity_at")) or idle_since) > idle_since
     )
     working = sorted(
         (i for i in items if i.get("status") == "running" or i.get("running")),
@@ -348,10 +340,6 @@ CREATE INDEX IF NOT EXISTS idx_console_secretary_events_at ON console_secretary_
 """
 
 
-def _stamp(moment: datetime) -> str:
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 class SecretaryEventRepository:
     """Which threads a person opened and which answers a card sent. One connection per call."""
 
@@ -359,13 +347,12 @@ class SecretaryEventRepository:
         self._db_path = db_path
 
     async def init_db(self) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.executescript(_SCHEMA)
             await db.execute(
                 "DELETE FROM console_secretary_events WHERE at < ?",
-                (_stamp(datetime.now(UTC) - RETENTION),),
+                (format_timestamp(datetime.now(UTC) - RETENTION),),
             )
-            await db.commit()
 
     async def record(
         self,
@@ -376,24 +363,23 @@ class SecretaryEventRepository:
         waited_seconds: int | None = None,
         at: datetime | None = None,
     ) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await db.execute(
                 "INSERT INTO console_secretary_events (at, kind, item_id, mode, waited_seconds)"
                 " VALUES (?, ?, ?, ?, ?)",
-                (_stamp(at or datetime.now(UTC)), kind, item_id, mode, waited_seconds),
+                (format_timestamp(at or datetime.now(UTC)), kind, item_id, mode, waited_seconds),
             )
-            await db.commit()
 
     async def stats(self, *, days: int = 7, now: datetime | None = None) -> dict[str, Any]:
         """Per local day, oldest first, only days with events."""
         now = now or datetime.now(UTC)
-        since = _stamp(now - timedelta(days=days))
-        async with pooled_connect(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT at, kind, item_id, mode, waited_seconds FROM console_secretary_events"
-                " WHERE at >= ? ORDER BY at",
-                (since,),
-            )
+        since = format_timestamp(now - timedelta(days=days))
+        rows = await sqlite_pool.fetch_tuples(
+            self._db_path,
+            "SELECT at, kind, item_id, mode, waited_seconds FROM console_secretary_events"
+            " WHERE at >= ? ORDER BY at",
+            (since,),
+        )
         per_day: dict[date, dict[str, Any]] = {}
         for at, kind, item_id, mode, waited in rows:
             day = _local_day(at)
@@ -434,13 +420,13 @@ class SecretaryRoutes:
 
     async def record(self, request: web.Request) -> web.Response:
         if self.repo is None:
-            return web.json_response({"error": "metrics are not available"}, status=404)
+            return _error("metrics are not available", 404)
         body, err = await self.server._json(request)
         if err:
             return err
         event, problem = _event(body)
         if problem:
-            return web.json_response({"error": problem}, status=400)
+            return _error(problem, 400)
         await self.repo.record(**event)
         return web.Response(status=204)
 
@@ -450,7 +436,7 @@ class SecretaryRoutes:
         try:
             days = int(request.query.get("days", "7"))
         except ValueError:
-            return web.json_response({"error": "days must be an integer"}, status=400)
+            return _error("days must be an integer", 400)
         days = max(1, min(MAX_STATS_DAYS, days))
         return web.json_response(await self.repo.stats(days=days))
 

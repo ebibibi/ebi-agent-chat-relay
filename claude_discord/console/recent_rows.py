@@ -15,9 +15,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-import aiosqlite
-
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from .conversations import Conversation, row_to_conversation
 from .work_repo import STATE_DONE, STATE_SOMEDAY, WorkItem, row_to_item, thread_item_id
@@ -92,8 +90,7 @@ async def read_recent(
         "cutoff": cutoff.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "keep": json.dumps(sorted(keep)),
     }
-    async with pooled_connect(db_path) as db:
-        db.row_factory = aiosqlite.Row
+    async with sqlite_pool.connect_rows(db_path) as db:
         await db.execute("BEGIN")  # both tables as of the same moment
         rows = {r["id"]: r for r in await db.execute_fetchall(_ITEMS, params)}
         overlays = {key: row_to_item(r) for key, r in rows.items()}

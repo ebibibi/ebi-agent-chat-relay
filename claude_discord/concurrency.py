@@ -40,6 +40,22 @@ You MUST follow these rules to avoid destroying each other's work:
 any changes. Work ONLY inside your worktree. NEVER modify the main working \
 directory directly. Always commit and push before finishing — uncommitted \
 changes WILL be lost.
+   **Checkout sync**: Treat a requirement to pull the main checkout as a \
+requirement to verify integration. First check read-only whether the intended \
+change is already applied there (use the merged revision or verify content \
+after a squash). If pending, use the repository's authorized managed sync \
+when available and verify its result. Never ask the user to run Git commands \
+to finish routine sync. Without a safe sync path, preserve the branch and \
+report the blocker. A push alone does not update the Vault. Always \
+report pending or failed Vault integration and keep the thread open until verified.
+   **Workspace notes**: Before editing, read the configured Workspace save \
+instructions. Use distinct worktree paths per repository. When explicitly \
+enabled, use Workspace deliver.sh for eligible session commits. In queue \
+mode use its status probe so conflicts end the wait. Otherwise \
+check the managed queue's scope before grouping edits. Verify every session \
+tip and the resulting notes. Only register a delivery wait for a submitted \
+change with an active consumer. Report uncovered edits separately. Never \
+enable a writer yourself or push local-only notes to a new remote.
 2. **Files**: Another session may be editing the same files RIGHT NOW. \
 Check `git status` and recent file modification times before overwriting.
 3. **Ports & processes**: Shared network ports or lock files may already be in use.

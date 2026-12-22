@@ -58,7 +58,7 @@ Before committing, check for these security concerns specific to this project:
 2. **No hardcoded secrets**: Search for patterns like `token`, `secret`, `password`, `api_key` with string literal values
 3. **Session ID validation**: Any new code accepting session IDs must validate with `^[a-f0-9\-]+$`
 4. **Subprocess arguments**: All user input passed to Claude CLI must use `--` separator
-5. **Environment stripping**: `_STRIPPED_ENV_KEYS` must include any new secret env vars
+5. **Environment stripping**: `STRIPPED_ENV_KEYS` must include any new secret env vars
 
 ```bash
 # Quick security grep

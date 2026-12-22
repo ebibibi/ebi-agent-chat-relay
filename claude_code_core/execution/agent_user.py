@@ -60,6 +60,7 @@ BASE_ENV_ALLOW = frozenset(
         "TMPDIR",
         "DISCORD_THREAD_ID",
         "CCDB_API_URL",
+        "CCDB_BOARD_KEY",
         "CCDB_API_SECRET",
         "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS",
         "CLAUDE_CONFIG_DIR",

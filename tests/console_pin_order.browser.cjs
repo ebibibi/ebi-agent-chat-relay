@@ -1,15 +1,12 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {chromium}=require('playwright');
-const fs=require('node:fs'),path=require('node:path');
-const root=path.resolve(__dirname,'../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 async function setup(t,width){
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width,height:900},hasTouch:width<600});page.setDefaultTimeout(4000);
  const items=['A','B','C'].map((title,i)=>({id:'t'+(100+i),thread_id:String(100+i),title,priority:2,status:'idle',bucket:'idle',pinned_at:`2026-11-12T00:00:0${3-i}Z`,pin_position:null}));
  const requests=[];let fail=false;
- await page.route('http://console.test/**',async route=>{
-  const req=route.request(),p=new URL(req.url()).pathname;
-  if(p==='/'||p.startsWith('/static/')){const f=p==='/'?'index.html':path.basename(p);return route.fulfill({body:fs.readFileSync(path.join(root,f)),contentType:f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html'});}
+ await routeConsole(page, async (route, {request: req, pathname: p}) => {
   if(p.endsWith('/pin-order')){
    requests.push(req.postDataJSON());if(fail)return route.fulfill({status:400,json:{error:'Pin no longer available'}});
    const sorted=items.filter(i=>i.pinned_at).sort((a,b)=>(a.pin_position??-1)-(b.pin_position??-1)||b.pinned_at.localeCompare(a.pinned_at));
@@ -104,4 +101,19 @@ test('Recent is chronological across pins and family boundaries, with no pin con
  assert.deepEqual(await page.locator('.row').evaluateAll(rs=>rs.map(r=>r.dataset.itemId)),['t101']);
  await page.evaluate(()=>{state.filter='';setView('idle');});
  assert.equal(await page.locator('.pin-first').count(),1); // family stays folded in other views
+});
+
+// On a phone the side column (priority, due, four 44px move buttons) used to sit
+// beside the text and squeeze it into a narrow, very tall column.
+test('on a phone the side column goes under the text instead of beside it',async t=>{
+ const {page}=await setup(t,390);
+ const row=await page.locator('[data-item-id="t102"]').boundingBox();
+ const main=await page.locator('[data-item-id="t102"] .main').boundingBox();
+ const side=await page.locator('[data-item-id="t102"] .side').boundingBox();
+ assert.ok(main.width>=row.width*0.75,`text column ${main.width}px of ${row.width}px`);
+ assert.ok(side.y>=main.y+main.height-1,'side sits below the text');
+ const wide=await setup(t,1280);
+ const m=await wide.page.locator('[data-item-id="t102"] .main').boundingBox();
+ const s=await wide.page.locator('[data-item-id="t102"] .side').boundingBox();
+ assert.ok(s.x>=m.x+m.width-1,'desktop keeps the side column to the right');
 });

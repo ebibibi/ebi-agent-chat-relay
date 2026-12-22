@@ -1,25 +1,17 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 for (const available of [false, true]) {
   test(`Workspace GUI with configured=${available}`, {timeout: 20000}, async t => {
-    const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
-    t.after(() => browser.close());
+    const browser = await launchBrowser(t);
     const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
+    page.setDefaultTimeout(3500);
     const entry = {path:'Work/Website',name:'Website',kind:'project',context:'Work',file:'status.md',revision:'v1',
       tasks:[{line:3,text:'Ship the website',done:false}]};
     const writes = [];
     let items = [];
-    await page.route('http://console.test/**', async route => {
-      const p = new URL(route.request().url()).pathname;
-      if (p === '/' || p.startsWith('/static/')) {
-        const file = p === '/' ? 'index.html' : path.basename(p);
-        return route.fulfill({body:fs.readFileSync(path.join(root,file)),contentType:
-          file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-      }
+    await routeConsole(page, async (route, {pathname: p}) => {
       let data = {};
       if (p.endsWith('/board')) data = {items,slots:{},places:[]};
       else if (p.endsWith('/workspace')) data = {available,entries:available?[entry]:[]};
@@ -37,7 +29,7 @@ for (const available of [false, true]) {
       return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
     });
     const loaded = page.waitForResponse(r=>r.url().endsWith('/workspace'));
-    await page.goto('http://console.test/');
+    await page.goto('http://console.test/#focus');
     await loaded;
     if (!available) {
       await page.locator('.workspace-offer').waitFor();
@@ -71,7 +63,7 @@ for (const available of [false, true]) {
     await page.locator('.ws-edit input').fill('Ship the updated website');
     await page.locator('.ws-edit button[type=submit]').click();
     await page.getByText('Ship the updated website',{exact:true}).waitFor();
-    await page.locator('.ws-task').first().getByRole('button',{name:'AIに実行',exact:true}).click();
+    await page.locator('.ws-task').first().getByRole('button',{name:'🤖 AIに実行',exact:true}).click();
     await page.waitForFunction(()=>state.open==='t1');
     assert.equal(writes.at(-1).path,'Work/Website');
     assert.match(await page.locator('.ws-bind-control .ws-bind').innerText(),/👤 📂 Work\/Website/);

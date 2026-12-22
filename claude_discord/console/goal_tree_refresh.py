@@ -18,6 +18,7 @@ threads bound to them, and words the brief. The caller reads the files and the b
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from . import goal_tree as gt
@@ -117,6 +118,7 @@ def scope(
         "pillars": pillars,
         "folder_count": len(folders),
         "folders": folders[:MAX_FOLDERS],
+        "paths": [f["path"] for f in folders],
         "truncated": len(folders) > MAX_FOLDERS,
     }
 
@@ -144,7 +146,8 @@ _SOURCES = [
 
 #: How one project is checked: notes, then repositories, then threads and daily notes.
 _ONE_PROJECT = [
-    "1. Read its AGENTS.md (if any), status.md, overview.md and the recent entries of log.md.",
+    "1. Read its AGENTS.md (if any), status.md, overview.md, single-actions.md and log.md.",
+    "   Inspect every open task, including context tasks. Follow older log entries as needed.",
     "2. Go and look at every repository its notes name (GitHub: gh; Azure DevOps: az repos /",
     "   az boards / az pipelines; Forgejo: the forgejo skill; authenticate as the existing",
     "   skills say): recent commits, open and recently closed pull requests, open issues or",
@@ -160,7 +163,10 @@ _ONE_PROJECT = [
 #: What may be written, from evidence only.
 _WRITE = [
     "Then update the notes with facts you have evidence for, and nothing else:",
-    "- 現在地 / current position: what is true today.",
+    "- 現在地 / current position: what is true today. Correct stale summaries and links in",
+    "  overview.md and project hubs. Preserve history and flag protected instructions for review.",
+    "- Reconcile single-actions.md and status.md. An elapsed date or a draft is not proof of",
+    "  completion. Preserve task markers and keep uncertain work open with its next check.",
     "- Milestones: add ✅ and the date and evidence (PR, build, log date) to each one that",
     "  was reached; make the next one right (add it with a date when the records name one).",
     "  A milestone that was dropped or superseded is not done: do not mark it ✅; it is a",
@@ -171,8 +177,10 @@ _WRITE = [
     "  folder you changed: which records you read and what you corrected.",
     "Read each file again right before you write it and change only the lines concerned:",
     "other sessions write the same notes.",
-    "Write only the Markdown notes. No commits or pushes, pull requests, issues, work items,",
-    "posts or messages to people. The vault is saved by its own sync.",
+    "Write only the Markdown notes. No commits or pushes to linked project repositories,",
+    "pull requests, issues, work items,",
+    "posts or messages to people. Use the Workspace's authorized note delivery workflow.",
+    "Verify the saved notes in the active Workspace. Report pending changes separately.",
 ]
 
 #: The fit assessment each project gets (reported, not written into the notes).
@@ -192,8 +200,9 @@ def _where(report: dict[str, Any]) -> str:
 
 def _scope_lines(report: dict[str, Any], data_json: str) -> list[str]:
     head = f"Scope ({report['folder_count']} folder(s)"
-    if report["truncated"]:
-        head += ", list truncated: work through the rest by the same rule"
+    if report["truncated"] or json.loads(data_json).get("truncated"):
+        head += ", list truncated: use the paths list when present"
+        head += ". Check coverage against the folder count. Report any omissions explicitly"
     return [head + "):", data_json]
 
 
@@ -286,6 +295,8 @@ def _managed_body() -> list[str]:
         "itself: changing a goal, a done-when, a due date or a project's existence is the",
         "person's decision.",
         "",
+        "Verify that every in-scope folder was checked and that edits reached the active",
+        "Workspace. Report pending sync separately. Never count a proposed edit as delivered.",
         "Step 5 - one decision card. Put every judgement call (from the children and from",
         "your review) into ONE decision request with the choices. If a child sent a card",
         "anyway, cover it with yours (GET .../decisions?family=1, then .../covers).",
@@ -299,6 +310,7 @@ def _managed_body() -> list[str]:
         "goes to a child thread with its own brief. Then report the outcome ONCE: what was",
         "applied where, and what is still moving.",
         "",
-        "You too write only Markdown notes: no commits, pull requests, issues, posts or",
+        "You too write only Markdown notes through the authorized Workspace workflow.",
+        "No changes to project repositories, pull requests, issues, posts or",
         "messages to people, and do not finish or message threads outside this family.",
     ]

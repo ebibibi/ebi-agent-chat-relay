@@ -8,14 +8,12 @@ from unittest.mock import AsyncMock
 import pytest
 
 from claude_discord.console.board import ThreadSnapshot
+from tests.panel_clients import page_repo
 from tests.test_console_boards import API, AUTH, WRITE, preview
-from tests.test_console_boards import _close_pooled_connections as pooled
 from tests.test_console_boards import console as board_console
-from tests.test_console_boards import repo as pages
 
-close_connections = pooled
 console = board_console
-repo = pages
+repo = page_repo
 URL = API + "/pages/work-status/board"
 
 

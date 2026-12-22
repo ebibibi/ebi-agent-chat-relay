@@ -1,3 +1,10 @@
+# Reconcile all goals in one tap
+
+With the goal tree enabled, open 🧭 目標 on a phone or desktop. In AIの見立てと次の一手,
+find 🔄 全目標の整合性をとる without expanding 会話の配分と管理. Tap once to start
+the whole-tree refresh. Return to Goals and open the same conversation from that button.
+In a project panel, 🔄 更新 still asks for confirmation and names just that project.
+
 # Focus navigation check
 
 In the bundled IT-admin scenario, pin two requests and open Focus. The next-move guide
@@ -77,3 +84,11 @@ and PUT `board.json` as its snapshot. Substitute the demo threads' decimal IDs f
 a team. The submission stays queued until the demo operator resolves it. The ask box starts
 real work when connected to a runner. For a completely mocked walkthrough use the browser
 test in the same guide.
+
+## Workspace follow-ups
+
+Open 🧭 目標 → 新入社員が初日から仕事を始められる. The M365運用 project
+has six open tasks, including an overdue approval and work due today. Expand the
+remaining rows and find the sign-in guide. Compare the AI drafting action with
+the preparation offered for an owner decision and a pending reply. Change the
+guide's date and check that Ebi Workspace shows the same date on the original row.

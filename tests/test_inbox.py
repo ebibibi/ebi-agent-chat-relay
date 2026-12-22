@@ -12,6 +12,8 @@ import pytest
 
 from claude_discord.database.inbox_repo import ThreadInboxRepository
 from claude_discord.discord_ui.thread_dashboard import ThreadStatusDashboard
+from tests.sqlite_helpers import transaction
+from tests.subprocess_helpers import mock_subprocess
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -21,15 +23,11 @@ from claude_discord.discord_ui.thread_dashboard import ThreadStatusDashboard
 @pytest.fixture
 def db_path(tmp_path):
     """Temporary SQLite DB with the thread_inbox table."""
-    import sqlite3
-
     from claude_discord.database.models import SCHEMA
 
     path = str(tmp_path / "test.db")
-    conn = sqlite3.connect(path)
-    conn.executescript(SCHEMA)
-    conn.commit()
-    conn.close()
+    with transaction(path) as conn:
+        conn.executescript(SCHEMA)
     return path
 
 
@@ -110,10 +108,7 @@ async def test_multiple_entries(repo):
 async def test_classify_waiting():
     from claude_discord.discord_ui.inbox_classifier import classify
 
-    with patch("asyncio.create_subprocess_exec") as mock_exec:
-        proc = AsyncMock()
-        proc.communicate = AsyncMock(return_value=(b"waiting\n", b""))
-        mock_exec.return_value = proc
+    with mock_subprocess(b"waiting\n"):
         result = await classify("何かご不明な点はありますか？")
     assert result == "waiting"
 
@@ -122,10 +117,7 @@ async def test_classify_waiting():
 async def test_classify_done():
     from claude_discord.discord_ui.inbox_classifier import classify
 
-    with patch("asyncio.create_subprocess_exec") as mock_exec:
-        proc = AsyncMock()
-        proc.communicate = AsyncMock(return_value=(b"done\n", b""))
-        mock_exec.return_value = proc
+    with mock_subprocess(b"done\n"):
         result = await classify("実装が完了しました。")
     assert result == "done"
 
@@ -134,10 +126,7 @@ async def test_classify_done():
 async def test_classify_ambiguous_on_unexpected_output():
     from claude_discord.discord_ui.inbox_classifier import classify
 
-    with patch("asyncio.create_subprocess_exec") as mock_exec:
-        proc = AsyncMock()
-        proc.communicate = AsyncMock(return_value=(b"I'm not sure\n", b""))
-        mock_exec.return_value = proc
+    with mock_subprocess(b"I'm not sure\n"):
         result = await classify("...some text...")
     assert result == "ambiguous"
 
@@ -232,10 +221,7 @@ async def test_exporter_draft_stays_waiting_without_model_call(request_text):
 async def test_classifier_receives_request_and_distinguishes_draft_from_delivery():
     from claude_discord.discord_ui.inbox_classifier import classify
 
-    with patch("asyncio.create_subprocess_exec") as mock_exec:
-        proc = AsyncMock()
-        proc.communicate = AsyncMock(return_value=(b"waiting\n", b""))
-        mock_exec.return_value = proc
+    with mock_subprocess(b"waiting\n") as mock_exec:
         result = await classify(
             "Here is the answer.", request_text="Draft a customer response; I will send it."
         )

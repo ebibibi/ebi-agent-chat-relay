@@ -2,7 +2,8 @@
 // NODE_PATH=<playwright node_modules> node --test tests/console_preview.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '../claude_discord/console/static');
@@ -16,8 +17,7 @@ const PNG = fs.readFileSync(path.join(root, '../../../examples/demo/ja-it-admin/
 const TEXT = '# Report\n\n![Relative](<images/図 1.png>)\n\n![Reference][figure]\n\n[figure]: images/%E5%9B%B3%201.png "Diagram"\n\n![Web](https://images.example/figure.png)\n\n<script>window.injected=1</script>\n\n' + 'Paragraph.\n\n'.repeat(100);
 
 async function open(t, width=1280, remote=false) {
-  const browser = await chromium.launch({headless:true, executablePath:process.env.CONSOLE_TEST_CHROMIUM, args:['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({viewport:{width,height:844}});
   page.setDefaultTimeout(5000);
   const seen = [];
@@ -33,11 +33,8 @@ async function open(t, width=1280, remote=false) {
     }
     if (u.host!=='console.test') return route.abort();
     if (p.startsWith('/console/api/files/')) return route.fulfill({status:404,body:'not found'});
-    if (p==='/' || p.startsWith('/static/')) {
-      const file=p==='/'?'index.html':path.basename(p);
-      return route.fulfill({body:fs.readFileSync(path.join(root,file)), headers:{'Content-Security-Policy':CSP},
-        contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
-    }
+    const asset = staticAsset(p);
+    if (asset) return route.fulfill({...asset, headers: {'Content-Security-Policy': CSP}});
     let data={};
     if(p.endsWith('/board')) data={items:[],slots:{},places:[]};
     return route.fulfill({body:JSON.stringify(data),contentType:'application/json'});

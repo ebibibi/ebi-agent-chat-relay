@@ -3,10 +3,8 @@
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_secretary.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 
 const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString().replace(/\.\d+Z$/, 'Z');
 const row = (id, title, status, bucket, extra = {}) =>
@@ -45,26 +43,18 @@ const secretary = {
   decide_more: 0, review: [], review_more: 0,
   unexplained: [{id: 't5', title: 'Old thread', status: 'waiting', since: ago(600)}], unexplained_more: 0,
   working: [{id: 't3', title: 'Docs sync', since: ago(3)}], working_more: 0,
-  done_today: [{id: 't4', title: 'Weekly digest', since: ago(60), candidate: true}], calm: false,
+  done_today: [{id:'t6', title:'Closed report', candidate:false, since:ago(30)}, {id: 't4', title: 'Weekly digest', since: ago(60), candidate: true}], calm: false,
 };
 
 async function open(t, storage = {}, hash = '#secretary', home = secretary) {
-  const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport: {width: 1280, height: 900}, locale: 'ja-JP'});
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const posted = [];
   const fetched = [];
-  await page.route('http://console.test/**', async (route) => {
-    const req = route.request();
-    const p = new URL(req.url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body: fs.readFileSync(path.join(root, file)), contentType:
-        file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
-    }
+  await routeConsole(page, async (route, {request: req, pathname: p}) => {
     if (p.endsWith('.md')) { fetched.push(p); return route.fulfill({contentType: 'text/markdown', body: '# The plan\n\nLong draft.'}); }
     if (req.method() === 'POST') posted.push({path: p, body: req.postDataJSON()});
     let data = {};
@@ -124,6 +114,11 @@ test('the secretary home answers from a card and records the trial', {timeout: 3
   assert.match(await page.locator('.sec-unexplained').innerText(), /Old thread/);
   assert.match(await page.locator('.sec-working').innerText(), /Docs sync/);
   assert.match(await page.locator('.sec-done').innerText(), /Weekly digest/);
+  assert.match(await page.locator('.sec-done').innerText(), /Closed report/);
+  await page.evaluate(() => setHideDone(true));
+  assert.doesNotMatch(await page.locator('.sec-done').innerText(), /Closed report/);
+  assert.match(await page.locator('.sec-done').innerText(), /Weekly digest/);
+  await page.evaluate(() => setHideDone(false));
   assert.equal(await page.locator('#empty').isHidden(), true);
   await page.locator('.sec-decide').getByRole('button', {name: 'ほか 1 件を表示'}).click();
   assert.equal(await cards.count(), 4);

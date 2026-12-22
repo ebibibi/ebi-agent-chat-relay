@@ -10,6 +10,7 @@ from aiohttp import web
 
 from ..database.pages_repo import KIND_BOARD, PageRepository
 from .board_preview import BOARDS
+from .http_helpers import error_response as _error
 
 
 @dataclass(frozen=True)
@@ -96,7 +97,7 @@ def register(
             or node not in slots.nodes
             or not await slots.place(item, node, token, identity(request))
         ):
-            return web.json_response({"error": "stale placement"}, status=409)
+            return _error("stale placement", 409)
         if hasattr(server, "providers"):
             server.providers.menu_slots.pop(request.match_info["slug"], None)
         return web.json_response({"ok": True})

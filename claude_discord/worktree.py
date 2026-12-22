@@ -25,6 +25,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .vault_guard import cleanup_blocker
+
 logger = logging.getLogger(__name__)
 
 # Branch pattern created by the concurrency notice template:
@@ -254,6 +256,10 @@ class WorktreeManager:
 
     def _try_remove(self, path: str, thread_id: int | None) -> CleanupResult:
         """Check cleanliness and remove the worktree if safe."""
+        main_repo = _find_main_repo(path)
+        if main_repo and (reason := cleanup_blocker(main_repo, path)):
+            return CleanupResult(path=path, thread_id=thread_id, removed=False, reason=reason)
+
         if not _is_clean(path):
             logger.warning(
                 "Skipping worktree removal (dirty): %s (thread_id=%s)",
@@ -267,7 +273,6 @@ class WorktreeManager:
                 reason="worktree has uncommitted changes — skipped to prevent data loss",
             )
 
-        main_repo = _find_main_repo(path)
         if not main_repo:
             logger.warning("Cannot determine main repo for worktree %s", path)
             return CleanupResult(

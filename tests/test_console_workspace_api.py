@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from claude_discord.console.workspace import Workspace
-from tests.test_console_conversations import AUTH, WRITE, _settle
-from tests.test_console_conversations import env as conversation_env
+from tests.console_sessions import AUTH, WRITE, settle
+from tests.console_sessions import env as env
 from tests.test_console_workspace import notes as workspace_notes
 
-env = conversation_env
 notes = workspace_notes
 
 
@@ -48,14 +47,14 @@ async def test_start_reply_and_child_keep_workspace_association(env, notes):
     )
     assert created.status == 201
     item = (await created.json())["item"]
-    await _settle(env.host)
+    await settle(env.host)
     assert item["workspace_path"] == "Work/Client/Website"
     assert str(notes / "02_Contexts/Work/Client/Website/status.md") in env.runs[-1].prompt
     reply = await env.client.post(
         f"/console/api/items/{item['id']}/reply", headers=WRITE, json={"text": "Continue"}
     )
     assert reply.status == 202
-    await _settle(env.host)
+    await settle(env.host)
     assert env.runs[-1].prompt.startswith("Continue\n\n[EBI WORKSPACE CONTEXT]\n")
     assert "Work/Client/Website" in env.runs[-1].prompt
     response = await env.client.get(f"/console/api/items/{item['id']}/messages", headers=AUTH)
@@ -101,7 +100,7 @@ async def test_run_original_task_checks_revision_and_keeps_it_open_until_work_su
     }
     response = await env.client.post("/console/api/workspace/run", json=payload, headers=WRITE)
     assert response.status == 201
-    await _settle(env.host)
+    await settle(env.host)
     assert "Ship it" in env.runs[-1].prompt
     assert env.console.workspace.entry(entry["path"])["tasks"][0]["done"] is False
     payload["revision"] = "stale"
@@ -129,7 +128,7 @@ async def test_done_checks_the_original_task_and_reopen_unchecks_it(env, notes):
     }
     started = await env.client.post("/console/api/workspace/run", json=payload, headers=WRITE)
     item_id = (await started.json())["item"]["id"]
-    await _settle(env.host)
+    await settle(env.host)
     done = await env.client.post(f"/console/api/items/{item_id}/done", json={}, headers=WRITE)
     assert done.status == 200
     assert (await done.json())["workspace"] == {

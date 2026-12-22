@@ -20,11 +20,22 @@ from discord.ext import commands
 from claude_code_core.thread_search import ThreadSearchResult, run_thread_search
 from claude_code_core.transcript_search import default_transcripts_root
 
+from ..allowed_tools import KNOWN_TOOLS, SETTING_ALLOWED_TOOLS, parse_tool_list
 from ..database.repository import SessionRepository, UsageStatsRepository
 from ..database.settings_repo import SettingsRepository
 from ..discord_ui.embeds import COLOR_ERROR, COLOR_INFO, COLOR_SUCCESS, COLOR_TOOL
 from ..discord_ui.views import ResumeSelectView, ToolSelectView
+from ..session_sync import (
+    SETTING_SYNC_MIN_RESULTS,
+    SETTING_SYNC_SINCE_HOURS,
+    SETTING_SYNC_THREAD_STYLE,
+    THREAD_STYLE_CHANNEL,
+    THREAD_STYLE_MESSAGE,
+    VALID_THREAD_STYLES,
+    sync_limits,
+)
 from ..worktree import WorktreeManager
+from ._session_command import require_thread
 from .session_sync import sync_cli_sessions
 
 if TYPE_CHECKING:
@@ -45,20 +56,10 @@ _ORIGIN_CHOICES = [
     app_commands.Choice(name="CLI", value="cli"),
 ]
 
-SETTING_SYNC_THREAD_STYLE = "sync_thread_style"
-THREAD_STYLE_CHANNEL = "channel"
-THREAD_STYLE_MESSAGE = "message"
-_VALID_THREAD_STYLES = {THREAD_STYLE_CHANNEL, THREAD_STYLE_MESSAGE}
-
 _STYLE_CHOICES = [
     app_commands.Choice(name="Channel threads (hidden in panel)", value=THREAD_STYLE_CHANNEL),
     app_commands.Choice(name="Message threads (visible in channel)", value=THREAD_STYLE_MESSAGE),
 ]
-
-SETTING_SYNC_SINCE_HOURS = "sync_since_hours"
-_DEFAULT_SINCE_HOURS = 24
-SETTING_SYNC_MIN_RESULTS = "sync_min_results"
-_DEFAULT_MIN_RESULTS = 10
 
 # Legacy model/effort setting keys.
 #
@@ -70,21 +71,6 @@ _DEFAULT_MIN_RESULTS = 10
 # backend only). Nothing writes them any more.
 SETTING_CLAUDE_MODEL = "claude_model"
 SETTING_CLAUDE_EFFORT = "claude_effort"
-
-# Tool permission management
-SETTING_ALLOWED_TOOLS = "allowed_tools"
-KNOWN_TOOLS: list[str] = [
-    "Bash",
-    "Read",
-    "Write",
-    "Edit",
-    "Glob",
-    "Grep",
-    "WebFetch",
-    "WebSearch",
-    "NotebookEdit",
-]
-
 
 _AUTOCOMPACT_THRESHOLD = 0.835  # Claude Code's default autocompact threshold
 
@@ -184,32 +170,15 @@ class SessionManageCog(commands.Cog):
         # Resolved lazily from ClaudeChatCog if not provided directly.
         self._runner = runner
 
-    async def _get_thread_style(self) -> str:
-        """Get the configured thread style, defaulting to 'channel'."""
-        if self.settings_repo is None:
-            return THREAD_STYLE_CHANNEL
-        style = await self.settings_repo.get(SETTING_SYNC_THREAD_STYLE)
-        if style in _VALID_THREAD_STYLES:
-            return style
-        return THREAD_STYLE_CHANNEL
-
-    async def _get_since_hours(self) -> int:
-        """Get the configured since_hours filter, defaulting to 24."""
-        if self.settings_repo is None:
-            return _DEFAULT_SINCE_HOURS
-        raw = await self.settings_repo.get(SETTING_SYNC_SINCE_HOURS)
-        if raw is not None and raw.isdigit():
-            return int(raw)
-        return _DEFAULT_SINCE_HOURS
-
-    async def _get_min_results(self) -> int:
-        """Get the configured min_results fallback, defaulting to 10."""
-        if self.settings_repo is None:
-            return _DEFAULT_MIN_RESULTS
-        raw = await self.settings_repo.get(SETTING_SYNC_MIN_RESULTS)
-        if raw is not None and raw.isdigit():
-            return int(raw)
-        return _DEFAULT_MIN_RESULTS
+    async def _sync_settings(self) -> tuple[str, int, int]:
+        """Discord needs a supported thread style before it can import sessions."""
+        style = THREAD_STYLE_CHANNEL
+        if self.settings_repo is not None:
+            stored = await self.settings_repo.get(SETTING_SYNC_THREAD_STYLE)
+            if stored in VALID_THREAD_STYLES:
+                style = stored
+        hours, minimum = await sync_limits(self.settings_repo)
+        return style, hours, minimum
 
     def _get_runner(self) -> object | None:
         """Return the runner, resolving it from ClaudeChatCog if not set directly."""
@@ -237,7 +206,7 @@ class SessionManageCog(commands.Cog):
         if self.settings_repo is not None:
             stored = await self.settings_repo.get(SETTING_ALLOWED_TOOLS)
             if stored is not None:
-                return [t.strip() for t in stored.split(",") if t.strip()]
+                return parse_tool_list(stored)
         runner = self._get_runner()
         if runner is not None and hasattr(runner, "allowed_tools"):
             return runner.allowed_tools  # type: ignore[return-value]
@@ -339,12 +308,10 @@ class SessionManageCog(commands.Cog):
         min_results: int | None = None,
     ) -> None:
         """View or change sync settings. Without arguments, shows current settings."""
-        current_style = await self._get_thread_style()
-        current_hours = await self._get_since_hours()
-        current_min = await self._get_min_results()
+        current_style, current_hours, current_min = await self._sync_settings()
         updated = False
 
-        if thread_style is not None and thread_style in _VALID_THREAD_STYLES:
+        if thread_style is not None and thread_style in VALID_THREAD_STYLES:
             if self.settings_repo is not None:
                 await self.settings_repo.set(SETTING_SYNC_THREAD_STYLE, thread_style)
             current_style = thread_style
@@ -482,14 +449,10 @@ class SessionManageCog(commands.Cog):
     )
     async def resume_info(self, interaction: discord.Interaction) -> None:
         """Show the claude --resume command for the current thread."""
-        if not isinstance(interaction.channel, discord.Thread):
-            await interaction.response.send_message(
-                "This command can only be used in an agent chat thread.",
-                ephemeral=True,
-            )
+        thread = await require_thread(interaction)
+        if thread is None:
             return
-
-        record = await self.repo.get(interaction.channel.id)
+        record = await self.repo.get(thread.id)
         if not record:
             await interaction.response.send_message(
                 "No session found for this thread.",
@@ -629,9 +592,7 @@ class SessionManageCog(commands.Cog):
 
         await interaction.response.defer()
 
-        thread_style = await self._get_thread_style()
-        since_hours = await self._get_since_hours()
-        min_results = await self._get_min_results()
+        thread_style, since_hours, min_results = await self._sync_settings()
 
         raw_channel = self.bot.get_channel(self.bot.channel_id)
 
@@ -836,13 +797,10 @@ class SessionManageCog(commands.Cog):
     )
     async def context_show(self, interaction: discord.Interaction) -> None:
         """Display context window usage (%) with a progress bar and autocompact distance."""
-        if not isinstance(interaction.channel, discord.Thread):
-            await interaction.response.send_message(
-                "This command can only be used in an agent chat thread.", ephemeral=True
-            )
+        thread = await require_thread(interaction)
+        if thread is None:
             return
-
-        record = await self.repo.get(interaction.channel.id)
+        record = await self.repo.get(thread.id)
         if record is None or record.context_window is None or record.context_used is None:
             await interaction.response.send_message(
                 "ℹ️ No context data yet — stats are recorded after the first session completes.",
@@ -873,7 +831,7 @@ class SessionManageCog(commands.Cog):
         lines.append("💡 Use `/rewind` to recover context headroom")
 
         embed = discord.Embed(
-            title=f"📊 Context Window — #{interaction.channel.name}",
+            title=f"📊 Context Window — #{thread.name}",
             description="\n".join(lines),
             color=color,
         )

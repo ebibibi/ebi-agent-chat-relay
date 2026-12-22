@@ -69,7 +69,7 @@ from .capabilities import TEAMS_CAPABILITIES
 from .cards import ActivityLine, SessionCard, choice_prompt_card, form_prompt_card
 from .conversation import ConversationRef
 from .files import FileTransferRegistry, consent_card
-from .interactions import InteractionRegistry
+from .interactions import InteractionRegistry, PendingInteraction, values_of
 from .pacer import UpdatePacer
 
 __all__ = ["TEAMS_FRONTEND", "TeamsSurface"]
@@ -267,42 +267,33 @@ class TeamsSurface:
         """
         pending = self._interactions.register_choice(
             self.external_id,
-            values=tuple(c.value for c in prompt.choices),
+            values=values_of(prompt.choices),
             multi_select=prompt.multi_select,
             allow_free_text=prompt.allow_free_text,
         )
-        try:
-            await self._post(
-                {
-                    "type": "message",
-                    "attachments": [choice_prompt_card(prompt, pending.id)],
-                }
-            )
-        except Exception:
-            logger.warning("Failed to post a Teams choice prompt", exc_info=True)
-            self._interactions.cancel(pending.id)
-            return _fallback(prompt.default_on_timeout)
-
-        answer = await _await_answer(pending.future, prompt.timeout_seconds)
-        if answer is None:
-            self._interactions.cancel(pending.id)
-            return _fallback(prompt.default_on_timeout)
-        return answer
+        answer = await self._ask(pending, prompt)
+        return _fallback(prompt.default_on_timeout) if answer is None else answer
 
     async def prompt_form(self, prompt: FormPrompt) -> dict[str, str] | None:
         pending = self._interactions.register_form(
             self.external_id, keys=tuple(f.key for f in prompt.fields)
         )
-        try:
-            await self._post(
-                {"type": "message", "attachments": [form_prompt_card(prompt, pending.id)]}
-            )
-        except Exception:
-            logger.warning("Failed to post a Teams form prompt", exc_info=True)
-            self._interactions.cancel(pending.id)
-            return None
+        return await self._ask(pending, prompt)
 
-        answer = await _await_answer(pending.future, prompt.timeout_seconds)
+    async def _ask(self, pending: PendingInteraction, prompt: ChoicePrompt | FormPrompt) -> Any:
+        """Release unanswered prompts on both delivery failure and timeout."""
+        try:
+            card = (
+                choice_prompt_card(prompt, pending.id)
+                if isinstance(prompt, ChoicePrompt)
+                else form_prompt_card(prompt, pending.id)
+            )
+            await self._post({"type": "message", "attachments": [card]})
+        except Exception:
+            logger.warning("Failed to post a Teams %s prompt", pending.kind, exc_info=True)
+            answer = None
+        else:
+            answer = await _await_answer(pending.future, prompt.timeout_seconds)
         if answer is None:
             self._interactions.cancel(pending.id)
         return answer

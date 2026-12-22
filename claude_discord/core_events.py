@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
+from .utils.tasks import drain_tasks
+
 if TYPE_CHECKING:
     from claude_code_core.frontend import ConversationSurface
 
@@ -187,8 +189,7 @@ class CoreEventBus:
 
     async def drain(self) -> None:
         """Wait for every handler started so far (tests, orderly shutdown)."""
-        while self._tasks:
-            await asyncio.gather(*tuple(self._tasks), return_exceptions=True)
+        await drain_tasks(self._tasks)
 
     @staticmethod
     async def _run(owner: str, handler: EventHandler, event: CoreEvent) -> None:

@@ -16,6 +16,7 @@ import pytest
 
 from claude_discord.database import page_files
 from claude_discord.database.pages_repo import PageRepository
+from tests.panel_clients import page_repo as page_repo
 
 MP4 = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 64
 OTHER = b"\x00\x00\x00\x18ftypisom" + b"\x01" * 64
@@ -27,11 +28,9 @@ async def _chunks(data: bytes):
 
 
 @pytest.fixture
-async def repo(tmp_path) -> PageRepository:
-    pages = PageRepository(str(tmp_path / "sessions.db"))
-    await pages.init_db()
-    await pages.put_page("out", {"title": "Out"})
-    return pages
+async def repo(page_repo) -> PageRepository:
+    await page_repo.put_page("out", {"title": "Out"})
+    return page_repo
 
 
 def _tokens(repo: PageRepository, slug: str = "out") -> set[str]:

@@ -15,15 +15,16 @@ The table is created on first use, so a deployment gets it without any wiring.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
+from .http_helpers import error_response as _error
+from .thread_start import capture_fields, started_item_id
 from .uploads import with_attachments
 from .vault import VaultError
 from .work_repo import WorkItemError
@@ -66,18 +67,17 @@ class NoteThreads:
             self._ready = True
 
     async def link(self, note_path: str, item_id: str) -> None:
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             await self._ensure(db)
             await db.execute(
                 "INSERT OR REPLACE INTO note_threads (note_path, item_id, created_at)"
                 " VALUES (?, ?, ?)",
                 (note_path, item_id, time.time()),
             )
-            await db.commit()
 
     async def items(self, note_path: str, limit: int = 50) -> list[str]:
         """Item ids started from *note_path*, newest first."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             await self._ensure(db)
             rows = await db.execute_fetchall(
                 "SELECT item_id FROM note_threads WHERE note_path = ?"
@@ -165,9 +165,9 @@ class NoteAskRoutes:
         if err is not None:
             return err
         if not text and not files:
-            return web.json_response({"error": "text is required"}, status=400)
+            return _error("text is required", 400)
         if len(text) > MAX_ASK_CHARS:
-            return web.json_response({"error": f"at most {MAX_ASK_CHARS} characters"}, status=400)
+            return _error(f"at most {MAX_ASK_CHARS} characters", 400)
         message = with_attachments(text, files)
         if len(message) > MAX_ASK_CHARS:
             # The work item note has the same cap: keep the words whole in a file.
@@ -178,7 +178,7 @@ class NoteAskRoutes:
         try:
             note = await self._read(body.get("path"))
         except (VaultError, OSError):
-            return web.json_response({"error": "Unknown note"}, status=404)
+            return _error("Unknown note", 404)
         path = note["path"]
         seen = body.get("revision") if isinstance(body.get("revision"), str) else None
         brief = note_brief(str(self.server.vault.root), path, seen, note["revision"])
@@ -202,9 +202,7 @@ class NoteAskRoutes:
         if item_id is not None:
             # Only a thread this note started: the route is not a way into any thread.
             if item_id not in await self.links.items(path):
-                return web.json_response(
-                    {"error": "That thread was not started from this note"}, status=400
-                )
+                return _error("That thread was not started from this note", 400)
             response = await self.server._deliver(item_id, message, who, metered=True, note=brief)
             if response.status < 300:
                 return web.json_response({"item": {"id": item_id}}, status=response.status)
@@ -228,23 +226,15 @@ class NoteAskRoutes:
         # The title names what was asked, not the attachment list under it.
         words = (text if heading_text is None else heading_text) or "📎"
         heading = _title(path, words) if title is None else _goal_title(title, words)
-        fields: dict[str, Any] = {"title": heading, "note": text}
-        if entry is not None:
-            # The person chose the note, so the thread belongs where the note lives.
-            fields |= {
-                "workspace_path": entry,
-                "workspace_source": "pinned",
-                "workspace_reason": REASON,
-            }
+        fields = capture_fields(heading, text, entry, REASON)
         try:
             item = await self.server.work_repo.create_capture(fields)
         except WorkItemError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+            return _error(str(exc), 400)
         response = await self.server._start_guarded(item.id, {}, who, note=brief)
-        if response.status == 201:
-            started = _payload(response).get("item") or {}
-            if started.get("id"):
-                await self.links.link(path, started["id"])
+        started = started_item_id(response, logger, "note thread")
+        if started:
+            await self.links.link(path, started)
         return response
 
     async def threads(self, request: web.Request) -> web.Response:
@@ -252,7 +242,7 @@ class NoteAskRoutes:
         try:
             note = await self._read(request.query.get("path", ""))
         except (VaultError, OSError):
-            return web.json_response({"error": "Unknown note"}, status=404)
+            return _error("Unknown note", 404)
         ids = await self.links.items(note["path"])
         listed: list[dict[str, Any]] = []
         if ids:
@@ -270,12 +260,3 @@ class NoteAskRoutes:
                 for i in board[:MAX_LISTED]
             ]
         return web.json_response({"revision": note["revision"], "threads": listed})
-
-
-def _payload(response: web.Response) -> dict[str, Any]:
-    try:
-        data = json.loads(response.text or "{}")
-    except ValueError:
-        logger.warning("console: a started note thread answered without JSON")
-        return {}
-    return data if isinstance(data, dict) else {}

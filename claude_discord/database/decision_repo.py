@@ -11,14 +11,14 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 import aiosqlite
 
-from claude_code_core.sqlite_pool import connect as pooled_connect
+from claude_code_core import sqlite_pool
 
 from ..decision_request import DecisionRequestSpec
+from ..timestamps import now_timestamp
 
 ORIGIN_MARK = "mark"
 #: ``close_reason`` of a request a parent's card covers: ``bundled:<parent request id>`` (#1493).
@@ -77,10 +77,6 @@ class DecisionRequest:
         }
 
 
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _row(row: aiosqlite.Row) -> DecisionRequest:
     card = json.loads(row["card"])
     return DecisionRequest(
@@ -122,9 +118,8 @@ class DecisionRequestRepository:
         source_thread_id: int,
     ) -> DecisionRequest:
         """Store *spec* for *thread_id*, replacing the open request with the same key."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.write(self._db_path) as db:
             new_id = await self._put(db, thread_id, spec, origin, source_thread_id)
-            await db.commit()
         return await self._get(new_id)
 
     async def close(
@@ -139,7 +134,7 @@ class DecisionRequestRepository:
         """Close the open requests of *thread_id* (narrowed by *origin* or *request_id*)."""
         sql = "UPDATE decision_requests SET closed_at = ?, close_reason = ?"
         sql += " WHERE thread_id = ? AND closed_at IS NULL"
-        args: list[Any] = [_now(), reason, int(thread_id)]
+        args: list[Any] = [now_timestamp(), reason, int(thread_id)]
         if origin is not None:
             sql += " AND origin = ?"
             args.append(origin)
@@ -149,26 +144,22 @@ class DecisionRequestRepository:
         if key is not None:
             sql += " AND req_key = ?"
             args.append(key)
-        async with pooled_connect(self._db_path) as db:
-            cursor = await db.execute(sql, args)
-            await db.commit()
-            return cursor.rowcount
+        return await sqlite_pool.execute_write(self._db_path, sql, args)
 
     async def defer(self, thread_id: int, request_id: int, *, deferred: bool) -> int:
         """Move one open request to Later, or restore it; never close or answer it."""
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             cursor = await db.execute(
                 "UPDATE decision_requests SET deferred_at = ?"
                 " WHERE thread_id = ? AND id = ? AND closed_at IS NULL",
-                (_now() if deferred else None, int(thread_id), int(request_id)),
+                (now_timestamp() if deferred else None, int(thread_id), int(request_id)),
             )
             await db.commit()
             return cursor.rowcount
 
     async def get_open(self, thread_id: int, key: str) -> DecisionRequest | None:
         """The open request of *thread_id* with *key*, or None."""
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = list(
                 await db.execute_fetchall(
                     "SELECT * FROM decision_requests"
@@ -180,8 +171,7 @@ class DecisionRequestRepository:
 
     async def find(self, request_id: int) -> DecisionRequest | None:
         """The request with *request_id*, open or closed, or None."""
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = list(
                 await db.execute_fetchall(
                     "SELECT * FROM decision_requests WHERE id = ?", (int(request_id),)
@@ -198,11 +188,11 @@ class DecisionRequestRepository:
         if not request_ids:
             return 0
         marks = ",".join("?" for _ in request_ids)
-        async with pooled_connect(self._db_path) as db:
+        async with sqlite_pool.connect(self._db_path) as db:
             cursor = await db.execute(
                 "UPDATE decision_requests SET closed_at = ?, close_reason = ?"
                 f" WHERE closed_at IS NULL AND id != ? AND id IN ({marks})",
-                [_now(), f"{BUNDLED_PREFIX}{int(into_id)}", int(into_id)]
+                [now_timestamp(), f"{BUNDLED_PREFIX}{int(into_id)}", int(into_id)]
                 + [int(i) for i in request_ids],
             )
             await db.commit()
@@ -210,8 +200,7 @@ class DecisionRequestRepository:
 
     async def covered_by(self, request_id: int) -> list[DecisionRequest]:
         """The requests the card *request_id* covers, oldest first."""
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
+        async with sqlite_pool.connect_rows(self._db_path) as db:
             rows = await db.execute_fetchall(
                 "SELECT * FROM decision_requests WHERE close_reason = ? ORDER BY id",
                 (f"{BUNDLED_PREFIX}{int(request_id)}",),
@@ -219,11 +208,9 @@ class DecisionRequestRepository:
         return [_row(r) for r in rows]
 
     async def list_open(self) -> list[DecisionRequest]:
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            rows = await db.execute_fetchall(
-                "SELECT * FROM decision_requests WHERE closed_at IS NULL ORDER BY id"
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path, "SELECT * FROM decision_requests WHERE closed_at IS NULL ORDER BY id"
+        )
         return [_row(r) for r in rows]
 
     async def _put(
@@ -234,7 +221,7 @@ class DecisionRequestRepository:
         origin: str,
         source_thread_id: int,
     ) -> int:
-        now = _now()
+        now = now_timestamp()
         replaced = list(
             await db.execute_fetchall(
                 "SELECT id FROM decision_requests"
@@ -272,11 +259,7 @@ class DecisionRequestRepository:
         return cursor.lastrowid
 
     async def _get(self, request_id: int) -> DecisionRequest:
-        async with pooled_connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            rows = list(
-                await db.execute_fetchall(
-                    "SELECT * FROM decision_requests WHERE id = ?", (request_id,)
-                )
-            )
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path, "SELECT * FROM decision_requests WHERE id = ?", (request_id,)
+        )
         return _row(rows[0])

@@ -276,11 +276,13 @@ window.ConsoleBoards = (() => {
         board.state === "ready" ? null : line(l[board.state]), board.message ? line(board.message) : null));
     }
     const ctx = context(board);
-    const parts = sections(board.sections, ctx);
+    const shared = shown.slug === "goals-preview" && syncGoalCapture(board.actions?.find(a => a.id === "goal-request"));
+    const visible = shared ? board.sections.filter(s => s.id !== "request") : board.sections;
+    const parts = sections(visible, ctx);
     if (ctx.facets.length) {
       // Keep unfiltered summaries ahead of the controls for the first filterable tree.
       const tagged = n => n.facets || (n.children || []).some(tagged);
-      const first = board.sections.findIndex(s => trees({sections:[s]}).some(w => w.nodes.some(tagged)));
+      const first = visible.findIndex(s => trees({sections:[s]}).some(w => w.nodes.some(tagged)));
       const filter = plain("filter", [board, ui.facets, ui.more], () => filterBar(board, ctx));
       parts.splice(Math.max(0, first), 0, filter);
     }
@@ -295,10 +297,11 @@ window.ConsoleBoards = (() => {
     for (const d of document.querySelectorAll("dialog.pb-dialog")) {
       if (d.dataset.board !== state.view || !pageOf(slugOf(state.view))) d.close();
     }
-    if (!active()) { hide(); return; }
+    if (!active()) { syncGoalCapture(); hide(); return; }
     check();
     const key = `${window.ConsoleSecretary.stateKey()} ${document.documentElement.lang} ${shown.updatedAt && rel(shown.updatedAt)}`;
     if (!dirty && drawnAt === key) return;
+    if (shown.slug !== "goals-preview" || !shown.board || shown.missing) syncGoalCapture();
     const el = box();
     el.hidden = false;
     if (el.dataset.slug !== shown.slug) { el.replaceChildren(); el.scrollTop = 0; el.dataset.slug = shown.slug; }

@@ -5,27 +5,18 @@
 // NODE_PATH=<playwright node_modules> node --test tests/console_html_brief.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const fs = require('node:fs');
-const path = require('node:path');
-const root = path.resolve(__dirname, '../claude_discord/console/static');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const TEMPLATE = 'Brief for {{project}}\n\nScope: [everything / one topic]\nReader：［自分用／チーム］\n' +
   'Save to: [project {{project}} / here]\nNote: [what to add]\nKeep [src/app] as is.\n';
 
 async function openThread(t, {width, project = null, template = TEMPLATE}) {
-  const browser = await chromium.launch({headless: true, executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox']});
-  t.after(() => browser.close());
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({viewport: {width, height: 844}, locale: 'ja-JP'});
   const seen = {posts: 0, fetched: 0};
   const item = {id: 'c1', thread_id: '1', title: 'Thread', status: 'idle', running: false, bucket: 'idle', priority: 2,
     workspace_path: project};
-  await page.route('http://console.test/**', async (route) => {
-    const p = new URL(route.request().url()).pathname;
-    if (p === '/' || p.startsWith('/static/')) {
-      const file = p === '/' ? 'index.html' : path.basename(p);
-      return route.fulfill({body: fs.readFileSync(path.join(root, file)),
-        contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'});
-    }
+  await routeConsole(page, async (route, {pathname: p}) => {
     if (route.request().method() === 'POST') seen.posts++;
     if (p.endsWith('/html-brief')) { seen.fetched++; return route.fulfill({contentType: 'application/json', body: JSON.stringify({template})}); }
     const data = p.endsWith('/board') ? {items: [item], slots: {}, places: []} : p.endsWith('/messages') ? {messages: []} : {};
