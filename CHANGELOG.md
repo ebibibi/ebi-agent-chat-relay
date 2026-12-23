@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on
+  for everyone, since 6.0. Switch its layout on the Goals page (#2342).
 - **↗ Open** in the note viewer, and any link to a conversation or board inside a note, closes the
   note and shows what was opened. It used to open behind the note (#2332).
 - **📝 Note** under "From Ebi Workspace" opens the note from its beginning instead of scrolling to

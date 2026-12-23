@@ -81,6 +81,9 @@ two disagree.
   untouched. The write goes through the vault's revision-checked atomic save, so a file edited
   in Obsidian meanwhile answers 409. Every change answers with the previous value, which the
   screen offers as "undo".
+- **Released in 6.0 ([ADR-0049](0049-goals-and-scheduled-work-in-console-6.md)).** The tree is the
+  default layout and is no longer listed in the development preview panel. The two points below
+  record how it was offered before that.
 - **Preview first.** `CCDB_CONSOLE_GOAL_TREE=1` turns the new view and its endpoints on for one
   deployment. Off (the default) the Goals view, its API and its responses are byte-for-byte what
   they were. It is an environment variable and not a Console switch (ADR-0038) because it
