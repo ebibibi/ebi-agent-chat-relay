@@ -182,6 +182,18 @@ window.ConsoleMobile = (() => {
     else if (back) document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
     else nav.classList.add('open');
   }
+  // The capture box folds to one line on a phone (mobile.css). Using it or the Workspace picker
+  // opens it; a tap or focus elsewhere folds it only when nothing is waiting to be sent. Blur is
+  // not used: a tap on an iPhone checkbox or button can blur the box without focusing the target.
+  function captureFold(e) {
+    const form = $('capture'), picker = $('workspace-capture');
+    if (!form) return;
+    if (form.contains(e.target) || picker?.contains(e.target)) { form.classList.add('open'); return; }
+    const waiting = $('capture-input').value.trim() || !$('capture-tray').hidden || picker?.querySelector('select')?.value;
+    if (!waiting) form.classList.remove('open');
+  }
+  document.addEventListener('focusin', captureFold);
+  document.addEventListener('pointerdown', captureFold);
   viewport();
   return {layout};
 })();

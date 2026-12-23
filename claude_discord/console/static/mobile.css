@@ -56,7 +56,16 @@
   .backend-picker .bp-custom { min-height: 44px; font-size: 16px; }
   .list-head { flex-wrap: wrap; gap: 6px; padding: 8px; }
   .list-head h1 { flex: 1; }
-  .list-head .filter { order: 5; flex: 1 0 100%; min-width: 0; font-size: 16px; min-height: 40px; }
+  /* The filter shares its row with "show done" instead of taking one of its own. */
+  .list-head .filter { order: 5; flex: 1 1 160px; min-width: 0; font-size: 16px; min-height: 40px; }
+  .list-head .hide-done { order: 6; min-height: 40px; }
+  /* The capture box is one line until it is used (mobile.js adds .open); typed text keeps it open. */
+  .list-pane:has(.capture:not(.open) #capture-input:placeholder-shown) :is(.workspace-capture, .capture-actions) { display: none; }
+  .capture:not(.open) #capture-input:placeholder-shown { min-height: 40px; height: 40px; }
+  /* Open, it keeps its focused height: a tap on an option blurs the box, and a shrinking box
+     would move the option away from the finger before the tap lands. */
+  .capture.open #capture-input { min-height: 84px; }
+  .capture:not(.open) #capture-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bulk-bar[data-active="false"] { display: none; }
   .capture { padding: 8px; }
   .capture #capture-input { min-height: 64px; }

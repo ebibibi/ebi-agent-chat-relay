@@ -23,7 +23,12 @@ runBrowser(async browser => {
       localStorage.setItem('socialLanguage:LinkedIn','en');
     });
     await page.reload();
-    const open = () => page.locator('#social-edit').click();
+    // On a phone the capture options fold until the box is used.
+    const open = async () => {
+      const input = page.locator('#capture-input');
+      await input.focus(); await input.blur();
+      await page.locator('#social-edit').click();
+    };
     const dialog = page.locator('.social-dialog');
     const language = dialog.getByLabel('LinkedIn の投稿言語');
     const note = dialog.getByLabel('LinkedIn への指示', {exact:true});
