@@ -15,6 +15,7 @@ jobs:
   require-linked-issue:
     # セルフホストランナーを飢餓させないため GitHub ホストを明示する。
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check that this PR closes an issue
         env:

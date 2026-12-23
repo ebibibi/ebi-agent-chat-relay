@@ -24,6 +24,7 @@ jobs:
   trigger-docs-translate:
     if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:

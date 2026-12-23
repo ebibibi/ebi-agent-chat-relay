@@ -13,6 +13,7 @@ jobs:
     # This job reacts to the push emitted by an owner-attributed merge. Keep it
     # off the single-capacity test pool: it only calls GitHub and Discord APIs.
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Resolve the pull request that produced this commit
         id: pr

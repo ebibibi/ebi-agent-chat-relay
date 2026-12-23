@@ -26,6 +26,7 @@ jobs:
       !contains(github.event.pull_request.labels.*.name, 'external-issue')
     # This is a control-plane job; do not occupy the single-capacity CI pool.
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pull-requests: write
     steps:
@@ -59,6 +60,7 @@ jobs:
     # required status checks must pass before --auto completes the merge.
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 10
     permissions:
       pull-requests: write
       contents: write

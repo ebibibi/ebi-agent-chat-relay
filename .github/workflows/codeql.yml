@@ -11,6 +11,7 @@ jobs:
   analyze:
     name: Analyze
     runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 20
     permissions:
       actions: read
       contents: read

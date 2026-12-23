@@ -8,6 +8,7 @@ on:
 jobs:
   cleanup:
     runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 15
     permissions:
       contents: write
 
