@@ -28,11 +28,16 @@ from discord.ext import commands, tasks
 
 from .. import waits
 from ..waits import (
+    DELIVERY_CHAT_UNAVAILABLE,
+    DELIVERY_NO_SESSION_HOST,
+    DELIVERY_NOT_FOUND,
+    DELIVERY_UNREACHABLE,
     MAX_CONSECUTIVE_ERRORS,
     MAX_DELIVERY_FAILURES,
     OUTCOME_DONE,
     OUTCOME_PROBE_ERROR,
     OUTCOME_TIMEOUT,
+    DeliveryError,
     ProbeResult,
     Verdict,
     build_wait_prompt,
@@ -64,7 +69,8 @@ class WaitWatcherCog(commands.Cog):
         bot: The Discord bot.
         repo: Where waits are stored.
         probe: Runs one probe (tests inject a fake).
-        deliver: Runs the thread's next turn with a prompt; returns False when
+        deliver: Runs the thread's next turn with a prompt. Raises
+            :class:`~claude_discord.waits.DeliveryError` (or returns False) when
             the thread could not be reached. Defaults to the Discord path.
         clock: Unix-time source (tests inject a fake).
     """
@@ -169,28 +175,35 @@ class WaitWatcherCog(commands.Cog):
 
     async def _resume(self, wait: Wait, prompt: str) -> None:
         try:
-            delivered = await self._deliver(wait.thread_id, prompt)
-        except Exception:
+            reason = None if await self._deliver(wait.thread_id, prompt) else DELIVERY_UNREACHABLE
+        except DeliveryError as exc:
+            reason = exc.reason
+        except Exception as exc:
             logger.exception("WaitWatcherCog: resuming thread %d failed", wait.thread_id)
-            delivered = False
+            reason = type(exc).__name__
         now = self._clock()
-        if delivered:
+        if reason is None:
             await self.repo.mark_delivered(wait.id, now=now)
             return
         if wait.delivery_failures + 1 >= MAX_DELIVERY_FAILURES:
-            await self.repo.give_up(wait.id, now=now)
+            await self.repo.give_up(wait.id, now=now, reason=reason)
             logger.error(
-                "WaitWatcherCog: could not resume thread %d for wait %d; giving up after %d tries",
+                "WaitWatcherCog: could not resume thread %d for wait %d (%s); giving up after "
+                "%d tries. Its result is kept: GET /api/waits?status=undeliverable",
                 wait.thread_id,
                 wait.id,
+                reason,
                 MAX_DELIVERY_FAILURES,
             )
             return
-        await self.repo.release_for_retry(wait.id, next_check_at=now + DELIVERY_RETRY_SECONDS)
+        await self.repo.release_for_retry(
+            wait.id, next_check_at=now + DELIVERY_RETRY_SECONDS, reason=reason
+        )
         logger.warning(
-            "WaitWatcherCog: could not resume thread %d for wait %d; will retry",
+            "WaitWatcherCog: could not resume thread %d for wait %d (%s); will retry",
             wait.thread_id,
             wait.id,
+            reason,
         )
 
     async def _deliver_to_discord(self, thread_id: int, prompt: str) -> bool:
@@ -198,7 +211,7 @@ class WaitWatcherCog(commands.Cog):
 
         # A Console or Teams conversation has no Discord thread; looking one up
         # would 404 and drop the resume as "deleted". The router knows whose it is.
-        from ..conversation_reach import locate_conversation
+        from ..conversation_reach import has_session_host, locate_conversation
 
         located = await locate_conversation(self.bot, thread_id)
         if located is not None and located.host is not None:
@@ -207,10 +220,12 @@ class WaitWatcherCog(commands.Cog):
         # Startup adoption may not have registered the conversation yet. A
         # headless bot never logs into Discord; retry once a host can find it.
         if getattr(self.bot, "headless", False) is True:
-            return False
+            raise DeliveryError(
+                DELIVERY_NOT_FOUND if has_session_host(self.bot) else DELIVERY_NO_SESSION_HOST
+            )
         cog = self.bot.cogs.get("ClaudeChatCog")
         if cog is None:
-            return False
+            raise DeliveryError(DELIVERY_CHAT_UNAVAILABLE)
         thread = self.bot.get_channel(thread_id)
         if thread is None:
             try:
@@ -219,8 +234,8 @@ class WaitWatcherCog(commands.Cog):
                 # Deleted: nobody is left to resume, and retrying cannot change that.
                 logger.info("WaitWatcherCog: thread %d no longer exists", thread_id)
                 return True
-            except discord.HTTPException:
-                return False
+            except discord.HTTPException as exc:
+                raise DeliveryError(f"discord_http_{exc.status}") from exc
         if not isinstance(thread, discord.Thread):
             return True
         # Returns once the resumed turn has run (it queues behind a running one).

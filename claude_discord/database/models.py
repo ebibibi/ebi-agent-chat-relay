@@ -208,7 +208,8 @@ CREATE TABLE IF NOT EXISTS pending_waits (
     last_exit_code INTEGER,
     last_output TEXT,
     last_error TEXT,
-    finished_at REAL
+    finished_at REAL,
+    delivery_error TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_pending_waits_status ON pending_waits(status, next_check_at);
@@ -322,6 +323,8 @@ _MIGRATIONS = [
     "ALTER TABLE thread_lineage ADD COLUMN notified_outcome TEXT",
     "ALTER TABLE thread_lineage ADD COLUMN notified_at REAL",
     "ALTER TABLE thread_lineage ADD COLUMN notified_count INTEGER NOT NULL DEFAULT 0",
+    # why a finished wait could not wake its conversation (#2308)
+    "ALTER TABLE pending_waits ADD COLUMN delivery_error TEXT",
 ]
 
 

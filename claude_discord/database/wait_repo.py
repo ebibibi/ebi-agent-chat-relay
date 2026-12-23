@@ -72,6 +72,8 @@ class Wait:
     last_output: str | None
     last_error: str | None
     finished_at: float | None
+    #: Why the last delivery failed (a ``waits.DELIVERY_*`` code or an exception type).
+    delivery_error: str | None = None
 
     def to_spec(self) -> WaitSpec:
         return WaitSpec(
@@ -114,6 +116,7 @@ class Wait:
             "last_output": self.last_output,
             "last_error": self.last_error,
             "finished_at": self.finished_at,
+            "delivery_error": self.delivery_error,
         }
 
 
@@ -140,6 +143,7 @@ def _row_to_wait(row: aiosqlite.Row) -> Wait:
         last_output=row["last_output"],
         last_error=row["last_error"],
         finished_at=row["finished_at"],
+        delivery_error=row["delivery_error"],
     )
 
 
@@ -231,8 +235,16 @@ class WaitRepository:
 
     async def list_active(self, thread_id: int | None = None) -> list[Wait]:
         """Waits not yet finished (``active`` or ``resuming``)."""
-        query = "SELECT * FROM pending_waits WHERE status IN (?, ?)"
-        params: tuple = (STATUS_ACTIVE, STATUS_RESUMING)
+        return await self._list((STATUS_ACTIVE, STATUS_RESUMING), thread_id)
+
+    async def list_undeliverable(self, thread_id: int | None = None) -> list[Wait]:
+        """Finished waits whose result never reached a conversation (kept, never replayed)."""
+        return await self._list((STATUS_UNDELIVERABLE,), thread_id)
+
+    async def _list(self, statuses: tuple[str, ...], thread_id: int | None) -> list[Wait]:
+        marks = ", ".join("?" * len(statuses))
+        query = f"SELECT * FROM pending_waits WHERE status IN ({marks})"
+        params: tuple = statuses
         if thread_id is not None:
             query += " AND thread_id = ?"
             params = (*params, thread_id)
@@ -323,20 +335,28 @@ class WaitRepository:
             await db.commit()
             return cursor.rowcount > 0
 
-    async def release_for_retry(self, wait_id: int, *, next_check_at: float) -> bool:
+    async def release_for_retry(
+        self, wait_id: int, *, next_check_at: float, reason: str | None = None
+    ) -> bool:
         """resuming → active, counting a failed delivery. The next probe decides again."""
         return await self._transition(
             wait_id,
             STATUS_RESUMING,
             STATUS_ACTIVE,
-            ", next_check_at = ?, delivery_failures = delivery_failures + 1",
+            ", next_check_at = ?, delivery_error = ?, delivery_failures = delivery_failures + 1",
             next_check_at,
+            reason,
         )
 
-    async def give_up(self, wait_id: int, *, now: float) -> bool:
+    async def give_up(self, wait_id: int, *, now: float, reason: str | None = None) -> bool:
         """resuming → undeliverable: the thread could not be reached, repeatedly."""
         return await self._transition(
-            wait_id, STATUS_RESUMING, STATUS_UNDELIVERABLE, ", finished_at = ?", now
+            wait_id,
+            STATUS_RESUMING,
+            STATUS_UNDELIVERABLE,
+            ", finished_at = ?, delivery_error = ?",
+            now,
+            reason,
         )
 
     async def recover_interrupted(self, *, now: float) -> int:

@@ -78,6 +78,8 @@ the same `argv` (an agent told twice to wait is resumed once); `400` for an inva
 when the thread has 5 active waits or the deployment has 50; `503` when waits are off.
 
 - `GET /api/waits[?thread_id=N]` — active waits, with the last probe result.
+- `GET /api/waits?status=undeliverable[&thread_id=N]` — finished waits whose result never reached
+  a conversation, with `delivery_error` (see [Undeliverable waits](#undeliverable-waits)).
 - `DELETE /api/waits/{id}[?thread_id=N]` — cancel (with `thread_id`, only if that thread owns it).
 
 ## Behaviour
@@ -107,6 +109,22 @@ when the thread has 5 active waits or the deployment has 50; `503` when waits ar
   the wait — including a transient `gh` failure. The agent sees the exit code and output and can
   register again.
 - **Off switch.** `setup_bridge(..., enable_waits=False)`.
+
+## Undeliverable waits
+
+`delivery_error` is the reason the last delivery failed. It is also in the log line of every try,
+and never contains message, probe or error text.
+
+| `delivery_error` | Meaning | What to do |
+|---|---|---|
+| `no_session_host` | Without Discord, and no frontend could run turns yet: the bot was starting, or the Console or Teams frontend did not start | Check the frontend's startup in the log |
+| `conversation_not_found` | Frontends were running and none has the conversation: it was removed, or had not been adopted yet | Read the result from the API and continue in another conversation |
+| `chat_unavailable` | The Discord chat Cog is not loaded | Check `setup_bridge` / the startup log |
+| `discord_http_<status>` | Discord answered the thread lookup with that error | Usually temporary; check the bot's access for 403 |
+| `unreachable`, or an exception name | Anything else; the log has the traceback for an exception | See the log |
+
+An undeliverable wait is kept but never replayed on its own: by then nobody knows whether its
+conversation still wants the result. Register a new wait from the conversation that should get it.
 
 CI webhooks are not needed: polling with the operator's own `gh`/`az` credentials works for every
 repository, including ones where adding a webhook or service hook is not allowed, and needs no
