@@ -40,7 +40,7 @@ class PreviewSwitch:
         return bool(await self._chosen(repo))
 
     async def status(self, repo: Any) -> dict[str, Any]:
-        """The same shape as the goal tree preview's, which the panel draws."""
+        """The same shape as the goal tree's layout setting; the panel draws it."""
         chosen = await self._chosen(repo)
         return {
             "enabled": bool(chosen),
