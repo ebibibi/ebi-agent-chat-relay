@@ -423,7 +423,7 @@ Ouvrez **⚙️ Social destinations** dans le menu ou la roue dentée à côté 
 
 #### Lire une note sans quitter la Console
 
-Avec un Workspace configuré, `#note/<vault path>` ou **📝 Find a note** ouvre n’importe quelle note du coffre, affichée avec ses liens. **Ask AI** lance une conversation à son sujet. Avec l’extension Ebi Workspace, chaque tâche sous **🗂️ From Ebi Workspace** dans Focus dispose d’un bouton **📝 Note** qui ouvre la note source à la ligne de la tâche.
+Avec un Workspace configuré, `#note/<vault path>` ou **📝 Find a note** ouvre n’importe quelle note du coffre, affichée avec ses liens. **Ask AI** lance une conversation à son sujet. Avec l’extension Ebi Workspace, chaque tâche sous **🗂️ From Ebi Workspace** dans Focus dispose d’un bouton **📝 Note** qui ouvre la note source avec la ligne de la tâche marquée.
 
 ![La visionneuse de notes affichant une note des objectifs](../../images/guide/en/note-viewer.png)
 

@@ -423,7 +423,7 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 #### Console을 떠나지 않고 노트 읽기
 
-Workspace를 설정하면 `#note/<vault path>` 또는 **📝 Find a note**로 보관함의 노트를 링크까지 렌더링해 열 수 있습니다. **Ask AI**는 그 노트에 관한 대화를 시작합니다. Ebi Workspace 플러그인을 쓰면 Focus의 **🗂️ From Ebi Workspace** 아래 각 작업에 **📝 Note** 버튼이 생겨 작업이 있는 줄에서 원본 노트를 엽니다.
+Workspace를 설정하면 `#note/<vault path>` 또는 **📝 Find a note**로 보관함의 노트를 링크까지 렌더링해 열 수 있습니다. **Ask AI**는 그 노트에 관한 대화를 시작합니다. Ebi Workspace 플러그인을 쓰면 Focus의 **🗂️ From Ebi Workspace** 아래 각 작업에 **📝 Note** 버튼이 생겨 작업이 있는 줄을 표시한 상태로 원본 노트를 엽니다.
 
 ![목표 노트를 표시한 노트 뷰어](../../images/guide/en/note-viewer.png)
 
