@@ -115,8 +115,9 @@ The grouping stays selected and the column counts follow the filter.
 
 ## Phone header
 
-Open 更新順 on a phone. The list starts right under one header row of
-buttons and a one-line capture box. Tap 📊 to see every backend's usage,
+Turn on 📱 スマホのヘッダーを詰める in 開発プレビュー, then open 更新順 on a
+phone. The list starts right under one header row of buttons and a
+one-line capture box; the status chips wait behind the filter button. Tap 📊 to see every backend's usage,
 then ▴ to close it. Tap the filter button, type 端末, and close it again:
 the button stays lit and the list stays filtered. Tap the capture box to
 bring back its options and 送信.

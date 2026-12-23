@@ -28,7 +28,6 @@ runBrowser(async browser => {
     await page.evaluate(() => {localStorage.setItem('lang','ja'); localStorage.setItem('autostart','0');});
     await page.reload();
     const input = page.locator('#capture-input');
-    await input.focus(); // on a phone the options and Send fold until the box is used
     const box = await input.boundingBox(), form = await page.locator('#capture').boundingBox();
     const send = await page.locator('#capture-send').boundingBox(), start = await page.locator('#capture-start').boundingBox();
     assert.ok(box.width > form.width*.85, 'the box spans the capture form');

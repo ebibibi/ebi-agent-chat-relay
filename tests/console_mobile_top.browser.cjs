@@ -15,8 +15,9 @@ const USAGE={now,backends:[
  {backend:'antigravity',profile:'agy-main',available:true,unavailable_until:null,windows:[win('gemini',.1,590000)]},
  {backend:'antigravity',profile:'agy-sub',available:true,unavailable_until:null,windows:[win('gemini',0,600000)]},
  {backend:'claude',profile:null,available:true,unavailable_until:null,windows:[win('five_hour',.2),win('seven_day',.3)]}]};
-const items=Array.from({length:8},(_,i)=>({id:`t${i}`,thread_id:String(100+i),title:`作業 ${i}`,status:'running',bucket:'ai',running:true}));
-async function open(t,width){
+// Two statuses, so the status chip bar is offered above the list.
+const items=Array.from({length:8},(_,i)=>({id:`t${i}`,thread_id:String(100+i),title:`作業 ${i}`,status:i%2?'auto_resume':'running',bucket:'ai',running:!(i%2)}));
+async function open(t,width,compact=true){
  const browser=await launchBrowser(t);
  const phone=width<900;
  const page=await browser.newPage({viewport:{width,height:844},isMobile:phone,hasTouch:phone});
@@ -26,6 +27,7 @@ async function open(t,width){
   const data=p.endsWith('/board')?{items,slots:{},places:[]}
    :p.endsWith('/usage')?USAGE
    :p.endsWith('/defaults')?{backend:'antigravity',model:null,effort:null}
+   :p.endsWith('/preview/compact-phone')?{enabled:compact,forced:false,chosen:compact,store:true}
    :p.endsWith('/workspace')?{available:true,entries:[{path:'Work/Site',kind:'project',tasks:[]}]}
    :{};
   return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
@@ -33,6 +35,8 @@ async function open(t,width){
  await page.goto('http://console.test/?lang=ja#ai');
  await page.locator('#workspace-capture select').waitFor({state:'attached'});
  await page.locator('#usage .u-name').nth(2).waitFor({state:'attached'});
+ if(compact)await page.waitForFunction(()=>document.documentElement.classList.contains('phone-compact'));
+ await page.locator('.status-bar').waitFor({state:'attached'});
  return page;
 }
 const shown=(page,sel)=>page.locator(sel).first().isVisible();
@@ -59,6 +63,7 @@ test('phone: the filter opens from its icon, with "show done" beside it',async t
  const toggle=page.locator('#filter-toggle');
  assert.equal(await shown(page,'#filter'),false);
  assert.equal(await shown(page,'#hide-done'),false);
+ assert.equal(await shown(page,'.status-bar'),false,'the chip bars wait behind the filter icon too');
  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
  await toggle.tap();
  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
@@ -66,6 +71,7 @@ test('phone: the filter opens from its icon, with "show done" beside it',async t
  const [filter,done]=await Promise.all([page.locator('#filter').boundingBox(),page.locator('#hide-done').boundingBox()]);
  assert.ok(Math.abs(filter.y-done.y)<filter.height,'the filter and "show done" share a row');
  assert.ok(filter.height>=40&&done.height>=40,'tap targets keep their height');
+ assert.equal(await shown(page,'.status-bar'),true,'the chip bars open with the filter');
  await page.locator('#filter').fill('作業 1');
  const title=await page.locator('#view-title').boundingBox();
  assert.ok(title.width>=100,`the title keeps its room while "save as view" is offered (${title.width}px)`);
@@ -122,4 +128,25 @@ test('wide screen: every row above the list stays open',async t=>{
   assert.equal(await shown(page,sel),false,`${sel} is for phones`);
  assert.equal(await page.locator('#usage .u-name').count(),4);
  assert.ok((await page.locator('#search-messages').boundingBox()).width>60,'search keeps its label');
+});
+
+test('phone with the preview off: the header is as before',async t=>{
+ const page=await open(t,390,false);
+ for(const sel of ['#filter','#hide-done','#capture-send','.status-bar','#usage'])
+  assert.equal(await shown(page,sel),true,`${sel} is shown without a tap`);
+ for(const sel of ['#filter-toggle','.usage-icon'])
+  assert.equal(await shown(page,sel),false,`${sel} belongs to the preview`);
+ assert.ok((await page.locator('#search-messages').boundingBox()).width>60,'search keeps its label');
+});
+
+test('phone: a chosen status chip lights the closed filter icon',async t=>{
+ const page=await open(t,390);
+ const toggle=page.locator('#filter-toggle');
+ const color=()=>toggle.evaluate(e=>getComputedStyle(e).color);
+ assert.notEqual(await color(),'rgb(122, 162, 255)');
+ await toggle.tap();
+ await page.locator('.status-bar .chip').nth(1).tap();
+ await toggle.tap();
+ assert.equal(await shown(page,'.status-bar'),false);
+ assert.equal(await color(),'rgb(122, 162, 255)','the icon shows that a chip narrows the list');
 });

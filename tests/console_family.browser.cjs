@@ -73,7 +73,6 @@ runBrowser(async browser => {
   Object.assign(items[0], {status:'done', bucket:'done'});
   await page.evaluate(async () => { await refresh(); setView('ai'); });
   const ids = () => page.locator('#list .row').evaluateAll(rows => rows.map(r => r.dataset.itemId));
-  if (await page.locator('#filter-toggle[aria-expanded=false]').isVisible()) await page.locator('#filter-toggle').click(); // phone: the filter is behind its icon
   await page.locator('#hide-done').click();
   assert.deepEqual(await ids(), ['c']);
   await page.evaluate(() => setView('recent'));

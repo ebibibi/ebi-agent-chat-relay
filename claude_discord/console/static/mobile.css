@@ -1,4 +1,6 @@
 .mobile-tools { display: none; }
+/* The compact phone header's icons exist only while its development preview is on. */
+html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !important; }
 @media (max-width: 900px) {
   html, body { overflow: hidden; overscroll-behavior: none; }
   .detail { inset: auto 0 auto; top: var(--mobile-top, 0px); height: var(--mobile-height, 100dvh); overflow: hidden; }
@@ -56,24 +58,27 @@
   .backend-picker .bp-custom { min-height: 44px; font-size: 16px; }
   .list-head { flex-wrap: wrap; gap: 6px; padding: 8px; }
   .list-head h1 { flex: 1; }
-  /* One header row: search, find, the filter and AI usage (usage.js) are icons. The filter icon
-     opens the filter with "show done" beside it on a row of their own, and is lit while a filter is on. */
-  .list-head h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .list-head :is(#search-messages, #find-thread, #filter-toggle, .usage-icon) { flex: none; min-width: 44px; height: 44px; padding: 0 6px; }
-  .list-head #search-messages { font-size: 0; }
-  .list-head #search-messages::before { content: "🔍"; font-size: 18px; }
-  .list-head .filter { order: 5; flex: 1 1 160px; min-width: 0; font-size: 16px; min-height: 40px; }
-  .list-head .hide-done { order: 6; min-height: 40px; }
-  .list-head #save-view { order: 7; min-height: 40px; }
-  .list-head:has(#filter-toggle[aria-expanded=false]) :is(.filter, .hide-done, #save-view) { display: none; }
-  .list-head:has(.filter:not(:placeholder-shown)) #filter-toggle { color: var(--accent); }
+  .list-head .filter { order: 5; flex: 1 0 100%; min-width: 0; font-size: 16px; min-height: 40px; }
+  /* Compact phone header (development preview, devpreview.js): one header row of icons for AI usage
+     (usage.js), search, find and the filter. The filter icon opens the filter, "show done", "save as
+     view" and the chip bars above the list, and is lit while any of them narrows the list. */
+  .phone-compact .list-head h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .phone-compact .list-head :is(#search-messages, #find-thread, #filter-toggle, .usage-icon) { flex: none; min-width: 44px; height: 44px; padding: 0 6px; }
+  .phone-compact .list-head #search-messages { font-size: 0; }
+  .phone-compact .list-head #search-messages::before { content: "🔍"; font-size: 18px; }
+  .phone-compact .list-head .filter { flex: 1 1 160px; }
+  .phone-compact .list-head .hide-done { order: 6; min-height: 40px; }
+  .phone-compact .list-head #save-view { order: 7; min-height: 40px; }
+  .phone-compact .list-head:has(#filter-toggle[aria-expanded=false]) :is(.filter, .hide-done, #save-view) { display: none; }
+  .phone-compact .list-pane:has(#filter-toggle[aria-expanded=false]) .place-bar { display: none; }
+  .phone-compact .list-pane:is(:has(.filter:not(:placeholder-shown)), :has(:is(.status-bar, .ws-filter-bar) .chip.on:not(:nth-child(2)))) #filter-toggle { color: var(--accent); border-color: var(--accent); }
   /* The capture box is one line until it is used (mobile.js adds .open); typed text keeps it open. */
-  .list-pane:has(.capture:not(.open) #capture-input:placeholder-shown) :is(.workspace-capture, .capture-actions) { display: none; }
-  .capture:not(.open) #capture-input:placeholder-shown { min-height: 40px; height: 40px; }
+  .phone-compact .list-pane:has(.capture:not(.open) #capture-input:placeholder-shown) :is(.workspace-capture, .capture-actions) { display: none; }
+  .phone-compact .capture:not(.open) #capture-input:placeholder-shown { min-height: 40px; height: 40px; }
   /* Open, it keeps its focused height: a tap on an option blurs the box, and a shrinking box
      would move the option away from the finger before the tap lands. */
-  .capture.open #capture-input { min-height: 84px; }
-  .capture:not(.open) #capture-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .phone-compact .capture.open #capture-input { min-height: 84px; }
+  .phone-compact .capture:not(.open) #capture-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bulk-bar[data-active="false"] { display: none; }
   .capture { padding: 8px; }
   .capture #capture-input { min-height: 64px; }

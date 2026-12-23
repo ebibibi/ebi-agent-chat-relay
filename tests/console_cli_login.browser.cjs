@@ -26,9 +26,6 @@ for(const [width,height] of [[1280,800],[390,844]])test(`cli sign-in ${width}x${
  await page.goto('http://console.test/?lang=en');
  // Only the CLI that is not signed in gets a chip, and the strip shows even with no usage rows.
  const chip=page.locator('#usage .cl-chip');
- // A phone keeps the strip behind the 📊 icon, which turns red while a CLI needs signing in.
- const icon=page.locator('.usage-icon.alert');
- if(await page.evaluate(()=>innerWidth<900)){await icon.waitFor();await icon.click();}
  await chip.waitFor();
  assert.equal(await chip.count(),1);
  assert.match(await chip.textContent(),/Claude/);
