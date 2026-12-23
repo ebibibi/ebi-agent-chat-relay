@@ -713,8 +713,11 @@ CCDB_CONSOLE_PORT=8100
 # CCDB_CONSOLE_HOST=127.0.0.1           # default; keep it on loopback behind a tunnel
 ```
 
-Install the extra (`pip install "claude-code-discord-bridge[console]"` or
-`uv add "claude-code-discord-bridge[console]"`) and restart ccdb.
+Install the extra and restart ccdb. In a clone, run `uv sync --extra console`. In your own project, run:
+
+```bash
+uv add "claude-code-discord-bridge[console] @ git+https://github.com/ebibibi/ebi-agent-chat-relay.git"
+```
 
 ### Sign in with a passkey (default)
 
@@ -1673,7 +1676,8 @@ API: `POST /console/api/goals/tree/check` and `POST /console/api/goals/tree/refr
 
 When Ebi Workspace has been explicitly configured and contains `02_Contexts`, Console shows
 an **Ebi Workspace** navigation entry and a context/project picker. No guessed default vault
-or installed plugin cache enables this integration. Detection order:
+or installed plugin cache enables this integration. Console looks for the folder only when it
+starts, so restart it after you set up or move the Workspace. Detection order:
 
 1. `EBI_WORKSPACE_NOTES_FOLDER` or `CLAUDE_WORKSPACE_NOTES_FOLDER` environment variable.
 2. `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder` (absolute path in the file).
