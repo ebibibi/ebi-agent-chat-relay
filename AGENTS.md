@@ -455,7 +455,11 @@ Project-specific skills that help AI agents work effectively on this codebase:
 
 ### Hooks (`.claude/settings.json`)
 
+- **UserPromptSubmit**: Point `core.hooksPath` at `.githooks`
 - **PostToolUse (Edit/Write)**: Auto-format `.py` files with ruff after editing
+  (`.claude/hooks/format_python.py`; needs `uv sync` to have been run in this checkout)
+
+Hooks locate the checkout with `$CLAUDE_PROJECT_DIR`; never write a personal path in them.
 
 ## What Does NOT Belong Here
 
