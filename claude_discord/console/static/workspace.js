@@ -141,7 +141,33 @@ window.ConsoleWorkspace = (() => {
         h("a",{class:"btn ws-purchase",href:SALES_URL_EN,target:"_blank",rel:"noopener noreferrer",text:"English edition"}),
         h("h3",{text:ja?"すでにお持ちの場合":"Already have Ebi Workspace?"}),
         h("p",{text:ja?"Consoleを動かしている環境でWorkspaceをセットアップしてから、下のボタンで接続を確認してください。":"Set up Workspace in the environment running Console, then check the connection below."}),
-        button(ja?"接続を再確認":"Check connection",load))));
+        button(ja?"接続を再確認":"Check connection",connect),
+        h("p",{class:"ws-connect-result",role:"status"}))));
+  }
+  // The Console looked for the folder when it started; ask it to look again.
+  async function connect() {
+    if(busy)return;
+    busy=true;
+    let result=null;
+    try { result=await api("/workspace/connect",{method:"POST"}); }
+    catch(err){toast(err.message);}
+    finally{busy=false;}
+    if(!result)return;
+    if(!result.connected){panel.querySelector(".ws-connect-result")?.replaceChildren(problem(result));return;}
+    await load();
+    await refresh();
+  }
+  function problem({reason,source,folder}) {
+    const ja=lang();
+    const texts={
+      not_configured:ja?"保存先の設定が見つかりません。Claude Code か Codex で Workspace のセットアップを済ませてから、もう一度押してください。":"No notes folder is configured. Finish the Workspace setup in Claude Code or Codex, then check again.",
+      unreadable:ja?"保存先の設定を読めません。ファイルの中身と権限を確認してください。":"The notes folder setting cannot be read. Check the file and its permissions.",
+      not_absolute:ja?"保存先が絶対パスではありません。/ などから始まる完全なパスにしてください。":"The notes folder is not an absolute path. Use the full path.",
+      missing_folder:ja?"設定されたフォルダがありません。移動や削除をしていないか確認してください。":"The configured folder does not exist. Check whether it was moved or deleted.",
+      not_a_workspace:ja?"設定されたフォルダに 02_Contexts がありません。Workspace のセットアップを済ませてください。":"The configured folder has no 02_Contexts. Finish the Workspace setup.",
+    };
+    const where=[folder&&`${ja?"フォルダ":"Folder"}: ${folder}`,source&&`${ja?"設定元":"Set in"}: ${source}`];
+    return [texts[reason]||texts.not_configured,...where.filter(Boolean)].join("\n");
   }
   // The owner's list of notes the Console must never show (vault.py); a plain text file.
   async function excludes(content) {

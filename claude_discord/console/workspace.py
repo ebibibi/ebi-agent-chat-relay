@@ -274,9 +274,50 @@ def _log_tail(content: str, limit: int = MAX_CONTEXT_CHARS) -> str:
     return (text[fitting[0] :] if fitting else "…" + text[-limit:]).strip()
 
 
+def _configured_folder() -> tuple[str | None, str]:
+    """The configured notes folder and where it is set; raises when a file is unreadable."""
+    for name in ("EBI_WORKSPACE_NOTES_FOLDER", "CLAUDE_WORKSPACE_NOTES_FOLDER"):
+        if os.environ.get(name):
+            return os.environ[name], name
+    config = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+    file = config / "ebi-workspace" / "notes-folder"
+    settings = Path.home() / ".claude" / "settings.local.json"
+    source = file
+    try:
+        if file.is_file():
+            value = file.read_text(encoding="utf-8").splitlines()[0].strip()
+            if value:
+                return value, str(file)
+        source = settings
+        if settings.is_file():
+            env = json.loads(settings.read_text(encoding="utf-8")).get("env", {})
+            value = env.get("EBI_WORKSPACE_NOTES_FOLDER") or env.get(
+                "CLAUDE_WORKSPACE_NOTES_FOLDER"
+            )
+            if isinstance(value, str) and value:
+                return value, str(settings)
+    except (OSError, ValueError, IndexError, TypeError, AttributeError) as exc:
+        raise WorkspaceError(str(source)) from exc
+    return None, ""
+
+
+def _folder_problem(path: Path) -> str | None:
+    """Why *path* cannot be used as a Workspace, or None when it can."""
+    if not path.is_absolute():
+        return "not_absolute"
+    try:
+        if not path.is_dir():
+            return "missing_folder"
+        return None if (path / "02_Contexts").is_dir() else "not_a_workspace"
+    except OSError:
+        return "unreadable"
+
+
 class Workspace:
     def __init__(self, root: Path | None) -> None:
         self.root = root.resolve() if root and (root / "02_Contexts").is_dir() else None
+        #: Why discovery found no usable folder: ``reason``, and where to look.
+        self.problem: dict[str, str] | None = None
         self._lock = threading.RLock()
         # path -> (file fingerprint, expires at, parsed entry); see _cached_entry.
         self._entries: dict[str, tuple[tuple[int, int, int], float, dict[str, Any]]] = {}
@@ -286,26 +327,35 @@ class Workspace:
     @classmethod
     def discover(cls) -> Workspace:
         """Use shared configuration, never a guessed default vault or plugin cache."""
-        value = os.environ.get("EBI_WORKSPACE_NOTES_FOLDER") or os.environ.get(
-            "CLAUDE_WORKSPACE_NOTES_FOLDER"
-        )
-        config = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
         try:
-            if not value:
-                file = config / "ebi-workspace" / "notes-folder"
-                if file.is_file():
-                    value = file.read_text(encoding="utf-8").splitlines()[0].strip()
-            if not value:
-                settings = Path.home() / ".claude" / "settings.local.json"
-                if settings.is_file():
-                    env = json.loads(settings.read_text(encoding="utf-8")).get("env", {})
-                    value = env.get("EBI_WORKSPACE_NOTES_FOLDER") or env.get(
-                        "CLAUDE_WORKSPACE_NOTES_FOLDER"
-                    )
-            path = Path(value).expanduser() if isinstance(value, str) and value else None
-            return cls(path if path and path.is_absolute() else None)
-        except (OSError, ValueError, IndexError, TypeError):
-            return cls(None)
+            value, source = _configured_folder()
+        except WorkspaceError as exc:
+            return cls._unusable(reason="unreadable", source=str(exc))
+        if value is None:
+            return cls._unusable(reason="not_configured")
+        path = Path(value).expanduser()
+        reason = _folder_problem(path)
+        if reason is not None:
+            return cls._unusable(reason=reason, source=source, folder=str(path))
+        return cls(path)
+
+    @classmethod
+    def _unusable(cls, **problem: str) -> Workspace:
+        workspace = cls(None)
+        workspace.problem = problem
+        return workspace
+
+    def reconnect(self) -> bool:
+        """Look for the folder again unless connected; whether there is one now.
+
+        Changes this object rather than replacing it, because other parts hold it.
+        """
+        with self._lock:
+            if self.root is None:
+                found = Workspace.discover()
+                self.problem = found.problem
+                self.root = found.root
+            return self.root is not None
 
     def _directory(self, path: str) -> Path:
         if self.root is None:

@@ -31,6 +31,7 @@
 .ws-onboarding { max-width:720px; height:auto; max-height:90vh; }
 .ws-onboarding .ws-content { line-height:1.7; }
 .ws-onboarding li { margin:8px 0; }
+.ws-connect-result { white-space:pre-line; overflow-wrap:anywhere; }
 .ws-purchase { display:inline-block; white-space:normal; margin:12px 0; }
 
 /* Ebi Workspace inside the Focus view (focusws.js) */

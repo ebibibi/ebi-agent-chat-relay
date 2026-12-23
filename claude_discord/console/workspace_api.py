@@ -29,6 +29,13 @@ class WorkspaceRoutes:
     async def read(self, request: web.Request) -> web.Response:
         return web.json_response(await asyncio.to_thread(self.server.workspace.snapshot))
 
+    async def connect(self, request: web.Request) -> web.Response:
+        """Look for the Workspace again; when there is none, why (``Workspace.problem``)."""
+        if await self.server.connect_workspace():
+            return web.json_response({"connected": True})
+        problem = self.server.workspace.problem or {"reason": "not_configured"}
+        return web.json_response({"connected": False, **problem})
+
     async def plan(self, request: web.Request) -> web.Response:
         """Workspace next actions ranked by the plugin's goodmorning scoring (Focus view)."""
         return web.json_response(await asyncio.to_thread(self.server.workspace_plan.read))

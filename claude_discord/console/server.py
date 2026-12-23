@@ -150,7 +150,7 @@ from .work_repo import (
 )
 from .workspace import Workspace, WorkspaceError
 from .workspace_api import WorkspaceRoutes
-from .workspace_plan import WorkspacePlan
+from .workspace_plan import WorkspacePlan, discover_plugin
 from .workspace_records import RecordWatcher
 
 #: The Workspace entries, and per path the tasks and stamps the guide compares.
@@ -459,6 +459,8 @@ class ConsoleServer:
         self.places = places
         self._triager: Triager | None = None
         self._placement: placement.PlacementBackfill | None = None
+        #: The model call background work uses; kept for a Workspace connected later.
+        self._triage_ask: tuple[Callable[[str], Awaitable[str | None]], str] | None = None
         #: The console's own conversations. Work started here lives in them,
         #: not in a chat thread; chat threads are still shown alongside.
         self.conversations = conversations
@@ -541,6 +543,7 @@ class ConsoleServer:
         r.add_post(f"{API_PREFIX}/find/cancel", finder.cancel)
         workspace_routes = WorkspaceRoutes(self)
         r.add_get(f"{API_PREFIX}/workspace", workspace_routes.read)
+        r.add_post(f"{API_PREFIX}/workspace/connect", workspace_routes.connect)
         r.add_get(f"{API_PREFIX}/workspace/document", workspace_routes.document)
         r.add_get(f"{API_PREFIX}/workspace/plan", workspace_routes.plan)
         r.add_get(f"{API_PREFIX}/workspace/context", workspace_routes.context)
@@ -730,8 +733,7 @@ class ConsoleServer:
             site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
             await site.start()
             logger.info("Ebi AI Console started: http://%s:%d", self.host, self.port)
-            if self.workspace.root is not None and self._records_task is None:
-                self._records_task = asyncio.ensure_future(self._records_loop())
+            self._start_records()
             self._start_decision_defaults()
             if self.night_shift is not None:
                 self.night_shift.start()
@@ -743,6 +745,26 @@ class ConsoleServer:
             await self.stop()
             self._runner = None
             raise
+
+    def _start_records(self) -> None:
+        if self.workspace.root is not None and self._records_task is None:
+            self._records_task = asyncio.ensure_future(self._records_loop())
+
+    async def connect_workspace(self) -> bool:
+        """Pick up a Workspace set up after the Console started; whether one is connected."""
+        if self.workspace.root is not None:
+            return True
+        if not await asyncio.to_thread(self.workspace.reconnect):
+            return False
+        self.workspace_plan.plugin = await asyncio.to_thread(discover_plugin)
+        self.workspace_plan.invalidate()
+        self._workspace_index_cache = None
+        if self._runner is not None:
+            self._start_records()
+        if self._triage_ask is not None:
+            self._start_placement(*self._triage_ask)
+        logger.info("Ebi AI Console: Workspace connected")
+        return True
 
     async def _decision_policy(self) -> DefaultPolicy | None:
         """The owner's approved scopes: the scope file and the Console switches (#1759)."""
@@ -785,12 +807,13 @@ class ConsoleServer:
             read_messages=self.triage_messages,
             model=model,
             registered_places=places.names if places is not None else None,
-            workspace_index=self.workspace_index if self.workspace.root is not None else None,
+            workspace_index=self.workspace_index,
             on_workspace=self._bind_inferred,
             review_requests=reviewer.run_once if reviewer is not None else None,
         )
         self._triager.start(self._board_items, TRIAGE_INTERVAL_SECONDS)
         logger.info("Ebi AI Console: automatic triage on (%s)", model)
+        self._triage_ask = (ask, model)
         self._start_placement(ask, model)
 
     def _start_placement(self, ask: Callable[[str], Awaitable[str | None]], model: str) -> None:
