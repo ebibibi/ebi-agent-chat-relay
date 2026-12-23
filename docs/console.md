@@ -1686,7 +1686,8 @@ shows what the Workspace says to do now, ranked by the plugin's own goodmorning 
 active project, due follow-ups, and single actions. Each row can be checked off, re-dated (the
 `📅` date is written into the line, before any `🔁` rule) or run with AI, with the same
 revision checks and log/daily-note records as the Workspace view. **📝 Note** opens the row's
-source note in the note viewer at the task's line; **✏️ Edit** starts at the same place. Today's `## 今日のプラン`
+source note in the note viewer from its beginning, with the task's line marked; **✏️ Edit** starts
+at that line. Today's `## 今日のプラン`
 from the daily note appears as a folded card, and waiting-for entries whose follow-up date has
 not come are listed beside the waiting threads. Plain `- item` bullets under a project's next
 actions count as open tasks, as they do for goodmorning; checking one off writes `- [x] item`.
@@ -1784,7 +1785,8 @@ relative to the note, then a unique file name, then the same-name file closest t
 on the server (`links` in the note response); unresolved links are shown dashed. Below the note,
 **🔗 Linked from** lists backlinks (`GET /console/api/workspace/backlinks`, cached per file
 modification time). Browser back/forward walk the notes you followed; Escape or **Close**
-returns to the list. The Workspace panel's **Overview** and **status.md** open here.
+returns to the list. Following a link to a conversation or a board closes the viewer and shows it;
+Back returns to the note. The Workspace panel's **Overview** and **status.md** open here.
 
 **Finding notes.** `Ctrl+O` (⌘O) searches note names and `Ctrl+Shift+F` (⌘⇧F) searches inside
 notes (every term required, first matching line shown); Tab switches between the two, ↑/↓ and

@@ -301,8 +301,9 @@ test('Focus re-date shows the new date, or says why not', {timeout: 30000}, asyn
   assert.match(await project.locator('.ws-focus-milestone').innerText(), /🎯 Launch/);
 });
 
-// Every row opens the Markdown note it comes from, at the task's own line, to read or edit.
-test('Focus rows open their source note at the task', {timeout: 30000}, async t => {
+// Every row opens the Markdown note it comes from, from its beginning like any other note. The
+// task's own line is marked, and editing starts there.
+test('Focus rows open their source note from the top', {timeout: 30000}, async t => {
   const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport:{width:1440,height:900},locale:'ja-JP'});
   page.setDefaultTimeout(5000);
@@ -332,18 +333,14 @@ test('Focus rows open their source note at the task', {timeout: 30000}, async t 
     assert.equal(await page.evaluate(() => state.view), 'focus');
   };
   const rows = page.locator('.ws-focus-item');
-  // A single action lives in the context's single-actions.md. Its own line is on screen, marked.
+  // A single action lives in the context's single-actions.md. The note starts at its beginning.
   await openNote(rows.filter({hasText:'Call back'}));
   const target = page.locator('.note-body .note-target');
-  await target.waitFor();
+  await target.waitFor({state:'attached'});
   assert.equal((await target.innerText()).trim(), 'Call back');
   assert.equal(opened.at(-1), '02_Contexts/Work/single-actions.md');
-  const visible = await target.evaluate(el => {
-    const box = el.getBoundingClientRect(), pane = el.closest('.note-body').getBoundingClientRect();
-    return box.top >= pane.top && box.bottom <= pane.bottom;
-  });
-  assert.ok(visible);
-  // Editing starts at the same place.
+  assert.equal(await page.locator('.note-body').evaluate(el => el.scrollTop), 0);
+  // Editing starts at the task.
   await page.locator('.note-edit-btn').click();
   const editorLine = page.locator('.note-edit-cm .cm-line').filter({hasText:'Call back'});
   await editorLine.waitFor();

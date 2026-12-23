@@ -13,7 +13,7 @@ window.ConsoleNotes = (() => {
   let md = null;
   let panel = null;
   let current = null; // {path, text, links, ...}
-  let target = null; // {path, line}: where the open note was asked to start
+  let target = null; // {path, line}: the line the note was opened for: marked, and where editing starts
   let returnHash = "";
   const ja = () => document.documentElement.lang === "ja";
   const L = () => ja() ? {
@@ -311,14 +311,13 @@ window.ConsoleNotes = (() => {
   }
   const askContext = { ask, reload, editing: () => Boolean(editing) };
 
-  // Bring the block that holds the asked-for line into view and mark it.
+  // Mark the block that holds the asked-for line. The note itself still opens at its beginning.
   function showTarget(body) {
     if (!target) return;
     const blocks = [...body.querySelectorAll("[data-line]")].filter((el) => Number(el.dataset.line) <= target.line);
     const block = blocks.reduce((best, el) => (best && Number(best.dataset.line) > Number(el.dataset.line) ? best : el), null);
     if (!block) return;
     block.classList.add("note-target");
-    block.scrollIntoView({ block: "center" });
   }
 
   async function show(path, known) {
@@ -448,15 +447,22 @@ window.ConsoleNotes = (() => {
     if (!location.hash.startsWith(PREFIX)) returnHash = location.hash;
     location.hash = noteHref(path);
   }
-  // Closing leaves the list and the open thread exactly as they are: the address goes back
-  // to what the Console itself shows, without a hashchange that would re-navigate.
-  function close() {
-    if (editing && editing.dirty && editing.dirty() && !confirm(ja() ? "保存していない変更があります。破棄しますか？" : "Discard unsaved changes?")) return;
+  // Put the viewer away without touching the address: whoever navigates sets it (links.js).
+  // False when the person chose to keep their unsaved edits; nothing has changed then.
+  function leave() {
+    if (!panel || panel.hidden) return true;
+    if (editing && editing.dirty && editing.dirty() && !confirm(ja() ? "保存していない変更があります。破棄しますか？" : "Discard unsaved changes?")) return false;
     editing = null;
-    if (panel) panel.hidden = true;
+    panel.hidden = true;
     current = null;
     target = null;
     if (window.ConsoleNoteAsk) window.ConsoleNoteAsk.stop();
+    return true;
+  }
+  // Closing leaves the list and the open thread exactly as they are: the address goes back
+  // to what the Console itself shows, without a hashchange that would re-navigate.
+  function close() {
+    if (!leave()) return;
     const here = typeof state === "object" && state.view ? viewHash() : returnHash;
     history.replaceState(null, "", here || "#focus");
   }
@@ -484,5 +490,5 @@ window.ConsoleNotes = (() => {
   }, true);
   window.addEventListener("load", () => { if (decodeHash()) { returnHash = "#focus"; route(); } });
 
-  return { open, openLink, linkify, isOpen: () => Boolean(panel && !panel.hidden), href: noteHref };
+  return { open, leave, openLink, linkify, isOpen: () => Boolean(panel && !panel.hidden), href: noteHref };
 })();
