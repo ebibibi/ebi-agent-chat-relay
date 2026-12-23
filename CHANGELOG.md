@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **🃏 Confirm one by one** beside **Complete all candidates**: go through completion candidates
+  full screen, one at a time. Each shows your last request and the end of the agent's answer, with
+  a hint when it still asks something, linked TODOs still open and the children that finish with
+  it. **Complete** (`→` or swipe right) brings up the next one at once; **Later**, **Keep going**
+  and **Undo** are one tap each (#2350).
 - A **Kanban** layout for the work lists, under **🧪 Development preview** and off by default.
   Columns follow status, project or goal; a card opens the same conversation and moving it changes
   nothing. Contributed by @hanaseleb (#2338, #2339).

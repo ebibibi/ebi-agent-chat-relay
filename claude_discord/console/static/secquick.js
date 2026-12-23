@@ -248,7 +248,7 @@ window.ConsoleSecretaryQuick = (() => {
   // the server sent, folded or not; its label counts exactly what it will complete.
   function headAction(kind, entries) {
     if (kind !== "candidates") return null;
-    return window.ConsoleBulk?.candidatesButton(entries.map((e) => e.id), "sq-all") || null;
+    return window.ConsoleBulk?.candidatesButton(entries.map((e) => e.id), "sq-all", null) || null;
   }
 
   function cardBlock(kind, heading, entries, more, draw, note) {

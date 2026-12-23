@@ -110,8 +110,9 @@ Mark this thread as a completion candidate only after all steps are complete.`;
     });
   }
 
-  async function completeMany(ids, progress = () => {}) {
-    if (!await review(ids)) return {cancelled:true,completed:[],errors:new Map(),workspace:[]};
+  // `reviewed`: the caller already showed the handoff (confirm.js), so no dialog.
+  async function completeMany(ids, progress = () => {}, {reviewed = false} = {}) {
+    if (!reviewed && !await review(ids)) return {cancelled:true,completed:[],errors:new Map(),workspace:[]};
     const parents = new Map(state.items.map(i => [i.id,i.parent_id]));
     const errors = new Map(), completed = [], workspace = [];
     for (const id of ids) {

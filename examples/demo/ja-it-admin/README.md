@@ -28,6 +28,13 @@ progress and retry as まとめて完了. A candidate whose child is still worki
 skipped and said so in the confirmation, and that child stays open. The 完了候補 view, or the
 status chip narrowed to 🏁 alone, offers the same button in the bulk bar.
 
+## Confirm candidates one by one
+
+Beside the same button, press 🃏 1件ずつ確認して完了. Each candidate fills the screen with the last
+request and the end of the answer. Press `→` (on a phone, swipe right or tap ✅ 完了にする) and the
+next one appears at once; `↓` leaves one for later, `←` sends it back with a note, `Z` undoes the
+last step. A candidate whose child is still working is counted at the end, not shown.
+
 ## Decision card cleanup
 
 Open a thread's situation panel or the secretary home and dismiss one obsolete request with
