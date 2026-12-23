@@ -89,6 +89,7 @@ class Sandbox:
         output = self.base / "output"
         output.write_text("", encoding="utf-8")
         env = {
+            **os.environ,  # CI's Python does not start without LD_LIBRARY_PATH
             "PATH": f"{self.base / 'bin'}{os.pathsep}{os.environ['PATH']}",
             "HOME": str(self.base),
             "FAKE_GH_DIR": str(self.api),
@@ -253,6 +254,7 @@ def test_deletes_nothing_when_a_list_cannot_be_read(sandbox: Sandbox, unreadable
     process, _ = sandbox.run()
 
     assert process.returncode != 0
+    assert "HTTP 502" in process.stderr
     assert "fix/done" in sandbox.heads()
 
 
