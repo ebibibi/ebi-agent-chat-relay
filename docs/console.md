@@ -1123,6 +1123,9 @@ session database (`console_conversations`, `console_messages`).
 - The agent marks the outcome with the usual `/api/threads/$DISCORD_THREAD_ID/candidate` (and
   `waiting`, `review`, `action`); the board shows it like a thread's marker. A candidate is only
   a proposal: the item reaches Done when you mark it done.
+- You can press Done while a turn is still finishing. If that turn ends successfully, the item
+  stays in Done even though the turn's last messages arrive after your click. It leaves Done if
+  the turn fails or ends needing you (❓, 👀, 📋), or if a later turn adds messages.
 - When the agent asks a question (AskUserQuestion), the question appears in the conversation and
   the item moves to the Inbox. Answer it with a reply.
 - While a turn runs, the detail view shows it live: the tool calls, the answer as it is written,
