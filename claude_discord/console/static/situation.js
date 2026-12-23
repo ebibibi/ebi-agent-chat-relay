@@ -272,14 +272,14 @@ window.ConsoleSituation = (() => {
     const secretary = window.ConsoleSecretary;
     const key = JSON.stringify([LANG, cards, secretary.stateKey()]);
     if (slot?.dataset.key === key) return;
-    const follow = !slot && nearBottom(box);
+    // ReadHold follows additions and resizes after the side panel has reflowed the chat.
+    // Scrolling here would make that intermediate position look like a reader scrolling up.
     if (!slot) {
       slot = h("ul", { id: "chat-cards", class: "sec-cards" });
       box.append(slot);
     }
     slot.dataset.key = key;
     secretary.replaceContent(slot, ...cards.map((card) => secretary.card(card)));
-    if (follow) box.scrollTop = box.scrollHeight;
     updateJump();
   }
 
