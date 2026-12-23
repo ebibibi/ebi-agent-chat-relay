@@ -80,7 +80,8 @@ def test_starting_twice_ends_with_the_message_not_a_traceback(tmp_path: Path, ta
         "PATH": os.environ["PATH"],
         "HOME": str(tmp_path),
         "USERPROFILE": str(tmp_path),
-        "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
+        # What Python needs to load its own libraries; nothing that configures ccdb.
+        **{k: os.environ[k] for k in ("LD_LIBRARY_PATH", "SYSTEMROOT") if k in os.environ},
         "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
         "PYTHONIOENCODING": "utf-8",
         "API_PORT": str(taken),
