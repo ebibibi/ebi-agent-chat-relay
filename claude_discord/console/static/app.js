@@ -370,6 +370,7 @@ async function refresh() {
     pruneSeen();
     render();
     window.ConsoleZen.onBoard();
+    window.ConsoleConfirm.onBoard();
     // The main window announces; a popped-out one would ring a second time.
     if (window.ConsoleNotify && !window.ConsoleSolo.active()) window.ConsoleNotify.onBoard(data.items);
     const open = state.open && state.byId.get(state.open);
@@ -1268,7 +1269,8 @@ function fillMessages(container, { force = false, toBottom = false } = {}) {
 
 // ---------------------------------------------------------------- actions
 // The address of what is on screen; notes.js and review.js go back to it when they close.
-const viewHash = () => window.ConsoleBoards.active() ? window.ConsoleBoards.hash(state.view, state.open)
+const viewHash = () => window.ConsoleConfirm.isOpen() ? "#confirm"
+  : window.ConsoleBoards.active() ? window.ConsoleBoards.hash(state.view, state.open)
   : "#" + state.view + (state.open ? "/" + state.open : "");
 let syncedHash = location.hash, hashPending = false;
 function syncHash() {

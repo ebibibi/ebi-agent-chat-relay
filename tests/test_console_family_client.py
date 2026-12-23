@@ -19,6 +19,7 @@ import pytest
         "console_net.test.cjs",
         "console_sync_errors.test.cjs",
         "console_candidates.test.cjs",
+        "console_confirm.test.cjs",
     ],
 )
 def test_console_client_models(script: str) -> None:

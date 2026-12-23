@@ -123,13 +123,16 @@ window.ConsoleBulk = (() => {
     if (!errors.size) scope = null;
   }
   const label = n => (ja() ? `🏁 完了候補をすべて完了（${n}件）` : `🏁 Complete all candidates (${n})`);
-  // The button beside a list of candidates; `ids` are the candidates that list shows.
-  function candidatesButton(ids, cls = '') {
+  // The buttons beside a list of candidates: confirm them one by one (confirm.js), or all at
+  // once. `ids` are the candidates that list shows; `scope` is what one-by-one goes through,
+  // null for every candidate.
+  function candidatesButton(ids, cls = '', scope = ids) {
     const n = candidateTargets(state.items, ids).ids.length;
     if (!n) return null;
-    return h('button', {type:'button', class:`btn bulk-candidates ${cls}`.trim(), disabled:busy,
+    const all = h('button', {type:'button', class:`btn bulk-candidates ${cls}`.trim(), disabled:busy,
       text:busy ? (ja() ? '処理中…' : 'Completing…') : label(n),
       onclick:e => { e.stopPropagation(); finishCandidates(ids); }});
+    return h('span', {class:'bulk-candidate-actions'}, busy ? null : window.ConsoleConfirm.button(scope), all);
   }
   // The candidate view, or a status filter narrowed to candidates alone, offers it in the bar.
   function listCandidates() {
