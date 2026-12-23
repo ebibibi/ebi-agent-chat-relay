@@ -35,10 +35,14 @@ from ..cross_backend_handoff import ConversationHistoryReader
 from ..execution_settings import thread_execution_mode
 from ..session_turns import ResultSink, SessionTurns
 from ..thread_marker import (
+    OUTCOME_ACTION,
     OUTCOME_ERROR,
+    OUTCOME_REVIEW,
+    OUTCOME_WAITING,
     family_code,
     mark_parent_thread_name,
     mark_spawned_thread_name,
+    thread_outcome,
 )
 from ..turn_ai import TurnAI
 from .attention import console_activity
@@ -49,7 +53,12 @@ if TYPE_CHECKING:
     from claude_code_core.account_router import AccountRouter, Failover
     from claude_code_core.attention_repo import AttentionRecorder
 
+    from .work_repo import WorkItemRepository
+
 logger = logging.getLogger(__name__)
+
+#: Marks that need the person even after they pressed Done.
+_NEEDS_PERSON = frozenset({OUTCOME_WAITING, OUTCOME_REVIEW, OUTCOME_ACTION, OUTCOME_ERROR})
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,8 +89,11 @@ class ConsoleSessionHost(SessionTurns):
         account_router: AccountRouter | None = None,
         attention_recorder: AttentionRecorder | None = None,
         events: Any = None,
+        work_repo: WorkItemRepository | None = None,
     ) -> None:
         self.frontend = frontend
+        # Where a person's Done lives; None leaves verdicts as they were given.
+        self._work_repo = work_repo
         # The core event bus: a new conversation is announced on it
         # (``conversation.started``) the way Discord announces a new thread.
         self._events = events
@@ -482,8 +494,10 @@ class ConsoleSessionHost(SessionTurns):
         result_sink: ResultSink | None = None,
         ai: TurnAI | None = None,
     ) -> None:
+        done_before = await self._done_at(surface.thread_key)
         try:
             await self._run(surface, prompt, result_sink=result_sink, ai=ai)
+            await self._keep_done(surface.thread_key, done_before)
         except Exception:
             if result_sink is not None:
                 await result_sink(None, "Console turn failed")
@@ -493,6 +507,35 @@ class ConsoleSessionHost(SessionTurns):
         finally:
             # What was live is in the transcript now.
             self.frontend.live.clear(surface.thread_key)
+
+    async def _done_at(self, thread_key: int) -> str | None:
+        if self._work_repo is None:
+            return None
+        try:
+            return await self._work_repo.done_at(thread_key)
+        except Exception:
+            logger.warning("console: could not read the verdict on %d", thread_key, exc_info=True)
+            return None
+
+    async def _keep_done(self, thread_key: int, done_before: str | None) -> None:
+        """A Done pressed during the turn that just ended also covers its last output (#2140).
+
+        The board reads a verdict older than the last message as stale. That is right
+        for a later turn or notification, but this turn was already running when the
+        person closed it. *done_before* is the verdict the turn started under: work
+        that starts after Done must surface. So must a question or a failure.
+        """
+        done_at = await self._done_at(thread_key)
+        if self._work_repo is None or done_at is None or done_at == done_before:
+            return
+        try:
+            conversation = await self.frontend.repo.get(thread_key)
+            if conversation is None or thread_outcome(conversation.name) in _NEEDS_PERSON:
+                return
+            await self._work_repo.extend_done(thread_key, done_at)
+        except Exception:
+            # The item then shows up as a candidate: a second look, nothing lost.
+            logger.warning("console: could not keep %d done", thread_key, exc_info=True)
 
     async def _run(
         self,

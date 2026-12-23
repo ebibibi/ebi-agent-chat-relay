@@ -430,6 +430,25 @@ class WorkItemRepository:
         await self._write(updated)
         return updated
 
+    async def done_at(self, thread_id: int) -> str | None:
+        """When a person last finished *thread_id*, or None while it is open."""
+        item = await self.get(thread_item_id(thread_id))
+        return item.updated_at if item is not None and item.state == STATE_DONE else None
+
+    async def extend_done(self, thread_id: int, done_at: str) -> bool:
+        """Let the Done given at *done_at* also cover everything written until now.
+
+        False when the item was reopened or changed since: a newer decision wins.
+        """
+        async with sqlite_pool.connect(self._db_path) as db:
+            cursor = await db.execute(
+                "UPDATE work_items SET updated_at = ?"
+                " WHERE id = ? AND state = ? AND updated_at = ?",
+                (now_timestamp(), thread_item_id(thread_id), STATE_DONE, done_at),
+            )
+            await db.commit()
+            return cursor.rowcount > 0
+
     async def move_pin(self, item_id: str, target_id: str, placement: str) -> None:
         """Move one pin relative to another under a write lock.
 
