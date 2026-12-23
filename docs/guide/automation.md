@@ -255,7 +255,7 @@ uv sync --extra api
 | DELETE | `/api/claims` | Release a claim (`resource`, `thread_id`, optional `force=true`) |
 | POST | `/api/threads/{thread}/board-snapshot` | Retrieve a [Console list shared with this thread](../console.md#test-menu-navigation-with-local-data) once over loopback. Send the thread’s `CCDB_BOARD_KEY` in `X-Board-Key` alongside any required API authentication. Returns 403 for a nonlocal request or invalid key and 404 for a missing, expired or consumed snapshot. |
 | POST | `/api/waits` | End the turn while CI runs: register a probe (`thread_id`, `argv`, `pending_exit_codes` and/or `done_values`, optional `interval_seconds`, `timeout_seconds`, `label`, `note`, `cwd`); the thread is resumed when it says done, times out, or fails 5 times in a row. 201 created, 200 when the same probe is already waiting, 429 over the limit, 503 when waits are off. See [docs/waits.md](../waits.md) |
-| GET | `/api/waits` | Active waits with their last probe result (optional `thread_id`) |
+| GET | `/api/waits` | Active waits with their last probe result (optional `thread_id`). `status=undeliverable` lists finished waits whose result never reached a conversation instead, with the reason in `delivery_error`; 400 for any other `status` except `active`. See [Undeliverable waits](../waits.md#undeliverable-waits) |
 | DELETE | `/api/waits/{id}` | Cancel a wait (with `thread_id`, only if that thread owns it) |
 | POST | `/api/threads/{thread_id}/message` | Relay a message from one session to another (`text`, `from_thread`, `mode`, `hop`) |
 | POST | `/api/threads/{thread_id}/candidate` | Propose closing a thread: a completion candidate (prefixes the title with `🏁`; idempotent). Only a human marks it done |
