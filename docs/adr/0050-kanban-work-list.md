@@ -28,6 +28,9 @@ status chips before grouping. Status is the default and follows chip order. Rend
 keyboard navigation, range selection and conversation details share one order.
 Keep global pin reordering in List, where adjacent pins are visible together.
 
+Standing conversations (the AI Lounge, Notifications) are feeds, not work. They
+stay in their strip above the columns, as in List, and no column counts them.
+
 ### Group by project or goal
 
 Remember the grouping in the browser. Sort project and goal columns by name

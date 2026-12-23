@@ -140,3 +140,21 @@ test('A missing goal title never exposes a machine ID or drops the card', async 
   await page.locator('.kanban-column h3', {hasText:'Adoption'}).waitFor();
   assert.deepEqual(await summary(page), [['Adoption',2,['a','b']], ['Unknown goal',1,['a']], ['No goal',2,['c','d']]]);
 });
+
+test('Standing conversations stay above the columns and out of their counts', async t => {
+  const app = await board(t);
+  const {page} = app;
+  await page.evaluate(() => {
+    state.items.push({id:'lounge', title:'AI Lounge', thread_id:'lounge', status:'standing', bucket:'standing', priority:2});
+    renderList();
+  });
+  const layout = () => page.evaluate(() => [...document.querySelectorAll('#list > *')]
+    .map(el => el.matches('.standing-group') ? '#standing' : el.matches('.kanban-track') ? '#columns' : el.dataset.itemId)
+    .filter(Boolean));
+  assert.deepEqual(await layout(), ['#standing', 'lounge', '#columns']);
+  assert.equal(await page.locator('.kanban-column .row').count(), 4);
+  await page.locator('.status-bar button').nth(1).click();
+  assert.deepEqual(await layout(), ['#standing', 'lounge', '#columns']);
+  await page.evaluate(() => setView('done'));
+  assert.deepEqual(await layout(), ['#columns']);
+});

@@ -500,7 +500,7 @@ function ungroupedRows() {
   const SF = window.ConsoleStatusFilter;
   const all = pinnedFirst(items);
   const bar = SF.bar(all);
-  if (ConsoleKanban.active()) return ConsoleKanban.rows(all, [window.ConsoleViews.bar(), wsBar, bar]);
+  if (ConsoleKanban.active()) return ConsoleKanban.rows(all, [window.ConsoleViews.bar(), wsBar, bar], strip);
   const rows = SF.active() ? pinnedFirst(SF.apply(items)) : all;
   const viewBar = window.ConsoleViews.bar();
   // The next move is the anchor of Focus, above pins and list filters alike.

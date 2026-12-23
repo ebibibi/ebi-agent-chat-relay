@@ -40,13 +40,13 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Send files to the agent | ✅ | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Receive files from the agent | ✅ | ✅ | ✅ |
 | Title the conversation | ✅ | ✅ | ➖ |
-| Group the current work list into status columns | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
+| Group the current work list into status, project or goal columns | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 
 - **Approve or deny a tool the agent asks for** on Console: ConsoleSurface.prompt_choice has no live buttons and returns None at once, so the prompt takes its default.
 - **Send files to the agent** on Teams: TeamsSessionHost passes only the message text; attached files are counted for attention but never reach the agent.
 - **Title the conversation** on Teams (n/a, `supports_thread_rename`): Teams reply chains have no name; the session card is retitled instead.
-- **Group the current work list into status columns** on Discord: Discord has no switch for the Console work list layout.
-- **Group the current work list into status columns** on Teams: Teams has no switch for the Console work list layout.
+- **Group the current work list into status, project or goal columns** on Discord: Discord has no switch for the Console work list layout.
+- **Group the current work list into status, project or goal columns** on Teams: Teams has no switch for the Console work list layout.
 
 ## Waits, schedules, notifications and triggers
 

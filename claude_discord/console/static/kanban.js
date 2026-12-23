@@ -83,7 +83,8 @@ window.ConsoleKanban = (() => {
     return result;
   }
 
-  function rows(all, bars) {
+  // `strip` holds the standing conversations: every list opens with them, and no chip counts them.
+  function rows(all, bars, strip) {
     const filter = window.ConsoleStatusFilter;
     const unique = new Map();
     for (const {item} of all) if (item && !unique.has(item.id)) unique.set(item.id, item);
@@ -91,7 +92,7 @@ window.ConsoleKanban = (() => {
     const track = h("li", {class: "kanban-track"});
     if (state.view === "focus") bars.push(window.ConsoleFocus.filters(),
       ...all.map(row => row.node).filter(node => node?.matches(".place-bar, .effort-bar")));
-    const result = [...controls(), ...bars.filter(Boolean).map(node => ({node})), {node: track}];
+    const result = [...controls(), ...bars.filter(Boolean).map(node => ({node})), ...strip, {node: track}];
     // Keep selection, Shift-click and keyboard navigation in the same order as the DOM.
     const seen = new Set();
     for (const {status, name, cards} of columns(items, filter.ORDER)) {
