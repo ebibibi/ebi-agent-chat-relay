@@ -27,8 +27,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import sqlite3
 import time
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from types import TracebackType
@@ -276,6 +277,8 @@ async def write(
 ) -> AsyncIterator[aiosqlite.Connection]:
     """Commit once on normal exit, including return. A failed lease rolls back pending work.
 
+    The write lock is held across every ``await`` in the block, so a stalled event loop
+    keeps other writers out. Prefer run_transaction() for a short write on a busy path.
     Use connect() for conditional commits or when the precise commit point matters.
     """
     async with connect(database, **kwargs) as db:
@@ -283,14 +286,45 @@ async def write(
         await db.commit()
 
 
+async def run_transaction[T](
+    database: str | os.PathLike[str], work: Callable[[sqlite3.Connection], T], **kwargs: Any
+) -> T:
+    """Run *work* and commit it in one step on the connection's own thread.
+
+    With ``await db.execute(...)`` followed by ``await db.commit()`` the write lock is held
+    until the event loop gets round to sending the commit. If the loop stalls in between,
+    every other writer waits and can time out with "database is locked". Here the lock is
+    released by the same thread that took it, whatever the loop is doing.
+
+    *work* runs outside the event loop thread: it must only use the connection it is given
+    and values that nobody else changes. If it raises, everything it did is rolled back.
+    """
+    async with connect(database, **kwargs) as db:
+
+        def transact() -> T:
+            conn = db._conn
+            try:
+                result = work(conn)
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
+            return result
+
+        # aiosqlite has no public way to run a function on its worker thread.
+        return await db._execute(transact)
+
+
 async def execute_write(
-    database: str | os.PathLike[str], sql: str, params: Iterable[Any] = ()
+    database: str | os.PathLike[str], sql: str, params: Iterable[Any] = (), **kwargs: Any
 ) -> int:
     """Commit one standalone statement and return its affected row count."""
-    async with connect(database) as db:
-        cursor = await db.execute(sql, params)
-        await db.commit()
-        return cursor.rowcount
+    bound: Any = params
+
+    def work(conn: sqlite3.Connection) -> int:
+        return conn.execute(sql, bound).rowcount
+
+    return await run_transaction(database, work, **kwargs)
 
 
 async def apply_schema(database: str | os.PathLike[str], schema: str) -> None:
