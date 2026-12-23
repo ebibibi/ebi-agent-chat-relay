@@ -46,6 +46,7 @@ from ..backend_settings import ALL_BACKENDS
 from ..decision_accept import Fallback, built_card
 from ..decision_request import BARE_MARK_NOTE, NO_CARD_WARNING
 from ..discord_ui.file_sender import send_file_blobs
+from ..listening import start_listener
 from ..lounge import length_hint
 from ..notice_kinds import Notice, NoticeError, parse_notice
 from ..relay import MODE_INTERRUPT, MODE_QUEUE, VALID_MODES, RelayGuard, build_relay_prompt
@@ -756,8 +757,9 @@ class ApiServer:
         """Start the API server."""
         self._runner = web.AppRunner(self.app, shutdown_timeout=STOP_GRACE_SECONDS)
         await self._runner.setup()
-        site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
-        await site.start()
+        await start_listener(
+            self._runner, self.host, self.port, name="the REST API", setting="API_PORT"
+        )
         logger.info("REST API started: http://%s:%d", self.host, self.port)
         await self._start_external_listener()
         # Ebi AI Console: its own listener, off unless CCDB_CONSOLE_PORT is set.
@@ -788,10 +790,13 @@ class ApiServer:
             return
         self._ext_runner = web.AppRunner(self.external_app, shutdown_timeout=STOP_GRACE_SECONDS)
         await self._ext_runner.setup()
-        ext_site = web.TCPSite(
-            self._ext_runner, self.ingest_host, self.ingest_port, reuse_address=True
+        await start_listener(
+            self._ext_runner,
+            self.ingest_host,
+            self.ingest_port,
+            name="the external ingest API",
+            setting="CCDB_INGEST_PORT",
         )
-        await ext_site.start()
         logger.info(
             "External ingest API started: http://%s:%d (ingest-only, token-gated)",
             self.ingest_host,

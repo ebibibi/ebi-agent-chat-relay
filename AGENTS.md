@@ -261,6 +261,7 @@ disagrees with the cell.
 claude_discord/          # Installable Python package
   __init__.py            # Public API exports
   cli.py                 # CLI entry point (ccdb setup/start commands)
+  listening.py           # Opens a listening port; names the port and the setting when it is taken
   main.py                # Standalone entry point (setup_bridge + custom cog loader)
   setup.py               # setup_bridge() — one-call Cog wiring
   cog_loader.py          # Dynamic custom Cog loader (CUSTOM_COGS_DIR / --cogs-dir)
