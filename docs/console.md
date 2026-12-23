@@ -135,7 +135,7 @@ chosen for you: "Auto" means "as currently set", and the summary names what that
 
 - **Never folded** (#1938): what the person reads rather than sets — the 🧠 context percentage on
   every row and in the header (on a phone it stays in the header row, percentage only) and the
-  usage strip (every backend on a wide screen; a phone folds it on its own, see above); parent
+  usage strip (every backend on a wide screen; on a phone it opens from its 📊 button, see above); parent
   mode (how work is split, not an LLM detail); the `/` command hint.
 - **Remembered per browser** (`localStorage`). A browser that never chose starts from the
   operator's default: `CCDB_CONSOLE_AI_DETAILS=open` starts open, as the Console did before;
@@ -549,13 +549,18 @@ restart there is nothing to press — exactly as nothing is waiting any more.
 A strip across the top of every screen shows how much each backend has left: per rate-limit
 window (5-hour, weekly, …) a bar, the percentage used and the time until it resets. Colours turn
 amber at 70% and red at 90%. A backend that is at its limit shows **⛔ back HH:MM** with the time
-remaining. On a phone the strip folds to the default backend (the one new conversations start
-with): a **+N ▾** button on the same row shows the others, **▴** folds them again. A wide screen
-always shows every backend; the thread view's AI details line does not fold the strip (#1938).
-Sign-in chips
-stay visible while folded, and so does any other backend that is nearly used up (a window at
-90% or more) or at its limit: it stays out with a ⚠ and a red outline until it recovers, and the
-**+N** counts only the backends still folded away. Every page load starts folded.
+remaining. On a phone the strip waits behind a **📊** button on the list header, so the list
+keeps the screen: tapping it shows every backend, and **▴** (or 📊 again) closes the strip. The
+button turns red with a dot while a backend is nearly used up (a window at 90% or more) or at its
+limit, or while a CLI needs signing in, so nothing urgent waits unseen. Every page load starts
+closed. A wide screen always shows every backend; the thread view's AI details line does not
+fold the strip (#1938).
+
+The rest of the list header is compact on a phone too: message search is a 🔍 button, and a
+filter button opens the filter with **show done** (and **save as view**) on a row of their own;
+it stays lit while a filter is on. The capture box shows one line until it is tapped; its options,
+Send and the Workspace picker come back then and stay while there is text, an attachment or a
+chosen Workspace.
 
 - **Claude**: the windows the CLI reports after every turn. A window whose reset time has passed
   reads as reset until the next turn refreshes it.
