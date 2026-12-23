@@ -115,7 +115,9 @@ question first: **"what do I do now?"**
 - **Capture work instantly** — write down a task and an agent starts on it right away, in a
   conversation the console owns (no chat app needed).
 - **Search, share, finish in bulk** — search inside conversations, copy thread links, and complete
-  several threads at once (a parent completes its children too).
+  several threads at once (a parent completes its children too), or go through what agents
+  believe is finished [one by one](docs/console.md#confirming-completion-candidates-one-by-one),
+  full screen, with a key or a swipe.
 - **[Board pages](docs/console-pages.md#board-pages-development-preview)** — turn on
   **🧪 Development preview → 🧩 Board pages** to see numbers, trees, text and links
   that agents or scripts publish as JSON via `PUT /api/pages/{slug}/board`.

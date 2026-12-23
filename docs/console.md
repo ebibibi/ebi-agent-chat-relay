@@ -301,6 +301,7 @@ Deadline: before the deletion on 11/17
   screen, never summarised); the first three of each kind show, the rest one click away:
   - **🏁 Finished? Confirm** — completion candidates, newest first: **✓ Complete** (the
     detail pane's finish, with the usual ✅ writeback) or **Keep going** with an optional note.
+    The header also offers [**🃏 Confirm one by one**](#confirming-completion-candidates-one-by-one).
   - **📭 Waiting without a request** — threads that wait on you (❓/👀/📋/⚠️) but whose agent
     wrote no request.
   - **⏸ Stopped** — top-level threads whose agent ended its turn without a marker, from the
