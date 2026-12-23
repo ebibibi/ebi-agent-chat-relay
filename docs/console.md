@@ -113,6 +113,8 @@ The view, the filter and the status chips still apply, and a card opens the same
 - Status columns follow the order and counts of the chips. Project and goal columns sort by name,
   with unassigned work last. A card linked to two goals appears in both columns.
 - The AI Lounge and Notifications stay above the columns.
+- On a desktop, scroll sideways at the bottom of the list pane, even halfway down a long column.
+  On a phone, swipe between columns.
 - Dragging or swiping a card changes nothing. Reorder pins in List.
 - Secretary, Goals and board pages keep their own layouts.
 
