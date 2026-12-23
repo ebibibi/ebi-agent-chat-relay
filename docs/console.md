@@ -519,6 +519,7 @@ already loaded, including open threads and the newest 50 archived threads per ch
 On screens 900 pixels wide or narrower, Recent initially shows up to 40 items. Tap **Show more**
 to reveal the next 40. The button shows how many items remain. Filtering searches the full
 loaded list, and keyboard navigation reveals more items as you move past the last visible row.
+The [Kanban layout](#kanban-layout-development-preview) shows every matching item at once.
 
 Within the other views items sort by priority (P0 first), then overdue, then due date, then whoever has
 waited longest.
