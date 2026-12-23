@@ -4,49 +4,41 @@ on:
   schedule:
     - cron: '0 3 * * 0'  # 毎週日曜3:00 UTC
   workflow_dispatch:       # 手動実行も可能
+    inputs:
+      dry_run:
+        description: Only list the branches, delete nothing
+        type: boolean
+        default: false
 
 jobs:
   cleanup:
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: write
+      pull-requests: read
 
     steps:
-      - name: Delete branches with merged/closed PRs
+      - uses: actions/checkout@v7
+
+      # The rules for what may be deleted are in the script.
+      - name: Delete branches of merged PRs
+        id: cleanup
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          # squash merge を使うと git branch --merged では検出できないため
-          # GitHub API で「マージ済み or クローズ済みの PR を持つブランチ」を削除する
-          PROTECTED="^(main|master|develop|release/)"
+          ARGS=(--repo "$GITHUB_REPOSITORY")
+          if [ "$DRY_RUN" = "true" ]; then ARGS+=(--dry-run); fi
+          python3 scripts/cleanup_merged_branches.py "${ARGS[@]}"
 
-          DELETED=0
-
-          # クローズ済み PR のブランチを取得して削除
-          for branch in $(gh api repos/${{ github.repository }}/pulls \
-              --method GET \
-              --field state=closed \
-              --field per_page=100 \
-              --paginate \
-              --jq '.[].head.ref' \
-              | grep -vE "$PROTECTED" \
-              | sort -u); do
-
-            # そのブランチが現在リモートに存在するか確認してから削除
-            if gh api "repos/${{ github.repository }}/git/refs/heads/$branch" \
-                --silent 2>/dev/null; then
-              echo "Deleting: $branch"
-              gh api "repos/${{ github.repository }}/git/refs/heads/$branch" \
-                --method DELETE
-              DELETED=$((DELETED + 1))
-            fi
-          done
-
-          echo "Deleted $DELETED branch(es)."
-
-          if [ "$DELETED" -gt 0 ]; then
-            curl -s -o /dev/null -w "%{http_code}" \
-              -H "Content-Type: application/json" \
-              -d "{\"content\": \"🧹 **Branch cleanup** — ${DELETED} merged/closed branch(es) deleted.\"}" \
-              "${{ secrets.DISCORD_WEBHOOK_URL }}"
-          fi
+      # Also after a partial failure: the branches that were deleted are still news.
+      - name: Notify Discord
+        if: always() && steps.cleanup.outputs.deleted > 0
+        env:
+          DELETED: ${{ steps.cleanup.outputs.deleted }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          curl -sS -o /dev/null -w "%{http_code}" \
+            -H "Content-Type: application/json" \
+            -d "{\"content\": \"🧹 **Branch cleanup** — ${DELETED} merged branch(es) deleted.\"}" \
+            "$DISCORD_WEBHOOK_URL"
