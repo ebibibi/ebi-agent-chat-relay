@@ -3,8 +3,9 @@ const assert = require('node:assert/strict');
 const {fixture, setup} = require('./console_board.cjs');
 
 async function board(t) {
-  const app = await setup(t, [fixture('a'), fixture('b', {status:'waiting'}),
-    fixture('c', {parent_id:'a'}), fixture('d', {status:'running'})]);
+  const app = await setup(t, [fixture('a', {project:'Zulu', tags:['goal:g1','goal:g2','goal:g1']}),
+    fixture('b', {status:'waiting', project:'Alpha', tags:['goal:g2']}),
+    fixture('c', {parent_id:'a', project:'Alpha', tags:['topic']}), fixture('d', {status:'running'})]);
   const {page} = app;
   let enabled = false;
   await page.route('**/preview/kanban', route => {
@@ -87,4 +88,55 @@ test('Swiping a single filtered column cannot finish a card', async t => {
   await touch('touchEnd');
   await page.waitForTimeout(350); // the list commits a swipe after its 200 ms animation
   assert.deepEqual(requests, []);
+});
+
+const groupBy = (page, name) => page.locator('.kanban-toggle').getByRole('button', {name, exact:true}).click();
+const summary = page => page.locator('.kanban-column').evaluateAll(cols => cols.map(col => [
+  col.querySelector('.kanban-cards').ariaLabel, Number(col.querySelector('h3 span').textContent),
+  [...col.querySelectorAll('.row')].map(row => row.dataset.itemId),
+]));
+
+test('Project columns sort by name, keep status icons and filter before grouping', async t => {
+  const {page} = await board(t);
+  await groupBy(page, 'Project');
+  assert.deepEqual(await summary(page), [['Alpha',2,['b','c']], ['Zulu',1,['a']], ['No project',1,['d']]]);
+  assert.equal(await page.locator('.kanban-column .st').count(), 4);
+  await page.locator('.status-bar button').nth(3).click();
+  assert.deepEqual(await summary(page), [['Alpha',1,['c']], ['Zulu',1,['a']]]);
+  await groupBy(page, 'List');
+  assert.equal(await page.locator('.kanban-toggle button').count(), 2);
+  await groupBy(page, 'Kanban');
+  await groupBy(page, 'Status');
+  assert.deepEqual(await page.locator('.kanban-column').evaluateAll(cs => cs.map(c=>c.dataset.status)), ['idle']);
+});
+
+test('Goal names survive reload, each goal counts a shared card once, and untagged work comes last', async t => {
+  const {page} = await board(t);
+  let reads = 0;
+  await page.route('**/api/goals', route => {
+    reads++;
+    return route.fulfill({json:{goals:[{id:'g1', title:'Launch'}, {id:'g2', title:'Adoption'}]}});
+  });
+  await groupBy(page, 'Goal');
+  const expected = [['Adoption',2,['a','b']], ['Launch',1,['a']], ['No goal',2,['c','d']]];
+  await page.locator('.kanban-column h3', {hasText:'Launch'}).waitFor();
+  assert.deepEqual(await summary(page), expected);
+  await page.evaluate(() => setView('idle'));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => state.selected), 'c');
+  assert.equal(reads, 1);
+  await page.reload();
+  await page.locator('.kanban-column h3', {hasText:'Launch'}).waitFor();
+  assert.deepEqual(await summary(page), expected);
+  await page.locator('.status-bar button').nth(1).click();
+  assert.deepEqual(await summary(page), [['Adoption',1,['b']]]);
+});
+
+test('A missing goal title never exposes a machine ID or drops the card', async t => {
+  const {page} = await board(t);
+  await page.route('**/api/goals', route => route.fulfill({json:{goals:[{id:'g2', title:'Adoption'}]}}));
+  await groupBy(page, 'Goal');
+  await page.locator('.kanban-column h3', {hasText:'Adoption'}).waitFor();
+  assert.deepEqual(await summary(page), [['Adoption',2,['a','b']], ['Unknown goal',1,['a']], ['No goal',2,['c','d']]]);
 });

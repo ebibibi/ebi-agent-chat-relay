@@ -635,3 +635,5 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 .kanban-cards .row { background-color: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 8px; }
 .kanban-cards .row:is(:hover, .sel) { border-color: var(--accent); }
 .kanban-cards .row .title { white-space: normal; overflow-wrap: anywhere; }
+.kanban-group { display: flex; gap: 6px; border-left: 1px solid var(--line); padding-left: 10px; }
+.kanban-column h3 { overflow-wrap: anywhere; }

@@ -100,3 +100,8 @@ Find 来期のパソコン更新候補を比較する in the parked column. Comp
 column counts with the status chips, then tap the parked chip to isolate it.
 Clear the filter with すべて and swipe between columns on a phone. Open a card,
 return to リスト and turn the preview off. The layout buttons disappear.
+
+Switch to プロジェクト and find the parked request under 端末管理. Switch to
+目標 to see cards with explicit goal tags under their goal names and untagged
+cards under 目標なし. Select a status chip, reload, then clear the filter.
+The grouping stays selected and the column counts follow the filter.

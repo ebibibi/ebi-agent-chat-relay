@@ -5,24 +5,82 @@ window.ConsoleKanban = (() => {
   const key = "console.layout";
   let chosen = false;
   try { chosen = localStorage.getItem(key) === "kanban"; } catch { /* session only */ }
+  const groupKey = "console.kanban.group";
+  const modes = ["status", "project", "goal"];
+  let mode = "status";
+  try {
+    const saved = localStorage.getItem(groupKey);
+    if (modes.includes(saved)) mode = saved;
+  } catch { /* session only */ }
   const available = () => window.ConsoleDevPreview?.enabled("kanban") &&
     state.view !== window.ConsoleSecretary.VIEW && !window.ConsoleBoards.active();
   const active = () => chosen && available();
 
+  const ja = () => LANG === "ja";
+
   function controls() {
     if (!available()) return [];
-    const button = (value, label) => h("button", {
-      type: "button", class: "chip" + (chosen === value ? " on" : ""),
-      "aria-pressed": String(chosen === value), text: label,
-      onclick: () => {
-        chosen = value;
-        try { localStorage.setItem(key, value ? "kanban" : "list"); } catch { /* session only */ }
-        renderList();
-      },
+    const chip = (label, pressed, onclick) => h("button", {
+      type: "button", class: "chip" + (pressed ? " on" : ""),
+      "aria-pressed": String(pressed), text: label, onclick,
     });
+    function select(layout, group) {
+      chosen = layout;
+      mode = group;
+      try {
+        localStorage.setItem(key, chosen ? "kanban" : "list");
+        localStorage.setItem(groupKey, mode);
+      } catch { /* session only */ }
+      renderList();
+    }
+    const labels = ja() ? ["ステータス", "プロジェクト", "目標"] : ["Status", "Project", "Goal"];
     return [{node: h("li", {class: "place-bar kanban-toggle"},
-      button(false, LANG === "ja" ? "リスト" : "List"),
-      button(true, LANG === "ja" ? "カンバン" : "Kanban"))}];
+      chip(ja() ? "リスト" : "List", !chosen, () => select(false, mode)),
+      chip(ja() ? "カンバン" : "Kanban", chosen, () => select(true, mode)),
+      chosen ? h("div", {class: "kanban-group", role: "group", "aria-label": ja() ? "列の分け方" : "Group by"},
+        modes.map((value, i) => chip(labels[i], mode === value, () => select(true, value)))) : null)}];
+  }
+
+  // Reuse the Goals API. A render during a request must not start another one.
+  let goals = new Map(), loading = false, refreshAt = 0;
+  async function loadGoals() {
+    if (loading || Date.now() < refreshAt) return;
+    loading = true;
+    try {
+      const data = await api("/goals");
+      goals = new Map(data.goals.map(g => [g.id, g.title]));
+    } catch { /* Keep the last known names if offline. */ }
+    finally { loading = false; refreshAt = Date.now() + 60000; }
+    if (active() && mode === "goal") renderList();
+  }
+
+  function columns(items, order) {
+    if (mode === "status") return order.map(status => ({
+      status, name: T.st[status], cards: items.filter(item => item.status === status),
+    })).filter(group => group.cards.length);
+
+    const byGoal = mode === "goal";
+    const none = byGoal ? (ja() ? "目標なし" : "No goal") : (ja() ? "プロジェクトなし" : "No project");
+    const unknown = ja() ? "目標名不明" : "Unknown goal";
+    const groups = new Map();
+    for (const item of items) {
+      const keys = byGoal
+        ? (item.tags || []).filter(tag => tag.startsWith("goal:")).map(tag => tag.slice(5)).filter(Boolean)
+        : [item.project?.trim() || null];
+      for (const id of new Set(keys.length ? keys : [null])) {
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(item);
+      }
+    }
+    const unassigned = groups.get(null);
+    groups.delete(null);
+    if (byGoal && groups.size) loadGoals();
+    const result = [...groups].map(([id, cards]) => ({
+      name: byGoal ? goals.get(id) || unknown : id, cards,
+    }));
+    result.sort((a, b) => a.name.localeCompare(b.name, LANG, {numeric:true}));
+    if (unassigned) result.push({name: none, cards: unassigned});
+    return result;
   }
 
   function rows(all, bars) {
@@ -35,15 +93,18 @@ window.ConsoleKanban = (() => {
       ...all.map(row => row.node).filter(node => node?.matches(".place-bar, .effort-bar")));
     const result = [...controls(), ...bars.filter(Boolean).map(node => ({node})), {node: track}];
     // Keep selection, Shift-click and keyboard navigation in the same order as the DOM.
-    for (const status of filter.ORDER) {
-      const cards = items.filter(item => item.status === status);
-      if (!cards.length) continue;
-      const column = h("ul", {class: "kanban-cards", "aria-label": T.st[status]});
+    const seen = new Set();
+    for (const {status, name, cards} of columns(items, filter.ORDER)) {
+      const column = h("ul", {class: "kanban-cards", "aria-label": name});
       track.append(h("section", {class: "kanban-column", "data-status": status},
-        h("h3", {}, STATUS_ICON[status] || "·", " ", T.st[status],
+        h("h3", {}, status ? (STATUS_ICON[status] || "·") + " " : null, name,
           h("span", {text: String(cards.length)})), column));
       // Pin positions are global. Only the list presents their reorder controls.
-      for (const item of cards) result.push({item, depth: 0, column});
+      for (const item of cards) {
+        // Keyboard selection is by ID. Repeating it would trap the cursor in a loop.
+        result.push({item, depth: 0, column, repeated: seen.has(item.id)});
+        seen.add(item.id);
+      }
     }
     return result;
   }

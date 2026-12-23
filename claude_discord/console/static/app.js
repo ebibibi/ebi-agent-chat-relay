@@ -1612,7 +1612,7 @@ function syncCapture() {
 }
 
 function move(delta) {
-  const rows = visibleRows().filter((r) => r.item);
+  const rows = visibleRows().filter((r) => r.item && !r.repeated);
   if (!rows.length) return;
   let i = rows.findIndex((r) => r.item.id === state.selected);
   i = i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + delta));
