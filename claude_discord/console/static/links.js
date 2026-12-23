@@ -45,6 +45,8 @@ window.ConsoleLinks = (() => {
     if (!state.byId.has(target.id)) { toast(L().missing); syncHash(); return; }
     // A popped-out window keeps its thread; another one goes to the main window (solo.js).
     if (window.ConsoleSolo.active()) { window.ConsoleSolo.redirect(target.id); return; }
+    // A link followed inside a note: pushState fires no hashchange, so the viewer would stay on top.
+    if (push && !window.ConsoleNotes.leave()) return;
     if (push) history.pushState(null,'',`#${target.view}/${target.id}`);
     state.view=target.view;
     await openItem(target.id);
@@ -58,7 +60,11 @@ window.ConsoleLinks = (() => {
       // Open in place: following the href itself would drop the query (and its token).
       if (path!==null && window.ConsoleNotes) { event.preventDefault(); window.ConsoleNotes.open(path); return; }
       const board=window.ConsoleBoards.route(anchor.href);
-      if (board) { event.preventDefault(); window.ConsoleBoards.open(board,true); return; }
+      if (board) {
+        event.preventDefault();
+        if (window.ConsoleNotes.leave()) window.ConsoleBoards.open(board,true);
+        return;
+      }
       const target=route(anchor.href);
       if (!target) return;
       event.preventDefault();

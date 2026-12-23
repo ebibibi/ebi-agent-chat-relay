@@ -18,7 +18,8 @@ async function launch(t, server) {
     const asset = staticAsset(p);
     if (asset) return route.fulfill(asset);
     let data = {}, status = 200;
-    if (p.endsWith('/board')) data = {items:[],slots:{},places:[]};
+    if (p.endsWith('/board')) data = {items: server.items || [],slots:{},places:[]};
+    else if (p.endsWith('/messages')) data = {messages: []};
     else if (p.endsWith('/workspace/note/ask')) {
       server.asks.push(JSON.parse(route.request().postData()));
       data = {item:{id:'t42'}}; status = 201;
@@ -104,4 +105,43 @@ test('Ask AI while the editor has no changes closes it and opens the box', {time
   await page.locator('.note-ask-btn').click();
   await page.locator('.note-ask-text').waitFor();
   assert.equal(await page.locator('.note-edit').count(), 0);
+});
+
+test('Opening a thread from a note closes the note and shows the thread', {timeout: 30000}, async t => {
+  const thread = {id: 't42', thread_id: '42', title: 'Site work', status: 'running', bucket: 'me', priority: 2};
+  const server = {revision: 'r1', text: '# Site\nstate\n\n[in the text](/#focus/t42)', asks: [], items: [thread],
+    threads: [{id: 't42', title: 'Site work', status: 'running', running: true}]};
+  const page = await launch(t, server);
+  const viewer = page.locator('#note-viewer');
+  await page.goto('http://console.test/#focus');
+  await page.evaluate((p) => window.ConsoleNotes.open(p), NOTE);
+
+  // The Open button in the thread list above the note.
+  await page.locator('.note-ask-threads a').click();
+  await viewer.waitFor({state: 'hidden'});
+  await page.waitForFunction(() => state.open === 't42' && location.hash === '#focus/t42');
+  assert.equal(await page.evaluate(() => window.ConsoleNotes.isOpen()), false);
+  assert.ok(await page.locator('#msgs').isVisible());
+
+  // The browser's Back returns to the note; a thread link in its text behaves the same.
+  await page.goBack();
+  await page.locator('.note-content a').click();
+  await viewer.waitFor({state: 'hidden'});
+  assert.equal(await page.evaluate(() => location.hash), '#focus/t42');
+
+  // Unsaved edits are kept unless the person agrees to drop them.
+  await page.goBack();
+  await page.locator('.note-content').waitFor();
+  await page.locator('.note-edit-btn').click();
+  await page.locator('.note-edit textarea').first().fill('[link](/#focus/t42) unsaved');
+  const link = page.locator('.note-edit a[href$="#focus/t42"]');
+  await link.waitFor();
+  page.once('dialog', (d) => d.dismiss());
+  await link.click();
+  assert.equal(await viewer.isVisible(), true);
+  assert.equal(await page.evaluate(() => location.hash.startsWith('#note/')), true);
+  page.once('dialog', (d) => d.accept());
+  await link.click();
+  await viewer.waitFor({state: 'hidden'});
+  assert.equal(await page.evaluate(() => location.hash), '#focus/t42');
 });

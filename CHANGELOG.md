@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **↗ Open** in the note viewer, and any link to a conversation or board inside a note, closes the
+  note and shows what was opened. It used to open behind the note (#2332).
+- **📝 Note** under "From Ebi Workspace" opens the note from its beginning instead of scrolling to
+  the task list. The task's line stays marked and **✏️ Edit** still starts there (#2332).
+
 ## [6.0.0] - 2026-12-21
 
 See the [upgrade guide](docs/releases/v6.0.0.md) for storage, defaults and rollback.
