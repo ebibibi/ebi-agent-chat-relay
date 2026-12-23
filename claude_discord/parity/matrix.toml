@@ -198,6 +198,15 @@ console = { status = "yes" }
 teams = { status = "yes", via = "/api/spawn with a Teams channel id as channel_id" }
 
 [[capability]]
+id = "deferred-start"
+title = "Reply to a conversation opened with auto_start: false"
+area = "automation"
+scenario = "deferred_start"
+discord = { status = "yes", via = "reply in the thread; the agent also gets the first post" }
+console = { status = "yes", via = "reply box; the agent also gets the first post" }
+teams = { status = "gap", issue = 2389, reason = "the agent gets the reply alone: the Teams host keeps no transcript to read the first post from" }
+
+[[capability]]
 id = "outcome-markers"
 title = "Mark the outcome (candidate, waiting, review, action)"
 area = "automation"

@@ -1018,7 +1018,9 @@ The scheduler, waits and the control-plane API keep running. `/api/spawn` and
 ignored. Ingest still requires its dedicated bearer token. Spawned children inherit
 the saved child AI preferences, and their parent link is stored before the first
 turn starts. Attachments and seed messages remain in the conversation even with
-`auto_start=false`. Native history is available through
+`auto_start=false`. The first reply to such a conversation starts the agent with the
+reply and, marked as background, what was posted before it (up to 80,000 characters);
+later replies go alone. Native history is available through
 `GET /api/threads/{thread_id}/messages`, and relays use the native session host.
 Pending Console turns resume after restart without waiting for a Discord ready event.
 

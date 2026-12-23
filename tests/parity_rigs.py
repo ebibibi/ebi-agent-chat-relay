@@ -167,6 +167,7 @@ class _DiscordBot:
         thread.owner_id = BOT_USER_ID
         self.posted[thread.id] = []
         thread.send = AsyncMock(side_effect=self._recorder(thread.id))
+        thread.history = self._history(thread.id)
 
         async def edit(**fields: Any) -> MagicMock:
             if "name" in fields:
@@ -188,6 +189,18 @@ class _DiscordBot:
             return message
 
         return send
+
+    def _history(self, thread_id: int) -> Any:
+        """What the bot posted, oldest first (the rig does not record human messages)."""
+
+        async def history(**_: object) -> Any:
+            for text in list(self.posted[thread_id]):
+                message = MagicMock(spec=discord.Message)
+                message.author = SimpleNamespace(bot=True)
+                message.content = text
+                yield message
+
+        return history
 
     def get_channel(self, channel_id: int) -> Any:
         return self.channels.get(channel_id)

@@ -15,9 +15,13 @@ cache it.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING
 
 from .messages import is_machine_author
+
+if TYPE_CHECKING:
+    from .conversations import ConsoleMessage
 
 STARTED_BY_HUMAN = "human"
 STARTED_BY_AUTO = "auto"
@@ -25,8 +29,17 @@ STARTED_BY_AUTO = "auto"
 #: How many opening messages are read per thread: enough to step over the preamble.
 OPENING_MESSAGES = 4
 
+#: How many messages are read to find what was posted before the agent first ran.
+UNSTARTED_MESSAGES = 200
+
+#: What the Console posts when a turn could not run at all.
+TURN_FAILED_TEXT = "⚠️ The turn could not run. See the bot log."
+
 #: The author a spawned conversation's first prompt is stored under (``console/host.py``).
 SPAWN_AUTHOR = "agent session"
+
+#: The author the Workspace instructions sent with a person's message are stored under.
+BRIEF_AUTHOR = "Ebi Workspace"
 
 # Bot posts that come before the prompt without being it: the context links the relay
 # attaches to a new thread, a restart notice, Discord subtext status lines.
@@ -50,3 +63,28 @@ def started_by(opening: Iterable[tuple[str, bool, str]]) -> str | None:
             return STARTED_BY_AUTO
         return STARTED_BY_HUMAN
     return None
+
+
+def posts_before_first_turn(messages: Sequence[ConsoleMessage]) -> str | None:
+    """What was posted before anybody replied, or None when an agent already ran here.
+
+    *messages* is the start of the transcript. A session record alone cannot tell: ``/clear``
+    deletes it, and a cleared conversation must start fresh. So an agent's answer, before or
+    after the first reply, means the agent has run. A turn that failed to start is no answer:
+    the next reply still needs the posts. Who answered is not compared with a name: a
+    conversation carried over from Discord has the bot's name there.
+    """
+    posts: list[str] = []
+    replied = False
+    for message in messages:
+        if message.content == TURN_FAILED_TEXT or (
+            message.is_bot and message.author == BRIEF_AUTHOR
+        ):
+            continue
+        if not message.is_bot and message.author != SPAWN_AUTHOR:
+            replied = True
+        elif message.is_bot and (replied or message.model):
+            return None
+        elif not replied:
+            posts.append(message.content)
+    return "\n\n".join(posts) or None
