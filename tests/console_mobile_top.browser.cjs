@@ -1,5 +1,6 @@
 // On a phone the tools above the list fold so the list keeps most of the screen: the capture box
-// shows one line until it is used and the filter shares a row with "show done". Nothing is removed: a tap on the box brings back
+// shows one line until it is used; search, the filter and AI usage are icons on the header row
+// that open what they stand for (the filter with "show done" beside it). Nothing is removed: a tap on the box brings back
 // its options, Send and the Workspace picker, and they stay while there is something to send.
 // Wide screens keep every row open.
 const {test}=require('node:test');
@@ -31,7 +32,7 @@ async function open(t,width){
  });
  await page.goto('http://console.test/?lang=ja#ai');
  await page.locator('#workspace-capture select').waitFor({state:'attached'});
- await page.locator('#usage .u-name').nth(2).waitFor();
+ await page.locator('#usage .u-name').nth(2).waitFor({state:'attached'});
  return page;
 }
 const shown=(page,sel)=>page.locator(sel).first().isVisible();
@@ -40,12 +41,53 @@ async function outside(page){await page.locator('#view-title').click();}
 test('phone: the list starts in the upper part of the screen',async t=>{
  const page=await open(t,390);
  const top=await page.locator('#list').evaluate(e=>e.getBoundingClientRect().top);
- assert.ok(top<=320,`the list starts at ${top}px of 844`);
+ assert.ok(top<=200,`the list starts at ${top}px of 844`);
+ // Search, filter and usage are icons on the header row; one row is all the header takes.
+ const head=await page.locator('.list-head').boundingBox();
+ assert.ok(head.height<=64,`the header is one row (${head.height}px)`);
+ const search=page.locator('#search-messages');
+ assert.equal(await search.textContent(),'本文も検索','the search button keeps its name for screen readers');
+ for(const sel of ['#search-messages','#filter-toggle','.usage-icon','#find-thread']){
+  const box=await page.locator(sel).boundingBox();
+  assert.ok(box.width>=40&&box.height>=40&&box.width<=56,`${sel} is a ${box.width}x${box.height} icon`);
+ }
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'nothing overflows sideways');
+});
+
+test('phone: the filter opens from its icon, with "show done" beside it',async t=>{
+ const page=await open(t,390);
+ const toggle=page.locator('#filter-toggle');
+ assert.equal(await shown(page,'#filter'),false);
+ assert.equal(await shown(page,'#hide-done'),false);
+ assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+ await toggle.tap();
+ assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+ assert.ok(await page.locator('#filter').evaluate(e=>e===document.activeElement),'the filter takes the focus');
  const [filter,done]=await Promise.all([page.locator('#filter').boundingBox(),page.locator('#hide-done').boundingBox()]);
  assert.ok(Math.abs(filter.y-done.y)<filter.height,'the filter and "show done" share a row');
  assert.ok(filter.height>=40&&done.height>=40,'tap targets keep their height');
- assert.equal(await page.locator('#usage .u-name').count(),3,'the used-up backend still shows while folded');
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'nothing overflows sideways');
+ await page.locator('#filter').fill('作業 1');
+ const title=await page.locator('#view-title').boundingBox();
+ assert.ok(title.width>=100,`the title keeps its room while "save as view" is offered (${title.width}px)`);
+ await toggle.tap();
+ assert.equal(await shown(page,'#filter'),false,'the icon closes it again');
+ assert.equal(await page.locator('#filter').inputValue(),'作業 1','closing keeps the filter');
+ assert.equal(await toggle.evaluate(e=>getComputedStyle(e).color),'rgb(122, 162, 255)','the icon shows that a filter is on');
+});
+
+test('phone: AI usage is an icon that opens the strip, marked when a backend is used up',async t=>{
+ const page=await open(t,390);
+ const icon=page.locator('.usage-icon');
+ assert.equal(await shown(page,'#usage'),false,'the strip waits behind its icon');
+ assert.match(await icon.getAttribute('class'),/\balert\b/,'a used-up backend marks the icon');
+ assert.equal(await icon.getAttribute('aria-expanded'),'false');
+ await icon.tap();
+ assert.equal(await shown(page,'#usage'),true);
+ assert.equal(await page.locator('#usage .u-name').count(),4,'every backend shows once opened');
+ assert.equal(await icon.getAttribute('aria-expanded'),'true');
+ await page.locator('#usage .u-toggle').tap();
+ assert.equal(await shown(page,'#usage'),false,'the strip closes from inside too');
+ assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--usage-h').trim()),'0px');
 });
 
 test('phone: the capture box opens when used and stays open while there is something to send',async t=>{
@@ -74,6 +116,10 @@ test('phone: the capture box opens when used and stays open while there is somet
 
 test('wide screen: every row above the list stays open',async t=>{
  const page=await open(t,1280);
- for(const sel of ['#capture-send','#capture-start','#workspace-capture select'])
+ for(const sel of ['#capture-send','#capture-start','#workspace-capture select','#filter','#hide-done','#usage'])
   assert.equal(await shown(page,sel),true,`${sel} is shown without a tap`);
+ for(const sel of ['#filter-toggle','.usage-icon'])
+  assert.equal(await shown(page,sel),false,`${sel} is for phones`);
+ assert.equal(await page.locator('#usage .u-name').count(),4);
+ assert.ok((await page.locator('#search-messages').boundingBox()).width>60,'search keeps its label');
 });

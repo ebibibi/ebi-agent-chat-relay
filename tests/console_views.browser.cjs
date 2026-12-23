@@ -34,6 +34,7 @@ test('a rule saved as a view selects threads across lists', {timeout: 30000}, as
   await page.evaluate(() => setView('recent'));
   // Typing a rule narrows the list and offers to save it.
   assert.equal(await page.locator('#save-view').isHidden(), true);
+  if (await page.locator('#filter-toggle[aria-expanded=false]').isVisible()) await page.locator('#filter-toggle').click(); // phone: the filter is behind its icon
   await page.fill('#filter', 'tag:teams-exporter');
   await page.waitForFunction(() => document.querySelectorAll('#list .row').length === 3);
   await page.locator('#save-view').click();
@@ -100,6 +101,7 @@ for (const width of [1440, 390]) test(`tag views are automatic and survive refre
   assert.equal(await page.locator('#list .row').filter({hasText:'t4'}).count(), 0);
   assert.equal(await nav.getByRole('button', {name:'Teams 返信の下書き 2', exact:true}).getAttribute('aria-current'), 'page');
   assert.equal(await page.locator('.view-bar button').count(), 0); // automatic tags cannot be deleted as saved views
+  if (await page.locator('#filter-toggle[aria-expanded=false]').isVisible()) await page.locator('#filter-toggle').click(); // phone: the filter is behind its icon
   await page.fill('#filter', 'title:t1');
   await page.waitForFunction(() => document.querySelectorAll('#list .row').length === 1);
   await page.fill('#filter', '');

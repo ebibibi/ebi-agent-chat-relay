@@ -56,9 +56,17 @@
   .backend-picker .bp-custom { min-height: 44px; font-size: 16px; }
   .list-head { flex-wrap: wrap; gap: 6px; padding: 8px; }
   .list-head h1 { flex: 1; }
-  /* The filter shares its row with "show done" instead of taking one of its own. */
+  /* One header row: search, find, the filter and AI usage (usage.js) are icons. The filter icon
+     opens the filter with "show done" beside it on a row of their own, and is lit while a filter is on. */
+  .list-head h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .list-head :is(#search-messages, #find-thread, #filter-toggle, .usage-icon) { flex: none; min-width: 44px; height: 44px; padding: 0 6px; }
+  .list-head #search-messages { font-size: 0; }
+  .list-head #search-messages::before { content: "🔍"; font-size: 18px; }
   .list-head .filter { order: 5; flex: 1 1 160px; min-width: 0; font-size: 16px; min-height: 40px; }
   .list-head .hide-done { order: 6; min-height: 40px; }
+  .list-head #save-view { order: 7; min-height: 40px; }
+  .list-head:has(#filter-toggle[aria-expanded=false]) :is(.filter, .hide-done, #save-view) { display: none; }
+  .list-head:has(.filter:not(:placeholder-shown)) #filter-toggle { color: var(--accent); }
   /* The capture box is one line until it is used (mobile.js adds .open); typed text keeps it open. */
   .list-pane:has(.capture:not(.open) #capture-input:placeholder-shown) :is(.workspace-capture, .capture-actions) { display: none; }
   .capture:not(.open) #capture-input:placeholder-shown { min-height: 40px; height: 40px; }

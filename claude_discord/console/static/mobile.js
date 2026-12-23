@@ -193,6 +193,19 @@ window.ConsoleMobile = (() => {
     if (!waiting) form.classList.remove('open');
   }
   document.addEventListener('focusin', captureFold);
+  // The filter icon (phone only, mobile.css) opens and closes the filter row; closing keeps the text.
+  const filterToggle = document.getElementById('filter-toggle');
+  const filterLabel = () => {
+    const label = document.documentElement.lang === 'ja' ? '絞り込み' : 'Filter';
+    filterToggle.title = label; filterToggle.setAttribute('aria-label', label);
+  };
+  filterToggle?.addEventListener('click', () => {
+    const open = filterToggle.getAttribute('aria-expanded') !== 'true';
+    filterToggle.setAttribute('aria-expanded', String(open));
+    if (open) document.getElementById('filter').focus();
+  });
+  // After app.js has set the page language.
+  if (filterToggle) { document.addEventListener('DOMContentLoaded', filterLabel); window.addEventListener('console-language-change', filterLabel); }
   document.addEventListener('pointerdown', captureFold);
   viewport();
   return {layout};

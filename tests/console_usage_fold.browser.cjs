@@ -1,6 +1,5 @@
-// On a phone the usage strip folds to the default backend: the others sit behind a +N toggle on
-// the same row, a sign-in chip stays out, changing the default re-folds, and a backend that is
-// nearly used up stays out, outlined, even while folded. Wide screens always show every backend,
+// On a phone the usage strip waits behind a 📊 icon on the list header, which turns red while a
+// CLI needs signing in or a backend is nearly used up; opened, it shows every backend. Wide screens always show every backend,
 // whether the Auto line (aifold.js) is folded or open (#1938).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -27,7 +26,7 @@ for(const [width,height] of [[1280,800],[390,844]])test(`usage fold ${width}x${h
  await page.goto('http://console.test/?lang=en');
  const names=()=>page.locator('#usage .u-be:not(.cl-chip) .u-name').evaluateAll(e=>e.map(x=>x.firstChild.textContent));
  const toggle=page.locator('#usage .u-toggle');
- await page.locator('#usage .cl-chip').waitFor();
+ await page.locator('#usage .cl-chip').waitFor({state:'attached'});
  if(width>=900){
   await page.waitForFunction(()=>document.querySelectorAll('#usage .u-be:not(.cl-chip) .u-name').length===3);
   assert.equal(await page.evaluate(()=>ConsoleAiFold.isOpen()),false,'the Auto line is folded');
@@ -37,44 +36,23 @@ for(const [width,height] of [[1280,800],[390,844]])test(`usage fold ${width}x${h
   assert.deepEqual(await names(),['Claude','Codex','Antigravity']);
   return;
  }
- await page.waitForFunction(()=>document.querySelectorAll('#usage .u-be:not(.cl-chip) .u-name').length===1);
- assert.deepEqual(await names(),['Claude']);
- assert.equal(await toggle.textContent(),'+2 ▾');
- assert.equal(await toggle.getAttribute('aria-expanded'),'false');
- assert.equal(await page.locator('#usage .cl-chip').count(),1,'a sign-in chip is not folded away');
- // The toggle shares the default backend's row instead of taking one of its own.
- const [be,tg]=await Promise.all([page.locator('#usage .u-be:not(.cl-chip)').first().boundingBox(),toggle.boundingBox()]);
- assert.ok(tg.y<be.y+be.height,'toggle sits beside the folded backend');
- await toggle.click();
- assert.deepEqual(await names(),['Claude','Codex','Antigravity']);
- assert.equal(await toggle.textContent(),'▴');
- await toggle.click();
- assert.deepEqual(await names(),['Claude']);
- // Keyboard and screen-reader users stay on the toggle through its own re-render and the
- // periodic one, instead of being dropped to the top of the page.
+ // Phone: the strip waits behind the 📊 icon on the list header.
+ const icon=page.locator('.usage-icon');
+ await icon.waitFor();
+ assert.equal(await page.locator('#usage').isVisible(),false);
+ assert.equal(await icon.getAttribute('aria-expanded'),'false');
+ assert.match(await icon.getAttribute('class'),/\balert\b/,'a CLI that needs signing in marks the icon');
+ await icon.click();
+ assert.deepEqual(await names(),['Claude','Codex','Antigravity'],'opened, every backend shows');
+ assert.equal(await page.locator('#usage .cl-chip').count(),1,'with the sign-in chip');
+ assert.equal(await icon.getAttribute('aria-expanded'),'true');
+ // Keyboard and screen-reader users stay on the close button through its own re-render.
  const onToggle=()=>page.evaluate(()=>document.activeElement?.classList.contains('u-toggle'));
- await toggle.focus();await page.keyboard.press('Space');
- assert.equal(await toggle.textContent(),'▴');
- assert.equal(await onToggle(),true,'focus stays on the toggle after it re-renders');
+ await toggle.focus();
  await page.evaluate(()=>window.dispatchEvent(new Event('resize')));
  assert.equal(await onToggle(),true,'focus survives a periodic re-render');
- // A new default re-folds the strip around it, even while it is expanded.
- def='codex';
- await page.evaluate(()=>window.ConsoleBackend.loadDefaults());
- assert.deepEqual(await names(),['Codex']);
- assert.equal(await toggle.textContent(),'+2 ▾');
- assert.equal(await toggle.getAttribute('aria-expanded'),'false');
- // A non-default backend at 90% or more stays out while folded, outlined; the others stay folded.
- agy=.95;
- await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
- await page.waitForFunction(()=>document.querySelectorAll('#usage .u-be.alert').length===1);
- assert.deepEqual(await names(),['Codex','Antigravity']);
- assert.equal(await toggle.textContent(),'+1 ▾');
- assert.equal(await page.locator('#usage .u-be.alert .u-name').evaluate(e=>e.firstChild.textContent),'Antigravity');
- // Once it recovers it folds away again.
- agy=.5;
- await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
- await page.waitForFunction(()=>document.querySelectorAll('#usage .u-be.alert').length===0);
- assert.deepEqual(await names(),['Codex']);
- assert.equal(await toggle.textContent(),'+2 ▾');
+ await page.keyboard.press('Space');
+ assert.equal(await page.locator('#usage').isVisible(),false,'the close button closes the strip');
+ assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--usage-h').trim()),'0px');
+ // A used-up backend marking the icon is covered by console_mobile_top.browser.cjs.
 });

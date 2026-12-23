@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Console on a phone: the list keeps more of the screen** — the capture box shows one line until it is tapped (its options, Send and the Workspace picker come back then, and stay while there is text, an attachment or a chosen Workspace), and the filter shares a row with "show done". At 390×844 the list now starts at 303px instead of 463px. Wide screens are unchanged.
+- **Console on a phone: the list keeps more of the screen** — the capture box shows one line until it is tapped (its options, Send and the Workspace picker come back then, and stay while there is text, an attachment or a chosen Workspace). Search, the filter and AI usage become icons on the header row: the filter icon opens the filter with "show done" beside it and stays lit while a filter is on, and the 📊 icon opens the usage strip and turns red while a backend is nearly used up or a CLI needs signing in. At 390×844 the list now starts at 118px instead of 463px. Wide screens are unchanged.
 
 - Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on
   for everyone, since 6.0. Switch its layout on the Goals page (#2342).

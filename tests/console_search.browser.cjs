@@ -23,6 +23,7 @@ test('message search shows safe snippets, ignores stale requests and resumes the
   });
   await page.goto('http://console.test/#focus');
   await page.waitForFunction(()=>state.items.length===1);
+  if (await page.locator('#filter-toggle[aria-expanded=false]').isVisible()) await page.locator('#filter-toggle').click(); // phone: the filter is behind its icon
   await page.locator('#filter').fill('migration');
   await page.locator('#search-messages').click();
   await page.locator('.search-result').waitFor();
