@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   note and shows what was opened. It used to open behind the note (#2332).
 - **📝 Note** under "From Ebi Workspace" opens the note from its beginning instead of scrolling to
   the task list. The task's line stays marked and **✏️ Edit** still starts there (#2332).
+- A decision card that arrives while you are at the end of a conversation stays in view with its
+  buttons. On a wide screen the opening side panel used to push it below the fold (#2299).
 
 ## [6.0.0] - 2026-12-21
 
