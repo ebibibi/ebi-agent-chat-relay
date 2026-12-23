@@ -57,8 +57,9 @@ Executar vários agentes é fácil. O difícil é acompanhar todos eles. A prime
 - **Ações na própria tela** — responda com anexos, visualize imagens, Markdown, HTML, CSV e logs na conversa, use o preenchimento automático de comandos de barra e skills, ⏸ pause, ■ interrompa ou ▶ retome trabalhos em execução.
 - **Acompanhe os custos com antecedência** — o cabeçalho mostra as cotas de 5 horas e semanais de Claude e Codex, e cada thread mostra quanto da janela de contexto já está em uso (🧠 41%).
 - **Capturar trabalho instantaneamente** — anote uma tarefa e um agente começa imediatamente, em uma conversa que o console possui (nenhum aplicativo de bate-papo necessário).
-- **Pesquise, compartilhe e conclua em lote** — pesquise dentro das conversas, copie links e conclua várias threads de uma vez (concluir uma thread pai também conclui as filhas).
+- **Pesquise, compartilhe e conclua em lote** — pesquise dentro das conversas, copie links e conclua várias threads de uma vez (concluir uma thread pai também conclui as filhas), ou confira [uma por uma](../console.md#confirming-completion-candidates-one-by-one), em tela cheia e com uma tecla ou um deslize, as que os agentes consideram concluídas.
 - **[Páginas do quadro](../console-pages.md#board-pages-development-preview)** — ative **🧪 Development preview → 🧩 Board pages** para ver números, árvores, texto e links que agentes ou scripts publicam como JSON via `PUT /api/pages/{slug}/board`.
+- **[Layout Kanban](../console.md#kanban-layout-development-preview)** — ative **🧪 Development preview → Kanban** para ver uma lista de trabalho em colunas por status, projeto ou objetivo.
 
 <img src="../images/readme/console-mobile.png" alt="O console no celular" width="260" align="right">
 
