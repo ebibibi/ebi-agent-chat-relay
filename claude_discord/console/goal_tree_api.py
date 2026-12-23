@@ -110,7 +110,7 @@ class GoalTreeRoutes:
         """Whether the tree is selected."""
         return await preview.active(self._settings_repo())
 
-    # -- the development preview setting ----------------------------------------------------
+    # -- the layout setting (kept at its original /preview address) -------------------------
     async def preview_read(self, request: web.Request) -> web.Response:
         return web.json_response(await preview.status(self._settings_repo()))
 

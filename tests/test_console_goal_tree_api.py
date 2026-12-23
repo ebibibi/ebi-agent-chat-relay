@@ -220,7 +220,7 @@ async def test_a_gone_folder_under_a_living_context_is_still_stale(
     assert moved.status == 200 and (await moved.json())["count"] == 1
 
 
-# -- the development preview setting (#1895) ------------------------------------------------
+# -- the layout setting (#1895, released in 6.0) --------------------------------------------
 
 PREVIEW = "/console/api/preview/goal-tree"
 

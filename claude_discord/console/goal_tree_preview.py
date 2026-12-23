@@ -40,7 +40,7 @@ async def active(repo: Any) -> bool:
 
 
 async def status(repo: Any) -> dict[str, Any]:
-    """``{"enabled", "forced", "chosen", "store"}`` for the Console's preview panel."""
+    """``{"enabled", "forced", "chosen", "store"}`` for the layout setting API."""
     forced = gt.enabled()
     chosen = await _chosen(repo)
     return {

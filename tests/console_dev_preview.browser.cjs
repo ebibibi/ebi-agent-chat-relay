@@ -1,4 +1,5 @@
-// The development preview panel (#1895): a person turns the goal tree preview on and off.
+// The development preview panel (#1895): a person turns an unfinished feature on and off.
+// Goals was released in 6.0, so it must not be listed here (#2342).
 // Run: NODE_PATH=<dir with playwright> node --test tests/console_dev_preview.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -7,40 +8,41 @@ const {routeConsole} = require('./console_static.cjs');
 const path = require('node:path');
 const shot = (name) => process.env.GOALS_SHOT_DIR ? path.join(process.env.GOALS_SHOT_DIR, name) : `/tmp/${name}`;
 
-async function open(browser, viewport, {forced = false} = {}) {
+async function open(browser, viewport, {boards = true, store = true} = {}) {
   const page = await browser.newPage({viewport, locale: 'ja-JP'});
   const posts = [];
-  let chosen = null;
-  const status = () => ({enabled: forced || chosen === true, forced, chosen, store: true});
+  const asked = [];
+  let on = false;
+  const json = (route, data) => route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
   await routeConsole(page, async (route, {pathname: p}) => {
-    if (p.endsWith('/preview/goal-tree') && route.request().method() === 'POST') {
-      const body = JSON.parse(route.request().postData());
-      posts.push(body);
-      chosen = body.enabled;
-      return route.fulfill({contentType: 'application/json', body: JSON.stringify(status())});
+    asked.push(p);
+    if (p.endsWith('/preview/goal-tree')) return json(route, {enabled: true, forced: false, chosen: null, store: true});
+    if (p.endsWith('/preview/boards')) {
+      if (route.request().method() === 'POST') { posts.push(route.request().postDataJSON()); on = posts.at(-1).enabled; }
+      return json(route, boards ? {enabled: on, forced: false, chosen: on, store} : {});
     }
-    let data = {};
-    if (p.endsWith('/preview/goal-tree')) data = status();
-    else if (p.endsWith('/pages/goals-preview/board')) {
-      const title = status().enabled ? 'Tree mode' : 'Flat mode';
-      data = {sig: title, board: {schema: 1, state: 'ready', sections: [
-        {id: 'test', title, widgets: [{type:'stat', label:'Sample', value:'1'}]}
-      ]}};
-    } else if (p.endsWith('/board')) data = {items: [], slots: {}, places: [], pages:[
-      {kind:'board', slug:'goals-preview', pull:true, board_version:'1', title:'Goals'}
-    ]};
-    else if (p.endsWith('/workspace')) data = {available: true, entries: []};
-    else if (p.endsWith('/messages')) data = {messages: []};
-    return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
+    if (p.endsWith('/pages/goals-preview/board')) {
+      return json(route, {sig: 'goals', board: {schema: 1, state: 'ready', sections: [
+        {id: 'test', title: 'Goals content', widgets: [{type: 'stat', label: 'Sample', value: '1'}]}
+      ]}});
+    }
+    if (p.endsWith('/board')) {
+      return json(route, {items: [], slots: {}, places: [], pages: [
+        {kind: 'board', slug: 'goals-preview', pull: true, board_version: '1', title: 'Goals'}
+      ]});
+    }
+    if (p.endsWith('/workspace')) return json(route, {available: true, entries: []});
+    if (p.endsWith('/messages')) return json(route, {messages: []});
+    return json(route, {});
   });
   await page.goto('http://console.test/');
-  return {page, posts};
+  return {page, posts, asked};
 }
 
-test('A person turns the goal tree preview on and off from the menu', {timeout: 60000}, async (t) => {
+test('The panel lists board pages and not Goals, which stays open to everyone', {timeout: 60000}, async (t) => {
   const browser = await launchBrowser(t);
-  const {page, posts} = await open(browser, {width: 1440, height: 1000});
-  await page.getByText('Flat mode').waitFor();
+  const {page, posts, asked} = await open(browser, {width: 1440, height: 1000});
+  await page.getByText('Goals content').waitFor();
   const entry = page.locator('.nav-devpreview-btn');
   await entry.waitFor();
   assert.match(await entry.innerText(), /🧪 開発プレビュー/);
@@ -49,72 +51,47 @@ test('A person turns the goal tree preview on and off from the menu', {timeout: 
 
   await entry.click();
   const panel = page.locator('#devpreview-panel');
-  await panel.locator('.dp-warn').waitFor();
-  const text = await panel.innerText();
-  assert.match(text, /開発中の機能です。仕様と見た目は予告なく変わります。開発に興味がある人向け/);
-  assert.match(text, /frontmatter に goal: の1行を書きます/);
-  assert.match(text, /オフに戻しても書いた goal: は残ります/);
-  const toggle = panel.locator('#dp-goal-tree');
+  const toggle = panel.locator('#dp-boards');
+  await toggle.waitFor();
+  assert.match(await panel.innerText(), /開発中の機能です。仕様と見た目は予告なく変わります。開発に興味がある人向け/);
+  assert.equal(await panel.locator('.dp-row').count(), 1);
+  assert.equal(await panel.locator('#dp-goal-tree').count(), 0);
+  assert.doesNotMatch(await panel.innerText(), /目標の木/);
+  assert.equal(asked.some((p) => p.endsWith('/preview/goal-tree')), false);
   assert.equal(await toggle.getAttribute('aria-checked'), 'false');
   await page.screenshot({path: shot('devpreview-panel-off.png')});
 
-  await toggle.click();
-  await page.waitForFunction(() => document.querySelector('#dp-goal-tree')?.getAttribute('aria-checked') === 'true');
-  assert.deepEqual(posts[0], {enabled: true});
-  await page.screenshot({path: shot('devpreview-panel-on.png')});
-  // The goals screen now shows the tree, without a reload.
-  await panel.locator('.btn', {hasText: '閉じる'}).click();
-  await page.getByText('Tree mode').first().waitFor();
-  assert.equal(await page.getByText('Flat mode').isVisible(), false);
-
-  // Off again: the dashboard is back.
-  await entry.click();
-  await toggle.click();
-  await page.waitForFunction(() => document.querySelector('#dp-goal-tree')?.getAttribute('aria-checked') === 'false');
-  assert.deepEqual(posts[1], {enabled: false});
-  await panel.locator('.btn', {hasText: '閉じる'}).click();
-  await page.getByText('Flat mode').waitFor();
-  assert.equal(await page.getByText('Tree mode').isVisible(), false);
-});
-
-test('When the server forces the preview on, the switch says so and cannot be flipped', {timeout: 60000}, async (t) => {
-  const browser = await launchBrowser(t);
-  const {page, posts} = await open(browser, {width: 390, height: 844}, {forced: true});
-  await page.getByText('Tree mode').first().waitFor();
-  await page.evaluate(() => window.ConsoleDevPreview.show());
-  const panel = page.locator('#devpreview-panel');
-  await panel.locator('.dp-note').waitFor();
-  assert.match(await panel.locator('.dp-note').innerText(), /CCDB_CONSOLE_GOAL_TREE/);
-  assert.equal(await panel.locator('#dp-goal-tree').isDisabled(), true);
-  assert.equal(await panel.locator('#dp-goal-tree').getAttribute('aria-checked'), 'true');
-  const width = await page.evaluate(() => document.documentElement.scrollWidth);
-  assert.ok(width <= 390, `no sideways scroll (${width})`);
-  await page.screenshot({path: shot('devpreview-phone-forced.png')});
-  assert.equal(posts.length, 0);
-});
-
-test('Board pages have a switch of their own, and a server without it shows no row', {timeout: 60000}, async (t) => {
-  const browser = await launchBrowser(t);
-  const {page} = await open(browser, {width: 1280, height: 900});
-  await page.locator('.nav-devpreview-btn').click();
-  await page.locator('#dp-goal-tree').waitFor();
-  assert.equal(await page.locator('#dp-boards').count(), 0);
-
-  const posts = [];
-  let on = false;
-  await page.route('http://console.test/console/api/preview/boards', (route) => {
-    if (route.request().method() === 'POST') { posts.push(route.request().postDataJSON()); on = posts.at(-1).enabled; }
-    return route.fulfill({contentType: 'application/json', body: JSON.stringify({enabled: on, forced: false, chosen: on, store: true})});
-  });
-  await page.reload();
-  await page.locator('.nav-devpreview-btn').click();
-  const toggle = page.locator('#dp-boards');
-  await toggle.waitFor();
   const board = page.waitForRequest((r) => r.url().includes('/console/api/board'));
   await toggle.click();
   await board; // the menu asks for its pages again at once
   await page.waitForFunction(() => document.querySelector('#dp-boards')?.getAttribute('aria-checked') === 'true');
-  assert.deepEqual(posts, [{enabled: true}]);
-  assert.equal(await page.locator('#dp-goal-tree').getAttribute('aria-checked'), 'false', 'the other one is untouched');
-  await page.screenshot({path: shot('devpreview-boards.png')});
+  await page.screenshot({path: shot('devpreview-panel-on.png')});
+  await toggle.click();
+  await page.waitForFunction(() => document.querySelector('#dp-boards')?.getAttribute('aria-checked') === 'false');
+  assert.deepEqual(posts, [{enabled: true}, {enabled: false}]);
+  await panel.locator('.btn', {hasText: '閉じる'}).click();
+  await page.getByText('Goals content').waitFor(); // Goals does not depend on a preview
+});
+
+test('Without a settings store the switch says so and cannot be flipped', {timeout: 60000}, async (t) => {
+  const browser = await launchBrowser(t);
+  const {page, posts} = await open(browser, {width: 390, height: 844}, {store: false});
+  await page.getByText('Goals content').waitFor();
+  await page.evaluate(() => window.ConsoleDevPreview.show());
+  const panel = page.locator('#devpreview-panel');
+  await panel.locator('.dp-note').waitFor();
+  assert.match(await panel.locator('.dp-note').innerText(), /設定の保存先がない/);
+  assert.equal(await panel.locator('#dp-boards').isDisabled(), true);
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(width <= 390, `no sideways scroll (${width})`);
+  await page.screenshot({path: shot('devpreview-phone-nostore.png')});
+  assert.equal(posts.length, 0);
+});
+
+test('A server that knows no preview shows no menu entry', {timeout: 60000}, async (t) => {
+  const browser = await launchBrowser(t);
+  const {page} = await open(browser, {width: 1280, height: 900}, {boards: false});
+  await page.getByText('Goals content').waitFor();
+  await page.evaluate(() => window.ConsoleDevPreview.load());
+  assert.equal(await page.locator('.nav-devpreview-btn').count(), 0);
 });
