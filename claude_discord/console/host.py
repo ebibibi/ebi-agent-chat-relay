@@ -123,6 +123,8 @@ class ConsoleSessionHost(SessionTurns):
             worktree_manager=worktree_manager,
             conversation_history=conversation_history,
         )
+        # Conversations whose next turn already has the first post in its prompt.
+        self._complete_prompts: set[int] = set()
 
     async def owns(self, thread_key: int) -> bool:
         return await self.frontend.owns(thread_key)
@@ -197,6 +199,7 @@ class ConsoleSessionHost(SessionTurns):
                 [OutboundFile(display_name=name, blob=data) for name, data in attachments]
             )
         if auto_start:
+            self._complete_prompts.add(key)
             self._spawn(surface, prompt, result_sink=result_sink)
         return key
 
@@ -385,6 +388,7 @@ class ConsoleSessionHost(SessionTurns):
         await surface.send_text(
             "🔄 Bot restarted. Running the message that was queued before the restart."
         )
+        self._complete_prompts.add(thread_key)
         self._spawn(surface, prompt)
 
     async def _submit(
@@ -417,7 +421,7 @@ class ConsoleSessionHost(SessionTurns):
         # A turn already running keeps its own AI: a screen AI needs a turn of its own.
         if into_running_turn and ai is None and await self._inject(surface.thread_key, prompt):
             return True
-        self._spawn(surface, prompt, ai=ai, is_reply=True)
+        self._spawn(surface, prompt, ai=ai)
         return False
 
     async def _with_opening(self, thread_key: int, prompt: str) -> str:
@@ -426,6 +430,9 @@ class ConsoleSessionHost(SessionTurns):
         Asked when the turn runs, not when the reply arrives: a reply that waited behind
         the first one finds the session that turn made and goes as it is.
         """
+        if thread_key in self._complete_prompts:
+            self._complete_prompts.discard(thread_key)
+            return prompt
         try:
             if await self._session_repo.get(thread_key) is not None:
                 return prompt
@@ -478,15 +485,12 @@ class ConsoleSessionHost(SessionTurns):
         *,
         result_sink: ResultSink | None = None,
         ai: TurnAI | None = None,
-        is_reply: bool = False,
     ) -> None:
         # Taken now, not when the task first runs: a reply arriving in between
         # must already see that this one is waiting.
         release = live_runs.hold(surface.thread_key)
         task = asyncio.create_task(
-            self._run_queued(
-                surface, prompt, release, result_sink=result_sink, ai=ai, is_reply=is_reply
-            )
+            self._run_queued(surface, prompt, release, result_sink=result_sink, ai=ai)
         )
         self._tasks.add(task)
         task.add_done_callback(self._finished)
@@ -504,14 +508,11 @@ class ConsoleSessionHost(SessionTurns):
         *,
         result_sink: ResultSink | None = None,
         ai: TurnAI | None = None,
-        is_reply: bool = False,
     ) -> None:
         lock = self._lock(surface.thread_key)
         try:
             async with lock:
                 release()
-                if is_reply:
-                    prompt = await self._with_opening(surface.thread_key, prompt)
                 await self._run_locked(surface, prompt, result_sink=result_sink, ai=ai)
         finally:
             release()
@@ -526,6 +527,7 @@ class ConsoleSessionHost(SessionTurns):
     ) -> None:
         done_before = await self._done_at(surface.thread_key)
         try:
+            prompt = await self._with_opening(surface.thread_key, prompt)
             await self._run(surface, prompt, result_sink=result_sink, ai=ai)
             await self._keep_done(surface.thread_key, done_before)
         except Exception:

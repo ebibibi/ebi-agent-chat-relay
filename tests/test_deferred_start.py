@@ -121,6 +121,23 @@ class TestConversationsThatAlreadyStarted:
         await rig.drain()
         assert rig.turns[0].prompt == SEED
 
+    async def test_a_reply_right_behind_an_auto_started_spawn(self, rig: ConsoleRig) -> None:
+        key = await rig.host.spawn(prompt=SEED, title="Work")
+        await _save_session(rig, key)
+        await rig.reply(key, "One more thing")
+        assert [t.prompt for t in rig.turns] == [SEED, "One more thing"]
+
+    async def test_a_turn_replayed_after_a_restart_is_not_given_it_twice(
+        self, rig: ConsoleRig
+    ) -> None:
+        """The queue stored the whole prompt, first post included."""
+        key = await _deferred(rig)
+        await rig.reply(key, "Go ahead")
+        stored = rig.turns[0].prompt
+        await rig.host.resume_queued(key, stored)
+        await rig.drain()
+        assert rig.turns[1].prompt == stored
+
     async def test_a_person_started_conversation_is_unchanged(self, rig: ConsoleRig) -> None:
         key = await rig.host.start(external_id="x", title="T", prompt="Hello", author="owner")
         await rig.drain()

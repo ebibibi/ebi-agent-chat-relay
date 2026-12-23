@@ -22,9 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Replying in a Console conversation opened with `auto_start: false` gives the agent what was
-  posted there, as it does in a Discord thread. It used to get the reply alone. Both now label
-  the post as background, apart from your own message (#2388).
 - Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on
   for everyone, since 6.0. Switch its layout on the Goals page (#2342).
 - **↗ Open** in the note viewer, and any link to a conversation or board inside a note, closes the
@@ -33,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the task list. The task's line stays marked and **✏️ Edit** still starts there (#2332).
 - A decision card that arrives while you are at the end of a conversation stays in view with its
   buttons. On a wide screen the opening side panel used to push it below the fold (#2299).
+- Replying in a Console conversation opened with `auto_start: false` gives the agent what was
+  posted there, as it does in a Discord thread. It used to get the reply alone. Both now label
+  the post as background, apart from your own message (#2388).
 
 ## [6.0.0] - 2026-12-21
 
