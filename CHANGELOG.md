@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A Console conversation whose turn was cut off by a restart, a crash or running out of memory
+  continues by itself when the relay is back, as Discord threads already did. After two crashes in
+  a row, or a long outage, it says it stopped instead (#2386).
 - Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on
   for everyone, since 6.0. Switch its layout on the Goals page (#2342).
 - **↗ Open** in the note viewer, and any link to a conversation or board inside a note, closes the
