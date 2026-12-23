@@ -629,11 +629,11 @@ html:not(.ai-open) .ai-detail { display: none !important; }
   padding: 12px; scroll-padding-inline: 12px; }
 .kanban-column { flex: 0 0 min(320px, 100%); min-width: 0; background: var(--panel);
   border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
-.kanban-column h3 { display: flex; align-items: center; gap: 6px; margin: 4px 4px 12px; font-size: 14px; }
+.kanban-column h3 { display: flex; align-items: center; gap: 6px; margin: 4px 4px 12px; font-size: 14px;
+  overflow-wrap: anywhere; }
 .kanban-column h3 span { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
 .kanban-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .kanban-cards .row { background-color: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 8px; }
 .kanban-cards .row:is(:hover, .sel) { border-color: var(--accent); }
 .kanban-cards .row .title { white-space: normal; overflow-wrap: anywhere; }
 .kanban-group { display: flex; gap: 6px; border-left: 1px solid var(--line); padding-left: 10px; }
-.kanban-column h3 { overflow-wrap: anywhere; }

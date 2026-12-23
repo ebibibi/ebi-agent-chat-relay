@@ -55,8 +55,9 @@ window.ConsoleKanban = (() => {
   }
 
   function columns(items, order) {
-    if (mode === "status") return order.map(status => ({
-      status, name: T.st[status], cards: items.filter(item => item.status === status),
+    // A status missing from the chip order still needs a column, or its cards would vanish.
+    if (mode === "status") return [...new Set([...order, ...items.map(item => item.status)])].map(status => ({
+      status, name: T.st[status] || status, cards: items.filter(item => item.status === status),
     })).filter(group => group.cards.length);
 
     const byGoal = mode === "goal";

@@ -158,3 +158,14 @@ test('Standing conversations stay above the columns and out of their counts', as
   await page.evaluate(() => setView('done'));
   assert.deepEqual(await layout(), ['#columns']);
 });
+
+test('A status the filter does not know yet gets the last column instead of losing its card', async t => {
+  const {page} = await board(t);
+  await page.evaluate(() => {
+    state.items.push({id:'new', title:'New state', thread_id:'new', status:'brand_new', bucket:'idle', priority:2});
+    renderList();
+  });
+  assert.deepEqual(await page.locator('.kanban-column').evaluateAll(cols => cols.map(c => c.dataset.status)),
+    ['waiting','running','idle','brand_new']);
+  assert.deepEqual((await summary(page)).at(-1), ['brand_new', 1, ['new']]);
+});
