@@ -515,6 +515,7 @@ async def setup_bridge(
         settings_repo=settings_repo,
         usage_repo=usage_repo,
         account_router=account_router,
+        allowed_user_ids=allowed_user_ids,
     )
     await bot.add_cog(session_manage_cog)
     logger.info("Registered SessionManageCog")
