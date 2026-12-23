@@ -547,3 +547,11 @@ teams_commands = ["worktrees"]
 discord = { status = "yes", via = "/worktree-list, /worktree-cleanup" }
 console = { status = "yes", via = "/worktrees, /worktrees cleanup [dry-run]" }
 teams = { status = "yes", via = "/worktrees, /worktrees cleanup [dry-run] (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
+
+[[capability]]
+id = "kanban"
+title = "Group the current work list into status columns"
+area = "conversation"
+discord = { status = "gap", issue = 1838, reason = "Discord has no switch for the Console work list layout." }
+console = { status = "yes", via = "Development preview → Kanban, then List / Kanban in a work list" }
+teams = { status = "gap", issue = 1838, reason = "Teams has no switch for the Console work list layout." }

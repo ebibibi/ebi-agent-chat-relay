@@ -58,3 +58,4 @@ earlier ADR instead of rewriting its history.
 - [ADR-0048: Build Console screens from page kinds and a shared widget catalog](0048-build-console-screens-from-page-kinds-and-a-widget-catalog.md) — pages get a `kind`; `board` lays out a Console-owned catalog: data widgets, live ones (threads, decisions, ask), filters and detail; providers push board JSON over `/api/pages` or are Python files the operator enables, and answer declared actions with a fixed set of effects; no provider code in the browser; Goals is the first provider, switched over only when its browser tests pass on the board (accepted, 2026-12-15).
 
 - [ADR-0049: Goals and scheduled work in Console 6](0049-goals-and-scheduled-work-in-console-6.md)
+- [ADR-0050: Offer Kanban as a layout of the current work list](0050-kanban-work-list.md)

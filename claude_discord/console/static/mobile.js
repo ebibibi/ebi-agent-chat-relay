@@ -140,6 +140,7 @@ window.ConsoleMobile = (() => {
     const t = e.touches[0];
     const row = !state.open && e.target.closest('#list .row');
     swipe = narrow.matches && e.touches.length === 1 && !(window.visualViewport?.scale > 1.1)
+      && !e.target.closest(".kanban-track") // A single remaining column must never swipe to finish or pin.
       && !e.target.closest('input:not([type=checkbox], [type=radio]), textarea, select, [contenteditable], .cm-editor') && !scrollsX(e.target)
       ? {x: t.clientX, y: t.clientY, at: e.timeStamp, row: row && {id: row.dataset.itemId, n: row.dataset.occurrence}, drag: false} : null;
     // On the touched node, not the document: once a poll re-renders the list, the touched row is

@@ -10,6 +10,7 @@ window.ConsoleDevPreview = (() => {
   // One row each, in this order. A server that does not know a feature answers nothing usable for
   // it, and its row is left out. `after` shows the change without a reload.
   const FEATURES = [
+    { key: "kanban", path: "/preview/kanban", id: "dp-kanban", after: () => renderList() },
     { key: "goal_tree", path: "/preview/goal-tree", id: "dp-goal-tree", after: async () => {
       window.ConsoleBoards.reload();
     } },
@@ -23,6 +24,9 @@ window.ConsoleDevPreview = (() => {
       goal_tree: { label: "🧭 Goal tree · standard layout",
       desc: "Shows the 🧭 Goals screen as a tree built from your Workspace folders, with the pillars of your goals note on top.",
       writes: "While it is on, the tree's actions (put in, move, remove) write one goal: line in the frontmatter of the folder's note (AGENTS.md or status.md). Switching to the flat list keeps these lines." },
+      kanban: { label: "Kanban",
+        desc: "View work in columns by status. Dragging cannot change status.",
+        writes: "Turn this off to return to the list." },
       boards: { label: "🧩 Board pages",
         desc: "Shows pages that sessions, scripts and jobs supply as data: numbers, trees, text and links, drawn by the Console. They appear under 📋 Pages in the menu.",
         writes: "Turning this off hides optional boards and pauses daily follow-up. Goals stays visible." },
@@ -36,6 +40,9 @@ window.ConsoleDevPreview = (() => {
       goal_tree: { label: "🧭 目標の木（標準表示）",
       desc: "「🧭 目標」の画面を、Workspace のフォルダの木をそのまま使った目標の木で見せます（目標ノートの柱がいちばん上）。",
       writes: "オンの間、木の操作（入れる・移す・外す）は、そのフォルダのノート（AGENTS.md / status.md）の frontmatter に goal: の1行を書きます。オフに戻しても書いた goal: は残ります。" },
+      kanban: { label: "カンバン表示",
+        desc: "一覧をステータスごとの列で表示します。ドラッグで状態は変更できません。",
+        writes: "オフにすると元の一覧に戻ります。" },
       boards: { label: "🧩 差し込みページ",
         desc: "セッション・スクリプト・定期ジョブがデータとして送ったページ（数字・木・文章・リンク）を、Console の部品で表示します。メニューの「📋 ページ」に並びます。",
         writes: "オフにすると追加のページが非表示になり、毎日の確認が一時停止します。目標画面は引き続き使えます。" },
@@ -58,6 +65,7 @@ window.ConsoleDevPreview = (() => {
   async function load() {
     if (loading) return loading;
     loading = (async () => {
+      const wasEnabled = Boolean(status.kanban?.enabled);
       const before = known().length;
       await Promise.all(FEATURES.map(async (f) => {
         let answer = null;
@@ -66,6 +74,7 @@ window.ConsoleDevPreview = (() => {
         if (answer) status = { ...status, [f.key]: answer };
       }));
       loading = null;
+      if (wasEnabled !== Boolean(status.kanban?.enabled) && typeof renderList === "function") renderList();
       if (!before && known().length && typeof renderNav === "function") renderNav();
     })();
     return loading;
@@ -129,5 +138,5 @@ window.ConsoleDevPreview = (() => {
         h("ul", { class: "switch-list" }, known().filter(f => f.key !== "goal_tree").map(row))));
   }
 
-  return { nav, show, hide, load };
+  return { nav, show, hide, load, enabled: key => Boolean(status[key]?.enabled) };
 })();

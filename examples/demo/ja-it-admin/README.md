@@ -92,3 +92,11 @@ has six open tasks, including an overdue approval and work due today. Expand the
 remaining rows and find the sign-in guide. Compare the AI drafting action with
 the preparation offered for an owner decision and a pending reply. Change the
 guide's date and check that Ebi Workspace shows the same date on the original row.
+
+## Kanban preview
+
+Turn on カンバン表示 in 開発プレビュー. Open 更新順 and choose カンバン.
+Find 来期のパソコン更新候補を比較する in the parked column. Compare the
+column counts with the status chips, then tap the parked chip to isolate it.
+Clear the filter with すべて and swipe between columns on a phone. Open a card,
+return to リスト and turn the preview off. The layout buttons disappear.

@@ -269,3 +269,10 @@ title = "パスワードポリシーの見直し案"
 note = "パスキーを入れたあとに考える。"
 priority = 3
 snoozed_until = "{{date:+3}}"
+
+# A parked request gives Recent a second Kanban column without starting an agent.
+[[items]]
+title = "来期のパソコン更新候補を比較する"
+project = "端末管理"
+tags = ["設備"]
+state = "someday"

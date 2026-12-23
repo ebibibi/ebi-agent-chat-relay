@@ -467,7 +467,7 @@ function visibleRows() {
   // Recent is a timeline: family regrouping would pull an older parent above its child.
   // Grouping adds ancestors for context. Exclude finished ancestors before
   // finding roots so a folded group cannot hide its remaining active child.
-  const rows = chronologicalView() ? ungrouped : window.ConsoleFamily.groupRows(
+  const rows = chronologicalView() || ConsoleKanban.active() ? ungrouped : window.ConsoleFamily.groupRows(
     ungrouped, hidingDone() ? state.items.filter(i => i.bucket !== "done") : state.items);
   const pins = rows.filter(r => r.pinId);
   pins.forEach((row, index) => {
@@ -500,6 +500,7 @@ function ungroupedRows() {
   const SF = window.ConsoleStatusFilter;
   const all = pinnedFirst(items);
   const bar = SF.bar(all);
+  if (ConsoleKanban.active()) return ConsoleKanban.rows(all, [window.ConsoleViews.bar(), wsBar, bar]);
   const rows = SF.active() ? pinnedFirst(SF.apply(items)) : all;
   const viewBar = window.ConsoleViews.bar();
   // The next move is the anchor of Focus, above pins and list filters alike.
@@ -507,7 +508,7 @@ function ungroupedRows() {
   // Keep all controls together when expanded, even above standing conversations and pins.
   const controls = state.view === "focus" && phoneFocus.matches
     ? rows.filter(r => r.node?.matches(".place-bar, .effort-bar")) : [];
-  return [guide && { node: guide }, viewBar && { node: viewBar },
+  return [...ConsoleKanban.controls(), guide && { node: guide }, viewBar && { node: viewBar },
     state.view === "focus" && { node: window.ConsoleFocus.filters() }, wsBar && { node: wsBar },
     bar && { node: bar }, ...controls, ...strip, ...rows.filter(r => !controls.includes(r))].filter(Boolean);
 }
@@ -721,7 +722,7 @@ function renderNav() {
 const RECENT_BATCH = 40;
 let recentLimit = RECENT_BATCH;
 function mobileRecentRows(rows) {
-  if (!chronologicalView() || !matchMedia("(max-width: 900px)").matches) {
+  if (ConsoleKanban.active() || !chronologicalView() || !matchMedia("(max-width: 900px)").matches) {
     recentLimit = RECENT_BATCH;
     return rows;
   }
@@ -747,6 +748,7 @@ function renderList() {
   document.querySelector(".list-pane").classList.toggle("board-view", window.ConsoleBoards.active());
   window.ConsoleBoards.paint();
   const list = $("list");
+  const left = list.querySelector(".kanban-track")?.scrollLeft || 0;
   const top = list.scrollTop;
   const edge = list.getBoundingClientRect().top;
   // Anchor what the reader sees, not the selection (which may be far off-screen).
@@ -765,6 +767,7 @@ function renderList() {
     if (row.treeCls) node.classList.add(...row.treeCls.split(" "));
     node.dataset.occurrence = String(occurrence);
     occurrences.set(row.item.id, occurrence + 1);
+    if (row.column) { row.column.append(node); continue; }
     if (row.family) {
       if (group?.id !== row.family.root.id) {
         const shown = rows.filter(r => r.family?.root.id === row.family.root.id && r.depth > 0).length;
@@ -776,6 +779,7 @@ function renderList() {
     } else { group = null; nodes.push(node); }
   }
   window.ConsoleSecretary.replaceContent(list, ...nodes);
+  if (left) list.querySelector(".kanban-track")?.scrollTo(left, 0);
   window.ConsoleBulk?.toolbar();
   const empty = $("empty");
   empty.hidden = rows.some((r) => r.item) || Boolean(list.querySelector(".ws-focus, .ws-focus-plan")) ||
@@ -804,7 +808,7 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
   if (state.view === "recent" && item.bucket !== "ai" && T[item.bucket] && T[item.bucket] !== T.st[item.status]) {
     meta.push(h("span", { class: "tag where", text: T[item.bucket] }));
   }
-  if (state.view !== "tree" && item.project) meta.push(h("span", { class: "tag", text: item.project }));
+  if ((state.view !== "tree" || ConsoleKanban.active()) && item.project) meta.push(h("span", { class: "tag", text: item.project }));
   for (const tag of window.ConsoleViews.rowTags(item)) {
     meta.push(window.ConsoleVideo.chip(item, tag) || h("span", { class: "tag label", title: `tag:${tag}`, text: `#${tag}` }));
   }
