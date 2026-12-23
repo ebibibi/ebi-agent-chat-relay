@@ -423,7 +423,7 @@ Abre **⚙️ Social destinations** en el menú o el engranaje junto a **Post to
 
 #### Leer una nota sin salir de la Console
 
-Con un Workspace configurado, `#note/<vault path>` o **📝 Find a note** abre cualquier nota de la bóveda, renderizada con sus enlaces. **Ask AI** inicia una conversación sobre ella. Con el plugin Ebi Workspace, cada tarea bajo **🗂️ From Ebi Workspace** en Focus tiene un botón **📝 Note** que abre la nota de origen en la línea de la tarea.
+Con un Workspace configurado, `#note/<vault path>` o **📝 Find a note** abre cualquier nota de la bóveda, renderizada con sus enlaces. **Ask AI** inicia una conversación sobre ella. Con el plugin Ebi Workspace, cada tarea bajo **🗂️ From Ebi Workspace** en Focus tiene un botón **📝 Note** que abre la nota de origen con la línea de la tarea marcada.
 
 ![El visor de notas mostrando una nota de objetivos](../../images/guide/en/note-viewer.png)
 

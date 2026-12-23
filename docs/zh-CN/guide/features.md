@@ -424,7 +424,7 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 #### 不离开 Console 即可阅读笔记
 
-配置 Workspace 后，`#note/<vault path>` 或 **📝 Find a note** 可打开笔记库中的任意笔记，并渲染其中的链接。**Ask AI** 会开始关于该笔记的对话。使用 Ebi Workspace 插件时，Focus 中 **🗂️ From Ebi Workspace** 下的每个任务都有 **📝 Note** 按钮，可在该任务所在行打开源笔记。
+配置 Workspace 后，`#note/<vault path>` 或 **📝 Find a note** 可打开笔记库中的任意笔记，并渲染其中的链接。**Ask AI** 会开始关于该笔记的对话。使用 Ebi Workspace 插件时，Focus 中 **🗂️ From Ebi Workspace** 下的每个任务都有 **📝 Note** 按钮，可打开源笔记，并标记该任务所在的行。
 
 ![显示目标笔记的笔记查看器](../../images/guide/en/note-viewer.png)
 

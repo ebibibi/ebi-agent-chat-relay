@@ -433,7 +433,7 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 #### Console を離れずにノートを読む
 
-Workspace を設定していれば、`#note/<vault path>` か「📝 ノートを探す」で保管庫内のどのノートでも開け、リンク付きで表示されます。「🤖 AIに頼む」でそのノートについての会話を始められます。Ebi Workspace プラグインがあれば、Focus の「🗂️ Ebi Workspace から」の各タスクに「📝 ノート」ボタンが付き、元のノートをそのタスクの行で開きます。
+Workspace を設定していれば、`#note/<vault path>` か「📝 ノートを探す」で保管庫内のどのノートでも開け、リンク付きで表示されます。「🤖 AIに頼む」でそのノートについての会話を始められます。Ebi Workspace プラグインがあれば、Focus の「🗂️ Ebi Workspace から」の各タスクに「📝 ノート」ボタンが付き、そのタスクの行に印を付けた状態で元のノートを開きます。
 
 ![目標ノートを表示しているノートビューアー](../../images/guide/ja/note-viewer.png)
 
