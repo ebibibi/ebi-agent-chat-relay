@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A **Kanban** layout for the work lists, under **🧪 Development preview** and off by default.
+  Columns follow status, project or goal; a card opens the same conversation and moving it changes
+  nothing. Contributed by @hanaseleb (#2338, #2339).
+
 ### Fixed
 
 - Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on

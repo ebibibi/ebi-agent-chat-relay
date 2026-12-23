@@ -58,7 +58,7 @@ from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
 from .board import DONE_KEEP_DAYS, SessionInfo, ThreadSnapshot, build_board, trim_done
 from .board_delta import BoardVersions, Digests, digest_signature, item_digests
-from .board_preview import BOARDS, PreviewRoutes
+from .board_preview import BOARDS, KANBAN, PreviewRoutes
 from .cli_login import CliLogin, login_commands
 from .cli_login_routes import CliLoginRoutes
 from .codex_compact import CompactError, compact_codex_session
@@ -628,6 +628,9 @@ class ConsoleServer:
         board_preview = PreviewRoutes(BOARDS, self._settings_repo, lambda req: req[IDENTITY])
         r.add_get(f"{API_PREFIX}/preview/boards", board_preview.read)
         r.add_post(f"{API_PREFIX}/preview/boards", board_preview.change)
+        kanban = PreviewRoutes(KANBAN, self._settings_repo, lambda req: req[IDENTITY])
+        r.add_get(f"{API_PREFIX}/preview/kanban", kanban.read)
+        r.add_post(f"{API_PREFIX}/preview/kanban", kanban.change)
         r.add_get(f"{API_PREFIX}/pages/{{slug}}/board", self.providers.read)
         SwitchRoutes(self.api, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         self.review_routes = ReviewRoutes(self, IDENTITY)

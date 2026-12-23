@@ -11,6 +11,7 @@ window.ConsoleDevPreview = (() => {
   // One row each, in this order. A server that does not know a feature answers nothing usable for
   // it, and its row is left out. `after` shows the change without a reload.
   const FEATURES = [
+    { key: "kanban", path: "/preview/kanban", id: "dp-kanban", after: () => renderList() },
     // Board pages come and go with the page list, which travels with the board.
     { key: "boards", path: "/preview/boards", id: "dp-boards", after: () => (typeof refresh === "function" ? refresh() : null) },
   ];
@@ -18,6 +19,9 @@ window.ConsoleDevPreview = (() => {
     en: {
       heading: "🧪 Development preview", badge: "In development", close: "Close", on: "On", off: "Off",
       warn: "These features are still being built. How they work and look may change without notice. They are meant for people interested in development; we do not recommend them for everyday use.",
+      kanban: { label: "Kanban",
+        desc: "View work in columns by status, project or goal. Dragging cannot change status.",
+        writes: "Turn this off to return to the list." },
       boards: { label: "🧩 Board pages",
         desc: "Shows pages that sessions, scripts and jobs supply as data: numbers, trees, text and links, drawn by the Console. They appear under 📋 Pages in the menu.",
         writes: "Turning this off hides optional boards and pauses daily follow-up. Goals stays visible." },
@@ -27,6 +31,9 @@ window.ConsoleDevPreview = (() => {
     ja: {
       heading: "🧪 開発プレビュー", badge: "開発中", close: "閉じる", on: "オン", off: "オフ",
       warn: "開発中の機能です。仕様と見た目は予告なく変わります。開発に興味がある人向けで、ふだん使いにはおすすめしません。",
+      kanban: { label: "カンバン表示",
+        desc: "一覧をステータス・プロジェクト・目標別の列で表示します。ドラッグで状態は変更できません。",
+        writes: "オフにすると元の一覧に戻ります。" },
       boards: { label: "🧩 差し込みページ",
         desc: "セッション・スクリプト・定期ジョブがデータとして送ったページ（数字・木・文章・リンク）を、Console の部品で表示します。メニューの「📋 ページ」に並びます。",
         writes: "オフにすると追加のページが非表示になり、毎日の確認が一時停止します。目標画面は引き続き使えます。" },
@@ -48,6 +55,7 @@ window.ConsoleDevPreview = (() => {
   async function load() {
     if (loading) return loading;
     loading = (async () => {
+      const wasEnabled = Boolean(status.kanban?.enabled);
       const before = known().length;
       await Promise.all(FEATURES.map(async (f) => {
         let answer = null;
@@ -56,6 +64,7 @@ window.ConsoleDevPreview = (() => {
         if (answer) status = { ...status, [f.key]: answer };
       }));
       loading = null;
+      if (wasEnabled !== Boolean(status.kanban?.enabled) && typeof renderList === "function") renderList();
       if (!before && known().length && typeof renderNav === "function") renderNav();
     })();
     return loading;
@@ -118,5 +127,5 @@ window.ConsoleDevPreview = (() => {
         h("ul", { class: "switch-list" }, known().map(row))));
   }
 
-  return { nav, show, hide, load };
+  return { nav, show, hide, load, enabled: key => Boolean(status[key]?.enabled) };
 })();

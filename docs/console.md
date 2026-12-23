@@ -104,6 +104,22 @@ on the row (amber from 70%, red from 90%), used / window tokens in the detail he
 thread close to compaction is visible before it happens. It is shown at every level, whether the
 AI details (below) are folded or open.
 
+### Kanban layout (development preview)
+
+Turn on **🧪 Development preview → Kanban** to add a **List / Kanban** switch above the work
+lists. Kanban shows the current view as columns, grouped by **Status**, **Project** or **Goal**.
+The view, the filter and the status chips still apply, and a card opens the same conversation.
+
+- Status columns follow the order and counts of the chips. Project and goal columns sort by name,
+  with unassigned work last. A card linked to two goals appears in both columns.
+- The AI Lounge and Notifications stay above the columns.
+- Dragging or swiping a card changes nothing. Reorder pins in List.
+- Secretary, Goals and board pages keep their own layouts.
+
+The preview is off by default and applies to the whole deployment. Each browser remembers its own
+layout and grouping. Turning the preview off restores List. See
+[ADR-0050](adr/0050-kanban-work-list.md).
+
 ### AI details: folded behind one "🤖 Auto" line
 
 Several controls exist only because of how LLMs work: which backend, model and effort this thread
@@ -1075,6 +1091,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/pages/{slug}/cards` | One page's [cards](console-pages.md#one-card-per-piece-of-content) on one tab (`?state=open`) |
 | GET | `/console/api/pages/{slug}/board` | What a [board page](console-pages.md#board-pages-development-preview) shows (`?since=<sig>`); 404 while the preview is off |
 | GET / POST | `/console/api/preview/boards` | Whether board pages are shown; `{"enabled": true}` turns them on |
+| GET / POST | `/console/api/preview/kanban` | Whether the Kanban layout is offered; `{"enabled": true}` turns it on |
 | PATCH | `/console/api/pages/{slug}/items/{key}` | A person moves an item to `open`, `done` or `skipped`, optionally with the `result_url` of the post |
 | GET | `/console/api/pages/{slug}/files/{token}/{name}` | A file uploaded to a page, inline (`?download=1` to save) |
 | GET | `/console/api/switches` | Every [switch group](console-switches.md) with each switch's effective value |

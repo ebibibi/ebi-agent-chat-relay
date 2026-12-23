@@ -355,3 +355,15 @@ def test_fields(kind, good, bad) -> None:
     for raw in ({}, {"x": bad}, {"extra": good}):
         with pytest.raises(BoardError):
             values_for(a, raw, lambda urls: urls == ["stored"])
+
+
+async def test_kanban_preview_is_independent_and_off_by_default(console) -> None:
+    url = f"{API}/preview/kanban"
+    assert (await console.get(url)).status == 401
+    assert not (await (await console.get(url, headers=AUTH)).json())["enabled"]
+    for enabled in (True, False):
+        result = await console.post(url, headers=WRITE, json={"enabled": enabled})
+        assert result.status == 200
+        assert (await (await console.get(url, headers=AUTH)).json())["enabled"] is enabled
+        boards = await console.get(f"{API}/preview/boards", headers=AUTH)
+        assert not (await boards.json())["enabled"]

@@ -121,3 +121,7 @@
     max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
 }
+@media (max-width: 900px) {
+  .kanban-track { scroll-snap-type: x mandatory; }
+  .kanban-column { flex-basis: calc(100% - 16px); scroll-snap-align: start; }
+}

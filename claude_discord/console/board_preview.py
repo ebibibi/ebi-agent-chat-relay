@@ -54,6 +54,7 @@ class PreviewSwitch:
 
 
 BOARDS = PreviewSwitch("board pages", "console.preview.boards")
+KANBAN = PreviewSwitch("kanban", "console.preview.kanban")
 
 
 class PreviewRoutes:
