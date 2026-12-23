@@ -3067,7 +3067,7 @@ async def _start_console(api_server: ApiServer, raw_port: str) -> ConsoleServer 
         port=int(raw_port),
         usage=usage,
         conversations=conversations,
-        host_session=await _build_session_host(api_server, conversations),
+        host_session=await _build_session_host(api_server, conversations, work_repo),
         passkeys=passkeys,
         oidc=oidc,
         store=store,
@@ -3098,7 +3098,9 @@ def _attention_recorder(api_server: Any) -> AttentionRecorder | None:
 
 
 async def _build_session_host(
-    api_server: ApiServer, conversations: ConversationRepository
+    api_server: ApiServer,
+    conversations: ConversationRepository,
+    work_repo: WorkItemRepository | None = None,
 ) -> ConsoleSessionHost | None:
     """Wire the console to the session runner, if this deployment can run agents.
 
@@ -3148,6 +3150,7 @@ async def _build_session_host(
         account_router=getattr(bot, "account_router", None),
         attention_recorder=_attention_recorder(api_server),
         events=_event_bus(bot),
+        work_repo=work_repo,
     )
     # The wait watcher resumes a conversation after CI; it finds this one here.
     bot.console_sessions = host  # type: ignore[attr-defined]

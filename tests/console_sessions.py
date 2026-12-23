@@ -87,6 +87,7 @@ async def env(tmp_path):
         backend_factory=factory,
         backend_settings=settings,
         run_session=run_session,
+        work_repo=work,
     )
 
     api = console_api()
