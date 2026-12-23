@@ -119,6 +119,8 @@ question first: **"what do I do now?"**
 - **[Board pages](docs/console-pages.md#board-pages-development-preview)** — turn on
   **🧪 Development preview → 🧩 Board pages** to see numbers, trees, text and links
   that agents or scripts publish as JSON via `PUT /api/pages/{slug}/board`.
+- **[Kanban layout](docs/console.md#kanban-layout-development-preview)** — turn on
+  **🧪 Development preview → Kanban** to view a work list as columns by status, project or goal.
 
 <img src="docs/images/readme/console-mobile.png" alt="The console on a phone" width="260" align="right">
 
