@@ -452,11 +452,14 @@ CCDB_CONSOLE_PORT=8100                                     # off unless set; pas
 
 ### 启动恢复
 
-如果 Bot 在会话进行中重启，被中断的 Claude 会话会在 Bot 重新上线时自动恢复。会话通过三种方式被标记为待恢复：
+如果 Bot 在会话进行中重启，Discord 线程和 Console 对话中被中断的会话会在 Bot 重新上线时自动恢复。会话通过四种方式被标记为待恢复：
 
 - **自动（升级重启）** — `AutoUpgradeCog` 会在包升级重启之前对所有活跃会话拍快照，并自动标记它们。
-- **自动（任意关闭）** — 每当 Bot 通过任何机制关闭（`ClaudeChatCog.cog_unload()`、`systemctl stop`、SIGTERM 等）时，`bot.close()` 都会标记所有进行中的会话。
+- **自动（正常关闭）** — 每当 Bot 正常关闭（`systemctl stop`、`bot.close()`、SIGTERM 等）时，`ClaudeChatCog.save_running_turns()` 都会标记所有进行中的会话。
+- **自动（崩溃）** — 每个运行中的回合在运行期间也会被记录，因此因 SIGKILL 或内存不足而中断的回合会在下次启动时恢复。如果连续两次自动恢复后也都崩溃，或者中断时间超过 5 分钟，则不再恢复，而是告知该对话它已停止，回复即可继续。参见[运行时可靠性](../../runtime-reliability.md#turns-cut-off-by-a-crash)。
 - **手动** — 任何会话都可以直接调用 `POST /api/mark-resume`。
+
+恢复的回合可能会重复被中断的回合已经做过的事情，例如发帖或调用其他服务。恢复提示词会要求代理先报告当前进展。
 
 ### 后端切换 — 按需使用 Claude / Codex / 本地 / AG-UI / pi
 

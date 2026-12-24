@@ -451,11 +451,14 @@ CCDB_CONSOLE_PORT=8100                                     # off unless set; pas
 
 ### Reanudación al arrancar
 
-Si el bot se reinicia en plena sesión, las sesiones de Claude interrumpidas se reanudan automáticamente cuando vuelve a estar en línea. Hay tres formas de marcarlas para reanudación.
+Si el bot se reinicia en plena sesión, las sesiones interrumpidas de los hilos de Discord y las conversaciones de la Console se reanudan automáticamente cuando vuelve a estar en línea. Hay cuatro formas de marcarlas para reanudación.
 
 - **Automática (reinicio por actualización)** — `AutoUpgradeCog` captura todas las sesiones activas justo antes del reinicio por actualización de paquete y las marca automáticamente.
-- **Automática (cualquier apagado)** — `ClaudeChatCog.cog_unload()` marca todas las sesiones en curso cuando el bot se apaga por cualquier mecanismo (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automática (apagado limpio)** — `ClaudeChatCog.save_running_turns()` marca todas las sesiones en curso cada vez que el bot se apaga limpiamente (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automática (caída)** — Cada turno en curso también queda registrado mientras se ejecuta, por lo que un turno cortado por SIGKILL o por falta de memoria se reanuda en el siguiente arranque. Tras dos reanudaciones automáticas seguidas que también terminen en caída, o una interrupción de más de 5 minutos, se avisa en la conversación de que se detuvo en lugar de reanudarla, y basta con responder para continuarla. Consulta [Fiabilidad en ejecución](../../runtime-reliability.md#turns-cut-off-by-a-crash).
 - **Manual** — Cualquier sesión puede llamar directamente a `POST /api/mark-resume`.
+
+Un turno reanudado puede repetir algo que el interrumpido ya hizo, como una publicación o una llamada a otro servicio. El prompt de reanudación pide al agente que primero informe de en qué punto está todo.
 
 ### Cambio de backend — Claude / Codex / local / AG-UI / pi bajo demanda
 

@@ -187,7 +187,7 @@ class MyCog(commands.Cog):
 
 Le marquage des sessions est facultatif et exige que `setup_bridge()` ait initialisé la base des sessions (comportement par défaut). Une fois activé, il assure la continuité via `--resume` pour que Claude Code reprenne la conversation exactement où elle s’est interrompue.
 
-> **Couverture.** `AutoUpgradeCog` couvre les redémarrages dus aux mises à niveau. Pour *tous les autres* arrêts (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.cog_unload()` offre une seconde protection automatique.
+> **Couverture.** `AutoUpgradeCog` couvre les redémarrages dus aux mises à niveau. Pour *tous les autres* arrêts (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.save_running_turns()` offre une seconde protection automatique, pour les fils Discord comme pour les conversations de la Console. Les tours coupés par un plantage sont récupérés séparément. Voir [Fiabilité à l’exécution](../../runtime-reliability.md#turns-cut-off-by-a-crash).
 
 ## API REST
 

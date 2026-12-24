@@ -452,11 +452,14 @@ O console **sempre exige autenticação**. Por padrão, você entra com uma **ch
 
 ### Retomada na inicialização
 
-Se o bot reiniciar no meio de uma sessão, as sessões Claude interrompidas são automaticamente retomadas quando o bot volta a ficar online. As sessões são marcadas para retomada de três formas:
+Se o bot reiniciar no meio de uma sessão, as sessões interrompidas em threads do Discord e conversas do Console são automaticamente retomadas quando o bot volta a ficar online. As sessões são marcadas para retomada de quatro formas:
 
 - **Automático (reinício por atualização)** — `AutoUpgradeCog` captura um snapshot de todas as sessões ativas logo antes de um reinício por atualização de pacote e as marca automaticamente.
-- **Automático (qualquer desligamento)** — `ClaudeChatCog.cog_unload()` marca todas as sessões em execução sempre que o bot é desligado por qualquer mecanismo (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automático (desligamento limpo)** — `ClaudeChatCog.save_running_turns()` marca todas as sessões em execução sempre que o bot é desligado de forma limpa (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automático (falha)** — cada turno em execução também fica registrado enquanto roda, então um turno interrompido por SIGKILL ou por falta de memória é retomado na próxima inicialização. Após duas retomadas automáticas seguidas que também terminem em falha, ou uma indisponibilidade de mais de 5 minutos, a conversa é avisada de que parou em vez de ser retomada, e uma resposta a continua. Veja [Confiabilidade em execução](../../runtime-reliability.md#turns-cut-off-by-a-crash).
 - **Manual** — Qualquer sessão pode chamar `POST /api/mark-resume` diretamente.
+
+Um turno retomado pode repetir algo que o interrompido já fez, como uma publicação ou uma chamada a outro serviço. O prompt de retomada pede que o agente primeiro relate em que ponto as coisas estão.
 
 ### Troca de backend — Claude / Codex / local / AG-UI / pi sob demanda
 

@@ -187,7 +187,7 @@ class MyCog(commands.Cog):
 
 El marcado de sesiones es totalmente opcional. Solo se activa si `setup_bridge()` ha inicializado la base de datos de sesiones (opción predeterminada). Cuando está activo, las sesiones se reanudan con continuidad mediante `--resume` para que Claude Code pueda retomar la conversación exactamente donde la dejó.
 
-> **Cobertura** — `AutoUpgradeCog` cubre reinicios por actualización. Para *todos los demás* apagados (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.cog_unload()` ofrece una segunda protección automática.
+> **Cobertura** — `AutoUpgradeCog` cubre reinicios por actualización. Para *todos los demás* apagados (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.save_running_turns()` ofrece una segunda protección automática, tanto para los hilos de Discord como para las conversaciones de la Console. Los turnos cortados por una caída se recuperan por separado; consulta [Fiabilidad en ejecución](../../runtime-reliability.md#turns-cut-off-by-a-crash).
 
 ## API REST
 

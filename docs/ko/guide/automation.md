@@ -187,7 +187,7 @@ class MyCog(commands.Cog):
 
 세션 마킹은 완전히 옵트인입니다 — `setup_bridge()`가 세션 데이터베이스를 초기화한 경우(기본값)에만 활성화됩니다. 활성화되면, 세션은 `--resume` 연속성으로 재개되므로 Claude Code가 중단된 지점에서 정확히 대화를 이어갈 수 있습니다.
 
-> **커버리지:** `AutoUpgradeCog`는 업그레이드로 트리거된 재시작을 커버합니다. *그 외 모든* 종료(`systemctl stop`, `bot.close()`, SIGTERM)의 경우, `ClaudeChatCog.cog_unload()`가 두 번째 자동 안전망을 제공합니다.
+> **커버리지:** `AutoUpgradeCog`는 업그레이드로 트리거된 재시작을 커버합니다. *그 외 모든* 종료(`systemctl stop`, `bot.close()`, SIGTERM)의 경우, `ClaudeChatCog.save_running_turns()`가 Discord 스레드와 Console 대화 모두에 두 번째 자동 안전망을 제공합니다. 크래시로 끊긴 턴은 별도로 복구됩니다. [런타임 안정성](../../runtime-reliability.md#turns-cut-off-by-a-crash)을 참고하세요.
 
 ## REST API
 
