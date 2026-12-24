@@ -121,6 +121,9 @@ async def env(tmp_path):
 async def settle(host: ConsoleSessionHost, *, return_exceptions: bool = False) -> None:
     while host._tasks:
         await asyncio.gather(*host._tasks, return_exceptions=return_exceptions)
+        # Awaiting only finished tasks never yields (3.12+), so the callbacks that empty
+        # the set would never run and this loop would spin forever.
+        await asyncio.sleep(0)
 
 
 async def start_conversation(env, title: str = "Plan Sunday") -> str:
