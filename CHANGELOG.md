@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A **Kanban** layout for the work lists, under **🧪 Development preview** and off by default.
   Columns follow status, project or goal; a card opens the same conversation and moving it changes
   nothing. Contributed by @hanaseleb (#2338, #2339).
+- A **compact phone header**, under **🧪 Development preview** and off by default. AI usage, search
+  and the filter become icons on one row and the capture box shows one line until tapped, so at
+  390×844 the list starts at 118px instead of about 440px. The 📊 icon turns red while a backend is
+  nearly used up or a CLI needs signing in. Contributed by @hanaseleb (#2397, #2398).
 
 ### Fixed
 

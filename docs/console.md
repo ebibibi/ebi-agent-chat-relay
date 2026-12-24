@@ -120,6 +120,22 @@ The preview is off by default and applies to the whole deployment. Each browser 
 layout and grouping. Turning the preview off restores List. See
 [ADR-0050](adr/0050-kanban-work-list.md).
 
+### Compact phone header (development preview)
+
+Turn on **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone
+screen. At 390 × 844 the list then starts at 118px instead of 463px. Wide screens are unchanged.
+
+- AI usage, message search and the filter become icons on one header row. **📊** opens the usage
+  strip with every backend and **▴** closes it. The 📊 icon turns red with a dot while a backend
+  is nearly used up or at its limit, or while a CLI needs signing in.
+- The filter icon opens the filter, **show done**, **save as view** and the chip bars above the
+  list (List / Kanban, context and status). Closing keeps every choice, and the icon stays lit while
+  the text filter or a status or context chip narrows the list.
+- The capture box shows one line until it is tapped. Its options, Send and the Workspace picker
+  come back then and stay while there is text, an attachment or a chosen Workspace.
+
+The preview is off by default and applies to the whole deployment.
+
 ### AI details: folded behind one "🤖 Auto" line
 
 Several controls exist only because of how LLMs work: which backend, model and effort this thread
