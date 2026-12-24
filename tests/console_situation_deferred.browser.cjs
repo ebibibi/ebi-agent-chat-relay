@@ -1,4 +1,4 @@
-// A card the person put off with "後回し" stays in its thread's panel (at the very bottom under "後回し", with
+// A card the person put on hold with "保留" stays in its thread's panel (at the very bottom under "保留", with
 // "戻す"), instead of vanishing from beside the conversation and surviving only on the secretary
 // home. It is not counted as something waiting on the person.
 // Run: NODE_PATH=<dir with playwright> node tests/console_situation_deferred.browser.cjs
@@ -36,13 +36,13 @@ runBrowser(async browser => {
   await page.reload();
   await page.waitForFunction(() => typeof state !== 'undefined' && state.items.length === 2);
 
-  // Only a deferred card: the panel still appears and shows it at the very bottom under "後回し".
+  // Only a deferred card: the panel still appears and shows it at the very bottom under "保留".
   secretary.decide = [];
   await page.evaluate(() => refresh && refresh());
   await page.evaluate(() => openItem('t41'));
   const asks = page.locator('#d-side .sit-section.asks');
   await asks.locator('.sit-deferred').waitFor();
-  assert.match(await asks.locator('.sit-later-head').innerText(), /後回し/);
+  assert.match(await asks.locator('.sit-later-head').innerText(), /保留/);
   assert.equal(await page.locator('#d-side .sit-rail-count').count(), 0, 'a deferred card is not counted as waiting');
   // It can be brought back from here.
   assert.match(await asks.innerText(), /Buffer に登録して X をつなぐ/);

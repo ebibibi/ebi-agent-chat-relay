@@ -17,8 +17,12 @@ module turns the board into the person's unit instead — decisions — built fr
   first, within :data:`IDLE_DAYS` (#1828). A child's stop is its parent's to handle.
 
 ``unexplained``, ``candidates`` and ``idle`` are drawn as one-tap cards (continue / complete /
-later); the last agent message they quote is read by the browser for the cards it shows, so
-the board stays a pure function. An item snoozed with "later" leaves all three until it wakes.
+later / hold); the last agent message they quote is read by the browser for the cards it shows,
+so the board stays a pure function. An item put on hold is snoozed: it leaves all three until it
+wakes.
+
+**Later** only changes the order (#2407): the card goes to the end of its own list, in the order
+pressed, and still waits on the person. **Hold** is what takes a card out of the lists.
 
 A request shows while it stands: until it is answered on its card, replaced by the same key,
 closed by its agent or its thread is finished. It keeps showing while its thread is running: an
@@ -174,6 +178,7 @@ def _card(
     return {
         "request_id": request["id"],
         "deferred_at": request.get("deferred_at"),
+        "later_at": request.get("later_at"),
         "id": item["id"],
         "thread_id": request.get("thread_id"),
         "item_title": _title(item),
@@ -198,12 +203,34 @@ def _line(item: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _quiet(item: Mapping[str, Any]) -> bool:
-    """Not running, not queued, not snoozed by the person's "later"."""
+    """Not running, not queued, not put on hold (snoozed) by the person."""
     return not (item.get("running") or item.get("queued") or item.get("snoozed_until"))
 
 
 def _recent_first(items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(items, key=lambda i: i.get("last_activity_at") or "", reverse=True)
+
+
+def _later_last(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The same entries, those put off with Later at the end in the order it was pressed.
+
+    Called on a list already cut to what is sent, so putting a card off never pushes it past
+    the cut, where the person could not reach it.
+    """
+    return sorted(entries, key=lambda e: e.get("later_at") or "")
+
+
+def _items_later_last(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """:func:`_later_last` for threads: new activity since Later puts one back in place."""
+
+    def pressed(item: Mapping[str, Any]) -> str:
+        later = parse_timestamp(item.get("later_at"))
+        activity = parse_timestamp(item.get("last_activity_at"))
+        if later is None or (activity is not None and activity > later):
+            return ""
+        return item["later_at"]
+
+    return sorted(items, key=pressed)
 
 
 def _local_day(value: str | None) -> date | None:
@@ -296,12 +323,13 @@ def build_secretary(
     return {
         "deferred": deferred[:MAX_CARDS],
         "deferred_more": max(0, len(deferred) - MAX_CARDS),
-        "decide": decide[:MAX_CARDS],
+        "decide": _later_last(decide[:MAX_CARDS]),
         "decide_more": max(0, len(decide) - MAX_CARDS),
-        "review": review[:MAX_CARDS],
+        "review": _later_last(review[:MAX_CARDS]),
         "review_more": max(0, len(review) - MAX_CARDS),
         "unexplained": [
-            {**_line(i), "status": i.get("status")} for i in unexplained[:MAX_UNEXPLAINED]
+            {**_line(i), "status": i.get("status")}
+            for i in _items_later_last(unexplained[:MAX_UNEXPLAINED])
         ],
         "unexplained_more": max(0, len(unexplained) - MAX_UNEXPLAINED),
         "working": [_line(i) for i in working[:MAX_WORKING]],
@@ -311,7 +339,7 @@ def build_secretary(
         ],
         "candidates": [_line(i) for i in candidates[:MAX_QUICK]],
         "candidates_more": max(0, len(candidates) - MAX_QUICK),
-        "idle": [_line(i) for i in idle[:MAX_QUICK]],
+        "idle": [_line(i) for i in _items_later_last(idle[:MAX_QUICK])],
         "idle_more": max(0, len(idle) - MAX_QUICK),
         "calm": not decide and not review and not unexplained,
     }

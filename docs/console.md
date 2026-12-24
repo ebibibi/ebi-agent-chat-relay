@@ -326,9 +326,10 @@ Deadline: before the deletion on 11/17
   - **⏸ Stopped** — top-level threads whose agent ended its turn without a marker, from the
     last 14 days, most recent first (a child's stop is its parent's to handle).
 
-  The last two offer **▶ Continue** (replies "続けてください。"), **✓ Complete**, **⏸ Later**
-  (snoozes the item until 9:00 tomorrow; a snoozed item leaves these cards) and
-  **✏️ Other instruction**.
+  The last two offer **▶ Continue** (replies "続けてください。"), **✓ Complete**, **⏬ Later**
+  (moves the card to the end of its list until something new happens in the thread),
+  **⏸ Hold until tomorrow** (snoozes the item until 9:00 tomorrow; a snoozed item leaves these
+  cards) and **✏️ Other instruction**.
   - **🎯 Goal tasks** groups active goals' tasks by due date. Overdue work, today,
     the next seven days and later or undated work each have a separate list.
     Open an owner's preparation thread or mark the owner's work complete. For
@@ -2008,20 +2009,31 @@ The prompt version changes once to re-evaluate older guesses; no tasks are compl
 as part of this change, and pin choices are preserved.
 
 
-### Putting a decision off until later
+### Putting a decision off: Later and Hold
 
-**Later** (後回し) on a decision card moves only that request out of Decide now / To review
-into the secretary home's folded **Later** section. It stays unanswered; no reply is sent and
-the conversation is not finished or snoozed as a whole. Open Later and press **Restore** (戻す)
-to return it to its original decision/review list. Deferral has no automatic expiry and is
-stored on the server, so it survives reloads and is shared across devices.
+A decision card has two buttons for "not now":
 
-Other requests in the same thread stay active. A thread whose open requests are all deferred
+- **Later** (後回し) only changes the order. The card moves to the end of its own list (Decide
+  now or To review) and still counts as waiting on you. Cards put off this way stand in the
+  order you pressed the button, after every other card, whatever their deadline; pressing it
+  again sends a card behind the others once more. With more than three cards the end of the
+  list is behind **Show n more**.
+- **Hold** (保留) takes only that request out of the list and into the secretary home's
+  **On hold** section at the bottom. It stays unanswered; no reply is sent and the conversation
+  is not finished or snoozed as a whole. Press **Restore** (戻す) there to return it to its
+  normal place. A hold has no automatic expiry. Cards put off before the two buttons were
+  separated are on hold.
+
+Both are stored on the server, so they survive reloads and are shared across devices.
+
+Other requests in the same thread stay active. A thread whose open requests are all on hold
 is not recommended as the next move or listed as waiting without an explanation. Restore
 reactivates its request; the normal readiness and eligibility checks still apply. A newly
-submitted request is active even if it replaces a deferred request with the same key.
+submitted request is active and in its normal place even if it replaces one with the same key
+that was on hold or put off.
 
+`POST /console/api/items/{item_id}/decisions/{request_id}/later` moves a card to the end.
 `POST /console/api/items/{item_id}/decisions/{request_id}/defer` accepts
-`{"deferred": true}` or `{"deferred": false}` and returns `{"changed": n}`. The same Console
-authentication, CSRF protection, visible-thread scope and exact request ID checks apply as for
-Dismiss. History and the request's open state are preserved.
+`{"deferred": true}` (hold) or `{"deferred": false}` (restore). Both return `{"changed": n}`.
+The same Console authentication, CSRF protection, visible-thread scope and exact request ID
+checks apply as for Dismiss. History and the request's open state are preserved.

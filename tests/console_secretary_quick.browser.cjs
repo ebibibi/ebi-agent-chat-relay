@@ -101,8 +101,14 @@ test('candidates, waits, stops and goal tasks are one-tap cards', {timeout: 3000
   await page.locator('.sec-idle .sq-card.sent').waitFor();
   assert.deepEqual(calls.find((c) => c.path.endsWith('/items/t3/reply')).body, {text: '続けてください。'});
 
-  // ⏸ Later: the item is snoozed until tomorrow 9:00 through the item PATCH.
-  await stops.nth(1).getByRole('button', {name: '⏸ 後回し'}).click();
+  // ⏬ Later: only the order changes; the card stays usable, not marked as handled.
+  await stops.nth(2).getByRole('button', {name: '⏬ 後回し'}).click();
+  await page.getByText('一覧の最後に回しました').waitFor();
+  assert.deepEqual(calls.find((c) => c.method === 'PATCH' && c.path.endsWith('/items/t5')).body, {later: true});
+  assert.equal(await page.locator('.sec-idle .sq-card.sent').count(), 1);
+
+  // ⏸ Hold: the item is snoozed until tomorrow 9:00 through the item PATCH.
+  await stops.nth(1).getByRole('button', {name: '⏸ 明日まで保留'}).click();
   await page.waitForFunction(() => document.querySelectorAll('.sec-idle .sq-card.sent').length === 2);
   const snooze = calls.find((c) => c.method === 'PATCH' && c.path.endsWith('/items/t4'));
   const until = new Date(snooze.body.snoozed_until);

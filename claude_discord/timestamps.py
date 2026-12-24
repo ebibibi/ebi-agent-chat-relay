@@ -23,3 +23,8 @@ def format_timestamp(moment: datetime) -> str:
 
 def now_timestamp() -> str:
     return format_timestamp(datetime.now(UTC))
+
+
+def precise_timestamp() -> str:
+    """Now, to the microsecond, for values whose order matters within one second."""
+    return datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")

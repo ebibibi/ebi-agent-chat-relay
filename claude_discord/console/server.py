@@ -646,6 +646,9 @@ class ConsoleServer:
         r.add_post(
             f"{API_PREFIX}/items/{{item_id}}/decisions/{{request_id}}/defer", self.defer_request
         )
+        r.add_post(
+            f"{API_PREFIX}/items/{{item_id}}/decisions/{{request_id}}/later", self.later_request
+        )
         NightRoutes(self, IDENTITY).register(r, API_PREFIX)
         PushRoutes(self, IDENTITY).register(r, API_PREFIX)
         r.add_get(f"{API_PREFIX}/html-brief", self.html_brief)
@@ -1258,7 +1261,7 @@ class ConsoleServer:
         return repo, thread, rid
 
     async def defer_request(self, request: web.Request) -> web.Response:
-        """Persist a per-card Later/Restore action without sending a reply."""
+        """Persist a per-card Hold/Restore action without sending a reply."""
         body, err = await self._json(request)
         if err:
             return err
@@ -1270,6 +1273,14 @@ class ConsoleServer:
         repo, thread, rid = target
         changed = await repo.defer(thread, rid, deferred=body["deferred"])
         return web.json_response({"changed": changed})
+
+    async def later_request(self, request: web.Request) -> web.Response:
+        """Move this card to the end of its list; nothing is answered or hidden."""
+        target = await self._decision_target(request)
+        if isinstance(target, web.Response):
+            return target
+        repo, thread, rid = target
+        return web.json_response({"changed": await repo.postpone(thread, rid)})
 
     async def dismiss_request(self, request: web.Request) -> web.Response:
         """Dismiss this exact card without replying or changing the thread's state."""

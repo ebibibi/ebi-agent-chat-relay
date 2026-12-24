@@ -23,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the filter become icons on one row and the capture box shows one line until tapped, so at
   390×844 the list starts at 118px instead of about 440px. The 📊 icon turns red while a backend is
   nearly used up or a CLI needs signing in. Contributed by @hanaseleb (#2397, #2398).
+- **Hold** on decision cards and on stopped-thread cards, for taking a card out of the list. A
+  decision stays under **⏸ On hold** until you restore it; a stopped thread returns at 9:00
+  tomorrow. Cards you had already put off are under **On hold** (#2407).
+
+### Changed
+
+- **Later** on a secretary card now only moves it to the end of its list. It used to take the card
+  out of the list, where it was easily forgotten (#2407).
 
 ### Fixed
 
