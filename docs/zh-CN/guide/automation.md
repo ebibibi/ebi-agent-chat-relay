@@ -187,7 +187,7 @@ class MyCog(commands.Cog):
 
 会话标记完全为选择启用——它只在 `setup_bridge()` 已初始化会话数据库（默认）时激活。启用时，会话以 `--resume` 连续性恢复，因此 Claude Code 能从它离开的确切对话点接续。
 
-> **覆盖范围：** `AutoUpgradeCog` 覆盖升级触发的重启。对于*所有其他*关闭（`systemctl stop`、`bot.close()`、SIGTERM），`ClaudeChatCog.cog_unload()` 提供了第二道自动安全网。
+> **覆盖范围：** `AutoUpgradeCog` 覆盖升级触发的重启。对于*所有其他*关闭（`systemctl stop`、`bot.close()`、SIGTERM），`ClaudeChatCog.save_running_turns()` 提供了第二道自动安全网，对 Discord 线程和 Console 对话同样有效。因崩溃而中断的回合会另行恢复；参见[运行时可靠性](../../runtime-reliability.md#turns-cut-off-by-a-crash)。
 
 ## REST API
 

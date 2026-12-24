@@ -451,11 +451,14 @@ La console **exige toujours une authentification**. Par défaut, vous utilisez u
 
 ### Reprise au démarrage
 
-Si le bot redémarre en pleine session, les sessions Claude interrompues reprennent automatiquement dès son retour en ligne. Trois mécanismes les marquent pour reprise.
+Si le bot redémarre en pleine session, les sessions interrompues des fils Discord et des conversations de la Console reprennent automatiquement dès son retour en ligne. Quatre mécanismes les marquent pour reprise.
 
 - **Automatique lors d’une mise à niveau** — `AutoUpgradeCog` recense toutes les sessions actives juste avant le redémarrage de mise à niveau du paquet et les marque automatiquement.
-- **Automatique à tout arrêt** — `ClaudeChatCog.cog_unload()` marque les sessions en cours quel que soit le mécanisme d’arrêt (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automatique lors d’un arrêt propre** — `ClaudeChatCog.save_running_turns()` marque toutes les sessions en cours chaque fois que le bot s’arrête proprement (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automatique après un plantage** — Chaque tour en cours est aussi consigné pendant son exécution. Un tour coupé par SIGKILL ou par un manque de mémoire reprend donc au démarrage suivant. Après deux reprises automatiques consécutives qui se terminent elles aussi par un plantage, ou une interruption de plus de 5 minutes, la conversation est informée de son arrêt au lieu d’être reprise, et une réponse suffit à la poursuivre. Voir [Fiabilité à l’exécution](../../runtime-reliability.md#turns-cut-off-by-a-crash).
 - **Manuel** — Toute session peut appeler directement `POST /api/mark-resume`.
+
+Un tour repris peut répéter une action déjà effectuée par le tour interrompu, comme une publication ou un appel à un autre service. Le prompt de reprise demande à l’agent d’indiquer d’abord où en sont les choses.
 
 <a id="backend-switching--claude--codex--local--ag-ui--pi-on-demand"></a>
 

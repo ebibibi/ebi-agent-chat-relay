@@ -196,7 +196,7 @@ class MyCog(commands.Cog):
 
 セッションのリジューム登録は完全にオプトイン方式です。`setup_bridge()` でセッション DB を初期化している場合（デフォルト）に有効になります。有効な場合、セッションは `--resume` の継続性を保ちながら再開されるため、Claude Code は中断した会話を正確に再開できます。
 
-> **カバレッジ:** `AutoUpgradeCog` はアップグレードによる再起動を担当します。`systemctl stop`、`bot.close()`、SIGTERM など*その他すべて*のシャットダウンに対しては、`ClaudeChatCog.cog_unload()` が第二の自動セーフネットとして機能します。
+> **カバレッジ:** `AutoUpgradeCog` はアップグレードによる再起動を担当します。`systemctl stop`、`bot.close()`、SIGTERM など*その他すべて*のシャットダウンに対しては、`ClaudeChatCog.save_running_turns()` が第二の自動セーフネットとして機能し、Discord スレッドと Console の会話の両方を対象とします。クラッシュで途切れたターンは別の仕組みで復旧します。[ランタイムの信頼性](../../runtime-reliability.md#turns-cut-off-by-a-crash)を参照してください。
 
 ## REST API
 
