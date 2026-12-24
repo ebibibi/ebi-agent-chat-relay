@@ -177,8 +177,13 @@ in the capture box. Check the networks you want, then set each one up:
 - **✏️ Instructions**: anything the list does not cover, in your own words (up to 200
   characters), such as "a divider between the languages" or "English: key points only".
 
-Choose **Save** to remember these settings in this browser. Choices saved by earlier versions
-keep working.
+Choose **Save** to remember these settings on the server. Every device that opens this Console
+starts from the last saved choices, and everyone who signs in to it shares them. Choices an
+earlier version kept in a browser move to the server the first time that browser opens the
+Console, unless choices are already saved there. If the server cannot store them, that browser keeps its own copy, says
+so, and tries again the next time it loads them. The settings use
+`GET/POST /console/api/defaults/social` (`{"networks": [{"name", "on", "language", "note"}]}`)
+behind the usual sign-in, CSRF header and rate limit.
 
 Attachments stay unchanged. The agent needs posting access to each network
 through its existing integrations.
@@ -193,7 +198,7 @@ through its existing integrations.
 
 With **AI starts right away** off, the saved task still carries that authorization.
 Starting it later asks the agent to publish using the destinations, languages and instructions you confirmed,
-even if you have since changed your browser settings. Check the thread for each network’s result.
+even if you have since changed your settings. Check the thread for each network’s result.
 The posting checkbox clears after a successful submission.
 
 ## Focus modes: one thread, or one after another
@@ -1111,6 +1116,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | POST | `/console/api/items/{id}/reopen` | Clear the done/someday verdict |
 | POST | `/console/api/secretary/events` | `{kind: "open" \| "answer", item_id, mode?: "classic" \| "secretary", waited_seconds?}` — a [secretary-mode](#secretary-mode) trial record (204) |
 | GET | `/console/api/secretary/stats?days=7` | Per local day: `opened_threads`, `by_mode`, `card_answers`, `answer_wait_seconds_median` |
+| GET / POST | `/console/api/defaults/social` | The saved [social destinations](#post-to-social-networks); `{networks}` replaces them, `null` means never saved |
 | GET / POST | `/console/api/views` | The saved views (also in every board as `views`); save one with `{name, query}` — see [Saved views](#saved-views-and-the-filter-language) |
 | PATCH / DELETE | `/console/api/views/{id}` | Change (`name`, `query`, `position`) or delete a saved view |
 | POST | `/console/api/pages/{slug}` | Define a [page](console-pages.md) (also in every board as `pages`) |

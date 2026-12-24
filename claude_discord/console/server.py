@@ -115,6 +115,7 @@ from .reviews import ReviewRoutes
 from .search import SearchRoutes
 from .secretary import SecretaryEventRepository, SecretaryRoutes, apply_deferrals, build_secretary
 from .shared_runs import SharedRuns
+from .social_settings import SocialSettingsRoutes
 from .starter import OPENING_MESSAGES, started_by
 from .surface import apply_outcome
 from .switches import SwitchRoutes
@@ -609,6 +610,7 @@ class ConsoleServer:
         DecisionDefaultsRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
+        SocialSettingsRoutes(self._settings_repo, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         ParentModeRoutes(
             self._backend_settings,
             lambda item_id: self._command_key(item_id),
