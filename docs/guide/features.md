@@ -427,7 +427,7 @@ Under **⚙️ Automation → Built-in schedules**, run the **Goal consistency c
 #### Post to social networks from quick capture
 
 Quick capture also lets you [post to social networks](../console.md#post-to-social-networks).
-The browser remembers your destinations and, for each one, the languages (one, or two in one post in the order you choose) and your own instructions. You authorize each post separately when you submit the request.
+The Console server remembers your destinations and, for each one, the languages (one, or two in one post in the order you choose) and your own instructions. Every device starts from the last saved choices, and everyone who signs in to this Console shares them. You authorize each post separately when you submit the request.
 Open **⚙️ Social destinations** in the menu, or the gear next to **Post to social networks**. ✏️ adds an instruction for one network.
 
 ![Social destinations: LinkedIn posts English then Japanese with its own instruction](../images/guide/en/social-destinations.png)
