@@ -415,7 +415,7 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 #### 通过快速记录发布到社交网络
 
 你也可以通过快速记录[在社交网络上发帖](../../console.md#post-to-social-networks)。
-浏览器会记住你选择的发布平台，以及每个平台的语言（一种，或按你选择的顺序在一条帖子中使用两种）和你自己的指示。每次提交请求时，你都需要单独授权本次发布。
+Console 服务器会记住你选择的发布平台，以及每个平台的语言（一种，或按你选择的顺序在一条帖子中使用两种）和你自己的指示。每台设备都会从最后保存的选择开始，登录此 Console 的所有人共用这些选择。每次提交请求时，你都需要单独授权本次发布。
 在菜单中打开 **⚙️ Social destinations**，或点击 **Post to social networks** 旁的齿轮。✏️ 可为单个平台添加指示。
 
 ![Social destinations：LinkedIn 先发英语再发日语，并附有自己的指示](../../images/guide/en/social-destinations.png)

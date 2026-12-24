@@ -414,7 +414,7 @@ Sous **⚙️ Automation → Built-in schedules**, lancez la **Goal consistency 
 #### Publier sur les réseaux sociaux depuis la saisie rapide
 
 La saisie rapide permet aussi de [publier sur les réseaux sociaux](../../console.md#post-to-social-networks).
-Le navigateur mémorise les destinations et, pour chacune, les langues (une seule, ou deux dans une même publication dans l’ordre choisi) ainsi que vos propres consignes. Vous autorisez chaque publication séparément au moment d’envoyer la demande.
+Le serveur de la Console mémorise les destinations et, pour chacune, les langues (une seule, ou deux dans une même publication dans l’ordre choisi) ainsi que vos propres consignes. Chaque appareil part des derniers choix enregistrés, partagés par toutes les personnes qui se connectent à cette Console. Vous autorisez chaque publication séparément au moment d’envoyer la demande.
 Ouvrez **⚙️ Social destinations** dans le menu ou la roue dentée à côté de **Post to social networks**. ✏️ ajoute une consigne pour un réseau.
 
 ![Social destinations : LinkedIn publie en anglais puis en japonais avec sa propre consigne](../../images/guide/en/social-destinations.png)

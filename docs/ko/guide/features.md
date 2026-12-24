@@ -414,7 +414,7 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 #### 빠른 등록에서 소셜 네트워크에 게시
 
 빠른 등록에서도 [소셜 네트워크에 글을 게시](../../console.md#post-to-social-networks)할 수 있습니다.
-브라우저는 게시 대상과 대상별 언어(하나, 또는 원하는 순서로 한 게시물에 두 개), 직접 작성한 지시를 기억합니다. 요청을 제출할 때마다 해당 게시물을 별도로 승인합니다.
+Console 서버는 게시 대상과 대상별 언어(하나, 또는 원하는 순서로 한 게시물에 두 개), 직접 작성한 지시를 기억합니다. 모든 기기는 마지막으로 저장한 선택에서 시작하며, 이 Console에 로그인하는 모든 사람이 이 선택을 공유합니다. 요청을 제출할 때마다 해당 게시물을 별도로 승인합니다.
 메뉴의 **⚙️ Social destinations** 또는 **Post to social networks** 옆의 톱니바퀴를 여세요. ✏️로 네트워크 하나에 지시를 추가합니다.
 
 ![Social destinations: LinkedIn에 영어 다음 일본어로 게시하고 고유한 지시를 둔 모습](../../images/guide/en/social-destinations.png)

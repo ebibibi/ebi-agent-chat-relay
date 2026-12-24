@@ -415,7 +415,7 @@ Em **⚙️ Automation → Built-in schedules**, execute a **Goal consistency ch
 #### Publicar em redes sociais pela captura rápida
 
 A captura rápida também permite [publicar nas redes sociais](../../console.md#post-to-social-networks).
-O navegador memoriza os destinos e, para cada um, os idiomas (um, ou dois na mesma publicação, na ordem que você escolher) e suas próprias instruções. Ao enviar a solicitação, você autoriza cada publicação separadamente.
+O servidor do Console memoriza os destinos e, para cada um, os idiomas (um, ou dois na mesma publicação, na ordem que você escolher) e suas próprias instruções. Todos os dispositivos partem das últimas escolhas salvas, e todas as pessoas que entram neste Console as compartilham. Ao enviar a solicitação, você autoriza cada publicação separadamente.
 Abra **⚙️ Social destinations** no menu ou a engrenagem ao lado de **Post to social networks**. ✏️ adiciona uma instrução para uma rede.
 
 ![Social destinations: o LinkedIn publica em inglês e depois em japonês, com uma instrução própria](../../images/guide/en/social-destinations.png)
