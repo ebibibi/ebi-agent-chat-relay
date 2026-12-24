@@ -105,7 +105,9 @@ guide's date and check that Ebi Workspace shows the same date on the original ro
 Turn on カンバン表示 in 開発プレビュー. Open 更新順 and choose カンバン.
 Find 来期のパソコン更新候補を比較する in the parked column. Compare the
 column counts with the status chips, then tap the parked chip to isolate it.
-Clear the filter with すべて and swipe between columns on a phone. Open a card,
+Clear the filter with すべて. On a desktop, narrow the list until the columns
+overflow and drag the scrollbar at the bottom of the pane while the first
+cards are still visible. On a phone, swipe between columns. Open a card,
 return to リスト and turn the preview off. The layout buttons disappear.
 
 Switch to プロジェクト and find the parked request under 端末管理. Switch to
