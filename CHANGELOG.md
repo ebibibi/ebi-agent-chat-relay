@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on
   for everyone, since 6.0. Switch its layout on the Goals page (#2342).
+- **Check connection** on the Ebi Workspace page connects a Workspace you set up after the Console
+  started, without a restart. When it cannot connect, it says why and which setting to fix. It
+  used to do nothing until the next restart (#2368).
 - **↗ Open** in the note viewer, and any link to a conversation or board inside a note, closes the
   note and shows what was opened. It used to open behind the note (#2332).
 - **📝 Note** under "From Ebi Workspace" opens the note from its beginning instead of scrolling to

@@ -1708,7 +1708,10 @@ API: `POST /console/api/goals/tree/check` and `POST /console/api/goals/tree/refr
 
 When Ebi Workspace has been explicitly configured and contains `02_Contexts`, Console shows
 an **Ebi Workspace** navigation entry and a context/project picker. No guessed default vault
-or installed plugin cache enables this integration. Detection order:
+or installed plugin cache enables this integration. Console looks for the folder when it
+starts. If you set up the Workspace later, open **Ebi Workspace** and choose **Check
+connection**: it connects without a restart, or tells you what to fix. To switch a connected
+Console to another folder, restart it. Detection order:
 
 1. `EBI_WORKSPACE_NOTES_FOLDER` or `CLAUDE_WORKSPACE_NOTES_FOLDER` environment variable.
 2. `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder` (absolute path in the file).
