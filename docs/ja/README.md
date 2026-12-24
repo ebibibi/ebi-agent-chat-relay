@@ -108,9 +108,12 @@
 - **思いついたら即依頼** — タスクを書き留めると、コンソール自身が持つ会話（チャットアプリ不要）で
   エージェントがすぐ取りかかります。
 - **検索・共有・まとめて完了** — 会話の中身を検索、スレッドリンクをコピー、複数スレッドをまとめて完了
-  （親を完了すると子も完了）。
+  （親を完了すると子も完了）。エージェントが終わったと判断したものは、全画面で
+  [1件ずつ確認](../console.md#confirming-completion-candidates-one-by-one)でき、キー操作かスワイプで進められます。
 - **[ボードページ](../console-pages.md#board-pages-development-preview)** — **🧪 Development preview → 🧩 Board pages** をオンにすると、
   エージェントやスクリプトが `PUT /api/pages/{slug}/board` で登録した JSON を、数値やツリー、テキスト、リンクとして表示できます。
+- **[かんばん表示](../console.md#kanban-layout-development-preview)** — **🧪 Development preview → Kanban** をオンにすると、
+  作業の一覧を状態・プロジェクト・目標ごとの列で表示できます。
 
 <img src="../images/readme/ja/console-mobile.png" alt="スマートフォンで見たコンソール" width="260" align="right">
 

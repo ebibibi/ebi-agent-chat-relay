@@ -57,8 +57,9 @@ Lancer plusieurs agents est facile. Suivre leur travail l’est moins. La consol
 - **Actions sur place** — Répondez avec des pièces jointes, prévisualisez images, Markdown, HTML, CSV et journaux dans le fil, profitez de l’autocomplétion des commandes slash et des compétences, puis ⏸ suspendez, ■ arrêtez ou ▶ reprenez le travail en cours.
 - **Suivi des coûts** — L’en-tête affiche les quotas sur cinq heures et sur la semaine pour Claude et Codex. Chaque fil indique le taux de remplissage de sa fenêtre de contexte (🧠 41 %).
 - **Saisie immédiate** — Notez une tâche et un agent s’y met aussitôt dans une conversation gérée par la console, sans application de messagerie.
-- **Recherche, partage et clôture groupée** — Cherchez dans les conversations, copiez les liens des fils et terminez plusieurs fils à la fois. Terminer un parent termine aussi ses enfants.
+- **Recherche, partage et clôture groupée** — Cherchez dans les conversations, copiez les liens des fils et terminez plusieurs fils à la fois. Terminer un parent termine aussi ses enfants. Vous pouvez aussi passer en revue [un par un](../console.md#confirming-completion-candidates-one-by-one), en plein écran, d’une touche ou d’un balayage, ceux que les agents estiment terminés.
 - **[Pages du tableau](../console-pages.md#board-pages-development-preview)** — Activez **🧪 Development preview → 🧩 Board pages** pour voir les chiffres, arborescences, textes et liens que publient les agents ou scripts en JSON via `PUT /api/pages/{slug}/board`.
+- **[Disposition Kanban](../console.md#kanban-layout-development-preview)** — Activez **🧪 Development preview → Kanban** pour afficher une liste de travail en colonnes par statut, projet ou objectif.
 
 <img src="../images/readme/console-mobile.png" alt="La console sur téléphone" width="260" align="right">
 
