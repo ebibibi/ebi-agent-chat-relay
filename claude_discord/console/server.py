@@ -43,6 +43,7 @@ from ..decision_answer import COMPLETE_ANSWER_NOTE, compose_answer, read_choice
 from ..decision_default import DefaultPolicy, resolve_policy
 from ..decision_request import card_closed_note
 from ..human_activity import note_human_activity
+from ..listening import PortInUseError, start_listener
 from ..message_actions import message_actions
 from ..notice_kinds import NOTICE_ORIGIN
 from ..routines import Engine as RoutineEngine
@@ -735,8 +736,13 @@ class ConsoleServer:
         self._runner = web.AppRunner(self.app, shutdown_timeout=STOP_GRACE_SECONDS)
         try:
             await self._runner.setup()
-            site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
-            await site.start()
+            await start_listener(
+                self._runner,
+                self.host,
+                self.port,
+                name="Ebi AI Console",
+                setting="CCDB_CONSOLE_PORT",
+            )
             logger.info("Ebi AI Console started: http://%s:%d", self.host, self.port)
             if self.workspace.root is not None and self._records_task is None:
                 self._records_task = asyncio.ensure_future(self._records_loop())
@@ -3018,6 +3024,9 @@ async def maybe_start_console(api_server: ApiServer) -> ConsoleServer | None:
     # control plane and the bot down with it.
     try:
         return await _start_console(api_server, raw_port)
+    except PortInUseError as exc:
+        logger.error("Ebi AI Console NOT started: %s", exc.strerror)
+        return None
     except Exception:
         logger.exception("Ebi AI Console NOT started")
         return None
