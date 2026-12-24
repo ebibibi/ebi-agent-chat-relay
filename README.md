@@ -70,7 +70,7 @@ question first: **"what do I do now?"**
   it unchecked to save a to-do.
   Choose **Social destinations** in the sidebar or with the gear next to **Post to social networks**.
   For each network, choose one language or two in one post (such as **English → Japanese**),
-  and add your own instructions with ✏️. This browser saves the settings.
+  and add your own instructions with ✏️. The Console remembers the settings on every device.
   Check the box for one request and confirm the original text, attachment count,
   destinations, languages and instructions. When work starts, the agent uses its
   existing integrations to publish. Check the thread for results.

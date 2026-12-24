@@ -1,9 +1,11 @@
 // Social destinations: which networks a capture may be posted to, and how each one wants it.
 // A network keeps an ordered list of languages for one post ("en+ja" = English, then Japanese)
-// and an optional instruction in the user's own words. Everything lives in this browser.
+// and an optional instruction in the user's own words. The server keeps the choices so every
+// device starts from the last ones saved; localStorage holds this browser's copy, which the
+// synchronous readers below use and which keeps working when the server cannot store them.
 // The title names the networks only (the server caps it at 200 characters); the conditions go
 // in the note, above a marker that separates them from the post, which is data.
-// Loaded before app.js; h, T, LANG are its globals and are read when called.
+// Loaded before app.js; h, T, LANG, api, toast are its globals and are read when called.
 "use strict";
 
 window.ConsoleSocial = (() => {
@@ -11,6 +13,10 @@ window.ConsoleSocial = (() => {
   const SINGLE = ["", "ja", "en"];
   const COMBINED = ["en+ja", "ja+en", "original+en", "original+ja"];
   const MAX_INSTRUCTION = 200;
+  const PATH = "/defaults/social";
+  // "shared": the server has this browser's choices. "unsent": it missed the last save.
+  // Absent: this browser has never talked to the server about them.
+  const SYNC_KEY = "socialSync";
   const MAX_REQUEST = 4000; // MAX_REPLY_CHARS on the server: a longer request becomes a file.
   const TEXT = {
     ja: {
@@ -20,6 +26,7 @@ window.ConsoleSocial = (() => {
       note_button: name => `${name} への指示を書く`,
       placeholder: "例: 言語の間に区切り線。英語は要点だけ。ハッシュタグは最後に3つ",
       save: "保存", cancel: "キャンセル",
+      unsent: "SNS投稿先はこのブラウザーにだけ保存しました。サーバーには、次に設定を読み込むときに保存し直します",
       confirm: (conditions, n) => `AIの着手時に、下の本文と添付${n}件を、次の投稿先のみに公開することを許可しますか？\n\n${conditions}`,
       title: names => `SNS投稿: ${names} のみに、下の「投稿の条件」どおり投稿してください`,
       rules: "投稿の条件:",
@@ -40,6 +47,7 @@ window.ConsoleSocial = (() => {
       note_button: name => `Write instructions for ${name}`,
       placeholder: "e.g. A divider between languages. English: key points only. Three hashtags at the end",
       save: "Save", cancel: "Cancel",
+      unsent: "Social destinations are saved in this browser only. The Console will try the server again the next time it loads them",
       confirm: (conditions, n) => `Authorize the agent to publish the text below and ${n} attachment(s) only to these destinations when the task starts?\n\n${conditions}`,
       title: names => `Publish only to ${names}, following the posting conditions below`,
       rules: "Posting conditions:",
@@ -70,6 +78,57 @@ window.ConsoleSocial = (() => {
   function instruction(name) {
     return (localStorage.getItem("socialNote:" + name) || "").replace(/\s+/g, " ").trim().slice(0, MAX_INSTRUCTION);
   }
+
+  const snapshot = () => {
+    const selected = targets();
+    return NETWORKS.map(name => ({ name, on: selected.includes(name), language: language(name), note: instruction(name) }));
+  };
+
+  function apply(networks) {
+    const known = networks.filter(network => NETWORKS.includes(network.name));
+    localStorage.setItem("socialTargets", known.filter(network => network.on).map(network => network.name).join(","));
+    for (const { name, language: code, note } of known) {
+      localStorage.setItem("socialLanguage:" + name, code);
+      localStorage.setItem("socialNote:" + name, note);
+    }
+    localStorage.setItem(SYNC_KEY, "shared");
+  }
+
+  async function push() {
+    try {
+      await api(PATH, { method: "POST", body: { networks: snapshot() } });
+      localStorage.setItem(SYNC_KEY, "shared");
+    } catch (err) {
+      localStorage.setItem(SYNC_KEY, "unsent");
+      throw err;
+    }
+  }
+
+  async function pull() {
+    const { networks } = await api(PATH);
+    // Read after the answer: a save made meanwhile is newer than what the server returned.
+    if (localStorage.getItem(SYNC_KEY) === "unsent") return push();
+    if (Array.isArray(networks)) return apply(networks);
+    if (networks === null && targets().length) return push();
+  }
+
+  // One exchange at a time, so an earlier answer never overwrites a later save.
+  let exchange = Promise.resolve();
+  function queue(step, failed) {
+    exchange = exchange.then(step).catch(failed);
+    return exchange;
+  }
+  const ready = () => exchange;
+  const load = () => queue(pull, err => console.warn("social destinations: using this browser's copy", err));
+  const share = () => {
+    localStorage.setItem(SYNC_KEY, "unsent");
+    return queue(push, err => {
+      console.warn("social destinations: not saved on the server", err);
+      toast(L().unsent);
+    });
+  };
+  // At start-up only a browser with choices the server may not have needs to ask.
+  const migrate = () => targets().length && localStorage.getItem(SYNC_KEY) !== "shared" ? load() : ready();
 
   const languageText = code => (code || "original").split("+").map(part => L()[part]).join(" → ");
 
@@ -122,11 +181,16 @@ window.ConsoleSocial = (() => {
     for (const note of dialog.querySelectorAll("textarea")) {
       localStorage.setItem("socialNote:" + note.dataset.note, note.value.trim());
     }
+    share();
   }
 
-  function edit() {
+  let opening = false;
+  async function edit() {
+    if (opening || document.querySelector(".social-dialog[data-networks]")) return;
+    opening = true;
+    try { await load(); } finally { opening = false; }
     const selected = targets();
-    const dialog = h("dialog", { class: "social-dialog", "aria-label": T.social_settings },
+    const dialog = h("dialog", { class: "social-dialog", "data-networks": "", "aria-label": T.social_settings },
       h("form", { method: "dialog" },
         h("strong", { text: T.social_settings }),
         NETWORKS.map(name => row(name, selected)),
@@ -141,5 +205,5 @@ window.ConsoleSocial = (() => {
     dialog.showModal();
   }
 
-  return { targets, edit, confirmText, request };
+  return { targets, load, share, migrate, ready, edit, confirmText, request };
 })();

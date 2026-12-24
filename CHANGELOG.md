@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Social destinations** are kept by the server instead of one browser, so the networks,
+  languages and instructions you saved last are ready on every device. Choices already saved in a
+  browser carry over (#2414).
 - **Later** on a secretary card now only moves it to the end of its list. It used to take the card
   out of the list, where it was easily forgotten (#2407).
 
