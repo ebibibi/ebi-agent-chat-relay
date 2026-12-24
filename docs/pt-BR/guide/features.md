@@ -402,6 +402,8 @@ Uma tela de triagem baseada em API com serviço autenticado próprio. A visualiz
 
 Para ver uma lista de trabalho em colunas por status, projeto ou objetivo, ative **🧪 Development preview → Kanban**. O recurso vem desativado por padrão, e arrastar um cartão não altera nada. Veja [Layout Kanban](../../console.md#kanban-layout-development-preview).
 
+Para dar à lista mais espaço na tela do celular, ative **🧪 Development preview → 📱 Compact phone header**. O uso de IA, a pesquisa de mensagens e o filtro viram ícones em uma única linha do cabeçalho, e a caixa de captura rápida mostra apenas uma linha até ser tocada. O recurso vem desativado por padrão, e as telas largas não mudam. Veja [Cabeçalho compacto para celular](../../console.md#compact-phone-header-development-preview).
+
 #### Metas: confira se o trabalho diário serve ao que importa
 
 **🧭 Goals** permite conferir se o trabalho diário serve ao que você quer ao longo de meses ou anos. Só com o Console, você salva metas, planeja com a IA e vincula conversas; uma nota de metas opcional acrescenta a árvore de metas e as revisões pela IA. Veja [Metas](../goals.md).

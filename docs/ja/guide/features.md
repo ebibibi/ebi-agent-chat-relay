@@ -411,6 +411,8 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 作業の一覧を状態・プロジェクト・目標ごとの列で見るには、**🧪 Development preview → Kanban** をオンにします。既定ではオフで、カードをドラッグしても何も変わりません。詳しくは[かんばん表示](../../console.md#kanban-layout-development-preview)を参照してください。
 
+スマートフォンの画面で一覧をもっと広く表示するには、**🧪 Development preview → 📱 Compact phone header** をオンにします。AI の使用量、メッセージ検索、絞り込みがヘッダー1行のアイコンになり、クイックキャプチャの入力欄はタップするまで1行で表示されます。既定ではオフで、幅の広い画面の表示は変わりません。詳しくは[スマホ向けコンパクトヘッダー](../../console.md#compact-phone-header-development-preview)を参照してください。
+
 #### 目標: 毎日の仕事が大事なことに役立っているか確かめる
 
 「🧭 目標」では、数か月後や数年後に実現したいことに毎日の仕事が役立っているかを確かめられます。Console だけで目標を保存し、AI と計画を立て、会話を紐づけられます。任意の目標ノートを使うと、目標の木と AI による見直しが加わります。[目標](../goals.md)を参照してください。

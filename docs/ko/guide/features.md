@@ -401,6 +401,8 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 작업 목록을 상태, 프로젝트 또는 목표별 열로 보려면 **🧪 Development preview → Kanban**을 켜세요. 기본값은 꺼짐이며 카드를 드래그해도 아무것도 바뀌지 않습니다. [칸반 레이아웃](../../console.md#kanban-layout-development-preview)을 참조하세요.
 
+휴대폰 화면에서 목록을 더 넓게 보려면 **🧪 Development preview → 📱 Compact phone header**를 켜세요. AI 사용량, 메시지 검색, 필터가 헤더 한 줄의 아이콘으로 바뀌고, 빠른 등록 입력창은 탭하기 전까지 한 줄로 표시됩니다. 기본값은 꺼짐이며 넓은 화면은 달라지지 않습니다. [휴대폰용 컴팩트 헤더](../../console.md#compact-phone-header-development-preview)를 참조하세요.
+
 #### 목표: 매일의 작업이 중요한 일에 도움이 되는지 확인
 
 **🧭 Goals**에서는 매일의 작업이 몇 달이나 몇 년에 걸쳐 이루고 싶은 것에 도움이 되는지 확인할 수 있습니다. Console만으로도 목표를 저장하고 AI와 계획하며 대화를 연결합니다. 선택 사항인 목표 노트를 연결하면 목표 트리와 AI 검토가 추가됩니다. [목표](../goals.md)를 참조하세요.

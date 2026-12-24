@@ -402,6 +402,8 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 要按状态、项目或目标分列查看工作列表，请打开 **🧪 Development preview → Kanban**。该功能默认关闭，拖动卡片不会更改任何内容。见[Kanban 布局](../../console.md#kanban-layout-development-preview)。
 
+要让列表在手机屏幕上占用更多空间，请打开 **🧪 Development preview → 📱 Compact phone header**。AI 用量、消息搜索和筛选会变成同一行页眉中的图标，快速记录框在点按之前只显示一行。该功能默认关闭，宽屏显示不变。见[手机紧凑页眉](../../console.md#compact-phone-header-development-preview)。
+
 #### Goals：检查日常工作是否服务于重要的事
 
 **🧭 Goals** 让你检查日常工作是否服务于你在几个月或几年内想要实现的状态。只用 Console 就能保存目标、与 AI 一起制定计划并关联对话；可选的目标笔记还会加入目标树和 AI 审查。见 [Goals](../goals.md)。
