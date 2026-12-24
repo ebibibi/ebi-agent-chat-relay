@@ -38,11 +38,11 @@ runs no Python, so each turn also records itself while it runs:
 - A thread that already has a pending resume (clean shutdown, reserved restart)
   keeps that one.
 - A turn whose heartbeat is older than the resume TTL (5 minutes) is not run
-  again: after a long outage the user may have moved on. A turn that already
-  crashed the bot twice in a row is not run again either, or a turn that kills
-  the process every time would restart it forever. In both cases the thread is
-  told it stopped and that a reply continues it. A turn that ends normally
-  resets the count.
+  again: after a long outage the user may have moved on. A turn that crashes
+  the bot again after two automatic resumes in a row is not run again either,
+  or a turn that kills the process every time would restart it forever. In
+  both cases the thread is told it stopped and that a reply continues it. A turn
+  that ends normally resets the count.
 
 Console conversations run in `ConsoleSessionHost`, which records its turns through
 the cog's tracker, so both share one `boot_id` and one crash count. Turns in Teams

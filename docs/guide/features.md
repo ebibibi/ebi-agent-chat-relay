@@ -472,11 +472,14 @@ It **never runs unauthenticated**. By default you sign in with a **passkey** (We
 
 ### Startup Resume
 
-If the bot restarts mid-session, interrupted Claude sessions are automatically resumed when the bot comes back online. Sessions are marked for resume in three ways:
+If the bot restarts mid-session, interrupted sessions in Discord threads and Console conversations are automatically resumed when the bot comes back online. Sessions are marked for resume in four ways:
 
 - **Automatic (upgrade restart)** — `AutoUpgradeCog` snapshots all active sessions just before a package upgrade restart and marks them automatically.
-- **Automatic (any shutdown)** — `ClaudeChatCog.cog_unload()` marks all mid-run sessions whenever the bot shuts down via any mechanism (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automatic (clean shutdown)** — `ClaudeChatCog.save_running_turns()` marks all mid-run sessions whenever the bot shuts down cleanly (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automatic (crash)** — each running turn is also on record while it runs, so a turn cut off by SIGKILL or running out of memory is resumed at the next startup. After two automatic resumes in a row that also crash, or an outage longer than 5 minutes, the conversation is told it stopped instead, and a reply continues it. See [Runtime reliability](../runtime-reliability.md#turns-cut-off-by-a-crash).
 - **Manual** — Any session can call `POST /api/mark-resume` directly.
+
+A resumed turn may repeat something the interrupted one already did, such as a post or a call to another service. The resume prompt asks the agent to report where things stand first.
 
 ### Backend Switching — Claude / Codex / local / AG-UI / pi on Demand
 

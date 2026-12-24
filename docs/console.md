@@ -1049,6 +1049,8 @@ turn starts. Attachments and seed messages remain in the conversation even with
 `auto_start=false`. Native history is available through
 `GET /api/threads/{thread_id}/messages`, and relays use the native session host.
 Pending Console turns resume after restart without waiting for a Discord ready event.
+This includes turns cut off by a clean shutdown or a crash; see
+[Turns cut off by a crash](runtime-reliability.md#turns-cut-off-by-a-crash) for the limits.
 
 Merges still reach the deployment: an auto-upgrade from a git checkout checks
 `origin/main` itself every `CCDB_UPGRADE_POLL_SECONDS` (default 300) and reports in a
