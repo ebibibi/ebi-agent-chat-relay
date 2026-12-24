@@ -64,10 +64,11 @@ window.ConsoleKanban = (() => {
     const none = byGoal ? (ja() ? "目標なし" : "No goal") : (ja() ? "プロジェクトなし" : "No project");
     const unknown = ja() ? "目標名不明" : "Unknown goal";
     const groups = new Map();
+    // The free-text project is rarely set; the Workspace binding is the usual project.
     for (const item of items) {
       const keys = byGoal
         ? (item.tags || []).filter(tag => tag.startsWith("goal:")).map(tag => tag.slice(5)).filter(Boolean)
-        : [item.project?.trim() || null];
+        : [item.project?.trim() || item.workspace_path || null];
       for (const id of new Set(keys.length ? keys : [null])) {
         if (!groups.has(id)) groups.set(id, []);
         groups.get(id).push(item);

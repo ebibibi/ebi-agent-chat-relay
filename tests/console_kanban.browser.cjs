@@ -4,8 +4,8 @@ const {fixture, setup} = require('./console_board.cjs');
 
 async function board(t) {
   const app = await setup(t, [fixture('a', {project:'Zulu', tags:['goal:g1','goal:g2','goal:g1']}),
-    fixture('b', {status:'waiting', project:'Alpha', tags:['goal:g2']}),
-    fixture('c', {parent_id:'a', project:'Alpha', tags:['topic']}), fixture('d', {status:'running'})]);
+    fixture('b', {status:'waiting', project:'Alpha', workspace_path:'Other', tags:['goal:g2']}),
+    fixture('c', {parent_id:'a', workspace_path:'Alpha', tags:['topic']}), fixture('d', {status:'running'})]);
   const {page} = app;
   let enabled = false;
   await page.route('**/preview/kanban', route => {
