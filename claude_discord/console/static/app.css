@@ -627,6 +627,14 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 
 .kanban-track { display: flex; align-items: flex-start; overflow-x: auto; gap: 12px;
   padding: 12px; scroll-padding-inline: 12px; }
+/* Keep the desktop scrollbar at the visible list edge, even for very tall columns.
+   Only the columns travel sideways. Phones keep their own snapping track. */
+@media (width > 900px) {
+  .kanban-track { overflow: visible; }
+  /* Extend the list's scrollable area through the trailing gutter. */
+  .kanban-track::after { content: ""; flex: 0 0 12px; margin-left: -12px; align-self: stretch; }
+  .list:has(> .kanban-track) > :not(.kanban-track) { position: sticky; left: 0; }
+}
 .kanban-column { flex: 0 0 min(320px, 100%); min-width: 0; background: var(--panel);
   border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
 .kanban-column h3 { display: flex; align-items: center; gap: 6px; margin: 4px 4px 12px; font-size: 14px;

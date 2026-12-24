@@ -169,3 +169,37 @@ test('A status the filter does not know yet gets the last column instead of losi
     ['waiting','running','idle','brand_new']);
   assert.deepEqual((await summary(page)).at(-1), ['brand_new', 1, ['new']]);
 });
+
+test('Desktop can scroll across a tall board from the list edge without moving the controls', async t => {
+  const {page} = await board(t);
+  await page.setViewportSize({width:1100,height:720});
+  await page.evaluate(() => {
+    for (let i = 0; i < 40; i++) {
+      state.items.push({...state.items[0], id:'long-' + i, thread_id:'long-' + i, status:'idle'});
+    }
+    state.items.push({id:'lounge', title:'AI Lounge', thread_id:'lounge', status:'standing', bucket:'standing', priority:2});
+    renderList();
+  });
+  const list = page.locator('#list');
+  const controls = page.locator('.kanban-toggle, .status-bar, .standing-group, [data-item-id="lounge"]');
+  const positions = () => controls.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().left));
+  const before = await positions();
+  assert.equal(before.length, 4);
+  const last = page.locator('.kanban-column').last();
+  const start = await last.boundingBox();
+  assert.ok(start.height > 2 * (await list.boundingBox()).height);
+  // The native scrollbar belongs to the visible pane, not the bottom of the tallest column.
+  const distance = await list.evaluate(el => el.scrollWidth - el.clientWidth);
+  assert.ok(distance > 0);
+  await list.evaluate(el => el.scrollLeft = el.scrollWidth);
+  assert.deepEqual(await positions(), before);
+  assert.equal(Math.round(start.x - (await last.boundingBox()).x), distance);
+  await list.evaluate(el => el.scrollTop = 400);
+  await page.evaluate(() => renderList());
+  assert.deepEqual(await list.evaluate(el => [el.scrollLeft, el.scrollTop]), [distance, 400]);
+  await list.evaluate(el => el.scrollLeft = 0);
+  assert.equal((await last.boundingBox()).x, start.x);
+  assert.equal(await list.evaluate(el => el.scrollTop), 400);
+  await page.locator('.status-bar button').nth(1).click();
+  assert.equal(await list.evaluate(el => el.scrollWidth), await list.evaluate(el => el.clientWidth));
+});
