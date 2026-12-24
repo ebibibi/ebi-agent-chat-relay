@@ -123,6 +123,8 @@ question first: **"what do I do now?"**
   that agents or scripts publish as JSON via `PUT /api/pages/{slug}/board`.
 - **[Kanban layout](docs/console.md#kanban-layout-development-preview)** — turn on
   **🧪 Development preview → Kanban** to view a work list as columns by status, project or goal.
+- **[Compact phone header](docs/console.md#compact-phone-header-development-preview)** — turn on
+  **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone screen.
 
 <img src="docs/images/readme/console-mobile.png" alt="The console on a phone" width="260" align="right">
 

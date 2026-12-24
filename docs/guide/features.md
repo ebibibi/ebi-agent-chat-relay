@@ -414,6 +414,8 @@ An API-first triage screen on its own authenticated listener. The default **Focu
 
 To view a work list as columns by status, project or goal, turn on **🧪 Development preview → Kanban**. It is off by default, and dragging a card changes nothing. See [Kanban layout](../console.md#kanban-layout-development-preview).
 
+To give the list more of a phone screen, turn on **🧪 Development preview → 📱 Compact phone header**. AI usage, message search and the filter become icons on one header row, and the capture box shows one line until tapped. It is off by default, and wide screens are unchanged. See [Compact phone header](../console.md#compact-phone-header-development-preview).
+
 #### Goals: check that daily work serves what matters
 
 **🧭 Goals** lets you check whether daily work serves what you want over months or years. The Console alone saves goals, plans with AI and links conversations; an optional goals note adds a goal tree and AI reviews. See [Goals](../goals.md).
