@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git -C /home/ebi/claude-code-discord-bridge config core.hooksPath .githooks 2>/dev/null || true",
+            "command": "if [ -d \"$CLAUDE_PROJECT_DIR/.githooks\" ]; then git -C \"$CLAUDE_PROJECT_DIR\" config core.hooksPath .githooks 2>/dev/null || true; fi",
             "timeout": 5000
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "file=\"$TOOL_INPUT_file_path$TOOL_INPUT_filePath\"; if [[ \"$file\" == *.py ]]; then cd /home/ebi/claude-code-discord-bridge && uv run ruff format \"$file\" 2>/dev/null; fi",
+            "command": "if command -v python3 >/dev/null 2>&1; then python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/format_python.py\"; fi",
             "timeout": 10000
           }
         ]
