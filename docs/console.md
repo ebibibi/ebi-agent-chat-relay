@@ -125,7 +125,8 @@ layout and grouping. Turning the preview off restores List. See
 ### Compact phone header (development preview)
 
 Turn on **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone
-screen. At 390 × 844 the list then starts at 118px instead of 463px. Wide screens are unchanged.
+screen. At 390 × 844 the list then starts at 118px instead of about 440px. Wide screens are
+unchanged.
 
 - AI usage, message search and the filter become icons on one header row. **📊** opens the usage
   strip with every backend and **▴** closes it. The 📊 icon turns red with a dot while a backend
@@ -574,6 +575,9 @@ Sign-in chips
 stay visible while folded, and so does any other backend that is nearly used up (a window at
 90% or more) or at its limit: it stays out with a ⚠ and a red outline until it recovers, and the
 **+N** counts only the backends still folded away. Every page load starts folded.
+
+With the [compact phone header](#compact-phone-header-development-preview) on, a phone hides the
+whole strip, sign-in chips included, behind the list header's **📊** icon instead.
 
 - **Claude**: the windows the CLI reports after every turn. A window whose reset time has passed
   reads as reset until the next turn refreshes it.
@@ -1112,6 +1116,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/pages/{slug}/board` | What a [board page](console-pages.md#board-pages-development-preview) shows (`?since=<sig>`); 404 while the preview is off |
 | GET / POST | `/console/api/preview/boards` | Whether board pages are shown; `{"enabled": true}` turns them on |
 | GET / POST | `/console/api/preview/kanban` | Whether the Kanban layout is offered; `{"enabled": true}` turns it on |
+| GET / POST | `/console/api/preview/compact-phone` | Whether the [compact phone header](#compact-phone-header-development-preview) is used; `{"enabled": true}` turns it on |
 | PATCH | `/console/api/pages/{slug}/items/{key}` | A person moves an item to `open`, `done` or `skipped`, optionally with the `result_url` of the post |
 | GET | `/console/api/pages/{slug}/files/{token}/{name}` | A file uploaded to a page, inline (`?download=1` to save) |
 | GET | `/console/api/switches` | Every [switch group](console-switches.md) with each switch's effective value |
