@@ -259,10 +259,12 @@ def _waiting_marker_hint() -> str:
         "\nWhen instead your turn ends because only the user can move the work forward, "
         "say plainly what you need from them and mark the thread with the ONE that fits, "
         'sending your decision request as the call\'s JSON body (see "Asking the user"; a '
-        "bare call still marks, but the user then gets no card):\n"
+        "bare call makes the relay build an empty-looking card from your last message, so "
+        "never send one):\n"
         + "\n".join(lines)
         + "\nThe marker is removed when the user replies. Do not use any of these while "
-        "you are the one who still has work to do."
+        "you are the one who still has work to do, or while a registered wait will resume "
+        "this thread."
     )
 
 
@@ -687,8 +689,10 @@ async def _get_question_nudge_prompt(
     if since is not None and question_nudge.marked_since(thread_key, since):
         return None
 
-    # Ending the turn to wait for CI is the right move; the wait resumes it.
-    wait_repo = _waits_repo_if_available(config)
+    # Ending the turn to wait for CI is the right move; the wait resumes it. Unless the agent
+    # also tried to mark ❓ without a card: then the question in the text is meant (#2427).
+    withheld = since is not None and question_nudge.withheld_since(thread_key, since)
+    wait_repo = None if withheld else _waits_repo_if_available(config)
     if wait_repo is not None:
         try:
             if thread_key in await wait_repo.active_thread_ids():
