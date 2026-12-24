@@ -414,6 +414,8 @@ An API-first triage screen on its own authenticated listener. The default **Focu
 
 To view a work list as columns by status, project or goal, turn on **🧪 Development preview → Kanban**. It is off by default, and dragging a card changes nothing. See [Kanban layout](../console.md#kanban-layout-development-preview).
 
+To give the list more of a phone screen, turn on **🧪 Development preview → 📱 Compact phone header**. AI usage, message search and the filter become icons on one header row, and the capture box shows one line until tapped. It is off by default, and wide screens are unchanged. See [Compact phone header](../console.md#compact-phone-header-development-preview).
+
 #### Goals: check that daily work serves what matters
 
 **🧭 Goals** lets you check whether daily work serves what you want over months or years. The Console alone saves goals, plans with AI and links conversations; an optional goals note adds a goal tree and AI reviews. See [Goals](../goals.md).
@@ -425,7 +427,7 @@ Under **⚙️ Automation → Built-in schedules**, run the **Goal consistency c
 #### Post to social networks from quick capture
 
 Quick capture also lets you [post to social networks](../console.md#post-to-social-networks).
-The browser remembers your destinations and, for each one, the languages (one, or two in one post in the order you choose) and your own instructions. You authorize each post separately when you submit the request.
+The Console server remembers your destinations and, for each one, the languages (one, or two in one post in the order you choose) and your own instructions. Every device starts from the last saved choices, and everyone who signs in to this Console shares them. You authorize each post separately when you submit the request.
 Open **⚙️ Social destinations** in the menu, or the gear next to **Post to social networks**. ✏️ adds an instruction for one network.
 
 ![Social destinations: LinkedIn posts English then Japanese with its own instruction](../images/guide/en/social-destinations.png)

@@ -113,12 +113,31 @@ The view, the filter and the status chips still apply, and a card opens the same
 - Status columns follow the order and counts of the chips. Project and goal columns sort by name,
   with unassigned work last. A card linked to two goals appears in both columns.
 - The AI Lounge and Notifications stay above the columns.
+- On a desktop, scroll sideways at the bottom of the list pane, even halfway down a long column.
+  On a phone, swipe between columns.
 - Dragging or swiping a card changes nothing. Reorder pins in List.
 - Secretary, Goals and board pages keep their own layouts.
 
 The preview is off by default and applies to the whole deployment. Each browser remembers its own
 layout and grouping. Turning the preview off restores List. See
 [ADR-0050](adr/0050-kanban-work-list.md).
+
+### Compact phone header (development preview)
+
+Turn on **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone
+screen. At 390 × 844 the list then starts at 118px instead of about 440px. Wide screens are
+unchanged.
+
+- AI usage, message search and the filter become icons on one header row. **📊** opens the usage
+  strip with every backend and **▴** closes it. The 📊 icon turns red with a dot while a backend
+  is nearly used up or at its limit, or while a CLI needs signing in.
+- The filter icon opens the filter, **show done**, **save as view** and the chip bars above the
+  list (List / Kanban, context and status). Closing keeps every choice, and the icon stays lit while
+  the text filter or a status or context chip narrows the list.
+- The capture box shows one line until it is tapped. Its options, Send and the Workspace picker
+  come back then and stay while there is text, an attachment or a chosen Workspace.
+
+The preview is off by default and applies to the whole deployment.
 
 ### AI details: folded behind one "🤖 Auto" line
 
@@ -158,8 +177,13 @@ in the capture box. Check the networks you want, then set each one up:
 - **✏️ Instructions**: anything the list does not cover, in your own words (up to 200
   characters), such as "a divider between the languages" or "English: key points only".
 
-Choose **Save** to remember these settings in this browser. Choices saved by earlier versions
-keep working.
+Choose **Save** to remember these settings on the server. Every device that opens this Console
+starts from the last saved choices, and everyone who signs in to it shares them. Choices an
+earlier version kept in a browser move to the server the first time that browser opens the
+Console, unless choices are already saved there. If the server cannot store them, that browser keeps its own copy, says
+so, and tries again the next time it loads them. The settings use
+`GET/POST /console/api/defaults/social` (`{"networks": [{"name", "on", "language", "note"}]}`)
+behind the usual sign-in, CSRF header and rate limit.
 
 Attachments stay unchanged. The agent needs posting access to each network
 through its existing integrations.
@@ -174,7 +198,7 @@ through its existing integrations.
 
 With **AI starts right away** off, the saved task still carries that authorization.
 Starting it later asks the agent to publish using the destinations, languages and instructions you confirmed,
-even if you have since changed your browser settings. Check the thread for each network’s result.
+even if you have since changed your settings. Check the thread for each network’s result.
 The posting checkbox clears after a successful submission.
 
 ## Focus modes: one thread, or one after another
@@ -307,9 +331,10 @@ Deadline: before the deletion on 11/17
   - **⏸ Stopped** — top-level threads whose agent ended its turn without a marker, from the
     last 14 days, most recent first (a child's stop is its parent's to handle).
 
-  The last two offer **▶ Continue** (replies "続けてください。"), **✓ Complete**, **⏸ Later**
-  (snoozes the item until 9:00 tomorrow; a snoozed item leaves these cards) and
-  **✏️ Other instruction**.
+  The last two offer **▶ Continue** (replies "続けてください。"), **✓ Complete**, **⏬ Later**
+  (moves the card to the end of its list until something new happens in the thread),
+  **⏸ Hold until tomorrow** (snoozes the item until 9:00 tomorrow; a snoozed item leaves these
+  cards) and **✏️ Other instruction**.
   - **🎯 Goal tasks** groups active goals' tasks by due date. Overdue work, today,
     the next seven days and later or undated work each have a separate list.
     Open an owner's preparation thread or mark the owner's work complete. For
@@ -556,6 +581,9 @@ Sign-in chips
 stay visible while folded, and so does any other backend that is nearly used up (a window at
 90% or more) or at its limit: it stays out with a ⚠ and a red outline until it recovers, and the
 **+N** counts only the backends still folded away. Every page load starts folded.
+
+With the [compact phone header](#compact-phone-header-development-preview) on, a phone hides the
+whole strip, sign-in chips included, behind the list header's **📊** icon instead.
 
 - **Claude**: the windows the CLI reports after every turn. A window whose reset time has passed
   reads as reset until the next turn refreshes it.
@@ -1080,12 +1108,15 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | POST | `/console/api/cli-login/{backend}` | `{action: "start" \| "cancel"}` or `{action: "code", code}` (Claude's pasted code) for `claude` / `codex`; 409 when the attempt cannot take it |
 | GET | `/console/api/items/{id}/messages?limit=50` | The conversation's recent messages (max 100), each with `kind`, `embeds` and `attachments` |
 | POST | `/console/api/items` | Write down work: `{title, note?, priority?, due_at?, parent_id?, project?, start?}`. With `start: true` it is handed to an agent in the same request; if that fails the item is kept and the response carries `start_error` |
-| PATCH | `/console/api/items/{id}` | Change `title`, `note`, `priority` (0–3), `due_at`, `snoozed_until`, `project`, `parent_id`, `state`, `readiness` (`now`, `waiting`, `null` = the AI's guess) |
+| PATCH | `/console/api/items/{id}` | Change `title`, `note`, `priority` (0–3), `due_at`, `snoozed_until`, `project`, `parent_id`, `state`, `readiness` (`now`, `waiting`, `null` = the AI's guess), `later` (`true` moves its [secretary](#secretary-mode) card to the end of its list until new activity, `false` puts it back) |
+| POST | `/console/api/items/{id}/decisions/{request_id}/later` | Move a decision card to the end of its list — see [Later and Hold](#putting-a-decision-off-later-and-hold) |
+| POST | `/console/api/items/{id}/decisions/{request_id}/defer` | `{deferred: true \| false}` — put a decision card on hold, or restore it |
 | POST | `/console/api/items/{id}/reply` | `{text}` — continues the session, queued behind a running turn |
 | POST | `/console/api/items/{id}/done` | Mark done (also sets the ✅ marker on the thread) |
 | POST | `/console/api/items/{id}/reopen` | Clear the done/someday verdict |
 | POST | `/console/api/secretary/events` | `{kind: "open" \| "answer", item_id, mode?: "classic" \| "secretary", waited_seconds?}` — a [secretary-mode](#secretary-mode) trial record (204) |
 | GET | `/console/api/secretary/stats?days=7` | Per local day: `opened_threads`, `by_mode`, `card_answers`, `answer_wait_seconds_median` |
+| GET / POST | `/console/api/defaults/social` | The saved [social destinations](#post-to-social-networks); `{networks}` replaces them, `null` means never saved |
 | GET / POST | `/console/api/views` | The saved views (also in every board as `views`); save one with `{name, query}` — see [Saved views](#saved-views-and-the-filter-language) |
 | PATCH / DELETE | `/console/api/views/{id}` | Change (`name`, `query`, `position`) or delete a saved view |
 | POST | `/console/api/pages/{slug}` | Define a [page](console-pages.md) (also in every board as `pages`) |
@@ -1094,6 +1125,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/pages/{slug}/board` | What a [board page](console-pages.md#board-pages-development-preview) shows (`?since=<sig>`); 404 while the preview is off |
 | GET / POST | `/console/api/preview/boards` | Whether board pages are shown; `{"enabled": true}` turns them on |
 | GET / POST | `/console/api/preview/kanban` | Whether the Kanban layout is offered; `{"enabled": true}` turns it on |
+| GET / POST | `/console/api/preview/compact-phone` | Whether the [compact phone header](#compact-phone-header-development-preview) is used; `{"enabled": true}` turns it on |
 | PATCH | `/console/api/pages/{slug}/items/{key}` | A person moves an item to `open`, `done` or `skipped`, optionally with the `result_url` of the post |
 | GET | `/console/api/pages/{slug}/files/{token}/{name}` | A file uploaded to a page, inline (`?download=1` to save) |
 | GET | `/console/api/switches` | Every [switch group](console-switches.md) with each switch's effective value |
@@ -1123,6 +1155,9 @@ session database (`console_conversations`, `console_messages`).
 - The agent marks the outcome with the usual `/api/threads/$DISCORD_THREAD_ID/candidate` (and
   `waiting`, `review`, `action`); the board shows it like a thread's marker. A candidate is only
   a proposal: the item reaches Done when you mark it done.
+- You can press Done while a turn is still finishing. If that turn ends successfully, the item
+  stays in Done even though the turn's last messages arrive after your click. It leaves Done if
+  the turn fails or ends needing you (❓, 👀, 📋), or if a later turn adds messages.
 - When the agent asks a question (AskUserQuestion), the question appears in the conversation and
   the item moves to the Inbox. Answer it with a reply.
 - While a turn runs, the detail view shows it live: the tool calls, the answer as it is written,
@@ -1982,20 +2017,31 @@ The prompt version changes once to re-evaluate older guesses; no tasks are compl
 as part of this change, and pin choices are preserved.
 
 
-### Putting a decision off until later
+### Putting a decision off: Later and Hold
 
-**Later** (後回し) on a decision card moves only that request out of Decide now / To review
-into the secretary home's folded **Later** section. It stays unanswered; no reply is sent and
-the conversation is not finished or snoozed as a whole. Open Later and press **Restore** (戻す)
-to return it to its original decision/review list. Deferral has no automatic expiry and is
-stored on the server, so it survives reloads and is shared across devices.
+A decision card has two buttons for "not now":
 
-Other requests in the same thread stay active. A thread whose open requests are all deferred
+- **Later** (後回し) only changes the order. The card moves to the end of its own list (Decide
+  now or To review) and still counts as waiting on you. Cards put off this way stand in the
+  order you pressed the button, after every other card, whatever their deadline; pressing it
+  again sends a card behind the others once more. With more than three cards the end of the
+  list is behind **Show n more**.
+- **Hold** (保留) takes only that request out of the list and into the secretary home's
+  **On hold** section at the bottom. It stays unanswered; no reply is sent and the conversation
+  is not finished or snoozed as a whole. Press **Restore** (戻す) there to return it to its
+  normal place. A hold has no automatic expiry. Cards put off before the two buttons were
+  separated are on hold.
+
+Both are stored on the server, so they survive reloads and are shared across devices.
+
+Other requests in the same thread stay active. A thread whose open requests are all on hold
 is not recommended as the next move or listed as waiting without an explanation. Restore
 reactivates its request; the normal readiness and eligibility checks still apply. A newly
-submitted request is active even if it replaces a deferred request with the same key.
+submitted request is active and in its normal place even if it replaces one with the same key
+that was on hold or put off.
 
+`POST /console/api/items/{item_id}/decisions/{request_id}/later` moves a card to the end.
 `POST /console/api/items/{item_id}/decisions/{request_id}/defer` accepts
-`{"deferred": true}` or `{"deferred": false}` and returns `{"changed": n}`. The same Console
-authentication, CSRF protection, visible-thread scope and exact request ID checks apply as for
-Dismiss. History and the request's open state are preserved.
+`{"deferred": true}` (hold) or `{"deferred": false}` (restore). Both return `{"changed": n}`.
+The same Console authentication, CSRF protection, visible-thread scope and exact request ID
+checks apply as for Dismiss. History and the request's open state are preserved.

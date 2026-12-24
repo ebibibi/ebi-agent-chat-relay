@@ -37,7 +37,7 @@ const I18N = {
     me: "Inbox", candidate: "Done?", ai: "Running / waiting", todo: "To do", idle: "Idle", recent: "Recent", goals: "🧭 Goals", tree: "Tree", snoozed: "Snoozed", done: "Done",
     filter: "Filter…", capture: "+ Write down work, Ctrl+Enter to add (c) — lines after the first become a note", capture_ai: "+ Write down work, Ctrl+Enter hands it to AI (c) — lines after the first become a note",
     social: "Post to social networks", social_settings: "Social destinations",
-    social_hint: "✏️ adds your own instructions for a network. Saved in this browser. The agent needs posting access to each network.",
+    social_hint: "✏️ adds your own instructions for a network. Saved for all your devices. The agent needs posting access to each network.",
     autostart: "AI starts right away", empty: "Nothing here. 🎉",
     activity: (n) => `⚙ Activity (${n})`, details: "Details",
     activity_hint: "Show or hide tool calls, status lines and automatic prompts",
@@ -95,7 +95,7 @@ const I18N = {
     me: "受信箱", candidate: "完了候補", ai: "実行中・再開待ち", todo: "やること", idle: "止まっている", recent: "更新順", goals: "🧭 目標", tree: "ツリー", snoozed: "スヌーズ中", done: "完了",
     filter: "絞り込み…", capture: "＋ 思いついた仕事を書いて Ctrl+Enter（c）。2行目以降はメモ", capture_ai: "＋ 思いついた仕事を書いて Ctrl+Enter → AIが着手（c）。2行目以降はメモ",
     social: "SNS群に投稿", social_settings: "SNS投稿先の設定",
-    social_hint: "✏️ で媒体ごとの指示を自由に書けます。このブラウザーに保存します。投稿には各SNSへの連携が必要です。",
+    social_hint: "✏️ で媒体ごとの指示を自由に書けます。設定は次回も、ほかの端末でもそのまま使えます。投稿には各SNSへの連携が必要です。",
     autostart: "AIがすぐ着手", empty: "ここには何もありません 🎉",
     activity: (n) => `⚙ 内部の動き（${n}）`, details: "詳細",
     activity_hint: "ツール実行・状態表示・自動プロンプトの表示／非表示",
@@ -1565,6 +1565,7 @@ async function capture(text) {
     if (files.length) body.files = files;
     const social = $("capture-social")?.checked ? window.ConsoleSocial : null;
     if (social) {
+      await social.ready();
       if (!social.targets().length) { social.edit(); return false; }
       if (!window.confirm(social.confirmText(files.length) + "\n\n" + text)) return false;
       const post = await social.request(text, files, window.ConsolePaste.prepareText);
@@ -1662,9 +1663,12 @@ function setLanguage(language) {
 }
 function wire() {
   $("social-settings").onclick = $("social-edit").onclick = window.ConsoleSocial.edit;
-  $("capture-social").onchange = e => {
+  $("capture-social").onchange = async e => {
+    if (!e.target.checked) return;
+    await window.ConsoleSocial.load();
     if (e.target.checked && !window.ConsoleSocial.targets().length) window.ConsoleSocial.edit();
   };
+  window.ConsoleSocial.migrate();
   $("language-select").value = LANG;
   $("language-select").addEventListener("change", e => setLanguage(e.target.value));
   $("filter").placeholder = T.filter;

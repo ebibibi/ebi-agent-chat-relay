@@ -21,7 +21,7 @@ The board uses the Console language. The menu title is always bilingual.
   A running thread with outstanding questions counts as running. The decision count uses
   the waiting status. It cannot tell how many unanswered cards are inside a thread.
 - Done, someday and standing conversations are excluded. Completion candidates remain
-  open until confirmed. Snoozed work and deferred decisions appear under Deferred.
+  open until confirmed. Snoozed work and decisions on hold appear under Deferred.
   Queued and job waits split out of Idle. Unknown statuses appear under Other.
 - Counts include all matching items. Each section links to the latest 30 by last activity.
   Use Focus for older work. Links accept current thread and capture IDs only.

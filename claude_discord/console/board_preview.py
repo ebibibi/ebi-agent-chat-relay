@@ -55,6 +55,7 @@ class PreviewSwitch:
 
 BOARDS = PreviewSwitch("board pages", "console.preview.boards")
 KANBAN = PreviewSwitch("kanban", "console.preview.kanban")
+COMPACT_PHONE = PreviewSwitch("compact phone header", "console.preview.compact-phone")
 
 
 class PreviewRoutes:

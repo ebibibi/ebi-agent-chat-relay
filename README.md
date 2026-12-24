@@ -70,7 +70,7 @@ question first: **"what do I do now?"**
   it unchecked to save a to-do.
   Choose **Social destinations** in the sidebar or with the gear next to **Post to social networks**.
   For each network, choose one language or two in one post (such as **English → Japanese**),
-  and add your own instructions with ✏️. This browser saves the settings.
+  and add your own instructions with ✏️. The Console remembers the settings on every device.
   Check the box for one request and confirm the original text, attachment count,
   destinations, languages and instructions. When work starts, the agent uses its
   existing integrations to publish. Check the thread for results.
@@ -123,6 +123,8 @@ question first: **"what do I do now?"**
   that agents or scripts publish as JSON via `PUT /api/pages/{slug}/board`.
 - **[Kanban layout](docs/console.md#kanban-layout-development-preview)** — turn on
   **🧪 Development preview → Kanban** to view a work list as columns by status, project or goal.
+- **[Compact phone header](docs/console.md#compact-phone-header-development-preview)** — turn on
+  **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone screen.
 
 <img src="docs/images/readme/console-mobile.png" alt="The console on a phone" width="260" align="right">
 

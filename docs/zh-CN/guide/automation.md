@@ -238,7 +238,7 @@ uv sync --extra api
 | DELETE | `/api/claims` | 释放一个占用（`resource`、`thread_id`、可选 `force=true`） |
 | POST | `/api/threads/{thread}/board-snapshot` | [与此线程共享的 Console 列表](../../console.md#test-menu-navigation-with-local-data)可通过环回接口获取一次。除所需的 API 身份验证信息外，还要在 `X-Board-Key` 请求头中发送该线程的 `CCDB_BOARD_KEY`。请求来自非本机或密钥无效时返回 403，快照不存在、已过期或已取用时返回 404。 |
 | POST | `/api/waits` | CI 运行时结束本轮：注册探针（`thread_id`、`argv`、`pending_exit_codes` 和/或 `done_values`，可选 `interval_seconds`、`timeout_seconds`、`label`、`note`、`cwd`），完成、超时或连续失败 5 次时恢复线程。创建成功 201，同一探针已在等待 200，超限 429，等待功能关闭 503。见 [docs/waits.md](../../waits.md) |
-| GET | `/api/waits` | 活跃等待项及上次探测结果（可选 `thread_id`） |
+| GET | `/api/waits` | 活跃等待项及上次探测结果（可选 `thread_id`）。`status=undeliverable` 改为列出已结束但结果未能送达任何对话的等待项，原因见 `delivery_error`；除 `active` 外的其他 `status` 返回 400。见[无法送达的等待项](../../waits.md#undeliverable-waits) |
 | DELETE | `/api/waits/{id}` | 取消等待（提供 `thread_id`，仅限所属线程） |
 | POST | `/api/threads/{thread_id}/message` | 将一条消息从一个会话转发到另一个（`text`、`from_thread`、`mode`、`hop`） |
 | POST | `/api/threads/{thread_id}/candidate` | 提议关闭线程，标为完成候选（标题前加 `🏁`，幂等）。只有人能标为完成 |

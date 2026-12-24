@@ -158,6 +158,13 @@ disable reuse. The pool always skips `:memory:` databases and `file:` URIs.
   return the number of affected rows. Omit `params` if the SQL has no placeholders.
 - Use `write(path)` to commit once on normal exit, including an early `return`.
   If an exception or cancellation escapes the block, pending changes roll back.
+  After the first write statement, the block holds the write lock across every `await`,
+  so a stalled event loop can make other writers fail with "database is locked".
+- Use `await run_transaction(path, work)` for a short write of several statements on a
+  busy path. `work` receives the `sqlite3.Connection` and runs with its commit in one step
+  on the connection's thread, so a stalled event loop does not prolong the lock. If it raises,
+  its changes roll back. It runs outside the event loop thread: use only that connection
+  and values nobody else changes. `execute_write()` uses this function.
 - Use `await apply_schema(path, script)` for standalone schema scripts. SQLite's
   `executescript` transaction rules apply.
 

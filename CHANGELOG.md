@@ -19,6 +19,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A **Kanban** layout for the work lists, under **🧪 Development preview** and off by default.
   Columns follow status, project or goal; a card opens the same conversation and moving it changes
   nothing. Contributed by @hanaseleb (#2338, #2339).
+- A **compact phone header**, under **🧪 Development preview** and off by default. AI usage, search
+  and the filter become icons on one row and the capture box shows one line until tapped, so at
+  390×844 the list starts at 118px instead of about 440px. The 📊 icon turns red while a backend is
+  nearly used up or a CLI needs signing in. Contributed by @hanaseleb (#2397, #2398).
+- **Hold** on decision cards and on stopped-thread cards, for taking a card out of the list. A
+  decision stays under **⏸ On hold** until you restore it; a stopped thread returns at 9:00
+  tomorrow. Cards you had already put off are under **On hold** (#2407).
+
+### Changed
+
+- **Social destinations** are kept by the server instead of one browser, so the networks,
+  languages and instructions you saved last are ready on every device. Choices already saved in a
+  browser carry over (#2414).
+- **Later** on a secretary card now only moves it to the end of its list. It used to take the card
+  out of the list, where it was easily forgotten (#2407).
 
 ### Fixed
 
@@ -33,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the task list. The task's line stays marked and **✏️ Edit** still starts there (#2332).
 - A decision card that arrives while you are at the end of a conversation stays in view with its
   buttons. On a wide screen the opening side panel used to push it below the fold (#2299).
+- In the Kanban preview on a desktop, the horizontal scrollbar stays at the bottom of the visible
+  list. It used to sit below the last card of the tallest column. Contributed by @hanaseleb
+  (#2354, #2352).
 
 ## [6.0.0] - 2026-12-21
 

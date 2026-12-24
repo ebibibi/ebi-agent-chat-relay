@@ -58,7 +58,7 @@ from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
 from .board import DONE_KEEP_DAYS, SessionInfo, ThreadSnapshot, build_board, trim_done
 from .board_delta import BoardVersions, Digests, digest_signature, item_digests
-from .board_preview import BOARDS, KANBAN, PreviewRoutes
+from .board_preview import BOARDS, COMPACT_PHONE, KANBAN, PreviewRoutes
 from .cli_login import CliLogin, login_commands
 from .cli_login_routes import CliLoginRoutes
 from .codex_compact import CompactError, compact_codex_session
@@ -115,6 +115,7 @@ from .reviews import ReviewRoutes
 from .search import SearchRoutes
 from .secretary import SecretaryEventRepository, SecretaryRoutes, apply_deferrals, build_secretary
 from .shared_runs import SharedRuns
+from .social_settings import SocialSettingsRoutes
 from .starter import OPENING_MESSAGES, started_by
 from .surface import apply_outcome
 from .switches import SwitchRoutes
@@ -610,6 +611,7 @@ class ConsoleServer:
         DecisionDefaultsRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
+        SocialSettingsRoutes(self._settings_repo, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         ParentModeRoutes(
             self._backend_settings,
             lambda item_id: self._command_key(item_id),
@@ -632,6 +634,9 @@ class ConsoleServer:
         kanban = PreviewRoutes(KANBAN, self._settings_repo, lambda req: req[IDENTITY])
         r.add_get(f"{API_PREFIX}/preview/kanban", kanban.read)
         r.add_post(f"{API_PREFIX}/preview/kanban", kanban.change)
+        compact = PreviewRoutes(COMPACT_PHONE, self._settings_repo, lambda req: req[IDENTITY])
+        r.add_get(f"{API_PREFIX}/preview/compact-phone", compact.read)
+        r.add_post(f"{API_PREFIX}/preview/compact-phone", compact.change)
         r.add_get(f"{API_PREFIX}/pages/{{slug}}/board", self.providers.read)
         SwitchRoutes(self.api, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         self.review_routes = ReviewRoutes(self, IDENTITY)
@@ -643,6 +648,9 @@ class ConsoleServer:
         )
         r.add_post(
             f"{API_PREFIX}/items/{{item_id}}/decisions/{{request_id}}/defer", self.defer_request
+        )
+        r.add_post(
+            f"{API_PREFIX}/items/{{item_id}}/decisions/{{request_id}}/later", self.later_request
         )
         NightRoutes(self, IDENTITY).register(r, API_PREFIX)
         PushRoutes(self, IDENTITY).register(r, API_PREFIX)
@@ -1256,7 +1264,7 @@ class ConsoleServer:
         return repo, thread, rid
 
     async def defer_request(self, request: web.Request) -> web.Response:
-        """Persist a per-card Later/Restore action without sending a reply."""
+        """Persist a per-card Hold/Restore action without sending a reply."""
         body, err = await self._json(request)
         if err:
             return err
@@ -1268,6 +1276,14 @@ class ConsoleServer:
         repo, thread, rid = target
         changed = await repo.defer(thread, rid, deferred=body["deferred"])
         return web.json_response({"changed": changed})
+
+    async def later_request(self, request: web.Request) -> web.Response:
+        """Move this card to the end of its list; nothing is answered or hidden."""
+        target = await self._decision_target(request)
+        if isinstance(target, web.Response):
+            return target
+        repo, thread, rid = target
+        return web.json_response({"changed": await repo.postpone(thread, rid)})
 
     async def dismiss_request(self, request: web.Request) -> web.Response:
         """Dismiss this exact card without replying or changing the thread's state."""
