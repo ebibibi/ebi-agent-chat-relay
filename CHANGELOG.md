@@ -19,10 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A **Kanban** layout for the work lists, under **🧪 Development preview** and off by default.
   Columns follow status, project or goal; a card opens the same conversation and moving it changes
   nothing. Contributed by @hanaseleb (#2338, #2339).
+- A **compact phone header**, under **🧪 Development preview** and off by default. AI usage, search
+  and the filter become icons on one row and the capture box shows one line until tapped, so at
+  390×844 the list starts at 118px instead of about 440px. The 📊 icon turns red while a backend is
+  nearly used up or a CLI needs signing in. Contributed by @hanaseleb (#2397, #2398).
 
 ### Fixed
-
-- **Console on a phone: compact header (development preview)** — turn on 🧪 Development preview → 📱 Compact phone header and AI usage, search and the filter become icons on one header row. The filter icon opens the filter, "show done" and the chip bars above the list (List / Kanban, context, status) and stays lit while any of them narrows the list; 📊 opens the usage strip and turns red while a backend is nearly used up or a CLI needs signing in; the capture box shows one line until tapped. At 390×844 the list starts at 118px instead of 463px. Off by default; wide screens are unchanged.
 
 - Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on
   for everyone, since 6.0. Switch its layout on the Goals page (#2342).
