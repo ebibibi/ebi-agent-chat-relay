@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -53,6 +54,7 @@ if TYPE_CHECKING:
     from claude_code_core.account_router import AccountRouter, Failover
     from claude_code_core.attention_repo import AttentionRecorder
 
+    from ..crash_recovery import InflightTracker
     from .work_repo import WorkItemRepository
 
 logger = logging.getLogger(__name__)
@@ -90,8 +92,13 @@ class ConsoleSessionHost(SessionTurns):
         attention_recorder: AttentionRecorder | None = None,
         events: Any = None,
         work_repo: WorkItemRepository | None = None,
+        inflight: InflightTracker | None = None,
     ) -> None:
         self.frontend = frontend
+        # Records running turns so a killed process can resume them. The cog's own
+        # tracker: a second one would read these rows as another process's.
+        self._inflight = inflight
+        self._running: set[int] = set()
         # Where a person's Done lives; None leaves verdicts as they were given.
         self._work_repo = work_repo
         # The core event bus: a new conversation is announced on it
@@ -118,6 +125,17 @@ class ConsoleSessionHost(SessionTurns):
 
     async def owns(self, thread_key: int) -> bool:
         return await self.frontend.owns(thread_key)
+
+    @property
+    def running_threads(self) -> frozenset[int]:
+        """Conversations with a turn under way, for the shutdown and crash records."""
+        return frozenset(self._running)
+
+    async def post_notice(self, thread_key: int, text: str) -> None:
+        """Tell a conversation something without starting a turn."""
+        surface = await self.frontend.resolve_surface(thread_key)
+        if surface is not None:
+            await surface.send_text(text)
 
     async def stop(self, thread_key: int, who: str) -> StopResult:
         """Press Stop and report transcript persistence separately from interruption."""
@@ -482,9 +500,24 @@ class ConsoleSessionHost(SessionTurns):
         try:
             async with lock:
                 release()
-                await self._run_locked(surface, prompt, result_sink=result_sink, ai=ai)
+                async with self._recorded(surface.thread_key, prompt):
+                    await self._run_locked(surface, prompt, result_sink=result_sink, ai=ai)
         finally:
             release()
+
+    @asynccontextmanager
+    async def _recorded(self, thread_key: int, prompt: str) -> AsyncIterator[None]:
+        """Keep the turn on record while it runs (docs/runtime-reliability.md)."""
+        self._running.add(thread_key)
+        try:
+            if self._inflight is not None:
+                # Recovery reads the session id from the session store.
+                await self._inflight.begin(thread_key, session_id=None, prompt=prompt)
+            yield
+        finally:
+            self._running.discard(thread_key)
+            if self._inflight is not None:
+                await self._inflight.end(thread_key)
 
     async def _run_locked(
         self,

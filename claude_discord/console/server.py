@@ -160,6 +160,7 @@ WorkspaceState = tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]
 if TYPE_CHECKING:
     from claude_code_core.account_router import AccountRouter
 
+    from ..crash_recovery import InflightTracker
     from ..database.decision_repo import DecisionRequest, DecisionRequestRepository
     from ..ext.api_server import ApiServer
     from .host import ConsoleSessionHost
@@ -3166,6 +3167,7 @@ async def _build_session_host(
         account_router=getattr(bot, "account_router", None),
         attention_recorder=_attention_recorder(api_server),
         events=_event_bus(bot),
+        inflight=_inflight_tracker(bot),
         work_repo=work_repo,
     )
     # The wait watcher resumes a conversation after CI; it finds this one here.
@@ -3214,6 +3216,16 @@ def _copy_finished(task: asyncio.Task[Any]) -> None:
     _BACKGROUND.discard(task)
     if not task.cancelled() and task.exception() is not None:
         logger.error("Ebi AI Console: copying Discord history failed", exc_info=task.exception())
+
+
+def _inflight_tracker(bot: Any) -> InflightTracker | None:
+    """The chat cog's record of running turns, which Console turns share."""
+    from ..crash_recovery import InflightTracker
+
+    get_cog = getattr(bot, "get_cog", None)
+    cog: Any = get_cog("ClaudeChatCog") if callable(get_cog) else None
+    tracker = getattr(cog, "inflight", None)
+    return tracker if isinstance(tracker, InflightTracker) else None
 
 
 def _event_bus(bot: Any) -> Any:
