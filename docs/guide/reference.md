@@ -75,7 +75,7 @@
 - **Auto-upgrade** — Automatically update the bot when upstream packages are released
 - **DrainAware restart** — Waits for active sessions to finish before restarting
 - **Reserved restart** — `POST /api/restart` holds the session queue, lets running turns finish, restarts once nothing is running (via `CCDB_RESTART_COMMAND`, or by closing the bot for its supervisor to restart), then replays everything that was queued in order; `GET` shows the state, `DELETE` cancels. See [docs/session-queue.md](../session-queue.md)
-- **Auto-resume marking** — Active sessions are automatically marked for resume on any shutdown (upgrade restart via `AutoUpgradeCog`, or any other shutdown via `ClaudeChatCog.cog_unload()`); on restart Claude reports its previous state and re-confirms with the user before resuming any implementation work
+- **Auto-resume marking** — Active sessions are automatically marked for resume on any shutdown (upgrade restart via `AutoUpgradeCog`, or any other clean shutdown via `ClaudeChatCog.save_running_turns()`); on restart Claude reports its previous state and re-confirms with the user before resuming any implementation work
 - **Restart approval** — Optional gate to confirm upgrades; approve via ✅ reaction in the upgrade thread or via button posted to the parent channel; the button re-posts itself at the bottom as new messages arrive so it stays visible; if the bot shuts down while the prompt is still waiting, the button is removed and the thread is told the request is no longer pending (run `/upgrade` again to apply the release)
 - **Manual upgrade trigger** — `/upgrade` slash command lets authorised users trigger the upgrade pipeline directly from Discord (opt-in via `slash_command_enabled=True`)
 
@@ -87,7 +87,7 @@
 - **Session resume** — `/resume` shows a select menu of recent sessions (up to 25) and resumes the selected one in a new thread; optional `query` parameter for keyword search (matches summary and working directory); optional `filter=orphaned` to show only sessions from deleted threads; works from any channel or thread — always creates a new thread in the configured main channel
 - **Resume info** — `/resume-info` shows the CLI command to continue the current session in a terminal (thread-only)
 - **Clear session** — `/clear` resets the Claude Code session for the current conversation (thread or inline-reply channel), starting fresh without creating a new thread
-- **Startup resume** — Interrupted sessions restart automatically after any bot reboot; `AutoUpgradeCog` (upgrade restarts) and `ClaudeChatCog.cog_unload()` (all other shutdowns) mark them automatically, or use `POST /api/mark-resume` manually
+- **Startup resume** — Interrupted sessions in Discord and the Console restart automatically after a bot restart or crash; `AutoUpgradeCog` (upgrade restarts), `ClaudeChatCog.save_running_turns()` (all other clean shutdowns) and crash recovery (SIGKILL, out of memory) mark them automatically, or use `POST /api/mark-resume` manually
 - **Programmatic spawn** — `POST /api/spawn` creates a new Discord thread + Claude session from any script or Claude subprocess; returns non-blocking 201 immediately after thread creation
 - **Thread ID injection** — `DISCORD_THREAD_ID` env var is passed to every Claude subprocess, enabling sessions to spawn child sessions via `$CCDB_API_URL/api/spawn`
 - **StatusLine display** — If your Claude Code `settings.json` has a `statusLine` configured, its output is shown in Discord after each session response
