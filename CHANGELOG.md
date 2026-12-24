@@ -53,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the Kanban preview on a desktop, the horizontal scrollbar stays at the bottom of the visible
   list. It used to sit below the last card of the tallest column. Contributed by @hanaseleb
   (#2354, #2352).
+- The Kanban's **Project** and **Goal** columns no longer put almost every card under "No project"
+  / "No goal". A card without a typed project goes under its Workspace project, the tree view
+  groups the same way, and an untagged card follows the Goals page's placement.
+  Contributed by @hanaseleb (#2413, #2425).
 
 ## [6.0.0] - 2026-12-21
 

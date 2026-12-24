@@ -558,7 +558,7 @@ function treeRows(items) {
   const roots = kids.get(null) || [];
   const groups = new Map();
   for (const r of roots) {
-    const k = r.project || "";
+    const k = r.project || r.workspace_path || "";
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(r);
   }

@@ -4,8 +4,8 @@ const {fixture, setup} = require('./console_board.cjs');
 
 async function board(t) {
   const app = await setup(t, [fixture('a', {project:'Zulu', tags:['goal:g1','goal:g2','goal:g1']}),
-    fixture('b', {status:'waiting', project:'Alpha', tags:['goal:g2']}),
-    fixture('c', {parent_id:'a', project:'Alpha', tags:['topic']}), fixture('d', {status:'running'})]);
+    fixture('b', {status:'waiting', project:'Alpha', workspace_path:'Other', tags:['goal:g2']}),
+    fixture('c', {parent_id:'a', workspace_path:'Alpha', tags:['topic', 'goal:none']}), fixture('d', {status:'running'})]);
   const {page} = app;
   let enabled = false;
   await page.route('**/preview/kanban', route => {
@@ -139,6 +139,15 @@ test('A missing goal title never exposes a machine ID or drops the card', async 
   await groupBy(page, 'Goal');
   await page.locator('.kanban-column h3', {hasText:'Adoption'}).waitFor();
   assert.deepEqual(await summary(page), [['Adoption',2,['a','b']], ['Unknown goal',1,['a']], ['No goal',2,['c','d']]]);
+});
+
+test('Untagged cards follow the Goals screen placement, and goal:none stays without a goal', async t => {
+  const {page} = await board(t);
+  await page.route('**/api/goals', route => route.fulfill({json:{goals:[
+    {id:'g1', title:'Launch', items:['d', 'c']}, {id:'g2', title:'Adoption', items:[]}]}}));
+  await groupBy(page, 'Goal');
+  await page.locator('.kanban-column h3', {hasText:'Launch'}).waitFor();
+  assert.deepEqual(await summary(page), [['Adoption',2,['a','b']], ['Launch',2,['a','d']], ['No goal',1,['c']]]);
 });
 
 test('Standing conversations stay above the columns and out of their counts', async t => {

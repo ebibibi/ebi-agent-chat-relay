@@ -66,7 +66,7 @@ Desktop controls retain their existing layout.
 | **Running / waiting** | Turns in progress, turns queued for a slot and threads waiting to resume automatically after a [registered wait](waits.md) |
 | **To do** | Work you wrote down that no agent has yet |
 | **Idle** | The agent stopped without saying whose move it is |
-| **Tree** | Everything open, grouped by project, children under their parent |
+| **Tree** | Everything open, grouped by project (or Workspace folder when none is typed in), children under their parent |
 | **Recent** | Every item, finished ones included, newest activity first, grouped by day. Rows in Running / waiting show their specific status without a second list label |
 | **Snoozed / Done** | Hidden until the snooze ends / finished — by you: an agent's marker never moves an item here |
 
@@ -112,6 +112,9 @@ The view, the filter and the status chips still apply, and a card opens the same
 
 - Status columns follow the order and counts of the chips. Project and goal columns sort by name,
   with unassigned work last. A card linked to two goals appears in both columns.
+- A card with no project typed in goes under its Workspace folder. A card with no goal chosen goes
+  under the goal the Goals page puts it in. Choosing **no goal** keeps it out of every goal, and work
+  finished more than a week ago shows a goal only if one was chosen.
 - The AI Lounge and Notifications stay above the columns.
 - On a desktop, scroll sideways at the bottom of the list pane, even halfway down a long column.
   On a phone, swipe between columns.
