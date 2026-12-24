@@ -359,7 +359,8 @@ belongs, options as strings), repairs what `decision_repair.py` repairs, fills w
 from what is there, cuts what is long and drops invalid optional fields. Every change comes back
 in `warnings`, and the reason codes are written to the relay log as `decision request coerced`
 (thread ID, never the text). Broken JSON is salvaged; a bare ❓/👀/📋 on a thread with no open
-card gets a free-answer card built from the thread's name and the agent's last message.
+card gets a free-answer card built from the thread's name and the agent's last message, except a
+bare ❓ on a thread with an active wait, which is skipped: the wait resumes the thread.
 
 **Card types.** `choice` (one tap, up to three buttons; a button may ask for a value first:
 `"input": "date"`), `multi` (check several of up to eight, then send) and `input` (one value —

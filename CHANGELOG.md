@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A thread that only waits for CI or another job no longer puts an empty question card in front of
+  you. A question the agent really asks still becomes a card (#2427).
 - A Console conversation whose turn was cut off by a restart, a crash or running out of memory
   continues by itself when the relay is back, as Discord threads already did. After two crashes in
   a row, or a long outage, it says it stopped instead (#2386).
