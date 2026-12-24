@@ -85,6 +85,7 @@ if TYPE_CHECKING:
     from claude_code_core.account_router import AccountRouter, Failover, TurnPlan
 
     from ..bot import ClaudeDiscordBot
+    from ..console.host import ConsoleSessionHost
     from ..database.repository import UsageStatsRepository
 
 logger = logging.getLogger(__name__)
@@ -1227,6 +1228,10 @@ class ClaudeChatCog(commands.Cog):
         )
 
     async def cog_unload(self) -> None:
+        """Save running turns when the cog is removed, a clean shutdown included."""
+        await self.save_running_turns()
+
+    async def save_running_turns(self) -> None:
         """Mark all mid-run Claude sessions for auto-resume on the next bot startup.
 
         Called by discord.py whenever the cog is removed — including during a
@@ -1251,7 +1256,17 @@ class ClaudeChatCog(commands.Cog):
         slots = get_session_slots()
         if slots is not None:
             await persist_queued_runs(slots, self._resume_repo)
-        running = [t for t in self._active_runners if slots is None or not slots.is_waiting(t)]
+        console = self._console_host()
+        # Console turns run in their own host, not in this cog.
+        active = {*self._active_runners, *(console.running_threads if console else ())}
+        # A resume the thread asked for itself (a reserved restart) says what to do next;
+        # the generic prompt must not replace it.
+        try:
+            saved = {entry.thread_id for entry in await self._resume_repo.get_pending()}
+        except Exception:
+            logger.warning("Could not read pending resumes before shutdown", exc_info=True)
+            saved = set()
+        running = [t for t in active - saved if slots is None or not slots.is_waiting(t)]
         if not running:
             return
 
@@ -1391,10 +1406,14 @@ class ClaudeChatCog(commands.Cog):
         if first:
             self._inflight_heartbeat_started = True
             self._spawn_background(self._inflight.heartbeat_forever())
-        if getattr(self.bot, "headless", False) is True:
-            return
+        console = self._console_host()
         for notice in plan.notices:
             try:
+                if console is not None and await console.owns(notice.thread_id):
+                    await console.post_notice(notice.thread_id, crash_notice_text(notice))
+                    continue
+                if getattr(self.bot, "headless", False) is True:
+                    continue
                 raw = self.bot.get_channel(notice.thread_id) or await self.bot.fetch_channel(
                     notice.thread_id
                 )
@@ -1405,16 +1424,25 @@ class ClaudeChatCog(commands.Cog):
                     "Crash notice: thread %d not reachable", notice.thread_id, exc_info=True
                 )
 
+    @property
+    def inflight(self) -> InflightTracker | None:
+        """This process's record of running turns, shared with the Console's host."""
+        return self._inflight
+
+    def _console_host(self) -> ConsoleSessionHost | None:
+        from ..console.host import ConsoleSessionHost
+
+        console = getattr(self.bot, "console_sessions", None)
+        return console if isinstance(console, ConsoleSessionHost) else None
+
     async def _resume_in_console(self, thread_id: int, prompt: str) -> bool:
         """Resume a Ebi AI Console conversation, which has no Discord thread to fetch.
 
         Returns False when the console does not own *thread_id*, so the caller
         goes on to resume it in Discord.
         """
-        from ..console.host import ConsoleSessionHost
-
-        console = getattr(self.bot, "console_sessions", None)
-        if not isinstance(console, ConsoleSessionHost):
+        console = self._console_host()
+        if console is None:
             return False
         try:
             if not await console.owns(thread_id):

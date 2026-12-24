@@ -37,10 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The Kanban's **Project** and **Goal** columns no longer put almost every card under "No project"
-  / "No goal". A card without a typed project goes under its Workspace project, the tree view
-  groups the same way, and an untagged card follows the Goals page's placement.
-  Contributed by @hanaseleb (#2413, #2425).
+- A Console conversation whose turn was cut off by a restart, a crash or running out of memory
+  continues by itself when the relay is back, as Discord threads already did. After two crashes in
+  a row, or a long outage, it says it stopped instead (#2386).
 - Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on
   for everyone, since 6.0. Switch its layout on the Goals page (#2342).
 - **↗ Open** in the note viewer, and any link to a conversation or board inside a note, closes the
@@ -52,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the Kanban preview on a desktop, the horizontal scrollbar stays at the bottom of the visible
   list. It used to sit below the last card of the tallest column. Contributed by @hanaseleb
   (#2354, #2352).
+- The Kanban's **Project** and **Goal** columns no longer put almost every card under "No project"
+  / "No goal". A card without a typed project goes under its Workspace project, the tree view
+  groups the same way, and an untagged card follows the Goals page's placement.
+  Contributed by @hanaseleb (#2413, #2425).
 
 ## [6.0.0] - 2026-12-21
 
