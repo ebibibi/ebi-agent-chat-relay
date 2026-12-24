@@ -51,10 +51,11 @@ assessment; captured tasks continue to work before assessment.
 
 ## Put one decision off until later
 
-In the secretary home, press 後回し on one decision. It leaves 今決めること but remains
-unanswered in the folded 後回し section. Another card in the same thread must remain active.
-Reload, open 後回し and press 戻す: the original card returns without sending a reply.
-Repeat at phone width. If every request in a thread is deferred, its next-move recommendation
+In the secretary home, press 後回し on one decision. It moves to the end of 今決めること and
+stays there after a reload. Press 保留 on one decision: it leaves 今決めること but remains
+unanswered in the 保留 section. Another card in the same thread must remain active.
+Reload, open 保留 and press 戻す: the original card returns without sending a reply.
+Repeat at phone width. If every request in a thread is on hold, its next-move recommendation
 must disappear until an active request exists again.
 
 ## Situation comment input

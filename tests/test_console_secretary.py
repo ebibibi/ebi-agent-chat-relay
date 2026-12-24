@@ -483,6 +483,29 @@ async def test_defer_and_restore_card_without_delivering_a_reply(env, decisions)
     assert len(data["secretary"]["decide"]) == 2
 
 
+async def test_later_reorders_the_cards_without_a_reply_and_is_guarded(env, decisions) -> None:
+    item_id = await _start(env)
+    thread = int(item_id[1:])
+    a, b = await _two_cards(decisions, thread)
+    history = await env.conversations.history(thread, 100)
+    path = f"/console/api/items/{item_id}/decisions/{a.id}/later"
+    assert (await env.client.post(path)).status == 401
+    assert (await env.client.post(path, headers=AUTH)).status == 403
+    other = f"/console/api/items/t999/decisions/{b.id}/later"
+    assert (await env.client.post(other, headers=WRITE)).status == 404
+    response = await env.client.post(path, headers=WRITE)
+    assert response.status == 200 and await response.json() == {"changed": 1}
+    data = await (await env.client.get("/console/api/board", headers=AUTH)).json()
+    assert [c["request_id"] for c in data["secretary"]["decide"]] == [b.id, a.id]
+    assert data["secretary"]["deferred"] == []
+    assert await env.conversations.history(thread, 100) == history
+    assert (
+        await env.client.patch(f"/console/api/items/{item_id}", headers=WRITE, json={"later": True})
+    ).status == 200
+    data = await (await env.client.get("/console/api/board", headers=AUTH)).json()
+    assert next(i for i in data["items"] if i["id"] == item_id)["later_at"]
+
+
 async def test_the_console_serves_the_night_template_and_settings(tmp_path) -> None:
     """#1476: the 🌙 button's text, and quiet hours off unless the person set them."""
     client = await _client(tmp_path)

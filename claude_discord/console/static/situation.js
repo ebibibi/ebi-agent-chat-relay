@@ -20,7 +20,7 @@ window.ConsoleSituation = (() => {
       unwritten: "The parent has not written anything yet; this is what is measured.",
       queued: "waiting for a slot", wait: "waiting for", done: (n) => `${n} finished`, candidate: "ready to confirm",
       noReport: "No report yet", hide: "Hide this panel", show: "Show where things stand", showFiles: "Show only the files",
-      background: "↪ Handling a report or a finished wait", unexplained: "no request", later: (n) => `⏸ Later · ${n}` },
+      background: "↪ Handling a report or a finished wait", unexplained: "no request", later: (n) => `⏸ On hold · ${n}` },
     ja: { title: "📍 現在地", asks: "🙋 求められていること", running: "⚙️ 実行中", decided: "✅ 決定・完了",
       members: "👥 各スレッドの様子", chat: "💬 会話", tab: "📍 現在地", none: "今はありません",
       answer: "↩ 回答する", answerHint: "下の返信欄に引用します", reply: "↩ 返信", replyHint: "下の返信欄からこのスレッドに返信します",
@@ -28,7 +28,7 @@ window.ConsoleSituation = (() => {
       unwritten: "親はまだ記入していません。下は実測です。",
       queued: "実行枠の待ち", wait: "待機中", done: (n) => `完了 ${n}件`, candidate: "完了の確認待ち",
       noReport: "まだ報告はありません", hide: "このパネルを隠す", show: "現在地を表示", showFiles: "ファイルだけを表示",
-      background: "↪ 子の報告や待機完了への対応", unexplained: "説明なし", later: (n) => `⏸ 後回し · ${n}` },
+      background: "↪ 子の報告や待機完了への対応", unexplained: "説明なし", later: (n) => `⏸ 保留 · ${n}` },
   };
   const L = () => STRINGS[document.documentElement.lang === "ja" ? "ja" : "en"];
 
@@ -61,7 +61,7 @@ window.ConsoleSituation = (() => {
     const byThread = new Map(all.map((i) => [i.thread_id, i]));
     // The family's open decision requests, the same cards as the secretary home (ADR-0024).
     const cards = window.ConsoleSecretary.cardsFor(ids);
-    // Put off with "Later" but still open: shown folded, not counted as waiting on the person.
+    // On hold but still open: shown folded, not counted as waiting on the person.
     const later = window.ConsoleSecretary.deferredFor(ids);
     const carded = new Set([...cards, ...later].map((c) => c.thread_id));
     const waits = ((data && data.waits) || []).filter((w) => ids.has(w.thread_id));
@@ -129,7 +129,7 @@ window.ConsoleSituation = (() => {
     const l = L();
     const written = m.written || { asks: [], doing: [], decided: [] };
     const cards = m.cards.map((c) => window.ConsoleSecretary.card(c));
-    // Put off with "Later": open, but at the very bottom of what is asked.
+    // On hold: open, but at the very bottom of what is asked.
     const later = m.later.length ? h("li", { class: "sit-row sit-deferred" },
       h("div", { class: "dim sit-later-head", text: l.later(m.later.length) }),
       h("ul", { class: "sit-list" }, ...m.later.map((c) => window.ConsoleSecretary.card(c)))) : null;
