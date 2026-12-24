@@ -60,6 +60,7 @@ Lancer plusieurs agents est facile. Suivre leur travail l’est moins. La consol
 - **Recherche, partage et clôture groupée** — Cherchez dans les conversations, copiez les liens des fils et terminez plusieurs fils à la fois. Terminer un parent termine aussi ses enfants. Vous pouvez aussi passer en revue [un par un](../console.md#confirming-completion-candidates-one-by-one), en plein écran, d’une touche ou d’un balayage, ceux que les agents estiment terminés.
 - **[Pages du tableau](../console-pages.md#board-pages-development-preview)** — Activez **🧪 Development preview → 🧩 Board pages** pour voir les chiffres, arborescences, textes et liens que publient les agents ou scripts en JSON via `PUT /api/pages/{slug}/board`.
 - **[Disposition Kanban](../console.md#kanban-layout-development-preview)** — Activez **🧪 Development preview → Kanban** pour afficher une liste de travail en colonnes par statut, projet ou objectif.
+- **[En-tête compact pour téléphone](../console.md#compact-phone-header-development-preview)** — Activez **🧪 Development preview → 📱 Compact phone header** pour donner à la liste plus de place sur l’écran du téléphone.
 
 <img src="../images/readme/console-mobile.png" alt="La console sur téléphone" width="260" align="right">
 

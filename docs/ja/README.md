@@ -114,6 +114,8 @@
   エージェントやスクリプトが `PUT /api/pages/{slug}/board` で登録した JSON を、数値やツリー、テキスト、リンクとして表示できます。
 - **[かんばん表示](../console.md#kanban-layout-development-preview)** — **🧪 Development preview → Kanban** をオンにすると、
   作業の一覧を状態・プロジェクト・目標ごとの列で表示できます。
+- **[スマホ向けコンパクトヘッダー](../console.md#compact-phone-header-development-preview)** — **🧪 Development preview → 📱 Compact phone header** をオンにすると、
+  スマートフォンの画面で一覧を表示できる範囲が広がります。
 
 <img src="../images/readme/ja/console-mobile.png" alt="スマートフォンで見たコンソール" width="260" align="right">
 

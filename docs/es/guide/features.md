@@ -401,6 +401,8 @@ Pantalla de clasificación diseñada en torno a la API con su propio servicio au
 
 Para ver una lista de trabajo en columnas por estado, proyecto u objetivo, activa **🧪 Development preview → Kanban**. Está desactivado de forma predeterminada y arrastrar una tarjeta no cambia nada. Consulta [Vista Kanban](../../console.md#kanban-layout-development-preview).
 
+Para que la lista ocupe más espacio en la pantalla del móvil, activa **🧪 Development preview → 📱 Compact phone header**. El uso de IA, la búsqueda de mensajes y el filtro pasan a ser iconos en una sola fila de la cabecera, y el cuadro de captura rápida muestra una sola línea hasta que lo tocas. Está desactivado de forma predeterminada y las pantallas anchas no cambian. Consulta [Cabecera compacta para móvil](../../console.md#compact-phone-header-development-preview).
+
 #### Objetivos: comprueba que el trabajo diario sirve a lo importante
 
 **🧭 Goals** te permite comprobar si el trabajo diario sirve a lo que quieres conseguir en meses o años. La Console por sí sola guarda objetivos, planifica con la IA y vincula conversaciones. Una nota de objetivos opcional añade un árbol de objetivos y revisiones con IA. Consulta [Objetivos](../goals.md).

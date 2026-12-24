@@ -401,6 +401,8 @@ Cet écran de tri repose sur une API avec son propre port d’écoute authentifi
 
 Pour afficher une liste de travail en colonnes par statut, projet ou objectif, activez **🧪 Development preview → Kanban**. L’option est désactivée par défaut et faire glisser une carte ne change rien. Voir [Disposition Kanban](../../console.md#kanban-layout-development-preview).
 
+Pour donner à la liste plus de place sur l’écran du téléphone, activez **🧪 Development preview → 📱 Compact phone header**. L’utilisation de l’IA, la recherche de messages et le filtre deviennent des icônes sur une seule ligne d’en-tête, et la zone de saisie rapide n’affiche qu’une ligne tant qu’on ne la touche pas. L’option est désactivée par défaut et l’affichage sur grand écran ne change pas. Voir [En-tête compact pour téléphone](../../console.md#compact-phone-header-development-preview).
+
 #### Objectifs : vérifier que le travail quotidien sert l’essentiel
 
 **🧭 Goals** permet de vérifier si le travail quotidien sert ce que vous voulez sur plusieurs mois ou années. La Console seule enregistre les objectifs, prépare des plans avec l’IA et associe les conversations. Une note des objectifs facultative ajoute une arborescence des objectifs et des examens par l’IA. Voir [Objectifs](../goals.md).
