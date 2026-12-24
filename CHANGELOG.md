@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Kanban's **Project** and **Goal** columns no longer put almost every card under "No project"
+  / "No goal". A card without a typed project goes under its Workspace project, the tree view
+  groups the same way, and an untagged card follows the Goals page's placement.
 - Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on
   for everyone, since 6.0. Switch its layout on the Goals page (#2342).
 - **↗ Open** in the note viewer, and any link to a conversation or board inside a note, closes the

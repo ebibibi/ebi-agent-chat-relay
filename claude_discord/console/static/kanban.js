@@ -42,13 +42,15 @@ window.ConsoleKanban = (() => {
   }
 
   // Reuse the Goals API. A render during a request must not start another one.
-  let goals = new Map(), loading = false, refreshAt = 0;
+  // `placed`: the goal the Goals screen puts a card under (by its Workspace project or context).
+  let goals = new Map(), placed = new Map(), loading = false, refreshAt = 0;
   async function loadGoals() {
     if (loading || Date.now() < refreshAt) return;
     loading = true;
     try {
       const data = await api("/goals");
       goals = new Map(data.goals.map(g => [g.id, g.title]));
+      placed = new Map(data.goals.flatMap(g => (g.items || []).map(id => [id, g.id])));
     } catch { /* Keep the last known names if offline. */ }
     finally { loading = false; refreshAt = Date.now() + 60000; }
     if (active() && mode === "goal") renderList();
@@ -64,10 +66,12 @@ window.ConsoleKanban = (() => {
     const none = byGoal ? (ja() ? "目標なし" : "No goal") : (ja() ? "プロジェクトなし" : "No project");
     const unknown = ja() ? "目標名不明" : "Unknown goal";
     const groups = new Map();
+    // The free-text project is rarely set; the Workspace binding is the usual project.
     for (const item of items) {
-      const keys = byGoal
-        ? (item.tags || []).filter(tag => tag.startsWith("goal:")).map(tag => tag.slice(5)).filter(Boolean)
-        : [item.project?.trim() || null];
+      const tagged = (item.tags || []).filter(tag => tag.startsWith("goal:")).map(tag => tag.slice(5)).filter(Boolean);
+      // A chosen goal wins; "goal:none" means the person chose no goal.
+      const keys = !byGoal ? [item.project?.trim() || item.workspace_path || null]
+        : tagged.length ? tagged.filter(id => id !== "none") : [placed.get(item.id)].filter(Boolean);
       for (const id of new Set(keys.length ? keys : [null])) {
         if (!groups.has(id)) groups.set(id, []);
         groups.get(id).push(item);
@@ -75,7 +79,7 @@ window.ConsoleKanban = (() => {
     }
     const unassigned = groups.get(null);
     groups.delete(null);
-    if (byGoal && groups.size) loadGoals();
+    if (byGoal) loadGoals();
     const result = [...groups].map(([id, cards]) => ({
       name: byGoal ? goals.get(id) || unknown : id, cards,
     }));
