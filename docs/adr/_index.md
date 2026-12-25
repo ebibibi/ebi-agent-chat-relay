@@ -59,3 +59,4 @@ earlier ADR instead of rewriting its history.
 
 - [ADR-0049: Goals and scheduled work in Console 6](0049-goals-and-scheduled-work-in-console-6.md)
 - [ADR-0050: Offer Kanban as a layout of the current work list](0050-kanban-work-list.md)
+- [ADR-0051: Let Goals say by itself which goals need the person and what moves them on](0051-let-goals-say-what-needs-the-person.md) — Goals and the Secretary home lead with up to three goals found by rules without AI (past a date, stopped, finished work not recorded, something missing), each with its reason and one existing action; Later returns when the facts change; Console goals follow their conversations (accepted, 2026-12-25).

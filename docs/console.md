@@ -107,11 +107,18 @@ AI details (below) are folded or open.
 ### Kanban layout (development preview)
 
 Turn on **🧪 Development preview → Kanban** to add a **List / Kanban** switch above the work
-lists. Kanban shows the current view as columns, grouped by **Status**, **Project** or **Goal**.
+lists. Kanban shows the current view as columns, grouped by **Status**, **Section**,
+**Project** or **Goal**.
 The view, the filter and the status chips still apply, and a card opens the same conversation.
 
 - Status columns follow the order and counts of the chips. Project and goal columns sort by name,
   with unassigned work last. A card linked to two goals appears in both columns.
+- Section columns are the sidebar's work lists (Inbox, Done?, Running / waiting, To do, Idle) side by
+  side, whichever of them is open. Done, Snoozed, Recent and saved views keep their own cards.
+- **✅ Done** and **💤 Tomorrow** (until 9:00) are on the card. Done also finishes the children and says
+  how many; it is not offered while a child is running. A card whose own thread is running, finished
+  work and standing conversations show neither button.
+- **Select all** on a column selects its cards for **Complete selected**; press it again to clear them.
 - A card with no project typed in goes under its Workspace folder. A card with no goal chosen goes
   under the goal the Goals page puts it in. Choosing **no goal** keeps it out of every goal, and work
   finished more than a week ago shows a goal only if one was chosen.
@@ -338,6 +345,10 @@ Deadline: before the deletion on 11/17
   (moves the card to the end of its list until something new happens in the thread),
   **⏸ Hold until tomorrow** (snoozes the item until 9:00 tomorrow; a snoozed item leaves these
   cards) and **✏️ Other instruction**.
+  - **🧭 Goals that need you now** — up to three goals that stopped, passed a date or miss
+    something, each with its reason, one step to take and **Later**. Found by rules, without AI.
+    It is the first section of [Goals](goals.md#see-what-needs-you-now)
+    ([ADR-0051](adr/0051-let-goals-say-what-needs-the-person.md)).
   - **🎯 Goal tasks** groups active goals' tasks by due date. Overdue work, today,
     the next seven days and later or undated work each have a separate list.
     Open an owner's preparation thread or mark the owner's work complete. For
@@ -1552,7 +1563,7 @@ capture is kept in its note even when its title is shortened.
 The **🧭 Goals** view helps you check whether your daily work with agents serves what matters to
 you over months, years or a lifetime. It puts those outcomes on screen in your own words, and
 under each one the threads that work toward it. In **Console goals**, choose **＋ Add goal**,
-write the title and outcome and save it to the shared Console database. **Plan with AI**
+write the title and outcome, add a due date if you like and save it to the shared Console database. **Plan with AI**
 asks before starting a conversation. Review its results before marking the goal achieved.
 You can also connect an [Ebi Workspace](#optional-ebi-workspace) goals note. The two
 stores stay separate. See the [standalone guide](goals.md#start-with-console-alone).
@@ -1635,7 +1646,9 @@ how many active goals the view warns above). Each `###` heading in its goals sec
 
 **Projects and progress.** A goal's projects are the Workspace projects on its projects line, plus
 any link in its section to a project's `status.md` or `overview.md`. Each shows a bar for its
-`## マイルストーン` table (✅ rows over all rows) and the next milestone with its date.
+`## マイルストーン` (or `## Milestones`) table (✅ rows over all rows) and the next milestone with
+its date. Columns are recognized by their header (`マイルストーン | 目標日 | 状態`, or
+`Milestone | Date | Status`) in any order; a checklist in that section counts too.
 
 **Which thread goes where.** Strongest first:
 
@@ -1694,6 +1707,8 @@ Pins are unchanged: they order what you touch today; goals say what it is for.
 
 API: `GET /console/api/goals`, `POST /console/api/goals` (`revision` and `op`: `add`, `update`,
 `move`, `state`, `link`, `unlink`), `PUT /console/api/goals/config` (`note`, `limit`).
+`GET /console/api/goals/attention?lang=en|ja` answers the goals that need the person as a board
+with the Goals board's own actions.
 
 <a id="goal-tree-preview"></a>
 
@@ -1714,15 +1729,24 @@ also has its own Check and Update actions. Updating an individual scope asks for
   notes, and rewrites what the tree reads — the `## マイルストーン` table (a row counts as done
   only with ✅), the next actions, `最終更新:` and the current position — from evidence only, with
   one log.md entry per changed folder. It reviews context tasks in `single-actions.md` and
-  project summaries too. When the detailed list is too large, the agent gets folder paths
-  first and reports any gaps in coverage or delivery. It writes only the notes; anything that needs a decision comes as
-  one decision card. A scope with one folder is one agent. A scope with more than one — usually a
+  project summaries too. There is no fixed limit on the number of
+  folders: when the list is too long for the brief, thread titles go first, then the threads, then
+  everything but the folder paths. If the paths do not fit either, the brief says how many folders
+  are missing and how to find them. The agent is told to report any omission. It writes only the notes; anything that needs a decision comes as
+  one decision card with at most five questions. The other questions become dated 🧑 tasks in
+  the notes of their projects, at most two per day, so they come up with the day's work
+  (🔍 Check asks the same way). A scope with one folder is one agent. A scope with more than one — usually a
   pillar or the whole tree, and a context with even one project, because the context's own folder
   counts — starts as a manager in 👪 parent mode: it hands each project (or two
   or three related ones, at most 8 children) to a child thread that checks it one at a time —
   notes, then the repositories it names, threads and daily notes, never trusting the update date
   alone — and reports how it fits the goal; the manager then reviews each pillar against its
   done-when (missing or no-longer-needed projects, a realistic due date) and asks one card.
+
+A check or update of a context or folder is filed under it. One of a pillar or the whole tree
+belongs to no Workspace folder, because it writes the records of many projects. Threads that an
+earlier version filed under one of those projects are released when the Console starts, with the
+child threads that copied the place. A folder a person chose stays.
 
 API: `POST /console/api/goals/tree/check` and `POST /console/api/goals/tree/refresh`
 (`{"node": <id> | null, "title"}`); `GET /console/api/goals/tree` answers the open ones as
@@ -1827,6 +1851,9 @@ home): once a minute the Console reads only what sessions used in the last 14 da
 since the last pass, and binds a thread to the entry whose `log.md`, `status.md`, `overview.md`
 or `single-actions.md` it last wrote — with a write tool, or a shell command that names the
 file with a write such as `>>`, `tee` or `sed -i`. Reading a record does not count.
+A session whose writes are spread over five or more entries, with less than half of them in any
+one, works across projects: its records bind it to none, and an earlier `recorded` binding is
+removed, along with the copies its child threads took from it.
 
 `inferred` costs no extra model call: when the background triage looks at a thread that no
 person decided and whose session recorded nothing, its prompt also lists the Workspace
@@ -1966,6 +1993,10 @@ when opened) lists the vault notes its session wrote — found in the session tr
 the vault's last recorded revision before the thread started to the file on disk now (so it also
 includes other edits made meanwhile, which the panel says). New notes show in full; excluded,
 hidden and unchanged notes are left out. `GET /console/api/items/{id}/notes`.
+When a [delivery queue](workspace-delivery.md) brings notes into the folder, a note whose update has
+not arrived is marked **⏳ waiting** or **⚠️ needs a look** and shows the change that is on its way.
+An unsaved edit to the same file can hold an update back for hours. The Console reads the queue and
+never moves anything in it. A folder without a queue shows no marks.
 
 The renderer is markdown-it (HTML in notes disabled) with small Obsidian plugins, sanitised by
 DOMPurify into a DOM fragment. Both are vendored single files (`vendor-*.min.js`, licenses in

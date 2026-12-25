@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **🧭 Goals that need you now** leads the Goals screen and appears on the Secretary home: up to
+  three goals that stopped, passed a date, finished their work or miss something, each with the
+  reason and one step to take. It works by fixed rules without AI, with or without a goals note.
+  **Later** puts a goal off until its facts change. Goals kept by the Console alone get an
+  optional due date and follow their conversations (#2449).
+- **Note updates still on their way** are visible: **📝 Notes this thread changed** marks a note as
+  waiting or stopped for a look and shows the change, and Goals says how many updates have not
+  reached the notes and since when. Folders without a delivery queue look the same (#2450).
 - **🃏 Confirm one by one** beside **Complete all candidates**: go through completion candidates
   full screen, one at a time. Each shows your last request and the end of the agent's answer, with
   a hint when it still asks something, linked TODOs still open and the children that finish with
@@ -23,12 +31,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the filter become icons on one row and the capture box shows one line until tapped, so at
   390×844 the list starts at 118px instead of about 440px. The 📊 icon turns red while a backend is
   nearly used up or a CLI needs signing in. Contributed by @hanaseleb (#2397, #2398).
+- In the Kanban preview, **✅ Done** and **💤 Tomorrow** on the card, **Section** columns that put the
+  sidebar's work lists side by side, and **Select all** on a column. A long due date no longer
+  squeezes the title. Contributed by @hanaseleb (#2453, #2466).
 - **Hold** on decision cards and on stopped-thread cards, for taking a card out of the list. A
   decision stays under **⏸ On hold** until you restore it; a stopped thread returns at 9:00
   tomorrow. Cards you had already put off are under **On hold** (#2407).
 
 ### Changed
 
+- **🔄 Update** and **🔍 Check** on the goal tree ask at most five questions in their decision card.
+  The others become dated 🧑 tasks in the notes of their projects, at most two per day, so they
+  come up with the daily work instead of all at once (#2457).
 - **Social destinations** are kept by the server instead of one browser, so the networks,
   languages and instructions you saved last are ready on every device. Choices already saved in a
   browser carry over (#2414).

@@ -30,6 +30,9 @@ in your life, and check whether your days move toward it. A single task needs no
 - **🧭 Goals without plugins.** Save goals and what done looks like, then choose **Plan with AI**
   or **💬 Talk to AI**. Conversations started from a goal stay linked to it. No plugin or
   external scheduler is needed. [Start with the Console alone](docs/goals.md#start-with-console-alone).
+- **See which goals need you now.** Goals and the Secretary home show up to three goals that
+  stopped, passed a date or miss something, each with the reason and one next step. Fixed rules
+  find them without AI. [How it works](docs/goals.md#see-what-needs-you-now).
 - **See where your attention went.** Connect a goals note, such as one from the optional
   [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort conversations under your goals,
   see the 7- and 30-day shares and spot goals that got none. **Review goals with AI** proposes
@@ -122,7 +125,8 @@ question first: **"what do I do now?"**
   **🧪 Development preview → 🧩 Board pages** to see numbers, trees, text and links
   that agents or scripts publish as JSON via `PUT /api/pages/{slug}/board`.
 - **[Kanban layout](docs/console.md#kanban-layout-development-preview)** — turn on
-  **🧪 Development preview → Kanban** to view a work list as columns by status, project or goal.
+  **🧪 Development preview → Kanban** to view a work list as columns by status, section, project or goal,
+  and finish or snooze work from its card.
 - **[Compact phone header](docs/console.md#compact-phone-header-development-preview)** — turn on
   **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone screen.
 

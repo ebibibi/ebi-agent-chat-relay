@@ -655,8 +655,17 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 .kanban-column h3 { display: flex; align-items: center; gap: 6px; margin: 4px 4px 12px; font-size: 14px;
   overflow-wrap: anywhere; }
 .kanban-column h3 span { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+.kanban-column h3 .kanban-select { margin-left: auto; padding: 2px 8px; font-size: 12px; font-weight: normal; }
+.kanban-column h3 .kanban-select + span { margin-left: 0; }
 .kanban-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .kanban-cards .row { background-color: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 8px; }
 .kanban-cards .row:is(:hover, .sel) { border-color: var(--accent); }
 .kanban-cards .row .title { white-space: normal; overflow-wrap: anywhere; }
+/* A card is as narrow as a phone row: the side column (priority, due, slot buttons) goes under the text,
+   or a long due date squeezes the title into a column a few characters wide (as in mobile.css). */
+.kanban-cards .row { grid-template-columns: 22px minmax(0, 1fr); }
+.kanban-cards .row .side { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center;
+  justify-content: flex-start; gap: 6px 10px; }
+.kanban-cards .card-actions { display: inline-flex; gap: 6px; margin-left: auto; }
+.kanban-cards .card-actions .btn { padding: 2px 8px; font-size: 12px; }
 .kanban-group { display: flex; gap: 6px; border-left: 1px solid var(--line); padding-left: 10px; }

@@ -3,6 +3,8 @@
 //   🏁 Completion candidates — "✓ Complete" / "Keep going" (with an optional note)
 //   📭 Waiting without a request, ⏸ Stopped threads — "▶ Continue" / "✓ Complete" / "Later"
 //      (to the end of the list) / "Hold" (until tomorrow) and a free-text instruction
+//   🧭 Goals that need you now — the first section of the Goals board, drawn by its own widgets
+//      and answered by its own actions (ADR-0051)
 //   🎯 Goal tasks nobody started — "▶ Have AI start it" (the goals dashboard's /workspace/run)
 // Which items get a card is decided by the server without a model (secretary.py, ADR-0024).
 // The card quotes the first lines of the agent's last message verbatim — never a summary —
@@ -213,6 +215,42 @@ window.ConsoleSecretaryQuick = (() => {
     } finally { goalsLoading = false; goalsAt = Date.now(); }
     render();
   }
+  // -- the goals that need the person now: the Goals board's own section ------------------
+  let attention = null;
+  let attentionAt = "";
+  let attentionLoading = false;
+  async function loadAttention() {
+    const lang = document.documentElement.lang;
+    const due = `${lang}:${Math.floor(Date.now() / GOALS_TTL_MS)}`;
+    if (attentionLoading || attentionAt === due) return;
+    attentionLoading = true;
+    attentionAt = due;
+    try {
+      attention = (await api("/goals/attention?lang=" + lang)).board;
+    } catch (err) {
+      console.warn("secretary: goals needing attention not read", err);
+      attention = null;
+    } finally { attentionLoading = false; }
+    render();
+  }
+  async function reloadAttention() {
+    attentionAt = "";
+    await loadAttention();
+  }
+  function attentionBlock() {
+    const found = attention?.sections?.[0];
+    if (!found) return null;
+    const ctx = {
+      ...window.ConsoleBoardLive.context("goals-preview", attention.actions || []),
+      filtered: new Map(), isFolded: () => false, isOpen: () => false, detailOf: () => false,
+      toggle: () => {}, fold: () => {}, openDetail: () => {}, showsMore: () => false, toggleMore: () => {},
+    };
+    // The heading is this list's own, so the section is drawn without its title.
+    const root = h("div", { class: "page-board sq-attention" });
+    window.ConsoleBoards.sync(root, window.ConsoleBoardWidgets.sections([{ ...found, title: "" }], ctx));
+    return h("li", { class: "sec-block sq-block sq-block-attention" },
+      h("div", { class: "sec-head", text: `🧭 ${found.title}` }), root);
+  }
   function goalTasks() {
     const out = [];
     const seen = new Set();
@@ -282,6 +320,7 @@ window.ConsoleSecretaryQuick = (() => {
   function blocks(sum) {
     const s = S();
     loadGoals();
+    loadAttention();
     // A card the person acted on stays as "sent" until the board moves the item on.
     const live = new Set([...(sum.candidates || []), ...(sum.unexplained || []), ...(sum.idle || [])].map((e) => e.id));
     for (const key of [...done.keys()]) {
@@ -294,6 +333,7 @@ window.ConsoleSecretaryQuick = (() => {
       cardBlock("unexplained", s.unexplained, sum.unexplained || [], sum.unexplained_more,
         (e) => stoppedCard("unexplained", e), s.unexplained_note),
       cardBlock("idle", s.idle, sum.idle || [], sum.idle_more, (e) => stoppedCard("idle", e), s.idle_note),
+      attentionBlock(),
       ...Object.entries(s.windows).map(([period, name]) =>
         cardBlock("goals-" + period, s.goals + " · " + name,
           tasks.filter(({ task }) => (task.window || "later") === period), 0, goalCard)),
@@ -302,5 +342,5 @@ window.ConsoleSecretaryQuick = (() => {
 
   const candidateIds = (sum) => new Set((sum.candidates || []).map((e) => e.id));
 
-  return { blocks, candidateIds, cut, lastAgentText, strings: () => S() };
+  return { blocks, reloadAttention, candidateIds, cut, lastAgentText, strings: () => S() };
 })();
