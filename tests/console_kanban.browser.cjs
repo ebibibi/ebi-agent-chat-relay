@@ -248,3 +248,21 @@ test('Cards finish or snooze in one click, but a running card offers neither', a
   await page.evaluate(() => ConsoleKanban.controls()[0].node.querySelector('button').click());
   assert.equal(await row('a').locator('.card-finish').count(), 0, 'the list keeps its rows as they were');
 });
+
+test('Section columns follow the sidebar lists, and a column selects all its cards', async t => {
+  const {page, selected} = await board(t);
+  await page.evaluate(() => {
+    for (const [id, bucket] of [['a', 'todo'], ['b', 'candidate'], ['c', 'todo'], ['d', 'ai']]) state.byId.get(id).bucket = bucket;
+    renderList();
+  });
+  await page.locator('.kanban-group button', {hasText:'Section'}).click();
+  const columns = page.locator('.kanban-column');
+  assert.deepEqual(await columns.evaluateAll(cols => cols.map(c => c.getAttribute('aria-label') || c.querySelector('ul').ariaLabel)),
+    ['Done?', 'Running / waiting', 'To do'], 'every work list, though the Idle list is open');
+  const todo = columns.nth(2);
+  await todo.locator('.kanban-select').click();
+  assert.deepEqual((await selected()).sort(), ['a', 'c']);
+  assert.equal(await todo.locator('.kanban-select').innerText(), 'Clear');
+  await todo.locator('.kanban-select').click();
+  assert.deepEqual(await selected(), []);
+});

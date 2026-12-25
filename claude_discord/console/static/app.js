@@ -514,7 +514,8 @@ function ungroupedRows() {
   const wsBar = WF.bar(inView);
   const items = WF.apply(shown);
   const SF = window.ConsoleStatusFilter;
-  const all = pinnedFirst(items);
+  const all = ConsoleKanban.everyList()
+    ? items.filter((i) => ConsoleKanban.LISTS.includes(i.bucket)).map((item) => ({ item, depth: 0 })) : pinnedFirst(items);
   const bar = SF.bar(all);
   if (ConsoleKanban.active()) return ConsoleKanban.rows(all, [window.ConsoleViews.bar(), wsBar, bar], strip);
   const rows = SF.active() ? pinnedFirst(SF.apply(items)) : all;

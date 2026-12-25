@@ -77,6 +77,14 @@ window.ConsoleBulk = (() => {
       'aria-label':(ja()?'まとめて操作する対象に選択: ':'Select for bulk action: ')+(item.title || item.id),
       onclick:e => { e.stopPropagation(); choose(item.id,key,e.shiftKey); }});
   }
+  // A Kanban column selects its cards at once; pressed again with all selected, it clears them.
+  function selectAll(ids) {
+    if (busy) return;
+    scope = null; errors.clear(); message = '';
+    const all = ids.every(id => selected.has(id));
+    for (const id of ids) all ? selected.delete(id) : selected.add(id);
+    renderList();
+  }
   function clear() { if (busy) return; selected.clear(); errors.clear(); anchor=null; message=''; scope=null; renderList(); }
   // Retrying after "complete all candidates" re-applies the candidate rule to what failed.
   const pending = () => scope === 'candidates' ? candidateTargets(state.items, [...selected]).ids :
@@ -157,5 +165,5 @@ window.ConsoleBulk = (() => {
       h('ul',{id:'bulk-errors',hidden:!errors.size},...[...errors].map(([id,error])=>h('li',{
         text:`${state.byId.get(id)?.title || id}: ${error}`}))));
   }
-  return {sync,click,checkbox,toolbar,clear,has:id=>selected.has(id),candidateTargets,candidatesButton,finishCandidates};
+  return {sync,click,checkbox,toolbar,clear,selectAll,has:id=>selected.has(id),candidateTargets,candidatesButton,finishCandidates};
 })();
