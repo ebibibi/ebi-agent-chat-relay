@@ -110,6 +110,22 @@ def test_the_managed_brief_delegates_one_project_at_a_time_and_reviews_the_pilla
     assert "ONE decision request" in text and "covers" in text
 
 
+def test_every_goal_brief_asks_a_few_questions_now_and_schedules_the_rest():
+    one = gr.scope(tree_of([folder("Work/Only")]), {}, [], node="f:Work/Only")
+    many = gr.scope(tree_of([folder("Work/A"), folder("Work/B")]), {}, [])
+    checked = {"node": None, "title": None, "total": 0, "truncated": False}
+    briefs = [
+        gr.brief(one, "/vault", None, fit(one)),
+        gr.brief(many, "/vault", None, fit(many)),
+        gr.gc.brief(checked, "/vault", "[]"),
+    ]
+    assert "MANAGER" in briefs[1] and "MANAGER" not in briefs[0]
+    for text in briefs:
+        assert f"At most {gr.gc.MAX_QUESTIONS} questions go into ONE decision request" in text
+        assert "- [ ] 🧑 <question>" in text and "📅YYYY-MM-DD" in text
+        assert "already asks" in text and "how many you scheduled" in text
+
+
 def test_the_managed_brief_reads_full_child_reports_and_applies_the_answer():
     pillars = [{"id": "launch", "title": "Launch", "linked": ["Work/A", "Work/B"]}]
     folders = [folder("Work/A", setting="launch"), folder("Work/B", setting="launch")]

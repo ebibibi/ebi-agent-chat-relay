@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **🔄 Update** and **🔍 Check** on the goal tree ask at most five questions in their decision card.
+  The others become dated 🧑 tasks in the notes of their projects, at most two per day, so they
+  come up with the daily work instead of all at once (#2457).
 - **Social destinations** are kept by the server instead of one browser, so the networks,
   languages and instructions you saved last are ready on every device. Choices already saved in a
   browser carry over (#2414).
