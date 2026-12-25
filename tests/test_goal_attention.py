@@ -274,6 +274,16 @@ async def test_the_loop_with_notes(console, notes, tmp_path, monkeypatch):
     assert later in (await read(API + "/goals/attention")).actions
     server.goal_ask.assert_not_called()
 
+    # An update to its records that has not arrived is named, so nobody writes it twice.
+    path = "02_Contexts/Work/Client/Website/status.md"
+    queue = {path: {"state": "waiting", "since": "2027-01-01T00:00:00Z", "commit": "0" * 40}}
+    monkeypatch.setattr(server.note_delivery, "pending", lambda root: queue)
+    shown = await read()
+    assert "1 waiting to be saved" in shown.section["widgets"][0]["text"]
+    node = next(n for n in shown.nodes if n["title"] == "Launch the website")
+    assert "1 update(s) to its records are not in the notes yet" in node["sub"]
+    queue.clear()
+
     # A conversation started from the task ends: one tap checks it off, without AI.
     status.write_text(status.read_text().replace("2020-02-01", "2099-02-01"))
     now = datetime.now(UTC).isoformat()

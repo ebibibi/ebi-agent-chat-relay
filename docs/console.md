@@ -1974,6 +1974,10 @@ when opened) lists the vault notes its session wrote — found in the session tr
 the vault's last recorded revision before the thread started to the file on disk now (so it also
 includes other edits made meanwhile, which the panel says). New notes show in full; excluded,
 hidden and unchanged notes are left out. `GET /console/api/items/{id}/notes`.
+When a [delivery queue](workspace-delivery.md) brings notes into the folder, a note whose update has
+not arrived is marked **⏳ waiting** or **⚠️ needs a look** and shows the change that is on its way.
+An unsaved edit to the same file can hold an update back for hours. The Console reads the queue and
+never moves anything in it. A folder without a queue shows no marks.
 
 The renderer is markdown-it (HTML in notes disabled) with small Obsidian plugins, sanitised by
 DOMPurify into a DOM fragment. Both are vendored single files (`vendor-*.min.js`, licenses in

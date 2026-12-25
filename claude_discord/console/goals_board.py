@@ -113,9 +113,10 @@ def findings(report, t):
 
 
 class View(AttentionView):
-    def __init__(self, ctx: Context, d, tree, items, advice: Advice, findings=()):
+    def __init__(self, ctx: Context, d, tree, items, advice: Advice, findings=(), delivery=None):
         self.advice = advice
         self.findings = list(findings)
+        self.delivery: dict[str, Any] = delivery or {}
         self.local: dict[str, Any] = {}
         self.axis = ""
         self.ctx = ctx
@@ -2261,7 +2262,10 @@ class Goals:
             goal_monthly.read, ctx.tr, root=ctx.server.workspace.root
         )
         findings = await self.findings(ctx, tree) if tree else []
-        ctx.data["view"] = View(ctx, d, tree, await ctx.items(), self.advice, findings)
+        delivery = await asyncio.to_thread(
+            ctx.server.note_delivery.pending, ctx.server.workspace.root
+        )
+        ctx.data["view"] = View(ctx, d, tree, await ctx.items(), self.advice, findings, delivery)
         return ctx.data["view"]
 
     async def board(self, ctx):

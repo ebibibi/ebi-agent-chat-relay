@@ -98,6 +98,7 @@ from .night_desk import NightDesk
 from .night_routes import NightRoutes
 from .night_shift import NightShift
 from .note_ask import NoteAskRoutes
+from .note_delivery import NoteDelivery
 from .oidc import OidcClient, OidcConfig, provider_name
 from .pages import PageRoutes, register_actions
 from .parent_mode_routes import ParentModeRoutes
@@ -454,6 +455,8 @@ class ConsoleServer:
         self._followup: CompletionFollowup | None = None
         self._vault: Vault | None = None
         self._note_index: NoteIndex | None = None
+        #: Note updates still on their way into the notes folder.
+        self.note_delivery = NoteDelivery()
         self._workspace_index_cache: tuple[float, list[tuple[str, str]]] | None = None
         #: The model's priority and deadline guesses; None turns automatic triage off.
         self.triage = triage
