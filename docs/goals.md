@@ -134,6 +134,8 @@ In the goal tree, choose **Reconcile all goals** under **AI review and next step
 
 To limit the update to one pillar, context or folder, choose **Update** on its row and confirm.
 
+When something needs your judgement, the AI is told to ask at most five questions in one decision card, starting with those that hold up the most work. It adds the others to the project notes as 🧑 tasks with choices and a recommendation. At most two are dated for the same day, starting tomorrow, so they come up with your daily work. The tree's **Check** action asks the same way.
+
 ## Review priorities
 
 Under **Manage goals** (or **AI review and next steps** when suggestions are unavailable), confirm **Review goals with AI** to start a cross-project review using your usual AI quota. The agent checks records and proposes changes to the note. Approve, decline or request revisions in that thread. The agent checks approval and makes the edits there.
