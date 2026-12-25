@@ -1639,7 +1639,9 @@ how many active goals the view warns above). Each `###` heading in its goals sec
 
 **Projects and progress.** A goal's projects are the Workspace projects on its projects line, plus
 any link in its section to a project's `status.md` or `overview.md`. Each shows a bar for its
-`## マイルストーン` table (✅ rows over all rows) and the next milestone with its date.
+`## マイルストーン` (or `## Milestones`) table (✅ rows over all rows) and the next milestone with
+its date. Columns are recognized by their header (`マイルストーン | 目標日 | 状態`, or
+`Milestone | Date | Status`) in any order; a checklist in that section counts too.
 
 **Which thread goes where.** Strongest first:
 

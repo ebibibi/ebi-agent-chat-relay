@@ -135,10 +135,11 @@ def managed(report: dict[str, Any]) -> bool:
 #: Where the goal tree reads what it shows: the exact sources a refresh corrects.
 _SOURCES = [
     "Where the tree reads what it shows (fix exactly these sources):",
-    "- A project's milestones: the table under '## マイルストーン' in its status.md. A row",
-    "  counts as done only when the row contains ✅; of the rows without ✅, the one with",
-    "  the earliest date is the project's next milestone, and the earliest of those across",
-    "  a pillar's projects is the pillar's 'next milestone'.",
+    "- A project's milestones: the table under '## マイルストーン' (or '## Milestones') in its",
+    "  status.md, with a header naming the columns (マイルストーン | 目標日 | 状態, or Milestone |",
+    "  Date | Status). A row counts as done only when the row contains ✅; of the rows without",
+    "  ✅, the one with the earliest date is the project's next milestone, and the earliest of",
+    "  those across a pillar's projects is the pillar's 'next milestone'.",
     "- A project's next action: the first unchecked task (- [ ]) in its status.md.",
     "- Its last update: the frontmatter 'updated:' or the '最終更新:' line of status.md.",
     "- A pillar's state, due date, focus and done-when: its section in the goals note.",
