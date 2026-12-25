@@ -19,6 +19,7 @@ from claude_discord.database.review_repo import (
     STATE_OPEN,
     STATE_REPLACED,
     STATE_SUBMITTED,
+    STATE_WITHDRAWN,
     ReviewDeckLimitError,
     ReviewDeckRepository,
 )
@@ -315,6 +316,18 @@ async def test_only_the_owning_thread_withdraws_its_deck(repo) -> None:
     assert await repo.list_open() == []
 
 
+async def test_finishing_a_thread_closes_only_its_open_decks(repo) -> None:
+    mine = await repo.put(THREAD, parse_deck(_deck()))
+    answered = await repo.put(THREAD, parse_deck(_deck()))
+    await repo.claim_submission(answered.id, {"ok": 1}, "owner")
+    other = await repo.put(THREAD + 1, parse_deck(_deck()))
+
+    assert await repo.withdraw_all(THREAD) == 1
+    assert (await repo.get(mine.id)).state == STATE_WITHDRAWN
+    assert (await repo.get(answered.id)).state == STATE_SUBMITTED
+    assert [d.id for d in await repo.list_open()] == [other.id]
+
+
 # -- the control plane ---------------------------------------------------------------------
 
 
@@ -550,3 +563,27 @@ async def test_review_files_only_serve_images_even_if_storage_contains_video(con
     resp = await client.get(path, headers=AUTH)
     assert resp.status == 404
     assert await resp.json() == {"error": "unknown file"}
+
+
+async def test_the_person_withdraws_a_deck_without_resuming_the_thread(console, repo) -> None:
+    client, server = console
+    deck = await repo.put(THREAD, parse_deck(_deck()))
+    url = f"/console/api/reviews/{deck.id}/withdraw"
+
+    assert (await client.post(url, json={}, headers=AUTH)).status == 403
+    resp = await client.post(url, json={}, headers=WRITE)
+
+    assert (await resp.json()) == {"withdrawn": True}
+    assert (await repo.get(deck.id)).state == STATE_WITHDRAWN
+    server._deliver.assert_not_awaited()
+    board = await (await client.get("/console/api/board", headers=AUTH)).json()
+    assert board["reviews"] == []
+
+
+async def test_done_closes_the_threads_open_decks(console, repo) -> None:
+    _, server = console
+    deck = await repo.put(THREAD, parse_deck(_deck()))
+
+    await server._close_finished_cards(f"t{THREAD}")
+
+    assert (await repo.get(deck.id)).state == STATE_WITHDRAWN

@@ -29,6 +29,7 @@ window.ConsoleReview = (() => {
     zoom_open: "タップで拡大", zoom_fit: "画面に合わせる", zoom_in: "拡大", zoom_out: "縮小",
     image_failed: "画像を読み込めませんでした", keys: "← 差し戻し ・ → 承認 ・ ↑ 指示 ・ Z 戻す",
     back_to_cards: "カードに戻る", nothing: "まだ何も答えていません",
+    withdraw: "取り下げ", withdraw_confirm: "このレビューを答えずに取り下げます。AIには何も送りません。",
   } : {
     heading: "🃏 Reviews", approve: "Approve", reject: "Send back", instruct: "Instruct", undo: "Undo",
     close: "Close", send_early: "Send so far", check: "What to check", open_link: "Open link",
@@ -42,6 +43,7 @@ window.ConsoleReview = (() => {
     zoom_open: "Tap to enlarge", zoom_fit: "Fit to screen", zoom_in: "Zoom in", zoom_out: "Zoom out",
     image_failed: "The image could not be loaded", keys: "← send back · → approve · ↑ instruct · Z undo",
     back_to_cards: "Back to the cards", nothing: "Nothing answered yet",
+    withdraw: "Withdraw", withdraw_confirm: "Withdraw this review without answering? Nothing is sent to the AI.",
   };
   const reasonLabel = (code) => (ja() ? REASONS_JA : REASONS_EN)[code] || code;
 
@@ -153,6 +155,9 @@ window.ConsoleReview = (() => {
       h("button", { type: "button", class: "icon-btn review-close", "aria-label": L().close, text: "✕", onclick: close }),
       h("div", { class: "review-title" }, h("strong", { text: deck?.title || L().heading }),
         progress ? h("span", { class: "dim review-progress", text: progress }) : null),
+      deck && deck.state === "open"
+        ? h("button", { type: "button", class: "btn review-withdraw", text: L().withdraw, onclick: withdraw })
+        : null,
       deck && deck.state === "open" && !ending
         ? h("button", { type: "button", class: "btn review-early", text: L().send_early, disabled: answers.length ? null : true,
           onclick: () => { ending = true; sheet = null; draw(); } })
@@ -314,7 +319,17 @@ window.ConsoleReview = (() => {
       h("p", { class: "dim review-keys", text: L().keys }));
   }
 
-  function openSheet(kind) { sheet = kind; draw(); }
+  async function withdraw() {
+    if (!deck || !window.confirm(L().withdraw_confirm)) return;
+    const id = deck.id;
+    try {
+      await api(`/reviews/${encodeURIComponent(id)}/withdraw`, { method: "POST", body: {} });
+    } catch (err) { toast(err.message); return; }
+    decks = decks.filter((d) => d.id !== id);
+    localStorage.removeItem(saveKey(id));
+    close();
+  }
+    function openSheet(kind) { sheet = kind; draw(); }
 
   function sheetView(c) {
     const previous = answers.find((a) => a.card_id === c.id);

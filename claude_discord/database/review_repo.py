@@ -228,3 +228,14 @@ class ReviewDeckRepository:
             )
             await db.commit()
             return cursor.rowcount == 1
+
+    async def withdraw_all(self, thread_id: int) -> int:
+        """Close every open deck of *thread_id*: the thread was finished without answering them."""
+        async with sqlite_pool.connect(self._db_path) as db:
+            cursor = await db.execute(
+                "UPDATE review_decks SET state = ?, closed_at = ?"
+                " WHERE thread_id = ? AND state = ?",
+                (STATE_WITHDRAWN, now_timestamp(), int(thread_id), STATE_OPEN),
+            )
+            await db.commit()
+            return cursor.rowcount

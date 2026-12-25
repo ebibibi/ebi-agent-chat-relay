@@ -151,5 +151,37 @@ runBrowser(async browser => {
     assert.deepEqual(errors, []);
     await page.close();
   }
+  // Withdrawing: the person drops an open deck; it leaves the menu and nothing is submitted.
+  {
+    const page = await browser.newPage({viewport: {width: 390, height: 844}, locale: 'ja-JP', hasTouch: true});
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    let state = 'open';
+    const withdrawn = [];
+    await routeConsole(page, async (route, {request, url}) => {
+      let data = {};
+      if (url.pathname.endsWith('/board')) {
+        data = {items: [], slots: {}, places: [], pages: [],
+          reviews: state === 'open' ? [{id: deck.id, thread_id: deck.thread_id, title: deck.title, count: 3}] : []};
+      } else if (url.pathname.endsWith(`/reviews/${deck.id}`)) data = {deck: {...deck, state}};
+      else if (url.pathname.endsWith(`/reviews/${deck.id}/withdraw`)) {
+        assert.equal(request.headers()['x-console-request'], '1');
+        withdrawn.push(deck.id); state = 'withdrawn';
+        data = {withdrawn: true};
+      } else if (url.pathname.endsWith(`/reviews/${deck.id}/submit`)) throw new Error('withdraw must not submit');
+      return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
+    }, 'image/svg+xml');
+    await page.goto('http://console.test/');
+    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('lang', 'ja'); localStorage.setItem('token', 'test-token'); });
+    await page.reload();
+    await page.evaluate((id) => { location.hash = `#review/${id}`; }, deck.id);
+    await page.locator('.review-card').waitFor();
+    page.once('dialog', (d) => d.accept());
+    await page.locator('.review-withdraw').click();
+    await page.waitForFunction(() => document.querySelector('#review-panel')?.hidden);
+    assert.deepEqual(withdrawn, [deck.id]);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
   return 'console_review: ok';
 }, {executablePath: process.env.CONSOLE_TEST_CHROMIUM});

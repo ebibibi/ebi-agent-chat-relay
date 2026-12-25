@@ -39,6 +39,7 @@ from ..account_turns import session_home
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
 from ..commands import CONSOLE, CommandContext, CommandRegistry, default_registry
 from ..database.pages_repo import PageRepository
+from ..database.review_repo import ReviewDeckRepository
 from ..decision_answer import COMPLETE_ANSWER_NOTE, compose_answer, read_choice
 from ..decision_default import DefaultPolicy, resolve_policy
 from ..decision_request import card_closed_note
@@ -1312,20 +1313,27 @@ class ConsoleServer:
         return web.json_response({"closed": closed})
 
     async def _close_finished_cards(self, item_id: str) -> None:
-        """Done closes the item's open cards, as the 🏁/✅ markers do (#1478).
+        """Done closes the item's open cards and review decks, as the 🏁/✅ markers do (#1478).
 
         Without this, a card outlived the thread the person finished and came back the moment
-        anything touched that thread again.
+        anything touched that thread again; an open deck stayed in the menu for good.
         """
-        repo = getattr(self.api, "decision_repo", None)
         thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None:
+        if thread_id is None:
             return
-        try:
-            await repo.close(thread_id, reason="finished")
-        except Exception:
-            # The item is done; a card left open is hidden while it stays done.
-            logger.exception("console: could not close the cards of %s", item_id)
+        repo = getattr(self.api, "decision_repo", None)
+        if repo is not None:
+            try:
+                await repo.close(thread_id, reason="finished")
+            except Exception:
+                # The item is done; a card left open is hidden while it stays done.
+                logger.exception("console: could not close the cards of %s", item_id)
+        reviews = getattr(self.api, "review_repo", None)
+        if isinstance(reviews, ReviewDeckRepository):
+            try:
+                await reviews.withdraw_all(thread_id)
+            except Exception:
+                logger.exception("console: could not close the review decks of %s", item_id)
 
     def _reply_target(
         self, item_id: str, request_id: Any
