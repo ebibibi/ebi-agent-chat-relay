@@ -1933,8 +1933,10 @@ note opens as "not found".
 Markdown source beside a live preview (tabs on a phone). Each pane scrolls on its own and the other
 follows it: preview blocks carry `data-line`, their first source line, and positions between two
 blocks are interpolated; `Ctrl+S` / ⌘S or **💾 Save** writes it with `PUT /console/api/workspace/note`
-(`path`, `revision`, `text`, optional `log`). The write is atomic and moves `最終更新:` and a
-front-matter `updated:` to today. If an agent or Obsidian changed the file since the edit began,
+(`path`, `revision`, `text`, optional `log`). The write is atomic and moves the current
+`最終更新:` line and a front-matter `updated:` to today. A note may keep one `最終更新:` line per past
+update: only the one with the latest date moves (the first of them when several share it), and the
+older lines keep their dates. If an agent or Obsidian changed the file since the edit began,
 the server answers 409 with the note as it is now and the viewer shows a line diff: load the
 version on disk, overwrite on purpose, or go back to editing. **Also record in the work log** adds a
 line to the enclosing Workspace entry's `log.md` and the daily note. Leaving with unsaved changes

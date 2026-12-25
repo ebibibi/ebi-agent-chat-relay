@@ -18,7 +18,7 @@ Le 22 septembre 2026, 16 fusions vers `main` ont eu lieu en une journée.
 
 Les sept fusions attribuées au propriétaire du dépôt ont produit exactement sept exécutions de CI sur `main` avec l’événement `push`. Les neuf fusions attribuées à `github-actions` n’en ont produit aucune. Cette correspondance n’a connu aucune exception dans l’échantillon.
 
-La PR #758 a ensuite testé précisément la fusion automatique, après les fusions manuelles. L’automatisation a d’abord activé la fusion automatique avec `GITHUB_TOKEN`. Le propriétaire a ensuite lancé la même commande `gh pr merge --auto --squash` avec son propre jeton. À la fin des vérifications obligatoires, GitHub a attribué la fusion à `ebibibi`, clôturé le ticket
+La PR #758 a ensuite testé précisément le parcours de fusion automatique, et non une fusion manuelle. L’automatisation a d’abord activé la fusion automatique avec `GITHUB_TOKEN`. Le propriétaire a ensuite lancé la même commande `gh pr merge --auto --squash` avec son propre jeton. À la fin des vérifications obligatoires, GitHub a attribué la fusion à `ebibibi`, clôturé le ticket
 #757 une seconde plus tard et lancé les workflows de push sur `main` trois secondes
 après la fusion. Le dernier jeton utilisé pour activer la fusion automatique détermine l’auteur final.
 
@@ -51,4 +51,4 @@ Lorsqu’une fusion ultérieure déclenche un incrément correctif, le workflow 
 
 Une tâche qui interroge régulièrement GitHub doit estimer la durée de mise en attente des vérifications obligatoires. L’ancienne tâche attendait d’abord 15 minutes, puis 40. La fusion de la PR #749 est tout de même survenue environ une minute après l’expiration du délai prolongé. À l’expiration, toutes les opérations suivantes étaient perdues. Un événement `push` évite cette estimation, car il survient uniquement après la fusion et lance immédiatement les traitements associés.
 
-Les fusions attribuées à des utilisateurs relanceraient normalement la CI et CodeQL sur `main`, doublant la charge du groupe auto-hébergé limité à une seule exécution simultanée. Ces vérifications coûteuses s’exécutent désormais uniquement sur les pull requests et selon leur calendrier. La coordination légère après fusion s’exécute sur `ubuntu-latest`.
+Les fusions attribuées à des utilisateurs relanceraient normalement la CI et CodeQL sur `main`, juste après leur réussite sur la pull request. Ces vérifications coûteuses s’exécutent désormais uniquement sur les pull requests et selon leur calendrier. Toutes les tâches, y compris la coordination légère après fusion, s’exécutent sur un exécuteur hébergé par GitHub.

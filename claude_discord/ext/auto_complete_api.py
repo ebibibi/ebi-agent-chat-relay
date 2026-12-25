@@ -178,6 +178,7 @@ class AutoCompleter:
         """Wait for every pending completion (tests and shutdown)."""
         while self._pending:
             await asyncio.gather(*self._pending.values(), return_exceptions=True)
+            await asyncio.sleep(0)  # gather may not yield; let the done callbacks run
 
     def cancel_all(self) -> None:
         for task in self._pending.values():
