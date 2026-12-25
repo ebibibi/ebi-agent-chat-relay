@@ -24,7 +24,6 @@ jobs:
       github.event.pull_request.user.login == 'ebibibi' &&
       github.event.pull_request.draft == false &&
       !contains(github.event.pull_request.labels.*.name, 'external-issue')
-    # This is a control-plane job; do not occupy the single-capacity CI pool.
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -58,7 +57,7 @@ jobs:
     # Security: only non-major updates are merged, and the repository Ruleset's
     # required status checks must pass before --auto completes the merge.
     if: github.event.pull_request.user.login == 'dependabot[bot]'
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     permissions:
       pull-requests: write
       contents: write
