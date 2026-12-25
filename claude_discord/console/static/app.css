@@ -659,4 +659,9 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 .kanban-cards .row { background-color: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 8px; }
 .kanban-cards .row:is(:hover, .sel) { border-color: var(--accent); }
 .kanban-cards .row .title { white-space: normal; overflow-wrap: anywhere; }
+/* A card is as narrow as a phone row: the side column (priority, due, slot buttons) goes under the text,
+   or a long due date squeezes the title into a column a few characters wide (as in mobile.css). */
+.kanban-cards .row { grid-template-columns: 22px minmax(0, 1fr); }
+.kanban-cards .row .side { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center;
+  justify-content: flex-start; gap: 6px 10px; }
 .kanban-group { display: flex; gap: 6px; border-left: 1px solid var(--line); padding-left: 10px; }

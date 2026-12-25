@@ -212,3 +212,17 @@ test('Desktop can scroll across a tall board from the list edge without moving t
   await page.locator('.status-bar button').nth(1).click();
   assert.equal(await list.evaluate(el => el.scrollWidth), await list.evaluate(el => el.clientWidth));
 });
+
+test('A long due date sits under the card text instead of squeezing the title', async t => {
+  const {page, row} = await board(t);
+  await page.setViewportSize({width:1100,height:720});
+  await page.evaluate(() => {
+    Object.assign(state.items.find(item => item.id === 'b'), {
+      title: 'A long title that should use the full width of the card', due_at: new Date(Date.now() + 6 * 3600e3).toISOString()});
+    renderList();
+  });
+  const card = row('b');
+  const [main, side] = [await card.locator('.main').boundingBox(), await card.locator('.side').boundingBox()];
+  assert.ok(side.y >= main.y + main.height - 1, 'side column is below the text');
+  assert.ok(main.width > (await card.boundingBox()).width * 0.7, 'title keeps most of the card width');
+});
