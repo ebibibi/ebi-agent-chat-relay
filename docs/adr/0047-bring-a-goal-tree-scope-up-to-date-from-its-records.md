@@ -110,4 +110,8 @@ was one manager thread with a child thread per project.
   longer; in exchange each project is actually checked. The total is bounded by eight children
   and the relay's cap on unfinished children.
 - The person gets one combined report and one card from the manager, not one per project.
+- A review of the whole tree can find dozens of questions, and a card with all of them went
+  unanswered. Both briefs and the consistency check now ask at most five in the card and write
+  the rest as dated 🧑 tasks into the notes of their projects, at most two per day (#2457). The
+  notes stay the only record of them; there is no separate queue of questions.
 - A one-folder refresh stays one agent; only its brief became stricter.

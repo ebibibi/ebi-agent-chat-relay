@@ -1722,7 +1722,9 @@ also has its own Check and Update actions. Updating an individual scope asks for
   one log.md entry per changed folder. It reviews context tasks in `single-actions.md` and
   project summaries too. When the detailed list is too large, the agent gets folder paths
   first and reports any gaps in coverage or delivery. It writes only the notes; anything that needs a decision comes as
-  one decision card. A scope with one folder is one agent. A scope with more than one — usually a
+  one decision card with at most five questions. The other questions become dated 🧑 tasks in
+  the notes of their projects, at most two per day, so they come up with the day's work
+  (🔍 Check asks the same way). A scope with one folder is one agent. A scope with more than one — usually a
   pillar or the whole tree, and a context with even one project, because the context's own folder
   counts — starts as a manager in 👪 parent mode: it hands each project (or two
   or three related ones, at most 8 children) to a child thread that checks it one at a time —
