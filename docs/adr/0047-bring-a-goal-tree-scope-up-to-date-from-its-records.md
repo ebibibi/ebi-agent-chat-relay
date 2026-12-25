@@ -111,3 +111,16 @@ was one manager thread with a child thread per project.
   and the relay's cap on unfinished children.
 - The person gets one combined report and one card from the manager, not one per project.
 - A one-folder refresh stays one agent; only its brief became stricter.
+
+## Amendment (2026-12-25): a broad refresh belongs to no folder, and names every folder
+
+- **Binding.** A thread is filed under the project whose records it wrote last (`recorded`). A
+  refresh of a pillar or the whole tree writes the records of many projects, so it was filed under
+  whichever came last, its next turns were told to work for that project, and its children took the
+  same place. Such checks and refreshes now start pinned to no folder. Ones filed wrongly before are
+  released when the Console starts, with the children that copied the place. A folder a person chose
+  stays. For any other thread, writes spread over five or more entries, none holding half of them,
+  bind it to none.
+- **Coverage.** The brief listed at most 80 folders. There is no fixed count any more: when the list
+  is too long for the command line, thread titles go first, then threads, then everything but the
+  path. If the paths do not fit either, the brief says how many are missing and how to find them.

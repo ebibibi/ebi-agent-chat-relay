@@ -505,6 +505,44 @@ class WorkItemRepository:
             {"workspace_path": path, "workspace_source": source, "workspace_reason": reason},
         )
 
+    async def unbind_workspace(
+        self, item_id: str, *, inherited_by: dict[int, int], pinned: bool = False
+    ) -> None:
+        """Drop a wrong binding, and the copies its child threads took from it.
+
+        *inherited_by* maps a child thread to its parent. *pinned* records "no Workspace",
+        so no later guess files the item again. A child bound on its own evidence stays.
+        """
+        current = await self.get(item_id)
+        if current is None:
+            return
+        wrong = current.workspace_path
+        cleared = {"workspace_path": None, "workspace_source": None, "workspace_reason": None}
+        await self.update(item_id, {**cleared, "workspace_source": "pinned" if pinned else None})
+        if wrong is None:
+            return
+        rows = {item.id: item for item in await self.list_all()}
+        parents: dict[str, str | None] = {k: v.parent_id for k, v in rows.items()}
+        for child, parent in inherited_by.items():
+            key = thread_item_id(child)
+            parents[key] = parents.get(key) or thread_item_id(parent)
+        waiting, seen = [item_id], {item_id}
+        while waiting:
+            above = waiting.pop()
+            for key, parent in parents.items():
+                row = rows.get(key)
+                if parent != above or key in seen or row is None:
+                    continue
+                if (row.workspace_path, row.workspace_source, row.workspace_reason) != (
+                    wrong,
+                    "heuristic",
+                    "parent",
+                ):
+                    continue
+                seen.add(key)
+                waiting.append(key)
+                await self.update(key, cleared)
+
     async def add_tags(self, item_id: str, tags: list[str]) -> WorkItem:
         """Add *tags* to an item, keeping the ones it has (an integration labelling a thread)."""
         current = await self.get(item_id)
