@@ -12,6 +12,7 @@ import json
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from ..timestamps import parse_timestamp
 from . import goal_attention as ga
 from .goal_tree_check import subtree
 from .unchanged import signature
@@ -35,6 +36,7 @@ class AttentionView:
         items: dict[str, str]
         local: dict[str, Any]
         findings: list[dict[str, Any]]
+        delivery: dict[str, Any]
         by_pillar: Any
         actions: list[dict[str, Any]]
         sections: list[dict[str, Any]]
@@ -94,6 +96,40 @@ class AttentionView:
                 )
             )
         return rows
+
+    # -- updates on their way ---------------------------------------------------------------------
+    def waiting_records(self, row: dict[str, Any]) -> int:
+        """How many records of this goal have an update that is not in the notes folder yet."""
+        goal = row.get("goal")
+        if not goal or not self.delivery:
+            return 0
+        entries = [*(goal.get("projects") or ()), *(goal.get("contexts") or ())]
+        paths = {e["path"] for e in entries}
+        nodes = self.tree.get("nodes", {})
+        if row["key"] in nodes:
+            paths |= {nodes[k].get("path") for k in subtree(self.tree, row["key"])}
+        folders = tuple(f"02_Contexts/{p}/" for p in paths if p)
+        return sum(path.startswith(folders) for path in self.delivery)
+
+    def delivery_line(self) -> str:
+        """What this screen cannot show yet, or nothing when every record arrived."""
+        t = self.t
+        found = [v for k, v in self.delivery.items() if k.startswith("02_Contexts/")]
+        if not found:
+            return ""
+        review = sum(v["state"] == "review" for v in found)
+        parts = []
+        if waiting := len(found) - review:
+            parts.append(t(f"反映待ち {waiting}件", f"{waiting} waiting to be saved"))
+        if review:
+            parts.append(t(f"止まっていて要確認 {review}件", f"{review} stopped, need a look"))
+        since = parse_timestamp(min(v["since"] for v in found))
+        oldest = since.astimezone().strftime("%Y-%m-%d %H:%M") if since else ""
+        return (
+            t("📥 この画面に出ていないノートの更新：", "📥 Note updates not shown here yet: ")
+            + " · ".join(parts)
+            + t(f"（いちばん古いもの {oldest}）", f" (oldest {oldest})")
+        )
 
     # -- words ----------------------------------------------------------------------------------
     def reason(self, s: dict[str, Any]) -> str:
@@ -252,6 +288,13 @@ class AttentionView:
             lines.append(
                 t("ほかに　", "Also · ") + " / ".join(self.reason(s)[:90] for s in others[:2])
             )
+        if count := self.waiting_records(row):
+            lines.append(
+                t(
+                    f"📥 この目標の記録の更新 {count}件が、まだノートに入っていません",
+                    f"📥 {count} update(s) to its records are not in the notes yet",
+                )
+            )
         actions = self.attention_action(row, today)
         if goal:
             detail = "detail/" + row["key"]
@@ -302,6 +345,8 @@ class AttentionView:
             f"進行中の目標 {len(rows)}件・止まっている {stopped}件・期日を過ぎている {late}件",
             f"{len(rows)} active goal(s) · {stopped} stopped · {late} past a date",
         )
+        if self.d["available"] and (line := self.delivery_line()):
+            text += "\n\n" + line
         if not picked:
             text += "\n\n" + t("いま知らせることはありません。", "Nothing needs you right now.")
         widgets: list[dict[str, Any]] = [dict(type="text", text=text)]
