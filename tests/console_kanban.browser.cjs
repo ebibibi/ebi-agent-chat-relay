@@ -226,3 +226,25 @@ test('A long due date sits under the card text instead of squeezing the title', 
   assert.ok(side.y >= main.y + main.height - 1, 'side column is below the text');
   assert.ok(main.width > (await card.boundingBox()).width * 0.7, 'title keeps most of the card width');
 });
+
+test('Cards finish or snooze in one click, but a running card offers neither', async t => {
+  const {page, row, requests} = await board(t);
+  const patches = [];
+  await page.route('**/items/b', route => {
+    if (route.request().method() === 'PATCH') patches.push(route.request().postDataJSON());
+    return route.fulfill({json:{}});
+  });
+  await page.evaluate(() => { state.byId.get('d').running = true; renderList(); });
+  assert.equal(await row('d').locator('.card-finish, .card-snooze').count(), 0);
+  await row('b').locator('.card-snooze').click();
+  await page.waitForFunction(() => document.querySelector('.toast'));
+  assert.ok(new Date(patches[0].snoozed_until) > new Date());
+  await row('b').locator('.card-finish').click();
+  // A Workspace-bound card asks first, like the detail header's Done.
+  await page.locator('.handoff-dialog button', {hasText:'Confirm and finish'}).click();
+  await page.waitForFunction(() => state.byId.get('b')?.bucket === 'done');
+  assert.deepEqual(requests, ['b']);
+  assert.equal(await page.evaluate(() => state.open), null, 'a button does not open the card');
+  await page.evaluate(() => ConsoleKanban.controls()[0].node.querySelector('button').click());
+  assert.equal(await row('a').locator('.card-finish').count(), 0, 'the list keeps its rows as they were');
+});

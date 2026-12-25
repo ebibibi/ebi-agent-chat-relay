@@ -664,4 +664,6 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 .kanban-cards .row { grid-template-columns: 22px minmax(0, 1fr); }
 .kanban-cards .row .side { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center;
   justify-content: flex-start; gap: 6px 10px; }
+.kanban-cards .card-actions { display: inline-flex; gap: 6px; margin-left: auto; }
+.kanban-cards .card-actions .btn { padding: 2px 8px; font-size: 12px; }
 .kanban-group { display: flex; gap: 6px; border-left: 1px solid var(--line); padding-left: 10px; }

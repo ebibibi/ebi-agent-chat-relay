@@ -850,6 +850,16 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
     h("span", { class: `pri p${item.priority}` + (item.priority_by === "ai" ? " ai" : ""),
     title: item.priority_by === "ai" ? T.ai_set : null, text: `P${item.priority}` })];
   side.push(dueLabel(item));
+  // A Kanban card has room for the two everyday moves; a running turn is stopped first, not finished.
+  if (ConsoleKanban.active() && !item.running && item.bucket !== "done") {
+    const act = (cls, text, title, run) => h("button", { class: `btn card-${cls}`, type: "button", title, text,
+      onkeydown: (event) => { if (["Enter", " "].includes(event.key)) event.stopPropagation(); },
+      onclick: (event) => { event.stopPropagation(); run(); } });
+    side.push(h("span", { class: "card-actions" },
+      act("finish", `✅ ${T.finish}`, T.finish_hint, () => window.ConsoleFinish.finish(item.id)),
+      act("snooze", `💤 ${T.tomorrow}`, `${T.snooze}: ${T.tomorrow} 9:00`,
+        () => patch(item.id, { snoozed_until: snoozeTarget("tomorrow").toISOString() }))));
+  }
   if (pinId) side.push(h("span", { class: "pin-order" },
     ...[["first", pinFirst, "before", T.pin_first, "⇈"], ["up", pinPrevious, "before", T.pin_up, "↑"],
       ["down", pinNext, "after", T.pin_down, "↓"], ["last", pinLast, "after", T.pin_last, "⇊"]]
