@@ -952,8 +952,10 @@ A press shows its reaction locally, before anything reaches the server (`static/
 
 A browser fires no click when the pressed button was replaced before the release. Answers to GET
 requests therefore wait until the press is over (5 seconds at most), so a poll can no longer
-swallow a click. Module code gets all of this by using `api()`; pass `quiet: true` for a write the
-person did not ask for, and call `ConsolePress.released()` before a timer redraws buttons.
+swallow a click. Module code gets the request line and the held answers by using `api()`; pass
+`quiet: true` for a write the person did not ask for, and call `ConsolePress.released()` before a
+timer redraws buttons. Showing a changed field at once is not part of `api()`: change an item's
+fields through `patch()` in `static/app.js` to get that and the return to the server's value.
 
 ### Behind an authenticating reverse proxy: expired sign-ins recover by themselves
 
