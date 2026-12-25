@@ -135,3 +135,34 @@ test('a slow settings read cannot undo a slash command or change another thread'
   assert.match(await page.locator(selector).textContent(),/other/);
  }
 });
+
+test('a command that finishes after leaving and reopening its thread updates the open view', async t => {
+ const {page} = await setup(t, [fixture('t100'), fixture('t200')]);
+ const current = {backend:'codex', model:'original', commands:[{name:'model'}], skills:[]};
+ let finish;
+ const finished = new Promise(resolve => { finish = resolve; });
+ let reads = 0;
+ await page.route('**/items/t100/commands', route => { reads += 1; return route.fulfill({json:{...current}}); });
+ await page.route('**/items/t100/command', async route => {
+  const {arg} = route.request().postDataJSON();
+  await finished;
+  current.model = arg;
+  await route.fulfill({json:{catalog:{...current}}});
+ });
+ await page.route('**/items/t200/commands', route => route.fulfill({json:{...current, model:'other'}}));
+ const shows = text => page.waitForFunction(expected => ['.team-manager-ai','.slash-now'].every(
+  selector => document.querySelector(selector)?.textContent.includes(expected)), text, {timeout:5000});
+ await page.evaluate(()=>openItem('t100'));
+ await shows('original');
+ await page.evaluate(()=>{window.command = ConsoleSlash.run('t100','/model updated');});
+ await page.evaluate(()=>openItem('t200'));
+ await shows('other');
+ const before = reads;
+ await page.evaluate(()=>openItem('t100'));
+ await shows('original');
+ assert.ok(reads > before);
+ finish();
+ await page.evaluate(()=>window.command);
+ await shows('updated');
+ assert.match(await page.locator('.ai-fold-toggle').getAttribute('data-summary'),/updated/);
+});

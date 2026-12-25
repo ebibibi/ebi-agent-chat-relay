@@ -75,6 +75,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   / "No goal". A card without a typed project goes under its Workspace project, the tree view
   groups the same way, and an untagged card follows the Goals page's placement.
   Contributed by @hanaseleb (#2413, #2425).
+- The AI line above the reply box, the **Manager / this thread AI** button and the folded **🤖 Auto**
+  summary always show the same backend, model and effort. Changing one used to leave the others on
+  the old setting until the conversation was reopened. Contributed by @hanaseleb (#2489, #2488).
 
 ## [6.0.0] - 2026-12-21
 

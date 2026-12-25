@@ -79,20 +79,27 @@ window.ConsoleBackend = (() => {
   // ------------------------------------------------------------ a conversation
   // One catalog per open conversation. Both pickers, the folded summary and slash
   // completions follow the same server response. Reopening a thread starts fresh.
+  let shown = null; // the open conversation: { id, show(catalog) }
   function forItem(id) {
     const path = `/items/${encodeURIComponent(id)}`;
     const listeners = [];
     let catalog = null, pending = null;
-    function onChange(next) {
+    function show(next) {
       catalog = next;
       for (const draw of listeners) draw(next);
+    }
+    const view = shown = { id, show };
+    // A command can finish after its thread was left and reopened: the new view needs it too.
+    function onChange(next) {
+      show(next);
+      if (shown !== view && shown.id === id) shown.show(next);
     }
     function load() {
       if (!pending) {
         const previous = catalog;
         pending = api(`${path}/commands`).then(next => {
           // A command may have finished while this read was in flight.
-          if (catalog === previous) onChange(next);
+          if (catalog === previous) show(next);
           return catalog;
         }).finally(() => { pending = null; });
       }
