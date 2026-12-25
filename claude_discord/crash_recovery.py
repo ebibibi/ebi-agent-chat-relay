@@ -1,6 +1,6 @@
 """Resume turns that a crash (SIGKILL, OOM) cut off, without resuming them forever.
 
-The clean-shutdown path (``ClaudeChatCog.cog_unload``) and this one meet in
+The clean-shutdown path (``save_running_turns()``) and this one meet in
 ``pending_resumes``: a crashed turn is turned into the same kind of row a clean
 shutdown would have written, so the startup resume loop, its delete-before-spawn
 guarantee and its handling of console and headless deployments apply unchanged.
@@ -12,8 +12,8 @@ Three rules decide what happens to a turn found by ``take_orphans``:
 2. A turn whose process went silent more than the resume TTL ago (default
    5 minutes, the same window as ``pending_resumes``) is not run again on its
    own — after a long outage the user may have moved on. The thread is told.
-3. A turn that already crashed the bot ``max_resumes`` times in a row is not
-   run again either; a turn that kills the process every time would otherwise
+3. A turn that crashed the bot more than ``max_resumes`` times in a row is
+   not run again either; a turn that kills the process every time would otherwise
    restart it in a loop. The thread is told.
 """
 
@@ -129,7 +129,7 @@ async def plan_crash_recovery(
             continue
         attempt = turn.crash_count + 1
         if attempt > max_resumes:
-            plan.notices.append(CrashNotice(turn.thread_id, "limit", turn.crash_count))
+            plan.notices.append(CrashNotice(turn.thread_id, "limit", attempt))
         elif turn.silent_seconds > ttl_seconds:
             plan.notices.append(CrashNotice(turn.thread_id, "stale", turn.crash_count))
         else:
