@@ -131,9 +131,13 @@ def fit_rows(data: dict[str, Any], key: str, limit: int) -> str:
 
 
 def goal_fields(report: dict[str, Any], title: str, note: str, reason: str) -> dict[str, Any]:
-    """Folder threads are pinned, pillar threads carry the goal tag."""
+    """Folder threads are pinned to it. A thread for a pillar (which carries the goal tag)
+    or the whole tree is pinned to no folder: it writes the records of many projects, and
+    the last one it touched must not become its own."""
     path = report.get("path") or None
     fields = capture_fields(title, note, path, reason)
+    if path is None:
+        fields |= {"workspace_source": "pinned", "workspace_reason": reason}
     if path is None and report.get("pillar"):
         fields["tags"] = goal_tag(report["pillar"])
     return fields
@@ -152,6 +156,25 @@ class GoalTreeCheckRoutes:
         if self._checks is None:
             self._checks = GoalChecks(self.server.work_repo._db_path)
         return self._checks
+
+    async def release_bindings(self) -> int:
+        """Free the checks and refreshes of a pillar or the whole tree from a project they
+        were filed under by what they wrote. A folder a person chose for them stays."""
+        released = 0
+        lineage: dict[int, int] | None = None
+        for scope, item_id in await self.checks.all():
+            if scope.removeprefix(REFRESH).startswith("f:"):
+                continue
+            item = await self.server.work_repo.get(item_id)
+            if item is None or item.workspace_path is None or item.workspace_source == "pinned":
+                continue
+            if lineage is None:
+                lineage = await self.server._lineage()
+            await self.server.work_repo.unbind_workspace(item_id, inherited_by=lineage, pinned=True)
+            released += 1
+        if released:
+            logger.info("console: %d goal reviews released from a project", released)
+        return released
 
     async def open_threads(self, board: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         """scope → the open check or refresh thread; empty when the table cannot be read."""

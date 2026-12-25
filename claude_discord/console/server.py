@@ -571,7 +571,7 @@ class ConsoleServer:
         r.add_put(f"{API_PREFIX}/goals/config", goal_routes.config)
         # The goal tree is the default layout (ADR-0049). Its /goals/tree routes answer 404 while
         # the flat list is chosen. /preview/goal-tree keeps its old address for existing clients.
-        tree_routes = GoalTreeRoutes(self)
+        tree_routes = self.goal_tree_routes = GoalTreeRoutes(self)
         r.add_get(f"{API_PREFIX}/preview/goal-tree", tree_routes.preview_read)
         r.add_post(f"{API_PREFIX}/preview/goal-tree", tree_routes.preview_change)
         r.add_get(f"{API_PREFIX}/goals/tree", tree_routes.read)
@@ -959,8 +959,13 @@ class ConsoleServer:
         return self._note_index
 
     async def _records_loop(self) -> None:
+        released = False
         while True:
             try:
+                if not released:
+                    # Goal reviews filed under a project before they were kept apart.
+                    await self.goal_tree_routes.check.release_bindings()
+                    released = True
                 await self.bind_recorded()
             except Exception:
                 logger.exception("console: Workspace record pass failed")
@@ -991,6 +996,7 @@ class ConsoleServer:
         if not fresh:
             return 0
         entries = (await asyncio.to_thread(self.workspace.snapshot))["entries"]
+        lineage = await self._lineage()
         bound_count = 0
         for record in fresh:
             hit = await asyncio.to_thread(
@@ -1004,9 +1010,16 @@ class ConsoleServer:
             if hit is None:
                 continue
             path, file = hit
+            item_id = thread_item_id(record.thread_id)
             try:
+                if path is None:
+                    # Work across many projects: what it was bound to by its writes is wrong.
+                    current = await self.work_repo.get(item_id)
+                    if current is not None and current.workspace_source == "recorded":
+                        await self.work_repo.unbind_workspace(item_id, inherited_by=lineage)
+                    continue
                 bound = await self.work_repo.bind_workspace(
-                    thread_item_id(record.thread_id), path, "recorded", f"record:{file}"
+                    item_id, path, "recorded", f"record:{file}"
                 )
             except WorkItemError:
                 continue
