@@ -24,9 +24,6 @@ from typing import Any
 from . import goal_tree as gt
 from . import goal_tree_check as gc
 
-#: Most folders listed for the agent (the oldest records come first, so the cut drops the
-#: freshest ones).
-MAX_FOLDERS = 80
 #: Most threads listed per folder, newest first.
 MAX_THREADS = 8
 #: Most child threads a managed refresh spawns in total; more projects are grouped.
@@ -117,9 +114,7 @@ def scope(
         "pillar": head.get("pillar"),
         "pillars": pillars,
         "folder_count": len(folders),
-        "folders": folders[:MAX_FOLDERS],
-        "paths": [f["path"] for f in folders],
-        "truncated": len(folders) > MAX_FOLDERS,
+        "folders": folders,
     }
 
 
@@ -135,10 +130,11 @@ def managed(report: dict[str, Any]) -> bool:
 #: Where the goal tree reads what it shows: the exact sources a refresh corrects.
 _SOURCES = [
     "Where the tree reads what it shows (fix exactly these sources):",
-    "- A project's milestones: the table under '## マイルストーン' in its status.md. A row",
-    "  counts as done only when the row contains ✅; of the rows without ✅, the one with",
-    "  the earliest date is the project's next milestone, and the earliest of those across",
-    "  a pillar's projects is the pillar's 'next milestone'.",
+    "- A project's milestones: the table under '## マイルストーン' (or '## Milestones') in its",
+    "  status.md, with a header naming the columns (マイルストーン | 目標日 | 状態, or Milestone |",
+    "  Date | Status). A row counts as done only when the row contains ✅; of the rows without",
+    "  ✅, the one with the earliest date is the project's next milestone, and the earliest of",
+    "  those across a pillar's projects is the pillar's 'next milestone'.",
     "- A project's next action: the first unchecked task (- [ ]) in its status.md.",
     "- Its last update: the frontmatter 'updated:' or the '最終更新:' line of status.md.",
     "- A pillar's state, due date, focus and done-when: its section in the goals note.",
@@ -198,12 +194,28 @@ def _where(report: dict[str, Any]) -> str:
     return "the whole goal tree"
 
 
+#: What each level of detail of the folder list leaves out (:func:`goal_tree_refresh_api.fit`).
+DETAIL = {
+    "full": "",
+    "threads": " Thread titles are left out: read a thread by its thread_id.",
+    "folders": " Threads are left out: find them with GET $CCDB_API_URL/api/search?q=<name>.",
+    "paths": " Only the paths are listed: read each folder's own notes for the rest.",
+}
+
+
 def _scope_lines(report: dict[str, Any], data_json: str) -> list[str]:
-    head = f"Scope ({report['folder_count']} folder(s)"
-    if report["truncated"] or json.loads(data_json).get("truncated"):
-        head += ", list truncated: use the paths list when present"
-        head += ". Check coverage against the folder count. Report any omissions explicitly"
-    return [head + "):", data_json]
+    data = json.loads(data_json)
+    head = f"Scope ({report['folder_count']} folder(s), oldest record first)."
+    head += DETAIL.get(str(data.get("detail")), "")
+    if missing := data.get("missing"):
+        head += (
+            f" THE LIST IS CUT: {missing} more folder(s) are in scope but not named below. List"
+            " the folders under 02_Contexts that hold a status.md or an AGENTS.md, and cover"
+            " them too"
+        )
+        head += "."
+    head += " Check coverage against the folder count. Report any omission explicitly."
+    return [head, data_json]
 
 
 def brief(report: dict[str, Any], vault_root: str, goals_note: str | None, data_json: str) -> str:

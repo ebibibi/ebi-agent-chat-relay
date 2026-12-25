@@ -36,6 +36,8 @@ A useful rhythm is ten minutes once a week: look at which goals got attention, c
 
 Choose **Later** to put a goal off for 7 days, or 30 days when a detail is missing or a record is out of date. It returns sooner if its dates, tasks or conversations change. After you start work from a card, the goal gets three days before it can appear again.
 
+If your notes folder has a [delivery queue](workspace-delivery.md), the section also says how many note updates have not arrived, how many stopped and need a look, and since when. Until they arrive, this screen shows the older text. Check there before starting the same update again.
+
 Milestones, tasks and metrics need a goals note. The two checks that compare notes with conversations also need the goal tree layout. Overdue tasks have their own list on the Secretary home, so that home leaves them out here.
 
 ## Open and set up Goals
@@ -131,6 +133,8 @@ With the optional [local importer](../examples/monthly/README.md), goal details 
 In the goal tree, choose **Reconcile all goals** under **AI review and next steps**. Confirm to start the update. It covers every goal, even when a filter hides some of them. The AI uses logs, conversations and repositories to update your workspace notes. While the update is running, choose **Open goals reconciliation** to follow the same conversation.
 
 To limit the update to one pillar, context or folder, choose **Update** on its row and confirm.
+
+When something needs your judgement, the AI is told to ask at most five questions in one decision card, starting with those that hold up the most work. It adds the others to the project notes as 🧑 tasks with choices and a recommendation. At most two are dated for the same day, starting tomorrow, so they come up with your daily work. The tree's **Check** action asks the same way.
 
 ## Review priorities
 

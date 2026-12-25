@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reason and one step to take. It works by fixed rules without AI, with or without a goals note.
   **Later** puts a goal off until its facts change. Goals kept by the Console alone get an
   optional due date and follow their conversations (#2449).
+- **Note updates still on their way** are visible: **📝 Notes this thread changed** marks a note as
+  waiting or stopped for a look and shows the change, and Goals says how many updates have not
+  reached the notes and since when. Folders without a delivery queue look the same (#2450).
 - **🃏 Confirm one by one** beside **Complete all candidates**: go through completion candidates
   full screen, one at a time. Each shows your last request and the end of the agent's answer, with
   a hint when it still asks something, linked TODOs still open and the children that finish with

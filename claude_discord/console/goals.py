@@ -29,6 +29,7 @@ from urllib.parse import urlsplit
 
 from ..timestamps import parse_timestamp
 from . import goal_outcome as outcome
+from . import milestone_table
 
 #: Section headings (``## …``) that hold the goals. Without one, every ``###`` counts.
 SECTIONS = ("いま集中するもの", "目標", "Goals", "Current goals", "Focus")
@@ -103,7 +104,6 @@ _MDLINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _YMD = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")
 _YM = re.compile(r"(\d{4})-(\d{1,2})(?!\d|-\d)")
 _STATUS_SUFFIX = re.compile(r"\s*[（(][^）)]*(?:🟢|🟡|🔴|⏸|着手|\d{4}-\d{2}-\d{2})[^）)]*[）)]\s*$")
-_MILESTONES = "マイルストーン"
 
 
 class GoalError(ValueError):
@@ -509,39 +509,26 @@ def resolve_contexts(
 
 # -- milestones -----------------------------------------------------------------------------
 def milestones(status_text: str) -> dict[str, Any]:
-    """Progress through a project's ``## マイルストーン`` table: done / total and the next one."""
-    inside = False
+    """Progress through a project's milestones section: done / total and the next one."""
     done = total = 0
     upcoming: list[tuple[str, str]] = []
-    for line in status_text.splitlines():
-        if line.startswith("## "):
-            inside = line[3:].strip() == _MILESTONES
-            continue
-        stripped = line.strip()
-        if not inside or not stripped.startswith("|") or re.fullmatch(r"[|\s:-]+", stripped):
-            continue
-        cells = [c.strip() for c in stripped.strip("|").split("|")]
-        if not cells or not cells[0] or cells[0] in ("マイルストーン", "Milestone"):
-            continue
-        if cells[0].startswith(("（未設定", "(未設定", "—")):
+    for row in milestone_table.rows(status_text):
+        # Status prose often gives a date when waiting began or a plan was withdrawn.
+        if "✅" not in row.raw and re.search(
+            r"取りやめ|中止済|見送り決定|\b(cancelled|canceled|withdrawn)\b", row.state, re.I
+        ):
             continue
         total += 1
-        if "✅" in stripped:
+        if "✅" in row.raw:
             done += 1
             continue
-        # Status prose often gives a date when waiting began or a plan was withdrawn.
-        status = " ".join(cells[2:])
         if re.search(
-            r"取りやめ|中止済|見送り決定|\b(cancelled|canceled|withdrawn)\b", status, re.I
-        ):
-            total -= 1
-            continue
-        if re.search(
-            r"先方次第|先方待ち|回答待ち|判断待ち|検討中|waiting on", " ".join(cells[1:]), re.I
+            r"先方次第|先方待ち|回答待ち|判断待ち|検討中|waiting on",
+            f"{row.date} {row.state}",
+            re.I,
         ):
             continue
-        when = parse_due(cells[1]) if len(cells) > 1 else None
-        upcoming.append((when or "9999-12-31", plain(cells[0])))
+        upcoming.append((parse_due(row.date) or "9999-12-31", plain(row.name)))
     upcoming.sort()
     nxt = (
         {"name": upcoming[0][1], "date": None if upcoming[0][0] == "9999-12-31" else upcoming[0][0]}

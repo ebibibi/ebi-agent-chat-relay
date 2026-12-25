@@ -1639,7 +1639,9 @@ how many active goals the view warns above). Each `###` heading in its goals sec
 
 **Projects and progress.** A goal's projects are the Workspace projects on its projects line, plus
 any link in its section to a project's `status.md` or `overview.md`. Each shows a bar for its
-`## マイルストーン` table (✅ rows over all rows) and the next milestone with its date.
+`## マイルストーン` (or `## Milestones`) table (✅ rows over all rows) and the next milestone with
+its date. Columns are recognized by their header (`マイルストーン | 目標日 | 状態`, or
+`Milestone | Date | Status`) in any order; a checklist in that section counts too.
 
 **Which thread goes where.** Strongest first:
 
@@ -1974,6 +1976,10 @@ when opened) lists the vault notes its session wrote — found in the session tr
 the vault's last recorded revision before the thread started to the file on disk now (so it also
 includes other edits made meanwhile, which the panel says). New notes show in full; excluded,
 hidden and unchanged notes are left out. `GET /console/api/items/{id}/notes`.
+When a [delivery queue](workspace-delivery.md) brings notes into the folder, a note whose update has
+not arrived is marked **⏳ waiting** or **⚠️ needs a look** and shows the change that is on its way.
+An unsaved edit to the same file can hold an update back for hours. The Console reads the queue and
+never moves anything in it. A folder without a queue shows no marks.
 
 The renderer is markdown-it (HTML in notes disabled) with small Obsidian plugins, sanitised by
 DOMPurify into a DOM fragment. Both are vendored single files (`vendor-*.min.js`, licenses in
