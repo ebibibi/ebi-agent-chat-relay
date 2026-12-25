@@ -13,6 +13,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from .vault import move_dates
+
 MAX_DOCUMENT_BYTES = 2_000_000
 # How long a parsed entry is reused at most, even when its file looks unchanged.
 ENTRY_CACHE_SECONDS = 60.0
@@ -500,12 +502,7 @@ class Workspace:
         directory = self._directory(path)
         entry = self.entry(path)
         today = datetime.now().astimezone().date().isoformat()
-        content = re.sub(r"(?m)^(最終更新:\s*\**)[0-9-]{10}", rf"\g<1>{today}", content)
-        if content.startswith("---\n"):
-            end = content.find("\n---", 4)
-            if end >= 0:
-                front = re.sub(r"(?m)^updated:.*$", f"updated: {today}", content[:end])
-                content = front + content[end:]
+        content = move_dates(content, today)
         self._check_records(path)
         self._save(directory / entry["file"], content, revision)
         self._record(path, action)

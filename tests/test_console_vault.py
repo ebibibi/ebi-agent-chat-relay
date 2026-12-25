@@ -289,6 +289,41 @@ def test_save_checks_revision_dates_and_paths(vault, tmp_path):
         v.save("04_Knowledge/Dated.md", "x" * 2_100_000, saved["revision"])
 
 
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        # Newest first, the usual order: the history below keeps its dates.
+        (
+            "最終更新: 2020-03-03（c）\n最終更新: 2020-02-02（b）\n最終更新: 2020-01-01（a）\n",
+            "最終更新: {today}（c）\n最終更新: 2020-02-02（b）\n最終更新: 2020-01-01（a）\n",
+        ),
+        # Oldest first: the current line is the last one.
+        (
+            "最終更新: 2020-01-01（a）\n最終更新: **2020-02-02**（b）\n",
+            "最終更新: 2020-01-01（a）\n最終更新: **{today}**（b）\n",
+        ),
+        # The same date twice: only the first line is current.
+        (
+            "最終更新: 2020-01-01（b）\n最終更新: 2020-01-01（a）\n",
+            "最終更新: {today}（b）\n最終更新: 2020-01-01（a）\n",
+        ),
+        ("no date line\n", "no date line\n"),
+    ],
+    ids=["newest-first", "oldest-first", "same-date", "none"],
+)
+def test_save_moves_only_the_current_last_updated_line(vault, tmp_path, before, after):
+    from datetime import date
+
+    front = "---\nupdated: 2020-01-01\n---\n"
+    target = vault / "04_Knowledge" / "History.md"
+    target.write_text(front + before, encoding="utf-8")
+    v = Vault(vault, tmp_path / "exclude.txt")
+    note = v.note("04_Knowledge/History.md")
+    saved = v.save("04_Knowledge/History.md", note["text"], note["revision"])
+    today = date.today().isoformat()
+    assert saved["text"] == f"---\nupdated: {today}\n---\n" + after.format(today=today)
+
+
 async def test_save_route_conflict_and_log(env, vault, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     project = vault / "02_Contexts" / "Work" / "Site"

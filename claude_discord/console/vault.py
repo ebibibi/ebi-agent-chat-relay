@@ -107,6 +107,25 @@ def _revision(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+_LAST_UPDATED = re.compile(r"(?m)^最終更新:\s*\**(\d{4}-\d{2}-\d{2})")
+
+
+def move_dates(text: str, today: str) -> str:
+    """*text* with its current ``最終更新:`` line and front-matter ``updated:`` set to *today*.
+
+    A note may keep one ``最終更新:`` line per past update. Only the latest date is current
+    (the first such line when several share it); the others are history and stay as written.
+    """
+    current = max(_LAST_UPDATED.finditer(text), key=lambda m: m[1], default=None)
+    if current:
+        text = text[: current.start(1)] + today + text[current.end(1) :]
+    if text.startswith("---\n"):
+        end = text.find("\n---", 4)
+        if end >= 0:
+            text = re.sub(r"(?m)^updated:.*$", f"updated: {today}", text[:end]) + text[end:]
+    return text
+
+
 class Vault:
     """The vault root plus the owner's exclusion list."""
 
@@ -197,8 +216,9 @@ class Vault:
     ) -> dict[str, Any]:
         """Write a note the browser edited, refusing if it changed since *revision* was read.
 
-        ``最終更新:`` and a front-matter ``updated:`` date are moved to today when present,
-        unless *touch_dates* is False (a one-key change that must leave every other line).
+        The current ``最終更新:`` line and a front-matter ``updated:`` date are moved to today
+        when present (:func:`move_dates`), unless *touch_dates* is False (a one-key change
+        that must leave every other line).
         Raises :class:`VaultConflictError` (with the current note) on a stale revision.
         """
         if not isinstance(text, str) or "\0" in text:
@@ -209,12 +229,7 @@ class Vault:
         clean, path = self.resolve(rel, NOTE_SUFFIXES)
         today = date.today().isoformat()
         if touch_dates:
-            text = re.sub(r"(?m)^(最終更新:\s*\**)\d{4}-\d{2}-\d{2}", rf"\g<1>{today}", text)
-            if text.startswith("---\n"):
-                end = text.find("\n---", 4)
-                if end >= 0:
-                    front = re.sub(r"(?m)^updated:.*$", f"updated: {today}", text[:end])
-                    text = front + text[end:]
+            text = move_dates(text, today)
         with self._write_lock:
             current = self.note(clean)
             if current["revision"] != revision:
