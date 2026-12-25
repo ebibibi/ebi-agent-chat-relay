@@ -19,10 +19,7 @@ window.ConsolePlaces = (() => {
   }
 
   async function setPlace(item, place) {
-    try { await api(`/items/${encodeURIComponent(item.id)}`, { method: "PATCH", body: { place } }); }
-    catch (err) { toast(err.message); return; }
-    toast(place ? `📍 ${place}` : `📍 ${T.anywhere}`);
-    await refresh();
+    await patch(item.id, { place }, place ? `📍 ${place}` : `📍 ${T.anywhere}`);
   }
 
   // A text box that calls onAdd(name) on Enter or the button.

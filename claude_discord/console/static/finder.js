@@ -26,7 +26,7 @@ window.ConsoleFinder = (() => {
   };
   function stop() {
     sequence++; clearInterval(ticker);
-    if (running) { running = false; api("/find/cancel", { method: "POST" }).catch(() => {}); }
+    if (running) { running = false; api("/find/cancel", { method: "POST", quiet: true }).catch(() => {}); }
   }
   function close() { stop(); panel.hidden = true; returnFocus?.focus({ preventScroll: true }); }
   function build() {
@@ -97,7 +97,7 @@ window.ConsoleFinder = (() => {
     if (!query) return;
     running = true; waiting(current);
     try {
-      const data = await api("/find", { method: "POST", body: { q: query } });
+      const data = await api("/find", { method: "POST", quiet: true, body: { q: query } });
       if (current !== sequence || panel.hidden) return;
       status.textContent = [data.results.length ? "" : l.empty, data.notice ? l[data.notice] || "" : "",
         data.partial ? l.partial : ""].filter(Boolean).join(" ");

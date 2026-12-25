@@ -939,6 +939,22 @@ other customers. `CCDB_FRONT_DOOR` makes the Console verify the proxy's signed a
 (Cloudflare Access, Google Cloud IAP or any JWKS-signed JWT) on every request before anything else,
 in addition to the sign-in above. See [front-door.md](front-door.md).
 
+### Every press answers at once
+
+A press shows its reaction locally, before anything reaches the server (`static/press.js`):
+
+- a ring appears where the press landed;
+- while a request the press started is open, a line at the top names the button. It says so when
+  the answer takes more than 6 seconds. A failure names what did not go through and why, and stays
+  for 15 seconds or until dismissed;
+- title, priority, due date, project, tags, snooze, readiness, place and pin show the new value at
+  once and return to the server's value if it is refused (`static/localchange.js`).
+
+A browser fires no click when the pressed button was replaced before the release. Answers to GET
+requests therefore wait until the press is over (5 seconds at most), so a poll can no longer
+swallow a click. Module code gets all of this by using `api()`; pass `quiet: true` for a write the
+person did not ask for, and call `ConsolePress.released()` before a timer redraws buttons.
+
 ### Behind an authenticating reverse proxy: expired sign-ins recover by themselves
 
 An identity-aware reverse proxy in front of the Console (Cloudflare Access, Entra application

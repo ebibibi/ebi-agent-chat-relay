@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A press always answers at once** in the Console: a ring where it landed, a line naming the
+  button while its request is open, and a failure that stays readable. Pin, priority and similar
+  changes show immediately and are put back if refused. A list refresh that arrived between press
+  and release used to swallow the click; it now waits until the press is over (#2441).
 - A thread that only waits for CI or another job no longer puts an empty question card in front of
   you. A question the agent really asks still becomes a card (#2427).
 - A Console conversation whose turn was cut off by a restart, a crash or running out of memory

@@ -127,7 +127,7 @@ window.ConsoleSecretary = (() => {
 
   function record(kind, id, extra = {}) {
     // Metrics are best-effort: a failed record never gets in the person's way.
-    api("/secretary/events", { method: "POST", body: { kind, item_id: id, mode: on() ? VIEW : "classic", ...extra } })
+    api("/secretary/events", { method: "POST", quiet: true, body: { kind, item_id: id, mode: on() ? VIEW : "classic", ...extra } })
       .catch((err) => console.warn("secretary: event not recorded", err));
   }
   const logOpen = (id) => { if (id) record("open", id); };

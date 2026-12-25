@@ -377,7 +377,7 @@ window.ConsoleSituation = (() => {
   window.ConsoleDeliverables.onChange = redrawOpen;
 
   // A parent's record changes nothing on the board, so the board's refresh would not redraw it.
-  setInterval(() => { if (!document.hidden) redrawOpen(); }, REFRESH_MS);
+  setInterval(() => { if (!document.hidden) window.ConsolePress.released().then(redrawOpen); }, REFRESH_MS);
 
   // Whether the open panel lists this parent's threads: family.js then starts its own list
   // folded to one line instead of repeating them in full above the conversation.
