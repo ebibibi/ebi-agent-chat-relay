@@ -96,6 +96,9 @@ _MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")
 
 POST_COMPLETION_DRAIN_SECONDS = 10.0
 PROCESS_EXIT_TIMEOUT_SECONDS = 10.0
+# The result is held back this long at most: a child of agy may keep stderr open.
+STDERR_WARNING_SECONDS = 2.0
+MAX_WARNING_CHARS = 1000
 
 
 def _denial_text(denied: list[Any], warnings: str = "") -> str:
@@ -406,12 +409,19 @@ class AntigravityRunner(SinglePromptProcess):
         stderr = self._process.stderr if self._process else None
         if stderr is None:
             return ""
+        found: list[str] = []
+
+        async def collect() -> None:
+            while raw := await stderr.readline():
+                line = raw.decode("utf-8", "replace").strip()
+                if line.startswith("warning:"):
+                    found.append(line)
+
         try:
-            raw = await asyncio.wait_for(stderr.read(), timeout=POST_COMPLETION_DRAIN_SECONDS)
+            await asyncio.wait_for(collect(), timeout=STDERR_WARNING_SECONDS)
         except TimeoutError:
-            return ""
-        lines = raw.decode("utf-8", "replace").splitlines()
-        warnings = "\n".join(line.strip() for line in lines if line.startswith("warning:"))
+            logger.debug("agy kept stderr open after its result")
+        warnings = "\n".join(found)[:MAX_WARNING_CHARS]
         if warnings:
             logger.warning("agy: %s", warnings)
         return warnings

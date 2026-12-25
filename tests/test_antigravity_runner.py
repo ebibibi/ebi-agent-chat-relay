@@ -271,6 +271,33 @@ class TestRun:
         assert "agy denied Bash" in error
         assert "no output produced" not in error
 
+    async def test_warning_survives_a_child_that_keeps_stderr_open(self, tmp_path: Path) -> None:
+        """Something agy started can outlive it with stderr open, so EOF may never come."""
+        result = {
+            "event": "result",
+            "result": {
+                "status": "SUCCESS",
+                "response": "",
+                "denied_actions": [{"action": "command", "display_name": "Bash"}],
+            },
+        }
+        agy = tmp_path / "agy"
+        agy.write_text(
+            "#!/bin/sh\ncat >/dev/null\n"
+            "echo 'warning: --mode auto is not available' >&2\n"
+            f"sleep 5 >/dev/null &\necho '{json.dumps(result)}'\n"
+        )
+        agy.chmod(0o755)
+        module = "claude_code_core.antigravity_runner"
+        with (
+            patch(f"{module}.STDERR_WARNING_SECONDS", 0.5),
+            patch(f"{module}.PROCESS_EXIT_TIMEOUT_SECONDS", 0.5),
+        ):
+            runner = AntigravityRunner(command=str(agy))
+            events = [event async for event in runner.run("do a thing", None)]
+        [terminal] = [event for event in events if event.is_complete]
+        assert (terminal.error or "").startswith("warning: --mode auto is not available\n")
+
     async def test_success_does_not_wait_on_stderr(self) -> None:
         lines = [(line + "\n").encode() for line in _lines("agy_turn_resumed.jsonl")]
         process = StreamingProcess(stdout_lines=lines, stderr=b"warning: unrelated\n")
