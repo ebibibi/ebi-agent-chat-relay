@@ -36,6 +36,8 @@ Un bon rythme consiste à y consacrer dix minutes une fois par semaine : regarde
 
 Choisissez **Later** pour reporter un objectif de 7 jours, ou de 30 jours s’il manque une information ou si une donnée n’est plus à jour. Il revient plus tôt si ses dates, ses tâches ou ses conversations changent. Une fois un travail lancé depuis une carte, l’objectif ne peut réapparaître qu’au bout de trois jours.
 
+Si votre dossier de notes dispose d’une [file de livraison](../workspace-delivery.md), la section indique aussi combien de mises à jour de notes ne sont pas encore arrivées, combien se sont arrêtées et demandent une vérification, et depuis quand. Tant qu’elles ne sont pas arrivées, cet écran affiche l’ancien texte. Consultez ces informations avant de relancer la même mise à jour.
+
 Les jalons, les tâches et les indicateurs nécessitent une note des objectifs. Les deux vérifications qui comparent les notes aux conversations nécessitent aussi la disposition en arborescence des objectifs. Les tâches en retard ont leur propre liste sur l’accueil de Secretary, qui ne les affiche donc pas ici.
 
 ## Ouvrir et configurer les objectifs
@@ -131,6 +133,8 @@ Avec l’[outil local d’importation facultatif](../../examples/monthly/README.
 Dans l’arborescence des objectifs, choisissez **Reconcile all goals** sous **AI review and next steps**. Confirmez pour lancer la mise à jour. Elle couvre tous les objectifs, même ceux qu’un filtre masque. L’IA utilise les journaux, les conversations et les dépôts pour mettre à jour les notes de votre espace de travail. Pendant la mise à jour, sélectionnez **Open goals reconciliation** pour suivre la même conversation.
 
 Pour limiter la mise à jour à un seul pilier, contexte ou dossier, sélectionnez **Update** sur la ligne correspondante et confirmez.
+
+Quand un point nécessite votre jugement, l’IA a pour consigne de poser au plus cinq questions dans une seule carte de décision, en commençant par celles qui bloquent le plus de travail. Elle ajoute les autres aux notes du projet sous forme de tâches 🧑 avec des choix et une recommandation. Deux au maximum sont datées du même jour, à partir de demain, afin qu’elles apparaissent avec votre travail quotidien. L’action **Check** de l’arborescence pose ses questions de la même façon.
 
 ## Revoir les priorités
 

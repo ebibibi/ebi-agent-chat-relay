@@ -36,6 +36,8 @@ Um bom ritmo é reservar dez minutos uma vez por semana: veja quais metas recebe
 
 Escolha **Later** para adiar uma meta por 7 dias, ou por 30 dias quando falta alguma informação ou um registro está desatualizado. Ela volta antes se as datas, tarefas ou conversas mudarem. Depois que você inicia um trabalho por um cartão, a meta só pode aparecer de novo após três dias.
 
+Se a sua pasta de notas tiver uma [fila de entrega](../workspace-delivery.md), a seção também informa quantas atualizações de notas ainda não chegaram, quantas pararam e precisam de verificação, e desde quando. Até que cheguem, esta tela mostra o texto antigo. Consulte essas informações antes de iniciar a mesma atualização de novo.
+
 Marcos, tarefas e métricas precisam de uma nota de metas. As duas verificações que comparam notas com conversas também precisam do layout de árvore de metas. As tarefas atrasadas têm uma lista própria na página inicial do Secretary, por isso essa página não as inclui aqui.
 
 ## Abrir e configurar as metas
@@ -131,6 +133,8 @@ Com o [importador local opcional](../../examples/monthly/README.md), **Monthly r
 Na árvore de metas, escolha **Reconcile all goals** em **AI review and next steps**. Confirme para iniciar a atualização. Ela abrange todas as metas, inclusive as ocultas por filtros. A IA usa logs, conversas e repositórios para atualizar as notas do espaço de trabalho. Durante a atualização, selecione **Open goals reconciliation** para acompanhar a mesma conversa.
 
 Para limitar a atualização a um único eixo, contexto ou pasta, selecione **Update** na linha correspondente e confirme.
+
+Quando algo precisa da sua decisão, a IA é instruída a fazer no máximo cinco perguntas em um único cartão de decisão, começando pelas que travam mais trabalho. Ela adiciona as demais às notas do projeto como tarefas 🧑 com opções e uma recomendação. No máximo duas recebem a mesma data, a partir de amanhã, para que apareçam junto com o seu trabalho diário. A ação **Check** da árvore pergunta da mesma forma.
 
 ## Rever as prioridades
 

@@ -36,6 +36,8 @@ Un ritmo útil son diez minutos una vez por semana: mira qué objetivos han reci
 
 Elige **Later** para aplazar un objetivo 7 días, o 30 días cuando falta algún dato o un registro está desactualizado. Vuelve antes si cambian sus fechas, tareas o conversaciones. Después de iniciar trabajo desde una tarjeta, pasan tres días antes de que el objetivo pueda aparecer de nuevo.
 
+Si tu carpeta de notas tiene una [cola de entrega](../workspace-delivery.md), la sección también indica cuántas actualizaciones de notas no han llegado, cuántas se detuvieron y necesitan revisión, y desde cuándo. Hasta que lleguen, esta pantalla muestra el texto anterior. Consulta esta información antes de volver a iniciar la misma actualización.
+
 Los hitos, las tareas y las métricas necesitan una nota de objetivos. Las dos comprobaciones que comparan las notas con las conversaciones también necesitan la disposición en árbol de objetivos. Las tareas vencidas tienen su propia lista en el inicio de Secretary, así que ese inicio no las incluye aquí.
 
 ## Abrir y configurar los objetivos
@@ -131,6 +133,8 @@ Con el [importador local opcional](../../examples/monthly/README.md), **Monthly 
 En el árbol de objetivos, elige **Reconcile all goals** en **AI review and next steps**. Confirma para iniciar la actualización. Abarca todos los objetivos, incluso los que oculta un filtro. La IA usa registros, conversaciones y repositorios para actualizar las notas del espacio de trabajo. Durante la actualización, elige **Open goals reconciliation** para seguir la misma conversación.
 
 Para limitar la actualización a un solo pilar, contexto o carpeta, elige **Update** en la fila correspondiente y confirma.
+
+Cuando algo requiere tu criterio, la IA tiene instrucciones de hacer como máximo cinco preguntas en una sola tarjeta de decisión, empezando por las que frenan más trabajo. Añade las demás a las notas del proyecto como tareas 🧑 con opciones y una recomendación. Asigna como máximo dos al mismo día, a partir de mañana, para que aparezcan con tu trabajo diario. La acción **Check** del árbol pregunta de la misma manera.
 
 ## Revisar las prioridades
 
