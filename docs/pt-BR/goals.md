@@ -15,9 +15,28 @@ Um bom ritmo é reservar dez minutos uma vez por semana: veja quais metas recebe
 | Salvar, editar e marcar metas como alcançadas | ✅ | ✅ (edita a nota) |
 | Plan with AI, Talk to AI, conversas vinculadas | ✅ | ✅ |
 | Organizar outras conversas sob as metas | — | ✅ por escolha sua, projeto, conversa principal ou contexto |
+| Metas paradas, datas vencidas e o próximo passo, sem IA | ✅ | ✅ também marcos, tarefas e métricas |
 | Proporções de 7 e 30 dias, metas negligenciadas | — | ✅ |
 | Revisão de prioridades pela IA, árvore de metas, marcos | — | ✅ |
 | Exige um plugin ou um agendador | Não | Não. Basta uma pasta de notas Markdown; o [Ebi Workspace](../console.md#optional-ebi-workspace) pode fornecer uma |
+
+## Ver o que precisa de você agora
+
+**Goals that need you now** fica no topo da tela Goals e aparece na página inicial do Secretary. Mostra até três metas, por que cada uma está ali e um passo que a faz avançar. As demais ficam em **more**. Essa lista vem dos seus registros, por regras fixas. Ela nunca usa IA e nunca inicia trabalho por conta própria.
+
+| O que ela percebe | O que o primeiro botão faz |
+|---|---|
+| O prazo da meta venceu | Editar a meta |
+| Um marco passou da data | Atualizar os registros com IA, após uma confirmação |
+| Uma tarefa está atrasada | Executá-la, pedir os passos ou abrir a conversa dela |
+| Uma conversa terminou, mas a tarefa dela continua pendente | Marcar a tarefa como concluída, sem IA |
+| Todas as conversas de uma meta do Console terminaram | Planejar o próximo passo ou marcar a meta como alcançada |
+| Nenhuma conversa vinculada avançou em 14 dias, ou nada foi iniciado | Iniciar a próxima tarefa ou pedir à IA um próximo passo |
+| Falta a próxima ação, os critérios de conclusão, o valor de uma métrica ou uma data | Escrever o que falta ou definir com a IA |
+
+Escolha **Later** para adiar uma meta por 7 dias, ou por 30 dias quando só falta alguma informação. Ela volta antes se as datas, tarefas ou conversas mudarem. Depois que você inicia um trabalho por um cartão, a meta só pode aparecer de novo após três dias.
+
+Marcos, tarefas e métricas precisam de uma nota de metas. As duas verificações que comparam notas com conversas também precisam do layout de árvore de metas. As tarefas atrasadas têm uma lista própria na página inicial do Secretary, por isso essa página não as inclui aqui.
 
 ## Abrir e configurar as metas
 
@@ -25,7 +44,7 @@ Escolha **🧭 Goals** no topo do menu, pressione **g → o** ou acesse `/#goals
 
 ### Comece só com o Console
 
-1. Em **Console goals**, escolha **＋ Add goal**. Digite algo que você quer alcançar ao longo de meses ou anos e como saberá que chegou lá. Por exemplo, “A TI do escritório funciona sem mim” está concluída quando “Tiro duas semanas de folga e ninguém precisa me ligar.”
+1. Em **Console goals**, escolha **＋ Add goal**. Digite algo que você quer alcançar ao longo de meses ou anos, como saberá que chegou lá e, se quiser, um prazo. Por exemplo, “A TI do escritório funciona sem mim” está concluída quando “Tiro duas semanas de folga e ninguém precisa me ligar.”
 
    ![O formulário Add goal: um título e como será o resultado quando a meta estiver alcançada](../images/guide/en/goal-add.png)
 2. Escolha **Save**. Qualquer pessoa que use este Console pode ver e editar essas metas. Salvar não inicia nenhum trabalho de IA. Depois de uma reinicialização, abra as metas novamente para ver os mesmos registros no banco de dados de configurações do Console.
@@ -39,7 +58,7 @@ Escolha **🧭 Goals** no topo do menu, pressione **g → o** ou acesse `/#goals
 
    ![Talk to AI: escreva sua própria pergunta sobre a meta e inicie a conversa](../images/guide/en/goal-talk.png)
 
-   Expanda a meta (▸) para ver e reabrir as conversas vinculadas.
+   Expanda a meta (▸) para ver e reabrir as conversas vinculadas. A linha informa quantas terminaram. Isso é atividade, não progresso: só você marca a meta como alcançada. Quando todas terminam, **Plan the next step with AI** inicia uma conversa que sabe do que tratavam as anteriores.
 
    ![Uma meta expandida lista as conversas iniciadas a partir dela](../images/guide/en/goals-console-linked.png)
 4. Use **Edit** para revisar o registro. Confirme **Mark achieved** quando os critérios forem atendidos. **Reopen** desfaz essa alteração. Se uma ação estiver desatualizada, atualize a página antes de tentar de novo.
