@@ -60,7 +60,7 @@ Executar vários agentes é fácil. O difícil é acompanhar todos eles. A prime
 - **Capturar trabalho instantaneamente** — anote uma tarefa e um agente começa imediatamente, em uma conversa que o console possui (nenhum aplicativo de bate-papo necessário).
 - **Pesquise, compartilhe e conclua em lote** — pesquise dentro das conversas, copie links e conclua várias threads de uma vez (concluir uma thread pai também conclui as filhas), ou confira [uma por uma](../console.md#confirming-completion-candidates-one-by-one), em tela cheia e com uma tecla ou um deslize, as que os agentes consideram concluídas.
 - **[Páginas do quadro](../console-pages.md#board-pages-development-preview)** — ative **🧪 Development preview → 🧩 Board pages** para ver números, árvores, texto e links que agentes ou scripts publicam como JSON via `PUT /api/pages/{slug}/board`.
-- **[Layout Kanban](../console.md#kanban-layout-development-preview)** — ative **🧪 Development preview → Kanban** para ver uma lista de trabalho em colunas por status, projeto ou objetivo.
+- **[Layout Kanban](../console.md#kanban-layout-development-preview)** — ative **🧪 Development preview → Kanban** para ver uma lista de trabalho em colunas por status, seção, projeto ou objetivo, e concluir ou adiar trabalhos direto no cartão.
 - **[Cabeçalho compacto para celular](../console.md#compact-phone-header-development-preview)** — ative **🧪 Development preview → 📱 Compact phone header** para dar à lista mais espaço na tela do celular.
 
 <img src="../images/readme/console-mobile.png" alt="O console no celular" width="260" align="right">

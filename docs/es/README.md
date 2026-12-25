@@ -60,7 +60,7 @@ Ejecutar varios agentes es fácil. Lo difícil es seguirles la pista. La consola
 - **Anota el trabajo al instante** — Escribe una tarea y un agente empieza enseguida en una conversación gestionada por la consola, sin necesidad de una aplicación de chat.
 - **Busca, comparte y termina en bloque** — Busca dentro de conversaciones, copia enlaces a hilos y termina varios hilos a la vez (al terminar el principal también se terminan sus secundarios), o revisa [uno por uno](../console.md#confirming-completion-candidates-one-by-one), a pantalla completa y con una tecla o un deslizamiento, los que los agentes dan por terminados.
 - **[Páginas del tablero](../console-pages.md#board-pages-development-preview)** — Activa **🧪 Development preview → 🧩 Board pages** para ver cifras, árboles, texto y enlaces que los agentes o scripts publican en JSON mediante `PUT /api/pages/{slug}/board`.
-- **[Vista Kanban](../console.md#kanban-layout-development-preview)** — Activa **🧪 Development preview → Kanban** para ver una lista de trabajo en columnas por estado, proyecto u objetivo.
+- **[Vista Kanban](../console.md#kanban-layout-development-preview)** — Activa **🧪 Development preview → Kanban** para ver una lista de trabajo en columnas por estado, sección, proyecto u objetivo, y completar o posponer trabajos desde su tarjeta.
 - **[Cabecera compacta para móvil](../console.md#compact-phone-header-development-preview)** — Activa **🧪 Development preview → 📱 Compact phone header** para que la lista ocupe más espacio en la pantalla del móvil.
 
 <img src="../images/readme/console-mobile.png" alt="La consola en un móvil" width="260" align="right">

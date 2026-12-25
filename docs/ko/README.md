@@ -60,7 +60,7 @@
 - **바로 작업 등록** — 할 일을 적으면 콘솔이 관리하는 대화에서 즉시 에이전트가 착수합니다(채팅 앱 불필요).
 - **검색, 공유, 일괄 완료** — 대화 내용을 검색하고 스레드 링크를 복사하며 여러 스레드를 한꺼번에 완료하세요(상위 스레드를 완료하면 하위 스레드도 완료됩니다). 에이전트가 끝났다고 판단한 작업은 전체 화면에서 키나 스와이프로 [하나씩 확인](../console.md#confirming-completion-candidates-one-by-one)할 수도 있습니다.
 - **[보드 페이지](../console-pages.md#board-pages-development-preview)** — **🧪 Development preview → 🧩 Board pages**를 켜면 에이전트나 스크립트가 `PUT /api/pages/{slug}/board`로 JSON 형식으로 게시한 수치, 트리, 텍스트와 링크를 볼 수 있습니다.
-- **[칸반 레이아웃](../console.md#kanban-layout-development-preview)** — **🧪 Development preview → Kanban**을 켜면 작업 목록을 상태, 프로젝트 또는 목표별 열로 볼 수 있습니다.
+- **[칸반 레이아웃](../console.md#kanban-layout-development-preview)** — **🧪 Development preview → Kanban**을 켜면 작업 목록을 상태, 섹션, 프로젝트 또는 목표별 열로 보고, 카드에서 바로 작업을 완료하거나 나중으로 미룰 수 있습니다.
 - **[휴대폰용 컴팩트 헤더](../console.md#compact-phone-header-development-preview)** — **🧪 Development preview → 📱 Compact phone header**를 켜면 휴대폰 화면에서 목록이 더 넓은 공간을 차지합니다.
 
 <img src="../images/readme/console-mobile.png" alt="휴대폰의 콘솔" width="260" align="right">
