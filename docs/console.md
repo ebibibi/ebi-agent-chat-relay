@@ -1728,8 +1728,10 @@ also has its own Check and Update actions. Updating an individual scope asks for
   notes, and rewrites what the tree reads — the `## マイルストーン` table (a row counts as done
   only with ✅), the next actions, `最終更新:` and the current position — from evidence only, with
   one log.md entry per changed folder. It reviews context tasks in `single-actions.md` and
-  project summaries too. When the detailed list is too large, the agent gets folder paths
-  first and reports any gaps in coverage or delivery. It writes only the notes; anything that needs a decision comes as
+  project summaries too. There is no fixed limit on the number of
+  folders: when the list is too long for the brief, thread titles go first, then the threads, then
+  everything but the folder paths. If the paths do not fit either, the brief says how many folders
+  are missing and how to find them. The agent is told to report any omission. It writes only the notes; anything that needs a decision comes as
   one decision card with at most five questions. The other questions become dated 🧑 tasks in
   the notes of their projects, at most two per day, so they come up with the day's work
   (🔍 Check asks the same way). A scope with one folder is one agent. A scope with more than one — usually a
@@ -1739,6 +1741,11 @@ also has its own Check and Update actions. Updating an individual scope asks for
   notes, then the repositories it names, threads and daily notes, never trusting the update date
   alone — and reports how it fits the goal; the manager then reviews each pillar against its
   done-when (missing or no-longer-needed projects, a realistic due date) and asks one card.
+
+A check or update of a context or folder is filed under it. One of a pillar or the whole tree
+belongs to no Workspace folder, because it writes the records of many projects. Threads that an
+earlier version filed under one of those projects are released when the Console starts, with the
+child threads that copied the place. A folder a person chose stays.
 
 API: `POST /console/api/goals/tree/check` and `POST /console/api/goals/tree/refresh`
 (`{"node": <id> | null, "title"}`); `GET /console/api/goals/tree` answers the open ones as
@@ -1843,6 +1850,9 @@ home): once a minute the Console reads only what sessions used in the last 14 da
 since the last pass, and binds a thread to the entry whose `log.md`, `status.md`, `overview.md`
 or `single-actions.md` it last wrote — with a write tool, or a shell command that names the
 file with a write such as `>>`, `tee` or `sed -i`. Reading a record does not count.
+A session whose writes are spread over five or more entries, with less than half of them in any
+one, works across projects: its records bind it to none, and an earlier `recorded` binding is
+removed, along with the copies its child threads took from it.
 
 `inferred` costs no extra model call: when the background triage looks at a thread that no
 person decided and whose session recorded nothing, its prompt also lists the Workspace
