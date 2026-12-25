@@ -2,12 +2,14 @@
 // decision request, each turned into a card the person answers with one tap.
 //   🏁 Completion candidates — "✓ Complete" / "Keep going" (with an optional note)
 //   📭 Waiting without a request, ⏸ Stopped threads — "▶ Continue" / "✓ Complete" / "Later"
-//      and a free-text instruction
+//      (to the end of the list) / "Hold" (until tomorrow) and a free-text instruction
+//   🧭 Goals that need you now — the first section of the Goals board, drawn by its own widgets
+//      and answered by its own actions (ADR-0051)
 //   🎯 Goal tasks nobody started — "▶ Have AI start it" (the goals dashboard's /workspace/run)
 // Which items get a card is decided by the server without a model (secretary.py, ADR-0024).
 // The card quotes the first lines of the agent's last message verbatim — never a summary —
 // read for the cards on screen only. Every button calls an endpoint the Console already has:
-// the reply, the finish (finish.js), the item PATCH for snoozing, and /workspace/run.
+// the reply, the finish (finish.js), the item PATCH for Later and Hold, and /workspace/run.
 // Loaded before secretary.js, which calls blocks() from its rows().
 "use strict";
 
@@ -20,10 +22,10 @@ window.ConsoleSecretaryQuick = (() => {
       unexplained_note: "The agent did not write what it needs. Its last words are below.",
       idle_note: "The agent ended its turn without saying whose move it is.",
       complete: "✓ Complete", keep: "Keep going", keep_ph: "Optional: what is still missing…",
-      cont: "▶ Continue", later: "⏸ Later", own: "✏️ Other instruction", own_ph: "Tell the agent what to do…",
+      cont: "▶ Continue", later: "⏬ Later", hold: "⏸ Hold until tomorrow", own: "✏️ Other instruction", own_ph: "Tell the agent what to do…",
       send: "Send", start: "▶ Have AI start it", open: "Open the thread",
       continue_text: "Please continue.", keep_text: (note) => `Not finished yet. ${note || "Please continue."}`,
-      later_done: "Snoozed until tomorrow 9:00", started: "Started — an agent is on it",
+      later_done: "Moved to the end of the list", hold_done: "On hold until tomorrow 9:00", started: "Started — an agent is on it",
       sent: "Sent — the agent carries on", loading: "Loading the last message…", no_text: "(no text in the last message)",
       show_more: (n) => `Show ${n} more`, goal: (t) => `Goal: ${t}`, last: "Last message:",
       status: { waiting: "❓ asked you", action: "📋 only you can do it", review: "👀 to review", error: "⚠️ failed" },
@@ -35,10 +37,10 @@ window.ConsoleSecretaryQuick = (() => {
       unexplained_note: "AIが判断依頼書を書いていません。最後の発言の冒頭を載せています。",
       idle_note: "AIが「誰の番か」を言わずに止まりました。",
       complete: "✓ 完了にする", keep: "まだ続ける", keep_ph: "一言添えるなら（足りないこと）…",
-      cont: "▶ 続けて", later: "⏸ 後回し", own: "✏️ 別の指示", own_ph: "AIへの指示を書く…",
+      cont: "▶ 続けて", later: "⏬ 後回し", hold: "⏸ 明日まで保留", own: "✏️ 別の指示", own_ph: "AIへの指示を書く…",
       send: "送る", start: "▶ AIに始めさせる", open: "元のスレッドを開く",
       continue_text: "続けてください。", keep_text: (note) => `まだ完了ではありません。${note || "続けてください。"}`,
-      later_done: "明日 9:00 まで後回しにしました", started: "AIが始めました",
+      later_done: "一覧の最後に回しました", hold_done: "明日 9:00 まで保留にしました", started: "AIが始めました",
       sent: "送りました — AIが続きを進めます", loading: "最後の発言を読み込み中…", no_text: "（最後の発言に本文がありません）",
       show_more: (n) => `ほか ${n} 件を表示`, goal: (t) => `目標：${t}`, last: "最後の発言：",
       status: { waiting: "❓ AIが質問中", action: "📋 本人しかできない作業", review: "👀 確認待ち", error: "⚠️ 失敗" },
@@ -128,8 +130,17 @@ window.ConsoleSecretaryQuick = (() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 9, 0);
   }
-  const later = (entry) => api(`/items/${encodeURIComponent(entry.id)}`, { method: "PATCH",
-    body: { snoozed_until: tomorrowNine().toISOString() } }).then(() => S().later_done);
+  const hold = (entry) => api(`/items/${encodeURIComponent(entry.id)}`, { method: "PATCH",
+    body: { snoozed_until: tomorrowNine().toISOString() } }).then(() => S().hold_done);
+  // Later handles nothing: the card stays in its list, last, so it is not marked as done.
+  async function later(entry, button) {
+    button.disabled = true;
+    try {
+      await api(`/items/${encodeURIComponent(entry.id)}`, { method: "PATCH", body: { later: true } });
+      toast(S().later_done);
+      await refresh();
+    } catch (err) { toast(err.message); } finally { button.disabled = false; }
+  }
 
   function textForm(key, placeholder, submit) {
     const s = S();
@@ -182,7 +193,9 @@ window.ConsoleSecretaryQuick = (() => {
         h("button", { type: "button", class: "btn sq-complete", text: s.complete,
           onclick: (e) => act(key, s.complete, () => finish(entry), e.currentTarget) }),
         h("button", { type: "button", class: "btn sq-later", text: s.later,
-          onclick: (e) => act(key, s.later, () => later(entry), e.currentTarget) }),
+          onclick: (e) => later(entry, e.currentTarget) }),
+        h("button", { type: "button", class: "btn sq-hold", text: s.hold,
+          onclick: (e) => act(key, s.hold, () => hold(entry), e.currentTarget) }),
         toggle(key, s.own)),
       writing.has(key) ? textForm(key, s.own_ph, (text, b) => { if (text) act(key, s.own, () => reply(entry, text), b); }) : null);
   }
@@ -201,6 +214,42 @@ window.ConsoleSecretaryQuick = (() => {
       goals = [];
     } finally { goalsLoading = false; goalsAt = Date.now(); }
     render();
+  }
+  // -- the goals that need the person now: the Goals board's own section ------------------
+  let attention = null;
+  let attentionAt = "";
+  let attentionLoading = false;
+  async function loadAttention() {
+    const lang = document.documentElement.lang;
+    const due = `${lang}:${Math.floor(Date.now() / GOALS_TTL_MS)}`;
+    if (attentionLoading || attentionAt === due) return;
+    attentionLoading = true;
+    attentionAt = due;
+    try {
+      attention = (await api("/goals/attention?lang=" + lang)).board;
+    } catch (err) {
+      console.warn("secretary: goals needing attention not read", err);
+      attention = null;
+    } finally { attentionLoading = false; }
+    render();
+  }
+  async function reloadAttention() {
+    attentionAt = "";
+    await loadAttention();
+  }
+  function attentionBlock() {
+    const found = attention?.sections?.[0];
+    if (!found) return null;
+    const ctx = {
+      ...window.ConsoleBoardLive.context("goals-preview", attention.actions || []),
+      filtered: new Map(), isFolded: () => false, isOpen: () => false, detailOf: () => false,
+      toggle: () => {}, fold: () => {}, openDetail: () => {}, showsMore: () => false, toggleMore: () => {},
+    };
+    // The heading is this list's own, so the section is drawn without its title.
+    const root = h("div", { class: "page-board sq-attention" });
+    window.ConsoleBoards.sync(root, window.ConsoleBoardWidgets.sections([{ ...found, title: "" }], ctx));
+    return h("li", { class: "sec-block sq-block sq-block-attention" },
+      h("div", { class: "sec-head", text: `🧭 ${found.title}` }), root);
   }
   function goalTasks() {
     const out = [];
@@ -271,6 +320,7 @@ window.ConsoleSecretaryQuick = (() => {
   function blocks(sum) {
     const s = S();
     loadGoals();
+    loadAttention();
     // A card the person acted on stays as "sent" until the board moves the item on.
     const live = new Set([...(sum.candidates || []), ...(sum.unexplained || []), ...(sum.idle || [])].map((e) => e.id));
     for (const key of [...done.keys()]) {
@@ -283,6 +333,7 @@ window.ConsoleSecretaryQuick = (() => {
       cardBlock("unexplained", s.unexplained, sum.unexplained || [], sum.unexplained_more,
         (e) => stoppedCard("unexplained", e), s.unexplained_note),
       cardBlock("idle", s.idle, sum.idle || [], sum.idle_more, (e) => stoppedCard("idle", e), s.idle_note),
+      attentionBlock(),
       ...Object.entries(s.windows).map(([period, name]) =>
         cardBlock("goals-" + period, s.goals + " · " + name,
           tasks.filter(({ task }) => (task.window || "later") === period), 0, goalCard)),
@@ -291,5 +342,5 @@ window.ConsoleSecretaryQuick = (() => {
 
   const candidateIds = (sum) => new Set((sum.candidates || []).map((e) => e.id));
 
-  return { blocks, candidateIds, cut, lastAgentText, strings: () => S() };
+  return { blocks, reloadAttention, candidateIds, cut, lastAgentText, strings: () => S() };
 })();

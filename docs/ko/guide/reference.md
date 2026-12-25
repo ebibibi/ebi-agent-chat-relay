@@ -75,7 +75,7 @@
 - **자동 업그레이드** — 업스트림 패키지 릴리스 시 봇 자동 업데이트
 - **DrainAware 재시작** — 재시작 전 활성 세션 완료 대기
 - **재시작 예약** — `POST /api/restart`로 세션 대기열을 보류하고 실행 중인 턴이 모두 끝나면 재시작합니다(`CCDB_RESTART_COMMAND` 사용 또는 봇을 닫아 감독 프로세스가 재시작). 이후 대기한 모든 항목을 순서대로 다시 실행합니다. `GET`로 상태 확인, `DELETE`로 취소합니다. [docs/session-queue.md](../../session-queue.md) 참조
-- **자동 재개 마킹** — 모든 종료 시 활성 세션이 재개용으로 자동 마킹됨(`AutoUpgradeCog`를 통한 업그레이드 재시작, 또는 `ClaudeChatCog.cog_unload()`를 통한 그 외 모든 종료); 재시작 시 Claude는 이전 상태를 보고하고 구현 작업을 재개하기 전에 사용자와 재확인함
+- **자동 재개 마킹** — 모든 종료 시 활성 세션이 재개용으로 자동 마킹됨(`AutoUpgradeCog`를 통한 업그레이드 재시작, 또는 `ClaudeChatCog.save_running_turns()`를 통한 그 외 모든 정상 종료); 재시작 시 Claude는 이전 상태를 보고하고 구현 작업을 재개하기 전에 사용자와 재확인함
 - **재시작 승인** — 업그레이드 확인을 위한 선택 단계입니다. 업그레이드 스레드의 ✅ 반응이나 상위 채널에 게시된 버튼으로 승인합니다. 새 메시지가 오면 계속 보이도록 버튼을 맨 아래에 다시 게시합니다. 요청 대기 중 봇이 종료되면 버튼을 제거하고 스레드에 요청이 더 이상 대기 중이 아님을 알립니다(릴리스 적용은 `/upgrade` 재실행).
 - **수동 업그레이드 트리거** — `/upgrade` 슬래시 명령으로 인가된 사용자가 Discord에서 직접 업그레이드 파이프라인을 트리거할 수 있음(`slash_command_enabled=True`로 옵트인)
 
@@ -87,7 +87,7 @@
 - **세션 재개** — `/resume`이 최근 세션(최대 25개)의 선택 메뉴를 표시하고 선택한 세션을 새 스레드에서 재개함; 키워드 검색을 위한 선택적 `query` 매개변수(요약과 작업 디렉토리 매칭); 삭제된 스레드의 세션만 표시하는 선택적 `filter=orphaned`; 모든 채널이나 스레드에서 작동 — 항상 설정된 메인 채널에 새 스레드를 생성
 - **재개 정보** — `/resume-info`가 터미널에서 현재 세션을 계속하기 위한 CLI 명령을 표시함(스레드 전용)
 - **세션 지우기** — `/clear`가 현재 스레드의 Claude Code 세션을 리셋하여 새 스레드를 생성하지 않고 새로 시작함
-- **시작 재개** — 봇 재부팅 후 중단된 세션이 자동으로 재시작됨; `AutoUpgradeCog`(업그레이드 재시작)와 `ClaudeChatCog.cog_unload()`(그 외 모든 종료)가 자동으로 마킹하거나, `POST /api/mark-resume`를 수동으로 사용
+- **시작 재개** — 봇 재시작 또는 크래시 후 Discord와 Console의 중단된 세션이 자동으로 재시작됨; `AutoUpgradeCog`(업그레이드 재시작), `ClaudeChatCog.save_running_turns()`(그 외 모든 정상 종료), 크래시 복구(SIGKILL, 메모리 부족)가 자동으로 마킹하거나, `POST /api/mark-resume`를 수동으로 사용
 - **프로그래밍 방식 스폰** — `POST /api/spawn`이 모든 스크립트나 Claude 서브프로세스에서 새 Discord 스레드 + Claude 세션을 생성함; 스레드 생성 직후 논블로킹 201을 즉시 반환
 - **스레드 ID 주입** — `DISCORD_THREAD_ID` env 변수가 모든 Claude 서브프로세스에 전달되어, 세션이 `$CCDB_API_URL/api/spawn`을 통해 자식 세션을 스폰할 수 있게 함
 - **StatusLine 표시** — Claude Code `settings.json`에 `statusLine`이 구성되어 있으면, 각 세션 응답 후 그 출력이 Discord에 표시됨

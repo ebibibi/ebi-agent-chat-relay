@@ -185,6 +185,34 @@ async def _grep_candidate_files(
     return paths
 
 
+def _collect_hits(
+    root: str, query: str, candidates: list[Path] | None, limit: int, scan_cap: int
+) -> list[TranscriptHit]:
+    """Read the candidate files, newest first, until *limit* hits (blocking)."""
+    if candidates is None:
+        # Fallback: scan the newest transcripts directly, bounded by scan_cap.
+        ordered = _transcript_paths(root)[:scan_cap]
+    else:
+        ordered = sorted((p for p in candidates if p.exists()), key=_safe_mtime, reverse=True)
+
+    hits: list[TranscriptHit] = []
+    for path in ordered:
+        snippet = scan_file_for_query(str(path), query)
+        if snippet is None:
+            continue
+        hits.append(
+            TranscriptHit(
+                session_id=path.stem,
+                path=str(path),
+                snippet=snippet,
+                mtime=_safe_mtime(path),
+            )
+        )
+        if len(hits) >= limit:
+            break
+    return hits
+
+
 async def search_transcripts(
     root: str | None,
     query: str,
@@ -210,26 +238,5 @@ async def search_transcripts(
     if use_grep:
         candidates = await _grep_candidate_files(root, query)
 
-    if candidates is None:
-        # Fallback: scan the newest transcripts directly, bounded by scan_cap.
-        candidates = _transcript_paths(root)[:scan_cap]
-    else:
-        candidates = [p for p in candidates if p.exists()]
-        candidates.sort(key=_safe_mtime, reverse=True)
-
-    hits: list[TranscriptHit] = []
-    for path in candidates:
-        snippet = scan_file_for_query(str(path), query)
-        if snippet is None:
-            continue
-        hits.append(
-            TranscriptHit(
-                session_id=path.stem,
-                path=str(path),
-                snippet=snippet,
-                mtime=_safe_mtime(path),
-            )
-        )
-        if len(hits) >= limit:
-            break
-    return hits
+    # Transcripts can be many megabytes: reading them here would stall every session.
+    return await asyncio.to_thread(_collect_hits, root, query, candidates, limit, scan_cap)

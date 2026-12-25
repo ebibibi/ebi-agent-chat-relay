@@ -64,23 +64,25 @@ class InflightTurnRepository:
         crash_count: int = 0,
     ) -> None:
         """Record that a turn started in *thread_id* (replacing any older row)."""
-        async with sqlite_pool.write(self._db_path, timeout=self._timeout) as db:
-            await db.execute(
-                """
-                INSERT OR REPLACE INTO inflight_turns
-                    (thread_id, boot_id, session_id, prompt, crash_count)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (thread_id, boot_id, session_id, prompt, crash_count),
-            )
+        await sqlite_pool.execute_write(
+            self._db_path,
+            """
+            INSERT OR REPLACE INTO inflight_turns
+                (thread_id, boot_id, session_id, prompt, crash_count)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (thread_id, boot_id, session_id, prompt, crash_count),
+            timeout=self._timeout,
+        )
 
     async def end(self, thread_id: int, *, boot_id: str) -> None:
         """Forget the turn in *thread_id*, if this process recorded it."""
-        async with sqlite_pool.write(self._db_path, timeout=self._timeout) as db:
-            await db.execute(
-                "DELETE FROM inflight_turns WHERE thread_id = ? AND boot_id = ?",
-                (thread_id, boot_id),
-            )
+        await sqlite_pool.execute_write(
+            self._db_path,
+            "DELETE FROM inflight_turns WHERE thread_id = ? AND boot_id = ?",
+            (thread_id, boot_id),
+            timeout=self._timeout,
+        )
 
     async def heartbeat(self, boot_id: str) -> None:
         """Mark every turn of this process as still alive."""

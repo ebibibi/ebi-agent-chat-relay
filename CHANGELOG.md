@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **🧭 Goals that need you now** leads the Goals screen and appears on the Secretary home: up to
+  three goals that stopped, passed a date, finished their work or miss something, each with the
+  reason and one step to take. It works by fixed rules without AI, with or without a goals note.
+  **Later** puts a goal off until its facts change. Goals kept by the Console alone get an
+  optional due date and follow their conversations (#2449).
+- **Note updates still on their way** are visible: **📝 Notes this thread changed** marks a note as
+  waiting or stopped for a look and shows the change, and Goals says how many updates have not
+  reached the notes and since when. Folders without a delivery queue look the same (#2450).
 - **🃏 Confirm one by one** beside **Complete all candidates**: go through completion candidates
   full screen, one at a time. Each shows your last request and the end of the agent's answer, with
   a hint when it still asks something, linked TODOs still open and the children that finish with
@@ -19,9 +27,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A **Kanban** layout for the work lists, under **🧪 Development preview** and off by default.
   Columns follow status, project or goal; a card opens the same conversation and moving it changes
   nothing. Contributed by @hanaseleb (#2338, #2339).
+- A **compact phone header**, under **🧪 Development preview** and off by default. AI usage, search
+  and the filter become icons on one row and the capture box shows one line until tapped, so at
+  390×844 the list starts at 118px instead of about 440px. The 📊 icon turns red while a backend is
+  nearly used up or a CLI needs signing in. Contributed by @hanaseleb (#2397, #2398).
+- In the Kanban preview, **✅ Done** and **💤 Tomorrow** on the card, **Section** columns that put the
+  sidebar's work lists side by side, and **Select all** on a column. A long due date no longer
+  squeezes the title. Contributed by @hanaseleb (#2453, #2466).
+- **Hold** on decision cards and on stopped-thread cards, for taking a card out of the list. A
+  decision stays under **⏸ On hold** until you restore it; a stopped thread returns at 9:00
+  tomorrow. Cards you had already put off are under **On hold** (#2407).
+
+### Changed
+
+- **🔄 Update** and **🔍 Check** on the goal tree ask at most five questions in their decision card.
+  The others become dated 🧑 tasks in the notes of their projects, at most two per day, so they
+  come up with the daily work instead of all at once (#2457).
+- **Social destinations** are kept by the server instead of one browser, so the networks,
+  languages and instructions you saved last are ready on every device. Choices already saved in a
+  browser carry over (#2414).
+- **Later** on a secretary card now only moves it to the end of its list. It used to take the card
+  out of the list, where it was easily forgotten (#2407).
 
 ### Fixed
 
+- **A press always answers at once** in the Console: a ring where it landed, a line naming the
+  button while its request is open, and a failure that stays readable. Pin, priority and similar
+  changes show immediately and are put back if refused. A list refresh that arrived between press
+  and release used to swallow the click; it now waits until the press is over (#2441).
+- A thread that only waits for CI or another job no longer puts an empty question card in front of
+  you. A question the agent really asks still becomes a card (#2427).
+- A Console conversation whose turn was cut off by a restart, a crash or running out of memory
+  continues by itself when the relay is back, as Discord threads already did. After two crashes in
+  a row, or a long outage, it says it stopped instead (#2386).
 - Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on
   for everyone, since 6.0. Switch its layout on the Goals page (#2342).
 - **↗ Open** in the note viewer, and any link to a conversation or board inside a note, closes the
@@ -30,6 +68,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the task list. The task's line stays marked and **✏️ Edit** still starts there (#2332).
 - A decision card that arrives while you are at the end of a conversation stays in view with its
   buttons. On a wide screen the opening side panel used to push it below the fold (#2299).
+- In the Kanban preview on a desktop, the horizontal scrollbar stays at the bottom of the visible
+  list. It used to sit below the last card of the tallest column. Contributed by @hanaseleb
+  (#2354, #2352).
+- The Kanban's **Project** and **Goal** columns no longer put almost every card under "No project"
+  / "No goal". A card without a typed project goes under its Workspace project, the tree view
+  groups the same way, and an untagged card follows the Goals page's placement.
+  Contributed by @hanaseleb (#2413, #2425).
 
 ## [6.0.0] - 2026-12-21
 

@@ -18,7 +18,8 @@ from typing import Any
 
 from claude_code_core.account_transcripts import ambient_home, find_transcript
 
-from .vault import MAX_NOTE_BYTES, Vault, VaultError
+from .note_delivery import waiting_diff
+from .vault import MAX_NOTE_BYTES, Vault, VaultError, excluded
 from .workspace_records import _WRITE_MARKERS, WRITE_TOOLS, _tool_calls
 
 MAX_READ_BYTES = 8_000_000
@@ -112,29 +113,45 @@ def changed_notes(
     backend: str | None,
     since: str | None,
     home: Path | None = None,
+    pending: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """The visible notes *session_id* wrote, each with its diff since *since*."""
+    """The visible notes *session_id* wrote, each with its diff since *since*.
+
+    *pending* names the notes with an update still in the delivery queue
+    (``note_delivery``). Those show what is waiting instead: the folder has the old text, or
+    no such note yet, and would look as if nothing had been written.
+    """
     root = vault.root
     if root is None:
         return []
     out: list[dict[str, Any]] = []
     base = _base_commit(root, since)
+    patterns = vault.patterns() if pending else []
     for rel in session_note_writes(session_id, backend, home):
         try:
             clean, _ = vault.resolve(rel, {".md"})
         except VaultError:
-            continue  # excluded, hidden, outside the vault or gone
-        status, diff = _diff(root, clean, base)
-        if status in ("unchanged", "missing"):
+            clean = ""  # excluded, hidden, outside the vault, gone or not there yet
+        wait = (pending or {}).get(rel)
+        if wait and not excluded(rel, patterns):
+            status = "modified" if clean else "added"
+            diff = waiting_diff(root, rel, wait["commit"])
+        elif clean:
+            wait = None
+            status, diff = _diff(root, clean, base)
+            if status in ("unchanged", "missing"):
+                continue
+        else:
             continue
-        out.append(
-            {
-                "path": clean,
-                "status": status,
-                "diff": diff[:MAX_DIFF_CHARS],
-                "truncated": len(diff) > MAX_DIFF_CHARS,
-            }
-        )
+        note = {
+            "path": clean or rel,
+            "status": status,
+            "diff": diff[:MAX_DIFF_CHARS],
+            "truncated": len(diff) > MAX_DIFF_CHARS,
+        }
+        if wait:
+            note |= {"delivery": wait["state"], "waiting_since": wait["since"]}
+        out.append(note)
         if len(out) >= MAX_NOTES:
             break
     return out

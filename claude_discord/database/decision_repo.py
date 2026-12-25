@@ -18,7 +18,7 @@ import aiosqlite
 from claude_code_core import sqlite_pool
 
 from ..decision_request import DecisionRequestSpec
-from ..timestamps import now_timestamp
+from ..timestamps import now_timestamp, precise_timestamp
 
 ORIGIN_MARK = "mark"
 #: ``close_reason`` of a request a parent's card covers: ``bundled:<parent request id>`` (#1493).
@@ -41,7 +41,10 @@ class DecisionRequest:
     deadline: str
     detail: dict[str, str]
     created_at: str
+    #: When the person put it on Hold: out of the lists until restored.
     deferred_at: str | None = None
+    #: When the person pressed Later: last in its list, in the order pressed (#2407).
+    later_at: str | None = None
     #: ``{"after": ISO 8601, "scope": key}`` when the card may proceed unanswered (#1478).
     if_no_answer: dict[str, str] | None = None
     #: Machine-readable deadline and what an answer unblocks, for the ranking (ADR-0041).
@@ -74,6 +77,7 @@ class DecisionRequest:
             "detail": self.detail,
             "created_at": self.created_at,
             "deferred_at": self.deferred_at,
+            "later_at": self.later_at,
         }
 
 
@@ -93,6 +97,7 @@ def _row(row: aiosqlite.Row) -> DecisionRequest:
         detail=json.loads(row["detail"]),
         created_at=row["created_at"],
         deferred_at=row["deferred_at"],
+        later_at=row["later_at"],
         if_no_answer=card.get("if_no_answer")
         if isinstance(card.get("if_no_answer"), dict)
         else None,
@@ -147,15 +152,24 @@ class DecisionRequestRepository:
         return await sqlite_pool.execute_write(self._db_path, sql, args)
 
     async def defer(self, thread_id: int, request_id: int, *, deferred: bool) -> int:
-        """Move one open request to Later, or restore it; never close or answer it."""
+        """Put one open request on Hold, or restore it to its normal place; never answer it."""
         async with sqlite_pool.connect(self._db_path) as db:
             cursor = await db.execute(
-                "UPDATE decision_requests SET deferred_at = ?"
+                "UPDATE decision_requests SET deferred_at = ?, later_at = NULL"
                 " WHERE thread_id = ? AND id = ? AND closed_at IS NULL",
                 (now_timestamp() if deferred else None, int(thread_id), int(request_id)),
             )
             await db.commit()
             return cursor.rowcount
+
+    async def postpone(self, thread_id: int, request_id: int) -> int:
+        """Move one open request to the end of its list; it keeps waiting on the person."""
+        return await sqlite_pool.execute_write(
+            self._db_path,
+            "UPDATE decision_requests SET later_at = ?"
+            " WHERE thread_id = ? AND id = ? AND closed_at IS NULL",
+            (precise_timestamp(), int(thread_id), int(request_id)),
+        )
 
     async def get_open(self, thread_id: int, key: str) -> DecisionRequest | None:
         """The open request of *thread_id* with *key*, or None."""

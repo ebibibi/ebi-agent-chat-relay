@@ -60,4 +60,10 @@ body > .app { flex: 1 1 0; min-height: 0; height: auto; }
   .usage.folded { flex-wrap: nowrap; align-items: flex-start; }
   .usage.folded .u-be { flex: 1 1 auto; min-width: 0; }
   .usage.folded .u-toggle { flex: none; }
+  /* Compact phone header preview: the 📊 icon on the list header opens the strip (usage.js);
+     red with a dot while a backend is nearly used up or a CLI needs signing in. */
+  .usage-icon { position: relative; }
+  .usage-icon.alert { border-color: var(--err); }
+  .usage-icon.alert::after { content: ""; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px;
+    border-radius: 50%; background: var(--err); }
 }

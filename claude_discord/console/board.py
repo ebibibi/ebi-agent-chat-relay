@@ -127,8 +127,10 @@ def derive_status(
     until the thread moves on. A verdict older than the thread's last message
     is stale: the conversation continued (in chat, or by a scheduled turn),
     and a question the agent asked since must reach the inbox rather than stay
-    filed under Done. Last comes the marker the agent left — which can make an
-    item a completion candidate but never Done: only a human finishes work. A thread without a
+    filed under Done. (Done pressed during a turn is moved to that turn's end by
+    the session host, so the turn's own last words do not make it stale.) Last
+    comes the marker the agent left — which can make an item a completion
+    candidate but never Done: only a human finishes work. A thread without a
     marker is *idle* — the agent stopped without saying whose move it is,
     which the console shows rather than guessing.
     """
@@ -342,6 +344,7 @@ def _item(
         "pinned_at": overlay.pinned_at if overlay else None,
         "pin_position": overlay.pin_position if overlay else None,
         "paused_at": overlay.paused_at if overlay else None,
+        "later_at": overlay.later_at if overlay else None,
         "note": overlay.note if overlay else None,
         "parent_id": parent_id,
         "running": running,

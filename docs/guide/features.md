@@ -412,7 +412,9 @@ On by default (`CCDB_ATTENTION_ENABLED=false` stops recording); every number is 
 
 An API-first triage screen on its own authenticated listener. The default **Focus** view answers "what do I do now?": a fast model (the cheapest one of the backend chosen with `/backend`, one-shot and tool-less) reads each open thread with new activity and fills in what nobody set by hand — priority, a deadline the conversation names, the next step, whether it can be done now or must wait, and whether it is bound to a place or device (📍 home, office, work PC). Only work you can do here and now ranks first; a value a person sets always wins and is pinned (`CCDB_CONSOLE_TRIAGE=0` turns triage off). The same call says whether a conversation would make a video for your own channel; a yes adds the `video-idea` tag (**🎬 Video ideas** under ＃ Tags) with a working title and talking points, shown under each row when you open the tag, confidential material excluded and the tag never re-added once you remove it ([details](../console.md#video-ideas)). Every thread is also sorted by whose move it is — **Inbox** (❓ / 👀 / 📋 / ⚠️: the ball is on you), **Running / waiting** (active, queued or waiting to resume automatically), **To do**, **Idle**, a project/parent **Tree**, **Snoozed** and **Done**, plus a **Recent** view of every item (finished ones included) by last activity — with priority P0–P3, due dates and snooze, and each thread shows how full its context window was after its last turn (🧠 45%, amber from 70%, red from 90%) so a thread close to compaction is visible before it happens. Reply, mark done, or write down new work — quick capture hands it to an agent right away by default (a checkbox, remembered per browser, keeps it as a plain note) — and it runs in a conversation the console owns (no chat thread), on the same session runner, with its transcript in the session database and replies resuming the same session. Status is derived from what ccdb already knows (outcome markers, running turns, the slot queue, spawn lineage), so agents do nothing new; only priority/due/snooze/project/parent live in a new `work_items` table. Threads render as Markdown, with the relay's own activity (tool calls, status lines, automatic prompts) behind the "⚙ Activity" button. Columns resize, new work arriving for you chimes and can raise a desktop notification, images and text files (Markdown, sandboxed HTML that keeps its own CSS but runs no script and fetches nothing, CSV, JSON, logs, code) preview in place instead of downloading, any file can be pasted, dropped or picked into a reply or into new work, and the reply box autocompletes slash commands and skills (with a real `/compact` for Codex conversations). The nav shows running / limit with − / + to change the concurrent-session limit on the spot (kept across restarts), and each thread carries one-click ⏸ Pause, ■ Stop and ▶ Resume, or ⏫ First / ⏬ Later while it waits for a slot. A picker above the reply box switches a conversation's backend, model and effort from its next turn, and the same picker in the nav sets the default new conversations start with. Keyboard-driven on desktop, installable to a phone's home screen.
 
-To view a work list as columns by status, project or goal, turn on **🧪 Development preview → Kanban**. It is off by default, and dragging a card changes nothing. See [Kanban layout](../console.md#kanban-layout-development-preview).
+To view a work list as columns by status, section, project or goal, turn on **🧪 Development preview → Kanban**. Section columns put the sidebar's work lists side by side. Mark work done or snooze it until 9:00 tomorrow from its card, or select a whole column to complete together. It is off by default, and dragging a card changes nothing. See [Kanban layout](../console.md#kanban-layout-development-preview).
+
+To give the list more of a phone screen, turn on **🧪 Development preview → 📱 Compact phone header**. AI usage, message search and the filter become icons on one header row, and the capture box shows one line until tapped. It is off by default, and wide screens are unchanged. See [Compact phone header](../console.md#compact-phone-header-development-preview).
 
 #### Goals: check that daily work serves what matters
 
@@ -425,7 +427,7 @@ Under **⚙️ Automation → Built-in schedules**, run the **Goal consistency c
 #### Post to social networks from quick capture
 
 Quick capture also lets you [post to social networks](../console.md#post-to-social-networks).
-The browser remembers your destinations and, for each one, the languages (one, or two in one post in the order you choose) and your own instructions. You authorize each post separately when you submit the request.
+The Console server remembers your destinations and, for each one, the languages (one, or two in one post in the order you choose) and your own instructions. Every device starts from the last saved choices, and everyone who signs in to this Console shares them. You authorize each post separately when you submit the request.
 Open **⚙️ Social destinations** in the menu, or the gear next to **Post to social networks**. ✏️ adds an instruction for one network.
 
 ![Social destinations: LinkedIn posts English then Japanese with its own instruction](../images/guide/en/social-destinations.png)
@@ -470,11 +472,14 @@ It **never runs unauthenticated**. By default you sign in with a **passkey** (We
 
 ### Startup Resume
 
-If the bot restarts mid-session, interrupted Claude sessions are automatically resumed when the bot comes back online. Sessions are marked for resume in three ways:
+If the bot restarts mid-session, interrupted sessions in Discord threads and Console conversations are automatically resumed when the bot comes back online. Sessions are marked for resume in four ways:
 
 - **Automatic (upgrade restart)** — `AutoUpgradeCog` snapshots all active sessions just before a package upgrade restart and marks them automatically.
-- **Automatic (any shutdown)** — `ClaudeChatCog.cog_unload()` marks all mid-run sessions whenever the bot shuts down via any mechanism (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automatic (clean shutdown)** — `ClaudeChatCog.save_running_turns()` marks all mid-run sessions whenever the bot shuts down cleanly (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automatic (crash)** — each running turn is also on record while it runs, so a turn cut off by SIGKILL or running out of memory is resumed at the next startup. After two automatic resumes in a row that also crash, or an outage longer than 5 minutes, the conversation is told it stopped instead, and a reply continues it. See [Runtime reliability](../runtime-reliability.md#turns-cut-off-by-a-crash).
 - **Manual** — Any session can call `POST /api/mark-resume` directly.
+
+A resumed turn may repeat something the interrupted one already did, such as a post or a call to another service. The resume prompt asks the agent to report where things stand first.
 
 ### Backend Switching — Claude / Codex / local / AG-UI / pi on Demand
 

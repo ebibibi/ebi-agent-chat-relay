@@ -21,7 +21,7 @@ import aiosqlite
 
 from claude_code_core import sqlite_pool
 
-from ..timestamps import now_timestamp
+from ..timestamps import now_timestamp, precise_timestamp
 
 #: Priorities run from 0 (drop everything) to 3 (whenever). New work is 2.
 MIN_PRIORITY = 0
@@ -81,6 +81,7 @@ EDITABLE_FIELDS = (
     "readiness",
     "pinned",
     "paused",
+    "later",
     "tags",
     "workspace_path",
     "workspace_source",
@@ -137,6 +138,8 @@ class WorkItem:
     tags: tuple[str, ...] = ()
     #: Explicit pin order; unranked (new) pins lead the saved order.
     pin_position: int | None = None
+    #: When a person pressed Later: last among the secretary's cards until new activity.
+    later_at: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -156,6 +159,7 @@ class WorkItem:
             "pinned_at": self.pinned_at,
             "pin_position": self.pin_position,
             "paused_at": self.paused_at,
+            "later_at": self.later_at,
             "workspace_path": self.workspace_path,
             "workspace_source": self.workspace_source,
             "workspace_reason": self.workspace_reason,
@@ -187,6 +191,7 @@ def row_to_item(row: aiosqlite.Row) -> WorkItem:
         pinned_at=row["pinned_at"],
         pin_position=row["pin_position"],
         paused_at=row["paused_at"],
+        later_at=row["later_at"],
         workspace_path=row["workspace_path"],
         workspace_source=row["workspace_source"],
         workspace_reason=row["workspace_reason"],
@@ -310,16 +315,16 @@ def validate_changes(changes: dict[str, Any]) -> dict[str, Any]:
         elif field == "pinned":
             if not isinstance(value, bool):
                 raise WorkItemError("pinned must be true or false")
-            clean["pinned_at"] = (
-                datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
-                if value
-                else None
-            )
+            clean["pinned_at"] = precise_timestamp() if value else None
             clean["pin_position"] = None
         elif field == "paused":
             if not isinstance(value, bool):
                 raise WorkItemError("paused must be true or false")
             clean["paused_at"] = now_timestamp() if value else None
+        elif field == "later":
+            if not isinstance(value, bool):
+                raise WorkItemError("later must be true or false")
+            clean["later_at"] = precise_timestamp() if value else None
         elif field == "parent_id":
             clean[field] = _optional_text(value, field, 64)
         elif field == "tags":
@@ -350,6 +355,8 @@ class WorkItemRepository:
                 await db.execute("ALTER TABLE work_items ADD COLUMN pin_position INTEGER")
             if "paused_at" not in have:
                 await db.execute("ALTER TABLE work_items ADD COLUMN paused_at TEXT")
+            if "later_at" not in have:
+                await db.execute("ALTER TABLE work_items ADD COLUMN later_at TEXT")
             if "workspace_path" not in have:
                 await db.execute("ALTER TABLE work_items ADD COLUMN workspace_path TEXT")
             if "workspace_source" not in have:
@@ -430,6 +437,25 @@ class WorkItemRepository:
         await self._write(updated)
         return updated
 
+    async def done_at(self, thread_id: int) -> str | None:
+        """When a person last finished *thread_id*, or None while it is open."""
+        item = await self.get(thread_item_id(thread_id))
+        return item.updated_at if item is not None and item.state == STATE_DONE else None
+
+    async def extend_done(self, thread_id: int, done_at: str) -> bool:
+        """Let the Done given at *done_at* also cover everything written until now.
+
+        False when the item was reopened or changed since: a newer decision wins.
+        """
+        async with sqlite_pool.connect(self._db_path) as db:
+            cursor = await db.execute(
+                "UPDATE work_items SET updated_at = ?"
+                " WHERE id = ? AND state = ? AND updated_at = ?",
+                (now_timestamp(), thread_item_id(thread_id), STATE_DONE, done_at),
+            )
+            await db.commit()
+            return cursor.rowcount > 0
+
     async def move_pin(self, item_id: str, target_id: str, placement: str) -> None:
         """Move one pin relative to another under a write lock.
 
@@ -478,6 +504,44 @@ class WorkItemRepository:
             item_id,
             {"workspace_path": path, "workspace_source": source, "workspace_reason": reason},
         )
+
+    async def unbind_workspace(
+        self, item_id: str, *, inherited_by: dict[int, int], pinned: bool = False
+    ) -> None:
+        """Drop a wrong binding, and the copies its child threads took from it.
+
+        *inherited_by* maps a child thread to its parent. *pinned* records "no Workspace",
+        so no later guess files the item again. A child bound on its own evidence stays.
+        """
+        current = await self.get(item_id)
+        if current is None:
+            return
+        wrong = current.workspace_path
+        cleared = {"workspace_path": None, "workspace_source": None, "workspace_reason": None}
+        await self.update(item_id, {**cleared, "workspace_source": "pinned" if pinned else None})
+        if wrong is None:
+            return
+        rows = {item.id: item for item in await self.list_all()}
+        parents: dict[str, str | None] = {k: v.parent_id for k, v in rows.items()}
+        for child, parent in inherited_by.items():
+            key = thread_item_id(child)
+            parents[key] = parents.get(key) or thread_item_id(parent)
+        waiting, seen = [item_id], {item_id}
+        while waiting:
+            above = waiting.pop()
+            for key, parent in parents.items():
+                row = rows.get(key)
+                if parent != above or key in seen or row is None:
+                    continue
+                if (row.workspace_path, row.workspace_source, row.workspace_reason) != (
+                    wrong,
+                    "heuristic",
+                    "parent",
+                ):
+                    continue
+                seen.add(key)
+                waiting.append(key)
+                await self.update(key, cleared)
 
     async def add_tags(self, item_id: str, tags: list[str]) -> WorkItem:
         """Add *tags* to an item, keeping the ones it has (an integration labelling a thread)."""
@@ -561,8 +625,8 @@ class WorkItemRepository:
             "INSERT INTO work_items (id, thread_id, title, note, parent_id, priority, due_at,"
             " snoozed_until, project, state, created_at, updated_at, place, pinned_at,"
             " paused_at, workspace_path, workspace_source, workspace_reason, readiness,"
-            " readiness_at, tags, pin_position)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " readiness_at, tags, pin_position, later_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(id) DO UPDATE SET title = excluded.title, note = excluded.note,"
             " parent_id = excluded.parent_id, priority = excluded.priority,"
             " due_at = excluded.due_at, snoozed_until = excluded.snoozed_until,"
@@ -575,7 +639,7 @@ class WorkItemRepository:
             " workspace_source = excluded.workspace_source,"
             " workspace_reason = excluded.workspace_reason,"
             " readiness = excluded.readiness, readiness_at = excluded.readiness_at,"
-            " tags = excluded.tags",
+            " tags = excluded.tags, later_at = excluded.later_at",
             (
                 item.id,
                 item.thread_id,
@@ -599,5 +663,6 @@ class WorkItemRepository:
                 item.readiness_at,
                 json.dumps(list(item.tags)) if item.tags else None,
                 item.pin_position,
+                item.later_at,
             ),
         )

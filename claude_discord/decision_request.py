@@ -262,6 +262,13 @@ BARE_MARK_NOTE = (
     " No new card was created."
 )
 
+#: Returned when a bare ❓ is not applied: the thread waits for a machine, not a person (#2427).
+WAITING_ON_PROBE_NOTE = (
+    "Nothing was marked: this thread has an active wait, which resumes it by itself, and the"
+    " body carried no decision request. A registered wait needs no marker. If the person really"
+    " has to answer something, send the same call with a decision request (ccdb-ask)."
+)
+
 
 def card_closed_note(title: str, key: str) -> str:
     """What the agent is told when the person answers a card: that card is now closed (#1871).

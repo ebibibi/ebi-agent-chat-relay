@@ -43,6 +43,24 @@ MAX_FINDINGS = 200
 #: Most threads listed on one finding.
 MAX_THREADS = 5
 #: Statuses whose thread no longer moves (someday is parked by the person, not finished).
+#: Most questions one decision request asks the person; a longer list goes unanswered.
+MAX_QUESTIONS = 5
+#: Most of the remaining questions that come due on the same day.
+QUESTIONS_PER_DAY = 2
+
+#: How a goal check or refresh asks the person: a few now, the rest over the next days.
+ASKING = [
+    f"At most {MAX_QUESTIONS} questions go into ONE decision request: the ones that hold up the",
+    "most work, each with its choices and the one you recommend. A longer card goes unanswered.",
+    "Write every other question into the status.md of the project it belongs to, as one task",
+    "for the person under its next actions, with the choices and your recommendation:",
+    "  - [ ] 🧑 <question> (<choice A> / <choice B>, recommended: <choice>) 📅YYYY-MM-DD",
+    f"Put it below the task that is next now. Date at most {QUESTIONS_PER_DAY} of them per day,",
+    "the most urgent first, starting tomorrow: the daily views then bring up a few at a time.",
+    "Do not ask again what an open task or an open decision request already asks.",
+    "Say in the report how many questions you asked now and how many you scheduled.",
+]
+
 _THREAD_DONE = "done"
 
 KINDS = (
@@ -390,9 +408,10 @@ def brief(report: dict[str, Any], vault_root: str, data_json: str) -> str:
         "   a pillar, or a folder's goal: key on your own judgement.",
         "   Write only the Markdown notes: no commits or pushes, pull requests, issues or posts.",
         "   The vault is saved by its own sync, the same as for every other agent that edits it.",
-        "3. Gather everything that needs the person into ONE decision request (one card with",
-        "   the choices), not one per finding. An archived_binding is a project already put",
-        "   away under _archive/ with threads still open: ask whether they may be finished.",
+        "3. Ask the person about the rest, not one card per finding. An archived_binding is a",
+        "   project already put away under _archive/ with threads still open: ask whether they",
+        "   may be finished.",
+        *[f"   {line}" for line in ASKING],
         "4. End with a short report in the person's language: the notes you changed (path and",
         "   what), the mismatches you left and why, and what you asked.",
         "",

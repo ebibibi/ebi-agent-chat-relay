@@ -141,6 +141,11 @@ class FrontendRouter:
         """The session host attached for *frontend_name*, or None."""
         return self._hosts.get(frontend_name)
 
+    @property
+    def has_hosts(self) -> bool:
+        """Whether any session host is attached (none are until the frontends have started)."""
+        return bool(self._hosts)
+
     async def locate(self, thread_key: ThreadKey) -> Any:
         """The :class:`~claude_discord.conversation_reach.Located` conversation, or None.
 

@@ -10,6 +10,7 @@ the outcome marker in it, and its messages — is kept here instead.
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -160,19 +161,21 @@ class ConversationRepository:
     ) -> int:
         """Store a message and move the conversation's last activity to now."""
         now = now_timestamp()
-        async with sqlite_pool.connect(self._db_path) as db:
-            cursor = await db.execute(
+
+        def work(db: sqlite3.Connection) -> int:
+            cursor = db.execute(
                 "INSERT INTO console_messages"
                 " (thread_key, author, is_bot, content, created_at, model)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
                 (thread_key, author, int(is_bot), content[:MAX_MESSAGE_CHARS], now, model),
             )
-            await db.execute(
+            db.execute(
                 "UPDATE console_conversations SET last_activity_at = ? WHERE thread_key = ?",
                 (now, thread_key),
             )
-            await db.commit()
             return int(cursor.lastrowid or 0)
+
+        return await sqlite_pool.run_transaction(self._db_path, work)
 
     async def search(self, query: str, limit: int = 50) -> list[dict[str, Any]]:
         """Latest matching message per conversation; literal substring, including % and _."""

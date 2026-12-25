@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -275,6 +275,22 @@ def test_finish_without_a_task_leaves_the_task_file_alone(notes):
     assert "会話完了: Chat" in log
     daily = list((notes / "01_Daily").glob("*.md"))
     assert any("Work/Client/Website/log.md" in note.read_text("utf-8") for note in daily)
+
+
+def test_checking_off_a_task_keeps_the_dates_of_older_last_updated_lines(notes):
+    status = notes / "02_Contexts/Work/Client/Website/status.md"
+    status.write_text(
+        "---\nupdated: 2020-02-02\n---\n# Website\n"
+        "最終更新: 2020-02-02（second）\n最終更新: 2020-01-01（first）\n"
+        "## 次のアクション\n- [ ] Ship it\n",
+        encoding="utf-8",
+    )
+    workspace = Workspace(notes)
+    workspace.finish("Work/Client/Website", ["Ship it"], "Ship it", done=True)
+    today = datetime.now().astimezone().date().isoformat()
+    text = status.read_text("utf-8")
+    assert "- [x] Ship it" in text and f"updated: {today}\n" in text
+    assert f"最終更新: {today}（second）\n最終更新: 2020-01-01（first）\n" in text
 
 
 def test_finish_ignores_ambiguous_tasks(notes):

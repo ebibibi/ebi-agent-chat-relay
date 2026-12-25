@@ -51,10 +51,11 @@ assessment; captured tasks continue to work before assessment.
 
 ## Put one decision off until later
 
-In the secretary home, press 後回し on one decision. It leaves 今決めること but remains
-unanswered in the folded 後回し section. Another card in the same thread must remain active.
-Reload, open 後回し and press 戻す: the original card returns without sending a reply.
-Repeat at phone width. If every request in a thread is deferred, its next-move recommendation
+In the secretary home, press 後回し on one decision. It moves to the end of 今決めること and
+stays there after a reload. Press 保留 on one decision: it leaves 今決めること but remains
+unanswered in the 保留 section. Another card in the same thread must remain active.
+Reload, open 保留 and press 戻す: the original card returns without sending a reply.
+Repeat at phone width. If every request in a thread is on hold, its next-move recommendation
 must disappear until an active request exists again.
 
 ## Situation comment input
@@ -105,10 +106,21 @@ guide's date and check that Ebi Workspace shows the same date on the original ro
 Turn on カンバン表示 in 開発プレビュー. Open 更新順 and choose カンバン.
 Find 来期のパソコン更新候補を比較する in the parked column. Compare the
 column counts with the status chips, then tap the parked chip to isolate it.
-Clear the filter with すべて and swipe between columns on a phone. Open a card,
+Clear the filter with すべて. On a desktop, narrow the list until the columns
+overflow and drag the scrollbar at the bottom of the pane while the first
+cards are still visible. On a phone, swipe between columns. Open a card,
 return to リスト and turn the preview off. The layout buttons disappear.
 
 Switch to プロジェクト and find the parked request under 端末管理. Switch to
 目標 to see cards with explicit goal tags under their goal names and untagged
 cards under 目標なし. Select a status chip, reload, then clear the filter.
 The grouping stays selected and the column counts follow the filter.
+
+## Phone header
+
+Turn on 📱 スマホのヘッダーを詰める in 開発プレビュー, then open 更新順 on a
+phone. The list starts right under one header row of buttons and a
+one-line capture box; the status chips wait behind the filter button. Tap 📊 to see every backend's usage,
+then ▴ to close it. Tap the filter button, type 端末, and close it again:
+the button stays lit and the list stays filtered. Tap the capture box to
+bring back its options and 送信.

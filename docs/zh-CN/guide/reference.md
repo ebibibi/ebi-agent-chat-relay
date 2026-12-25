@@ -75,7 +75,7 @@
 - **自动升级** — 上游包发布时自动更新 Bot
 - **DrainAware 重启** — 重启前等待活跃会话完成
 - **预约重启** — `POST /api/restart` 冻结会话队列，待所有运行轮次完成后重启（执行 `CCDB_RESTART_COMMAND`，或关闭机器人由进程管理器重启），再按顺序重放全部排队项。`GET` 查看状态，`DELETE` 取消。见 [docs/session-queue.md](../../session-queue.md)
-- **自动恢复标记** — 任何关闭时活跃会话都会自动被标记为待恢复（通过 `AutoUpgradeCog` 的升级重启，或通过 `ClaudeChatCog.cog_unload()` 的任何其他关闭）；重启时 Claude 报告其先前状态，并在恢复任何实现工作前与用户再次确认
+- **自动恢复标记** — 任何关闭时活跃会话都会自动被标记为待恢复（通过 `AutoUpgradeCog` 的升级重启，或通过 `ClaudeChatCog.save_running_turns()` 的任何其他正常关闭）；重启时 Claude 报告其先前状态，并在恢复任何实现工作前与用户再次确认
 - **重启审批** — 可选的升级确认机制。在升级线程用 ✅ 反应或点父频道按钮批准。新消息到来时按钮会重新发到底部保持可见。若等待中机器人关闭，移除按钮并在线程告知请求已失效（重新运行 `/upgrade` 应用该版本）
 - **手动升级触发** — `/upgrade` 斜杠命令让授权用户直接从 Discord 触发升级流水线（通过 `slash_command_enabled=True` 选择启用）
 
@@ -87,7 +87,7 @@
 - **会话恢复** — `/resume` 显示最近会话的下拉菜单（最多 25 个）并在新线程中恢复所选会话；可选的 `query` 参数用于关键词搜索（匹配摘要和工作目录）；可选的 `filter=orphaned` 只显示来自已删除线程的会话；可从任何频道或线程使用——始终在配置的主频道中创建新线程
 - **恢复信息** — `/resume-info` 显示在终端中继续当前会话的 CLI 命令（仅线程内）
 - **清除会话** — `/clear` 重置当前线程的 Claude Code 会话，重新开始而不创建新线程
-- **启动恢复** — 被中断的会话在任何 Bot 重启后自动重启；`AutoUpgradeCog`（升级重启）和 `ClaudeChatCog.cog_unload()`（所有其他关闭）会自动标记它们，或手动使用 `POST /api/mark-resume`
+- **启动恢复** — Discord 和 Console 中被中断的会话在 Bot 重启或崩溃后自动重启；`AutoUpgradeCog`（升级重启）、`ClaudeChatCog.save_running_turns()`（所有其他正常关闭）和崩溃恢复（SIGKILL、内存不足）会自动标记它们，或手动使用 `POST /api/mark-resume`
 - **程序化派生** — `POST /api/spawn` 从任何脚本或 Claude 子进程创建新的 Discord 线程 + Claude 会话；线程创建后立即返回非阻塞的 201
 - **线程 ID 注入** — `DISCORD_THREAD_ID` 环境变量被传递给每个 Claude 子进程，使会话能够通过 `$CCDB_API_URL/api/spawn` 派生子会话
 - **StatusLine 显示** — 如果你的 Claude Code `settings.json` 配置了 `statusLine`，其输出会在每次会话响应后显示在 Discord 中

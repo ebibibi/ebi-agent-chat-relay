@@ -158,9 +158,10 @@ async function checkFamilies(page) {
         await request.fill('Check this goal');
         await request.fill('');
         const firstGoal=home.locator('[data-node^="map:"]').first();
-        // The review leads even when the editor is expanded on a small phone.
+        // What needs the person, then the review, leads even when the editor is expanded on a small phone.
         const intro=home.locator('[data-section="report"]');
-        assert(await intro.evaluate(el=>el.getBoundingClientRect().top<innerHeight));
+        const lead=home.locator('[data-section="attention"],[data-section="report"]').first();
+        assert(await lead.evaluate(el=>el.getBoundingClientRect().top<innerHeight));
         assert(await intro.evaluate(el=>el.getBoundingClientRect().top) <
           await firstGoal.evaluate(el=>el.getBoundingClientRect().top));
         if(!flat){

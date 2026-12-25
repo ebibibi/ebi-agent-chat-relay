@@ -32,6 +32,7 @@ __all__ = [
     "SessionOpener",
     "TurnHost",
     "frontend_router",
+    "has_session_host",
     "locate_conversation",
 ]
 
@@ -131,6 +132,20 @@ def frontend_router(bot: object) -> Any:
 
     router = getattr(bot, "frontend_router", None)
     return router if isinstance(router, FrontendRouter) else None
+
+
+def has_session_host(bot: object) -> bool:
+    """Whether any ledger-keeping frontend can run turns yet.
+
+    Tells "nobody has this conversation" apart from "nobody could be asked":
+    during startup :func:`locate_conversation` returns None for both.
+    """
+    router = frontend_router(bot)
+    if router is not None and router.has_hosts:
+        return True
+    from .console.host import ConsoleSessionHost
+
+    return isinstance(getattr(bot, "console_sessions", None), ConsoleSessionHost)
 
 
 async def locate_conversation(bot: object, thread_key: object) -> Located | None:
