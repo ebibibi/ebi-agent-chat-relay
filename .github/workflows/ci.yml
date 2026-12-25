@@ -14,6 +14,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 35  # Normally 10 to 13 minutes
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +59,9 @@ jobs:
         run: uv run pyright claude_discord/ claude_teams/
 
       - name: Test
+        # Shorter than the job's limit: a job that hits its own limit is cancelled, not failed,
+        # and notify-failure would stay silent. One stuck test ends sooner (pyproject.toml).
+        timeout-minutes: 25
         run: uv run pytest tests/ -v --cov=claude_discord --cov-branch --cov-report=term-missing --cov-fail-under=75
         env:
           HOME: ${{ runner.temp }}/fakehome
@@ -67,6 +71,7 @@ jobs:
     # secrets (tests/test_secret_isolation_e2e.py). Switching uid needs root, so
     # this runs on a GitHub-hosted runner, which has passwordless sudo.
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -127,6 +132,7 @@ jobs:
     needs: [test, secret-isolation, clean-install]
     if: failure()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Post CI failure to Discord
         env:
@@ -157,6 +163,7 @@ jobs:
     # Only create issues for scheduled runs (not PR/push — those are dev feedback loops)
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 

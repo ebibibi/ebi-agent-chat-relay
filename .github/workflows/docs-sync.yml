@@ -13,6 +13,7 @@ jobs:
       !contains(github.event.head_commit.message, '[docs-sync]') &&
       !contains(github.event.head_commit.message, 'docs-sync/')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check for recent docs-sync activity
         id: check

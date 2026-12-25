@@ -52,6 +52,10 @@ dev = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# A test still running after this many seconds is stuck (the slowest takes about 30 on CI).
+# pytest prints where it is and ends the run; tests/hang_report.py adds what it awaits.
+faulthandler_timeout = 300
+faulthandler_exit_on_timeout = true
 markers = [
     "real_system_context: opt out of the _build_system_context autouse patch",
 ]

@@ -8,6 +8,7 @@ jobs:
       github.event.check_suite.conclusion == 'failure' &&
       startsWith(github.event.check_suite.head_branch, 'docs-sync/')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Find the PR
         id: pr
