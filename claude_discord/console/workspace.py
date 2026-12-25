@@ -13,6 +13,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from . import milestone_table
+
 MAX_DOCUMENT_BYTES = 2_000_000
 # How long a parsed entry is reused at most, even when its file looks unchanged.
 ENTRY_CACHE_SECONDS = 60.0
@@ -38,7 +40,6 @@ _DUE = re.compile(
     r"📅\s*(\d{4}-\d{2}-\d{2})|期限[:：\s]*\**(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})/(\d{1,2}))\**"
 )
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-_MILESTONES = "マイルストーン"
 
 
 def due_on(text: str, today: date) -> date | None:
@@ -121,13 +122,12 @@ def _milestones(content: str) -> list[dict[str, Any]]:
     row's due date is edited here, not on its next action.
     """
     found = []
-    inside = False
-    for number, line in enumerate(content.splitlines(), 1):
-        if line.startswith("## "):
-            inside = line[3:].strip() == _MILESTONES
+    lines = content.splitlines()
+    for row in milestone_table.rows(content):
+        line = lines[row.line - 1]
+        if "⬜" not in line and "🟡" not in line:
             continue
-        if not inside or ("⬜" not in line and "🟡" not in line):
-            continue
+        # The first date of the line is the one change_due() replaces.
         match = _ISO_DATE.search(line)
         if match is None:
             continue
@@ -135,8 +135,7 @@ def _milestones(content: str) -> list[dict[str, Any]]:
             when = date.fromisoformat(match[0])
         except ValueError:
             continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        found.append({"line": number, "name": cells[0] or match[0], "date": when.isoformat()})
+        found.append({"line": row.line, "name": row.name, "date": when.isoformat()})
     return found
 
 
