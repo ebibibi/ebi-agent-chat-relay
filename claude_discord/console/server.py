@@ -109,6 +109,7 @@ from .places import PlaceError, PlaceRepository
 from .places import clean_name as clean_place
 from .push import PushNotifier, PushSubscriptions, load_vapid
 from .push_routes import PushRoutes
+from .quick_ask import QuickAsk
 from .ratelimit import RateLimiter
 from .recent_rows import read_recent
 from .request_files import DISCORD_CACHE_SECONDS, DISCORD_SCAN, attachment_files, files_for
@@ -553,6 +554,7 @@ class ConsoleServer:
         r.add_get(f"{API_PREFIX}/workspace/note", workspace_routes.note)
         r.add_put(f"{API_PREFIX}/workspace/note", workspace_routes.save_note)
         note_ask = NoteAskRoutes(self)
+        r.add_post(f"{API_PREFIX}/quick-ask", QuickAsk().ask)
         r.add_post(f"{API_PREFIX}/workspace/note/ask", note_ask.ask)
         r.add_get(f"{API_PREFIX}/workspace/note/threads", note_ask.threads)
         r.add_get(f"{API_PREFIX}/workspace/file", workspace_routes.file)
