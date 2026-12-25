@@ -107,11 +107,17 @@ AI details (below) are folded or open.
 ### Kanban layout (development preview)
 
 Turn on **🧪 Development preview → Kanban** to add a **List / Kanban** switch above the work
-lists. Kanban shows the current view as columns, grouped by **Status**, **Project** or **Goal**.
+lists. Kanban shows the current view as columns, grouped by **Status**, **Section**,
+**Project** or **Goal**.
 The view, the filter and the status chips still apply, and a card opens the same conversation.
 
 - Status columns follow the order and counts of the chips. Project and goal columns sort by name,
   with unassigned work last. A card linked to two goals appears in both columns.
+- Section columns are the sidebar's work lists (Inbox, Done?, Running / waiting, To do, Idle) side by
+  side, whichever of them is open. Done, Snoozed, Recent and saved views keep their own cards.
+- **✅ Done** and **💤 Tomorrow** (until 9:00) are on the card. Done also finishes the children and says
+  how many; it is not offered while the thread or a child is running.
+- **Select all** on a column selects its cards for **Complete selected**; press it again to clear them.
 - A card with no project typed in goes under its Workspace folder. A card with no goal chosen goes
   under the goal the Goals page puts it in. Choosing **no goal** keeps it out of every goal, and work
   finished more than a week ago shows a goal only if one was chosen.

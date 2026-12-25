@@ -15,9 +15,11 @@ window.ConsoleKanban = (() => {
   const available = () => window.ConsoleDevPreview?.enabled("kanban") &&
     state.view !== window.ConsoleSecretary.VIEW && !window.ConsoleBoards.active();
   const active = () => chosen && available();
-  // Section columns are the sidebar's work lists side by side, so they take every list, not the open one.
+  // Section columns put the sidebar's work lists side by side, so opening any one of them shows them all.
+  // Other views (Done, Snoozed, Recent, a saved view) keep their own cards.
   const LISTS = ["me", "candidate", "ai", "todo", "idle"];
-  const everyList = () => active() && mode === "bucket";
+  const SECTIONS = [...LISTS, "snoozed", "done"];
+  const everyList = () => active() && mode === "bucket" && LISTS.includes(state.view);
 
   const ja = () => LANG === "ja";
 
@@ -64,7 +66,7 @@ window.ConsoleKanban = (() => {
     if (mode === "status") return [...new Set([...order, ...items.map(item => item.status)])].map(status => ({
       status, name: T.st[status] || status, cards: items.filter(item => item.status === status),
     })).filter(group => group.cards.length);
-    if (mode === "bucket") return LISTS.map(bucket => ({
+    if (mode === "bucket") return SECTIONS.map(bucket => ({
       name: T[bucket], cards: items.filter(item => item.bucket === bucket),
     })).filter(group => group.cards.length);
 

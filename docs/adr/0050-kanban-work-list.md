@@ -47,6 +47,15 @@ number of distinct items the chips count. Keyboard navigation visits a shared
 item at its first occurrence and bulk selection stays keyed by ID. Grouping
 never changes assignments.
 
+### Sections and actions on a card
+
+Section columns follow the sidebar's work lists. Opening any one of those lists
+shows them all, because comparing them is the point; every other view keeps its
+own cards. A card offers Done and Snooze through the same code as the detail
+header and the `s` key, so the handoff review and Undo stay the same. Done names
+the number of threads it finishes. It is not offered while the thread or a child
+is running, and standing conversations offer neither.
+
 ## Consequences
 
 A long Recent view renders every matching card on a phone. Fixed-width columns
@@ -55,4 +64,4 @@ the list without changing any work item.
 
 The relay derives status. A future drag operation would need an explicit action
 and confirmation for transitions such as starting a paid agent turn. This
-preview has no drop targets or status writes.
+preview has no drop targets, and dragging writes no status.

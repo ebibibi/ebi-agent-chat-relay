@@ -266,3 +266,31 @@ test('Section columns follow the sidebar lists, and a column selects all its car
   await todo.locator('.kanban-select').click();
   assert.deepEqual(await selected(), []);
 });
+
+test('Done on a card names its family, waits for a running child and is not offered on a feed', async t => {
+  const {page, row, requests} = await board(t);
+  await page.evaluate(() => {
+    state.items.push({id:'lounge', title:'AI Lounge', thread_id:'lounge', status:'standing', bucket:'standing', priority:2});
+    state.byId.get('c').running = true; renderList();
+  });
+  assert.equal(await row('lounge').locator('.card-actions').count(), 0);
+  assert.equal(await row('a').locator('.card-finish').count(), 0, 'the child is still running');
+  assert.equal(await row('a').locator('.card-snooze').count(), 1);
+  await page.evaluate(() => { state.byId.get('c').running = false; renderList(); });
+  assert.equal(await row('a').locator('.card-finish').innerText(), '✅ Complete family (2)');
+  assert.deepEqual(requests, []);
+});
+
+test('Section columns keep the cards of a view that is not a work list', async t => {
+  const {page} = await board(t);
+  await page.evaluate(() => {
+    for (const [id, bucket] of [['a', 'todo'], ['b', 'done'], ['c', 'snoozed']]) state.byId.get(id).bucket = bucket;
+    renderList();
+  });
+  await page.locator('.kanban-group button', {hasText:'Section'}).click();
+  const cards = view => page.evaluate(name => { setView(name); return [...document.querySelectorAll('.kanban-column')]
+    .map(c => [c.querySelector('ul').getAttribute('aria-label'), ...[...c.querySelectorAll('.row')].map(r => r.dataset.itemId)]); }, view);
+  assert.deepEqual(await cards('done'), [['Done', 'b']]);
+  assert.deepEqual(await cards('snoozed'), [['Snoozed', 'c']]);
+  assert.deepEqual(await cards('todo'), [['To do', 'a'], ['Idle', 'd']]);
+});
