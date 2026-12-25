@@ -232,6 +232,14 @@ console = { status = "yes", via = "Goals → Console goals → Add goal, Plan wi
 teams = { status = "gap", issue = 1838, reason = "Managing Console goals requires the Goals screen." }
 
 [[capability]]
+id = "goal-attention"
+title = "See without AI which goals stopped or passed a date, and start the next step (ADR-0051)"
+area = "automation"
+discord = { status = "gap", issue = 1838, reason = "Goals needing attention are read on the Goals screen or the Secretary home." }
+console = { status = "yes", via = "Goals → Goals that need you now, also on the Secretary home" }
+teams = { status = "gap", issue = 1838, reason = "Goals needing attention are read on the Goals screen or the Secretary home." }
+
+[[capability]]
 id = "scheduled-routines"
 title = "Run, pause and retry registered routines and inspect run history"
 area = "automation"

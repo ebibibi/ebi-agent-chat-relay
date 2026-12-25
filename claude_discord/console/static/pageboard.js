@@ -295,7 +295,7 @@ window.ConsoleBoards = (() => {
 
   function paint() {
     for (const d of document.querySelectorAll("dialog.pb-dialog")) {
-      if (d.dataset.board !== state.view || !pageOf(slugOf(state.view))) d.close();
+      if (d.dataset.board !== state.view || (active() && !pageOf(slugOf(state.view)))) d.close();
     }
     if (!active()) { syncGoalCapture(); hide(); return; }
     check();

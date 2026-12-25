@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **🧭 Goals that need you now** leads the Goals screen and appears on the Secretary home: up to
+  three goals that stopped, passed a date, finished their work or miss something, each with the
+  reason and one step to take. It works by fixed rules without AI, with or without a goals note.
+  **Later** puts a goal off until its facts change. Goals kept by the Console alone get an
+  optional due date and follow their conversations (#2449).
 - **🃏 Confirm one by one** beside **Complete all candidates**: go through completion candidates
   full screen, one at a time. Each shows your last request and the end of the agent's answer, with
   a hint when it still asks something, linked TODOs still open and the children that finish with

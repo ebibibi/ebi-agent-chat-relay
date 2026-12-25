@@ -638,6 +638,7 @@ class ConsoleServer:
         r.add_get(f"{API_PREFIX}/preview/compact-phone", compact.read)
         r.add_post(f"{API_PREFIX}/preview/compact-phone", compact.change)
         r.add_get(f"{API_PREFIX}/pages/{{slug}}/board", self.providers.read)
+        r.add_get(f"{API_PREFIX}/goals/attention", self.providers.attention)
         SwitchRoutes(self.api, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         self.review_routes = ReviewRoutes(self, IDENTITY)
         self.review_routes.register(r, API_PREFIX)

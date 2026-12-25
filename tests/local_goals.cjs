@@ -21,7 +21,8 @@ const assert = require("node:assert/strict");
         await dialog.locator("input").first().fill("Launch " + locale);
         await dialog.locator("textarea").fill("Publish " + locale);
         await dialog.getByRole("button",{name:ja?"保存":"Save", exact:true}).click();
-        const title = page.getByText("Launch " + locale,{exact:true});
+        const row = page.locator('[data-section="local"]');
+        const title = row.getByText("Launch " + locale,{exact:true});
         await title.waitFor();
         await page.reload();
         await title.waitFor();
@@ -31,6 +32,15 @@ const assert = require("node:assert/strict");
         page.once("dialog", async d => {prompt = d.message(); await d.dismiss();});
         await page.getByRole("button",{name:ja?"AIと計画する":"Plan with AI"}).first().click();
         assert.match(prompt, ja?/新しい会話を始めますか/:/start a new conversation/);
+        // The Secretary home names the same goal, and Later takes it off there (ADR-0051).
+        await page.goto(process.argv[2] + "?home#secretary");
+        const card = page.locator(".sq-attention .pb-card").filter({hasText:"Launch " + locale});
+        await card.waitFor();
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await card.getByRole("button",{name:ja?"あとで":"Later",exact:true}).click();
+        await card.waitFor({state:"detached"});
+        await page.goto(process.argv[2] + "?back#goals");
+        await title.waitFor();
         // Exercise the real scheduler endpoints on this same standalone server.
         await page.locator(".nav-automation").first().evaluate(b => b.click());
         const panel = page.locator(".auto-routines");
