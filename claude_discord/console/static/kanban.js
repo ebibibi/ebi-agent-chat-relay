@@ -6,7 +6,7 @@ window.ConsoleKanban = (() => {
   let chosen = false;
   try { chosen = localStorage.getItem(key) === "kanban"; } catch { /* session only */ }
   const groupKey = "console.kanban.group";
-  const modes = ["status", "project", "goal"];
+  const modes = ["status", "bucket", "project", "goal"];
   let mode = "status";
   try {
     const saved = localStorage.getItem(groupKey);
@@ -15,6 +15,9 @@ window.ConsoleKanban = (() => {
   const available = () => window.ConsoleDevPreview?.enabled("kanban") &&
     state.view !== window.ConsoleSecretary.VIEW && !window.ConsoleBoards.active();
   const active = () => chosen && available();
+  // Section columns are the sidebar's work lists side by side, so they take every list, not the open one.
+  const LISTS = ["me", "candidate", "ai", "todo", "idle"];
+  const everyList = () => active() && mode === "bucket";
 
   const ja = () => LANG === "ja";
 
@@ -33,7 +36,7 @@ window.ConsoleKanban = (() => {
       } catch { /* session only */ }
       renderList();
     }
-    const labels = ja() ? ["ステータス", "プロジェクト", "目標"] : ["Status", "Project", "Goal"];
+    const labels = ja() ? ["ステータス", "分類", "プロジェクト", "目標"] : ["Status", "Section", "Project", "Goal"];
     return [{node: h("li", {class: "place-bar kanban-toggle"},
       chip(ja() ? "リスト" : "List", !chosen, () => select(false, mode)),
       chip(ja() ? "カンバン" : "Kanban", chosen, () => select(true, mode)),
@@ -60,6 +63,9 @@ window.ConsoleKanban = (() => {
     // A status missing from the chip order still needs a column, or its cards would vanish.
     if (mode === "status") return [...new Set([...order, ...items.map(item => item.status)])].map(status => ({
       status, name: T.st[status] || status, cards: items.filter(item => item.status === status),
+    })).filter(group => group.cards.length);
+    if (mode === "bucket") return LISTS.map(bucket => ({
+      name: T[bucket], cards: items.filter(item => item.bucket === bucket),
     })).filter(group => group.cards.length);
 
     const byGoal = mode === "goal";
@@ -102,8 +108,13 @@ window.ConsoleKanban = (() => {
     const seen = new Set();
     for (const {status, name, cards} of columns(items, filter.ORDER)) {
       const column = h("ul", {class: "kanban-cards", "aria-label": name});
+      const ids = [...new Set(cards.map(item => item.id))];
+      const all = ids.every(id => window.ConsoleBulk.has(id));
       track.append(h("section", {class: "kanban-column", "data-status": status},
         h("h3", {}, status ? (STATUS_ICON[status] || "·") + " " : null, name,
+          h("button", {type: "button", class: "btn kanban-select", "aria-pressed": String(all),
+            text: all ? (ja() ? "選択解除" : "Clear") : (ja() ? "全て選択" : "Select all"),
+            onclick: () => window.ConsoleBulk.selectAll(ids)}),
           h("span", {text: String(cards.length)})), column));
       // Pin positions are global. Only the list presents their reorder controls.
       for (const item of cards) {
@@ -115,5 +126,5 @@ window.ConsoleKanban = (() => {
     return result;
   }
 
-  return {active, controls, rows};
+  return {active, controls, rows, everyList, LISTS};
 })();
