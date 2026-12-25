@@ -116,7 +116,8 @@ The view, the filter and the status chips still apply, and a card opens the same
 - Section columns are the sidebar's work lists (Inbox, Done?, Running / waiting, To do, Idle) side by
   side, whichever of them is open. Done, Snoozed, Recent and saved views keep their own cards.
 - **✅ Done** and **💤 Tomorrow** (until 9:00) are on the card. Done also finishes the children and says
-  how many; it is not offered while the thread or a child is running.
+  how many; it is not offered while a child is running. A card whose own thread is running, finished
+  work and standing conversations show neither button.
 - **Select all** on a column selects its cards for **Complete selected**; press it again to clear them.
 - A card with no project typed in goes under its Workspace folder. A card with no goal chosen goes
   under the goal the Goals page puts it in. Choosing **no goal** keeps it out of every goal, and work
