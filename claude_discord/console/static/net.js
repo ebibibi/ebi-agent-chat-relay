@@ -79,7 +79,7 @@
   const read = (k, fallback) => { try { return JSON.parse(sessionStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
   const write = (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } };
 
-  const mark = (e) => { lastInput = Date.now(); if (e.type === "input" && isText(e.target)) touched.add(e.target); };
+  const mark = (e) => { lastInput = Date.now(); if (e.type === "input" && isText(e.target) && !e.target.hasAttribute("data-ephemeral")) touched.add(e.target); };
   for (const type of ["input", "keydown", "paste"]) document.addEventListener(type, mark, true);
   document.addEventListener("compositionstart", () => { composing = true; lastInput = Date.now(); }, true);
   document.addEventListener("compositionend", () => { composing = false; lastInput = Date.now(); }, true);

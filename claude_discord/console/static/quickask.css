@@ -1,0 +1,22 @@
+.qa-launch, .qa-detail { color: var(--accent); white-space: nowrap; }
+.qa-window { width: min(580px, 94vw); max-height: min(76dvh, 760px); padding: 16px; color: var(--text);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 18px 64px #0006; }
+.qa-window[open] { display: flex; flex-direction: column; gap: 12px; }
+.qa-window::backdrop { background: #080b12a8; }
+.qa-window header, .qa-window form { display: flex; align-items: center; gap: 10px; }
+.qa-window header strong { margin-right: auto; font-size: 16px; }
+.qa-window header button { font-size: 22px; }
+.qa-window textarea, .qa-window select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.qa-window textarea { flex: 1; min-width: 0; resize: none; font-size: 16px; }
+.qa-window .btn { min-height: 40px; }
+.qa-thread { align-self: flex-end; }
+.qa-window [role=status] { color: var(--dim); }
+.qa-window [role=status]:empty, .qa-log:empty { display: none; }
+.qa-log { position: relative; overflow: auto; overflow-wrap: anywhere; line-height: 1.65; overscroll-behavior: contain; }
+.qa-question { margin: 12px 0 10px auto; width: fit-content; max-width: 90%; white-space: pre-wrap;
+  border-radius: 12px 12px 2px 12px; background: var(--raise); padding: 8px 12px; }
+.qa-question:first-child { margin-top: 0; }
+@media (max-width: 700px) {
+  .list-head .qa-launch { font-size: 12px; padding: 0 5px; min-height: 40px; }
+  .qa-window { padding: 12px; max-height: 90dvh; }
+}
