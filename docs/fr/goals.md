@@ -22,19 +22,21 @@ Un bon rythme consiste à y consacrer dix minutes une fois par semaine : regarde
 
 ## Voir ce qui requiert votre attention maintenant
 
-**Goals that need you now** figure en tête de l’écran Goals et apparaît sur l’accueil de Secretary. Cette section présente jusqu’à trois objectifs, la raison de leur présence et une étape pour faire avancer chacun d’eux. Les autres se trouvent sous **more**. Cette liste est établie à partir de vos données selon des règles fixes. Elle n’utilise jamais l’IA et ne lance jamais de travail d’elle-même.
+**Goals that need you now** figure en tête de l’écran Goals et apparaît sur l’accueil de Secretary. Cette section présente jusqu’à trois objectifs, la raison de leur présence et une étape pour faire avancer chacun d’eux. Sur l’écran Goals, les autres se trouvent sous **more**. Filtrer par domaine masque cette section. La liste est établie à partir de vos données selon des règles fixes. Elle n’utilise jamais l’IA et ne lance jamais de travail d’elle-même.
 
 | Ce qu’elle repère | Ce que fait le premier bouton |
 |---|---|
 | L’échéance de l’objectif est dépassée | Modifier l’objectif |
-| Un jalon a dépassé sa date | Mettre à jour ses données avec l’IA, après confirmation |
+| Un jalon a dépassé sa date, ou des données sont plus anciennes que leurs conversations | Mettre à jour les données de l’objectif avec l’IA, après confirmation. Dans la liste simple, un jalon en retard demande plutôt une prochaine étape à l’IA |
 | Une tâche est en retard | L’exécuter, demander la marche à suivre ou ouvrir sa conversation |
 | Une conversation est terminée, mais sa tâche est toujours ouverte | Marquer la tâche comme terminée, sans IA |
 | Toutes les conversations d’un objectif de la Console sont terminées | Planifier la prochaine étape ou marquer l’objectif comme atteint |
-| Aucune conversation associée n’a avancé depuis 14 jours, ou rien n’a été lancé | Lancer la tâche suivante ou demander une prochaine étape à l’IA |
+| Aucune conversation associée n’a avancé depuis 14 jours, ou rien n’a été lancé | Lancer la tâche suivante ou demander une prochaine étape à l’IA. Pour un objectif de la Console, ouvrir la conversation inactive ou planifier avec l’IA |
 | Il manque une prochaine action, des critères d’achèvement, la valeur d’un indicateur ou une date | Compléter vous-même ou avec l’IA |
 
-Choisissez **Later** pour reporter un objectif de 7 jours, ou de 30 jours s’il manque seulement une information. Il revient plus tôt si ses dates, ses tâches ou ses conversations changent. Une fois un travail lancé depuis une carte, l’objectif ne peut réapparaître qu’au bout de trois jours.
+Choisissez **Later** pour reporter un objectif de 7 jours, ou de 30 jours s’il manque une information ou si une donnée n’est plus à jour. Il revient plus tôt si ses dates, ses tâches ou ses conversations changent. Une fois un travail lancé depuis une carte, l’objectif ne peut réapparaître qu’au bout de trois jours.
+
+Si votre dossier de notes dispose d’une [file de livraison](../workspace-delivery.md), la section indique aussi combien de mises à jour de notes ne sont pas encore arrivées, combien se sont arrêtées et demandent une vérification, et depuis quand. Tant qu’elles ne sont pas arrivées, cet écran affiche l’ancien texte. Consultez ces informations avant de relancer la même mise à jour.
 
 Les jalons, les tâches et les indicateurs nécessitent une note des objectifs. Les deux vérifications qui comparent les notes aux conversations nécessitent aussi la disposition en arborescence des objectifs. Les tâches en retard ont leur propre liste sur l’accueil de Secretary, qui ne les affiche donc pas ici.
 
@@ -58,7 +60,7 @@ Choisissez **🧭 Goals** en haut du menu, appuyez sur **g → o** ou accédez �
 
    ![Talk to AI : rédigez votre propre question sur l’objectif et lancez la conversation](../images/guide/en/goal-talk.png)
 
-   Dépliez l’objectif (▸) pour voir et rouvrir les conversations associées. La ligne indique combien sont terminées. C’est une mesure d’activité, pas de progression : vous seul pouvez marquer l’objectif comme atteint. Quand elles sont toutes terminées, **Plan the next step with AI** lance une conversation qui sait sur quoi portaient les précédentes.
+   Dépliez l’objectif (▸) pour voir et rouvrir les conversations associées. La ligne indique combien sont terminées et signale une échéance dépassée. Ce nombre est une mesure d’activité, pas de progression : vous seul pouvez marquer l’objectif comme atteint. Dès qu’un objectif a une conversation associée, **Plan with AI** devient **Plan the next step with AI**. La nouvelle conversation reçoit alors les titres de dix conversations terminées au maximum.
 
    ![Un objectif déplié liste les conversations lancées depuis lui](../images/guide/en/goals-console-linked.png)
 4. Utilisez **Edit** pour modifier l’enregistrement. Confirmez **Mark achieved** quand les critères sont remplis. **Reopen** annule ce changement. Actualisez la page avant de réessayer une action dont les données ont changé.
@@ -131,6 +133,8 @@ Avec l’[outil local d’importation facultatif](../../examples/monthly/README.
 Dans l’arborescence des objectifs, choisissez **Reconcile all goals** sous **AI review and next steps**. Confirmez pour lancer la mise à jour. Elle couvre tous les objectifs, même ceux qu’un filtre masque. L’IA utilise les journaux, les conversations et les dépôts pour mettre à jour les notes de votre espace de travail. Pendant la mise à jour, sélectionnez **Open goals reconciliation** pour suivre la même conversation.
 
 Pour limiter la mise à jour à un seul pilier, contexte ou dossier, sélectionnez **Update** sur la ligne correspondante et confirmez.
+
+Quand un point nécessite votre jugement, l’IA a pour consigne de poser au plus cinq questions dans une seule carte de décision, en commençant par celles qui bloquent le plus de travail. Elle ajoute les autres aux notes du projet sous forme de tâches 🧑 avec des choix et une recommandation. Deux au maximum sont datées du même jour, à partir de demain, afin qu’elles apparaissent avec votre travail quotidien. L’action **Check** de l’arborescence pose ses questions de la même façon.
 
 ## Revoir les priorités
 
