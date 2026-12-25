@@ -367,3 +367,15 @@ async def test_kanban_preview_is_independent_and_off_by_default(console) -> None
         assert (await (await console.get(url, headers=AUTH)).json())["enabled"] is enabled
         boards = await console.get(f"{API}/preview/boards", headers=AUTH)
         assert not (await boards.json())["enabled"]
+
+
+async def test_compact_phone_preview_is_independent_and_off_by_default(console) -> None:
+    url = f"{API}/preview/compact-phone"
+    assert (await console.get(url)).status == 401
+    assert not (await (await console.get(url, headers=AUTH)).json())["enabled"]
+    for enabled in (True, False):
+        result = await console.post(url, headers=WRITE, json={"enabled": enabled})
+        assert result.status == 200
+        assert (await (await console.get(url, headers=AUTH)).json())["enabled"] is enabled
+        kanban = await console.get(f"{API}/preview/kanban", headers=AUTH)
+        assert not (await kanban.json())["enabled"]

@@ -18,8 +18,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 48 | 52 | 44 |
-| ❌ gap | 5 | 1 | 8 |
+| ✅ works | 48 | 53 | 44 |
+| ❌ gap | 6 | 1 | 9 |
 | ➖ n/a | 0 | 0 | 1 |
 
 **Discord only** (0): .
@@ -62,6 +62,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Complete and archive a conversation 🧪 | ✅ | ✅ | ✅ |
 | Update the project notes after a conversation is completed (ADR-0044) | ✅ | ✅ | ✅ |
 | Define an outcome, plan with AI and mark a goal achieved without a notes provider | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
+| See without AI which goals stopped or passed a date, and start the next step (ADR-0051) | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Run, pause and retry registered routines and inspect run history | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Bring a goal tree scope's notes up to date, one project at a time (ADR-0047) | ✅ | ✅ | ✅ |
 | Receive upgrades after a merge (`/upgrade`) 🧪 | ✅ | ✅ | ✅ |
@@ -74,6 +75,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 - **Define an outcome, plan with AI and mark a goal achieved without a notes provider** on Discord: Managing Console goals requires the Goals screen.
 - **Define an outcome, plan with AI and mark a goal achieved without a notes provider** on Teams: Managing Console goals requires the Goals screen.
+- **See without AI which goals stopped or passed a date, and start the next step (ADR-0051)** on Discord: Goals needing attention are read on the Goals screen or the Secretary home.
+- **See without AI which goals stopped or passed a date, and start the next step (ADR-0051)** on Teams: Goals needing attention are read on the Goals screen or the Secretary home.
 - **Run, pause and retry registered routines and inspect run history** on Discord: The chat scheduler handles prompts. Routine controls require Console access.
 - **Run, pause and retry registered routines and inspect run history** on Teams: Routine controls and history require Console access.
 - **Post project links when a conversation starts** on Teams: A Teams conversation has no title to match a project against, so no conversation.started event is raised for it.

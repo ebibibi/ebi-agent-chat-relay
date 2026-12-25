@@ -187,7 +187,7 @@ class MyCog(commands.Cog):
 
 A marcação de sessão é totalmente opt-in — ela só ativa quando `setup_bridge()` inicializou o banco de dados de sessões (o padrão). Quando habilitada, as sessões retomam com a continuidade `--resume` para que o Claude Code possa continuar exatamente a conversa de onde parou.
 
-> **Cobertura:** `AutoUpgradeCog` cobre reinícios disparados por atualização. Para *todos os outros* desligamentos (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.cog_unload()` fornece uma segunda rede de segurança automática.
+> **Cobertura:** `AutoUpgradeCog` cobre reinícios disparados por atualização. Para *todos os outros* desligamentos (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.save_running_turns()` fornece uma segunda rede de segurança automática, tanto para threads do Discord quanto para conversas do Console. Turnos interrompidos por uma falha são recuperados separadamente; veja [Confiabilidade em execução](../../runtime-reliability.md#turns-cut-off-by-a-crash).
 
 ## REST API
 
@@ -238,7 +238,7 @@ uv sync --extra api
 | DELETE | `/api/claims` | Liberar uma reserva (`resource`, `thread_id`, `force=true` opcional) |
 | POST | `/api/threads/{thread}/board-snapshot` | Obtenha uma única vez pela interface de loopback a [lista do Console compartilhada com esta thread](../../console.md#test-menu-navigation-with-local-data). Além da autenticação exigida pela API, envie a `CCDB_BOARD_KEY` da thread no cabeçalho `X-Board-Key`. Retorna 403 se a solicitação não for local ou a chave for inválida e 404 se o snapshot não existir, tiver expirado ou já tiver sido usado. |
 | POST | `/api/waits` | Encerre o turno enquanto a CI roda. Registre uma verificação (`thread_id`, `argv`, `pending_exit_codes` e/ou `done_values`, opcionais `interval_seconds`, `timeout_seconds`, `label`, `note`, `cwd`). A thread é retomada na conclusão, ao esgotar o prazo ou após 5 falhas consecutivas. Retorna 201 na criação, 200 se a mesma verificação já aguarda, 429 acima do limite e 503 se as esperas estiverem desativadas. Ver [docs/waits.md](../../waits.md) |
-| GET | `/api/waits` | Esperas ativas com o último resultado da sonda (opcional `thread_id`) |
+| GET | `/api/waits` | Esperas ativas com o último resultado da sonda (opcional `thread_id`). `status=undeliverable` lista, em vez disso, as esperas concluídas cujo resultado não chegou a nenhuma conversa, com o motivo em `delivery_error`; 400 para qualquer outro `status`, exceto `active`. Ver [Esperas não entregues](../../waits.md#undeliverable-waits) |
 | DELETE | `/api/waits/{id}` | Cancelar uma espera (com `thread_id`, somente se essa thread possuir) |
 | POST | `/api/threads/{thread_id}/message` | Retransmitir uma mensagem de uma sessão para outra (`text`, `from_thread`, `mode`, `hop`) |
 | POST | `/api/threads/{thread_id}/candidate` | Propor o fechamento de uma thread: um candidato a conclusão (prefixa o título com `🏁`; idempotente). Apenas um humano marca que fez |

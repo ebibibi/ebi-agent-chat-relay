@@ -10,8 +10,8 @@ permissions:
 
 jobs:
   post-merge:
-    # This job reacts to the push emitted by an owner-attributed merge. Keep it
-    # off the single-capacity test pool: it only calls GitHub and Discord APIs.
+    # This job reacts to the push emitted by an owner-attributed merge.
+    # It only calls GitHub and Discord APIs.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

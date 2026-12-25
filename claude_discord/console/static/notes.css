@@ -103,6 +103,8 @@
 .tnotes-path { overflow-wrap:anywhere; }
 .tnotes-open { padding:1px 8px; font-size:12px; }
 .tnotes-since { font-size:11px; }
+.tnotes-waiting { border-color:var(--me); color:var(--me); }
+.tnotes-review { border-color:var(--err); color:var(--err); }
 
 /* CodeMirror 6 in the editor (vendor-codemirror.min.js). It renders in a shadow root and is
    themed there (see scripts/codemirror/entry.js); only the host box is styled here. */

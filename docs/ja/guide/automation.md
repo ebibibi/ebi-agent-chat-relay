@@ -196,7 +196,7 @@ class MyCog(commands.Cog):
 
 セッションのリジューム登録は完全にオプトイン方式です。`setup_bridge()` でセッション DB を初期化している場合（デフォルト）に有効になります。有効な場合、セッションは `--resume` の継続性を保ちながら再開されるため、Claude Code は中断した会話を正確に再開できます。
 
-> **カバレッジ:** `AutoUpgradeCog` はアップグレードによる再起動を担当します。`systemctl stop`、`bot.close()`、SIGTERM など*その他すべて*のシャットダウンに対しては、`ClaudeChatCog.cog_unload()` が第二の自動セーフネットとして機能します。
+> **カバレッジ:** `AutoUpgradeCog` はアップグレードによる再起動を担当します。`systemctl stop`、`bot.close()`、SIGTERM など*その他すべて*のシャットダウンに対しては、`ClaudeChatCog.save_running_turns()` が第二の自動セーフネットとして機能し、Discord スレッドと Console の会話の両方を対象とします。クラッシュで途切れたターンは別の仕組みで復旧します。[ランタイムの信頼性](../../runtime-reliability.md#turns-cut-off-by-a-crash)を参照してください。
 
 ## REST API
 
@@ -247,7 +247,7 @@ uv sync --extra api
 | DELETE | `/api/claims` | クレームの解放（`resource`、`thread_id`、任意で `force=true`） |
 | POST | `/api/threads/{thread}/board-snapshot` | [このスレッドに共有された Console の一覧](../../console.md#test-menu-navigation-with-local-data)をループバック経由で一度だけ取得します。必要な API 認証情報に加え、スレッドの `CCDB_BOARD_KEY` を `X-Board-Key` ヘッダーで送信します。ローカル以外からのリクエストや無効なキーには 403、スナップショットが存在しない場合や期限切れ、取得済みの場合には 404 を返します。 |
 | POST | `/api/waits` | CI 実行中にターンを終える: プローブを登録（`thread_id`、`argv`、`pending_exit_codes` と `done_values` の少なくとも一方、任意で `interval_seconds`・`timeout_seconds`・`label`・`note`・`cwd`）。完了・タイムアウト・5 回連続の失敗でスレッドを再開。作成時 201、同じプローブが既に待機中なら 200、上限超過は 429、無効時は 503。詳細は [docs/waits.md](../../waits.md) |
-| GET | `/api/waits` | 有効な wait と直近のプローブ結果の一覧（任意で `thread_id`） |
+| GET | `/api/waits` | 有効な wait と直近のプローブ結果の一覧（任意で `thread_id`）。`status=undeliverable` を付けると、代わりに、終わったのに結果をどの会話にも届けられなかった wait を、理由（`delivery_error`）付きで返す。`active` 以外のほかの `status` は 400。詳細は[届けられなかった wait](../../waits.md#undeliverable-waits) |
 | DELETE | `/api/waits/{id}` | wait を取り消す（`thread_id` を付けると、そのスレッドが所有する場合のみ） |
 | POST | `/api/threads/{thread_id}/message` | あるセッションから別のセッションへメッセージをリレー（`text`、`from_thread`、`mode`、`hop`） |
 | POST | `/api/threads/{thread_id}/candidate` | スレッドの終了を提案して完了候補にする（タイトル先頭に `🏁`、冪等）。完了を確定するのは人間だけ |

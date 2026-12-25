@@ -263,7 +263,7 @@ test('Focus re-date shows the new date, or says why not', {timeout: 30000}, asyn
   // A failed save shows the server's reason.
   reply = 'conflict';
   await redate('2026-10-26');
-  await page.locator('.toast').filter({hasText:'The file changed'}).waitFor();
+  await page.locator('.press-status .press-fail').filter({hasText:'The file changed'}).waitFor();
   // The project row's own 📅 writes its next action's line, and shows the new date.
   reply = 'apply-project';
   const project = page.locator('.ws-focus-item').filter({hasText:'Ship the guide'});

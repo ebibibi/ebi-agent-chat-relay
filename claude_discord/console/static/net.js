@@ -117,6 +117,8 @@
       throw failure("signin");
     }
     if (pending) recovered();
+    // An answer that redraws the page must not replace a button that is being pressed (press.js).
+    if ((init.method || "GET") === "GET") await window.ConsolePress?.released();
     return res;
   }
 

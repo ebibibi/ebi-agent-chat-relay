@@ -30,7 +30,8 @@ window.ConsoleSecretary = (() => {
       comment_ph: "Add a note, then tap (optional)", value_ph: "Type it here…", number_ph: "Type a number (e.g. 5,000)…",
       send_checked: "Send the checked ones", pick_one: "Check at least one", need_value: "Type it first",
       value_label: "Value: ", comment_label: "Note: ", list_sep: ", ",
-      defer: "Later", restore: "Restore", deferred: "⏸ Later", deferHint: "Keep unanswered for later; restore it when ready",
+      later: "Later", laterHint: "Move this card to the end of the list; it stays there", laterDone: "Moved to the end of the list",
+      defer: "Hold", restore: "Restore", deferred: "⏸ On hold", deferHint: "Take it out of the list, unanswered, until you restore it",
       dismiss: "Dismiss", dismissHint: "Remove this card; no answer is sent",
       sent: "Sent — the agent carries on", since: (r) => `asked ${r}`, confirm: "✓ Confirm done",
       files: "📎 What to look at", preview: "Contents", loading: "Loading…", unreadable: "Could not read this file here; open it.",
@@ -50,7 +51,8 @@ window.ConsoleSecretary = (() => {
         ["deadline", "Deadline, and what happens without a decision"]],
     },
     ja: {
-      defer: "後回し", restore: "戻す", deferred: "⏸ 後回し", deferHint: "未回答のまま後回しにします。「戻す」で再開できます",
+      later: "後回し", laterHint: "このカードを一覧の最後に回します。一覧からは消えません", laterDone: "一覧の最後に回しました",
+      defer: "保留", restore: "戻す", deferred: "⏸ 保留", deferHint: "未回答のまま一覧から外します。「戻す」を押すまで戻りません",
       dismiss: "消す", dismissHint: "このカードだけを消します。回答は送信しません",
       title: "🗂 秘書", mode: "表示モード", classic: "従来", secretary: "秘書",
       decide: "🔴 今決めること", review: "👀 見てほしいもの", working: "🤖 AIが進めていること", done: "✅ 今日終わったこと",
@@ -125,7 +127,7 @@ window.ConsoleSecretary = (() => {
 
   function record(kind, id, extra = {}) {
     // Metrics are best-effort: a failed record never gets in the person's way.
-    api("/secretary/events", { method: "POST", body: { kind, item_id: id, mode: on() ? VIEW : "classic", ...extra } })
+    api("/secretary/events", { method: "POST", quiet: true, body: { kind, item_id: id, mode: on() ? VIEW : "classic", ...extra } })
       .catch((err) => console.warn("secretary: event not recorded", err));
   }
   const logOpen = (id) => { if (id) record("open", id); };
@@ -351,6 +353,16 @@ window.ConsoleSecretary = (() => {
     } catch (err) { button.disabled = false; toast(err.message); }
   }
 
+  // Later: the order only. The card stays in its list, open, with whatever was typed in it.
+  async function postpone(card, button) {
+    button.disabled = true;
+    try {
+      await api(`/items/${encodeURIComponent(card.id)}/decisions/${card.request_id}/later`, { method: "POST" });
+      toast(S().laterDone);
+      await refresh();
+    } catch (err) { toast(err.message); } finally { button.disabled = false; }
+  }
+
   async function defer(card, button) {
     button.disabled = true;
     try {
@@ -512,6 +524,8 @@ window.ConsoleSecretary = (() => {
       card.place ? h("span", { class: "tag place", text: `📍 ${card.place}` }) : null,
       h("button", { type: "button", class: "guide-link sec-thread", title: s.open, onclick: () => openItem(card.id),
         text: `↗ ${card.item_title}` }),
+      card.deferred_at ? null : h("button", { type: "button", class: "chip sec-postpone", text: s.later,
+        title: s.laterHint, onclick: (e) => postpone(card, e.currentTarget) }),
       h("button", { type: "button", class: "chip sec-defer", text: card.deferred_at ? s.restore : s.defer,
         title: s.deferHint, onclick: (e) => defer(card, e.currentTarget) }),
       h("button", { type: "button", class: "chip sec-dismiss", text: s.dismiss, title: s.dismissHint,
@@ -601,7 +615,7 @@ window.ConsoleSecretary = (() => {
     // What proceeds when nobody answers (decisiondefaults.js): folded, last.
     const defaults = window.ConsoleDecisionDefaults?.block();
     if (defaults) out.push(defaults);
-    // Put off with "Later": still open, so shown, but at the very bottom.
+    // On hold: still open, so shown, but at the very bottom.
     if (sum.deferred?.length) out.push(h("li", { class: "sec-block sec-later" },
       h("details", { open: laterOpen, ontoggle: (e) => { laterOpen = e.currentTarget.open; } }, h("summary", { text: `${s.deferred} · ${sum.deferred.length + (sum.deferred_more || 0)}` }),
         h("ul", {}, cardBlock("sec-deferred", s.deferred, sum.deferred, sum.deferred_more)))));

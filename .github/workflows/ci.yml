@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     timeout-minutes: 35  # Normally 10 to 13 minutes
     strategy:
       fail-fast: false
@@ -131,7 +131,7 @@ jobs:
   notify-failure:
     needs: [test, secret-isolation, clean-install]
     if: failure()
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Post CI failure to Discord
@@ -162,7 +162,7 @@ jobs:
     needs: [test]
     # Only create issues for scheduled runs (not PR/push — those are dev feedback loops)
     if: failure() && github.event_name == 'schedule'
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7

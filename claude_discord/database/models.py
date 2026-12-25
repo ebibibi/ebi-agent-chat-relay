@@ -179,7 +179,8 @@ CREATE TABLE IF NOT EXISTS decision_requests (
     created_at TEXT NOT NULL,
     closed_at TEXT,
     close_reason TEXT,
-    deferred_at TEXT
+    deferred_at TEXT,
+    later_at TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_decision_requests_open ON decision_requests(closed_at, thread_id);
@@ -325,6 +326,8 @@ _MIGRATIONS = [
     "ALTER TABLE thread_lineage ADD COLUMN notified_count INTEGER NOT NULL DEFAULT 0",
     # why a finished wait could not wake its conversation (#2308)
     "ALTER TABLE pending_waits ADD COLUMN delivery_error TEXT",
+    # "Later" moves a decision card to the end of its list (#2407)
+    "ALTER TABLE decision_requests ADD COLUMN later_at TEXT",
 ]
 
 

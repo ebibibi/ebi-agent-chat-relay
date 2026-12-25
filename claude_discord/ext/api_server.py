@@ -44,7 +44,7 @@ from ..automation_ai import AutomationAIPolicy, entry_ai, valid_job_id
 from ..automation_routes import ControlPlaneRoutes
 from ..backend_settings import ALL_BACKENDS
 from ..decision_accept import Fallback, built_card
-from ..decision_request import BARE_MARK_NOTE, NO_CARD_WARNING
+from ..decision_request import BARE_MARK_NOTE, NO_CARD_WARNING, WAITING_ON_PROBE_NOTE
 from ..discord_ui.file_sender import send_file_blobs
 from ..lounge import length_hint
 from ..notice_kinds import Notice, NoticeError, parse_notice
@@ -2492,7 +2492,15 @@ class ApiServer:
         )
         spec = read.spec
         built = False
-        if read.bare and outcome in OUTCOME_KINDS and not await self.open_card_titles(thread_id):
+        cardless = (
+            read.bare and outcome in OUTCOME_KINDS and not await self.open_card_titles(thread_id)
+        )
+        if cardless and outcome == OUTCOME_WAITING and await self._has_active_wait(thread_id):
+            # The next move is the probe's, not the person's: a card here would ask nothing.
+            logger.info("bare waiting mark of thread %d skipped: a wait is active", thread_id)
+            question_nudge.note_withheld(thread_id)
+            return web.json_response({"status": "skipped", "warning": WAITING_ON_PROBE_NOTE})
+        if cardless:
             # A bare ❓/📋/👀 on a thread with no open card leaves the person nothing to
             # answer: the relay writes the card the agent did not (#1946).
             spec = built_card(OUTCOME_KINDS[outcome], fallback)
@@ -2524,6 +2532,16 @@ class ApiServer:
             return response
         body = json.loads(cast(bytes, response.body))
         return web.json_response({**body, **extra}, status=response.status)
+
+    async def _has_active_wait(self, thread_id: int) -> bool:
+        """Whether a registered wait will resume *thread_id*. Unreadable counts as no."""
+        if self.wait_repo is None:
+            return False
+        try:
+            return thread_id in await self.wait_repo.active_thread_ids()
+        except Exception:
+            logger.exception("waits of thread %d could not be read", thread_id)
+            return False
 
     async def _card_fallback(self, thread_id: int) -> Fallback:
         """The thread's name and the agent's last words, for a card the agent did not write."""

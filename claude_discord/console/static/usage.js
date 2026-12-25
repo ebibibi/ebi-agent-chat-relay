@@ -1,7 +1,8 @@
 // Usage strip: how much each backend has left and when an exhausted one is back.
 // Always on screen, above the board, with every backend on a wide screen (#1938: the Auto line of
 // aifold.js does not fold it); on a phone it folds to the default backend (plus any backend that
-// is nearly used up) until opened.
+// is nearly used up) until opened. With the compact phone header preview (devpreview.js) on, the
+// strip waits behind a 📊 icon on the list header instead, red while something is urgent.
 // Server data reaches the page through textContent only.
 "use strict";
 
@@ -10,10 +11,10 @@
   const TICK_MS = 20000;
   const L = new Proxy({
     en: { back: "back", reset: "reset", unavailable: "usage unavailable", nodata: "no usage yet", subs: "Subscription usage (Foundry / API routes are not counted here)",
-          credits: (n) => `${n} resets`, more: "Show every backend", less: "Show only the default", resetsAt: "resets", d: "d", h: "h", m: "m",
+          credits: (n) => `${n} resets`, more: "Show every backend", less: "Show only the default", show: "Show AI usage", hide: "Hide AI usage", resetsAt: "resets", d: "d", h: "h", m: "m",
           out: (at, left) => `⛔ back ${at} (${left})` },
     ja: { back: "復活", reset: "リセット済", unavailable: "取得できません", nodata: "まだ記録なし", subs: "サブスクの利用枠（Foundry や API の接続先はここに含まれません）",
-          credits: (n) => `リセット券 ${n}`, more: "すべてのAIを表示", less: "既定のAIだけ表示", resetsAt: "リセット", d: "日", h: "時間", m: "分",
+          credits: (n) => `リセット券 ${n}`, more: "すべてのAIを表示", less: "既定のAIだけ表示", show: "AIの使用量を表示", hide: "AIの使用量を閉じる", resetsAt: "リセット", d: "日", h: "時間", m: "分",
           out: (at, left) => `⛔ 復活 ${at}（あと${left}）` },
   }, {get: (strings, key) => strings[document.documentElement.lang === "ja" ? "ja" : "en"][key]});
   const NAMES = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", pi: "pi", local: "Local", agui: "AG-UI" };
@@ -28,6 +29,15 @@
   let skew = 0; // server clock minus browser clock, seconds
   let open = false; // phone: the strip starts folded to the default backend
   const narrow = window.matchMedia("(max-width: 900px)");
+  let shown = false; // compact phone header: the strip is closed behind its icon
+  const flip = () => { shown = !shown; render(); };
+  const icon = document.createElement("button");
+  icon.type = "button";
+  icon.className = "btn usage-icon only-narrow";
+  icon.textContent = "📊";
+  icon.hidden = true;
+  icon.onclick = flip;
+  document.getElementById("search-messages")?.before(icon);
 
   const now = () => Date.now() / 1000 + skew;
   const el = (tag, cls, text) => {
@@ -98,6 +108,24 @@
     const signIn = window.consoleCliLogin ? window.consoleCliLogin.chips() : [];
     strip.hidden = backends.length === 0 && signIn.length === 0;
     const blocks = backends.map(backendBlock);
+    icon.hidden = strip.hidden;
+    icon.classList.toggle("alert", backends.some(tight) || signIn.length > 0);
+    icon.title = shown ? L.hide : L.show;
+    icon.setAttribute("aria-label", icon.title);
+    icon.setAttribute("aria-expanded", String(shown));
+    if (narrow.matches && document.documentElement.classList.contains("phone-compact")) {
+      if (!shown) strip.hidden = true;
+      const focused = document.activeElement?.classList.contains("u-toggle");
+      const close = el("button", "u-toggle", "▴");
+      close.type = "button";
+      close.title = L.hide;
+      close.setAttribute("aria-label", close.title);
+      close.onclick = flip;
+      strip.replaceChildren(...blocks, ...signIn, close);
+      if (focused) close.focus();
+      document.documentElement.style.setProperty("--usage-h", `${strip.hidden ? 0 : strip.offsetHeight}px`);
+      return;
+    }
     // A phone folds the strip to the default backend; sign-in chips stay, they need action, and so
     // does any other backend that is nearly or fully used up: it stays out, outlined, until it recovers.
     const def = window.ConsoleBackend && window.ConsoleBackend.defaultBackend();
@@ -139,16 +167,18 @@
     } catch { /* offline: keep showing the last answer */ }
   }
 
+  const tickRender = () => window.ConsolePress.released().then(render);
   let poll = setInterval(load, POLL_MS);
-  let tick = setInterval(render, TICK_MS);
+  let tick = setInterval(tickRender, TICK_MS);
   document.addEventListener("visibilitychange", () => {
     clearInterval(poll); clearInterval(tick);
-    if (!document.hidden) { load(); poll = setInterval(load, POLL_MS); tick = setInterval(render, TICK_MS); }
+    if (!document.hidden) { load(); poll = setInterval(load, POLL_MS); tick = setInterval(tickRender, TICK_MS); }
   });
   window.addEventListener("resize", render);
   // A new default folds the strip around it, even if it was expanded.
   window.addEventListener("console-defaults-change", () => { open = false; render(); });
   window.addEventListener("console-language-change", render);
+  window.addEventListener("console-phone-compact-change", render);
   window.addEventListener("console-cli-login-change", render);
   load();
 })();

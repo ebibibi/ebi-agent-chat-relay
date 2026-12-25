@@ -14,6 +14,7 @@ window.ConsoleDevPreview = (() => {
     { key: "kanban", path: "/preview/kanban", id: "dp-kanban", after: () => renderList() },
     // Board pages come and go with the page list, which travels with the board.
     { key: "boards", path: "/preview/boards", id: "dp-boards", after: () => (typeof refresh === "function" ? refresh() : null) },
+    { key: "compact", path: "/preview/compact-phone", id: "dp-compact", after: () => compact() },
   ];
   const STRINGS = {
     en: {
@@ -25,6 +26,9 @@ window.ConsoleDevPreview = (() => {
       boards: { label: "🧩 Board pages",
         desc: "Shows pages that sessions, scripts and jobs supply as data: numbers, trees, text and links, drawn by the Console. They appear under 📋 Pages in the menu.",
         writes: "Turning this off hides optional boards and pauses daily follow-up. Goals stays visible." },
+      compact: { label: "📱 Compact phone header",
+        desc: "On a phone, AI usage, search and the filter become icons on one header row, the filter icon opens the filter and chip bars, and the capture box shows one line until tapped. The list keeps more of the screen.",
+        writes: "Turn this off to return to the full header." },
       nostore: "This deployment has no settings store, so it cannot be switched here.",
       saved: (name, v) => `${name}: ${v ? "on" : "off"}`,
     },
@@ -37,6 +41,9 @@ window.ConsoleDevPreview = (() => {
       boards: { label: "🧩 差し込みページ",
         desc: "セッション・スクリプト・定期ジョブがデータとして送ったページ（数字・木・文章・リンク）を、Console の部品で表示します。メニューの「📋 ページ」に並びます。",
         writes: "オフにすると追加のページが非表示になり、毎日の確認が一時停止します。目標画面は引き続き使えます。" },
+      compact: { label: "📱 スマホのヘッダーを詰める",
+        desc: "スマホで、AI使用量・本文検索・絞り込みを見出しの1行のアイコンにまとめます。絞り込みアイコンで絞り込み欄とチップを開き、新規入力欄はタップするまで1行にします。一覧を広く使えます。",
+        writes: "オフにすると元の表示に戻ります。" },
       nostore: "この環境には設定の保存先がないため、ここでは切り替えられません。",
       saved: (name, v) => `「${name}」を${v ? "オン" : "オフ"}にしました`,
     },
@@ -51,6 +58,11 @@ window.ConsoleDevPreview = (() => {
   const known = () => FEATURES.filter((f) => status[f.key]);
 
   const valid = (s) => s && typeof s.enabled === "boolean" ? s : null;
+  // The compact phone header lives in CSS (mobile.css) under this class; usage.js redraws on the event.
+  function compact() {
+    document.documentElement.classList.toggle("phone-compact", Boolean(status.compact?.enabled));
+    window.dispatchEvent(new Event("console-phone-compact-change"));
+  }
 
   async function load() {
     if (loading) return loading;
@@ -64,6 +76,7 @@ window.ConsoleDevPreview = (() => {
         if (answer) status = { ...status, [f.key]: answer };
       }));
       loading = null;
+      compact();
       if (wasEnabled !== Boolean(status.kanban?.enabled) && typeof renderList === "function") renderList();
       if (!before && known().length && typeof renderNav === "function") renderNav();
     })();

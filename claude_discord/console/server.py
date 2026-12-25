@@ -58,7 +58,7 @@ from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
 from .board import DONE_KEEP_DAYS, SessionInfo, ThreadSnapshot, build_board, trim_done
 from .board_delta import BoardVersions, Digests, digest_signature, item_digests
-from .board_preview import BOARDS, KANBAN, PreviewRoutes
+from .board_preview import BOARDS, COMPACT_PHONE, KANBAN, PreviewRoutes
 from .cli_login import CliLogin, login_commands
 from .cli_login_routes import CliLoginRoutes
 from .codex_compact import CompactError, compact_codex_session
@@ -98,6 +98,7 @@ from .night_desk import NightDesk
 from .night_routes import NightRoutes
 from .night_shift import NightShift
 from .note_ask import NoteAskRoutes
+from .note_delivery import NoteDelivery
 from .oidc import OidcClient, OidcConfig, provider_name
 from .pages import PageRoutes, register_actions
 from .parent_mode_routes import ParentModeRoutes
@@ -115,6 +116,7 @@ from .reviews import ReviewRoutes
 from .search import SearchRoutes
 from .secretary import SecretaryEventRepository, SecretaryRoutes, apply_deferrals, build_secretary
 from .shared_runs import SharedRuns
+from .social_settings import SocialSettingsRoutes
 from .starter import OPENING_MESSAGES, started_by
 from .surface import apply_outcome
 from .switches import SwitchRoutes
@@ -159,6 +161,7 @@ WorkspaceState = tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]
 if TYPE_CHECKING:
     from claude_code_core.account_router import AccountRouter
 
+    from ..crash_recovery import InflightTracker
     from ..database.decision_repo import DecisionRequest, DecisionRequestRepository
     from ..ext.api_server import ApiServer
     from .host import ConsoleSessionHost
@@ -452,6 +455,8 @@ class ConsoleServer:
         self._followup: CompletionFollowup | None = None
         self._vault: Vault | None = None
         self._note_index: NoteIndex | None = None
+        #: Note updates still on their way into the notes folder.
+        self.note_delivery = NoteDelivery()
         self._workspace_index_cache: tuple[float, list[tuple[str, str]]] | None = None
         #: The model's priority and deadline guesses; None turns automatic triage off.
         self.triage = triage
@@ -566,7 +571,7 @@ class ConsoleServer:
         r.add_put(f"{API_PREFIX}/goals/config", goal_routes.config)
         # The goal tree is the default layout (ADR-0049). Its /goals/tree routes answer 404 while
         # the flat list is chosen. /preview/goal-tree keeps its old address for existing clients.
-        tree_routes = GoalTreeRoutes(self)
+        tree_routes = self.goal_tree_routes = GoalTreeRoutes(self)
         r.add_get(f"{API_PREFIX}/preview/goal-tree", tree_routes.preview_read)
         r.add_post(f"{API_PREFIX}/preview/goal-tree", tree_routes.preview_change)
         r.add_get(f"{API_PREFIX}/goals/tree", tree_routes.read)
@@ -609,6 +614,7 @@ class ConsoleServer:
         DecisionDefaultsRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
+        SocialSettingsRoutes(self._settings_repo, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         ParentModeRoutes(
             self._backend_settings,
             lambda item_id: self._command_key(item_id),
@@ -631,7 +637,11 @@ class ConsoleServer:
         kanban = PreviewRoutes(KANBAN, self._settings_repo, lambda req: req[IDENTITY])
         r.add_get(f"{API_PREFIX}/preview/kanban", kanban.read)
         r.add_post(f"{API_PREFIX}/preview/kanban", kanban.change)
+        compact = PreviewRoutes(COMPACT_PHONE, self._settings_repo, lambda req: req[IDENTITY])
+        r.add_get(f"{API_PREFIX}/preview/compact-phone", compact.read)
+        r.add_post(f"{API_PREFIX}/preview/compact-phone", compact.change)
         r.add_get(f"{API_PREFIX}/pages/{{slug}}/board", self.providers.read)
+        r.add_get(f"{API_PREFIX}/goals/attention", self.providers.attention)
         SwitchRoutes(self.api, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         self.review_routes = ReviewRoutes(self, IDENTITY)
         self.review_routes.register(r, API_PREFIX)
@@ -642,6 +652,9 @@ class ConsoleServer:
         )
         r.add_post(
             f"{API_PREFIX}/items/{{item_id}}/decisions/{{request_id}}/defer", self.defer_request
+        )
+        r.add_post(
+            f"{API_PREFIX}/items/{{item_id}}/decisions/{{request_id}}/later", self.later_request
         )
         NightRoutes(self, IDENTITY).register(r, API_PREFIX)
         PushRoutes(self, IDENTITY).register(r, API_PREFIX)
@@ -946,8 +959,13 @@ class ConsoleServer:
         return self._note_index
 
     async def _records_loop(self) -> None:
+        released = False
         while True:
             try:
+                if not released:
+                    # Goal reviews filed under a project before they were kept apart.
+                    await self.goal_tree_routes.check.release_bindings()
+                    released = True
                 await self.bind_recorded()
             except Exception:
                 logger.exception("console: Workspace record pass failed")
@@ -978,6 +996,7 @@ class ConsoleServer:
         if not fresh:
             return 0
         entries = (await asyncio.to_thread(self.workspace.snapshot))["entries"]
+        lineage = await self._lineage()
         bound_count = 0
         for record in fresh:
             hit = await asyncio.to_thread(
@@ -991,9 +1010,16 @@ class ConsoleServer:
             if hit is None:
                 continue
             path, file = hit
+            item_id = thread_item_id(record.thread_id)
             try:
+                if path is None:
+                    # Work across many projects: what it was bound to by its writes is wrong.
+                    current = await self.work_repo.get(item_id)
+                    if current is not None and current.workspace_source == "recorded":
+                        await self.work_repo.unbind_workspace(item_id, inherited_by=lineage)
+                    continue
                 bound = await self.work_repo.bind_workspace(
-                    thread_item_id(record.thread_id), path, "recorded", f"record:{file}"
+                    item_id, path, "recorded", f"record:{file}"
                 )
             except WorkItemError:
                 continue
@@ -1255,7 +1281,7 @@ class ConsoleServer:
         return repo, thread, rid
 
     async def defer_request(self, request: web.Request) -> web.Response:
-        """Persist a per-card Later/Restore action without sending a reply."""
+        """Persist a per-card Hold/Restore action without sending a reply."""
         body, err = await self._json(request)
         if err:
             return err
@@ -1267,6 +1293,14 @@ class ConsoleServer:
         repo, thread, rid = target
         changed = await repo.defer(thread, rid, deferred=body["deferred"])
         return web.json_response({"changed": changed})
+
+    async def later_request(self, request: web.Request) -> web.Response:
+        """Move this card to the end of its list; nothing is answered or hidden."""
+        target = await self._decision_target(request)
+        if isinstance(target, web.Response):
+            return target
+        repo, thread, rid = target
+        return web.json_response({"changed": await repo.postpone(thread, rid)})
 
     async def dismiss_request(self, request: web.Request) -> web.Response:
         """Dismiss this exact card without replying or changing the thread's state."""
@@ -3150,6 +3184,7 @@ async def _build_session_host(
         account_router=getattr(bot, "account_router", None),
         attention_recorder=_attention_recorder(api_server),
         events=_event_bus(bot),
+        inflight=_inflight_tracker(bot),
         work_repo=work_repo,
     )
     # The wait watcher resumes a conversation after CI; it finds this one here.
@@ -3198,6 +3233,16 @@ def _copy_finished(task: asyncio.Task[Any]) -> None:
     _BACKGROUND.discard(task)
     if not task.cancelled() and task.exception() is not None:
         logger.error("Ebi AI Console: copying Discord history failed", exc_info=task.exception())
+
+
+def _inflight_tracker(bot: Any) -> InflightTracker | None:
+    """The chat cog's record of running turns, which Console turns share."""
+    from ..crash_recovery import InflightTracker
+
+    get_cog = getattr(bot, "get_cog", None)
+    cog: Any = get_cog("ClaudeChatCog") if callable(get_cog) else None
+    tracker = getattr(cog, "inflight", None)
+    return tracker if isinstance(tracker, InflightTracker) else None
 
 
 def _event_bus(bot: Any) -> Any:

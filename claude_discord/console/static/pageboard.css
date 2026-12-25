@@ -197,3 +197,6 @@ a.pb-chip:hover, button.pb-chip:hover { border-color: var(--accent); }
 .goal-capture [data-section="report"] .pb-title { color:var(--text); font-size:16px; }
 .pb-dialog [data-section="pending"]:has(.pb-decisions):not(:has(.pb-decisions > *)) { display:none; }
 .goal-capture [data-section="report"] button.pb-chip { min-height:38px; padding:6px 10px; }
+
+/* The one step that moves a goal on stands out from Open and Later (ADR-0051). */
+[data-section="attention"] .pb-line:not(.pb-more-line) > .pb-main > button.btn:first-of-type { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }

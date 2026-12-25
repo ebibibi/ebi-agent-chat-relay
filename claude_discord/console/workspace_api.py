@@ -109,6 +109,8 @@ class WorkspaceRoutes:
         record = await repo.get(key)
         if record is None:
             return web.json_response({"notes": []})
+        root = self.server.workspace.root
+        pending = await asyncio.to_thread(self.server.note_delivery.pending, root)
         notes = await asyncio.to_thread(
             changed_notes,
             self.server.vault,
@@ -116,6 +118,7 @@ class WorkspaceRoutes:
             record.backend,
             record.created_at,
             await self.server.session_home(key, record.backend),
+            pending,
         )
         return web.json_response({"notes": notes, "since": record.created_at})
 

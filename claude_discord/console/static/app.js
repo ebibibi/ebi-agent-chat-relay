@@ -37,7 +37,7 @@ const I18N = {
     me: "Inbox", candidate: "Done?", ai: "Running / waiting", todo: "To do", idle: "Idle", recent: "Recent", goals: "🧭 Goals", tree: "Tree", snoozed: "Snoozed", done: "Done",
     filter: "Filter…", capture: "+ Write down work, Ctrl+Enter to add (c) — lines after the first become a note", capture_ai: "+ Write down work, Ctrl+Enter hands it to AI (c) — lines after the first become a note",
     social: "Post to social networks", social_settings: "Social destinations",
-    social_hint: "✏️ adds your own instructions for a network. Saved in this browser. The agent needs posting access to each network.",
+    social_hint: "✏️ adds your own instructions for a network. Saved for all your devices. The agent needs posting access to each network.",
     autostart: "AI starts right away", empty: "Nothing here. 🎉",
     activity: (n) => `⚙ Activity (${n})`, details: "Details",
     activity_hint: "Show or hide tool calls, status lines and automatic prompts",
@@ -95,7 +95,7 @@ const I18N = {
     me: "受信箱", candidate: "完了候補", ai: "実行中・再開待ち", todo: "やること", idle: "止まっている", recent: "更新順", goals: "🧭 目標", tree: "ツリー", snoozed: "スヌーズ中", done: "完了",
     filter: "絞り込み…", capture: "＋ 思いついた仕事を書いて Ctrl+Enter（c）。2行目以降はメモ", capture_ai: "＋ 思いついた仕事を書いて Ctrl+Enter → AIが着手（c）。2行目以降はメモ",
     social: "SNS群に投稿", social_settings: "SNS投稿先の設定",
-    social_hint: "✏️ で媒体ごとの指示を自由に書けます。このブラウザーに保存します。投稿には各SNSへの連携が必要です。",
+    social_hint: "✏️ で媒体ごとの指示を自由に書けます。設定は次回も、ほかの端末でもそのまま使えます。投稿には各SNSへの連携が必要です。",
     autostart: "AIがすぐ着手", empty: "ここには何もありません 🎉",
     activity: (n) => `⚙ 内部の動き（${n}）`, details: "詳細",
     activity_hint: "ツール実行・状態表示・自動プロンプトの表示／非表示",
@@ -207,6 +207,7 @@ function insertReplyTemplate(box, text, { includeDraft = false } = {}) {
 }
 
 function toast(msg) {
+  if (window.ConsolePress.saidFailure(msg)) return; // the line at the top says it, for longer
   const t = h("div", { class: "toast", role: "status", text: msg });
   showToast(t);
   setTimeout(() => t.remove(), 2600);
@@ -235,7 +236,20 @@ function placeToasts() {
 }
 
 // ---------------------------------------------------------------- api
-async function api(path, { method = "GET", body } = {}) {
+// A write that a press started shows a line until it settles (press.js); *quiet* is for
+// requests the person did not ask for, or whose own screen already shows the progress.
+async function api(path, options = {}) {
+  const { method = "GET", quiet = false } = options;
+  const job = method === "GET" || quiet ? null : window.ConsolePress.track();
+  try {
+    const data = await request(path, options);
+    // Reading the answer took time too: a press may have started since.
+    if (method === "GET" && window.ConsolePress.held()) await window.ConsolePress.released();
+    job?.ok();
+    return data;
+  } catch (err) { job?.fail(err.message); throw err; }
+}
+async function request(path, { method = "GET", body } = {}) {
   const headers = { Accept: "application/json" };
   // Token mode: the token the human entered once (passkey and Access sign-ins use cookies).
   const token = localStorage.getItem("token");
@@ -301,7 +315,7 @@ async function refresh() {
     // The signature is for one scope; switching scope must bring the whole list.
     if (allDone !== state.boardAllDone) state.boardSig = null;
     // Changes apply to the list this request was made from; another refresh may replace it meanwhile.
-    const base = state.items.slice();
+    const base = window.ConsoleLocal.serverItems(state.items);
     const data = await api(boardPath(allDone));
     // Requests overlap: an answer older than the list on screen would undo it.
     if (mine < boardShown) return;
@@ -342,6 +356,7 @@ async function refresh() {
     data.items = data.items.map((i) =>
       i.status === "idle" && i.awaiting_job && !i.running && !i.queued && !i.paused_at
         ? { ...i, status: "auto_resume" } : i);
+    data.items = window.ConsoleLocal.receive(data.items);
     state.items = data.items;
     state.byId = new Map(data.items.map((i) => [i.id, i]));
     window.ConsoleSlots.onBoard(data.items);
@@ -495,11 +510,14 @@ function ungroupedRows() {
   const shown = state.items.filter((i) => !isStanding(i) && matches(i) && !(hide && i.bucket === "done"));
   // The Workspace chips count the view before either filter; the status chips, after it.
   const WF = window.ConsoleWsFilter;
-  const inView = isWideView() ? shown : shown.filter((i) => i.bucket === state.view);
+  const everyList = ConsoleKanban.everyList();
+  const inView = everyList ? shown.filter((i) => ConsoleKanban.LISTS.includes(i.bucket))
+    : isWideView() ? shown : shown.filter((i) => i.bucket === state.view);
   const wsBar = WF.bar(inView);
   const items = WF.apply(shown);
   const SF = window.ConsoleStatusFilter;
-  const all = pinnedFirst(items);
+  const all = everyList
+    ? items.filter((i) => ConsoleKanban.LISTS.includes(i.bucket)).map((item) => ({ item, depth: 0 })) : pinnedFirst(items);
   const bar = SF.bar(all);
   if (ConsoleKanban.active()) return ConsoleKanban.rows(all, [window.ConsoleViews.bar(), wsBar, bar], strip);
   const rows = SF.active() ? pinnedFirst(SF.apply(items)) : all;
@@ -558,7 +576,7 @@ function treeRows(items) {
   const roots = kids.get(null) || [];
   const groups = new Map();
   for (const r of roots) {
-    const k = r.project || "";
+    const k = r.project || r.workspace_path || "";
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(r);
   }
@@ -835,6 +853,19 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
     h("span", { class: `pri p${item.priority}` + (item.priority_by === "ai" ? " ai" : ""),
     title: item.priority_by === "ai" ? T.ai_set : null, text: `P${item.priority}` })];
   side.push(dueLabel(item));
+  // A Kanban card has room for the two everyday moves; a running turn is stopped first, not finished.
+  // Done takes the children along, so a running child holds it back too. A standing feed is not work.
+  if (ConsoleKanban.active() && !item.running && !["done", "standing"].includes(item.bucket)) {
+    const family = window.ConsoleFinish.targets([item.id]);
+    const act = (cls, text, title, run) => h("button", { class: `btn card-${cls}`, type: "button", title, text,
+      onkeydown: (event) => { if (["Enter", " "].includes(event.key)) event.stopPropagation(); },
+      onclick: (event) => { event.stopPropagation(); run(); } });
+    side.push(h("span", { class: "card-actions" },
+      family.some((id) => state.byId.get(id)?.running) ? null
+        : act("finish", `✅ ${window.ConsoleFinish.label(family.length)}`, T.finish_hint, () => window.ConsoleFinish.finish(item.id)),
+      act("snooze", `💤 ${T.tomorrow}`, `${T.snooze}: ${T.tomorrow} 9:00`,
+        () => patch(item.id, { snoozed_until: snoozeTarget("tomorrow").toISOString() }))));
+  }
   if (pinId) side.push(h("span", { class: "pin-order" },
     ...[["first", pinFirst, "before", T.pin_first, "⇈"], ["up", pinPrevious, "before", T.pin_up, "↑"],
       ["down", pinNext, "after", T.pin_down, "↓"], ["last", pinLast, "after", T.pin_last, "⇊"]]
@@ -1394,9 +1425,20 @@ function closeItem() {
   if (window.ConsoleZen.onClose(state.open)) return;
   markSeen(state.open); state.open = null; render();
 }
-async function patch(id, changes) {
-  try { await api(`/items/${encodeURIComponent(id)}`, { method: "PATCH", body: changes }); toast(T.saved); await refresh(); }
-  catch (err) { toast(err.message); }
+// The change shows at once; a refusal puts it back (localchange.js).
+async function patch(id, changes, said = T.saved) {
+  const shown = window.ConsoleLocal.show(id, changes);
+  try {
+    await api(`/items/${encodeURIComponent(id)}`, { method: "PATCH", body: changes });
+  } catch (err) {
+    // The header is not redrawn while its select has the focus; let go so it shows the old value.
+    if (document.activeElement?.matches("select")) document.activeElement.blur();
+    shown.undo();
+    toast(err.message);
+    return;
+  }
+  toast(said);
+  await shown.saved(refresh);
 }
 // Every text box sends on Ctrl/Cmd+Enter; a plain Enter is always a newline.
 const isSendKey = (e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing;
@@ -1565,6 +1607,7 @@ async function capture(text) {
     if (files.length) body.files = files;
     const social = $("capture-social")?.checked ? window.ConsoleSocial : null;
     if (social) {
+      await social.ready();
       if (!social.targets().length) { social.edit(); return false; }
       if (!window.confirm(social.confirmText(files.length) + "\n\n" + text)) return false;
       const post = await social.request(text, files, window.ConsolePaste.prepareText);
@@ -1662,9 +1705,12 @@ function setLanguage(language) {
 }
 function wire() {
   $("social-settings").onclick = $("social-edit").onclick = window.ConsoleSocial.edit;
-  $("capture-social").onchange = e => {
+  $("capture-social").onchange = async e => {
+    if (!e.target.checked) return;
+    await window.ConsoleSocial.load();
     if (e.target.checked && !window.ConsoleSocial.targets().length) window.ConsoleSocial.edit();
   };
+  window.ConsoleSocial.migrate();
   $("language-select").value = LANG;
   $("language-select").addEventListener("change", e => setLanguage(e.target.value));
   $("filter").placeholder = T.filter;

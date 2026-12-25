@@ -174,3 +174,79 @@ def test_watcher_follows_a_session_into_its_pool_profile(tmp_path, monkeypatch):
     with moved.open("a", encoding="utf-8") as out:
         out.write(claude_line("Write", {"file_path": f"{VAULT}/Home/single-actions.md"}) + "\n")
     assert watcher.latest("abc-123", "claude", entries, profile) == ("Home", "single-actions.md")
+
+
+def test_writes_spread_over_many_projects_bind_to_none_of_them(tmp_path, monkeypatch):
+    monkeypatch.setattr(records_module, "ambient_home", lambda backend: tmp_path)
+    entries = [{"path": f"Work/P{n}"} for n in range(8)]
+    transcript = tmp_path / "projects" / "-x" / "abc-123.jsonl"
+    transcript.parent.mkdir(parents=True)
+
+    def write(*numbers: int) -> None:
+        with transcript.open("a", encoding="utf-8") as out:
+            for n in numbers:
+                out.write(claude_line("Edit", {"file_path": f"{VAULT}/Work/P{n}/log.md"}) + "\n")
+
+    watcher = RecordWatcher()
+    write(0, 1, 2, 3)
+    assert watcher.latest("abc-123", "claude", entries) == ("Work/P3", "log.md")
+    write(4)
+    assert watcher.latest("abc-123", "claude", entries) == (None, "log.md")
+    # A thread that mostly works in one project and touches others keeps that place.
+    write(4, 4, 4, 4)
+    assert watcher.latest("abc-123", "claude", entries) == ("Work/P4", "log.md")
+    # After a restart the transcript is read again from the start, with the same answer.
+    assert RecordWatcher().latest("abc-123", "claude", entries) == ("Work/P4", "log.md")
+
+
+async def test_a_spread_thread_loses_the_project_its_writes_gave_it(env, notes, monkeypatch):
+    env.console.workspace = Workspace(notes)
+    session = SimpleNamespace(
+        thread_id=11, session_id="aaa-1", backend="claude", last_used_at="2099-01-01 10:00:00"
+    )
+
+    class Sessions:
+        async def list_all(self, limit: int = 500) -> list[SimpleNamespace]:
+            return [session]
+
+    env.console.api.session_repo = Sessions()
+    repo = env.console.work_repo
+    place = "Work/Client/Website"
+    await repo.bind_workspace("t11", place, "recorded", "record:status.md")
+    # Children: one took the parent's place, one was filed on its own evidence.
+    await repo.update("t12", {"parent_id": "t11"})
+    await repo.bind_workspace("t12", place, "heuristic", "parent")
+    await repo.update("t13", {"parent_id": "t11"})
+    await repo.bind_workspace("t13", place, "recorded", "record:log.md")
+    monkeypatch.setattr(env.console.workspace_records, "latest", lambda *args: (None, "status.md"))
+    assert await env.console.bind_recorded() == 0
+    found = {i: await repo.get(i) for i in ("t11", "t12", "t13")}
+    assert found["t11"].workspace_path is None and found["t11"].workspace_source is None
+    assert found["t12"].workspace_path is None and found["t13"].workspace_path == place
+    # A person's choice is never undone.
+    await repo.bind_workspace("t11", place, "pinned")
+    session.last_used_at = "2099-01-02 10:00:00"
+    await env.console.bind_recorded()
+    assert (await repo.get("t11")).workspace_path == place
+
+
+async def test_goal_reviews_filed_under_a_project_are_released_once(env, notes):
+    env.console.workspace = Workspace(notes)
+    repo, check = env.console.work_repo, env.console.goal_tree_routes.check
+    place = "Work/Client/Website"
+    for scope, key in (("refresh:", "t21"), ("p:launch", "t22"), ("f:" + place, "t23")):
+        await check.checks.link(scope, key)
+        await repo.bind_workspace(key, place, "recorded", "record:status.md")
+    await check.checks.link("", "t24")
+    await repo.bind_workspace("t24", place, "pinned")
+    await repo.update("t25", {"parent_id": "t21"})
+    await repo.bind_workspace("t25", place, "heuristic", "parent")
+    assert await check.release_bindings() == 2
+    for key in ("t21", "t22"):
+        item = await repo.get(key)
+        assert (item.workspace_path, item.workspace_source) == (None, "pinned")
+        # What it writes later cannot file it again.
+        assert await repo.bind_workspace(key, place, "recorded", "record:log.md") is None
+    assert (await repo.get("t25")).workspace_path is None
+    assert (await repo.get("t23")).workspace_path == (await repo.get("t24")).workspace_path == place
+    assert await check.release_bindings() == 0

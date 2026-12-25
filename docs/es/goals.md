@@ -15,9 +15,30 @@ Un ritmo útil son diez minutos una vez por semana: mira qué objetivos han reci
 | Guardar, editar y marcar objetivos como alcanzados | ✅ | ✅ (edita la nota) |
 | Plan with AI, Talk to AI, conversaciones vinculadas | ✅ | ✅ |
 | Clasificar otras conversaciones bajo los objetivos | — | ✅ por tu elección, proyecto, principal o contexto |
+| Objetivos detenidos, fechas vencidas y el siguiente paso, sin IA | ✅ | ✅ también hitos, tareas y métricas |
 | Proporciones de 7 y 30 días, objetivos desatendidos | — | ✅ |
 | Revisión con IA de prioridades, árbol de objetivos e hitos | — | ✅ |
 | Necesita un plugin o un programador | No | No. Basta una carpeta de notas Markdown; [Ebi Workspace](../console.md#optional-ebi-workspace) puede proporcionarla |
+
+## Ver qué te necesita ahora
+
+**Goals that need you now** encabeza la pantalla Goals y aparece en el inicio de Secretary. Muestra hasta tres objetivos, por qué está ahí cada uno y un paso que lo hace avanzar. En la pantalla Goals, el resto está en **more**. Si filtras por área, esta sección se oculta. La lista sale de tus registros mediante reglas fijas. Nunca usa IA ni inicia trabajo por sí sola.
+
+| Qué detecta | Qué hace el primer botón |
+|---|---|
+| Venció la fecha límite del objetivo | Editar el objetivo |
+| Un hito ha superado su fecha, o un registro es más antiguo que sus conversaciones | Poner al día los registros del objetivo con IA, tras una confirmación. En la lista plana, un hito atrasado pide en su lugar un siguiente paso a la IA |
+| Una tarea está vencida | Ejecutarla, pedir los pasos o abrir su conversación |
+| Una conversación terminó, pero su tarea sigue pendiente | Marcar la tarea como terminada, sin IA |
+| Terminaron todas las conversaciones de un objetivo de la consola | Planificar el siguiente paso o marcar el objetivo como alcanzado |
+| Ninguna conversación vinculada avanzó en 14 días, o no se inició nada | Iniciar la siguiente tarea o pedir a la IA un siguiente paso. En un objetivo de la consola, abrir la conversación sin actividad o planificar con IA |
+| Falta la siguiente acción, los criterios de cumplimiento, el valor de una métrica o una fecha | Escribirlo o definirlo con la IA |
+
+Elige **Later** para aplazar un objetivo 7 días, o 30 días cuando falta algún dato o un registro está desactualizado. Vuelve antes si cambian sus fechas, tareas o conversaciones. Después de iniciar trabajo desde una tarjeta, pasan tres días antes de que el objetivo pueda aparecer de nuevo.
+
+Si tu carpeta de notas tiene una [cola de entrega](../workspace-delivery.md), la sección también indica cuántas actualizaciones de notas no han llegado, cuántas se detuvieron y necesitan revisión, y desde cuándo. Hasta que lleguen, esta pantalla muestra el texto anterior. Consulta esta información antes de volver a iniciar la misma actualización.
+
+Los hitos, las tareas y las métricas necesitan una nota de objetivos. Las dos comprobaciones que comparan las notas con las conversaciones también necesitan la disposición en árbol de objetivos. Las tareas vencidas tienen su propia lista en el inicio de Secretary, así que ese inicio no las incluye aquí.
 
 ## Abrir y configurar los objetivos
 
@@ -25,7 +46,7 @@ Elige **🧭 Goals** al principio del menú, pulsa **g → o** o visita `/#goals
 
 ### Empezar solo con la consola
 
-1. En **Console goals**, elige **＋ Add goal**. Escribe algo que quieras conseguir en meses o años y cómo sabrás que lo has logrado. Por ejemplo, «La informática de la oficina funciona sin mí» se cumple cuando «me tomo dos semanas libres y nadie tiene que llamarme».
+1. En **Console goals**, elige **＋ Add goal**. Escribe algo que quieras conseguir en meses o años, cómo sabrás que lo has logrado y, si quieres, una fecha límite. Por ejemplo, «La informática de la oficina funciona sin mí» se cumple cuando «me tomo dos semanas libres y nadie tiene que llamarme».
 
    ![El formulario Add goal: un título y cómo se ve el objetivo cumplido](../images/guide/en/goal-add.png)
 2. Elige **Save**. Cualquiera que use esta consola puede ver y editar estos objetivos. Guardar no inicia trabajo de IA. Vuelve a abrir Goals después de reiniciar para ver los mismos registros en la base de datos de configuración de la consola.
@@ -39,7 +60,7 @@ Elige **🧭 Goals** al principio del menú, pulsa **g → o** o visita `/#goals
 
    ![Talk to AI: escribe tu propia pregunta sobre el objetivo e inicia la conversación](../images/guide/en/goal-talk.png)
 
-   Despliega el objetivo (▸) para ver y volver a abrir sus conversaciones vinculadas.
+   Despliega el objetivo (▸) para ver y volver a abrir sus conversaciones vinculadas. La fila indica cuántas han terminado y señala si ha vencido la fecha límite. El recuento es actividad, no progreso: solo tú marcas el objetivo como alcanzado. Cuando un objetivo ya tiene una conversación vinculada, **Plan with AI** pasa a ser **Plan the next step with AI**. Proporciona a la nueva conversación los títulos de hasta diez conversaciones terminadas.
 
    ![Un objetivo desplegado muestra las conversaciones iniciadas desde él](../images/guide/en/goals-console-linked.png)
 4. Usa **Edit** para revisar el registro. Confirma **Mark achieved** cuando se cumplan los criterios. **Reopen** deshace ese cambio. Actualiza la página antes de reintentar una acción con datos desactualizados.
@@ -112,6 +133,8 @@ Con el [importador local opcional](../../examples/monthly/README.md), **Monthly 
 En el árbol de objetivos, elige **Reconcile all goals** en **AI review and next steps**. Confirma para iniciar la actualización. Abarca todos los objetivos, incluso los que oculta un filtro. La IA usa registros, conversaciones y repositorios para actualizar las notas del espacio de trabajo. Durante la actualización, elige **Open goals reconciliation** para seguir la misma conversación.
 
 Para limitar la actualización a un solo pilar, contexto o carpeta, elige **Update** en la fila correspondiente y confirma.
+
+Cuando algo requiere tu criterio, la IA tiene instrucciones de hacer como máximo cinco preguntas en una sola tarjeta de decisión, empezando por las que frenan más trabajo. Añade las demás a las notas del proyecto como tareas 🧑 con opciones y una recomendación. Asigna como máximo dos al mismo día, a partir de mañana, para que aparezcan con tu trabajo diario. La acción **Check** del árbol pregunta de la misma manera.
 
 ## Revisar las prioridades
 

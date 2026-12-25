@@ -187,7 +187,7 @@ class MyCog(commands.Cog):
 
 세션 마킹은 완전히 옵트인입니다 — `setup_bridge()`가 세션 데이터베이스를 초기화한 경우(기본값)에만 활성화됩니다. 활성화되면, 세션은 `--resume` 연속성으로 재개되므로 Claude Code가 중단된 지점에서 정확히 대화를 이어갈 수 있습니다.
 
-> **커버리지:** `AutoUpgradeCog`는 업그레이드로 트리거된 재시작을 커버합니다. *그 외 모든* 종료(`systemctl stop`, `bot.close()`, SIGTERM)의 경우, `ClaudeChatCog.cog_unload()`가 두 번째 자동 안전망을 제공합니다.
+> **커버리지:** `AutoUpgradeCog`는 업그레이드로 트리거된 재시작을 커버합니다. *그 외 모든* 종료(`systemctl stop`, `bot.close()`, SIGTERM)의 경우, `ClaudeChatCog.save_running_turns()`가 Discord 스레드와 Console 대화 모두에 두 번째 자동 안전망을 제공합니다. 크래시로 끊긴 턴은 별도로 복구됩니다. [런타임 안정성](../../runtime-reliability.md#turns-cut-off-by-a-crash)을 참고하세요.
 
 ## REST API
 
@@ -238,7 +238,7 @@ uv sync --extra api
 | DELETE | `/api/claims` | 클레임 해제(`resource`, `thread_id`, 선택적 `force=true`) |
 | POST | `/api/threads/{thread}/board-snapshot` | [이 스레드에 공유된 Console 목록](../../console.md#test-menu-navigation-with-local-data)을 루프백을 통해 한 번만 가져옵니다. 필요한 API 인증 정보와 함께 스레드의 `CCDB_BOARD_KEY`를 `X-Board-Key` 헤더에 담아 보냅니다. 로컬이 아닌 요청이거나 키가 유효하지 않으면 403을, 스냅샷이 없거나 만료되었거나 이미 사용된 경우 404를 반환합니다. |
 | POST | `/api/waits` | CI 실행 중 턴 종료. 검사 명령(`thread_id`, `argv`, `pending_exit_codes` 및/또는 `done_values`, 선택 사항 `interval_seconds`, `timeout_seconds`, `label`, `note`, `cwd`)을 등록하고 완료 판정, 시간 초과 또는 5회 연속 실패 시 스레드를 재개합니다. 생성 201, 같은 검사 대기 중 200, 한도 초과 429, 대기 꺼짐 503. [docs/waits.md](../../waits.md) 참조 |
-| GET | `/api/waits` | 활성 대기와 마지막 검사 결과(`thread_id` 선택 사항) |
+| GET | `/api/waits` | 활성 대기와 마지막 검사 결과(`thread_id` 선택 사항). `status=undeliverable`는 대신 끝났지만 결과가 어떤 대화에도 전달되지 못한 대기를 `delivery_error`의 사유와 함께 표시합니다. `active` 이외의 다른 `status`는 400. [전달되지 못한 대기](../../waits.md#undeliverable-waits) 참조 |
 | DELETE | `/api/waits/{id}` | 대기 취소(`thread_id` 지정 시 해당 스레드 소유인 경우만 가능) |
 | POST | `/api/threads/{thread_id}/message` | 한 세션에서 다른 세션으로 메시지 릴레이(`text`, `from_thread`, `mode`, `hop`) |
 | POST | `/api/threads/{thread_id}/candidate` | 스레드 종료를 제안해 완료 후보로 표시합니다(제목 앞에 `🏁` 추가, 멱등). 사람만 완료로 표시합니다. |

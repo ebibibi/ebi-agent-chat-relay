@@ -217,7 +217,7 @@ async def test_tree(console, notes, tmp_path, monkeypatch):
     monkeypatch.setattr(server, "_board_items", sample_items)
     sample = await (await console.get(URL + "/board?lang=ja", headers=AUTH)).json()
     sections = {s["id"]: s for s in sample["board"]["sections"]}
-    assert list(sections)[:4] == ["request", "report", "overview", "week"]
+    assert list(sections)[:5] == ["request", "attention", "report", "overview", "week"]
     assert "the client signs off" in str(sections["overview"])
     assert sections["week"]["fold"]
     assert sections["tree"]["fold"] and sections["summary"]["fold"]
@@ -941,7 +941,7 @@ async def test_console_goals(console, monkeypatch):
         assert response.status == 200
         actions = {a["id"]: a for a in (await response.json())["board"]["actions"]}
     edit = next(a for k, a in actions.items() if k.startswith("local-edit/"))
-    assert {f["id"]: f["initial"] for f in edit["form"]} == values
+    assert {f["id"]: f["initial"] for f in edit["form"]} == {**values, "due": ""}
     ai = next(a for k, a in actions.items() if k.startswith("local-ai/"))
     assert ai["confirm"]
     server.goal_ask.assert_not_called()
