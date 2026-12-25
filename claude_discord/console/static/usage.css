@@ -28,7 +28,8 @@ body > .app { flex: 1 1 0; min-height: 0; height: auto; }
 .u-be.alert { border-width: 2px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--err) 35%, transparent); }
 .u-be.alert .u-name::before { content: "⚠"; color: var(--err); }
 .u-be.alert.warn { box-shadow: 0 0 0 2px color-mix(in srgb, var(--u-warn) 35%, transparent); }
-.u-be.alert.warn .u-name::before { color: var(--u-warn); }
+/* Nearly used up: a yellow sign on the name wherever the block is shown, folded or not. */
+.u-be.warn .u-name::before { content: "⚠️"; }
 
 /* CLI sign-in (clilogin.js): a chip per CLI that is not signed in, and its dialog. */
 .cl-btn { font: inherit; font-size: 12px; padding: 1px 8px; border-radius: 5px; border: 1px solid var(--line);

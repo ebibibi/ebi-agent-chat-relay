@@ -73,6 +73,7 @@ for(const [width,height] of [[1280,800],[390,844]])test(`usage fold ${width}x${h
  assert.equal(await page.locator('#usage .u-be.alert .u-name').evaluate(e=>e.firstChild.textContent),'Antigravity');
  // Nearly used up is yellow; fully used up (or refused) is red.
  assert.match(await page.locator('#usage .u-be.alert').getAttribute('class'),/\bwarn\b/);
+ assert.equal(await page.locator('#usage .u-be.warn .u-name').evaluate(e=>getComputedStyle(e,'::before').content),'"⚠️"');
  agy=1;
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await page.waitForFunction(()=>document.querySelector('#usage .u-be.alert')?.classList.contains('hot'));
