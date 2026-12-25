@@ -212,3 +212,85 @@ test('Desktop can scroll across a tall board from the list edge without moving t
   await page.locator('.status-bar button').nth(1).click();
   assert.equal(await list.evaluate(el => el.scrollWidth), await list.evaluate(el => el.clientWidth));
 });
+
+test('A long due date sits under the card text instead of squeezing the title', async t => {
+  const {page, row} = await board(t);
+  await page.setViewportSize({width:1100,height:720});
+  await page.evaluate(() => {
+    Object.assign(state.items.find(item => item.id === 'b'), {
+      title: 'A long title that should use the full width of the card', due_at: new Date(Date.now() + 6 * 3600e3).toISOString()});
+    renderList();
+  });
+  const card = row('b');
+  const [main, side] = [await card.locator('.main').boundingBox(), await card.locator('.side').boundingBox()];
+  assert.ok(side.y >= main.y + main.height - 1, 'side column is below the text');
+  assert.ok(main.width > (await card.boundingBox()).width * 0.7, 'title keeps most of the card width');
+});
+
+test('Cards finish or snooze in one click, but a running card offers neither', async t => {
+  const {page, row, requests} = await board(t);
+  const patches = [];
+  await page.route('**/items/b', route => {
+    if (route.request().method() === 'PATCH') patches.push(route.request().postDataJSON());
+    return route.fulfill({json:{}});
+  });
+  await page.evaluate(() => { state.byId.get('d').running = true; renderList(); });
+  assert.equal(await row('d').locator('.card-finish, .card-snooze').count(), 0);
+  await row('b').locator('.card-snooze').click();
+  await page.waitForFunction(() => document.querySelector('.toast'));
+  assert.ok(new Date(patches[0].snoozed_until) > new Date());
+  await row('b').locator('.card-finish').click();
+  // A Workspace-bound card asks first, like the detail header's Done.
+  await page.locator('.handoff-dialog button', {hasText:'Confirm and finish'}).click();
+  await page.waitForFunction(() => state.byId.get('b')?.bucket === 'done');
+  assert.deepEqual(requests, ['b']);
+  assert.equal(await page.evaluate(() => state.open), null, 'a button does not open the card');
+  await page.evaluate(() => ConsoleKanban.controls()[0].node.querySelector('button').click());
+  assert.equal(await row('a').locator('.card-finish').count(), 0, 'the list keeps its rows as they were');
+});
+
+test('Section columns follow the sidebar lists, and a column selects all its cards', async t => {
+  const {page, selected} = await board(t);
+  await page.evaluate(() => {
+    for (const [id, bucket] of [['a', 'todo'], ['b', 'candidate'], ['c', 'todo'], ['d', 'ai']]) state.byId.get(id).bucket = bucket;
+    renderList();
+  });
+  await page.locator('.kanban-group button', {hasText:'Section'}).click();
+  const columns = page.locator('.kanban-column');
+  assert.deepEqual(await columns.evaluateAll(cols => cols.map(c => c.getAttribute('aria-label') || c.querySelector('ul').ariaLabel)),
+    ['Done?', 'Running / waiting', 'To do'], 'every work list, though the Idle list is open');
+  const todo = columns.nth(2);
+  await todo.locator('.kanban-select').click();
+  assert.deepEqual((await selected()).sort(), ['a', 'c']);
+  assert.equal(await todo.locator('.kanban-select').innerText(), 'Clear');
+  await todo.locator('.kanban-select').click();
+  assert.deepEqual(await selected(), []);
+});
+
+test('Done on a card names its family, waits for a running child and is not offered on a feed', async t => {
+  const {page, row, requests} = await board(t);
+  await page.evaluate(() => {
+    state.items.push({id:'lounge', title:'AI Lounge', thread_id:'lounge', status:'standing', bucket:'standing', priority:2});
+    state.byId.get('c').running = true; renderList();
+  });
+  assert.equal(await row('lounge').locator('.card-actions').count(), 0);
+  assert.equal(await row('a').locator('.card-finish').count(), 0, 'the child is still running');
+  assert.equal(await row('a').locator('.card-snooze').count(), 1);
+  await page.evaluate(() => { state.byId.get('c').running = false; renderList(); });
+  assert.equal(await row('a').locator('.card-finish').innerText(), '✅ Complete family (2)');
+  assert.deepEqual(requests, []);
+});
+
+test('Section columns keep the cards of a view that is not a work list', async t => {
+  const {page} = await board(t);
+  await page.evaluate(() => {
+    for (const [id, bucket] of [['a', 'todo'], ['b', 'done'], ['c', 'snoozed']]) state.byId.get(id).bucket = bucket;
+    renderList();
+  });
+  await page.locator('.kanban-group button', {hasText:'Section'}).click();
+  const cards = view => page.evaluate(name => { setView(name); return [...document.querySelectorAll('.kanban-column')]
+    .map(c => [c.querySelector('ul').getAttribute('aria-label'), ...[...c.querySelectorAll('.row')].map(r => r.dataset.itemId)]); }, view);
+  assert.deepEqual(await cards('done'), [['Done', 'b']]);
+  assert.deepEqual(await cards('snoozed'), [['Snoozed', 'c']]);
+  assert.deepEqual(await cards('todo'), [['To do', 'a'], ['Idle', 'd']]);
+});

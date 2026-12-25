@@ -510,11 +510,14 @@ function ungroupedRows() {
   const shown = state.items.filter((i) => !isStanding(i) && matches(i) && !(hide && i.bucket === "done"));
   // The Workspace chips count the view before either filter; the status chips, after it.
   const WF = window.ConsoleWsFilter;
-  const inView = isWideView() ? shown : shown.filter((i) => i.bucket === state.view);
+  const everyList = ConsoleKanban.everyList();
+  const inView = everyList ? shown.filter((i) => ConsoleKanban.LISTS.includes(i.bucket))
+    : isWideView() ? shown : shown.filter((i) => i.bucket === state.view);
   const wsBar = WF.bar(inView);
   const items = WF.apply(shown);
   const SF = window.ConsoleStatusFilter;
-  const all = pinnedFirst(items);
+  const all = everyList
+    ? items.filter((i) => ConsoleKanban.LISTS.includes(i.bucket)).map((item) => ({ item, depth: 0 })) : pinnedFirst(items);
   const bar = SF.bar(all);
   if (ConsoleKanban.active()) return ConsoleKanban.rows(all, [window.ConsoleViews.bar(), wsBar, bar], strip);
   const rows = SF.active() ? pinnedFirst(SF.apply(items)) : all;
@@ -850,6 +853,19 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
     h("span", { class: `pri p${item.priority}` + (item.priority_by === "ai" ? " ai" : ""),
     title: item.priority_by === "ai" ? T.ai_set : null, text: `P${item.priority}` })];
   side.push(dueLabel(item));
+  // A Kanban card has room for the two everyday moves; a running turn is stopped first, not finished.
+  // Done takes the children along, so a running child holds it back too. A standing feed is not work.
+  if (ConsoleKanban.active() && !item.running && !["done", "standing"].includes(item.bucket)) {
+    const family = window.ConsoleFinish.targets([item.id]);
+    const act = (cls, text, title, run) => h("button", { class: `btn card-${cls}`, type: "button", title, text,
+      onkeydown: (event) => { if (["Enter", " "].includes(event.key)) event.stopPropagation(); },
+      onclick: (event) => { event.stopPropagation(); run(); } });
+    side.push(h("span", { class: "card-actions" },
+      family.some((id) => state.byId.get(id)?.running) ? null
+        : act("finish", `✅ ${window.ConsoleFinish.label(family.length)}`, T.finish_hint, () => window.ConsoleFinish.finish(item.id)),
+      act("snooze", `💤 ${T.tomorrow}`, `${T.snooze}: ${T.tomorrow} 9:00`,
+        () => patch(item.id, { snoozed_until: snoozeTarget("tomorrow").toISOString() }))));
+  }
   if (pinId) side.push(h("span", { class: "pin-order" },
     ...[["first", pinFirst, "before", T.pin_first, "⇈"], ["up", pinPrevious, "before", T.pin_up, "↑"],
       ["down", pinNext, "after", T.pin_down, "↓"], ["last", pinLast, "after", T.pin_last, "⇊"]]
