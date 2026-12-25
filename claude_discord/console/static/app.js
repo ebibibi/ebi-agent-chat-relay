@@ -207,6 +207,7 @@ function insertReplyTemplate(box, text, { includeDraft = false } = {}) {
 }
 
 function toast(msg) {
+  if (window.ConsolePress.saidFailure(msg)) return; // the line at the top says it, for longer
   const t = h("div", { class: "toast", role: "status", text: msg });
   showToast(t);
   setTimeout(() => t.remove(), 2600);
@@ -235,7 +236,20 @@ function placeToasts() {
 }
 
 // ---------------------------------------------------------------- api
-async function api(path, { method = "GET", body } = {}) {
+// A write that a press started shows a line until it settles (press.js); *quiet* is for
+// requests the person did not ask for, or whose own screen already shows the progress.
+async function api(path, options = {}) {
+  const { method = "GET", quiet = false } = options;
+  const job = method === "GET" || quiet ? null : window.ConsolePress.track();
+  try {
+    const data = await request(path, options);
+    // Reading the answer took time too: a press may have started since.
+    if (method === "GET" && window.ConsolePress.held()) await window.ConsolePress.released();
+    job?.ok();
+    return data;
+  } catch (err) { job?.fail(err.message); throw err; }
+}
+async function request(path, { method = "GET", body } = {}) {
   const headers = { Accept: "application/json" };
   // Token mode: the token the human entered once (passkey and Access sign-ins use cookies).
   const token = localStorage.getItem("token");
@@ -301,7 +315,7 @@ async function refresh() {
     // The signature is for one scope; switching scope must bring the whole list.
     if (allDone !== state.boardAllDone) state.boardSig = null;
     // Changes apply to the list this request was made from; another refresh may replace it meanwhile.
-    const base = state.items.slice();
+    const base = window.ConsoleLocal.serverItems(state.items);
     const data = await api(boardPath(allDone));
     // Requests overlap: an answer older than the list on screen would undo it.
     if (mine < boardShown) return;
@@ -342,6 +356,7 @@ async function refresh() {
     data.items = data.items.map((i) =>
       i.status === "idle" && i.awaiting_job && !i.running && !i.queued && !i.paused_at
         ? { ...i, status: "auto_resume" } : i);
+    data.items = window.ConsoleLocal.receive(data.items);
     state.items = data.items;
     state.byId = new Map(data.items.map((i) => [i.id, i]));
     window.ConsoleSlots.onBoard(data.items);
@@ -1394,9 +1409,20 @@ function closeItem() {
   if (window.ConsoleZen.onClose(state.open)) return;
   markSeen(state.open); state.open = null; render();
 }
-async function patch(id, changes) {
-  try { await api(`/items/${encodeURIComponent(id)}`, { method: "PATCH", body: changes }); toast(T.saved); await refresh(); }
-  catch (err) { toast(err.message); }
+// The change shows at once; a refusal puts it back (localchange.js).
+async function patch(id, changes, said = T.saved) {
+  const shown = window.ConsoleLocal.show(id, changes);
+  try {
+    await api(`/items/${encodeURIComponent(id)}`, { method: "PATCH", body: changes });
+  } catch (err) {
+    // The header is not redrawn while its select has the focus; let go so it shows the old value.
+    if (document.activeElement?.matches("select")) document.activeElement.blur();
+    shown.undo();
+    toast(err.message);
+    return;
+  }
+  toast(said);
+  await shown.saved(refresh);
 }
 // Every text box sends on Ctrl/Cmd+Enter; a plain Enter is always a newline.
 const isSendKey = (e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing;

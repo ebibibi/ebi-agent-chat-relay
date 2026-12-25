@@ -551,6 +551,21 @@ button.family-link:hover { color: var(--accent); border-color: var(--accent); }
 .capture-status:empty { display: none; }
 .capture[aria-busy="true"] { opacity: .8; }
 .capture[aria-busy="true"] textarea { cursor: progress; }
+/* Every control looks pressed while it is held; press.js adds the ring and the line (#2441). */
+:is(button, summary, select, a[href], [role=button], .chip):active:not(:disabled) { filter: brightness(1.45); }
+.row:active:not(:has(:is(button, a, input, select, .tw):active)) { background: var(--line); }
+.press-ring { position: fixed; inset: auto; margin: 0; padding: 0; overflow: visible; pointer-events: none; z-index: 90;
+  border: 2px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 22%, transparent);
+  animation: press-ring .45s ease-out forwards; }
+@keyframes press-ring { 45% { opacity: 1; } to { opacity: 0; } }
+.press-status { position: fixed; inset: calc(env(safe-area-inset-top, 0px) + 8px) 0 auto; margin: 0 auto; padding: 0;
+  width: fit-content; max-width: min(560px, calc(100vw - 24px)); border: 0; background: none; color: var(--text);
+  overflow: visible; pointer-events: none; z-index: 90; display: grid; justify-items: center; gap: 6px; }
+.press-status > div { max-width: 100%; padding: 6px 14px; border: 1px solid var(--accent); border-radius: 999px;
+  background: var(--raise); box-shadow: 0 4px 16px rgb(0 0 0 / .35); font-size: 13px; overflow-wrap: anywhere; }
+.press-status > .press-fail { display: flex; align-items: center; gap: 10px; border-color: var(--err); border-radius: 8px; }
+.press-fail button { pointer-events: auto; flex: none; min-width: 32px; min-height: 32px; border: 0; border-radius: 6px;
+  background: var(--line); color: var(--text); }
 /* Send reacts on press: a pressed look at once, then "Sending…" until the server answers (#1715). */
 .reply-send:active:not(:disabled) { transform: scale(.96); filter: brightness(.9); }
 .reply-send[aria-busy="true"] { opacity: .75; cursor: progress; }

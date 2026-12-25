@@ -167,11 +167,12 @@
     } catch { /* offline: keep showing the last answer */ }
   }
 
+  const tickRender = () => window.ConsolePress.released().then(render);
   let poll = setInterval(load, POLL_MS);
-  let tick = setInterval(render, TICK_MS);
+  let tick = setInterval(tickRender, TICK_MS);
   document.addEventListener("visibilitychange", () => {
     clearInterval(poll); clearInterval(tick);
-    if (!document.hidden) { load(); poll = setInterval(load, POLL_MS); tick = setInterval(render, TICK_MS); }
+    if (!document.hidden) { load(); poll = setInterval(load, POLL_MS); tick = setInterval(tickRender, TICK_MS); }
   });
   window.addEventListener("resize", render);
   // A new default folds the strip around it, even if it was expanded.
