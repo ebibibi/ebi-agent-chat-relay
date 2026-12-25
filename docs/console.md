@@ -1556,7 +1556,7 @@ capture is kept in its note even when its title is shortened.
 The **🧭 Goals** view helps you check whether your daily work with agents serves what matters to
 you over months, years or a lifetime. It puts those outcomes on screen in your own words, and
 under each one the threads that work toward it. In **Console goals**, choose **＋ Add goal**,
-write the title and outcome and save it to the shared Console database. **Plan with AI**
+write the title and outcome, add a due date if you like and save it to the shared Console database. **Plan with AI**
 asks before starting a conversation. Review its results before marking the goal achieved.
 You can also connect an [Ebi Workspace](#optional-ebi-workspace) goals note. The two
 stores stay separate. See the [standalone guide](goals.md#start-with-console-alone).

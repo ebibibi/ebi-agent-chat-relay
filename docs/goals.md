@@ -22,19 +22,19 @@ A useful rhythm is ten minutes once a week: look at which goals got attention, c
 
 ## See what needs you now
 
-**Goals that need you now** leads the Goals screen and appears on the Secretary home. It names up to three goals, why each is there and one step that moves it on. The rest are under **more**. This list comes from your records by fixed rules. It never uses AI and never starts work by itself.
+**Goals that need you now** leads the Goals screen and appears on the Secretary home. It names up to three goals, why each is there and one step that moves it on. On the Goals screen, the rest are under **more**. Filtering by area hides this section. The list comes from your records by fixed rules. It never uses AI and never starts work by itself.
 
 | What it notices | What the first button does |
 |---|---|
 | The goal's due date passed | Edit the goal |
-| A milestone is past its date | Bring its records up to date with AI, after a confirmation |
+| A milestone is past its date, or a record is older than its conversations | Bring the goal's records up to date with AI, after a confirmation. In the flat list, a late milestone asks AI for a next step instead |
 | A task is overdue | Run it, ask for steps, or open its conversation |
 | A conversation finished but its task is still open | Mark the task done, without AI |
 | Every conversation of a Console goal finished | Plan the next step, or mark the goal achieved |
-| No linked conversation moved for 14 days, or nothing was started | Start the next task or ask AI for a next step |
+| No linked conversation moved for 14 days, or nothing was started | Start the next task or ask AI for a next step. For a Console goal, open the quiet conversation or plan with AI |
 | No next action, completion criteria, metric value or date | Write it, or work it out with AI |
 
-Choose **Later** to put a goal off for 7 days, or 30 days when something is only missing. It returns sooner if its dates, tasks or conversations change. After you start work from a card, the goal gets three days before it can appear again.
+Choose **Later** to put a goal off for 7 days, or 30 days when a detail is missing or a record is out of date. It returns sooner if its dates, tasks or conversations change. After you start work from a card, the goal gets three days before it can appear again.
 
 Milestones, tasks and metrics need a goals note. The two checks that compare notes with conversations also need the goal tree layout. Overdue tasks have their own list on the Secretary home, so that home leaves them out here.
 
@@ -58,7 +58,7 @@ Choose **🧭 Goals** at the top of the menu, press **g → o**, or visit `/#goa
 
    ![Talk to AI: write your own question about the goal and start the conversation](images/guide/en/goal-talk.png)
 
-   Expand the goal (▸) to see and reopen its linked conversations. The row counts how many finished. That is activity, not progress: only you mark the goal achieved. When they have all finished, **Plan the next step with AI** starts a conversation that knows what the earlier ones were about.
+   Expand the goal (▸) to see and reopen its linked conversations. The row counts how many finished and marks a due date that has passed. The count is activity, not progress: only you mark the goal achieved. Once a goal has a linked conversation, **Plan with AI** becomes **Plan the next step with AI**. It gives the new conversation the titles of up to ten finished ones.
 
    ![An expanded goal lists the conversations started from it](images/guide/en/goals-console-linked.png)
 4. Use **Edit** to revise the record. Confirm **Mark achieved** when the criteria are met. **Reopen** reverses that change. Refresh before retrying a stale action.
