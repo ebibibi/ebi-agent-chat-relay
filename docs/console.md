@@ -338,6 +338,10 @@ Deadline: before the deletion on 11/17
   (moves the card to the end of its list until something new happens in the thread),
   **⏸ Hold until tomorrow** (snoozes the item until 9:00 tomorrow; a snoozed item leaves these
   cards) and **✏️ Other instruction**.
+  - **🧭 Goals that need you now** — up to three goals that stopped, passed a date or miss
+    something, each with its reason, one step to take and **Later**. Found by rules, without AI.
+    It is the first section of [Goals](goals.md#see-what-needs-you-now)
+    ([ADR-0051](adr/0051-let-goals-say-what-needs-the-person.md)).
   - **🎯 Goal tasks** groups active goals' tasks by due date. Overdue work, today,
     the next seven days and later or undated work each have a separate list.
     Open an owner's preparation thread or mark the owner's work complete. For
@@ -1694,6 +1698,8 @@ Pins are unchanged: they order what you touch today; goals say what it is for.
 
 API: `GET /console/api/goals`, `POST /console/api/goals` (`revision` and `op`: `add`, `update`,
 `move`, `state`, `link`, `unlink`), `PUT /console/api/goals/config` (`note`, `limit`).
+`GET /console/api/goals/attention?lang=en|ja` answers the goals that need the person as a board
+with the Goals board's own actions.
 
 <a id="goal-tree-preview"></a>
 

@@ -98,9 +98,10 @@ async function converse() {
   });
 }
 
+const goalRow = () => page.locator('[data-node^="local/"]').filter({hasText: 'Clean install goal'});
+
 async function talkAboutGoal() {
-  const node = page.locator('[data-node^="local/"]').filter({hasText: 'Clean install goal'});
-  await node.getByRole('button', {name: 'Talk to AI'}).click();
+  await goalRow().getByRole('button', {name: 'Talk to AI'}).click();
   const dialog = page.locator('dialog.pb-dialog[open]');
   await dialog.locator('textarea').fill('What should I do first?');
   await dialog.getByRole('button', {name: 'Start conversation'}).click();
@@ -120,7 +121,11 @@ async function newestFeatures() {
     await dialog.locator('input').first().fill('Clean install goal');
     await dialog.locator('textarea').fill('The README works');
     await dialog.getByRole('button', {name: 'Save', exact: true}).click();
-    await page.getByText('Clean install goal', {exact: true}).waitFor();
+    await goalRow().waitFor();
+  });
+  await check('the goal asks for its first step without AI', async () => {
+    const card = page.locator('[data-section="attention"]').filter({hasText: 'Clean install goal'});
+    await card.getByRole('button', {name: 'Plan with AI'}).waitFor();
   });
   await check('a conversation starts from the goal', talkAboutGoal);
   await check('routines start paused, run once and can be enabled', async () => {
@@ -172,7 +177,7 @@ async function newestFeaturesKept() {
     const job = (await api('/automation/routines')).body.routines.find(row => row.id === 'goal-check');
     assert.ok(job.enabled && job.history.length);
     await visit('goals');
-    await page.getByText('Clean install goal', {exact: true}).waitFor();
+    await goalRow().waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem('socialLanguage:LinkedIn')), 'en+ja');
   });
 }

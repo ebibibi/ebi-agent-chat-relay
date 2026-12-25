@@ -207,6 +207,17 @@ class Runtime:
             return await self.server._page_routes.board(request)
         return await self.handle(request, request[IDENTITY])
 
+    async def attention(self, request):
+        """The goals that need the person now, for the Secretary home (ADR-0051). Its actions
+        are the Goals board's own and run through that board's action route."""
+        ctx = Context(self, self.builtin, "", "ja" if request.query.get("lang") == "ja" else "en")
+        try:
+            board = check_board(await self.providers[self.builtin].attention(ctx))
+        except Exception:
+            log.exception("Goal attention unreadable")
+            return _error("Could not read the goals", 500)
+        return signed_response({"board": board.body}, since=request.query.get("since"))
+
     async def handle(self, request, actor):
         slug = request.match_info["slug"]
         if not await self.available(slug):
