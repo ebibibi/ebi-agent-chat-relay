@@ -19,4 +19,7 @@
 @media (max-width: 700px) {
   .list-head .qa-launch { font-size: 12px; padding: 0 5px; min-height: 40px; }
   .qa-window { padding: 12px; max-height: 90dvh; }
+  .phone-compact .list-head:has(.qa-launch) { column-gap: 3px; }
+  .phone-compact .list-head .qa-launch { width: 44px; height: 44px; font-size: 0; }
+  .phone-compact .qa-launch::before { content: "AI?"; font-size: 15px; font-weight: 600; }
 }
