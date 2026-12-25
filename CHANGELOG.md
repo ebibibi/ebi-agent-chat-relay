@@ -51,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Antigravity (agy) says why it denied a tool.** When agy cannot honour the permission mode
+  (agy 1.6 drops `--mode auto` to auto-deny where AppArmor blocks its sandbox), its `warning:` line
+  from stderr now leads the denial notice and the relay log, instead of only advice to skip
+  permissions.
 - **A press always answers at once** in the Console: a ring where it landed, a line naming the
   button while its request is open, and a failure that stays readable. Pin, priority and similar
   changes show immediately and are put back if refused. A list refresh that arrived between press

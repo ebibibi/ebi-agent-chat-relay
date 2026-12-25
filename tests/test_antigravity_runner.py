@@ -246,6 +246,37 @@ class TestRun:
         assert "code 2" in (events[-1].error or "")
         assert "boom" in (events[-1].error or "")
 
+    async def test_denial_carries_agys_stderr_warning(self) -> None:
+        """agy 1.6 drops ``--mode auto`` to auto-deny without a sandbox, saying so on stderr."""
+        result = {
+            "event": "result",
+            "result": {
+                "conversation_id": CONVERSATION,
+                "status": "SUCCESS",
+                "response": "",
+                "denied_actions": [{"action": "command", "display_name": "Bash"}],
+            },
+        }
+        stderr = (
+            b"warning: --mode auto is not available: AppArmor restricts unprivileged user "
+            b"namespaces; continuing in the default mode.\n"
+            b"agy: no output produced\n"
+        )
+        process = StreamingProcess(
+            stdout_lines=[json.dumps(result).encode() + b"\n"], stderr=stderr
+        )
+        events = await _collect(AntigravityRunner(permission_mode="auto"), process)
+        error = events[-1].error or ""
+        assert error.startswith("warning: --mode auto is not available")
+        assert "agy denied Bash" in error
+        assert "no output produced" not in error
+
+    async def test_success_does_not_wait_on_stderr(self) -> None:
+        lines = [(line + "\n").encode() for line in _lines("agy_turn_resumed.jsonl")]
+        process = StreamingProcess(stdout_lines=lines, stderr=b"warning: unrelated\n")
+        events = await _collect(AntigravityRunner(), process)
+        assert events[-1].error is None
+
 
 class TestFactory:
     def test_create_backend_builds_the_runner(self) -> None:
