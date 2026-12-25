@@ -116,7 +116,7 @@
 - **[ボードページ](../console-pages.md#board-pages-development-preview)** — **🧪 Development preview → 🧩 Board pages** をオンにすると、
   エージェントやスクリプトが `PUT /api/pages/{slug}/board` で登録した JSON を、数値やツリー、テキスト、リンクとして表示できます。
 - **[かんばん表示](../console.md#kanban-layout-development-preview)** — **🧪 Development preview → Kanban** をオンにすると、
-  作業の一覧を状態・プロジェクト・目標ごとの列で表示できます。
+  作業の一覧を状態・セクション・プロジェクト・目標ごとの列で表示し、カードから作業を完了したりスヌーズしたりできます。
 - **[スマホ向けコンパクトヘッダー](../console.md#compact-phone-header-development-preview)** — **🧪 Development preview → 📱 Compact phone header** をオンにすると、
   スマートフォンの画面で一覧を表示できる範囲が広がります。
 
