@@ -156,7 +156,8 @@ window.ConsoleReview = (() => {
       h("div", { class: "review-title" }, h("strong", { text: deck?.title || L().heading }),
         progress ? h("span", { class: "dim review-progress", text: progress }) : null),
       deck && deck.state === "open"
-        ? h("button", { type: "button", class: "btn review-withdraw", text: L().withdraw, onclick: withdraw })
+        ? h("button", { type: "button", class: "btn review-withdraw", text: L().withdraw, disabled: sending ? true : null,
+          onclick: withdraw })
         : null,
       deck && deck.state === "open" && !ending
         ? h("button", { type: "button", class: "btn review-early", text: L().send_early, disabled: answers.length ? null : true,
@@ -320,16 +321,22 @@ window.ConsoleReview = (() => {
   }
 
   async function withdraw() {
-    if (!deck || !window.confirm(L().withdraw_confirm)) return;
+    if (!deck || sending || !window.confirm(L().withdraw_confirm)) return;
     const id = deck.id;
+    sending = true; draw();
     try {
       await api(`/reviews/${encodeURIComponent(id)}/withdraw`, { method: "POST", body: {} });
-    } catch (err) { toast(err.message); return; }
+    } catch (err) {
+      toast(err.message);
+      // Answered or withdrawn elsewhere (409): show what the deck is now.
+      if (deck?.id === id) show(id);
+      return;
+    }
     decks = decks.filter((d) => d.id !== id);
     localStorage.removeItem(saveKey(id));
-    close();
+    if (deck?.id === id) close();
   }
-    function openSheet(kind) { sheet = kind; draw(); }
+  function openSheet(kind) { sheet = kind; draw(); }
 
   function sheetView(c) {
     const previous = answers.find((a) => a.card_id === c.id);

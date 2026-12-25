@@ -1167,6 +1167,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | PATCH | `/console/api/switches/{slug}/{id}` | A person turns a switch on or off: `{value}`; the sign-in is recorded as `changed_by` |
 | GET | `/console/api/reviews/{deck_id}` | A [review deck](review-decks.md) (open decks come with every board as `reviews`) |
 | POST | `/console/api/reviews/{deck_id}/submit` | A person sends the deck's answers; they reach the thread as a reply |
+| POST | `/console/api/reviews/{deck_id}/withdraw` | A person drops an open deck without answering; the thread is not told (409 when it is no longer open) |
 | GET | `/console/api/reviews/files/{token}/{name}` | An image uploaded for a review card, inline |
 | GET / POST / PATCH / DELETE | `/console/api/places` | The managed list of places with open-item counts; add `{name}`, rename `{from, name}` (every item follows), delete `{name}` (items become doable anywhere) |
 | GET | `/console/api/items/{id}/live` | A console conversation's running turn: status, tool activity, the answer so far, whether it can be stopped |

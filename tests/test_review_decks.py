@@ -580,6 +580,31 @@ async def test_the_person_withdraws_a_deck_without_resuming_the_thread(console, 
     assert board["reviews"] == []
 
 
+async def test_an_answered_deck_cannot_be_withdrawn(console, repo) -> None:
+    client, _ = console
+    deck = await repo.put(THREAD, parse_deck(_deck()))
+    await repo.claim_submission(deck.id, {"ok": 1}, "owner")
+
+    resp = await client.post(f"/console/api/reviews/{deck.id}/withdraw", json={}, headers=WRITE)
+
+    assert resp.status == 409
+    assert (await repo.get(deck.id)).state == STATE_SUBMITTED
+
+
+async def test_an_open_deck_counts_against_automatic_completion(repo) -> None:
+    from types import SimpleNamespace
+
+    from claude_discord.ext.auto_complete_api import ApiCompletionHost
+
+    host = ApiCompletionHost(SimpleNamespace(decision_repo=None, review_repo=repo))
+    deck = await repo.put(THREAD, parse_deck(_deck()))
+    await repo.put(THREAD + 1, parse_deck(_deck()))
+
+    assert await host.open_requests(THREAD) == 1
+    await repo.withdraw(THREAD, deck.id)
+    assert await host.open_requests(THREAD) == 0
+
+
 async def test_done_closes_the_threads_open_decks(console, repo) -> None:
     _, server = console
     deck = await repo.put(THREAD, parse_deck(_deck()))

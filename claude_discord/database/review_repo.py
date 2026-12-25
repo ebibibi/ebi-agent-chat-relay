@@ -1,8 +1,9 @@
 """Review decks: what a thread asked a person to look at, until it is answered (ADR-0030).
 
 One row per deck. A deck is *open* until the person sends it (``submitted``), the agent takes
-it back (``withdrawn``), or a newer deck with the same key replaces it (``replaced``). Rows are
-closed, never deleted, so the result stays readable after it was delivered.
+it back or the person drops it (``withdrawn``), or a newer deck with the same key replaces it
+(``replaced``). Rows are closed, never deleted, so the result stays readable after it was
+delivered.
 
 Images uploaded for decks live in ``review_files`` next to the database, kept by the same
 byte-checked store the Console pages use (images only).
@@ -219,7 +220,7 @@ class ReviewDeckRepository:
         )
 
     async def withdraw(self, thread_id: int, deck_id: str) -> bool:
-        """The agent takes back one of its open decks."""
+        """The agent takes back one of its open decks, or the person drops it."""
         async with sqlite_pool.connect(self._db_path) as db:
             cursor = await db.execute(
                 "UPDATE review_decks SET state = ?, closed_at = ?"

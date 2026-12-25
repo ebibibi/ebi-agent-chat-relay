@@ -119,8 +119,10 @@ class ReviewRoutes:
         deck = await repo.get(request.match_info["deck_id"])
         if deck is None:
             return _error("unknown review deck", 404)
-        withdrawn = await repo.withdraw(deck.thread_id, deck.id)
-        return web.json_response({"withdrawn": withdrawn})
+        if not await repo.withdraw(deck.thread_id, deck.id):
+            return _error("this deck was answered or withdrawn meanwhile", 409)
+        logger.info("console: review deck %s withdrawn by the person", deck.id)
+        return web.json_response({"withdrawn": True})
 
     async def file(self, request: web.Request) -> web.StreamResponse:
         repo = self._repo()

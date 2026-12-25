@@ -157,6 +157,7 @@ runBrowser(async browser => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     let state = 'open';
+    let answeredElsewhere = true;
     const withdrawn = [];
     await routeConsole(page, async (route, {request, url}) => {
       let data = {};
@@ -166,6 +167,10 @@ runBrowser(async browser => {
       } else if (url.pathname.endsWith(`/reviews/${deck.id}`)) data = {deck: {...deck, state}};
       else if (url.pathname.endsWith(`/reviews/${deck.id}/withdraw`)) {
         assert.equal(request.headers()['x-console-request'], '1');
+        if (answeredElsewhere) {
+          state = 'submitted';
+          return route.fulfill({status: 409, contentType: 'application/json', body: JSON.stringify({error: 'answered meanwhile'})});
+        }
         withdrawn.push(deck.id); state = 'withdrawn';
         data = {withdrawn: true};
       } else if (url.pathname.endsWith(`/reviews/${deck.id}/submit`)) throw new Error('withdraw must not submit');
@@ -174,6 +179,17 @@ runBrowser(async browser => {
     await page.goto('http://console.test/');
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem('lang', 'ja'); localStorage.setItem('token', 'test-token'); });
     await page.reload();
+    await page.evaluate((id) => { location.hash = `#review/${id}`; }, deck.id);
+    await page.locator('.review-card').waitFor();
+    if (shots) await page.screenshot({path: `${shots}/5-withdraw.png`});
+    // Answered on another device meanwhile: the panel shows that instead of pretending.
+    page.once('dialog', (d) => d.accept());
+    await page.locator('.review-withdraw').click();
+    await page.locator('.review-note').waitFor();
+    assert.equal(await page.locator('.review-withdraw').count(), 0);
+    assert.deepEqual(withdrawn, []);
+    state = 'open'; answeredElsewhere = false;
+    await page.locator('.review-close').click();
     await page.evaluate((id) => { location.hash = `#review/${id}`; }, deck.id);
     await page.locator('.review-card').waitFor();
     page.once('dialog', (d) => d.accept());

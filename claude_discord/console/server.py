@@ -1313,7 +1313,7 @@ class ConsoleServer:
         return web.json_response({"closed": closed})
 
     async def _close_finished_cards(self, item_id: str) -> None:
-        """Done closes the item's open cards and review decks, as the 🏁/✅ markers do (#1478).
+        """Done closes the item's open cards, as the 🏁/✅ markers do (#1478), and review decks.
 
         Without this, a card outlived the thread the person finished and came back the moment
         anything touched that thread again; an open deck stayed in the menu for good.

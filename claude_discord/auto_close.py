@@ -233,7 +233,7 @@ def evaluate_close(policy: AutoClosePolicy, closure: Closure, facts: CloseFacts)
     if facts.active_waits:
         reasons.append("the thread has an active wait")
     if facts.open_requests:
-        reasons.append("the thread has an open decision request")
+        reasons.append("the thread has an open decision request or review deck")
     reasons.extend(f"child thread {c} is not finished" for c in facts.unfinished_children)
     eligible = not reasons
     return CloseVerdict(
