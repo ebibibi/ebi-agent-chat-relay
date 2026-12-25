@@ -5,20 +5,21 @@ body > .app { flex: 1 1 0; min-height: 0; height: auto; }
 .usage { display: flex; flex: none; align-items: center; gap: 8px; padding: 5px 10px; background: var(--panel);
   border-bottom: 1px solid var(--line); overflow-x: auto; white-space: nowrap; font-size: 12px; scrollbar-width: none; }
 .usage::-webkit-scrollbar { display: none; }
+.usage { --u-warn: #e3b341; }
 .u-be { display: inline-flex; align-items: center; gap: 8px; padding: 2px 9px; border-radius: 6px;
   border: 1px solid var(--line); background: var(--bg); }
-.u-be.warn { border-color: color-mix(in srgb, var(--me) 55%, var(--line)); }
-.u-be.hot, .u-be.out { border-color: var(--err); background: color-mix(in srgb, var(--err) 12%, var(--bg)); }
+.u-be.warn { border-color: var(--u-warn); background: color-mix(in srgb, var(--u-warn) 12%, var(--bg)); }
+.u-be.hot { border-color: var(--err); background: color-mix(in srgb, var(--err) 12%, var(--bg)); }
 .u-name { font-weight: 700; display: inline-flex; gap: 4px; align-items: baseline; }
 .u-prof { color: var(--dim); font-weight: 400; }
 .u-win { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
 .u-k, .u-rs, .u-note { color: var(--dim); }
 .u-bar { width: 44px; height: 6px; border-radius: 3px; background: var(--raise); overflow: hidden; }
 .u-bar i { display: block; height: 100%; background: var(--ai); }
-.u-win.warn .u-bar i { background: var(--me); }
+.u-win.warn .u-bar i { background: var(--u-warn); }
 .u-win.hot .u-bar i { background: var(--err); }
 .u-pct { min-width: 30px; text-align: right; font-weight: 600; }
-.u-win.warn .u-pct { color: var(--me); }
+.u-win.warn .u-pct { color: var(--u-warn); }
 .u-win.hot .u-pct { color: var(--err); }
 .u-out { color: var(--err); font-weight: 700; }
 .u-toggle { font: inherit; font-size: 12px; padding: 1px 8px; border-radius: 5px; border: 1px solid var(--line);
@@ -26,6 +27,8 @@ body > .app { flex: 1 1 0; min-height: 0; height: auto; }
 /* Folded (a phone, or the AI details folded): a non-default backend that is nearly used up stays out and stands out. */
 .u-be.alert { border-width: 2px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--err) 35%, transparent); }
 .u-be.alert .u-name::before { content: "⚠"; color: var(--err); }
+.u-be.alert.warn { box-shadow: 0 0 0 2px color-mix(in srgb, var(--u-warn) 35%, transparent); }
+.u-be.alert.warn .u-name::before { color: var(--u-warn); }
 
 /* CLI sign-in (clilogin.js): a chip per CLI that is not signed in, and its dialog. */
 .cl-btn { font: inherit; font-size: 12px; padding: 1px 8px; border-radius: 5px; border: 1px solid var(--line);
