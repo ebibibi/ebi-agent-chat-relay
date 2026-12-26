@@ -120,7 +120,9 @@ question first: **"what do I do now?"**
 - **Search, share, finish in bulk** — search inside conversations, copy thread links, and complete
   several threads at once (a parent completes its children too), or go through what agents
   believe is finished [one by one](docs/console.md#confirming-completion-candidates-one-by-one),
-  full screen, with a key or a swipe.
+  full screen, with a key or a swipe. Or
+  [let the AI check](docs/console.md#letting-the-ai-check-and-complete) stopped threads and
+  candidates: it completes the ones with nothing left and says what is left in the others.
 - **[Board pages](docs/console-pages.md#board-pages-development-preview)** — turn on
   **🧪 Development preview → 🧩 Board pages** to see numbers, trees, text and links
   that agents or scripts publish as JSON via `PUT /api/pages/{slug}/board`.

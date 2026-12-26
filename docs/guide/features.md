@@ -256,7 +256,7 @@ ln -s "$PWD/skills/relay-thread-manager" ~/.codex/skills/relay-thread-manager   
 
 Then ask a thread to "split this across three worker threads and report back".
 
-When a thread's work looks finished, the agent tells the user the thread can be closed and calls `POST /api/threads/{thread_id}/candidate` (the older `/done` does the same), which prefixes the title with **🏁** — a completion candidate. It is a proposal, not a verdict: only a human closes the work (✅, Done in the console), so an agent's guess never makes an unfinished request disappear from the list. A new human reply removes the marker automatically. `CCDB_CANDIDATE_THREAD_MARKER` changes `🏁` (empty disables the marker and the instruction); `CCDB_DONE_THREAD_MARKER` changes the human's `✅`.
+When a thread's work looks finished, the agent tells the user the thread can be closed and calls `POST /api/threads/{thread_id}/candidate` (the older `/done` does the same), which prefixes the title with **🏁** — a completion candidate. It is a proposal, not a verdict: by default a thread closes only when a human completes it (✅, Done in the console) or asks the Console to [let the AI check and complete](../console.md#letting-the-ai-check-and-complete) the finished ones, so the marker alone never makes an unfinished request disappear from the list. A new human reply removes the marker automatically. `CCDB_CANDIDATE_THREAD_MARKER` changes `🏁` (empty disables the marker and the instruction); `CCDB_DONE_THREAD_MARKER` changes the human's `✅`.
 
 Optionally, a candidate that comes with evidence (deliverables, verification, scope) can close itself once ccdb has checked that no wait, decision request or unfinished child thread remains — never because time passed, and never for sends, publications or payments. For a Git-backed Workspace, the [Vault check](../vault-guard.md) can also keep a candidate open. If a turn leaves new notes unsaved or undelivered, the same agent gets one automatic continuation to finish saving them. The conversation shows no Git warnings, and the candidate stays open until the notes are integrated. Auto-completion is off by default. See [Evidence-based auto-completion](../auto-complete.md).
 
@@ -415,6 +415,8 @@ An API-first triage screen on its own authenticated listener. The default **Focu
 To view a work list as columns by status, section, project or goal, turn on **🧪 Development preview → Kanban**. Section columns put the sidebar's work lists side by side. Mark work done or snooze it until 9:00 tomorrow from its card, or select a whole column to complete together. It is off by default, and dragging a card changes nothing. See [Kanban layout](../console.md#kanban-layout-development-preview).
 
 To give the list more of a phone screen, turn on **🧪 Development preview → 📱 Compact phone header**. AI usage, message search and the filter become icons on one header row, and the capture box shows one line until tapped. It is off by default, and wide screens are unchanged. See [Compact phone header](../console.md#compact-phone-header-development-preview).
+
+To clear stopped threads and completion candidates without opening each one, press **🤖 Let the AI check and complete**. The AI reads how each thread ended, completes those with nothing left and lists what is left in the others, with the next step. Running or waiting work and open decisions keep a thread open, and **Reopen** takes a completion back. See [Letting the AI check and complete](../console.md#letting-the-ai-check-and-complete).
 
 #### Goals: check that daily work serves what matters
 

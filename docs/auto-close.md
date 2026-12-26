@@ -1,7 +1,7 @@
 # Auto-close for routine threads, with a way back
 
 Evidence-based completion ([auto-complete.md](auto-complete.md)) closes a thread whose agent proves
-the work is over. Two kinds of thread never get that far and still wait for someone to press Done:
+the work is over. These kinds of thread never get that far and still wait for someone to press Done:
 
 | Kind | What it is | When it closes |
 |---|---|---|
