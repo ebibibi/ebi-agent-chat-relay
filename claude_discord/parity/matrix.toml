@@ -573,6 +573,14 @@ console = { status = "yes", via = "Development preview → Kanban, then List / K
 teams = { status = "gap", issue = 1838, reason = "Teams has no switch for the Console work list layout." }
 
 [[capability]]
+id = "drawio"
+title = "Edit a .drawio diagram and watch an agent's revision animate in place"
+area = "conversation"
+discord = { status = "gap", issue = 2505, reason = "Discord cannot embed the draw.io editor." }
+console = { status = "yes", via = "Development preview → draw.io diagrams (needs CONSOLE_DRAWIO_ORIGIN)" }
+teams = { status = "gap", issue = 2505, reason = "Teams cards cannot embed the draw.io editor." }
+
+[[capability]]
 id = "ai-tidy"
 title = "Have the AI read stopped threads and candidates and complete the finished ones"
 area = "conversation"

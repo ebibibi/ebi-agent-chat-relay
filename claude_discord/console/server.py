@@ -83,6 +83,7 @@ from .decision_cleanup import DecisionReviewer
 from .decision_defaults import DecisionDefaulter
 from .decision_defaults_routes import DecisionDefaultsRoutes
 from .deliverables import DeliverableCollector
+from .drawio import DRAWIO, Diagrams, editor_origin
 from .files import resolve_file
 from .finder import Agent, FinderRoutes, finder_agent
 from .front_door import FrontDoorConfig, install_front_door
@@ -636,6 +637,14 @@ class ConsoleServer:
         self.goal_ask: Any = None
         self.providers = pull_boards.Runtime(self, tree_routes, workspace_routes, note_ask)
         board_slots.register(r, self, API_PREFIX, lambda req: req[IDENTITY])
+        self.drawio_origin = editor_origin()
+        if self.drawio_origin:
+            preview = PreviewRoutes(DRAWIO, self._settings_repo, lambda req: req[IDENTITY])
+            r.add_get(f"{API_PREFIX}/preview/drawio", preview.read)
+            r.add_post(f"{API_PREFIX}/preview/drawio", preview.change)
+            diagrams = Diagrams(self, self.drawio_origin)
+            r.add_get(f"{API_PREFIX}/drawio", diagrams.handle)
+            r.add_post(f"{API_PREFIX}/drawio", diagrams.handle)
         board_preview = PreviewRoutes(BOARDS, self._settings_repo, lambda req: req[IDENTITY])
         r.add_get(f"{API_PREFIX}/preview/boards", board_preview.read)
         r.add_post(f"{API_PREFIX}/preview/boards", board_preview.change)
@@ -710,6 +719,10 @@ class ConsoleServer:
     ) -> web.StreamResponse:
         response = await self._guarded(request, handler)
         for name, value in _SECURITY_HEADERS.items():
+            if name == "Content-Security-Policy" and self.drawio_origin:
+                value = value.replace(
+                    "frame-src 'self';", f"frame-src 'self' {self.drawio_origin};"
+                )
             response.headers.setdefault(name, value)
         _compress(request, response)
         return response
