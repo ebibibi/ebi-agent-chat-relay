@@ -76,8 +76,6 @@ async def ask_codex(
     command: str = "codex",
     model: str | None = None,
     timeout: float = ASK_TIMEOUT_SECONDS,
-    effort: str = "low",
-    env: Mapping[str, str] | None = None,
 ) -> str | None:
     """One ephemeral, read-only ``codex exec``; its final message, or None."""
     argv = resolve_cli_argv(command)
@@ -94,7 +92,7 @@ async def ask_codex(
         "--sandbox",
         "read-only",
         "-c",
-        f'model_reasoning_effort="{effort}"',
+        'model_reasoning_effort="low"',
         "-C",
         tempfile.gettempdir(),
     ]
@@ -107,7 +105,7 @@ async def ask_codex(
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env={**triage_env(), **(env or {})},
+            env=triage_env(),
             cwd=tempfile.gettempdir(),
         )
     except (OSError, ValueError) as exc:

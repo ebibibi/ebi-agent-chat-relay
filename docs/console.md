@@ -149,25 +149,23 @@ unchanged.
 
 The preview is off by default and applies to the whole deployment.
 
-### Ask AI: a short question without a thread (development preview)
+### Ask AI: a small chat window on a thread (development preview)
 
 Turn on **🧪 Development preview → Ask AI** to get an **Ask AI** button in the header and on an
 open thread. **Alt+Q** opens the same window anywhere in the Console.
 
-- Ask a short question and get one answer. Follow-ups carry the last four exchanges. Nothing is
-  stored: closing the window forgets it.
+- The first question starts an ordinary thread, as `POST /console/api/items` with `start` and
+  `ai` does, and the window shows that thread's messages as they arrive. Follow-ups are replies to
+  the same thread.
 - The button at the top of the window opens the usual [backend, model and effort
-  picker](#backend-model-and-effort). Claude, Codex, pi and agy can answer; `local` and `agui`
-  cannot. The browser remembers the choice, and the relay checks it on every question.
-- Each backend answers in one call with no session. Claude and agy may search the web and nothing
-  else (agy runs with its allow rules emptied and commands, files, MCP and URL execution denied);
-  Codex runs read-only and pi with `--no-tools`. A backend with an account pool uses the first
-  login with headroom, without pinning it.
-- **Continue in a thread** writes the exchange down as a new item and starts it with the chosen
-  AI pinned to that conversation.
+  picker](#backend-model-and-effort) for the next new thread: Claude, Codex, pi or agy. The browser
+  remembers the choice, and the relay checks it when the thread starts. Once the thread runs, its
+  AI is fixed.
+- Closing and reopening the window returns to the same thread (the browser remembers which).
+  **New question** starts over with another thread; **Open thread** shows it in the usual view.
 
-Off, the button and the shortcut are gone and `/console/api/quick-ask` answers 404. The preview is
-off by default and applies to the whole deployment.
+Off, the button and the shortcut are gone and `/console/api/quick-ask/ai` answers 404. The preview
+is off by default and applies to the whole deployment.
 
 ### AI details: folded behind one "🤖 Auto" line
 
@@ -1181,8 +1179,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/pages/{slug}/board` | What a [board page](console-pages.md#board-pages-development-preview) shows (`?since=<sig>`); 404 while the preview is off |
 | GET / POST | `/console/api/preview/boards` | Whether board pages are shown; `{"enabled": true}` turns them on |
 | GET / POST | `/console/api/preview/kanban` | Whether the Kanban layout is offered; `{"enabled": true}` turns it on |
-| GET / POST | `/console/api/preview/quick-ask` | Whether [Ask AI](#ask-ai-a-short-question-without-a-thread-development-preview) is offered; `{"enabled": true}` turns it on |
-| POST | `/console/api/quick-ask` | One answer to `{question, ai?, history?}` (`ai`: `{backend, model?, effort?}`, `history`: up to 4 `{question, answer}`); 404 while the preview is off |
+| GET / POST | `/console/api/preview/quick-ask` | Whether [Ask AI](#ask-ai-a-small-chat-window-on-a-thread-development-preview) is offered; `{"enabled": true}` turns it on |
 | GET | `/console/api/quick-ask/ai` | What the picker offers for `?backend=`; 404 while the preview is off |
 | GET / POST | `/console/api/preview/compact-phone` | Whether the [compact phone header](#compact-phone-header-development-preview) is used; `{"enabled": true}` turns it on |
 | PATCH | `/console/api/pages/{slug}/items/{key}` | A person moves an item to `open`, `done` or `skipped`, optionally with the `result_url` of the post |
