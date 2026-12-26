@@ -65,9 +65,12 @@ for (const width of [390, 1280]) test('draw.io edit, comment and animate at ' + 
   await page.waitForFunction(() => document.querySelector('.dio-dialog header span').textContent === 'Saved');
   assert.deepEqual(saved, {path:'demo.drawio', revision:'1', xml:'two'});
   await page.locator('.dio-main select').selectOption('api');
-  await page.locator('.dio-main input').fill('move right');
-  await page.locator('.dio-main form button').click();
-  await page.waitForFunction(() => document.querySelector('.dio-main input').value === '');
+  await page.locator('.dio-main textarea').fill('move right');
+  // Enter is a newline; Ctrl+Enter sends, as in every Console text box.
+  await page.locator('.dio-main textarea').press('Enter');
+  assert.equal(await page.locator('.dio-main textarea').inputValue(), 'move right\n');
+  await page.locator('.dio-main textarea').press('Control+Enter');
+  await page.waitForFunction(() => document.querySelector('.dio-main textarea').value === '');
   // Sending opens the thread beside the diagram; the toggle folds it away again.
   await page.locator('.dio-side #msgs', {hasText:'Moved it right.'}).waitFor();
   await page.waitForFunction(() => { const m = document.getElementById('msgs'); return m.scrollHeight > m.clientHeight && m.scrollHeight - m.scrollTop - m.clientHeight < 40; });

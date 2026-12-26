@@ -1,8 +1,9 @@
 .dio-dialog[open] { display:flex; flex-direction:column; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0; border:0; background:#172333; color:white; }
 .dio-dialog > header, .dio-main > form { display:flex; align-items:center; padding:8px; gap:8px; }
-.dio-dialog > header span, .dio-main input { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dio-dialog > header span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dio-main textarea { flex:1; min-width:0; resize:vertical; font:inherit; }
 .dio-main select { max-width:30%; }
-.dio-main input,.dio-main select { padding:8px; border-radius:6px; font-size:16px; }
+.dio-main textarea,.dio-main select { padding:8px; border-radius:6px; font-size:16px; }
 .dio-main > form { padding-bottom:max(8px,env(safe-area-inset-bottom)); }
 .dio-stage { position:relative; flex:1; min-height:0; }
 .dio-stage iframe,.dio-motion { position:absolute; inset:0; width:100%; height:100%; border:none; }

@@ -161,7 +161,9 @@ window.ConsoleDrawio = (() => {
     const stage = h("div", { class: "dio-stage" }, frame);
     const whole = () => h("option", { value: "", text: tr("図全体", "Diagram") });
     const select = h("select", { "aria-label": tr("対象", "Target") }, whole());
-    const input = h("input", { placeholder: tr("AI に変更を依頼", "Ask AI for a change"), required: true });
+    // Like every Console text box: Enter is a newline, Ctrl/Cmd+Enter sends.
+    const input = h("textarea", { rows: 1, placeholder: tr("AI に変更を依頼", "Ask AI for a change"), required: true,
+      onkeydown: e => { if (isSendKey(e)) { e.preventDefault(); form.requestSubmit(); } } });
     const submit = h("button", { class: "btn", text: tr("送信", "Send") });
     const form = h("form", { onsubmit: comment }, select, input, submit);
     // The thread beside the diagram is the Console's own detail pane, borrowed
