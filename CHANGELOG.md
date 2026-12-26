@@ -105,6 +105,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   permissions. Contributed by @hanaseleb (#2494, #2497).
 - **↗ Open** in the note viewer, and any link to a conversation or board inside a note, closes the
   note and shows what was opened. It used to open behind the note (#2332).
+- `ccdb start` without a `.env` file now also shows how to start only the Console
+  (`ccdb start --mode console`), which needs no `.env`. A missing `--env` file is reported as a
+  wrong path (#2369).
 - **📝 Note** under "From Ebi Workspace" opens the note from its beginning instead of scrolling to
   the task list. The task's line stays marked and **✏️ Edit** still starts there (#2332).
 - A decision card that arrives while you are at the end of a conversation stays in view with its
