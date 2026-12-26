@@ -217,6 +217,15 @@ class ConversationRepository:
                     out.setdefault(int(key), []).append((str(author), bool(is_bot), str(text)))
         return out
 
+    async def beginning(self, thread_key: int, limit: int) -> list[ConsoleMessage]:
+        """The first *limit* messages, oldest first (ordered like :meth:`history`)."""
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path,
+            "SELECT * FROM console_messages WHERE thread_key = ? ORDER BY created_at, id LIMIT ?",
+            (thread_key, limit),
+        )
+        return [_to_message(r) for r in rows]
+
     async def history(self, thread_key: int, limit: int) -> list[ConsoleMessage]:
         """The latest *limit* messages, oldest first."""
         rows = await sqlite_pool.fetch_rows(

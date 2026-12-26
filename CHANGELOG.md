@@ -127,6 +127,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The AI line above the reply box, the **Manager / this thread AI** button and the folded **🤖 Auto**
   summary always show the same backend, model and effort. Changing one used to leave the others on
   the old setting until the conversation was reopened. Contributed by @hanaseleb (#2489, #2488).
+- Replying in a Console conversation opened with `auto_start: false` gives the agent what was
+  posted there, as it does in a Discord thread. It used to get the reply alone. Both now label
+  the post as background, apart from your own message (#2388).
 
 ## [6.0.0] - 2026-12-21
 
