@@ -30,9 +30,10 @@ import logging
 import math
 import os
 import re
+import signal
 import tempfile
 import time
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -543,6 +544,22 @@ def triage_env() -> dict[str, str]:
     return {k: v for k, v in env.items() if not k.startswith("CCDB_CONSOLE")}
 
 
+async def stop_process(proc: asyncio.subprocess.Process) -> None:
+    """End a one-shot CLI and whatever it started (its own process group).
+
+    Killing only the CLI is not enough: a child that keeps the output open would leave the
+    caller waiting for it, and holding its slot, for good.
+    """
+    killpg = getattr(os, "killpg", None)  # not on Windows
+    if killpg is not None:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            killpg(proc.pid, signal.SIGKILL)
+    with contextlib.suppress(ProcessLookupError):
+        proc.kill()
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(proc.communicate(), 5)
+
+
 async def ask_model(
     prompt: str,
     *,
@@ -551,6 +568,7 @@ async def ask_model(
     timeout: float = ASK_TIMEOUT_SECONDS,
     web_search: bool = False,
     effort: str | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> str | None:
     """One ``claude -p`` call without hooks or settings. Only quick questions opt into search."""
     argv = resolve_cli_argv(command)
@@ -585,8 +603,9 @@ async def ask_model(
             prompt,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env=triage_env(),
+            env={**triage_env(), **(env or {})},
             cwd=tempfile.gettempdir(),
+            start_new_session=True,
         )
     except (OSError, ValueError) as exc:
         logger.warning("console triage: could not start %s: %s", command, exc)
@@ -594,16 +613,15 @@ async def ask_model(
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
     except TimeoutError:
-        with contextlib.suppress(ProcessLookupError):
-            proc.kill()
-        await proc.communicate()
+        await stop_process(proc)
         logger.warning("console triage: the model did not answer in %ss", timeout)
         return None
     if proc.returncode != 0:
-        if web_search:
-            return None
+        # The CLI reports some failures (a usage limit) on stdout only.
         logger.warning(
-            "console triage: exit %s: %s", proc.returncode, stderr.decode(errors="replace")[:300]
+            "console triage: exit %s: %s",
+            proc.returncode,
+            (stderr.strip() or stdout).decode(errors="replace")[:300],
         )
         return None
     return stdout.decode(errors="replace")

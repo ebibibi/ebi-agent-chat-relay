@@ -1,6 +1,9 @@
 """Ephemeral Console questions."""
 
+import asyncio
 import json
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -215,3 +218,52 @@ async def test_handoff_starts_with_the_chosen_ai(env, monkeypatch):
         key, "antigravity", "gemini-helium-low", None, None
     )
     assert len(env.runs) == 1
+
+
+async def test_claude_uses_the_pool_login_and_the_configured_command(monkeypatch):
+    from claude_code_core.account_pool import PoolConfig, ProfileSpec
+
+    pool = PoolConfig(backend="claude", profiles=(ProfileSpec(name="work", home="/w"),))
+    statuses = [SimpleNamespace(backend="claude", profile="work", unavailable_until=None)]
+    router = SimpleNamespace(pool_for=lambda b: pool, statuses=AsyncMock(return_value=statuses))
+    fake = AsyncMock(return_value="ok")
+    monkeypatch.setattr(quick_ask, "ask_model", fake)
+    monkeypatch.setenv("CCDB_CLAUDE_COMMAND", "/opt/claude")
+    await quick_ask.QuickAsk(lambda: router)._answer(TurnAI(backend="claude"), "Q")
+    assert fake.call_args.kwargs["env"] == {"CLAUDE_CONFIG_DIR": "/w"}
+    assert fake.call_args.kwargs["command"] == "/opt/claude"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell")
+async def test_a_timeout_ends_what_the_cli_started(monkeypatch, tmp_path):
+    """A child that keeps the output open must not hold one of the two slots for good."""
+    monkeypatch.setattr(quick_ask, "TIMEOUT", 0.3)
+    pid = tmp_path / "pid"
+    script = f"sleep 30 & echo $! > {pid}; wait"
+    answer = await asyncio.wait_for(quick_ask.run_once(["sh", "-c", script], "", {}), 5)
+    assert answer is None
+    await asyncio.sleep(0.2)
+    state = Path(f"/proc/{pid.read_text().strip()}/stat")
+    assert not state.exists() or state.read_text().split()[2] == "Z"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell")
+async def test_a_failed_search_call_leaves_a_reason_in_the_log(tmp_path, caplog):
+    cli = tmp_path / "claude"
+    cli.write_text("#!/bin/sh\necho 'usage limit reached'\nexit 1\n")
+    cli.chmod(0o755)
+    assert await quick_ask.ask_model("Q", command=str(cli), web_search=True) is None
+    assert "usage limit reached" in caplog.text
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell")
+async def test_an_older_pi_without_no_mcp_still_answers(tmp_path):
+    cli = tmp_path / "pi"
+    cli.write_text(
+        '#!/bin/sh\nfor a in "$@"; do\n'
+        '  [ "$a" = --no-mcp ] && { echo "Error: Unknown option: --no-mcp" >&2; exit 1; }\n'
+        'done\necho "$@"\n'
+    )
+    cli.chmod(0o755)
+    answer = await quick_ask.run_once(quick_ask.pi_argv(str(cli), TurnAI(backend="pi")), "Q", {})
+    assert answer is not None and "--no-tools" in answer and "--no-mcp" not in answer

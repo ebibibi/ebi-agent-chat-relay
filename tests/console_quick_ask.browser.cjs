@@ -143,3 +143,49 @@ for (const width of [390, 1440]) test('waiting shows the AI and seconds, lets th
   assert.equal(await input.inputValue(), 'Next?');
   assert.ok(await page.evaluate(() => document.activeElement === document.querySelector('.qa-window textarea')));
 });
+
+test('a long exchange still continues in a thread, and a busy relay says so', async t => {
+  const browser = await launchBrowser(t);
+  const page = await browser.newPage({viewport:{width:1440,height:844},locale:'en-US'});
+  page.setDefaultTimeout(6000);
+  const captures = [];
+  let status = 200, n = 0;
+  await routeConsole(page, (route,{request,pathname}) => {
+    let json = {};
+    if (pathname.endsWith('/board')) json = {items:[],slots:{},places:[]};
+    if (pathname.endsWith('/workspace')) json = {available:false,entries:[]};
+    if (pathname.endsWith('/preview/quick-ask')) json = {enabled:true,store:true};
+    if (pathname.endsWith('/api/quick-ask')) {
+      if (status !== 200) return route.fulfill({status, json:{error:'Busy'}});
+      n += 1;
+      json = {answer:`answer${n} ` + '😀'.repeat(3500)};
+    }
+    if (pathname.endsWith('/items') && request.method() === 'POST') {
+      const body = request.postDataJSON();
+      if (Array.from(body.note).length > 4000) return route.fulfill({status:400, json:{error:'note is too long'}});
+      captures.push(body);
+      json = {item:{id:'t42',thread_id:'42'}};
+    }
+    return route.fulfill({json});
+  });
+  await page.goto('http://console.test/?lang=en#focus');
+  await page.click('#quick-ask');
+  const input = page.locator('.qa-window textarea');
+  for (const q of ['First?', 'Second?']) {
+    await input.fill(q);
+    await input.press('Enter');
+    await page.locator('.qa-question', {hasText:q}).waitFor();
+    await page.locator('.qa-wait').waitFor({state:'detached'});
+  }
+  status = 429;
+  await input.fill('Third?');
+  await input.press('Enter');
+  await page.locator('.qa-error').waitFor();
+  assert.match(await page.locator('.qa-error').textContent(), /^Two questions are already being answered\. Try again in a moment\. \(\d+s\)$/);
+  await page.click('.qa-thread');
+  await page.waitForSelector('.qa-window', {state:'detached'});
+  assert.equal(captures.length, 1);
+  // The newest exchange is kept; what does not fit is said to be missing.
+  assert.match(captures[0].note, /Second\?[\s\S]*answer2/);
+  assert.match(captures[0].note, /omitted/);
+});

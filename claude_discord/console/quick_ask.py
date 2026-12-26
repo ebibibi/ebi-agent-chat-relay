@@ -2,13 +2,13 @@
 
 The AI is the one chosen with the Console's usual picker and validated like a screen AI
 (:func:`~claude_discord.turn_ai.parse_turn_ai`). Each backend answers in one call with no
-session to keep: Claude may use WebSearch, agy may search the web, Codex and pi get no tools.
+session to keep: Claude and agy may only search the web, pi gets no tools, and Codex runs in its
+read-only sandbox, where it can still read files on this machine.
 """
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import os
@@ -18,12 +18,14 @@ from typing import Any
 
 from aiohttp import web
 
+from claude_code_core.runner import resolve_cli_argv
+
 from ..backend_options import effort_levels
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
 from .board_preview import PreviewSwitch
 from .commands import model_choices
 from .http_helpers import error_response, json_object
-from .triage import ask_model, triage_env
+from .triage import ask_model, stop_process, triage_env
 from .triage_models import ask_codex
 
 logger = logging.getLogger(__name__)
@@ -43,6 +45,10 @@ AGY_SETTINGS = json.dumps(
         "trustedWorkspaces": [],
     }
 )
+#: Keeps pi from connecting MCP servers. A pi without the option refuses to start with it; the
+#: call is then made without it, where ``--no-tools`` still leaves no MCP tool.
+PI_NO_MCP = "--no-mcp"
+PI_UNKNOWN_NO_MCP = b"Unknown option: --no-mcp"
 PI_FLAGS = (
     "--no-tools",
     "--no-session",
@@ -50,7 +56,7 @@ PI_FLAGS = (
     "--no-skills",
     "--no-prompt-templates",
     "--no-context-files",
-    "--no-mcp",
+    PI_NO_MCP,
     "--no-approve",
 )
 
@@ -105,15 +111,21 @@ def agy_answer(stdout: str) -> str | None:
 
 async def run_once(argv: list[str], stdin: str, env: Mapping[str, str]) -> str | None:
     """Run one CLI call in a scratch directory; its stdout, or None on failure."""
+    prefix = resolve_cli_argv(argv[0])
+    if prefix is None:
+        logger.warning("quick ask: cannot start %s on this platform", argv[0])
+        return None
     with tempfile.TemporaryDirectory(prefix="ccdb-quick-ask-") as cwd:
         try:
             proc = await asyncio.create_subprocess_exec(
-                *argv,
+                *prefix,
+                *argv[1:],
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 env={**triage_env(), **env},
                 cwd=cwd,
+                start_new_session=True,
             )
         except (OSError, ValueError) as exc:
             logger.warning("quick ask: could not start %s: %s", argv[0], exc)
@@ -121,11 +133,11 @@ async def run_once(argv: list[str], stdin: str, env: Mapping[str, str]) -> str |
         try:
             stdout, stderr = await asyncio.wait_for(proc.communicate(stdin.encode()), TIMEOUT)
         except TimeoutError:
-            with contextlib.suppress(ProcessLookupError):
-                proc.kill()
-            await proc.communicate()
+            await stop_process(proc)
             logger.warning("quick ask: %s did not answer in %ss", argv[0], TIMEOUT)
             return None
+    if proc.returncode != 0 and PI_NO_MCP in argv and PI_UNKNOWN_NO_MCP in stderr:
+        return await run_once([arg for arg in argv if arg != PI_NO_MCP], stdin, env)
     if proc.returncode != 0:
         logger.warning(
             "quick ask: %s exit %s: %s",
@@ -222,6 +234,8 @@ class QuickAsk:
         if ai.backend == "claude":
             return await ask_model(
                 prompt,
+                command=os.getenv("CCDB_CLAUDE_COMMAND") or os.getenv("CLAUDE_COMMAND") or "claude",
+                env=env,
                 model=ai.model or "haiku",
                 timeout=TIMEOUT,
                 web_search=True,

@@ -164,10 +164,14 @@ open thread. **Alt+Q** opens the same window anywhere in the Console.
   cannot. The browser remembers the choice, and the relay checks it on every question.
 - Each backend answers in one call with no session. Claude and agy may search the web and nothing
   else (agy runs with its allow rules emptied and commands, files, MCP and URL execution denied);
-  Codex runs read-only and pi with `--no-tools`. A backend with an account pool uses the first
+  pi runs with `--no-tools`. Codex runs in its read-only sandbox: it changes nothing, but it can read
+  files on the relay's machine to answer. A backend with an account pool uses the first
   login with headroom, without pinning it.
 - **Continue in a thread** writes the exchange down as a new item and starts it with the chosen
-  AI pinned to that conversation.
+  AI pinned to that conversation. An exchange over 4,000 characters keeps its newest part and says
+  that some was omitted.
+- Two questions run at a time, and each gets 90 seconds. Closing the window does not stop a question
+  already asked.
 
 Off, the button and the shortcut are gone and `/console/api/quick-ask` answers 404. The preview is
 off by default and applies to the whole deployment.
