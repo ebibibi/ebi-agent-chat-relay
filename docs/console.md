@@ -1277,9 +1277,9 @@ slowest API calls of each.
   ends when its headers are sent. `loop` is the longest time the event loop was blocked meanwhile,
   by this request or by anything else in the process. An answer over 1 second is logged as a
   warning, at most once a minute per route.
-- **What is recorded:** numbers, the route pattern (`GET /items/{item_id}/messages`) and the name of a
-  built-in view. No titles, ids, addresses, query strings or content; a name that is not on the
-  list becomes `other`.
+- **What is recorded:** numbers, the route pattern (`GET /items/{item_id}/messages`), the name of a
+  built-in view and how the page was opened (`navigate`, `reload` or `back_forward`). No titles, ids,
+  addresses, query strings or content; a name that is not on the list becomes `other`.
 - **Where:** the last 500 page loads are in `console_page_loads.jsonl` beside the session database (a
   row inside it would make the Console rebuild its board). It never holds more than 1,000 lines and
   can be deleted while the relay is stopped. The server keeps the last 200 answers per route in
