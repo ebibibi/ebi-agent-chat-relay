@@ -430,3 +430,15 @@ test('Placements this browser holds are kept, and replaced when they change', {t
   await c.page.evaluate(() => refresh());
   assert.deepEqual(await placed(), ['t2']);
 });
+
+test('An answer dropped for another refresh does not claim the placements it brought', {timeout: 60000}, async (t) => {
+  const c = await openHome(t, home([]));
+  const placed = () => c.page.evaluate(() => Object.keys(ConsoleBoards.pages()[0].placements));
+  assert.deepEqual(await placed(), ['t1']);
+  c.placements = {t2: {node: 'n', reason: '', token: null}};
+  c.pagesSig = 'p2';
+  // The open item is not in the recent answer, so that answer is dropped and all are asked for.
+  await c.page.evaluate(() => { state.open = 'gone'; return refresh(); });
+  assert.deepEqual(c.asked.slice(-2).map((q) => q.pages), ['p1', 'p1']);
+  assert.deepEqual(await placed(), ['t2']);
+});

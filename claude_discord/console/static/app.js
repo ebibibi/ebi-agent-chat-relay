@@ -308,6 +308,13 @@ async function pollBoard() {
   try { await refresh(); } finally { if (pollStarted === mine) pollStarted = 0; }
 }
 let boardAsked = 0, boardShown = 0;
+// The signature is kept with the pages it describes: an answer that is dropped for another
+// refresh must not claim placements this browser never stored.
+function holdPages(data) {
+  state.pagesSig = data.pages_sig || null;
+  window.ConsoleBoards.onBoard(data.pages || []);
+}
+
 async function refresh() {
   let boardResponseReceived = false;
   const mine = ++boardAsked;
@@ -323,10 +330,7 @@ async function refresh() {
     // Requests overlap: an answer older than the list on screen would undo it.
     if (mine < boardShown) return;
     boardShown = mine;
-    if (data?.pages) {
-      data.pages = window.ConsoleBoards.withKept(data.pages, heldPages);
-      state.pagesSig = data.pages_sig || null;
-    }
+    if (data?.pages) data.pages = window.ConsoleBoards.withKept(data.pages, heldPages);
     if (data?.delta) {
       data.items = window.ConsoleBoardDelta.merge(base, data.delta);
       if (!data.items) { state.boardSig = ""; return refresh(); }
@@ -346,7 +350,7 @@ async function refresh() {
     // seconds is what makes a phone stutter. Relative times still tick once a minute.
     if (data.unchanged) {
       // A page that computes itself asks to be read again while the board stays the same.
-      if (data.pages) window.ConsoleBoards.onBoard(data.pages);
+      if (data.pages) holdPages(data);
       if (Date.now() - state.renderedAt >= STALE_RENDER_MS) { state.renderedAt = Date.now(); render(); }
       return;
     }
@@ -376,7 +380,7 @@ async function refresh() {
     if (initialBoard && state.view === "goals" && !state.open &&
         data.pages?.some(p=>p.kind==="board" && p.slug===initialBoard)) state.view=window.ConsoleBoards.keyOf(initialBoard);
     initialBoard=null;
-    window.ConsoleBoards.onBoard(data.pages || []);
+    holdPages(data);
     window.ConsoleSwitches.onBoard();
     window.ConsoleReview.onBoard(data.reviews || []);
     window.ConsoleFocus.setGuide(data.guide || null);
