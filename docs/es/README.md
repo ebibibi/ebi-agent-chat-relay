@@ -27,6 +27,7 @@
 - **⚙️ Programaciones integradas.** Abre **Automation** para ejecutar la [comprobación de coherencia de objetivos](../routines.md) una vez o cada día. No hace llamadas a modelos. Los operadores pueden registrar trabajos de confianza, y tú puedes ejecutarlos, pausarlos, revisar su historial y reintentarlos. [Guía](guide/automation.md#programaciones-integradas-en-la-console).
 - **📣 Destinos sociales por red.** Elige un idioma o dos en una misma publicación y añade tus propias instrucciones para cada red. [Guía](guide/features.md#publicar-en-redes-sociales-desde-la-captura-rápida).
 - **ℹ️ About this Console** muestra la versión en ejecución, las notas de la versión, la guía y el formulario de incidencias.
+  Dentro, **⏱ Load times** muestra cuánto tarda en abrirse la consola y qué rutas de la API son lentas. [Guía](../console.md#how-long-the-console-takes).
 
 ¿Actualizas desde 5.x? Lee los [pasos de actualización y reversión](../releases/v6.0.0.md#upgrade-from-5x).
 
@@ -63,6 +64,8 @@ Ejecutar varios agentes es fácil. Lo difícil es seguirles la pista. La consola
 - **[Páginas del tablero](../console-pages.md#board-pages-development-preview)** — Activa **🧪 Development preview → 🧩 Board pages** para ver cifras, árboles, texto y enlaces que los agentes o scripts publican en JSON mediante `PUT /api/pages/{slug}/board`.
 - **[Vista Kanban](../console.md#kanban-layout-development-preview)** — Activa **🧪 Development preview → Kanban** para ver una lista de trabajo en columnas por estado, sección, proyecto u objetivo, y completar o posponer trabajos desde su tarjeta.
 - **[Cabecera compacta para móvil](../console.md#compact-phone-header-development-preview)** — Activa **🧪 Development preview → 📱 Compact phone header** para que la lista ocupe más espacio en la pantalla del móvil.
+- **[Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — Activa **🧪 Development preview → Ask AI** y pulsa **Alt+Q** para hacer una pregunta breve sin iniciar un hilo.
+- **[Diagramas de draw.io](../drawio.md)** — Conecta un editor de draw.io alojado por ti para editar archivos `.drawio` en la consola y pedir cambios a la IA del hilo (vista previa de desarrollo).
 
 <img src="../images/readme/console-mobile.png" alt="La consola en un móvil" width="260" align="right">
 

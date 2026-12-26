@@ -403,6 +403,10 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 휴대폰 화면에서 목록을 더 넓게 보려면 **🧪 Development preview → 📱 Compact phone header**를 켜세요. AI 사용량, 메시지 검색, 필터가 헤더 한 줄의 아이콘으로 바뀌고, 빠른 등록 입력창은 탭하기 전까지 한 줄로 표시됩니다. 기본값은 꺼짐이며 넓은 화면은 달라지지 않습니다. [휴대폰용 컴팩트 헤더](../../console.md#compact-phone-header-development-preview)를 참조하세요.
 
+스레드를 시작하지 않고 짧은 질문을 하려면 **🧪 Development preview → Ask AI**를 켠 다음 **Alt+Q** 또는 **Ask AI** 버튼을 누르세요. Claude, Codex, pi 또는 agy가 작은 창에서 답합니다. **Continue in a thread**를 선택하지 않는 한 아무것도 저장되지 않습니다. 기본값은 꺼짐입니다. [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview)를 참조하세요.
+
+Console에서 `.drawio` 파일을 편집하려면 `CONSOLE_DRAWIO_ORIGIN`에 직접 호스팅하는 draw.io 편집기를 설정하고 **🧪 Development preview → draw.io diagrams**를 켜세요. 저장할 때 다른 사람이 파일을 변경하지 않았는지 확인하며, 스레드의 AI에 도형 하나 또는 다이어그램 전체의 변경을 요청할 수 있습니다. 기본값은 꺼짐입니다. [Console에서 draw.io 다이어그램 편집하기](../../drawio.md)를 참조하세요.
+
 멈춘 스레드와 완료 후보를 하나씩 열지 않고 정리하려면 **🤖 Let the AI check and complete**를 누르세요. AI가 각 스레드가 어떻게 끝났는지 읽고 남은 일이 없는 스레드는 완료하며, 나머지는 남은 일과 다음 단계를 목록으로 보여 줍니다. 실행 중이거나 대기 중인 작업과 미결정 사항이 있으면 스레드는 열린 채로 유지되며, **Reopen**으로 완료를 되돌릴 수 있습니다. [AI에 확인과 완료 맡기기](../../console.md#letting-the-ai-check-and-complete)를 참조하세요.
 
 #### 목표: 매일의 작업이 중요한 일에 도움이 되는지 확인
@@ -427,9 +431,11 @@ Console 서버는 게시 대상과 대상별 언어(하나, 또는 원하는 순
 
 ![About this Console: 버전 6.0.0과 링크](../../images/guide/en/about.png)
 
+Console이 느리게 느껴지면 그곳에서 **⏱ Load times**를 선택하세요. 최근 7일 동안 Console을 여는 데 걸린 시간과 서버에서 가장 느린 API 경로를 보여 줍니다. 측정값은 릴레이에만 남으며, 숫자와 경로 패턴처럼 고정된 목록에 있는 이름만 담고 제목, ID, 내용은 절대 담지 않습니다. [Console을 여는 데 걸리는 시간](../../console.md#how-long-the-console-takes)을 참조하세요.
+
 #### Console을 떠나지 않고 노트 읽기
 
-Workspace를 설정하면 `#note/<vault path>` 또는 **📝 Find a note**로 보관함의 노트를 링크까지 렌더링해 열 수 있습니다. **Ask AI**는 그 노트에 관한 대화를 시작합니다. Ebi Workspace 플러그인을 쓰면 Focus의 **🗂️ From Ebi Workspace** 아래 각 작업에 **📝 Note** 버튼이 생겨 작업이 있는 줄을 표시한 상태로 원본 노트를 엽니다.
+Workspace를 설정하면 `#note/<vault path>` 또는 **📝 Find a note**로 보관함의 노트를 링크까지 렌더링해 열 수 있습니다. **Ask AI**는 노트 옆에 대화를 엽니다. AI가 노트를 업데이트하면 바뀐 부분을 표시해 노트를 다시 그리며, 언제든지 직접 편집할 수도 있습니다. Secretary 홈의 목표 작업도 이 방식으로 노트를 엽니다. Ebi Workspace 플러그인을 쓰면 Focus의 **🗂️ From Ebi Workspace** 아래 각 작업에 **📝 Note** 버튼이 생겨 작업이 있는 줄을 표시한 상태로 원본 노트를 엽니다.
 
 ![목표 노트를 표시한 노트 뷰어](../../images/guide/en/note-viewer.png)
 

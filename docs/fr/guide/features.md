@@ -403,6 +403,10 @@ Pour afficher une liste de travail en colonnes par statut, section, projet ou ob
 
 Pour donner à la liste plus de place sur l’écran du téléphone, activez **🧪 Development preview → 📱 Compact phone header**. L’utilisation de l’IA, la recherche de messages et le filtre deviennent des icônes sur une seule ligne d’en-tête, et la zone de saisie rapide n’affiche qu’une ligne tant qu’on ne la touche pas. L’option est désactivée par défaut et l’affichage sur grand écran ne change pas. Voir [En-tête compact pour téléphone](../../console.md#compact-phone-header-development-preview).
 
+Pour poser une question courte sans démarrer de fil, activez **🧪 Development preview → Ask AI**, puis appuyez sur **Alt+Q** ou sur le bouton **Ask AI**. Claude, Codex, pi ou agy répond dans une petite fenêtre. Rien n’est enregistré, sauf si vous choisissez **Continue in a thread**. L’option est désactivée par défaut. Voir [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
+
+Pour modifier des fichiers `.drawio` dans la Console, définissez `CONSOLE_DRAWIO_ORIGIN` sur un éditeur draw.io que vous hébergez et activez **🧪 Development preview → draw.io diagrams**. L’enregistrement vérifie que personne d’autre n’a modifié le fichier, et vous pouvez demander à l’IA du fil de changer une seule forme ou tout le diagramme. L’option est désactivée par défaut. Voir [Modifier des diagrammes draw.io dans la Console](../../drawio.md).
+
 Pour traiter les fils à l’arrêt et les candidats à la clôture sans les ouvrir un par un, appuyez sur **🤖 Let the AI check and complete**. L’IA lit comment chaque fil s’est terminé, termine ceux où il ne reste rien à faire et indique ce qui reste dans les autres, avec la prochaine étape. Un travail en cours ou en attente et une décision en suspens gardent un fil ouvert, et **Reopen** annule une clôture. Voir [Laisser l’IA vérifier et terminer](../../console.md#letting-the-ai-check-and-complete).
 
 #### Objectifs : vérifier que le travail quotidien sert l’essentiel
@@ -427,9 +431,11 @@ Ouvrez **⚙️ Social destinations** dans le menu ou la roue dentée à côté 
 
 ![About this Console : version 6.0.0 et liens](../../images/guide/en/about.png)
 
+Si la Console vous semble lente, choisissez-y **⏱ Load times**. Cette vue indique le temps d’ouverture de la Console au cours des 7 derniers jours et les routes d’API les plus lentes sur le serveur. Les mesures restent sur votre relais et ne contiennent que des nombres et des noms issus de listes fixes, comme des modèles de routes, jamais de titres, d’identifiants ni de contenu. Voir [Le temps d’ouverture de la Console](../../console.md#how-long-the-console-takes).
+
 #### Lire une note sans quitter la Console
 
-Avec un Workspace configuré, `#note/<vault path>` ou **📝 Find a note** ouvre n’importe quelle note du coffre, affichée avec ses liens. **Ask AI** lance une conversation à son sujet. Avec l’extension Ebi Workspace, chaque tâche sous **🗂️ From Ebi Workspace** dans Focus dispose d’un bouton **📝 Note** qui ouvre la note source avec la ligne de la tâche marquée.
+Avec un Workspace configuré, `#note/<vault path>` ou **📝 Find a note** ouvre n’importe quelle note du coffre, affichée avec ses liens. **Ask AI** ouvre une conversation à côté d’elle : la note est réaffichée à mesure que l’IA la met à jour, avec les parties modifiées marquées, et vous pouvez la modifier à la main à tout moment. Les tâches d’objectifs de l’accueil de Secretary ouvrent leur note de cette façon. Avec l’extension Ebi Workspace, chaque tâche sous **🗂️ From Ebi Workspace** dans Focus dispose d’un bouton **📝 Note** qui ouvre la note source avec la ligne de la tâche marquée.
 
 ![La visionneuse de notes affichant une note des objectifs](../../images/guide/en/note-viewer.png)
 
