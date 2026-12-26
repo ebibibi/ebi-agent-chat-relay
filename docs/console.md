@@ -140,7 +140,7 @@ unchanged.
 
 - AI usage, message search and the filter become icons on one header row. **📊** opens the usage
   strip with every backend and **▴** closes it. The 📊 icon turns red with a dot while a backend
-  is nearly used up or at its limit, or while a CLI needs signing in.
+  is at its limit or a CLI needs signing in, and yellow while one is only nearly used up.
 - The filter icon opens the filter, **show done**, **save as view** and the chip bars above the
   list (List / Kanban, context and status). Closing keeps every choice, and the icon stays lit while
   the text filter or a status or context chip narrows the list.
@@ -587,14 +587,16 @@ restart there is nothing to press — exactly as nothing is waiting any more.
 ## Backend usage strip
 
 A strip across the top of every screen shows how much each backend has left: per rate-limit
-window (5-hour, weekly, …) a bar, the percentage used and the time until it resets. Colours turn
-amber at 70% and red at 90%. A backend that is at its limit shows **⛔ back HH:MM** with the time
-remaining. On a phone the strip folds to the default backend (the one new conversations start
-with): a **+N ▾** button on the same row shows the others, **▴** folds them again. A wide screen
-always shows every backend; the thread view's AI details line does not fold the strip (#1938).
-Sign-in chips
-stay visible while folded, and so does any other backend that is nearly used up (a window at
-90% or more) or at its limit: it stays out with a ⚠ and a red outline until it recovers, and the
+window (5-hour, weekly, …) a bar, the percentage used and the time until it resets. A backend
+that is nearly used up (a window at 80% or more) turns yellow with a ⚠️; red is kept for a backend
+that cannot take work now (a window at 100%, or refused until a set time). A backend that is at its
+limit shows **⛔ back HH:MM** with the time remaining.
+
+On a phone the strip folds to the default backend (the one new conversations start with): a
+**+N ▾** button on the same row shows the others, **▴** folds them again. A wide screen always shows
+every backend; the thread view's AI details line does not fold the strip (#1938). Sign-in chips stay
+visible while folded, and so does any other backend that is nearly used up (a window at
+80% or more) or at its limit: it stays out, outlined in yellow or red, until it recovers, and the
 **+N** counts only the backends still folded away. Every page load starts folded.
 
 With the [compact phone header](#compact-phone-header-development-preview) on, a phone hides the
