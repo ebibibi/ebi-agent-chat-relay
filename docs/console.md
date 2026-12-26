@@ -1205,6 +1205,8 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET / POST | `/console/api/preview/boards` | Whether board pages are shown; `{"enabled": true}` turns them on |
 | GET / POST | `/console/api/preview/kanban` | Whether the Kanban layout is offered; `{"enabled": true}` turns it on |
 | GET / POST | `/console/api/preview/quick-ask` | Whether [Ask AI](#ask-ai-a-short-question-without-a-thread-development-preview) is offered; `{"enabled": true}` turns it on |
+| GET / POST | `/console/api/preview/drawio` | Whether [draw.io diagrams](drawio.md) are offered; `{"enabled": true}` turns them on. Exists only with a valid `CONSOLE_DRAWIO_ORIGIN` |
+| GET / POST | `/console/api/drawio` | Read a diagram with `?path=` (`since=<revision>` returns only the revision when unchanged), or save `{path, xml, revision}`; 409 when the file changed since that revision, 404 while the preview is off |
 | POST | `/console/api/quick-ask` | One answer to `{question, ai?, history?}` (`ai`: `{backend, model?, effort?}`, `history`: up to 4 `{question, answer}`); 404 while the preview is off |
 | GET | `/console/api/quick-ask/ai` | What the picker offers for `?backend=`; 404 while the preview is off |
 | GET / POST | `/console/api/preview/compact-phone` | Whether the [compact phone header](#compact-phone-header-development-preview) is used; `{"enabled": true}` turns it on |

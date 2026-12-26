@@ -416,6 +416,10 @@ To view a work list as columns by status, section, project or goal, turn on **�
 
 To give the list more of a phone screen, turn on **🧪 Development preview → 📱 Compact phone header**. AI usage, message search and the filter become icons on one header row, and the capture box shows one line until tapped. It is off by default, and wide screens are unchanged. See [Compact phone header](../console.md#compact-phone-header-development-preview).
 
+To ask a short question without starting a thread, turn on **🧪 Development preview → Ask AI**, then press **Alt+Q** or the **Ask AI** button. Claude, Codex, pi or agy answers in a small window. Nothing is stored unless you choose **Continue in a thread**. It is off by default. See [Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
+
+To edit `.drawio` files in the Console, set `CONSOLE_DRAWIO_ORIGIN` to a draw.io editor you host and turn on **🧪 Development preview → draw.io diagrams**. Saves check that nobody else changed the file, and you can ask the thread's AI to change one shape or the whole diagram. It is off by default. See [Edit draw.io diagrams in the Console](../drawio.md).
+
 To clear stopped threads and completion candidates without opening each one, press **🤖 Let the AI check and complete**. The AI reads how each thread ended, completes those with nothing left and lists what is left in the others, with the next step. Running or waiting work and open decisions keep a thread open, and **Reopen** takes a completion back. See [Letting the AI check and complete](../console.md#letting-the-ai-check-and-complete).
 
 #### Goals: check that daily work serves what matters
