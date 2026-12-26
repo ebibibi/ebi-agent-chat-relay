@@ -77,14 +77,41 @@ window.ConsoleBackend = (() => {
   }
 
   // ------------------------------------------------------------ a conversation
-  function forItem(id, onChange) {
+  // One catalog per open conversation. Both pickers, the folded summary and slash
+  // completions follow the same server response. Reopening a thread starts fresh.
+  let shown = null; // the open conversation: { id, show(catalog) }
+  function forItem(id) {
     const path = `/items/${encodeURIComponent(id)}`;
+    const listeners = [];
+    let catalog = null, pending = null;
+    function show(next) {
+      catalog = next;
+      for (const draw of listeners) draw(next);
+    }
+    const view = shown = { id, show };
+    // A command can finish after its thread was left and reopened: the new view needs it too.
+    function onChange(next) {
+      show(next);
+      if (shown !== view && shown.id === id) shown.show(next);
+    }
+    function load() {
+      if (!pending) {
+        const previous = catalog;
+        pending = api(`${path}/commands`).then(next => {
+          // A command may have finished while this read was in flight.
+          if (catalog === previous) show(next);
+          return catalog;
+        }).finally(() => { pending = null; });
+      }
+      return pending;
+    }
     return {
       title: T.bp_title_thread,
       note: T.bp_note_thread,
-      load: () => api(`${path}/commands`),
+      get catalog() { return catalog; },
+      subscribe: draw => listeners.push(draw),
+      load, onChange,
       apply: (name, arg) => api(`${path}/command`, { method: "POST", body: { name, arg } }),
-      onChange,
     };
   }
 
@@ -188,22 +215,25 @@ window.ConsoleBackend = (() => {
 
   // The pickers fold behind "🤖 Auto: <this thread's AI>" (aifold.js, #1760). Parent mode is
   // how the work is split, not an LLM detail, so it stays beside the line.
-  function controls(item) {
+  function controls(item, threadAI) {
     if (!item.thread_id) return null;
     const fold = window.ConsoleAiFold.toggle();
-    const make = (cls, label, scope, onSummary) => {
+    const make = (cls, label, scope) => {
       const btn = h("button", {class: `btn ai-detail ${cls}`, type: "button", text: label,
         onclick: e => { e.stopPropagation(); open(scope, btn); }});
-      scope.onChange = c => { btn.textContent = `${label}: ${summary(c)}`; if (onSummary) onSummary(c); };
-      scope.load().then(scope.onChange).catch(() => {});
       return btn;
     };
-    return h("div", {class: "team-settings"},
-      fold,
-      make("team-manager-ai", teamText().manager, forItem(item.id),
-        c => window.ConsoleAiFold.setSummary(fold, summary(c))),
-      make("team-child-ai", teamText().child, childScope(item.id)),
-      parentModeControl(item));
+    const t = teamText();
+    const manager = make("team-manager-ai", t.manager, threadAI);
+    threadAI.subscribe(c => {
+      manager.textContent = `${t.manager}: ${summary(c)}`;
+      window.ConsoleAiFold.setSummary(fold, summary(c));
+    });
+    threadAI.load().catch(() => {});
+    const children = childScope(item.id, c => { child.textContent = `${t.child}: ${summary(c)}`; });
+    const child = make("team-child-ai", t.child, children);
+    children.load().then(children.onChange).catch(() => {});
+    return h("div", {class: "team-settings"}, fold, manager, child, parentModeControl(item));
   }
 
   function childNav() {

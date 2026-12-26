@@ -634,9 +634,10 @@ profiles have their own homes and are not covered. `CCDB_CONSOLE_CLI_LOGIN=0` tu
 ### Backend, model and effort
 
 The "🤖 backend · model · effort" line above the reply box opens a picker for that conversation:
-backend (Claude, Codex, local, AG-UI, pi), the models of the chosen backend (or a typed one) and
-effort levels. Each choice applies from the next turn; picking a backend redraws its own models and
-levels. The nav's "🤖 Default: …" opens the same picker for the setting new conversations start
+backend (Claude, Codex, local, AG-UI, pi, Antigravity), the models of the chosen backend (or a
+typed one) and effort levels. The line, the manager / this thread AI button and the folded summary
+always show the same setting, whichever of them or slash command changed it. Each choice applies
+from the next turn; picking a backend redraws its own models and levels. The nav's "🤖 Default: …" opens the same picker for the setting new conversations start
 with (`GET /console/api/defaults`, `POST /console/api/defaults` with
 `{name: backend|model|effort|connection, arg}`), validated like `/backend`, `/model` and `/effort`. A conversation's own choice wins over
 the default.

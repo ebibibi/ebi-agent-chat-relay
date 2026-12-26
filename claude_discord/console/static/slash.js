@@ -6,41 +6,18 @@
 "use strict";
 
 window.ConsoleSlash = (() => {
-  const catalogs = new Map(); // item id -> catalog from /items/{id}/commands
+  let threadAI = null;
   const ARG_SOURCES = { backend: "backends", model: "models", effort: "efforts" };
   let box = null;
   let itemId = null;
-  let meta = null;
   let menu = null;
   let options = [];
   let active = 0;
 
-  async function load(id, force = false) {
-    if (!force && catalogs.has(id)) return catalogs.get(id);
-    try {
-      const data = await api(`/items/${encodeURIComponent(id)}/commands`);
-      catalogs.set(id, data);
-      if (id === itemId) drawMeta();
-      return data;
-    } catch { return null; } // no settings in this deployment: the box stays a plain box
-  }
-
-  function drawMeta() {
-    if (!meta || !meta.isConnected) return;
-    const c = catalogs.get(itemId);
-    meta.hidden = !c;
-    if (!c) return;
-    const parts = [c.backend, c.model, c.effort].filter(Boolean).join(" · ");
-    const id = itemId;
-    const now = h("button", { class: "slash-now ai-detail", type: "button", title: T.bp_title_thread,
-      onclick: (e) => {
-        e.stopPropagation();
-        window.ConsoleBackend.open(window.ConsoleBackend.forItem(id, (next) => {
-          catalogs.set(id, next);
-          if (id === itemId) drawMeta();
-        }), now);
-      }, text: `🤖 ${parts} ▾` });
-    meta.replaceChildren(now, h("span", { class: "slash-hint", text: T.slash_hint }));
+  async function load(scope, force = false) {
+    if (!force && scope.catalog) return scope.catalog;
+    try { return await scope.load(); }
+    catch { return null; } // no settings in this deployment: the box stays a plain box
   }
 
   // What to offer for the text before the caret, or [] when it is not a command.
@@ -88,8 +65,9 @@ window.ConsoleSlash = (() => {
   async function update() {
     const text = box.value.slice(0, box.selectionStart);
     if (!text.startsWith("/")) { close(); return; }
-    const c = await load(itemId);
-    if (!c || box.value.slice(0, box.selectionStart) !== text) return;
+    const scope = threadAI;
+    const c = await load(scope);
+    if (!c || scope !== threadAI || box.value.slice(0, box.selectionStart) !== text) return;
     options = suggestions(text, c);
     active = Math.min(active, Math.max(0, options.length - 1));
     draw();
@@ -104,15 +82,20 @@ window.ConsoleSlash = (() => {
     box.focus();
   }
 
-  function attach(el, id, metaEl) {
+  function attach(el, id, meta, scope) {
     box = el;
     itemId = id;
-    meta = metaEl;
+    threadAI = scope;
     active = 0;
     menu = h("ul", { class: "slash-menu", role: "listbox", hidden: true });
     el.parentElement.insertBefore(menu, el);
-    drawMeta();
-    load(id);
+    const now = h("button", { class: "slash-now ai-detail", type: "button", title: T.bp_title_thread,
+      onclick: e => { e.stopPropagation(); window.ConsoleBackend.open(scope, now); } });
+    meta.replaceChildren(now, h("span", { class: "slash-hint", text: T.slash_hint }));
+    scope.subscribe(c => {
+      meta.hidden = false;
+      now.textContent = `🤖 ${window.ConsoleBackend.summary(c)} ▾`;
+    });
     el.addEventListener("input", () => { active = 0; update(); });
     el.addEventListener("click", update);
     el.addEventListener("blur", () => setTimeout(close, 120));
@@ -121,7 +104,7 @@ window.ConsoleSlash = (() => {
       if (e.isComposing) return;
       // A complete Codex /compact is an action, not another completion. Partial
       // names still complete; Shift+Enter keeps the normal multiline behavior.
-      const catalog = catalogs.get(id);
+      const catalog = scope.catalog;
       if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
           /^\/compact[ \t]*$/.test(el.value) &&
           catalog?.builtins?.some(b => b.name === "compact" && b.handled) && el.form) {
@@ -149,7 +132,8 @@ window.ConsoleSlash = (() => {
   // Runs *text* as a command if it is one; true when handled (the caller does not reply).
   async function run(id, text) {
     const m = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
-    const c = m && await load(id);
+    const scope = threadAI;
+    const c = m && id === itemId && await load(scope);
     if (!m || !c) return false;
     const [, name, arg = ""] = m;
     const known = c.commands.some((x) => x.name === name) || c.skills.some((s) => s.name === name) ||
@@ -161,12 +145,9 @@ window.ConsoleSlash = (() => {
     if (progress && id === itemId) box?.form?.querySelector(".reply-main")?.append(progress);
     let res;
     try {
-      res = await api(`/items/${encodeURIComponent(id)}/command`, { method: "POST", body: { name, arg } });
+      res = await scope.apply(name, arg);
     } finally { progress?.remove(); }
-    if (res && res.catalog) {
-      catalogs.set(id, res.catalog);
-      if (id === itemId) drawMeta();
-    }
+    if (res && res.catalog) scope.onChange(res.catalog);
     const message = res && res.message ? res.message : "";
     if (name === "compact") toast(`✅ ${T.compact_done}`);
     else if (message.includes("\n")) showOutput(id, message);
@@ -188,5 +169,5 @@ window.ConsoleSlash = (() => {
       h("div", { class: "slash-output-text", text })));
   }
 
-  return { attach, run, refresh: (id) => load(id, true) };
+  return { attach, run, refresh: (id) => id === itemId && load(threadAI, true) };
 })();
