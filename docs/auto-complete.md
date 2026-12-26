@@ -13,7 +13,8 @@ It is **off by default**; nothing changes until the operator sets `CCDB_AUTO_COM
   not approval.
 - **Measured where ccdb can measure.** ccdb checks its own tables, not the agent's account:
   - no active wait (`/api/waits`) on the thread;
-  - no open decision request on the thread (a deferred one still counts);
+  - no open decision request on the thread (a deferred one still counts) and no open
+    [review deck](review-decks.md);
   - every child thread is finished (🏁 / ✅ / Done), not running, with no wait or open request.
 - **Workspace notes.** For an otherwise eligible candidate, ccdb runs the [Vault check](vault-guard.md)
   when it receives the evidence and again before completion. Uncommitted session changes

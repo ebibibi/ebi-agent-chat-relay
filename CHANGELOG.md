@@ -57,6 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and release used to swallow the click; it now waits until the press is over (#2441).
 - A thread that only waits for CI or another job no longer puts an empty question card in front of
   you. A question the agent really asks still becomes a card (#2427).
+- Marking a thread done also closes its unanswered [review decks](docs/review-decks.md), which used
+  to stay in the menu for good. A deck you do not want to answer has a **Withdraw** button; nothing
+  is sent to the agent. A thread with an open deck is no longer completed automatically.
+  Contributed by @hanaseleb (#2493, #2496).
 - A Console conversation whose turn was cut off by a restart, a crash or running out of memory
   continues by itself when the relay is back, as Discord threads already did. After three crashes in
   a row, or a long outage, it says it stopped instead (#2386).

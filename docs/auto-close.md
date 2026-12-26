@@ -15,7 +15,8 @@ It is **off by default**; nothing changes until the operator sets `CCDB_AUTO_CLO
 
 ccdb measures these itself, whatever the caller says:
 
-- a turn is running, an active wait, an open decision request, an unfinished child thread;
+- a turn is running, an active wait, an open decision request or [review deck](review-decks.md),
+  an unfinished child thread;
 - a [Vault check](vault-guard.md) that finds uncommitted session changes (`vault_dirty`),
   pending session tips with delivery requests for all (`vault_queued`), some (`vault_partial`)
   or none (`vault_unmerged`) of them, or a failed Git check (`vault_unverified`).
