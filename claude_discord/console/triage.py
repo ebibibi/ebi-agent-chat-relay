@@ -544,6 +544,23 @@ def triage_env() -> dict[str, str]:
     return {k: v for k, v in env.items() if not k.startswith("CCDB_CONSOLE")}
 
 
+def failure_reason(stderr: bytes, stdout: bytes) -> str:
+    """Why a one-shot CLI failed, fit for a log.
+
+    Some CLIs report a failure on stdout only. That can also hold part of an answer, which is
+    never logged, so stdout only yields a fixed phrase for a failure that is known.
+    """
+    text = stderr.decode(errors="replace").strip()
+    if text:
+        return text[-300:]
+    out = stdout.decode(errors="replace").lower()
+    if "limit reached" in out or "hit your limit" in out or "usage limit" in out:
+        return "usage limit"
+    if "/login" in out or "not logged in" in out:
+        return "not signed in"
+    return "no reason given"
+
+
 async def stop_process(proc: asyncio.subprocess.Process) -> None:
     """End a one-shot CLI and whatever it started (its own process group).
 
@@ -617,11 +634,8 @@ async def ask_model(
         logger.warning("console triage: the model did not answer in %ss", timeout)
         return None
     if proc.returncode != 0:
-        # The CLI reports some failures (a usage limit) on stdout only.
         logger.warning(
-            "console triage: exit %s: %s",
-            proc.returncode,
-            (stderr.strip() or stdout).decode(errors="replace")[:300],
+            "console triage: exit %s: %s", proc.returncode, failure_reason(stderr, stdout)
         )
         return None
     return stdout.decode(errors="replace")

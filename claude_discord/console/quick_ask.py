@@ -25,7 +25,7 @@ from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
 from .board_preview import PreviewSwitch
 from .commands import model_choices
 from .http_helpers import error_response, json_object
-from .triage import ask_model, stop_process, triage_env
+from .triage import ask_model, failure_reason, stop_process, triage_env
 from .triage_models import ask_codex
 
 logger = logging.getLogger(__name__)
@@ -143,7 +143,7 @@ async def run_once(argv: list[str], stdin: str, env: Mapping[str, str]) -> str |
             "quick ask: %s exit %s: %s",
             argv[0],
             proc.returncode,
-            (stderr or stdout).decode(errors="replace")[-300:],
+            failure_reason(stderr, stdout),
         )
         return None
     return stdout.decode(errors="replace")

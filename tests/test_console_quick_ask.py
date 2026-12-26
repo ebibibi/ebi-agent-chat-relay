@@ -253,7 +253,17 @@ async def test_a_failed_search_call_leaves_a_reason_in_the_log(tmp_path, caplog)
     cli.write_text("#!/bin/sh\necho 'usage limit reached'\nexit 1\n")
     cli.chmod(0o755)
     assert await quick_ask.ask_model("Q", command=str(cli), web_search=True) is None
-    assert "usage limit reached" in caplog.text
+    assert "usage limit" in caplog.text
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell")
+async def test_a_failure_never_logs_the_answer(tmp_path, caplog):
+    cli = tmp_path / "cli"
+    cli.write_text("#!/bin/sh\necho 'a private answer'\nexit 1\n")
+    cli.chmod(0o755)
+    assert await quick_ask.ask_model("Q", command=str(cli), web_search=True) is None
+    assert await quick_ask.run_once([str(cli)], "Q", {}) is None
+    assert "exit 1" in caplog.text and "private answer" not in caplog.text
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell")
