@@ -88,3 +88,58 @@ test('off by default: no button, Alt+Q does nothing', async t => {
   assert.equal(await page.locator('.qa-window').count(), 0);
   assert.deepEqual(asked, []);
 });
+
+for (const width of [390, 1440]) test('waiting shows the AI and seconds, lets the next question be typed, then focuses it at '+width, async t => {
+  const browser = await launchBrowser(t);
+  const page = await browser.newPage({viewport:{width,height:844},locale:'ja-JP'});
+  page.setDefaultTimeout(6000);
+  const asks = [];
+  let release, fail = false;
+  await routeConsole(page, async (route,{request,pathname}) => {
+    let json = {};
+    if (pathname.endsWith('/board')) json = {items:[],slots:{},places:[]};
+    if (pathname.endsWith('/workspace')) json = {available:false,entries:[]};
+    if (pathname.endsWith('/preview/quick-ask')) json = {enabled:true,store:true};
+    if (pathname.endsWith('/api/quick-ask')) {
+      asks.push(request.postDataJSON());
+      await new Promise(r => { release = r; });
+      if (fail) return route.fulfill({status:502, json:{error:'No answer from claude'}});
+      json = {answer:'Paris'};
+    }
+    return route.fulfill({json});
+  });
+  await page.goto('http://console.test/#focus');
+  await page.click('#quick-ask');
+  const input = page.locator('.qa-window textarea');
+  await input.fill('France?');
+  await input.press('Enter');
+  const wait = page.locator('.qa-wait');
+  await wait.locator('.qa-bar').waitFor();
+  assert.match(await wait.textContent(), /Claude · haiku に質問中/);
+  assert.equal(await page.locator('.qa-question').textContent(), 'France?');
+  await page.waitForFunction(() => /[1-9]秒/.test(document.querySelector('.qa-wait').textContent));
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.qa-bar'), '::before').animationName), 'qa-slide');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.qa-bar'), '::before').animationName), 'none');
+  // The next question can be written now; Enter does not send it until the answer is in.
+  assert.equal(await input.inputValue(), '');
+  await input.fill('Next?');
+  await input.press('Enter');
+  assert.equal(asks.length, 1);
+  release();
+  await wait.waitFor({state:'detached'});
+  assert.equal(await page.locator('.qa-log .md').textContent(), 'Paris');
+  assert.ok(await page.evaluate(() => document.activeElement === document.querySelector('.qa-window textarea')));
+  assert.equal(await input.inputValue(), 'Next?');
+  // A failure says so in place, with the seconds waited, and puts the question back to resend.
+  fail = true;
+  await input.press('Enter');
+  await wait.waitFor();
+  assert.deepEqual(asks[1].history, [{question:'France?', answer:'Paris'}]);
+  release();
+  await page.locator('.qa-error').waitFor();
+  assert.match(await page.locator('.qa-error').textContent(), /回答を取得できませんでした。.*（\d+秒）/);
+  assert.equal(await page.locator('.qa-question').count(), 1);
+  assert.equal(await input.inputValue(), 'Next?');
+  assert.ok(await page.evaluate(() => document.activeElement === document.querySelector('.qa-window textarea')));
+});

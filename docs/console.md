@@ -156,6 +156,9 @@ open thread. **Alt+Q** opens the same window anywhere in the Console.
 
 - Ask a short question and get one answer. Follow-ups carry the last four exchanges. Nothing is
   stored: closing the window forgets it.
+- While it answers, the window shows the question, the AI asked, a moving bar (still with reduced
+  motion) and the seconds waited. The next question can be typed meanwhile; the box gets the focus
+  back with the answer. A failure says so in place and puts the question back to resend.
 - The button at the top of the window opens the usual [backend, model and effort
   picker](#backend-model-and-effort). Claude, Codex, pi and agy can answer; `local` and `agui`
   cannot. The browser remembers the choice, and the relay checks it on every question.

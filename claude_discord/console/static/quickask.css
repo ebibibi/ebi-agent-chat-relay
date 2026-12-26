@@ -13,6 +13,13 @@ html:not(.preview-quickask) :is(.qa-launch, .qa-detail) { display: none; }
 .qa-window .btn { min-height: 40px; }
 .qa-thread { align-self: flex-end; }
 .qa-window [role=status] { color: var(--dim); }
+.qa-window .qa-error { color: var(--err); }
+.qa-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 12px; }
+.qa-bar { flex: 1 0 100%; height: 3px; border-radius: 2px; overflow: hidden; background: var(--raise); }
+.qa-bar::before { content: ""; display: block; width: 40%; height: 100%; border-radius: inherit; background: var(--accent);
+  animation: qa-slide 1.2s ease-in-out infinite; }
+@keyframes qa-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .qa-bar::before { animation: none; width: 100%; opacity: .5; } }
 .qa-window [role=status]:empty, .qa-log:empty { display: none; }
 .qa-log { position: relative; overflow: auto; overflow-wrap: anywhere; line-height: 1.65; overscroll-behavior: contain; }
 .qa-question { margin: 12px 0 10px auto; width: fit-content; max-width: 90%; white-space: pre-wrap;
