@@ -74,7 +74,7 @@ for (const width of [1440, 390]) test(`tag views are automatic and survive refre
   let mutations = 0;
   await page.route('http://console.test/**', async route => {
     const req = route.request(), p = new URL(req.url()).pathname;
-    if (req.method() !== 'GET') mutations++;
+    if (req.method() !== 'GET' && !p.endsWith('/timing')) mutations++;
     const asset = staticAsset(p);
     if (asset) return route.fulfill(asset);
     let data = {};
