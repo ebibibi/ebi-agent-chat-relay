@@ -41,15 +41,15 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Receive files from the agent | ✅ | ✅ | ✅ |
 | Title the conversation | ✅ | ✅ | ➖ |
 | Group the current work list into status, project or goal columns | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
-| Ask an AI from a small chat window over the current screen | ❌ [#2511](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2511) | ✅ | ❌ [#2511](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2511) |
+| Ask an AI a short question without starting a thread | ❌ [#2511](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2511) | ✅ | ❌ [#2511](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2511) |
 
 - **Approve or deny a tool the agent asks for** on Console: ConsoleSurface.prompt_choice has no live buttons and returns None at once, so the prompt takes its default.
 - **Send files to the agent** on Teams: TeamsSessionHost passes only the message text; attached files are counted for attention but never reach the agent.
 - **Title the conversation** on Teams (n/a, `supports_thread_rename`): Teams reply chains have no name; the session card is retitled instead.
 - **Group the current work list into status, project or goal columns** on Discord: Discord has no switch for the Console work list layout.
 - **Group the current work list into status, project or goal columns** on Teams: Teams has no switch for the Console work list layout.
-- **Ask an AI from a small chat window over the current screen** on Discord: Discord has no window over the current screen; a question starts a thread.
-- **Ask an AI from a small chat window over the current screen** on Teams: Teams has no window over the current screen; a question starts a thread.
+- **Ask an AI a short question without starting a thread** on Discord: Discord has no window for a question outside a thread.
+- **Ask an AI a short question without starting a thread** on Teams: Teams has no window for a question outside a thread.
 
 ## Waits, schedules, notifications and triggers
 

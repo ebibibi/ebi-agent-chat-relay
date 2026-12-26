@@ -19,7 +19,7 @@ window.ConsoleDevPreview = (() => {
   ];
   const STRINGS = {
     en: {
-      quickask: { label: "Ask AI", desc: "Chat with an AI in a small window (Alt+Q).", writes: "The first question starts a thread on the AI you pick." },
+      quickask: { label: "Ask AI", desc: "Ask a short question without starting a thread (Alt+Q).", writes: "Nothing is saved until you continue in a thread." },
       heading: "🧪 Development preview", badge: "In development", close: "Close", on: "On", off: "Off",
       warn: "These features are still being built. How they work and look may change without notice. They are meant for people interested in development; we do not recommend them for everyday use.",
       kanban: { label: "Kanban",
@@ -35,7 +35,7 @@ window.ConsoleDevPreview = (() => {
       saved: (name, v) => `${name}: ${v ? "on" : "off"}`,
     },
     ja: {
-      quickask: { label: "AIに質問", desc: "小さな窓で AI とやり取りします（Alt+Q）。", writes: "最初の質問で、選んだ AI のスレッドを作ります。" },
+      quickask: { label: "AIに質問", desc: "スレッドを作らずに短く質問します（Alt+Q）。", writes: "「スレッドで続ける」まで何も保存しません。" },
       heading: "🧪 開発プレビュー", badge: "開発中", close: "閉じる", on: "オン", off: "オフ",
       warn: "開発中の機能です。仕様と見た目は予告なく変わります。開発に興味がある人向けで、ふだん使いにはおすすめしません。",
       kanban: { label: "カンバン表示",

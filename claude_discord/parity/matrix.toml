@@ -566,8 +566,8 @@ teams = { status = "gap", issue = 1838, reason = "Teams has no switch for the Co
 
 [[capability]]
 id = "quick-ask"
-title = "Ask an AI from a small chat window over the current screen"
+title = "Ask an AI a short question without starting a thread"
 area = "conversation"
-discord = { status = "gap", issue = 2511, reason = "Discord has no window over the current screen; a question starts a thread." }
+discord = { status = "gap", issue = 2511, reason = "Discord has no window for a question outside a thread." }
 console = { status = "yes", via = "Development preview → Ask AI, then the header button or Alt+Q" }
-teams = { status = "gap", issue = 2511, reason = "Teams has no window over the current screen; a question starts a thread." }
+teams = { status = "gap", issue = 2511, reason = "Teams has no window for a question outside a thread." }
