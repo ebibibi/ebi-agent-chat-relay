@@ -46,6 +46,7 @@ from ..backend_settings import ALL_BACKENDS
 from ..decision_accept import Fallback, built_card
 from ..decision_request import BARE_MARK_NOTE, NO_CARD_WARNING, WAITING_ON_PROBE_NOTE
 from ..discord_ui.file_sender import send_file_blobs
+from ..goal_session import SPAWN_REFUSAL, is_session
 from ..lounge import length_hint
 from ..notice_kinds import Notice, NoticeError, parse_notice
 from ..relay import MODE_INTERRUPT, MODE_QUEUE, VALID_MODES, RelayGuard, build_relay_prompt
@@ -2773,6 +2774,8 @@ class ApiServer:
         if notify_opt_in and parent_thread_id is None:
             return web.json_response({"error": "notify_parent needs parent_thread_id"}, status=400)
         if parent_thread_id is not None:
+            if await self._is_goal_session(parent_thread_id):
+                return web.json_response({"error": SPAWN_REFUSAL}, status=409)
             gate = await self._parent_mode_gate(parent_thread_id)
             if gate is not None and gate.refusal is not None:
                 return web.json_response(
@@ -3001,6 +3004,17 @@ class ApiServer:
 
     def _backend_settings(self) -> Any:
         return getattr(self.components, "backend_settings", None)
+
+    async def _is_goal_session(self, thread_id: int) -> bool:
+        """Whether *thread_id* is a goal session, which starts no other work (#2517)."""
+        settings_owner = self._backend_settings()
+        if settings_owner is None:
+            return False
+        try:
+            return await is_session(settings_owner.repo, thread_id)
+        except Exception:
+            logger.warning("Goal session check failed for thread %s", thread_id, exc_info=True)
+            return False
 
     async def _parent_mode_gate(self, parent_thread_id: int) -> Any:
         """Parent mode's verdict on a spawn from *parent_thread_id* (#1489).

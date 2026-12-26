@@ -299,6 +299,22 @@ async def _build_parent_mode_section(config: RunConfig) -> str | None:
     return None
 
 
+async def _is_goal_session(config: RunConfig) -> bool:
+    """Whether this thread is a goal session (#2517): it talks about goals and starts no work."""
+    settings_owner = getattr(config, "backend_settings", None)
+    if settings_owner is None:
+        return False
+    from ..goal_session import is_session
+
+    try:
+        return await is_session(settings_owner.repo, config.surface.thread_key)
+    except Exception:
+        logger.warning(
+            "Goal session lookup failed for thread %d", config.surface.thread_key, exc_info=True
+        )
+        return False
+
+
 async def _build_system_context(config: RunConfig) -> str | None:
     """Build the relay's standing instructions for this thread's system prompt.
 
@@ -311,6 +327,7 @@ async def _build_system_context(config: RunConfig) -> str | None:
     ``turn_context.build_turn_context`` instead, which rides on the user message.
     """
     parts: list[str] = []
+    goal_session = await _is_goal_session(config)
 
     # Layer 3: AI Lounge — what it is and how to use it. Posts arrive per turn.
     if config.lounge_repo is not None:
@@ -377,11 +394,12 @@ async def _build_system_context(config: RunConfig) -> str | None:
         "Creating a child thread still requires authorization to delegate."
     )
 
-    parent_mode_section = await _build_parent_mode_section(config)
+    # A goal session neither delegates nor asks through cards; its own section comes last.
+    parent_mode_section = None if goal_session else await _build_parent_mode_section(config)
     if parent_mode_section:
         parts.append(parent_mode_section)
 
-    if getattr(config.runner, "api_port", None) is not None:
+    if getattr(config.runner, "api_port", None) is not None and not goal_session:
         from ..decision_default import resolve_policy
         from ..decision_request import agent_guide
 
@@ -436,6 +454,11 @@ async def _build_system_context(config: RunConfig) -> str | None:
     wait_section = _build_wait_section(config)
     if wait_section:
         parts.append(wait_section)
+
+    if goal_session:
+        from ..goal_session import build_section
+
+        parts.append(build_section())
 
     # The guardrail normally rides on the rerun turn's message, but a slash
     # command cannot carry a block. Compaction re-records the system prompt
@@ -683,6 +706,8 @@ async def _get_question_nudge_prompt(
         or final_error is not None
         or getattr(config.runner, "api_port", None) is None
         or not question_nudge.wants_human(final_text)
+        # There, a question in the text is the conversation itself.
+        or await _is_goal_session(config)
     ):
         return None
     since = config.turn_started_at

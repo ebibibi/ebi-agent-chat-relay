@@ -28,7 +28,7 @@ window.ConsoleViews = (() => {
   // Bookkeeping the Console writes for itself: why a thread was closed automatically, and the
   // goal a thread was filed under (the Goals screen shows those by name). They are not a way a
   // person sorts work, so they stay out of the menu; the filter box still selects on them.
-  const GOAL_LINK = /^(goal:|target:[0-9a-f]{32}$)/;
+  const GOAL_LINK = /^(goal:|goal-session$|target:[0-9a-f]{32}$)/;
   const isSystemTag = (tag) => /^auto-closed(:|$)/.test(tag) || GOAL_LINK.test(tag);
   // On a row, too, a goal's machine key says nothing; why a thread was closed does.
   const rowTags = (item) => (item.tags || []).filter((tag) => !GOAL_LINK.test(tag));

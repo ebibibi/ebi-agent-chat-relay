@@ -27,6 +27,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
+from ..goal_session import is_session_item
 from ..timestamps import parse_timestamp
 from . import goal_outcome as outcome
 from . import milestone_table
@@ -276,7 +277,7 @@ def activity(
     context has no definition of done (ADR-0033).
     """
     window = timedelta(days=ACTIVITY_DAYS)
-    live_items = [i for i in items if not i.get("archived")]
+    live_items = [i for i in items if not i.get("archived") and not is_session_item(i)]
     placed = assign(live_items, goals, project_kind)
     counts = {"started": 0, "unplaced": 0, "previous_started": 0, "previous_unplaced": 0}
     for item in live_items:
@@ -749,7 +750,7 @@ def focus_rate(
     spoke = _person_spoke(human_at, now)
     out: dict[str, dict[str, Any]] = {}
     for days in PROGRESS_WINDOWS:
-        recent = [i for i in items if spoke(i, days)]
+        recent = [i for i in items if spoke(i, days) and not is_session_item(i)]
         linked = sum(1 for i in recent if placed[i["id"]][0].startswith("goal:"))
         total = len(recent)
         out[str(days)] = {

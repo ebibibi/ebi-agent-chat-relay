@@ -40,6 +40,18 @@ If your notes folder has a [delivery queue](workspace-delivery.md), the section 
 
 Milestones, tasks and metrics need a goals note. The two checks that compare notes with conversations also need the goal tree layout. Overdue tasks have their own list on the Secretary home, so that home leaves them out here.
 
+## Take time with your goals
+
+**🧭 Take time with your goals**, at the top of the Goals screen, opens a conversation about the goals themselves: what you have done, what is moving, what comes next and whether each goal is still the right one. The menu, the lists and the controls of the thread disappear, and other threads ring no chime in that window.
+
+The AI reads your records first, then asks one question at a time. It is told to start no other work. A bug, a task or an idea that comes up goes on a list of things set aside, even if you ask for it on the spot. The relay also refuses to open child threads from this conversation. The rule on edits is an instruction to the AI, not a technical lock.
+
+You can keep a goal as it is, record progress, or change, add, pause or drop one. The AI shows the wording before and after, and writes it to your goals note once you agree. For goals kept by the Console alone, it gives you the wording to enter with **Edit**.
+
+When you say you want to stop, the AI sums up and asks whether to write down the list of things set aside. **✅ End this session** then marks the conversation done. **✕ Full console** (or Esc) brings the normal screen back without ending it. Until you end it, the button on Goals reads **🧭 Continue the last session**, and **Start afresh** opens a new one.
+
+For a written report with proposals instead of a conversation, use [Review goals with AI](#review-priorities).
+
 ## Open and set up Goals
 
 Choose **🧭 Goals** at the top of the menu, press **g → o**, or visit `/#goals`. Old `/#page/goals-preview` links and saved browser preferences still work. Without a view in the URL, the Console opens your chosen home board. It falls back to Goals if the choice is missing or unavailable.

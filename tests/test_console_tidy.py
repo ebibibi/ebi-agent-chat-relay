@@ -156,6 +156,12 @@ class TestReview:
 
 
 class TestRun:
+    async def test_a_talk_about_the_goals_is_never_read_or_closed(self) -> None:
+        world = World(item(1), item(2, tags=["goal-session", "goal:none"]))
+        rows = await world.run("t1", "t2")
+        assert list(rows) == ["t1"]
+        assert world.closed == [1]
+
     async def test_closes_the_finished_and_names_what_is_left(self) -> None:
         world = World(
             item(1), item(2, bucket="candidate"), item(3), answers={"t2": LEFT, "t3": "no idea"}

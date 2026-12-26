@@ -54,7 +54,7 @@ from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
 from ..version import running_version
-from . import board_slots, handoff, placement, pull_boards
+from . import board_slots, goal_session_start, handoff, placement, pull_boards
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
@@ -2780,7 +2780,11 @@ class ConsoleServer:
 
     async def _workspace_brief(self, item_id: str) -> str | None:
         """What the item's agent is told beside the human's text: the Workspace
-        instructions and, while the thread serves a goal, the goal (``[GOAL CONTEXT]``)."""
+        instructions and, while the thread serves a goal, the goal (``[GOAL CONTEXT]``).
+        A goal session gets its own reminder instead of both."""
+        session = await goal_session_start.brief(self, item_id)
+        if session is not None:
+            return session
         extra = await board_slots.brief(self, item_id)
         if self.workspace.root is None:
             return extra or None

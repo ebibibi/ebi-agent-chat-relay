@@ -30,6 +30,7 @@ from typing import Any, Protocol
 
 from claude_code_core.async_tasks import cancel_and_wait
 
+from .. import goal_session
 from ..auto_close import KIND_TIDY, MAX_REASON_CHARS, CloseFacts, CloseVerdict, Closure
 from ..timestamps import now_timestamp
 from .board import item_title
@@ -297,7 +298,11 @@ class ThreadTidy:
             picked = {
                 i["id"]: i
                 for i in board
-                if i["id"] in wanted and i.get("bucket") in _REVIEWABLE and i.get("thread_id")
+                if i["id"] in wanted
+                and i.get("bucket") in _REVIEWABLE
+                and i.get("thread_id")
+                # A pause in a talk about the goals is not its end; only the person ends it.
+                and not goal_session.is_session_item(i)
             }
             order = children_first(picked.values())
             if not order:
