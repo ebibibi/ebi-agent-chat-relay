@@ -6,14 +6,19 @@ window.ConsoleDrawio = (() => {
   const tr = (jp, en) => ja() ? jp : en;
   const enabled = () => window.ConsoleDevPreview?.enabled("drawio");
   const read = (path, since = "") => api("/drawio?" + new URLSearchParams({ path, since }));
-  const source = origin => origin + "/?embed=1&proto=json&spin=1&libraries=1&noExitBtn=1&noSaveBtn=0&saveAndExit=0&lang=" + (ja() ? "ja" : "en");
+  const source = origin => origin + "/?embed=1&proto=json&spin=1&libraries=1&noExitBtn=1&noSaveBtn=0&saveAndExit=0&dark=1&lang=" + (ja() ? "ja" : "en");
   // Parse as inert XML. Native SVG/XHTML nodes would process style attributes
   // under the page CSP even in a detached document. Restore only in the image.
   const inert = xml => xml.replaceAll("http://www.w3.org/2000/svg", "urn:drawio:svg")
     .replaceAll("http://www.w3.org/1999/xhtml", "urn:drawio:html");
   const parse = xml => new DOMParser().parseFromString(inert(xml), "application/xml");
   const cells = doc => new Map([...doc.querySelectorAll("g[data-cell-id]")].map(g => [g.getAttribute("data-cell-id"), g]));
-  const decode = data => parse(new TextDecoder().decode(Uint8Array.from(atob(data.split(",")[1]), c => c.charCodeAt(0))));
+  const decode = data => parse(decodeURIComponent(data.split(",")[1]));
+  // The Console is dark. WebKit ignores the <img> color-scheme inside an SVG image,
+  // so pin the export's own light-dark() colors to dark.
+  const dark = data => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+    new TextDecoder().decode(Uint8Array.from(atob(data.split(",")[1]), c => c.charCodeAt(0)))
+      .replace(/color-scheme:\s*light dark/, "color-scheme: dark"));
   const cache = new Map();
   let queue = Promise.resolve();
   // One settings read per page: switching the preview reloads the page.
@@ -43,7 +48,7 @@ window.ConsoleDrawio = (() => {
         if (m.event === "load") send({ action: "export", format: "svg" });
         if (m.event === "export" && /^data:image\/svg\+xml;base64,/.test(m.data)) {
           finish();
-          resolve(m.data);
+          resolve(dark(m.data));
         }
       });
       function finish() { clearTimeout(timeout); disconnect(); frame.remove(); }

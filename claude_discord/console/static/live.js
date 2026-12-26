@@ -271,7 +271,12 @@
     const a = e.target.closest && e.target.closest("a[href]");
     if (!a) return;
     const href = a.getAttribute("href");
-    if (href && href.startsWith(FILES)) { e.preventDefault(); if (imageType(href)) preview(href); else download(href); }
+    if (!href || !href.startsWith(FILES)) return;
+    e.preventDefault();
+    // A phone cannot show a downloaded .drawio, so the link opens the editor like its tile.
+    if (/\.drawio$/i.test(href) && window.ConsoleDrawio?.enabled()) window.ConsoleDrawio.open(decodeURIComponent(href), state.open);
+    else if (imageType(href)) preview(href);
+    else download(href);
   });
 
   // The board refresh rebuilds the detail pane; put the panel back at once rather than
