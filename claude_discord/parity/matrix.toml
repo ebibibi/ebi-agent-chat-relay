@@ -204,7 +204,7 @@ area = "automation"
 scenario = "deferred_start"
 discord = { status = "yes", via = "reply in the thread; the agent also gets the first post" }
 console = { status = "yes", via = "reply box; the agent also gets the first post" }
-teams = { status = "gap", issue = 2389, reason = "the agent gets the reply alone: the Teams host keeps no transcript to read the first post from" }
+teams = { status = "yes", via = "reply in the chain; the agent also gets the first post" }
 
 [[capability]]
 id = "outcome-markers"

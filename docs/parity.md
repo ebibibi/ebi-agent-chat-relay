@@ -18,8 +18,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 49 | 58 | 44 |
-| ❌ gap | 10 | 1 | 14 |
+| ✅ works | 49 | 58 | 45 |
+| ❌ gap | 10 | 1 | 13 |
 | ➖ n/a | 0 | 0 | 1 |
 
 **Discord only** (0): .
@@ -67,7 +67,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Immediate notification (/api/notify) 🧪 | ✅ | ✅ | ✅ |
 | Message another conversation (/api/threads/{id}/message) 🧪 | ✅ | ✅ | ✅ |
 | Start a child conversation (/api/spawn) 🧪 | ✅ | ✅ | ✅ |
-| Reply to a conversation opened with auto_start: false 🧪 | ✅ | ✅ | ❌ [#2389](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2389) |
+| Reply to a conversation opened with auto_start: false 🧪 | ✅ | ✅ | ✅ |
 | Mark the outcome (candidate, waiting, review, action) 🧪 | ✅ | ✅ | ✅ |
 | Complete and archive a conversation 🧪 | ✅ | ✅ | ✅ |
 | Update the project notes after a conversation is completed (ADR-0044) | ✅ | ✅ | ✅ |
@@ -84,7 +84,6 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Answer a decision request card | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Review a deck of visual checks | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 
-- **Reply to a conversation opened with auto_start: false** on Teams: the agent gets the reply alone: the Teams host keeps no transcript to read the first post from
 - **Define an outcome, plan with AI and mark a goal achieved without a notes provider** on Discord: Managing Console goals requires the Goals screen.
 - **Define an outcome, plan with AI and mark a goal achieved without a notes provider** on Teams: Managing Console goals requires the Goals screen.
 - **See without AI which goals stopped or passed a date, and start the next step (ADR-0051)** on Discord: Goals needing attention are read on the Goals screen or the Secretary home.
