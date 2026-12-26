@@ -549,8 +549,10 @@ async def ask_model(
     command: str = "claude",
     model: str = DEFAULT_MODEL,
     timeout: float = ASK_TIMEOUT_SECONDS,
+    web_search: bool = False,
+    effort: str | None = None,
 ) -> str | None:
-    """One ``claude -p`` call with no tools, hooks or settings; its stdout, or None."""
+    """One ``claude -p`` call without hooks or settings. Only quick questions opt into search."""
     argv = resolve_cli_argv(command)
     if argv is None:
         logger.warning("console triage: cannot start %s on this platform", command)
@@ -562,7 +564,19 @@ async def ask_model(
             "--model",
             model,
             "--tools",
-            "",
+            "WebSearch" if web_search else "",
+            *(
+                [
+                    "--allowedTools",
+                    "WebSearch",
+                    "--strict-mcp-config",
+                    "--no-session-persistence",
+                    "--disable-slash-commands",
+                ]
+                if web_search
+                else []
+            ),
+            *(["--effort", effort] if effort else []),
             "--setting-sources",
             "",
             "--settings",
@@ -586,6 +600,8 @@ async def ask_model(
         logger.warning("console triage: the model did not answer in %ss", timeout)
         return None
     if proc.returncode != 0:
+        if web_search:
+            return None
         logger.warning(
             "console triage: exit %s: %s", proc.returncode, stderr.decode(errors="replace")[:300]
         )

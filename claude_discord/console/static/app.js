@@ -1009,6 +1009,7 @@ function headParts(item) {
     h("span", { class: "d-status", title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
     title,
     h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: () => $("nav").classList.toggle("open"), text: "☰" }),
+    window.ConsoleQuickAsk.button(),
     window.ConsoleLinks.button(item),
     window.ConsoleZen.button(item),
     window.ConsoleSolo.button(item),
@@ -1705,6 +1706,7 @@ function setLanguage(language) {
   refresh();
 }
 function wire() {
+  window.ConsoleQuickAsk.wire();
   $("social-settings").onclick = $("social-edit").onclick = window.ConsoleSocial.edit;
   $("capture-social").onchange = async e => {
     if (!e.target.checked) return;
