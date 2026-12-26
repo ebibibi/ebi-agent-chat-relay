@@ -135,12 +135,14 @@ window.ConsoleBulk = (() => {
   // once. `ids` are the candidates that list shows; `scope` is what one-by-one goes through,
   // null for every candidate.
   function candidatesButton(ids, cls = '', scope = ids) {
-    const n = candidateTargets(state.items, ids).ids.length;
+    const {ids: targets, skipped} = candidateTargets(state.items, ids);
+    const n = targets.length;
     if (!n) return null;
     const all = h('button', {type:'button', class:`btn bulk-candidates ${cls}`.trim(), disabled:busy,
       text:busy ? (ja() ? '処理中…' : 'Completing…') : label(n),
       onclick:e => { e.stopPropagation(); finishCandidates(ids); }});
-    return h('span', {class:'bulk-candidate-actions'}, busy ? null : window.ConsoleConfirm.button(scope), all);
+    return h('span', {class:'bulk-candidate-actions'}, busy ? null : window.ConsoleTidy?.button([...targets, ...skipped]),
+      busy ? null : window.ConsoleConfirm.button(scope), all);
   }
   // The candidate view, or a status filter narrowed to candidates alone, offers it in the bar.
   function listCandidates() {
@@ -148,9 +150,15 @@ window.ConsoleBulk = (() => {
     if (!onlyCandidates || state.view === 'focus') return [];
     return [...new Set(order.map(r => r.id))].filter(id => state.byId.get(id)?.bucket === 'candidate');
   }
+  // The list of stopped threads: the AI can read them all, a person would open each one.
+  function idleButton() {
+    if (state.view !== 'idle') return null;
+    const shown = [...new Set(order.map(r => r.id))].filter(id => state.byId.get(id)?.bucket === 'idle');
+    return window.ConsoleTidy?.button(shown) || null;
+  }
   function toolbar() {
     const bar = $('bulk-bar'); if (!bar) return;
-    const all = selected.size || busy ? null : candidatesButton(listCandidates());
+    const all = selected.size || busy ? null : candidatesButton(listCandidates()) || idleButton();
     bar.dataset.active = String(Boolean(selected.size || busy || message || errors.size || all));
     const targets = pending();
     const count = ja()?`${selected.size}件選択・完了対象 ${targets.length}件（子を含む）`:

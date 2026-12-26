@@ -38,7 +38,8 @@ the end it may write the list down as open tasks if the person says so. It start
 
 **Only agreed wording is written.** The agent shows a goal before and after, and edits the goals
 note once the person agrees. Ending a session starts no note follow-up (ADR-0044): nothing may
-change because the conversation ended.
+change because the conversation ended. The AI check of stopped threads skips goal sessions: a
+pause is not an end.
 
 **The quiet screen follows from the tag.** It extends the existing focus mode (`zen.js`): no menu,
 list, usage strip or thread controls, and other threads ring no chime in that window. A reload or

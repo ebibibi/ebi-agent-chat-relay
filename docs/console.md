@@ -1402,6 +1402,37 @@ above it. Nothing is summarised.
 - A thread that starts working again leaves the queue. An undone completion is open again but no
   longer marked 🏁, so it moves to **Idle** when you close the screen.
 
+### Letting the AI check and complete
+
+**🤖 Let the AI check and complete** is on the **Idle** list, on the stopped threads of the
+Secretary home, and beside **🏁 Complete all candidates** and **🃏 Confirm one by one**. After you
+confirm, an AI reads how each of those threads ended:
+
+| Result | What happens |
+|---|---|
+| ✅ Completed | Nothing was left. The thread is done, with a note why; **Reopen** takes one or all of them back |
+| 👀 Something may be left | It stays open. The result says what is left and the next step, with **Let the agent continue** and **Complete** |
+| ❔ Could not tell | It stays open |
+| ⏳ Cannot be completed yet | It stays open, and the reason is shown |
+
+- The AI's answer alone never completes a thread. A running turn, a registered wait, an open
+  decision or review, an unfinished child, note changes not yet in the notes folder, a customer
+  reply draft and a pin each keep it open. So does anything that happened while it was being read.
+- Children are read before their parent, so a finished family goes in one run.
+- Progress shows on the button and in the dialog. Closing the dialog does not stop the run;
+  **Stop here** does. A restart ends a run early; what it found so far stays available.
+- Completing this way does not check off a [Workspace](#optional-ebi-workspace) task. It keeps the
+  same record as other [automatic closes](auto-close.md), under the tag `auto-closed:tidy`.
+- Your press is the approval, so it works whatever `CCDB_AUTO_CLOSE` says.
+
+Each thread is one model call on the backend chosen with `/backend`; threads that cannot be
+completed anyway are not sent. The button is hidden when neither the Claude nor the Codex CLI is
+installed. On Claude the model is `CCDB_CONSOLE_TIDY_MODEL` (default `sonnet`); on Codex it is the
+triage model.
+
+API: `POST /console/api/tidy` with `{"ids": ["t123"], "lang": "en"}` starts a run (409 while one is
+going), `GET` returns `{available, run}` and `DELETE` stops it.
+
 ## Saved views and the filter language
 
 Use `status:auto_resume` to find **⏳ Waiting to resume automatically** threads.

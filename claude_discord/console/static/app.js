@@ -386,6 +386,7 @@ async function refresh() {
     render();
     window.ConsoleZen.onBoard();
     window.ConsoleConfirm.onBoard();
+    window.ConsoleTidy.onBoard();
     // The main window announces; a popped-out one would ring a second time.
     if (window.ConsoleNotify && !window.ConsoleSolo.active()) window.ConsoleNotify.onBoard(data.items);
     const open = state.open && state.byId.get(state.open);
