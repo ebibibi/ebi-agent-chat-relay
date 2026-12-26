@@ -26,6 +26,22 @@ async def test_no_editor(monkeypatch, origin):
     assert not editor_origin()
 
 
+async def test_off_without_editor(tmp_path, monkeypatch):
+    monkeypatch.delenv("CONSOLE_DRAWIO_ORIGIN", raising=False)
+    work = WorkItemRepository(str(tmp_path / "db"))
+    await work.init_db()
+    server = ConsoleServer(
+        console_api(), work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0
+    )
+    async with console_http(server) as client:
+        res = await client.get(API + "/preview/drawio", headers=AUTH)
+        assert res.status == 404
+        res = await client.get(API + "/preview/boards", headers=AUTH)
+        assert "frame-src 'self';" in res.headers["Content-Security-Policy"]
+        res = await client.get(API + "/drawio", params={"path": "a.drawio"}, headers=AUTH)
+        assert res.status == 404
+
+
 async def test_diagram(tmp_path, monkeypatch):
     monkeypatch.setenv("CONSOLE_DRAWIO_ORIGIN", "https://editor.example:8443")
     monkeypatch.setenv("EBI_WORKSPACE_NOTES_FOLDER", str(tmp_path))

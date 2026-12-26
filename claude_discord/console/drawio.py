@@ -1,5 +1,7 @@
 """Revision-checked editing of existing Console deliveries and visible vault diagrams."""
 
+from __future__ import annotations
+
 import asyncio
 import hashlib
 import os

@@ -16,6 +16,8 @@ window.ConsoleDrawio = (() => {
   const decode = data => parse(new TextDecoder().decode(Uint8Array.from(atob(data.split(",")[1]), c => c.charCodeAt(0))));
   const cache = new Map();
   let queue = Promise.resolve();
+  // One settings read per page: switching the preview reloads the page.
+  let settings;
 
   function connect(frame, origin, receive) {
     const send = msg => frame.contentWindow?.postMessage(JSON.stringify(msg), origin);
@@ -97,7 +99,7 @@ window.ConsoleDrawio = (() => {
     // A deep link can draw the transcript before the preview settings arrive.
     if (!enabled()) {
       const slot = h("span", { hidden: true });
-      window.ConsoleDevPreview.load().then(() => {
+      (settings ||= window.ConsoleDevPreview.load().catch(() => {})).then(() => {
         if (enabled() && slot.isConnected) slot.replaceWith(attachment(url, name, item) || "");
         else slot.remove();
       });

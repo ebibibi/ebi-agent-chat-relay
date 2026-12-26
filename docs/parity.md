@@ -18,8 +18,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 48 | 53 | 44 |
-| ❌ gap | 6 | 1 | 9 |
+| ✅ works | 48 | 54 | 44 |
+| ❌ gap | 7 | 1 | 10 |
 | ➖ n/a | 0 | 0 | 1 |
 
 **Discord only** (0): .
@@ -41,12 +41,15 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Receive files from the agent | ✅ | ✅ | ✅ |
 | Title the conversation | ✅ | ✅ | ➖ |
 | Group the current work list into status, project or goal columns | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
+| Edit a .drawio diagram and watch an agent's revision animate in place | ❌ [#2505](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2505) | ✅ | ❌ [#2505](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2505) |
 
 - **Approve or deny a tool the agent asks for** on Console: ConsoleSurface.prompt_choice has no live buttons and returns None at once, so the prompt takes its default.
 - **Send files to the agent** on Teams: TeamsSessionHost passes only the message text; attached files are counted for attention but never reach the agent.
 - **Title the conversation** on Teams (n/a, `supports_thread_rename`): Teams reply chains have no name; the session card is retitled instead.
 - **Group the current work list into status, project or goal columns** on Discord: Discord has no switch for the Console work list layout.
 - **Group the current work list into status, project or goal columns** on Teams: Teams has no switch for the Console work list layout.
+- **Edit a .drawio diagram and watch an agent's revision animate in place** on Discord: Discord cannot embed the draw.io editor.
+- **Edit a .drawio diagram and watch an agent's revision animate in place** on Teams: Teams cards cannot embed the draw.io editor.
 
 ## Waits, schedules, notifications and triggers
 

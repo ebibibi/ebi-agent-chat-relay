@@ -53,6 +53,10 @@ for (const width of [390, 1280]) test('draw.io edit, comment and animate at ' + 
   await page.locator('.dio-tile').evaluate(btn => btn.click());
   const frame = page.frameLocator('.dio-stage iframe');
   await frame.locator('body[data-loaded="one"]').waitFor();
+  // Only the configured editor frame may save.
+  await page.evaluate(() => postMessage(JSON.stringify({event:'save', xml:'evil'}), '*'));
+  await page.waitForTimeout(300);
+  assert.equal(saved, undefined);
   await frame.getByText('Save').click();
   await page.waitForFunction(() => document.querySelector('.dio-dialog header span').textContent === 'Saved');
   assert.deepEqual(saved, {path:'demo.drawio', revision:'1', xml:'two'});
