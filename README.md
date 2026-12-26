@@ -280,6 +280,9 @@ printf 'CCDB_FRONTENDS=console\nAPI_PORT=8099\nCCDB_CONSOLE_PORT=8100\n' > .env
 uv run ccdb start
 ```
 
+Agents start in this checkout by default, so they also read this project's developer instructions.
+To have them work in your own folder, create it and add `CCDB_WORKING_DIR=/path/to/folder` to `.env`.
+
 Open <http://localhost:8100>, enter the one-time setup code printed in the log, register a passkey,
 and write down your first task. Want Discord too? Run `uv run ccdb setup` — the wizard lists your
 channels and writes `.env` for you. Full walkthrough: **[Getting Started](docs/guide/getting-started.md)**.

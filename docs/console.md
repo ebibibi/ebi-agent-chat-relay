@@ -804,8 +804,11 @@ CCDB_CONSOLE_PORT=8100
 # CCDB_CONSOLE_HOST=127.0.0.1           # default; keep it on loopback behind a tunnel
 ```
 
-Install the extra (`pip install "claude-code-discord-bridge[console]"` or
-`uv add "claude-code-discord-bridge[console]"`) and restart ccdb.
+Install the extra and restart ccdb. In a clone, run `uv sync --extra console`. In your own project, run:
+
+```bash
+uv add "claude-code-discord-bridge[console] @ git+https://github.com/ebibibi/ebi-agent-chat-relay.git"
+```
 
 ### Sign in with a passkey (default)
 
