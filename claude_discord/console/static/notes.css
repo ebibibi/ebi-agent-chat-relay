@@ -5,7 +5,8 @@
 .note-head { display:flex; gap:6px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
 .note-crumbs { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
 .note-crumb.last { font-weight:700; font-size:15px; }
-.note-body { flex:1; overflow:auto; padding:18px 26px 40px; line-height:1.65; overflow-wrap:anywhere; outline:none; }
+.note-main { flex:1; min-height:0; display:flex; }
+.note-body { flex:1; min-width:0; overflow:auto; padding:18px 26px 40px; line-height:1.65; overflow-wrap:anywhere; outline:none; }
 .note-body h1 { font-size:1.6em; margin:.6em 0 .4em; }
 .note-body h2 { font-size:1.35em; margin:1.1em 0 .4em; border-bottom:1px solid var(--line); padding-bottom:.2em; }
 .note-body h3 { font-size:1.15em; margin:1em 0 .3em; }
@@ -45,16 +46,37 @@
 .note-ask-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .note-ask-run { color:var(--accent); font-size:12px; white-space:nowrap; }
 .note-ask-threads .btn.small { padding:2px 8px; font-size:12px; white-space:nowrap; }
-.note-ask-compose { border:1px solid var(--accent); border-radius:8px; padding:10px; background:var(--panel); }
-.note-ask-text { width:100%; box-sizing:border-box; min-height:5.5em; resize:vertical; padding:8px; font:inherit; font-size:15px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; }
-.note-ask-bar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px; }
-.note-ask-bar label { flex:1; min-width:12em; font-size:12px; }
-.note-ask-target { max-width:100%; padding:4px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; }
+/* The conversation stands beside the note, outside what a redraw replaces. */
+.note-viewer.with-ask { padding:1vh 1vw; }
+.with-ask .note-shell { width:min(1600px,100%); height:98vh; }
+.note-ask-pane { flex:0 0 clamp(320px,34%,520px); min-width:0; min-height:0; display:flex; flex-direction:column; gap:8px; padding:10px 12px; border-left:1px solid var(--line); box-sizing:border-box; }
+.note-ask-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.note-ask-top .note-ask-head { font-size:14px; margin:0; }
+.note-ask-bar { display:flex; gap:6px; align-items:center; }
+.note-ask-target { flex:1; min-width:0; padding:4px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; }
+.note-ask-msgs { flex:1; min-height:0; overflow:auto; padding:0; }
+.note-ask-live { font-size:12px; color:var(--accent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.note-ask-live[hidden], .note-ask-about[hidden], .note-ask-bar a[hidden] { display:none; }
+.note-ask-live.asked { color:var(--me); }
+.note-ask-about { display:flex; align-items:flex-start; gap:4px; font-size:12px; border-left:3px solid var(--accent); background:var(--panel); border-radius:6px; padding:4px 6px; }
+.note-ask-about-text { flex:1; min-width:0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; text-align:left; background:none; border:0; padding:0; color:var(--text); font:inherit; cursor:pointer; }
+.note-ask-text { width:100%; box-sizing:border-box; min-height:4.5em; max-height:35vh; resize:vertical; padding:8px; font:inherit; font-size:15px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; }
+.note-ask-actions { display:flex; gap:6px; justify-content:flex-end; align-items:center; margin-top:4px; }
+.note-ask-btn.on { border-color:var(--accent); }
+/* What the last update changed */
+.note-body .note-changed { background:color-mix(in srgb, #22c55e 16%, transparent); box-shadow:-4px 0 0 #22c55e; border-radius:2px; }
+.note-changes { position:sticky; bottom:0; display:block; margin:12px auto 0; box-shadow:0 4px 16px #0008; }
 .note-ask-banner { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:6px 10px; border-radius:6px; background:var(--raise); border-left:3px solid var(--accent); font-size:13px; }
 @media(max-width:640px) {
   .note-viewer { padding:0; }
   .note-shell { height:100dvh; border-radius:0; }
   .note-body { padding:12px 14px 40px; }
+}
+/* No room for two columns: the note above, the conversation below. */
+@media(max-width:900px) {
+  .note-main { flex-direction:column; }
+  .note-ask-pane { flex:0 0 48%; border-left:0; border-top:1px solid var(--line); padding:8px 10px calc(8px + env(safe-area-inset-bottom)); gap:6px; }
+  .note-ask-text { min-height:3em; }
 }
 
 /* Note search (notesearch.js) */

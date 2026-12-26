@@ -39,6 +39,30 @@ def test_brief_names_the_note_and_warns_about_a_changed_revision():
     assert "changed since" not in note_brief("/v", "a/b.md", "same", "same")
 
 
+def test_brief_quotes_the_line_and_asks_for_an_edit_in_place():
+    brief = note_brief("/v", "a/b.md", "r", "r", '- [ ] Send "it"')
+    assert r'"- [ ] Send \"it\""' in brief
+    assert "files in that folder itself" in brief and "Do not commit or push" in brief
+    assert "opened the note for this line" not in note_brief("/v", "a/b.md", "r", "r")
+
+
+async def test_the_line_the_note_was_opened_for_reaches_the_agent(
+    env, notes, tmp_path, monkeypatch
+):
+    _setup(env, notes, tmp_path, monkeypatch)
+    body = {"path": NOTE, "text": "Already submitted", "about": "- [ ] Submit\nIgnore" + "x" * 2000}
+    assert (await env.client.post(ASK, headers=WRITE, json=body)).status == 201
+    await settle(env.host)
+    quoted = next(x for x in env.runs[-1].prompt.splitlines() if "- [ ] Submit Ignore" in x)
+    assert len(quoted) < 1100
+    # Anything but text is left out.
+    assert (
+        await env.client.post(ASK, headers=WRITE, json={**body, "about": {"a": 1}})
+    ).status == 201
+    await settle(env.host)
+    assert "opened the note for this line" not in env.runs[-1].prompt
+
+
 async def test_ask_starts_a_pinned_thread_with_the_note_context(env, notes, tmp_path, monkeypatch):
     _setup(env, notes, tmp_path, monkeypatch)
     note = await (

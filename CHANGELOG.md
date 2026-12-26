@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **📝 Open the note** on the Secretary's goal tasks shows the task's note with the AI beside it.
+  Write what happened ("this is already submitted") and the note is redrawn within seconds of the
+  AI's edit, with the updated parts marked, or edit it yourself. **✓ Complete** is now on every goal
+  task, also those waiting for someone else. **🤖 Ask AI** in the note viewer opens the same
+  conversation instead of a one-off request box (#2528).
 - **🧭 Take time with your goals** on the Goals screen opens a quiet conversation about the goals
   themselves. Only that conversation is on screen. The AI asks one question at a time, changes only
   the goals note and only wording you agreed to, and sets everything else aside instead of starting
@@ -35,6 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A **Kanban** layout for the work lists, under **🧪 Development preview** and off by default.
   Columns follow status, project or goal; a card opens the same conversation and moving it changes
   nothing. Contributed by @hanaseleb (#2338, #2339).
+- **Ask AI**, under **🧪 Development preview** and off by default: a window (header button,
+  **Alt+Q**) for a short question to Claude, Codex, pi or agy, picked with the usual AI picker.
+  It shows the AI asked and the seconds waited until the answer arrives, and the next question can
+  be typed meanwhile. Nothing is stored; **Continue in a thread** starts a conversation with that
+  AI. Contributed by @hanaseleb (#2512, #2511).
 - A **compact phone header**, under **🧪 Development preview** and off by default. AI usage, search
   and the filter become icons on one row and the capture box shows one line until tapped, so at
   390×844 the list starts at 118px instead of about 440px. The 📊 icon turns red while a backend is
@@ -43,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the Kanban preview, **✅ Done** and **💤 Tomorrow** on the card, **Section** columns that put the
   sidebar's work lists side by side, and **Select all** on a column. A long due date no longer
   squeezes the title. Contributed by @hanaseleb (#2453, #2466).
+- **draw.io diagrams**, under **🧪 Development preview**, off by default and only with
+  `CONSOLE_DRAWIO_ORIGIN` set to an editor you host. Open a delivered or vault `.drawio` file, save
+  it after a revision check, ask the thread's AI to change one shape and watch the update move.
+  Contributed by @hanaseleb (#2508, #2505).
 - **Hold** on decision cards and on stopped-thread cards, for taking a card out of the list. A
   decision stays under **⏸ On hold** until you restore it; a stopped thread returns at 9:00
   tomorrow. Cards you had already put off are under **On hold** (#2407).

@@ -132,6 +132,13 @@ The preview is off by default and applies to the whole deployment. Each browser 
 layout and grouping. Turning the preview off restores List. See
 [ADR-0050](adr/0050-kanban-work-list.md).
 
+### draw.io diagrams (development preview)
+
+With `CONSOLE_DRAWIO_ORIGIN` set to a draw.io editor you host, **🧪 Development preview →
+draw.io diagrams** opens delivered `.drawio` files and vault diagrams in that editor, saves them
+after a revision check and sends change requests to the thread. It is off by default, and without
+the variable the switch does not appear. See [Edit draw.io diagrams in the Console](drawio.md).
+
 ### Compact phone header (development preview)
 
 Turn on **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone
@@ -148,6 +155,33 @@ unchanged.
   come back then and stay while there is text, an attachment or a chosen Workspace.
 
 The preview is off by default and applies to the whole deployment.
+
+### Ask AI: a short question without a thread (development preview)
+
+Turn on **🧪 Development preview → Ask AI** to get an **Ask AI** button in the header and on an
+open thread. **Alt+Q** opens the same window anywhere in the Console.
+
+- Ask a short question and get one answer. Follow-ups carry the last four exchanges. Nothing is
+  stored: closing the window forgets it.
+- While it answers, the window shows the question, the AI asked, a moving bar (still with reduced
+  motion) and the seconds waited. The next question can be typed meanwhile; the box gets the focus
+  back with the answer. A failure says so in place and puts the question back to resend.
+- The button at the top of the window opens the usual [backend, model and effort
+  picker](#backend-model-and-effort). Claude, Codex, pi and agy can answer; `local` and `agui`
+  cannot. The browser remembers the choice, and the relay checks it on every question.
+- Each backend answers in one call with no session. Claude and agy may search the web and nothing
+  else (agy runs with its allow rules emptied and commands, files, MCP and URL execution denied);
+  pi runs with `--no-tools`. Codex runs in its read-only sandbox: it changes nothing, but it can read
+  files on the relay's machine to answer. A backend with an account pool uses the first
+  login with headroom, without pinning it.
+- **Continue in a thread** writes the exchange down as a new item and starts it with the chosen
+  AI pinned to that conversation. An exchange over 4,000 characters keeps its newest part and says
+  that some was omitted.
+- Two questions run at a time, and each gets 90 seconds. Closing the window does not stop a question
+  already asked.
+
+Off, the button and the shortcut are gone and `/console/api/quick-ask` answers 404. The preview is
+off by default and applies to the whole deployment.
 
 ### AI details: folded behind one "🤖 Auto" line
 
@@ -358,8 +392,10 @@ Deadline: before the deletion on 11/17
     ([ADR-0051](adr/0051-let-goals-say-what-needs-the-person.md)).
   - **🎯 Goal tasks** groups active goals' tasks by due date. Overdue work, today,
     the next seven days and later or undated work each have a separate list.
-    Open an owner's preparation thread or mark the owner's work complete. For
-    a pending reply, the agent is asked to check status and draft a reminder.
+    Open an owner's preparation thread. For a pending reply, the agent is asked to
+    check status and draft a reminder. When a task's facts have moved on, **📝 Open the
+    note** shows its note with the task's line marked and the AI beside it: correct the
+    text yourself or say what happened. **✓ Complete** closes any of these tasks.
 - **🤖 Agents at work** (one line each, no progress text) and **✅ Finished today** (a
   candidate with its own card above is not listed again). With **✅ Done hidden**, only
   candidates awaiting confirmation appear in **Finished today**. If none remain to list,
@@ -1152,7 +1188,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/cli-login` | Per CLI: `logged_in` (`null` when unknown), `method`, and the sign-in in progress (`flow`: `state`, `url`, `user_code`, `needs_code`, `message`, `expires_at`) — never a credential |
 | POST | `/console/api/cli-login/{backend}` | `{action: "start" \| "cancel"}` or `{action: "code", code}` (Claude's pasted code) for `claude` / `codex`; 409 when the attempt cannot take it |
 | GET | `/console/api/items/{id}/messages?limit=50` | The conversation's recent messages (max 100), each with `kind`, `embeds` and `attachments` |
-| POST | `/console/api/items` | Write down work: `{title, note?, priority?, due_at?, parent_id?, project?, start?}`. With `start: true` it is handed to an agent in the same request; if that fails the item is kept and the response carries `start_error` |
+| POST | `/console/api/items` | Write down work: `{title, note?, priority?, due_at?, parent_id?, project?, start?, ai?}`. With `start: true` it is handed to an agent in the same request, on `ai` (`{backend, model?, effort?}`) when given; if that fails the item is kept and the response carries `start_error` |
 | PATCH | `/console/api/items/{id}` | Change `title`, `note`, `priority` (0–3), `due_at`, `snoozed_until`, `project`, `parent_id`, `state`, `readiness` (`now`, `waiting`, `null` = the AI's guess), `later` (`true` moves its [secretary](#secretary-mode) card to the end of its list until new activity, `false` puts it back) |
 | POST | `/console/api/items/{id}/decisions/{request_id}/later` | Move a decision card to the end of its list — see [Later and Hold](#putting-a-decision-off-later-and-hold) |
 | POST | `/console/api/items/{id}/decisions/{request_id}/defer` | `{deferred: true \| false}` — put a decision card on hold, or restore it |
@@ -1170,6 +1206,11 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/pages/{slug}/board` | What a [board page](console-pages.md#board-pages-development-preview) shows (`?since=<sig>`); 404 while the preview is off |
 | GET / POST | `/console/api/preview/boards` | Whether board pages are shown; `{"enabled": true}` turns them on |
 | GET / POST | `/console/api/preview/kanban` | Whether the Kanban layout is offered; `{"enabled": true}` turns it on |
+| GET / POST | `/console/api/preview/quick-ask` | Whether [Ask AI](#ask-ai-a-short-question-without-a-thread-development-preview) is offered; `{"enabled": true}` turns it on |
+| GET / POST | `/console/api/preview/drawio` | Whether [draw.io diagrams](drawio.md) are offered; `{"enabled": true}` turns them on. Exists only with a valid `CONSOLE_DRAWIO_ORIGIN` |
+| GET / POST | `/console/api/drawio` | Read a diagram with `?path=` (`since=<revision>` returns only the revision when unchanged), or save `{path, xml, revision}`; 409 when the file changed since that revision, 404 while the preview is off |
+| POST | `/console/api/quick-ask` | One answer to `{question, ai?, history?}` (`ai`: `{backend, model?, effort?}`, `history`: up to 4 `{question, answer}`); 404 while the preview is off |
+| GET | `/console/api/quick-ask/ai` | What the picker offers for `?backend=`; 404 while the preview is off |
 | GET / POST | `/console/api/preview/compact-phone` | Whether the [compact phone header](#compact-phone-header-development-preview) is used; `{"enabled": true}` turns it on |
 | PATCH | `/console/api/pages/{slug}/items/{key}` | A person moves an item to `open`, `done` or `skipped`, optionally with the `result_url` of the post |
 | GET | `/console/api/pages/{slug}/files/{token}/{name}` | A file uploaded to a page, inline (`?download=1` to save) |
@@ -2004,36 +2045,43 @@ Obsidian reads it) and `![[name.png]]` by the server's link resolution, both ser
 `/workspace/file`; the reading view resolves `![alt](path)` the same way. Syntax colours are a dark
 palette on the Console's variables — CodeMirror's default style is made for a white page.
 
-**Asking the AI about a note.** **🤖 Ask AI** in the viewer opens a request box over the note
-(multi-line; `Ctrl+Enter` / ⌘Enter or **Send**; Escape inside it does not close the viewer). The
-person writes what happened or how the note should change, and `POST /console/api/workspace/note/ask`
-(`path`, `revision` — the one on screen —, `text` up to 4,000 characters) starts a new thread:
+**Talking to the AI about a note.** **🤖 Ask AI** in the viewer opens a conversation beside the
+note: the note on the left, the messages on the right (below the note on a window up to 900 px wide).
+The person writes what happened or how the note should change (`Ctrl+Enter` / ⌘Enter or **Send**;
+files can be pasted, dropped or picked), and `POST /console/api/workspace/note/ask` (`path`,
+`revision` — the one on screen —, `text`, optional `about` and `files`) starts a new thread:
 
 - the person's words are the thread's first message (titled `📝 <note>: <first line>`);
 - beside them, never as their words, the agent gets a `[NOTE CONTEXT]` brief: the vault-relative
   path and file of the note, the revision the person was looking at (and the current one if it has
-  changed since), and the instruction to bring this note up to date, to touch other notes only when
-  the request needs it, and to read the note again right before writing because someone may be
-  editing it;
+  changed since), the line the note was opened for (`about`, quoted), and the instruction to bring
+  this note up to date, to touch other notes only when the request needs it, and to read the note
+  again right before writing because someone may be editing it;
+- the agent is asked to write note edits to the notes folder itself, as the Console's own save does,
+  instead of a separate worktree, and to leave committing to the folder's own saving. An edit
+  delivered through a queue would show up a minute or more later;
 - the thread is pinned to the closest Workspace entry holding the note (project, then context) with
   `workspace_source: "pinned"`, `workspace_reason: "note"`, so it also gets the usual
   `[EBI WORKSPACE CONTEXT]`. A note outside every entry starts an unbound thread.
 
-Which threads a note started is kept in the `note_threads` table (work-item database, created on
-first use). The viewer lists them above the note — running first, at most five — with **↗ Open**
-(`#focus/<id>`) and **Ask more**, which sends a follow-up into that thread (`item` in the same
-request; only a thread this note started is accepted) instead of starting a new one. The box's
-**Send to** menu offers the same choice.
+The pane then shows that thread: its messages, what the agent is doing now, and whether it waits for
+an answer. The next message continues it (`item` in the same request; only a thread this note started
+is accepted). The menu at the top picks another thread of the note or **New conversation**, and
+**↗ Open** (`#focus/<id>`) goes to the full thread, which is also where decision cards and message
+buttons are answered. Which threads a note started is kept in the `note_threads` table (work-item
+database, created on first use). With the pane closed, the viewer lists them above the note —
+running first, at most five — with **↗ Open** and **Continue**.
 
 While the note is open, the viewer polls `GET /console/api/workspace/note/threads?path=…`
-(`revision`, `threads`) every 5 seconds while one of its threads runs or for two minutes after a
-request, every 30 seconds otherwise, and not while the tab is hidden. When the revision changes —
-the agent wrote the note — the viewer reloads it in place, keeping the scroll position. While the
-person is editing, or has typed into the request box, it only says the note changed (a banner with
-**Reload**, or a toast over the editor); saving over it then shows the usual 409 diff.
+(`revision`, `threads`) every 2.5 seconds while one of its threads runs or for two minutes after a
+message, every 30 seconds otherwise, and not while the tab is hidden. When the revision changes —
+whoever wrote the note — the viewer redraws it in place, keeping the scroll position and whatever is
+being typed in the pane. The updated parts are marked in green, and **✨ Show the updated parts**
+goes through them. While the person is editing the note by hand it is not redrawn: the pane says so,
+with **Reload** (a toast if the pane is closed), and saving over it shows the usual 409 diff.
 
-Asking with unsaved edits is refused with "save first": the agent reads the file, so it must see
-what is on screen. An editor without changes is closed and the request box opens.
+Sending with unsaved edits is refused with "save first": the agent reads the file, so it must see
+what is on screen. An editor without changes is closed when the message is sent.
 
 **Notes a thread changed.** Under a conversation, **📝 Notes this thread changed** (folded, read
 when opened) lists the vault notes its session wrote — found in the session transcript like the
@@ -2060,7 +2108,7 @@ Authenticated API routes:
 - `POST /console/api/workspace/handoff` — read the task evidence for a batch of item IDs (`ids`). Before manual completion, the Console shows linked rows, owners, the earliest open deadline and related goals. A Workspace conversation asks the agent to include `<!-- ccdb:ITEM_ID -->` on new or explicitly handed-off task lines. The preview also recognizes a unique task launched from its original note text. Unverified means no matching evidence was found or the preview was unavailable. It does not mean there is no work left. Go back to correct omissions. Automated completion does not show this dialog.
 - `POST /console/api/workspace/run` — start the current open task (`path`, `revision`, `line`).
 - `POST /console/api/workspace/note/ask` — ask the AI about a vault note (`path`, `revision`,
-  `text`; `item`: continue a thread the note started).
+  `text`; `item`: continue a thread the note started; `about`: the line it is about; `files`).
 - `GET /console/api/workspace/note/threads?path=…` — the note's revision and the threads it started.
 
 Mutations use the same authentication and CSRF checks as other Console actions. Workspace

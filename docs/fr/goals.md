@@ -14,6 +14,7 @@ Un bon rythme consiste à y consacrer dix minutes une fois par semaine : regarde
 | Emplacement des objectifs | La base de données des paramètres de la Console | Une note Markdown de votre choix |
 | Enregistrer, modifier et marquer les objectifs comme atteints | ✅ | ✅ (modifie la note) |
 | Plan with AI, Talk to AI, conversations associées | ✅ | ✅ |
+| Prendre le temps de réfléchir à vos objectifs : une conversation au calme sur les objectifs eux-mêmes | ✅ dès qu’un objectif est enregistré ; vous saisissez les changements convenus | ✅ écrit les changements convenus dans la note |
 | Classer les autres conversations sous les objectifs | — | ✅ selon votre choix, le projet, le parent ou le contexte |
 | Objectifs à l’arrêt, dates dépassées et prochaine étape, sans IA | ✅ | ✅ aussi les jalons, tâches et indicateurs |
 | Parts sur 7 et 30 jours, objectifs délaissés | — | ✅ |
@@ -39,6 +40,18 @@ Choisissez **Later** pour reporter un objectif de 7 jours, ou de 30 jours s’il
 Si votre dossier de notes dispose d’une [file de livraison](../workspace-delivery.md), la section indique aussi combien de mises à jour de notes ne sont pas encore arrivées, combien se sont arrêtées et demandent une vérification, et depuis quand. Tant qu’elles ne sont pas arrivées, cet écran affiche l’ancien texte. Consultez ces informations avant de relancer la même mise à jour.
 
 Les jalons, les tâches et les indicateurs nécessitent une note des objectifs. Les deux vérifications qui comparent les notes aux conversations nécessitent aussi la disposition en arborescence des objectifs. Les tâches en retard ont leur propre liste sur l’accueil de Secretary, qui ne les affiche donc pas ici.
+
+## Prendre le temps de réfléchir à vos objectifs
+
+**🧭 Take time with your goals**, en haut de l’écran Goals, ouvre une conversation sur les objectifs eux-mêmes : ce que vous avez fait, ce qui avance, ce qui vient ensuite et si chaque objectif est toujours le bon. Le menu, les listes et les commandes du fil disparaissent, et les autres fils n’émettent aucun signal sonore dans cette fenêtre.
+
+L’IA lit d’abord vos données, puis pose une question à la fois. Elle a pour consigne de ne lancer aucun autre travail. Un bug, une tâche ou une idée qui surgit rejoint une liste de points mis de côté, même si vous demandez de vous en occuper sur-le-champ. Le relais refuse aussi d’ouvrir des fils enfants depuis cette conversation. La règle sur les modifications est une consigne donnée à l’IA, pas un verrou technique.
+
+Vous pouvez garder un objectif tel quel, noter une progression, ou modifier, ajouter, mettre en pause ou abandonner un objectif. L’IA montre la formulation avant et après, puis l’écrit dans votre note des objectifs une fois que vous êtes d’accord. Pour les objectifs conservés par la Console seule, elle vous donne la formulation à saisir avec **Edit**.
+
+Quand vous dites vouloir arrêter, l’IA fait un résumé et demande s’il faut consigner la liste des points mis de côté. Ensuite, **✅ End this session** marque la conversation comme terminée. **✕ Full console** (ou Échap) ramène l’écran normal sans y mettre fin. Tant que vous n’y avez pas mis fin, le bouton de l’écran Goals affiche **🧭 Continue the last session**, et **Start afresh** en ouvre une nouvelle.
+
+Pour un rapport écrit avec des propositions plutôt qu’une conversation, utilisez [Review goals with AI](#revoir-les-priorités).
 
 ## Ouvrir et configurer les objectifs
 
@@ -122,7 +135,7 @@ Le paramètre d’origine `console.preview.goal_tree` et le point de terminaison
 
 ## Lire les chiffres
 
-Sélectionnez un compteur pour voir les fils actifs, ceux terminés cette semaine (estimation fondée sur les fils terminés mis à jour depuis lundi) ou les décisions en attente. **Thread activity and tools** indique, parmi les fils où vous avez écrit sur 7 et 30 jours, la part liée à des objectifs. Ces chiffres ne mesurent ni le temps de travail ni l’avancement.
+Sélectionnez un compteur pour voir les fils actifs, ceux terminés cette semaine (estimation fondée sur les fils terminés mis à jour depuis lundi) ou les décisions en attente. **Thread activity and tools** indique, parmi les fils où vous avez écrit sur 7 et 30 jours, la part liée à des objectifs. Les [conversations sur les objectifs eux-mêmes](#prendre-le-temps-de-réfléchir-à-vos-objectifs) ne sont pas comptées. Ces chiffres ne mesurent ni le temps de travail ni l’avancement.
 Sous **Projects and conversations**, chaque objectif indique le nombre de fils où vous avez écrit sur 7 et 30 jours, les fils qui n’ont avancé qu’avec l’IA et la progression des jalons.
 Un objectif affichant **You 7d 0 · 30d 0** n’a reçu aucune attention de votre part : décidez de le commencer, de le mettre en pause ou de l’abandonner.
 

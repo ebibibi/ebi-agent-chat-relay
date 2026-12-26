@@ -1019,6 +1019,7 @@ function headParts(item) {
     h("span", { class: "d-status", title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
     title,
     h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: () => $("nav").classList.toggle("open"), text: "☰" }),
+    window.ConsoleQuickAsk.button(),
     window.ConsoleLinks.button(item),
     window.ConsoleZen.button(item),
     window.ConsoleSolo.button(item),
@@ -1157,6 +1158,8 @@ function messageNode(m) {
   }
   for (const a of m.attachments || []) {
     const remote = /^https:\/\//.test(a.url);
+    const diagram = window.ConsoleDrawio?.attachment(a.url, a.filename, state.open);
+    if (diagram) body.append(diagram);
     if (remote && isImage(a)) body.append(chatImage(a));
     const P = window.ConsolePreview;
     const look = remote && P && P.kind(a.filename)
@@ -1715,6 +1718,7 @@ function setLanguage(language) {
   refresh();
 }
 function wire() {
+  window.ConsoleQuickAsk.wire();
   $("social-settings").onclick = $("social-edit").onclick = window.ConsoleSocial.edit;
   $("capture-social").onchange = async e => {
     if (!e.target.checked) return;

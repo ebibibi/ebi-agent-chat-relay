@@ -14,6 +14,7 @@ Um bom ritmo é reservar dez minutos uma vez por semana: veja quais metas recebe
 | Onde as metas ficam | No banco de dados de configurações do Console | Em uma nota Markdown que você escolhe |
 | Salvar, editar e marcar metas como alcançadas | ✅ | ✅ (edita a nota) |
 | Plan with AI, Talk to AI, conversas vinculadas | ✅ | ✅ |
+| Dedicar tempo às suas metas: uma conversa tranquila sobre as próprias metas | ✅ depois que você salva uma meta; você insere as mudanças combinadas | ✅ grava na nota as mudanças combinadas |
 | Organizar outras conversas sob as metas | — | ✅ por escolha sua, projeto, conversa principal ou contexto |
 | Metas paradas, datas vencidas e o próximo passo, sem IA | ✅ | ✅ também marcos, tarefas e métricas |
 | Proporções de 7 e 30 dias, metas negligenciadas | — | ✅ |
@@ -39,6 +40,18 @@ Escolha **Later** para adiar uma meta por 7 dias, ou por 30 dias quando falta al
 Se a sua pasta de notas tiver uma [fila de entrega](../workspace-delivery.md), a seção também informa quantas atualizações de notas ainda não chegaram, quantas pararam e precisam de verificação, e desde quando. Até que cheguem, esta tela mostra o texto antigo. Consulte essas informações antes de iniciar a mesma atualização de novo.
 
 Marcos, tarefas e métricas precisam de uma nota de metas. As duas verificações que comparam notas com conversas também precisam do layout de árvore de metas. As tarefas atrasadas têm uma lista própria na página inicial do Secretary, por isso essa página não as inclui aqui.
+
+## Dedicar tempo às suas metas
+
+**🧭 Take time with your goals**, no topo da tela Goals, abre uma conversa sobre as próprias metas: o que você já fez, o que está em andamento, o que vem a seguir e se cada meta ainda é a certa. O menu, as listas e os controles da thread desaparecem, e as outras threads não emitem som nessa janela.
+
+A IA lê primeiro os seus registros e depois faz uma pergunta por vez. Ela é instruída a não iniciar nenhum outro trabalho. Um bug, uma tarefa ou uma ideia que surja vai para uma lista de itens deixados de lado, mesmo que você peça na hora. O relay também se recusa a abrir threads filhas a partir desta conversa. A regra sobre edições é uma instrução para a IA, não um bloqueio técnico.
+
+Você pode manter uma meta como está, registrar o progresso ou alterar, adicionar, pausar ou abandonar uma meta. A IA mostra o texto de antes e o de depois e o grava na sua nota de metas quando você concorda. Para metas guardadas só pelo Console, ela fornece o texto para você inserir com **Edit**.
+
+Quando você diz que quer parar, a IA faz um resumo e pergunta se deve registrar a lista de itens deixados de lado. Depois disso, **✅ End this session** marca a conversa como concluída. **✕ Full console** (ou Esc) volta à tela normal sem encerrá-la. Até você encerrá-la, o botão em Goals mostra **🧭 Continue the last session**, e **Start afresh** abre uma nova.
+
+Se quiser um relatório escrito com propostas em vez de uma conversa, use [Review goals with AI](#rever-as-prioridades).
 
 ## Abrir e configurar as metas
 
@@ -122,7 +135,7 @@ A configuração original `console.preview.goal_tree` e o endpoint `/console/api
 
 ## Interpretar os números
 
-Selecione uma contagem para ver as conversas em andamento, as concluídas nesta semana (estimativa pelas conversas concluídas atualizadas desde segunda-feira) ou as decisões pendentes. **Thread activity and tools** mostra a proporção de conversas vinculadas a metas entre aquelas em que você escreveu nos últimos 7 e 30 dias. As contagens não medem horas trabalhadas nem progresso.
+Selecione uma contagem para ver as conversas em andamento, as concluídas nesta semana (estimativa pelas conversas concluídas atualizadas desde segunda-feira) ou as decisões pendentes. **Thread activity and tools** mostra a proporção de conversas vinculadas a metas entre aquelas em que você escreveu nos últimos 7 e 30 dias. As [conversas sobre as próprias metas](#dedicar-tempo-às-suas-metas) ficam de fora. As contagens não medem horas trabalhadas nem progresso.
 Em **Projects and conversations**, cada meta mostra em quantas conversas você escreveu nos últimos 7 e 30 dias, quantas avançaram só com a IA e o progresso dos marcos.
 Uma meta com **You 7d 0 · 30d 0** não recebeu nenhuma atenção sua: decida se vai começá-la, pausá-la ou abandoná-la.
 

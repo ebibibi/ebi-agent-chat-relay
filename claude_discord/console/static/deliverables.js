@@ -116,6 +116,7 @@ window.ConsoleDeliverables = (() => {
     const thread = threadOf(e.thread_id);
     const meta = [e.at ? shortDate(e.at) : "", e.title && e.name && e.title !== e.name ? e.name : ""].filter(Boolean).join(" · ");
     return h("li", { class: "sit-row dlv-row" + (e.superseded ? " superseded" : ""), "data-kind": kind },
+      e.source === "file" ? window.ConsoleDrawio?.attachment(e.url, e.name, thread?.id || state.open) : null,
       kind === "image" && e.source === "file" ? thumb(e) : null,
       h("div", { class: "dlv-main" },
         h("div", { class: "dlv-title", text: `${ICON[kind] || ICON.file} ${name}` }),

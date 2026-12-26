@@ -416,6 +416,10 @@ To view a work list as columns by status, section, project or goal, turn on **�
 
 To give the list more of a phone screen, turn on **🧪 Development preview → 📱 Compact phone header**. AI usage, message search and the filter become icons on one header row, and the capture box shows one line until tapped. It is off by default, and wide screens are unchanged. See [Compact phone header](../console.md#compact-phone-header-development-preview).
 
+To ask a short question without starting a thread, turn on **🧪 Development preview → Ask AI**, then press **Alt+Q** or the **Ask AI** button. Claude, Codex, pi or agy answers in a small window. Nothing is stored unless you choose **Continue in a thread**. It is off by default. See [Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
+
+To edit `.drawio` files in the Console, set `CONSOLE_DRAWIO_ORIGIN` to a draw.io editor you host and turn on **🧪 Development preview → draw.io diagrams**. Saves check that nobody else changed the file, and you can ask the thread's AI to change one shape or the whole diagram. It is off by default. See [Edit draw.io diagrams in the Console](../drawio.md).
+
 To clear stopped threads and completion candidates without opening each one, press **🤖 Let the AI check and complete**. The AI reads how each thread ended, completes those with nothing left and lists what is left in the others, with the next step. Running or waiting work and open decisions keep a thread open, and **Reopen** takes a completion back. See [Letting the AI check and complete](../console.md#letting-the-ai-check-and-complete).
 
 #### Goals: check that daily work serves what matters
@@ -442,7 +446,7 @@ Open **⚙️ Social destinations** in the menu, or the gear next to **Post to s
 
 #### Read a note without leaving the Console
 
-With a Workspace configured, `#note/<vault path>` or **📝 Find a note** opens any note in the vault, rendered with its links. **Ask AI** starts a conversation about it. With the Ebi Workspace plugin, each task under **🗂️ From Ebi Workspace** in Focus has a **📝 Note** button that opens the source note with the task's line marked.
+With a Workspace configured, `#note/<vault path>` or **📝 Find a note** opens any note in the vault, rendered with its links. **Ask AI** opens a conversation beside it: the note is redrawn as the AI updates it, with the changed parts marked, and you can edit it by hand at any time. Goal tasks on the Secretary home open their note this way. With the Ebi Workspace plugin, each task under **🗂️ From Ebi Workspace** in Focus has a **📝 Note** button that opens the source note with the task's line marked.
 
 ![The note viewer showing a goals note](../images/guide/en/note-viewer.png)
 

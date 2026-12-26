@@ -18,8 +18,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 48 | 55 | 44 |
-| ❌ gap | 8 | 1 | 11 |
+| ✅ works | 48 | 57 | 44 |
+| ❌ gap | 10 | 1 | 13 |
 | ➖ n/a | 0 | 0 | 1 |
 
 **Discord only** (0): .
@@ -41,6 +41,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Receive files from the agent | ✅ | ✅ | ✅ |
 | Title the conversation | ✅ | ✅ | ➖ |
 | Group the current work list into status, project or goal columns | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
+| Ask an AI a short question without starting a thread | ❌ [#2511](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2511) | ✅ | ❌ [#2511](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2511) |
+| Edit a .drawio diagram and watch an agent's revision animate in place | ❌ [#2505](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2505) | ✅ | ❌ [#2505](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2505) |
 | Have the AI read stopped threads and candidates and complete the finished ones | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 
 - **Approve or deny a tool the agent asks for** on Console: ConsoleSurface.prompt_choice has no live buttons and returns None at once, so the prompt takes its default.
@@ -48,6 +50,10 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 - **Title the conversation** on Teams (n/a, `supports_thread_rename`): Teams reply chains have no name; the session card is retitled instead.
 - **Group the current work list into status, project or goal columns** on Discord: Discord has no switch for the Console work list layout.
 - **Group the current work list into status, project or goal columns** on Teams: Teams has no switch for the Console work list layout.
+- **Ask an AI a short question without starting a thread** on Discord: Discord has no window for a question outside a thread.
+- **Ask an AI a short question without starting a thread** on Teams: Teams has no window for a question outside a thread.
+- **Edit a .drawio diagram and watch an agent's revision animate in place** on Discord: Discord cannot embed the draw.io editor.
+- **Edit a .drawio diagram and watch an agent's revision animate in place** on Teams: Teams cards cannot embed the draw.io editor.
 - **Have the AI read stopped threads and candidates and complete the finished ones** on Discord: Discord has no list of stopped threads to press a button on.
 - **Have the AI read stopped threads and candidates and complete the finished ones** on Teams: Teams has no list of stopped threads to press a button on.
 

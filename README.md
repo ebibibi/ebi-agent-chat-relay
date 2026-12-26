@@ -134,6 +134,11 @@ question first: **"what do I do now?"**
   and finish or snooze work from its card.
 - **[Compact phone header](docs/console.md#compact-phone-header-development-preview)** — turn on
   **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone screen.
+- **[Ask AI](docs/console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — turn on
+  **🧪 Development preview → Ask AI**, then press **Alt+Q** to ask a short question without starting a
+  thread.
+- **[draw.io diagrams](docs/drawio.md)** — connect a draw.io editor you host to edit `.drawio` files in
+  the Console and ask the thread's AI for changes (development preview).
 
 <img src="docs/images/readme/console-mobile.png" alt="The console on a phone" width="260" align="right">
 

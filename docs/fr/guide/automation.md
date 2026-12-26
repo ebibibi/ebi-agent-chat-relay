@@ -210,7 +210,7 @@ uv sync --extra api
 | GET | `/api/tasks` | Lister les tâches enregistrées |
 | DELETE | `/api/tasks/{id}` | Supprimer une tâche |
 | PATCH | `/api/tasks/{id}` | Modifier une tâche (activation, désactivation, calendrier, moteur et modèle imposés) |
-| POST | `/api/spawn` | Créer un fil Discord et démarrer une session Claude Code sans bloquer. Utiliser `auto_start: false` pour attendre la première réponse de l’utilisateur avant de lancer Claude, `user_id` pour ajouter le demandeur au fil ou `ai` (`{backend, model, effort, connection}`) pour fixer l’IA pour tous les tours du fil (voir [moteurs](../../backends.md#choosing-the-ai-per-spawn)) |
+| POST | `/api/spawn` | Créer un fil Discord et démarrer une session Claude Code sans bloquer. Utiliser `auto_start: false` pour attendre la première réponse de l’utilisateur avant de lancer Claude, `user_id` pour ajouter le demandeur au fil ou `ai` (`{backend, model, effort, connection}`) pour fixer l’IA pour tous les tours du fil (voir [moteurs](../../backends.md#choosing-the-ai-per-spawn)). Renvoie 409 lorsque `parent_thread_id` est une [session sur les objectifs](../goals.md#prendre-le-temps-de-réfléchir-à-vos-objectifs), qui ne lance aucun autre travail |
 | POST | `/api/ingest` | Lancement externe authentifié (extension de navigateur ou webhook) avec pièces jointes en base64. Renvoie un `result_id` si la récupération du résultat est configurée |
 | GET | `/api/ingest/{result_id}` | Interroger périodiquement la réponse finale de la session lancée (`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | Lire le résumé évolutif et `marker` d’un long fil d’ingestion via `key` (jeton d’ingestion requis) pour que le client exporte seulement les différences |
