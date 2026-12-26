@@ -563,3 +563,11 @@ area = "conversation"
 discord = { status = "gap", issue = 1838, reason = "Discord has no switch for the Console work list layout." }
 console = { status = "yes", via = "Development preview → Kanban, then List / Kanban in a work list" }
 teams = { status = "gap", issue = 1838, reason = "Teams has no switch for the Console work list layout." }
+
+[[capability]]
+id = "ai-tidy"
+title = "Have the AI read stopped threads and candidates and complete the finished ones"
+area = "conversation"
+discord = { status = "gap", issue = 1838, reason = "Discord has no list of stopped threads to press a button on." }
+console = { status = "yes", via = "🤖 Let the AI check and complete, on the Idle and Done? lists" }
+teams = { status = "gap", issue = 1838, reason = "Teams has no list of stopped threads to press a button on." }
