@@ -333,6 +333,7 @@ window.ConsoleBoards = (() => {
     }
     dirty = false;
     drawnAt = key;
+    if (shown.board || shown.missing || shown.error) window.ConsoleTiming?.drawn(state.view);
     if (target && shown.board) { const id = target; target = null; reveal(id); }
   }
 

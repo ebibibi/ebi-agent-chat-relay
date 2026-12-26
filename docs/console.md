@@ -22,6 +22,8 @@ See [ADR-0010](adr/0010-add-an-api-first-console-on-its-own-listener.md) and, fo
 repository, release notes, guide and issue form. It also introduces the optional Ebi Workspace
 plugin and the author. The version is shown only after sign-in.
 
+**⏱ Load times** in that dialog shows [how long opening the Console takes](#how-long-the-console-takes).
+
 ## On a phone
 
 The conversation keeps its composer at the bottom while earlier messages scroll independently.
@@ -1196,6 +1198,8 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | POST | `/console/api/items/{id}/done` | Mark done (also sets the ✅ marker on the thread) |
 | POST | `/console/api/items/{id}/reopen` | Clear the done/someday verdict |
 | POST | `/console/api/secretary/events` | `{kind: "open" \| "answer", item_id, mode?: "classic" \| "secretary", waited_seconds?}` — a [secretary-mode](#secretary-mode) trial record (204) |
+| GET | `/console/api/timing` | [Load times](#how-long-the-console-takes): `page_loads` (percentiles, `daily`, `recent`), `api.routes` and `event_loop`, in milliseconds |
+| POST | `/console/api/timing` | The browser's record of one page load (204) |
 | GET | `/console/api/secretary/stats?days=7` | Per local day: `opened_threads`, `by_mode`, `card_answers`, `answer_wait_seconds_median` |
 | GET / POST | `/console/api/defaults/social` | The saved [social destinations](#post-to-social-networks); `{networks}` replaces them, `null` means never saved |
 | GET / POST | `/console/api/views` | The saved views (also in every board as `views`); save one with `{name, query}` — see [Saved views](#saved-views-and-the-filter-language) |
@@ -1256,6 +1260,30 @@ session database (`console_conversations`, `console_messages`).
 
 Threads that live in a chat platform still appear and can be replied to as before. Timestamps are ISO
 8601 and are stored in UTC.
+
+## How long the Console takes
+
+**ℹ️ About this Console → ⏱ Load times** shows the median, 90th percentile and maximum of the last
+7 days: until the page arrived, the scripts were ready, the first list answer came and the first
+screen was up, with one line per day. Below are the slowest API routes since the server started.
+`GET /console/api/timing` returns the same numbers as JSON, with the latest 20 openings and the
+slowest API calls of each.
+
+- **In the browser**, `static/timing.js` sends one record per page load, about 10 seconds after the
+  first screen came up. A page closed before that is reported too, without the missing times. A page
+  that first asks for a sign-in is not. Times count from the start of the navigation.
+- **On the server**, every API answer carries `Server-Timing: app;desc="GET /board";dur=…,
+  loop;dur=…`, which the browser's developer tools show. `app` includes compressing the answer and
+  ends when its headers are sent. `loop` is the longest time the event loop was blocked meanwhile,
+  by this request or by anything else in the process. An answer over 1 second is logged as a
+  warning, at most once a minute per route.
+- **What is recorded:** numbers, the route pattern (`GET /items/{item_id}/messages`) and the name of a
+  built-in view. No titles, ids, addresses, query strings or content; a name that is not on the
+  list becomes `other`.
+- **Where:** the last 500 page loads are in `console_page_loads.jsonl` beside the session database (a
+  row inside it would make the Console rebuild its board). It never holds more than 1,000 lines and
+  can be deleted while the relay is stopped. The server keeps the last 200 answers per route in
+  memory only, so they start again with it. Refused requests (4xx) are not counted.
 
 ## Limits of this version
 

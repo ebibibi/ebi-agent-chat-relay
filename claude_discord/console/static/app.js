@@ -337,6 +337,7 @@ async function refresh() {
       throw err;
     }
     boardResponseReceived = true;
+    window.ConsoleTiming?.board();
     state.boardAllDone = allDone;
     state.lastSync = new Date();
     $("sync").className = "sync";
@@ -391,6 +392,7 @@ async function refresh() {
     if (state.open && !document.hidden) markSeen(state.open);
     pruneSeen();
     render();
+    if (!window.ConsoleBoards.active()) window.ConsoleTiming?.drawn(state.view);
     window.ConsoleZen.onBoard();
     window.ConsoleConfirm.onBoard();
     window.ConsoleTidy.onBoard();
@@ -1681,6 +1683,7 @@ function move(delta) {
   else { renderList(); revealSelection(); }
 }
 function showLogin() {
+  window.ConsoleTiming?.skip();
   // Startup requests that got a 401 are not retried by refresh(), so the Workspace nav is
   // loaded again here; without it the button stays hidden until the page is reloaded.
   window.ConsoleAuth.showLogin(() => { window.ConsoleWorkspace.load(); return refresh(); });
