@@ -645,3 +645,23 @@ async def test_setup_bridge_accepts_codex_runner(tmp_path: object) -> None:
     cog_names = [call.args[0].__class__.__name__ for call in bot.add_cog.call_args_list]
     assert "ClaudeChatCog" in cog_names
     assert isinstance(result, BridgeComponents)
+
+
+@pytest.mark.asyncio
+async def test_setup_bridge_passes_allowed_users_to_session_manage_cog(tmp_path: object) -> None:
+    """The Cog's check is worthless if the bridge never hands it the allowlist (#1866)."""
+    from claude_discord.cogs.session_manage import SessionManageCog
+
+    bot = _make_bot()
+    await setup_bridge(
+        bot,
+        _make_runner(),
+        session_db_path=str(tmp_path / "sessions.db"),  # type: ignore[operator]
+        enable_scheduler=False,
+        allowed_user_ids={1},
+    )
+
+    cogs = [call.args[0] for call in bot.add_cog.call_args_list]
+    (cog,) = [c for c in cogs if isinstance(c, SessionManageCog)]
+    assert cog._is_authorized(1)
+    assert not cog._is_authorized(2)
