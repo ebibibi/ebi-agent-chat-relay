@@ -255,6 +255,12 @@ session host. Discord is only the fallback for a key nobody claims.
 | `/api/spawn` with a Teams channel id as `channel_id` | Opens a new reply chain under that channel and starts the child there; lineage and `notify_parent` work as on the other frontends. |
 | `/api/tasks` with a Teams channel id as `channel_id` | Each run opens its conversation in that channel. |
 
+With `auto_start: false`, `/api/spawn` posts the message and waits. Teams has no
+local transcript, so the relay keeps up to 80,000 characters of that post in
+SQLite across restarts. The first turn receives the post as background after
+the reply. Saving the session removes the pending copy. If the agent fails to
+start, the next attempt still has the post.
+
 A parent id is a Teams one when it carries a `type:` prefix (`19:…`, `a:…`);
 numeric ids keep opening on the primary frontend.
 
