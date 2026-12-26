@@ -1,6 +1,7 @@
 """Request parsing shared by the automation API handlers."""
 
 import json
+import re
 from typing import Any
 
 from aiohttp import web
@@ -41,3 +42,12 @@ async def read_close_request(request: web.Request) -> tuple[int, dict[str, Any]]
     if not isinstance(body, dict):
         return web.json_response({"error": "Body must be a JSON object"}, status=400)
     return thread_id, body
+
+
+def sanitize_log(value: object) -> str:
+    """Sanitize user-provided values before writing to logs.
+
+    Strips newline and carriage-return characters to prevent log injection
+    attacks where an attacker embeds fake log entries in a single field.
+    """
+    return re.sub(r"[\r\n]", " ", str(value))
