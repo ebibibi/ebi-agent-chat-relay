@@ -383,6 +383,8 @@ a.btn { text-decoration: none; display: inline-block; }
 /* Top right, below the pane headers: at the bottom it covered the reply box being typed in. */
 .toast { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 56px); right: 16px; max-width: min(420px, calc(100vw - 32px)); overflow-wrap: anywhere; box-shadow: 0 4px 16px rgba(0,0,0,.35); background: var(--raise); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; z-index: 20; display: flex; align-items: center; gap: 12px; }
 
+/* The pane sits on the right, so closing points right; full-screen on a phone it is "back". */
+.d-close::before { content: "→"; }
 .only-narrow { display: none; }
 @media (max-width: 900px) {
   .app, .app.no-detail { grid-template-columns: minmax(0, 1fr); }
@@ -392,6 +394,7 @@ a.btn { text-decoration: none; display: inline-block; }
   .nav { position: fixed; inset: 0 30% 0 0; z-index: 5; transform: translateX(-100%); transition: transform .15s; }
   .nav.open { transform: none; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .5); }
   .only-narrow { display: inline-block; }
+  .d-close::before { content: "←"; }
   .detail { position: fixed; inset: 0; z-index: 4; }
   .row { padding: 11px 14px; }
   .reply textarea { min-height: 56px; max-height: 35vh; }
