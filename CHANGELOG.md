@@ -63,6 +63,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **⚡ The Console opens and refreshes faster with a long history.** The board computes again only
+  the items that changed, the home view shows recent items before it asks for the finished ones,
+  the goal placements are sent only when they changed, and a slow page no longer holds up the
+  board (#2531).
 - **🔄 Update** and **🔍 Check** on the goal tree ask at most five questions in their decision card.
   The others become dated 🧑 tasks in the notes of their projects, at most two per day, so they
   come up with the daily work instead of all at once (#2457).
