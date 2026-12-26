@@ -240,6 +240,14 @@ console = { status = "yes", via = "Goals → Goals that need you now, also on th
 teams = { status = "gap", issue = 1838, reason = "Goals needing attention are read on the Goals screen or the Secretary home." }
 
 [[capability]]
+id = "goal-session"
+title = "Review and rethink the goals in a quiet conversation that starts no other work (ADR-0052)"
+area = "automation"
+discord = { status = "gap", issue = 1838, reason = "A goal session is opened from the Goals screen." }
+console = { status = "yes", via = "Goals → Take time with your goals; only the conversation stays on screen" }
+teams = { status = "gap", issue = 1838, reason = "A goal session is opened from the Goals screen." }
+
+[[capability]]
 id = "scheduled-routines"
 title = "Run, pause and retry registered routines and inspect run history"
 area = "automation"

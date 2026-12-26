@@ -41,6 +41,7 @@ from typing import Any
 from claude_code_core.account_transcripts import ambient_home, find_transcript
 
 from ..conversation_reach import ResumeSession
+from ..goal_session import is_session
 from ..thread_marker import mark_spawned_thread_name
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
 
@@ -268,6 +269,9 @@ class CompletionFollowup:
             return None
         if await self.is_followup(thread_id):
             return {"status": "skipped", "reason": "follow-up"}
+        if await is_session(self._repo, thread_id):
+            # It wrote what the person agreed to; nothing else may change because it ended.
+            return {"status": "skipped", "reason": "goal session"}
         lock = self._locks.setdefault(thread_id, asyncio.Lock())
         async with lock:
             record = await self._sessions.get(thread_id)

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **🧭 Take time with your goals** on the Goals screen opens a quiet conversation about the goals
+  themselves. Only that conversation is on screen. The AI asks one question at a time, changes only
+  the goals note and only wording you agreed to, and sets everything else aside instead of starting
+  it. The relay refuses child threads from it (#2517).
 - **🧭 Goals that need you now** leads the Goals screen and appears on the Secretary home: up to
   three goals that stopped, passed a date, finished their work or miss something, each with the
   reason and one step to take. It works by fixed rules without AI, with or without a goals note.
