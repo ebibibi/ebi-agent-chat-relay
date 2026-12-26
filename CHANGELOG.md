@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A **Kanban** layout for the work lists, under **🧪 Development preview** and off by default.
   Columns follow status, project or goal; a card opens the same conversation and moving it changes
   nothing. Contributed by @hanaseleb (#2338, #2339).
+- **Ask AI**, under **🧪 Development preview** and off by default: a window (header button,
+  **Alt+Q**) for a short question to Claude, Codex, pi or agy, picked with the usual AI picker.
+  It shows the AI asked and the seconds waited until the answer arrives, and the next question can
+  be typed meanwhile. Nothing is stored; **Continue in a thread** starts a conversation with that
+  AI. Contributed by @hanaseleb (#2512, #2511).
 - A **compact phone header**, under **🧪 Development preview** and off by default. AI usage, search
   and the filter become icons on one row and the capture box shows one line until tapped, so at
   390×844 the list starts at 118px instead of about 440px. The 📊 icon turns red while a backend is

@@ -30,9 +30,10 @@ import logging
 import math
 import os
 import re
+import signal
 import tempfile
 import time
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -543,14 +544,50 @@ def triage_env() -> dict[str, str]:
     return {k: v for k, v in env.items() if not k.startswith("CCDB_CONSOLE")}
 
 
+def failure_reason(stderr: bytes, stdout: bytes) -> str:
+    """Why a one-shot CLI failed, fit for a log.
+
+    Some CLIs report a failure on stdout only. That can also hold part of an answer, which is
+    never logged, so stdout only yields a fixed phrase for a failure that is known.
+    """
+    text = stderr.decode(errors="replace").strip()
+    if text:
+        return text[-300:]
+    out = stdout.decode(errors="replace").lower()
+    if "limit reached" in out or "hit your limit" in out or "usage limit" in out:
+        return "usage limit"
+    if "/login" in out or "not logged in" in out:
+        return "not signed in"
+    return "no reason given"
+
+
+async def stop_process(proc: asyncio.subprocess.Process) -> None:
+    """End a one-shot CLI and whatever it started (its own process group).
+
+    Killing only the CLI is not enough: a child that keeps the output open would leave the
+    caller waiting for it, and holding its slot, for good.
+    """
+    killpg = getattr(os, "killpg", None)  # not on Windows
+    if killpg is not None:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            killpg(proc.pid, signal.SIGKILL)
+    with contextlib.suppress(ProcessLookupError):
+        proc.kill()
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(proc.communicate(), 5)
+
+
 async def ask_model(
     prompt: str,
     *,
     command: str = "claude",
     model: str = DEFAULT_MODEL,
     timeout: float = ASK_TIMEOUT_SECONDS,
+    web_search: bool = False,
+    effort: str | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> str | None:
-    """One ``claude -p`` call with no tools, hooks or settings; its stdout, or None."""
+    """One ``claude -p`` call without hooks or settings. Only quick questions opt into search."""
     argv = resolve_cli_argv(command)
     if argv is None:
         logger.warning("console triage: cannot start %s on this platform", command)
@@ -562,7 +599,19 @@ async def ask_model(
             "--model",
             model,
             "--tools",
-            "",
+            "WebSearch" if web_search else "",
+            *(
+                [
+                    "--allowedTools",
+                    "WebSearch",
+                    "--strict-mcp-config",
+                    "--no-session-persistence",
+                    "--disable-slash-commands",
+                ]
+                if web_search
+                else []
+            ),
+            *(["--effort", effort] if effort else []),
             "--setting-sources",
             "",
             "--settings",
@@ -571,8 +620,9 @@ async def ask_model(
             prompt,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env=triage_env(),
+            env={**triage_env(), **(env or {})},
             cwd=tempfile.gettempdir(),
+            start_new_session=True,
         )
     except (OSError, ValueError) as exc:
         logger.warning("console triage: could not start %s: %s", command, exc)
@@ -580,14 +630,12 @@ async def ask_model(
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
     except TimeoutError:
-        with contextlib.suppress(ProcessLookupError):
-            proc.kill()
-        await proc.communicate()
+        await stop_process(proc)
         logger.warning("console triage: the model did not answer in %ss", timeout)
         return None
     if proc.returncode != 0:
         logger.warning(
-            "console triage: exit %s: %s", proc.returncode, stderr.decode(errors="replace")[:300]
+            "console triage: exit %s: %s", proc.returncode, failure_reason(stderr, stdout)
         )
         return None
     return stdout.decode(errors="replace")

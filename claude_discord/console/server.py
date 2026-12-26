@@ -111,6 +111,7 @@ from .places import PlaceError, PlaceRepository
 from .places import clean_name as clean_place
 from .push import PushNotifier, PushSubscriptions, load_vapid
 from .push_routes import PushRoutes
+from .quick_ask import QUICK_ASK, QuickAsk
 from .ratelimit import RateLimiter
 from .recent_rows import read_recent
 from .request_files import DISCORD_CACHE_SECONDS, DISCORD_SCAN, attachment_files, files_for
@@ -558,6 +559,12 @@ class ConsoleServer:
         r.add_get(f"{API_PREFIX}/workspace/note", workspace_routes.note)
         r.add_put(f"{API_PREFIX}/workspace/note", workspace_routes.save_note)
         note_ask = NoteAskRoutes(self)
+        quick_ask = QuickAsk(lambda: self.account_router, self._settings_repo)
+        r.add_post(f"{API_PREFIX}/quick-ask", quick_ask.ask)
+        r.add_get(f"{API_PREFIX}/quick-ask/ai", quick_ask.catalog)
+        quick_preview = PreviewRoutes(QUICK_ASK, self._settings_repo, lambda req: req[IDENTITY])
+        r.add_get(f"{API_PREFIX}/preview/quick-ask", quick_preview.read)
+        r.add_post(f"{API_PREFIX}/preview/quick-ask", quick_preview.change)
         r.add_post(f"{API_PREFIX}/workspace/note/ask", note_ask.ask)
         r.add_get(f"{API_PREFIX}/workspace/note/threads", note_ask.threads)
         r.add_get(f"{API_PREFIX}/workspace/file", workspace_routes.file)
@@ -1912,6 +1919,10 @@ class ConsoleServer:
         start = body.pop("start", False)
         if not isinstance(start, bool):
             return _error("start must be a boolean", 400)
+        try:
+            ai = parse_turn_ai(body.pop("ai", None))
+        except TurnAIError as exc:
+            return _error(str(exc), 400)
         # Files attached while writing it down travel in the note, as a reply's would.
         files, err = self._reply_files(_listed(body.pop("files", None)))
         if err:
@@ -1932,7 +1943,9 @@ class ConsoleServer:
         # Hand it to an agent in the same request. A failed start keeps the
         # capture: the words are never lost, and the "Hand to AI" button can
         # retry once the cause is fixed.
-        started = await self._start_guarded(item.id, {}, request[IDENTITY])
+        started = await self._start_guarded(
+            item.id, {}, request[IDENTITY], prepare=self._pin_ai(ai) if ai else None
+        )
         if started.status == 201:
             return started
         reason = json.loads(started.text or "{}").get("error", "could not start the conversation")
@@ -2320,6 +2333,16 @@ class ConsoleServer:
         return web.json_response({"status": "delivered"}, status=202)
 
     # -- slash commands ----------------------------------------------------
+    def _pin_ai(self, ai: TurnAI) -> Callable[[int], Awaitable[None]]:
+        """Store *ai* as a new conversation's own settings before its first turn."""
+
+        async def pin(thread_key: int) -> None:
+            await self._backend_settings().pin_thread(
+                thread_key, ai.backend, ai.model, ai.effort, ai.connection
+            )
+
+        return pin
+
     def _backend_settings(self) -> Any:
         return getattr(getattr(self.api, "components", None), "backend_settings", None)
 
