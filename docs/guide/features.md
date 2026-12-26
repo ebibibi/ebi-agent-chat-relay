@@ -446,7 +446,7 @@ Open **⚙️ Social destinations** in the menu, or the gear next to **Post to s
 
 #### Read a note without leaving the Console
 
-With a Workspace configured, `#note/<vault path>` or **📝 Find a note** opens any note in the vault, rendered with its links. **Ask AI** starts a conversation about it. With the Ebi Workspace plugin, each task under **🗂️ From Ebi Workspace** in Focus has a **📝 Note** button that opens the source note with the task's line marked.
+With a Workspace configured, `#note/<vault path>` or **📝 Find a note** opens any note in the vault, rendered with its links. **Ask AI** opens a conversation beside it: the note is redrawn as the AI updates it, with the changed parts marked, and you can edit it by hand at any time. Goal tasks on the Secretary home open their note this way. With the Ebi Workspace plugin, each task under **🗂️ From Ebi Workspace** in Focus has a **📝 Note** button that opens the source note with the task's line marked.
 
 ![The note viewer showing a goals note](../images/guide/en/note-viewer.png)
 

@@ -5,7 +5,8 @@
 //      (to the end of the list) / "Hold" (until tomorrow) and a free-text instruction
 //   🧭 Goals that need you now — the first section of the Goals board, drawn by its own widgets
 //      and answered by its own actions (ADR-0051)
-//   🎯 Goal tasks nobody started — "▶ Have AI start it" (the goals dashboard's /workspace/run)
+//   🎯 Goal tasks nobody started — "▶ Have AI start it" (the goals dashboard's /workspace/run),
+//      "📝 Open the note" (at the task, with the AI beside it) and "✓ Complete"
 // Which items get a card is decided by the server without a model (secretary.py, ADR-0024).
 // The card quotes the first lines of the agent's last message verbatim — never a summary —
 // read for the cards on screen only. Every button calls an endpoint the Console already has:
@@ -23,7 +24,8 @@ window.ConsoleSecretaryQuick = (() => {
       idle_note: "The agent ended its turn without saying whose move it is.",
       complete: "✓ Complete", keep: "Keep going", keep_ph: "Optional: what is still missing…",
       cont: "▶ Continue", later: "⏬ Later", hold: "⏸ Hold until tomorrow", own: "✏️ Other instruction", own_ph: "Tell the agent what to do…",
-      send: "Send", start: "▶ Have AI start it", open: "Open the thread",
+      send: "Send", start: "▶ Have AI start it", note: "📝 Open the note",
+      note_hint: "Edit the note yourself, or tell the AI beside it what happened", open: "Open the thread",
       continue_text: "Please continue.", keep_text: (note) => `Not finished yet. ${note || "Please continue."}`,
       later_done: "Moved to the end of the list", hold_done: "On hold until tomorrow 9:00", started: "Started — an agent is on it",
       sent: "Sent — the agent carries on", loading: "Loading the last message…", no_text: "(no text in the last message)",
@@ -38,7 +40,8 @@ window.ConsoleSecretaryQuick = (() => {
       idle_note: "AIが「誰の番か」を言わずに止まりました。",
       complete: "✓ 完了にする", keep: "まだ続ける", keep_ph: "一言添えるなら（足りないこと）…",
       cont: "▶ 続けて", later: "⏬ 後回し", hold: "⏸ 明日まで保留", own: "✏️ 別の指示", own_ph: "AIへの指示を書く…",
-      send: "送る", start: "▶ AIに始めさせる", open: "元のスレッドを開く",
+      send: "送る", start: "▶ AIに始めさせる", note: "📝 ノートを開いて直す",
+      note_hint: "自分で書き直すか、横の AI に状況を伝えて直してもらえます", open: "元のスレッドを開く",
       continue_text: "続けてください。", keep_text: (note) => `まだ完了ではありません。${note || "続けてください。"}`,
       later_done: "一覧の最後に回しました", hold_done: "明日 9:00 まで保留にしました", started: "AIが始めました",
       sent: "送りました — AIが続きを進めます", loading: "最後の発言を読み込み中…", no_text: "（最後の発言に本文がありません）",
@@ -271,15 +274,9 @@ window.ConsoleSecretaryQuick = (() => {
     const label = window.ConsoleWorkspace.taskAction(task.text, s.start);
     const ref = { path: task.path, line: task.line, revision: task.revision };
     return shell("goal", key, {},
-      h("h3", { class: "sec-title", text: `🎯 ${task.text}` }),
+      h("h3", { class: "sec-title", text: `🎯 ${task.text.replace(/\s*<!--.*?-->/g, "")}` }),
       h("div", { class: "sec-context dim", text: [s.goal(goal.title), task.name, task.due].filter(Boolean).join(" · ") }),
       h("div", { class: "sec-buttons" },
-        task.role === "owner" ? h("button", { type: "button", class: "btn", text: s.complete,
-          onclick: (e) => act(key, s.complete, async () => {
-            await api("/workspace/tasks", { method: "PATCH", body: { ...ref, done: true } });
-            goalsAt = 0;
-            await loadGoals();
-          }, e.currentTarget) }) : null,
         task.thread ? h("button", { type: "button", class: "btn", text: "🧑 " + s.open,
           onclick: () => openItem(task.thread) }) :
         h("button", { type: "button", class: "btn primary sq-start", text: label,
@@ -288,8 +285,19 @@ window.ConsoleSecretaryQuick = (() => {
             goalsAt = 0;
             await loadGoals();
             return s.started;
+          }, e.currentTarget) }),
+        task.file ? h("button", { type: "button", class: "btn sq-note", text: s.note, title: s.note_hint,
+          onclick: () => window.ConsoleNotes.open(`02_Contexts/${task.path}/${task.file}`, task.line, { text: task.text, talk: true }) }) : null,
+        // Whoever's move it was, the person can know that it is already done.
+        h("button", { type: "button", class: "btn sq-task-done", text: s.complete,
+          onclick: (e) => act(key, s.complete, async () => {
+            await api("/workspace/tasks", { method: "PATCH", body: { ...ref, done: true } });
+            goalsAt = 0;
+            await loadGoals();
           }, e.currentTarget) })));
   }
+  // A note was edited or updated in the viewer: its tasks may be other ones now.
+  window.addEventListener("console-note-changed", () => { goalsAt = 0; if (goals) loadGoals(); });
 
   // -- the blocks -------------------------------------------------------------------------
   // Candidates can all be finished from the heading with bulk.js's own button (confirm, then

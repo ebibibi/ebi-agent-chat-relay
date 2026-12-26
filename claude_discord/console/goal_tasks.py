@@ -97,6 +97,7 @@ def goal_tasks(
             row = {
                 "path": path,
                 "name": entry.get("name") or path.rsplit("/", 1)[-1],
+                "file": entry.get("file"),
                 "line": task["line"],
                 "text": text,
                 "role": task_role(text),
