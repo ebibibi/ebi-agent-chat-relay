@@ -10,11 +10,12 @@ for (const width of [390, 1280]) test('draw.io edit, comment and animate at ' + 
   const origin = 'https://editor.test';
   const file = '/vault/demo.drawio';
   let doc = {revision:'1', xml:'one', file, origin};
-  let reply, saved;
+  let reply, saved, readPath;
   await routeConsole(page, async (route, {pathname:p, request}) => {
     const json = value => route.fulfill({json:value});
     if (p.endsWith('/preview/drawio')) return json({enabled:true,store:true});
     if (p.endsWith('/drawio')) {
+      if (request.method() === 'GET') readPath = new URL(request.url()).searchParams.get('path');
       if (request.method() === 'POST') {
         saved = request.postDataJSON();
         doc = {...doc, xml:saved.xml, revision:'2'};
@@ -72,4 +73,16 @@ for (const width of [390, 1280]) test('draw.io edit, comment and animate at ' + 
   assert.match(decodeURIComponent(src), /animateTransform.*from="-40 0"/);
   assert.match(decodeURIComponent(src), /color-scheme: dark"/);
   await frame.locator('body[data-loaded="three"]').waitFor();
+  // The file link in a message opens the editor too; a phone cannot show a downloaded .drawio.
+  await page.locator('.dio-dialog header button').click();
+  await page.locator('.dio-dialog').waitFor({state:'detached'});
+  const link = '/console/api/files/42/' + 'a'.repeat(32) + '/%E5%9B%B3.drawio';
+  await page.evaluate(href => {
+    const a = document.createElement('a');
+    a.href = href; a.textContent = 'diagram';
+    document.body.append(a);
+  }, link);
+  await page.locator('a', {hasText:'diagram'}).click();
+  await page.locator('.dio-dialog').waitFor();
+  assert.equal(readPath, decodeURIComponent(link));
 });
