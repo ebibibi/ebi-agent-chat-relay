@@ -20,6 +20,7 @@ from aiohttp import web
 
 from ..backend_options import effort_levels
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
+from .board_preview import PreviewSwitch
 from .commands import model_choices
 from .http_helpers import error_response, json_object
 from .triage import ask_model, triage_env
@@ -27,6 +28,7 @@ from .triage_models import ask_codex
 
 logger = logging.getLogger(__name__)
 
+QUICK_ASK = PreviewSwitch("quick question", "console.preview.quick-ask")
 #: Backends that can answer in one call. ``local`` and ``agui`` cannot.
 BACKENDS = ("claude", "codex", "pi", "antigravity")
 DEFAULT_AI = TurnAI(backend="claude", model="haiku")
@@ -144,12 +146,17 @@ def parse_ai(raw: Any) -> TurnAI:
 
 
 class QuickAsk:
-    def __init__(self, router: Callable[[], Any] = lambda: None) -> None:
+    def __init__(
+        self, router: Callable[[], Any] = lambda: None, settings: Callable[[], Any] = lambda: None
+    ) -> None:
         self.slots = asyncio.Semaphore(2)
         self._router = router
+        self._settings = settings
 
     async def catalog(self, request: web.Request) -> web.Response:
         """What the picker offers for one backend; the choice itself stays in the browser."""
+        if not await QUICK_ASK.active(self._settings()):
+            return error_response("Preview disabled", 404)
         backend = request.query.get("backend") or DEFAULT_AI.backend
         if backend not in BACKENDS:
             return error_response("Unknown backend", 400)
@@ -166,6 +173,8 @@ class QuickAsk:
         )
 
     async def ask(self, request: web.Request) -> web.Response:
+        if not await QUICK_ASK.active(self._settings()):
+            return error_response("Preview disabled", 404)
         body, error = await json_object(request)
         if error is not None:
             return error
@@ -237,7 +246,7 @@ class QuickAsk:
         """The first account-pool login with headroom, as a turn would pick it (no pin)."""
         router = self._router()
         pool = router.pool_for(backend) if router is not None else None
-        if pool is None:
+        if router is None or pool is None:
             return {}
         from claude_code_core.account_pool import binding_for
 

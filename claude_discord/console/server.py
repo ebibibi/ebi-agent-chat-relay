@@ -109,7 +109,7 @@ from .places import PlaceError, PlaceRepository
 from .places import clean_name as clean_place
 from .push import PushNotifier, PushSubscriptions, load_vapid
 from .push_routes import PushRoutes
-from .quick_ask import QuickAsk
+from .quick_ask import QUICK_ASK, QuickAsk
 from .ratelimit import RateLimiter
 from .recent_rows import read_recent
 from .request_files import DISCORD_CACHE_SECONDS, DISCORD_SCAN, attachment_files, files_for
@@ -554,9 +554,12 @@ class ConsoleServer:
         r.add_get(f"{API_PREFIX}/workspace/note", workspace_routes.note)
         r.add_put(f"{API_PREFIX}/workspace/note", workspace_routes.save_note)
         note_ask = NoteAskRoutes(self)
-        quick_ask = QuickAsk(lambda: self.account_router)
+        quick_ask = QuickAsk(lambda: self.account_router, self._settings_repo)
         r.add_post(f"{API_PREFIX}/quick-ask", quick_ask.ask)
         r.add_get(f"{API_PREFIX}/quick-ask/ai", quick_ask.catalog)
+        quick_preview = PreviewRoutes(QUICK_ASK, self._settings_repo, lambda req: req[IDENTITY])
+        r.add_get(f"{API_PREFIX}/preview/quick-ask", quick_preview.read)
+        r.add_post(f"{API_PREFIX}/preview/quick-ask", quick_preview.change)
         r.add_post(f"{API_PREFIX}/workspace/note/ask", note_ask.ask)
         r.add_get(f"{API_PREFIX}/workspace/note/threads", note_ask.threads)
         r.add_get(f"{API_PREFIX}/workspace/file", workspace_routes.file)

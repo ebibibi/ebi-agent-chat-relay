@@ -14,10 +14,12 @@ window.ConsoleDevPreview = (() => {
     { key: "kanban", path: "/preview/kanban", id: "dp-kanban", after: () => renderList() },
     // Board pages come and go with the page list, which travels with the board.
     { key: "boards", path: "/preview/boards", id: "dp-boards", after: () => (typeof refresh === "function" ? refresh() : null) },
-    { key: "compact", path: "/preview/compact-phone", id: "dp-compact", after: () => compact() },
+    { key: "compact", path: "/preview/compact-phone", id: "dp-compact", after: () => applyClasses() },
+    { key: "quickask", path: "/preview/quick-ask", id: "dp-quickask", after: () => applyClasses() },
   ];
   const STRINGS = {
     en: {
+      quickask: { label: "Ask AI", desc: "Ask a short question without starting a thread (Alt+Q).", writes: "Nothing is saved until you continue in a thread." },
       heading: "🧪 Development preview", badge: "In development", close: "Close", on: "On", off: "Off",
       warn: "These features are still being built. How they work and look may change without notice. They are meant for people interested in development; we do not recommend them for everyday use.",
       kanban: { label: "Kanban",
@@ -33,6 +35,7 @@ window.ConsoleDevPreview = (() => {
       saved: (name, v) => `${name}: ${v ? "on" : "off"}`,
     },
     ja: {
+      quickask: { label: "AIに質問", desc: "スレッドを作らずに短く質問します（Alt+Q）。", writes: "「スレッドで続ける」まで何も保存しません。" },
       heading: "🧪 開発プレビュー", badge: "開発中", close: "閉じる", on: "オン", off: "オフ",
       warn: "開発中の機能です。仕様と見た目は予告なく変わります。開発に興味がある人向けで、ふだん使いにはおすすめしません。",
       kanban: { label: "カンバン表示",
@@ -59,7 +62,9 @@ window.ConsoleDevPreview = (() => {
 
   const valid = (s) => s && typeof s.enabled === "boolean" ? s : null;
   // The compact phone header lives in CSS (mobile.css) under this class; usage.js redraws on the event.
-  function compact() {
+  // The Ask AI buttons (quickask.css) show only under theirs.
+  function applyClasses() {
+    document.documentElement.classList.toggle("preview-quickask", Boolean(status.quickask?.enabled));
     document.documentElement.classList.toggle("phone-compact", Boolean(status.compact?.enabled));
     window.dispatchEvent(new Event("console-phone-compact-change"));
   }
@@ -76,7 +81,7 @@ window.ConsoleDevPreview = (() => {
         if (answer) status = { ...status, [f.key]: answer };
       }));
       loading = null;
-      compact();
+      applyClasses();
       if (wasEnabled !== Boolean(status.kanban?.enabled) && typeof renderList === "function") renderList();
       if (!before && known().length && typeof renderNav === "function") renderNav();
     })();

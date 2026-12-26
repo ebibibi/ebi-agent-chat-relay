@@ -23,6 +23,7 @@ window.ConsoleQuickAsk = (() => {
   }
 
   function open() {
+    if (!window.ConsoleDevPreview?.enabled("quickask")) return;
     if (document.querySelector(".qa-window") || $("help").dataset.mode === "login") return;
     const t = labels(), turns = [];
     const dialog = h("dialog", {class:"qa-window", "aria-label":t.ask});

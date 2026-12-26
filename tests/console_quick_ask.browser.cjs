@@ -12,13 +12,14 @@ for (const width of [390, 1440]) test('quick question and explicit handoff at '+
     let json = {};
     if (pathname.endsWith('/board')) json = {items:[],slots:{},places:[]};
     if (pathname.endsWith('/workspace')) json = {available:false,entries:[]};
+    if (pathname.endsWith('/preview/quick-ask')) json = {enabled:true,store:true};
     if (pathname.endsWith('/quick-ask/ai')) {
       const backend = new URL(request.url()).searchParams.get('backend');
       json = {backends:['claude','codex','pi','antigravity'], backend, model:backend==='claude'?'haiku':null, effort:null,
         connections:[], efforts:['low','high'], models:backend==='antigravity'
           ? [{value:'gemini-helium-low',label:'Gemini Helium (Low)'}] : [{value:'haiku',label:'Haiku'},{value:'sonnet',label:'Sonnet'}]};
     }
-    if (pathname.endsWith('/quick-ask')) {
+    if (pathname.endsWith('/api/quick-ask')) {
       asks.push(request.postDataJSON());
       json = {answer:'**Paris** <img src=x>'};
     }
@@ -65,4 +66,25 @@ for (const width of [390, 1440]) test('quick question and explicit handoff at '+
   assert.equal(await page.locator('.qa-log strong').count(),0);
   await input.press('Escape');
   await page.waitForSelector('.qa-window',{state:'detached'});
+});
+
+test('off by default: no button, Alt+Q does nothing', async t => {
+  const browser = await launchBrowser(t);
+  const page = await browser.newPage({viewport:{width:1440,height:844},locale:'ja-JP'});
+  page.setDefaultTimeout(6000);
+  const asked = [];
+  await routeConsole(page, (route,{pathname}) => {
+    let json = {};
+    if (pathname.endsWith('/board')) json = {items:[],slots:{},places:[]};
+    if (pathname.endsWith('/workspace')) json = {available:false,entries:[]};
+    if (pathname.endsWith('/preview/quick-ask')) json = {enabled:false,store:true};
+    if (/\/quick-ask(\/|$)/.test(pathname) && !pathname.includes('/preview/')) asked.push(pathname);
+    return route.fulfill({json});
+  });
+  await page.goto('http://console.test/#focus');
+  await page.waitForFunction(() => window.ConsoleDevPreview.load().then(() => true));
+  assert.equal(await page.locator('#quick-ask').isVisible(), false);
+  await page.keyboard.press('Alt+q');
+  assert.equal(await page.locator('.qa-window').count(), 0);
+  assert.deepEqual(asked, []);
 });
