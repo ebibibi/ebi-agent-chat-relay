@@ -16,10 +16,12 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
+from ..database.situation_repo import Stored, decode
 from . import goal_brief, goal_tasks, goal_tree_preview
 from . import goals as gl
+from .goal_inputs import GoalInputs, Kept, equal
 from .http_helpers import error_response as _error
-from .unchanged import signed_response
+from .unchanged import signature, signed_response
 from .vault import VaultConflictError, VaultError
 from .work_repo import WorkItemError, thread_item_id
 from .workspace import WorkspaceError
@@ -48,10 +50,20 @@ def _read_plain(path: Path) -> str | None:
         return None
 
 
+def _unavailable(**why: Any) -> tuple[dict[str, Any], str]:
+    return {"available": False, **why}, ""
+
+
 class GoalRoutes:
     def __init__(self, server: ConsoleServer) -> None:
         self.server = server
         self._human_cache: tuple[float, dict[str, str] | None] | None = None
+        #: What the goal tree is computed from too.
+        self.inputs = GoalInputs(server)
+        self._goals: Kept[list[dict[str, Any]]] = Kept(equal)
+        self._shown: Kept[dict[str, Any]] = Kept(equal)
+        self._screens: Kept[dict[str, Any]] = Kept()
+        self._answers: Kept[tuple[dict[str, Any], str]] = Kept()
 
     # -- reading --------------------------------------------------------------------------
     def _read_note(self, path: str) -> dict[str, Any]:
@@ -66,13 +78,22 @@ class GoalRoutes:
             info: dict[str, Any] = {"kind": entry.get("kind"), "name": path.rsplit("/", 1)[-1]}
             if path in wanted and entry.get("kind") == "project" and root is not None:
                 folder = root / "02_Contexts" / path
-                text = _read_plain(folder / "status.md")
-                info["milestones"] = gl.milestones(text) if text is not None else None
-                # ADR-0033: the project's own definition of done.
-                overview = _read_plain(folder / "overview.md")
-                info["done_when"] = gl.done_criteria(overview) if overview is not None else None
+                files = (folder / "status.md", folder / "overview.md")
+                info |= self.inputs.fact(
+                    ("goals", path), files, None, lambda files=files: self._project(*files)
+                )
             out[path] = info
         return out
+
+    @staticmethod
+    def _project(status: Path, overview: Path) -> dict[str, Any]:
+        text = _read_plain(status)
+        # ADR-0033: the project's own definition of done.
+        done = _read_plain(overview)
+        return {
+            "milestones": gl.milestones(text) if text is not None else None,
+            "done_when": gl.done_criteria(done) if done is not None else None,
+        }
 
     async def _human_at(self) -> dict[str, str] | None:
         """Thread id → when a person last wrote in it (ISO), from the attention record.
@@ -104,65 +125,81 @@ class GoalRoutes:
         self._human_cache = (time.monotonic(), result)
         return result
 
+    def _resolved(
+        self, note: dict[str, Any], entries: list[dict[str, Any]], version: int
+    ) -> list[dict[str, Any]]:
+        """The note's goals with the Workspace projects and contexts each one links."""
+        index = self.server.note_index
+
+        def resolve(target: str, source: str) -> str | None:
+            return index.resolve(target, source)["path"]
+
+        def compute() -> list[dict[str, Any]]:
+            goals = gl.parse_goals(note["text"])
+            projects = {e["path"] for e in entries if e.get("kind") == "project"}
+            kinds = {e["path"]: str(e.get("kind")) for e in entries}
+            for goal in goals:
+                goal["projects"] = gl.resolve_projects(goal, resolve, note["path"], projects)
+                goal["contexts"] = gl.resolve_contexts(goal, resolve, note["path"], kinds)
+            return goals
+
+        return self._goals.get((note["path"], note["text"], version, index.state()), compute)
+
     def _compose(
         self,
         items: list[dict[str, Any]],
         config: dict[str, Any],
         human_at: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        workspace = self.server.workspace
-        entries = workspace.snapshot()["entries"]
-        items = workspace.bind_items(items, entries)
+        """The screen. Kept while nothing it is made of changed: read it, never change it."""
+        version, entries = self.inputs.entries()
+        items = self.inputs.bound(items, version, entries)
         note = self._read_note(config["note"])
-        goals = gl.parse_goals(note["text"])
+        goals = self._resolved(note, entries, version)
         project_paths = {e["path"] for e in entries if e.get("kind") == "project"}
-        index = self.server.note_index
-
-        def resolve(target: str, source: str) -> str | None:
-            return index.resolve(target, source)["path"]
-
-        kinds = {e["path"]: str(e.get("kind")) for e in entries}
-        for goal in goals:
-            goal["projects"] = gl.resolve_projects(goal, resolve, note["path"], project_paths)
-            goal["contexts"] = gl.resolve_contexts(goal, resolve, note["path"], kinds)
         linked: set[str] = {p for g in goals for p in g["projects"]}
         bound: set[str] = {str(i["workspace_path"]) for i in items if i.get("workspace_path")}
-        projects = self._projects(entries, linked | {p for p in bound if p in project_paths})
-        screen = gl.build(
-            goals,
-            items,
-            projects,
-            warn_percent=gl.unplaced_warn_percent(),
-            human_at=human_at,
-        )
-        # What can be done for each goal: its projects' open tasks, and whether it stalled.
-        goal_tasks.attach(screen["goals"], entries, items, date.today())
-        active = sum(1 for g in goals if g["state"] == gl.STATE_ACTIVE)
-        return {
-            "available": True,
-            "note": {k: note[k] for k in ("path", "revision", "modified")},
-            "limit": config["limit"],
-            "active": active,
-            **screen,
-        }
+        wanted = linked | (bound & project_paths)
+        projects = self._shown.get((version, wanted), lambda: self._projects(entries, wanted))
+        now, today = datetime.now(UTC), date.today()
+        warn = gl.unplaced_warn_percent()
+        head = {k: note[k] for k in ("path", "revision", "modified")}
 
-    async def _situations(self, items: list[dict[str, Any]], ids: list[str]) -> dict[str, Any]:
-        """The written situation of each listed item's thread, by item id, in one query."""
+        def compute() -> dict[str, Any]:
+            screen = gl.build(goals, items, projects, now=now, warn_percent=warn, human_at=human_at)
+            # What can be done for each goal: its projects' open tasks, and whether it stalled.
+            goal_tasks.attach(screen["goals"], entries, items, today)
+            return {
+                "available": True,
+                "note": head,
+                "limit": config["limit"],
+                "active": sum(1 for g in goals if g["state"] == gl.STATE_ACTIVE),
+                **screen,
+            }
+
+        return self._screens.get(
+            (goals, items, projects, entries, human_at, today, warn, head, config["limit"]),
+            compute,
+            until=lambda: self.inputs.holds_until(now, items, human_at),
+        )
+
+    async def _situations(self, items: list[dict[str, Any]], ids: list[str]) -> dict[str, Stored]:
+        """The written situation of each listed item's thread, by item id, as it is stored."""
         repo = getattr(self.server.api, "situation_repo", None)
         if repo is None:
             return {}
-        by_id = {i["id"]: i for i in items}
+        by_id = self.inputs.index(items).by_id
         threads: dict[str, int] = {}
         for item_id in ids:
             thread = (by_id.get(item_id) or {}).get("thread_id")
             if thread:
                 threads[item_id] = int(thread)
         try:
-            records = await repo.get_many(list(threads.values()))
+            records = await repo.stored(list(threads.values()))
         except Exception:
             logger.exception("console: goals: situations unreadable")
             return {}
-        by_thread = {r.thread_id: r for r in records}
+        by_thread = {r[0]: r for r in records}
         return {i: by_thread[t] for i, t in threads.items() if t in by_thread}
 
     @staticmethod
@@ -189,32 +226,65 @@ class GoalRoutes:
                 out[item_id] = str(written.doing[0])[:200]
         return out
 
-    async def read(self, request: web.Request) -> web.Response:
+    async def screen(
+        self, items: list[dict[str, Any]] | None = None
+    ) -> tuple[dict[str, Any], str] | None:
+        """What GET answers for the board *items*, and its signature; None when it cannot be
+        read. Kept while nothing it is made of changed: read it, never change it.
+
+        Without *items* the board is read here, and only when there is a goals note to show.
+        """
         if self.server.workspace.root is None:
-            return web.json_response({"available": False, "reason": "workspace"})
+            return _unavailable(reason="workspace")
         config = await asyncio.to_thread(gl.load_config)
         if not config["note"]:
-            return web.json_response({"available": False, "reason": "config"})
-        items = await self.server._board_items()
+            return _unavailable(reason="config")
+        if items is None:
+            items = await self.server._board_items()
         human_at = await self._human_at()
+        items = await asyncio.to_thread(self.inputs.same, items)
         try:
             data = await asyncio.to_thread(self._compose, items, config, human_at)
         except VaultError:
-            return web.json_response({"available": False, "reason": "note", "path": config["note"]})
+            return _unavailable(reason="note", path=config["note"])
         except (WorkspaceError, OSError, UnicodeError):
             logger.exception("console: goals unreadable")
-            return _error("Could not read the goals", 500)
+            return None
         groups = [g["items"] for g in data["goals"]] + [p["items"] for p in data["outside"]]
         listed = [i for ids in groups for i in ids]
-        situations = await self._situations(items, listed)
-        for holder, ids in zip(data["goals"] + data["outside"], groups, strict=True):
-            holder["deliverables"] = self._deliverables(situations, ids)
-        data["doing"] = self._doing(situations, listed)
-        if await goal_tree_preview.active(getattr(self.server._backend_settings(), "repo", None)):
-            # Keep the ADR-0042 wire key for clients predating the stable tree.
-            # The key is absent in flat layout, so the answer stays as it was.
-            data["tree_preview"] = True
-        return signed_response(data, since=request.rel_url.query.get("since"))
+        stored = await self._situations(items, listed)
+        # The key is absent in flat layout, so the answer stays as it was (ADR-0042).
+        tree = await goal_tree_preview.active(
+            getattr(self.server._backend_settings(), "repo", None)
+        )
+
+        def compute() -> tuple[dict[str, Any], str]:
+            goals, outside = data["goals"], data["outside"]
+            situations = {item_id: decode(row) for item_id, row in stored.items()}
+            held = [
+                {**holder, "deliverables": self._deliverables(situations, ids)}
+                for holder, ids in zip(goals + outside, groups, strict=True)
+            ]
+            answer = {
+                **data,
+                "goals": held[: len(goals)],
+                "outside": held[len(goals) :],
+                "doing": self._doing(situations, listed),
+                **({"tree_preview": True} if tree else {}),
+            }
+            return answer, signature(answer)
+
+        # In a thread: the signature reads the whole answer.
+        return await asyncio.to_thread(self._answers.get, (data, stored, tree), compute)
+
+    async def read(self, request: web.Request) -> web.Response:
+        found = await self.screen()
+        if found is None:
+            return _error("Could not read the goals", 500)
+        data, sig = found
+        if not data["available"]:
+            return web.json_response(data)
+        return signed_response(data, since=request.rel_url.query.get("since"), sig=sig)
 
     # -- writing --------------------------------------------------------------------------
     async def change(self, request: web.Request) -> web.Response:

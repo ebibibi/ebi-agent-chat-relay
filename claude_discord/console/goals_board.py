@@ -39,6 +39,13 @@ ICONS = dict(zip(ps.STATES, "🔵🟢🟡🛠💤✅", strict=True))
 JA = dict(zip(ps.STATES, ["計画中", "進行中", "待ち", "保守", "休止", "完了"], strict=True))
 
 
+def readable(answer: tuple[dict[str, Any], str] | None) -> dict[str, Any]:
+    """The data of a goals or tree answer; raises when the notes could not be read."""
+    if answer is None:
+        raise BoardError("Could not read the goals")
+    return answer[0]
+
+
 def field(key, label, kind="text", **kwargs) -> dict[str, Any]:
     return dict(id=key, label=label, type=kind, **kwargs)
 
@@ -119,14 +126,16 @@ class View(AttentionView):
         self.findings = list(findings)
         self.delivery: dict[str, Any] = delivery or {}
         self.local: dict[str, Any] = {}
+        self.links: dict[tuple[str, ...], list[str]] = {}
         self.axis = ""
         self.ctx = ctx
         self.t = ctx.tr
         self.d = d
         self.tree = tree
         self.raw = items
-        self.threads = goal_tasks._threads(items)
-        self.items = {i["id"]: str(i["thread_id"]) for i in items if i.get("thread_id")}
+        self.index = ctx.runtime.routes.goals.inputs.index(items)
+        self.threads = self.index.tasks
+        self.items = self.index.thread_ids
         self.rev = (d.get("note") or {}).get("revision", "setup")
         self.actions: list[dict[str, Any]] = []
         self.sections: list[dict[str, Any]] = []
@@ -426,18 +435,17 @@ class View(AttentionView):
 
     def waiting(self, ids):
         linked = set(ids)
-        return [
-            self.items[i["id"]]
-            for i in self.raw
-            if self.items.get(i["id"]) in linked
-            and i.get("bucket") != "done"
-            and (
-                i.get("bucket") == "me"
-                or i.get("status") in ("waiting", "review", "action", "error")
-            )
-        ]
+        return [tid for tid in self.index.waiting if tid in linked]
 
     def linked(self, rows):
+        """The threads of the goals *rows*, by thread id."""
+        # Asked for the same goal by every part of the board.
+        key = tuple(g["id"] for g in rows)
+        if key not in self.links:
+            self.links[key] = self.find_linked(rows)
+        return list(self.links[key])
+
+    def find_linked(self, rows):
         keys = set()
         for g in rows:
             root = "p:" + g["id"]
@@ -611,12 +619,7 @@ class View(AttentionView):
         candidates = []
         ask = getattr(self.ctx.server, "goal_ask", None)
         if ask and active:
-            entries = {
-                e["path"]: e for e in (await self.ctx.workspace())["entries"] if e.get("path")
-            }
-            for g in active:
-                project = checkpoint(g).get("project")
-                tasks = goal_tasks.goal_tasks(g, entries, {}, today, project=project)
+            for g, tasks in zip(active, await self.ctx.open_tasks(active, today), strict=True):
                 series = self.d.get("monthly", {}).get(g["id"]) or {}
                 measure = " ".join(
                     str(series.get(k, "")) for k in ("label", "value", "hint")
@@ -2294,18 +2297,23 @@ class Goals:
         if "view" in ctx.data:
             return ctx.data["view"]
         routes = ctx.runtime.routes
-        d = await ctx.call(routes.goals.read)
-        tree = await ctx.call(routes.tree.read) if d.get("tree_preview") else {}
-        if tree:
+        # One read of the board for the whole screen. The goals and the tree are shared with
+        # other requests: only what is copied here may be changed.
+        items = await asyncio.to_thread(routes.goals.inputs.same, await ctx.items())
+        d = dict(readable(await routes.goals.screen(items)))
+        tree = {}
+        if d.get("tree_preview"):
+            tree = dict(readable(await routes.tree.answer(items)))
+            tree["nodes"] = {k: dict(n) for k, n in tree["nodes"].items()}
             await self.cycle.describe(tree)
         d["monthly"] = await asyncio.to_thread(
             goal_monthly.read, ctx.tr, root=ctx.server.workspace.root
         )
-        findings = await self.findings(ctx, tree) if tree else []
+        findings = await self.findings(ctx, items) if tree else []
         delivery = await asyncio.to_thread(
             ctx.server.note_delivery.pending, ctx.server.workspace.root
         )
-        ctx.data["view"] = View(ctx, d, tree, await ctx.items(), self.advice, findings, delivery)
+        ctx.data["view"] = View(ctx, d, tree, items, self.advice, findings, delivery)
         return ctx.data["view"]
 
     async def board(self, ctx):
@@ -2315,17 +2323,16 @@ class Goals:
         """Only the goals that need the person now, for the Secretary home."""
         return await (await self.view(ctx)).attention_board()
 
-    async def findings(self, ctx, tree):
+    async def findings(self, ctx, items):
         """Finished work the notes do not show. The rules read every record in the tree, so
         the answer is kept briefly; a change made here drops it."""
         cached = self.mismatches
         if cached and time.monotonic() - cached[0] < MISMATCH_SECONDS:
             return cached[1]
-        try:
-            report = await ctx.call(ctx.runtime.routes.tree.check.read, method="GET")
-        except BoardError:
+        report = await ctx.runtime.routes.tree.check.whole(items)
+        if report is None:
             return []  # The tree itself says what is wrong with the records.
-        entries = {e["path"]: e for e in (await ctx.workspace())["entries"] if e.get("path")}
+        entries = await ctx.entries()
         found = [
             {**f, "revision": entries[f["path"]].get("revision")}
             for f in report.get("findings", ())
@@ -2628,7 +2635,7 @@ class Goals:
         await self.cycle.tick()
 
     async def placements(self, ctx):
-        d = await ctx.call(ctx.runtime.routes.goals.read)
+        d = readable(await ctx.runtime.routes.goals.screen())
         ctx.runtime.counts[self.slug] = d.get("active", 0)
         if not d["available"]:
             return None

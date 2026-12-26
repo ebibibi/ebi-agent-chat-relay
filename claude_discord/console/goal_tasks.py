@@ -23,6 +23,8 @@ from .workspace import due_on
 MAX_TASKS = 5
 #: A thread started from a task carries the task's text as its title, cut at this length.
 TITLE_CHARS = 200
+#: What a goal links its Workspace files by, in screen order.
+LINKS = ("projects", "contexts", "context_projects")
 #: Goals are written as ``g`` plus eight hex digits (``goals.goal_id``).
 GOAL_ID = re.compile(r"g[0-9a-f]{8}")
 
@@ -53,7 +55,7 @@ def _paths(goal: dict[str, Any]) -> list[str]:
     """The goal's Workspace paths in screen order: linked projects, contexts, then the
     projects its contexts brought in. Each once."""
     out: list[str] = []
-    for key in ("projects", "contexts", "context_projects"):
+    for key in LINKS:
         for entry in goal.get(key) or ():
             path = entry.get("path")
             if path and path not in out:

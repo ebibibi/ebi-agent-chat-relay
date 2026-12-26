@@ -166,12 +166,30 @@ def _keys(item: dict[str, Any]) -> set[str]:
     return {k for k in (_norm(item.get("note")), _norm(item.get("title"))) if k}
 
 
-def _matches(task: dict[str, Any], item: dict[str, Any]) -> bool:
+def _by_key(members: list[dict[str, Any]]) -> dict[str, list[int]]:
+    """Key → the positions in *members* of the threads that have it, in order.
+
+    Each thread is normalised once: comparing every task with every thread cost seconds on a
+    board with thousands of finished threads.
+    """
+    out: dict[str, list[int]] = {}
+    for position, item in enumerate(members):
+        for key in _keys(item):
+            out.setdefault(key, []).append(position)
+    return out
+
+
+def _matching(
+    task: dict[str, Any], members: list[dict[str, Any]], by_key: dict[str, list[int]]
+) -> list[dict[str, Any]]:
+    """The threads started from *task*, in the order of *members*."""
     text = _norm(task.get("text"))
     if not text:
-        return False
-    keys = _keys(item)
-    return text in keys or text[:200] in keys
+        return []
+    found = by_key.get(text, [])
+    if len(text) > 200:
+        found = sorted({*found, *by_key.get(text[:200], ())})
+    return [members[position] for position in found]
 
 
 def _is_open(item: dict[str, Any]) -> bool:
@@ -192,8 +210,9 @@ def _task_findings(
     node: dict[str, Any], tasks: list[dict[str, Any]], members: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     out = []
+    by_key = _by_key(members) if tasks else {}
     for task in tasks:
-        matched = [i for i in members if _matches(task, i)]
+        matched = _matching(task, members, by_key)
         if not matched:
             continue
         base = {
