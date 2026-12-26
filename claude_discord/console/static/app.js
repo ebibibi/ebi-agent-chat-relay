@@ -1021,7 +1021,7 @@ function headParts(item) {
   const title = h("input", { class: "d-title-input", value: item.title || item.thread_name || "", "aria-label": "title",
     onchange: (e) => patch(item.id, { title: e.target.value || null }) });
   const parts = [
-    window.ConsoleSolo.active() ? null : h("button", { class: "icon-btn", "aria-label": "close", onclick: closeItem, text: "←" }),
+    window.ConsoleSolo.active() ? null : h("button", { class: "icon-btn d-close", "aria-label": "close", onclick: closeItem }),
     h("span", { class: "d-status", title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
     title,
     h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: () => $("nav").classList.toggle("open"), text: "☰" }),
