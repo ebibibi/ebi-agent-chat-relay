@@ -24,7 +24,7 @@ window.ConsoleBackend = (() => {
   // *scope*: { title, load() -> catalog, apply(name, arg) -> { message, catalog }, onChange(catalog) }
   async function open(scope, anchor) {
     picker.create(scope.title).append(h("div", { class: "dim", text: "…" }));
-    const place = picker.mount(anchor, { flip: true });
+    const place = picker.mount(anchor, { flip: true, host: scope.host });
     let c;
     try { c = await scope.load(); } catch (err) { close(); toast(err.message); return; }
     const draw = () => {

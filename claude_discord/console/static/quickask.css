@@ -5,8 +5,9 @@
 .qa-window::backdrop { background: #080b12a8; }
 .qa-window header, .qa-window form { display: flex; align-items: center; gap: 10px; }
 .qa-window header strong { margin-right: auto; font-size: 16px; }
-.qa-window header button { font-size: 22px; }
-.qa-window textarea, .qa-window select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.qa-window header .icon-btn { font-size: 22px; }
+.qa-ai { min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qa-window textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
 .qa-window textarea { flex: 1; min-width: 0; resize: none; font-size: 16px; }
 .qa-window .btn { min-height: 40px; }
 .qa-thread { align-self: flex-end; }

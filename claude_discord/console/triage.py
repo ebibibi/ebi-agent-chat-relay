@@ -550,6 +550,7 @@ async def ask_model(
     model: str = DEFAULT_MODEL,
     timeout: float = ASK_TIMEOUT_SECONDS,
     web_search: bool = False,
+    effort: str | None = None,
 ) -> str | None:
     """One ``claude -p`` call without hooks or settings. Only quick questions opt into search."""
     argv = resolve_cli_argv(command)
@@ -575,6 +576,7 @@ async def ask_model(
                 if web_search
                 else []
             ),
+            *(["--effort", effort] if effort else []),
             "--setting-sources",
             "",
             "--settings",

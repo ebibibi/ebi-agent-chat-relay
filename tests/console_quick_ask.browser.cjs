@@ -12,6 +12,12 @@ for (const width of [390, 1440]) test('quick question and explicit handoff at '+
     let json = {};
     if (pathname.endsWith('/board')) json = {items:[],slots:{},places:[]};
     if (pathname.endsWith('/workspace')) json = {available:false,entries:[]};
+    if (pathname.endsWith('/quick-ask/ai')) {
+      const backend = new URL(request.url()).searchParams.get('backend');
+      json = {backends:['claude','codex','pi','antigravity'], backend, model:backend==='claude'?'haiku':null, effort:null,
+        connections:[], efforts:['low','high'], models:backend==='antigravity'
+          ? [{value:'gemini-helium-low',label:'Gemini Helium (Low)'}] : [{value:'haiku',label:'Haiku'},{value:'sonnet',label:'Sonnet'}]};
+    }
     if (pathname.endsWith('/quick-ask')) {
       asks.push(request.postDataJSON());
       json = {answer:'**Paris** <img src=x>'};
@@ -28,13 +34,23 @@ for (const width of [390, 1440]) test('quick question and explicit handoff at '+
   await input.fill('France?');
   await input.press('Enter');
   await page.waitForSelector('.qa-log strong');
-  assert.equal(asks[0].model,'haiku');
+  assert.deepEqual(asks[0].ai,{backend:'claude',model:'haiku',effort:null});
   assert.equal(await page.locator('.qa-window img').count(),0);
-  await page.selectOption('.qa-window select','sonnet');
+  // The Console's usual AI picker opens inside the window and switches backend and model.
+  await page.click('.qa-ai');
+  const picker = page.locator('.qa-window .backend-picker');
+  for (const text of ['Antigravity','gemini-helium-low','high']) {
+    await picker.locator('.chip',{hasText:text}).click();
+    await picker.locator('.chip.on',{hasText:text}).waitFor();
+  }
+  await page.keyboard.press('Escape');
+  await picker.waitFor({state:'detached'});
+  assert.ok(await page.locator('.qa-window').isVisible());
+  assert.match(await page.locator('.qa-ai').textContent(),/Antigravity · gemini-helium-low · high/);
   await input.fill('And?');
   await input.press('Enter');
   await page.waitForSelector('.qa-log strong >> nth=1');
-  assert.equal(asks[1].model,'sonnet');
+  assert.deepEqual(asks[1].ai,{backend:'antigravity',model:'gemini-helium-low',effort:'high'});
   assert.deepEqual(asks[1].history,[{question:'France?',answer:'**Paris** <img src=x>'}]);
   assert.equal(captures.length,0);
   assert.ok(await page.evaluate(()=>document.querySelector('.qa-window').scrollWidth<=innerWidth));
@@ -42,9 +58,10 @@ for (const width of [390, 1440]) test('quick question and explicit handoff at '+
   await page.waitForSelector('.qa-window',{state:'detached'});
   assert.equal(captures.length,1);
   assert.equal(captures[0].start,true);
+  assert.deepEqual(captures[0].ai,{backend:'antigravity',model:'gemini-helium-low',effort:'high'});
   assert.match(captures[0].note,/France\?[\s\S]*Paris[\s\S]*And\?/);
   await page.keyboard.press('Alt+q');
-  assert.equal(await page.locator('.qa-window select').inputValue(),'sonnet');
+  assert.match(await page.locator('.qa-ai').textContent(),/Antigravity · gemini-helium-low/);
   assert.equal(await page.locator('.qa-log strong').count(),0);
   await input.press('Escape');
   await page.waitForSelector('.qa-window',{state:'detached'});
