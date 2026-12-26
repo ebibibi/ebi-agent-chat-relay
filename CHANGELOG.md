@@ -70,7 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **⚡ The Console opens and refreshes faster with a long history.** The board computes again only
   the items that changed, the home view shows recent items before it asks for the finished ones,
   the goal placements are sent only when they changed, and a slow page no longer holds up the
-  board (#2531).
+  board (#2531). A refresh no longer waits for new goal placements, nor the AI usage strip for its
+  probes: the last ones are shown while new ones are fetched (#2579).
 - **The Goals screen and the Secretary home open faster** on a large board. Goals, the goal tree and
   its check are computed again only when the board items, the notes or the date they are made from
   change, and requests that overlap share one run (#2533). Where each thread is placed is kept the
