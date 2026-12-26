@@ -444,6 +444,8 @@ Open **⚙️ Social destinations** in the menu, or the gear next to **Post to s
 
 ![About this Console: version 6.0.0 and links](../images/guide/en/about.png)
 
+If the Console feels slow, choose **⏱ Load times** there. It shows how long opening the Console took over the last 7 days and which API routes are slowest on the server. The measurements stay on your relay and hold only numbers and names from fixed lists, such as route patterns, never titles, ids or content. See [How long the Console takes](../console.md#how-long-the-console-takes).
+
 #### Read a note without leaving the Console
 
 With a Workspace configured, `#note/<vault path>` or **📝 Find a note** opens any note in the vault, rendered with its links. **Ask AI** opens a conversation beside it: the note is redrawn as the AI updates it, with the changed parts marked, and you can edit it by hand at any time. Goal tasks on the Secretary home open their note this way. With the Ebi Workspace plugin, each task under **🗂️ From Ebi Workspace** in Focus has a **📝 Note** button that opens the source note with the task's line marked.

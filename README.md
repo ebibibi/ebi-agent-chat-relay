@@ -47,6 +47,8 @@ in your life, and check whether your days move toward it. A single task needs no
 - **📣 Social destinations per network.** Choose one language or two in one post and add your own
   instructions for each network. [Guide](docs/guide/features.md#post-to-social-networks-from-quick-capture).
 - **ℹ️ About this Console** shows the running version, release notes, the guide and the issue form.
+  **⏱ Load times** in it shows how long opening the Console takes and which API routes are slow.
+  [Guide](docs/console.md#how-long-the-console-takes).
 
 Upgrading from 5.x? Read the [upgrade and rollback steps](docs/releases/v6.0.0.md#upgrade-from-5x).
 
