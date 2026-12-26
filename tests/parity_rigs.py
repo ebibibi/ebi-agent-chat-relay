@@ -37,6 +37,7 @@ from claude_discord.console.surface import ConsoleFrontend
 from claude_discord.database.conversation_label_repo import ConversationLabelRepository
 from claude_discord.database.frontend_thread_repo import FrontendThreadRepository
 from claude_discord.database.models import init_db
+from claude_discord.database.pending_opening_repo import PendingOpeningRepository
 from claude_discord.frontend import DiscordFrontend
 from claude_discord.teams_integration import FrontendRouter, TeamsSessionHost
 from claude_discord.utils.tasks import drain_tasks
@@ -167,6 +168,7 @@ class _DiscordBot:
         thread.owner_id = BOT_USER_ID
         self.posted[thread.id] = []
         thread.send = AsyncMock(side_effect=self._recorder(thread.id))
+        thread.history = self._history(thread.id)
 
         async def edit(**fields: Any) -> MagicMock:
             if "name" in fields:
@@ -188,6 +190,18 @@ class _DiscordBot:
             return message
 
         return send
+
+    def _history(self, thread_id: int) -> Any:
+        """What the bot posted, oldest first (the rig does not record human messages)."""
+
+        async def history(**_: object) -> Any:
+            for text in list(self.posted[thread_id]):
+                message = MagicMock(spec=discord.Message)
+                message.author = SimpleNamespace(bot=True)
+                message.content = text
+                yield message
+
+        return history
 
     def get_channel(self, channel_id: int) -> Any:
         return self.channels.get(channel_id)
@@ -361,6 +375,7 @@ class TeamsRig(ParityRig):
             backend_settings=_backend_settings(),
             run_session=self.record_run,
             labels=ConversationLabelRepository(db_path),
+            openings=PendingOpeningRepository(db_path),
         )
         # Teams runs beside Discord: the chat cog is loaded, the Discord thread is not there.
         chat = MagicMock()

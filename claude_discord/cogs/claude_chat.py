@@ -63,6 +63,7 @@ from ..discord_ui.thread_retitle import RetitleTracker
 from ..discord_ui.views import RewindSelectView, StopView
 from ..execution_settings import apply_thread_execution_mode, thread_execution_mode
 from ..human_activity import note_human_activity
+from ..opening_material import with_opening
 from ..restart_reservation import QUEUED_RESTART_REASON, persist_queued_runs
 from ..session_slots import get_session_slots
 from ..thread_marker import (
@@ -1528,6 +1529,7 @@ class ClaudeChatCog(commands.Cog):
         # Prepend a bounded transcript so the answer is about what was actually
         # being discussed.  Threads the bot owns are skipped — it saw every turn
         # there, so re-sending them would only burn tokens.
+        seed_context: str | None = None
         bot_owned = self.bot.user is not None and thread.owner_id == self.bot.user.id
         if not bot_owned and self._thread_context_days > 0:
             transcript = await build_recent_transcript(
@@ -1542,12 +1544,11 @@ class ClaudeChatCog(commands.Cog):
             # auto_start=false.  The seed message (posted by the bot) carries
             # context (e.g. the goodmorning summary) that Claude needs to see.
             seed_context = await self._fetch_seed_context(thread)
-            if seed_context:
-                prompt = f"{seed_context}\n\n---\n\n{prompt}"
 
         # Nothing to send — ignore silently (e.g. unsupported attachment only).
         if not prompt and not images:
             return
+        prompt = with_opening(prompt, seed_context)
 
         # User replied — remove this thread from the inbox immediately so the
         # dashboard no longer surfaces it as needing attention.

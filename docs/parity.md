@@ -18,7 +18,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 48 | 57 | 44 |
+| ✅ works | 49 | 58 | 45 |
 | ❌ gap | 10 | 1 | 13 |
 | ➖ n/a | 0 | 0 | 1 |
 
@@ -67,6 +67,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Immediate notification (/api/notify) 🧪 | ✅ | ✅ | ✅ |
 | Message another conversation (/api/threads/{id}/message) 🧪 | ✅ | ✅ | ✅ |
 | Start a child conversation (/api/spawn) 🧪 | ✅ | ✅ | ✅ |
+| Reply to a conversation opened with auto_start: false 🧪 | ✅ | ✅ | ✅ |
 | Mark the outcome (candidate, waiting, review, action) 🧪 | ✅ | ✅ | ✅ |
 | Complete and archive a conversation 🧪 | ✅ | ✅ | ✅ |
 | Update the project notes after a conversation is completed (ADR-0044) | ✅ | ✅ | ✅ |
