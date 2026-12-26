@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   AI's edit, with the updated parts marked, or edit it yourself. **✓ Complete** is now on every goal
   task, also those waiting for someone else. **🤖 Ask AI** in the note viewer opens the same
   conversation instead of a one-off request box (#2528).
+- **⏱ Load times** under **ℹ️ About this Console** shows how long opening the Console takes, day by
+  day, and which API routes are slow. Every Console API answer carries a `Server-Timing` header and
+  slow ones are logged with the time the event loop was blocked. Only numbers and route patterns are
+  recorded, never titles, ids or content (#2532).
 - **🧭 Take time with your goals** on the Goals screen opens a quiet conversation about the goals
   themselves. Only that conversation is on screen. The AI asks one question at a time, changes only
   the goals note and only wording you agreed to, and sets everything else aside instead of starting
