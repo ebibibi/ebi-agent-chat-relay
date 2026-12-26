@@ -86,6 +86,24 @@ window.ConsoleBoards = (() => {
     pages = Array.isArray(list) ? list : [];
     if (active()) { dirty = true; check(); }
   }
+  // The server leaves out the placements this browser already holds (``kept``). *held* is the
+  // list the request was made with: an answer to another request may have replaced it since.
+  function withKept(list, held) {
+    const before = new Map((held || []).map((p) => [p.slug, p]));
+    return list.map(({ kept, ...page }) => {
+      const { targets, placements } = (kept && before.get(page.slug)) || {};
+      return kept ? { ...page, ...(targets && { targets }), ...(placements && { placements }) } : page;
+    });
+  }
+  // A thread list on a board shows finished work of any age. Everything else on a board is
+  // drawn from the recent items, so opening the Console does not wait for the whole history.
+  let historyView = null;
+  const wantsHistory = () => active() && historyView === state.view;
+  function needHistory() {
+    if (!active() || wantsHistory()) return;
+    historyView = state.view;
+    syncBoardScope();
+  }
   // Fetch when this page is new on screen, or was written again since it was fetched.
   function check() {
     const slug = slugOf(state.view);
@@ -389,6 +407,6 @@ window.ConsoleBoards = (() => {
     });
   }
   const placements = () => (pages || []).filter(p=>p.placements);
-  return { isPull: slug => pageOf(slug)?.pull, chips, placements, shortcut, sync, reload: () => { if (active()) { shown.version = null; shown.error = null; check(); } }, active, isKey, title, parse, route, hash, open, onBoard, paint, hide,
+  return { isPull: slug => pageOf(slug)?.pull, chips, placements, shortcut, sync, reload: () => { if (active()) { shown.version = null; shown.error = null; check(); } }, active, isKey, title, parse, route, hash, open, onBoard, paint, hide, pages: () => pages, withKept, wantsHistory, needHistory,
     keyOf, inMenu, homeCount: () => pageOf(home)?.open_count || 0 };
 })();

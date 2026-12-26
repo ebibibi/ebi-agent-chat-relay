@@ -46,7 +46,7 @@ from __future__ import annotations
 import re
 import statistics
 from collections.abc import Iterable, Mapping
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
@@ -238,6 +238,13 @@ def _local_day(value: str | None) -> date | None:
     return moment.astimezone().date() if moment is not None else None
 
 
+def _day_bounds(now: datetime) -> tuple[datetime, datetime]:
+    """When the local day of *now* starts and ends. Converting every item's time to a local
+    date instead costs more than the rest of the summary."""
+    today = datetime.combine(now.astimezone().date(), time())
+    return today.astimezone(), (today + timedelta(days=1)).astimezone()
+
+
 def apply_deferrals(
     items: Iterable[dict[str, Any]], requests: Iterable[Mapping[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -309,13 +316,14 @@ def build_secretary(
         key=lambda i: i.get("last_activity_at") or "",
         reverse=True,
     )
-    today = now.astimezone().date()
+    day_start, day_end = _day_bounds(now)
     finished = sorted(
         (
             i
             for i in items
             if i.get("status") in _FINISHED_STATUSES
-            and _local_day(i.get("last_activity_at")) == today
+            and (moment := parse_timestamp(i.get("last_activity_at"))) is not None
+            and day_start <= moment < day_end
         ),
         key=lambda i: i.get("last_activity_at") or "",
         reverse=True,

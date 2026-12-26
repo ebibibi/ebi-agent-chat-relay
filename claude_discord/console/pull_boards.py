@@ -170,7 +170,8 @@ class Runtime:
             log.error("Board %s placements failed", slug)
             return None
 
-    async def menu(self, pages, language: str = "en"):
+    async def menu(self, pages, language: str = "en", *, slots: bool = True):
+        """The menu entries; without *slots* only what is known without reading a goal."""
         preview = len(self.providers) > 1 and await self.optional_boards()
         # An installed slug owns its namespace even if a push snapshot exists.
         pages = [p for p in pages if p["slug"] not in self.providers]
@@ -189,10 +190,11 @@ class Runtime:
                 # Cache only public menu data. Placement writes always read a fresh token.
                 version = int(time.monotonic() // 10)
                 cache = self.menu_slots.setdefault(slug, {})
-                if language not in cache or cache[language][0] != version:
-                    slots = await self.slots(slug, language)
-                    cache[language] = (version, slots.public() if slots else {})
-                page.update(cache[language][1])
+                if slots and (language not in cache or cache[language][0] != version):
+                    found = await self.slots(slug, language)
+                    cache[language] = (version, found.public() if found else {})
+                if language in cache:
+                    page.update(cache[language][1])
                 page["open_count"] = self.counts.get(slug, 0)
             except Exception:
                 log.error("Invalid slots for %s", slug)

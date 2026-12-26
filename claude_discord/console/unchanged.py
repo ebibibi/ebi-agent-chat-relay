@@ -43,3 +43,18 @@ def signed_response(
             {**(always or {}), "unchanged": True, "sig": sig, "generated_at": generated_at}
         )
     return web.json_response({**payload, "sig": sig, "generated_at": generated_at})
+
+
+def without_slots(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """*pages* for a client that holds their placements already (``?pages=<pages_sig>``).
+
+    A board that places every item is most of the answer on a long history. ``kept`` tells
+    the client to keep the ``targets`` and ``placements`` it has for that page.
+    """
+    heavy = ("targets", "placements")
+    return [
+        {**{k: v for k, v in p.items() if k not in heavy}, "kept": True}
+        if any(k in p for k in heavy)
+        else p
+        for p in pages
+    ]
