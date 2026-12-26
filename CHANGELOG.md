@@ -69,6 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Contributed by @pranavborude575 (#2492, #2433).
 - Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on
   for everyone, since 6.0. Switch its layout on the Goals page (#2342).
+- **Antigravity (agy) says why it denied a tool.** When agy cannot honour the permission mode
+  (agy 1.6 drops `--mode auto` to auto-deny where AppArmor blocks its sandbox), its `warning:` line
+  from stderr now leads the denial notice and the relay log, instead of only advice to skip
+  permissions. Contributed by @hanaseleb (#2494, #2497).
 - **↗ Open** in the note viewer, and any link to a conversation or board inside a note, closes the
   note and shows what was opened. It used to open behind the note (#2332).
 - **📝 Note** under "From Ebi Workspace" opens the note from its beginning instead of scrolling to
