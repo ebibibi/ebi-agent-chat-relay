@@ -1,0 +1,16 @@
+/* 🤖 The AI checks and completes (tidy.js). The dialog frame is .handoff-dialog (pageboard.css). */
+.tidy-buttons { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.btn.bulk-tidy, .btn.bulk-tidy-last { min-height: 36px; }
+.tidy-dialog { overflow-wrap: anywhere; }
+.tidy-dialog progress { width: 100%; }
+.tidy-section { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.tidy-section > summary { min-height: 36px; font-weight: 700; cursor: pointer; }
+.tidy-section > ul { list-style: none; margin: 0; padding: 0; }
+.tidy-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.tidy-row:last-child { border-bottom: 0; }
+.tidy-title { font-weight: 600; text-align: left; }
+.tidy-why, .tidy-next { margin: 4px 0 0; }
+.tidy-next { color: var(--dim); }
+.tidy-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tidy-actions:empty { display: none; }
+.tidy-actions .btn { min-height: 36px; }

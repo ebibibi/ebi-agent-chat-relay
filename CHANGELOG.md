@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **🤖 Let the AI check and complete** on stopped threads and completion candidates: an AI reads how
+  each thread ended, completes the ones with nothing left and lists what is left in the others,
+  with the next step. Running, waiting or undecided work always stays open, and **Reopen** takes
+  one or all of the completed threads back (#2515).
 - **🧭 Goals that need you now** leads the Goals screen and appears on the Secretary home: up to
   three goals that stopped, passed a date, finished their work or miss something, each with the
   reason and one step to take. It works by fixed rules without AI, with or without a goals note.
