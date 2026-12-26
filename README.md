@@ -33,6 +33,9 @@ in your life, and check whether your days move toward it. A single task needs no
 - **See which goals need you now.** Goals and the Secretary home show up to three goals that
   stopped, passed a date or miss something, each with the reason and one next step. Fixed rules
   find them without AI. [How it works](docs/goals.md#see-what-needs-you-now).
+- **🧭 Take time with your goals.** Rethink the goals themselves with AI on a quiet screen. It asks
+  one question at a time and is told to start no other work.
+  [How it works](docs/goals.md#take-time-with-your-goals).
 - **See where your attention went.** Connect a goals note, such as one from the optional
   [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort conversations under your goals,
   see the 7- and 30-day shares and spot goals that got none. **Review goals with AI** proposes
