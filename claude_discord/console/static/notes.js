@@ -141,6 +141,11 @@ window.ConsoleNotes = (() => {
       if (embed && resolved && /\.md$/i.test(resolved)) {
         return `<div class="note-embed" data-embed="${esc(resolved)}"></div>`;
       }
+      if (window.ConsoleDrawio?.enabled() && /\.drawio$/i.test(target)) {
+        const base = current?.path.split("/").slice(0, -1) || [];
+        const diagram = resolved || (target.includes("/") ? target : [...base, target].join("/"));
+        return `<a href="${esc(noteHref(diagram))}">${esc(label)}</a>`;
+      }
       const cls = resolved ? "wikilink" : "wikilink unresolved";
       const href = resolved ? noteHref(resolved) : "#";
       const heading = left.includes("#") ? ` data-heading="${esc(left.split("#")[1])}"` : "";
@@ -434,7 +439,7 @@ window.ConsoleNotes = (() => {
     if (a.classList.contains("unresolved")) { event.preventDefault(); toast(L().unresolved); return; }
     const href = a.getAttribute("href") || "";
     // A plain Markdown link to another note: [text](other.md), relative to this note.
-    if (!href.startsWith("#") && !/^[a-z]+:/i.test(href) && /\.md(#.*)?$/i.test(href) && current) {
+    if (!href.startsWith("#") && !/^[a-z]+:/i.test(href) && (/\.md(#.*)?$/i.test(href) || (window.ConsoleDrawio?.enabled() && /\.drawio$/i.test(href))) && current) {
       event.preventDefault();
       const base = current.path.split("/").slice(0, -1);
       for (const part of decodeURIComponent(href.split("#")[0]).split("/")) {
@@ -452,6 +457,7 @@ window.ConsoleNotes = (() => {
   const WIKILINK = /\[\[([^\[\]\n]+?)\]\]/g;
   async function openLink(raw) {
     const target = raw.split("|")[0].split("#")[0].trim();
+    if (/\.drawio$/i.test(target) && window.ConsoleDrawio?.enabled()) return open(target);
     try {
       const found = await api(`/workspace/resolve?link=${encodeURIComponent(target)}`);
       open(found.path);
@@ -501,6 +507,10 @@ window.ConsoleNotes = (() => {
   // *line*: marked in the note; *text*: what that line says, when the number may be old;
   // *talk*: show the conversation with the AI beside the note at once.
   function open(path, line = null, { text = "", talk = false } = {}) {
+    if (/\.drawio$/i.test(path) && window.ConsoleDrawio?.enabled()) {
+      window.ConsoleDrawio.open(path, state.open);
+      return;
+    }
     target = line ? { path, line, text } : null;
     askOnShow = talk;
     if (!location.hash.startsWith(PREFIX)) returnHash = location.hash;
@@ -520,14 +530,29 @@ window.ConsoleNotes = (() => {
   }
   // Closing leaves the list and the open thread exactly as they are: the address goes back
   // to what the Console itself shows, without a hashchange that would re-navigate.
-  function close() {
-    if (!leave()) return;
+  function restoreHash() {
     const here = typeof state === "object" && state.view ? viewHash() : returnHash;
     history.replaceState(null, "", here || "#focus");
   }
+  function close() {
+    if (leave()) restoreHash();
+  }
+  // A diagram opened by address closes to the note or screen beneath it, unless the person
+  // has gone somewhere else in the meantime.
+  function diagramClosed(path) {
+    if (decodeHash() !== path) return;
+    if (panel && !panel.hidden && current) history.replaceState(null, "", noteHref(current.path));
+    else restoreHash();
+  }
   function route() {
     const path = decodeHash();
-    if (path) show(path);
+    if (path && /\.drawio$/i.test(path) && window.ConsoleDrawio) {
+      window.ConsoleDevPreview.load().then(() => {
+        if (decodeHash() !== path) return;
+        if (window.ConsoleDrawio.enabled()) window.ConsoleDrawio.open(path, state.open, () => diagramClosed(path));
+        else show(path);
+      });
+    } else if (path) show(path);
     else if (panel && !panel.hidden) {
       panel.hidden = true;
       current = null;

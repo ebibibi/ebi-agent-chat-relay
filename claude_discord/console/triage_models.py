@@ -13,7 +13,6 @@ in a scratch directory, the prompt on stdin.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import os
@@ -26,7 +25,7 @@ from typing import Any
 from claude_code_core.runner import resolve_cli_argv
 
 from ..model_catalog import CODEX_LISTED_VISIBILITY, CODEX_MODELS_CACHE
-from .triage import ASK_TIMEOUT_SECONDS, ask_model, triage_env
+from .triage import ASK_TIMEOUT_SECONDS, ask_model, stop_process, triage_env
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +77,8 @@ async def ask_codex(
     command: str = "codex",
     model: str | None = None,
     timeout: float = ASK_TIMEOUT_SECONDS,
+    effort: str = "low",
+    env: Mapping[str, str] | None = None,
 ) -> str | None:
     """One ephemeral, read-only ``codex exec``; its final message, or None."""
     argv = resolve_cli_argv(command)
@@ -94,7 +95,7 @@ async def ask_codex(
         "--sandbox",
         "read-only",
         "-c",
-        'model_reasoning_effort="low"',
+        f'model_reasoning_effort="{effort}"',
         "-C",
         tempfile.gettempdir(),
     ]
@@ -107,8 +108,9 @@ async def ask_codex(
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env=triage_env(),
+            env={**triage_env(), **(env or {})},
             cwd=tempfile.gettempdir(),
+            start_new_session=True,
         )
     except (OSError, ValueError) as exc:
         logger.warning("console triage: could not start %s: %s", command, exc)
@@ -116,9 +118,7 @@ async def ask_codex(
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(prompt.encode()), timeout)
     except TimeoutError:
-        with contextlib.suppress(ProcessLookupError):
-            proc.kill()
-        await proc.communicate()
+        await stop_process(proc)
         logger.warning("console triage: Codex did not answer in %ss", timeout)
         return None
     if proc.returncode != 0:

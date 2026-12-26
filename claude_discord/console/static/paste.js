@@ -156,5 +156,5 @@ window.ConsolePaste = (() => {
     };
   }
 
-  return { attach, button, ready, clear, prepareText };
+  return { attach, button, ready, clear, prepareText, upload };
 })();

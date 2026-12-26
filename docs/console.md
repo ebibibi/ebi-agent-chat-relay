@@ -132,6 +132,13 @@ The preview is off by default and applies to the whole deployment. Each browser 
 layout and grouping. Turning the preview off restores List. See
 [ADR-0050](adr/0050-kanban-work-list.md).
 
+### draw.io diagrams (development preview)
+
+With `CONSOLE_DRAWIO_ORIGIN` set to a draw.io editor you host, **🧪 Development preview →
+draw.io diagrams** opens delivered `.drawio` files and vault diagrams in that editor, saves them
+after a revision check and sends change requests to the thread. It is off by default, and without
+the variable the switch does not appear. See [Edit draw.io diagrams in the Console](drawio.md).
+
 ### Compact phone header (development preview)
 
 Turn on **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone
@@ -148,6 +155,33 @@ unchanged.
   come back then and stay while there is text, an attachment or a chosen Workspace.
 
 The preview is off by default and applies to the whole deployment.
+
+### Ask AI: a short question without a thread (development preview)
+
+Turn on **🧪 Development preview → Ask AI** to get an **Ask AI** button in the header and on an
+open thread. **Alt+Q** opens the same window anywhere in the Console.
+
+- Ask a short question and get one answer. Follow-ups carry the last four exchanges. Nothing is
+  stored: closing the window forgets it.
+- While it answers, the window shows the question, the AI asked, a moving bar (still with reduced
+  motion) and the seconds waited. The next question can be typed meanwhile; the box gets the focus
+  back with the answer. A failure says so in place and puts the question back to resend.
+- The button at the top of the window opens the usual [backend, model and effort
+  picker](#backend-model-and-effort). Claude, Codex, pi and agy can answer; `local` and `agui`
+  cannot. The browser remembers the choice, and the relay checks it on every question.
+- Each backend answers in one call with no session. Claude and agy may search the web and nothing
+  else (agy runs with its allow rules emptied and commands, files, MCP and URL execution denied);
+  pi runs with `--no-tools`. Codex runs in its read-only sandbox: it changes nothing, but it can read
+  files on the relay's machine to answer. A backend with an account pool uses the first
+  login with headroom, without pinning it.
+- **Continue in a thread** writes the exchange down as a new item and starts it with the chosen
+  AI pinned to that conversation. An exchange over 4,000 characters keeps its newest part and says
+  that some was omitted.
+- Two questions run at a time, and each gets 90 seconds. Closing the window does not stop a question
+  already asked.
+
+Off, the button and the shortcut are gone and `/console/api/quick-ask` answers 404. The preview is
+off by default and applies to the whole deployment.
 
 ### AI details: folded behind one "🤖 Auto" line
 
@@ -1154,7 +1188,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/cli-login` | Per CLI: `logged_in` (`null` when unknown), `method`, and the sign-in in progress (`flow`: `state`, `url`, `user_code`, `needs_code`, `message`, `expires_at`) — never a credential |
 | POST | `/console/api/cli-login/{backend}` | `{action: "start" \| "cancel"}` or `{action: "code", code}` (Claude's pasted code) for `claude` / `codex`; 409 when the attempt cannot take it |
 | GET | `/console/api/items/{id}/messages?limit=50` | The conversation's recent messages (max 100), each with `kind`, `embeds` and `attachments` |
-| POST | `/console/api/items` | Write down work: `{title, note?, priority?, due_at?, parent_id?, project?, start?}`. With `start: true` it is handed to an agent in the same request; if that fails the item is kept and the response carries `start_error` |
+| POST | `/console/api/items` | Write down work: `{title, note?, priority?, due_at?, parent_id?, project?, start?, ai?}`. With `start: true` it is handed to an agent in the same request, on `ai` (`{backend, model?, effort?}`) when given; if that fails the item is kept and the response carries `start_error` |
 | PATCH | `/console/api/items/{id}` | Change `title`, `note`, `priority` (0–3), `due_at`, `snoozed_until`, `project`, `parent_id`, `state`, `readiness` (`now`, `waiting`, `null` = the AI's guess), `later` (`true` moves its [secretary](#secretary-mode) card to the end of its list until new activity, `false` puts it back) |
 | POST | `/console/api/items/{id}/decisions/{request_id}/later` | Move a decision card to the end of its list — see [Later and Hold](#putting-a-decision-off-later-and-hold) |
 | POST | `/console/api/items/{id}/decisions/{request_id}/defer` | `{deferred: true \| false}` — put a decision card on hold, or restore it |
@@ -1172,6 +1206,9 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/pages/{slug}/board` | What a [board page](console-pages.md#board-pages-development-preview) shows (`?since=<sig>`); 404 while the preview is off |
 | GET / POST | `/console/api/preview/boards` | Whether board pages are shown; `{"enabled": true}` turns them on |
 | GET / POST | `/console/api/preview/kanban` | Whether the Kanban layout is offered; `{"enabled": true}` turns it on |
+| GET / POST | `/console/api/preview/quick-ask` | Whether [Ask AI](#ask-ai-a-short-question-without-a-thread-development-preview) is offered; `{"enabled": true}` turns it on |
+| POST | `/console/api/quick-ask` | One answer to `{question, ai?, history?}` (`ai`: `{backend, model?, effort?}`, `history`: up to 4 `{question, answer}`); 404 while the preview is off |
+| GET | `/console/api/quick-ask/ai` | What the picker offers for `?backend=`; 404 while the preview is off |
 | GET / POST | `/console/api/preview/compact-phone` | Whether the [compact phone header](#compact-phone-header-development-preview) is used; `{"enabled": true}` turns it on |
 | PATCH | `/console/api/pages/{slug}/items/{key}` | A person moves an item to `open`, `done` or `skipped`, optionally with the `result_url` of the post |
 | GET | `/console/api/pages/{slug}/files/{token}/{name}` | A file uploaded to a page, inline (`?download=1` to save) |

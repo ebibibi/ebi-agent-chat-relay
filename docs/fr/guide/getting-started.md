@@ -426,6 +426,7 @@ Consultez le guide de [récupération à l’exécution et limites du service de
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` autorise une session Google ou Entra ID à inviter un nouvel appareil sous **🔑 Passkeys → Add a device**. La suppression reste réservée aux sessions par clé d’accès. Utile pour les appareils refusés par le fournisseur d’identité, par exemple hors Intune. | (facultatif) |
 | `CCDB_CONSOLE_TRIAGE` | `0` désactive le [tri automatique](../../console.md#automatic-triage) de la console (priorité, échéance, prochaine étape et lieu estimés par un modèle rapide). | `1` |
 | `CCDB_CONSOLE_TRIAGE_MODEL` | Modèle de tri du moteur Claude (`claude --model`) | `haiku` |
+| `CCDB_CONSOLE_TIDY_MODEL` | Modèle qui lit les fils pour [**Let the AI check and complete**](../../console.md#letting-the-ai-check-and-complete) sur le moteur Claude | `sonnet` |
 | `CCDB_CONSOLE_TRIAGE_CODEX_MODEL` | Modèle de tri du moteur Codex (`codex exec -m`) | (le moins cher du catalogue Codex) |
 | `EBI_WORKSPACE_NOTES_FOLDER` | Chemin absolu du dossier de notes pour l’[intégration Workspace à la console](../../console.md#optional-ebi-workspace) facultative. Doit contenir `02_Contexts`. Accepte aussi `CLAUDE_WORKSPACE_NOTES_FOLDER`. Sans réglage, vérifie `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder` puis les mêmes variables sous `env` dans `~/.claude/settings.local.json`. Aucun coffre par défaut n’est déduit. | (facultatif) |
 

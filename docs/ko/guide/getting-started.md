@@ -422,6 +422,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1`로 설정하면 Google / Entra ID 세션이 **🔑 Passkeys → Add a device**에서 새 패스키 기기를 초대할 수 있습니다(제거는 패스키 세션 전용). Intune 미등록 등 ID 공급자가 받아들이지 않는 기기용 | (선택 사항) |
 | `CCDB_CONSOLE_TRIAGE` | `0`로 콘솔의 [자동 분류](../../console.md#automatic-triage) 끄기(빠른 모델이 우선순위, 기한, 다음 단계와 장소 추정) | `1` |
 | `CCDB_CONSOLE_TRIAGE_MODEL` | Claude 백엔드 분류 모델(`claude --model`) | `haiku` |
+| `CCDB_CONSOLE_TIDY_MODEL` | Claude 백엔드에서 [**Let the AI check and complete**](../../console.md#letting-the-ai-check-and-complete)를 위해 스레드를 읽는 모델 | `sonnet` |
 | `CCDB_CONSOLE_TRIAGE_CODEX_MODEL` | Codex 백엔드 분류 모델(`codex exec -m`) | (Codex 카탈로그 최저가) |
 | `EBI_WORKSPACE_NOTES_FOLDER` | 선택적 [콘솔 Workspace 연동](../../console.md#optional-ebi-workspace)에 사용할 노트 폴더 절대 경로. `02_Contexts`를 포함해야 합니다. `CLAUDE_WORKSPACE_NOTES_FOLDER`도 허용합니다. 미설정 시 `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder`를 확인하고 이어서 `~/.claude/settings.local.json`의 `env` 아래 같은 변수를 확인합니다. 기본 볼트를 추측하지 않습니다. | (선택 사항) |
 
