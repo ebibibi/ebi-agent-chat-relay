@@ -295,7 +295,9 @@ window.ConsoleSecretaryQuick = (() => {
   // Candidates can all be finished from the heading with bulk.js's own button (confirm, then
   // complete one by one, skipping any with a working or waiting child). It covers every card
   // the server sent, folded or not; its label counts exactly what it will complete.
+  // The stopped threads go to the AI instead (tidy.js): all of them, not only the recent cards.
   function headAction(kind, entries) {
+    if (kind === "idle") return window.ConsoleTidy?.button(window.ConsoleTidy.idleIds()) || null;
     if (kind !== "candidates") return null;
     return window.ConsoleBulk?.candidatesButton(entries.map((e) => e.id), "sq-all", null) || null;
   }

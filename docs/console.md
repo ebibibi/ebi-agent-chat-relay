@@ -62,10 +62,10 @@ Desktop controls retain their existing layout.
 | **Focus** (default) | What you can do now, across every list. Importance (priority first, P0 above P1 whatever else is true; then how close the deadline is; then whose move it is) and readiness are separate axes: only work you can act on right now ranks under "Do this first" and "Then"; anything waiting for a time, a person or a job goes under "⏳ Waiting", soonest first, and moves up once the time it named has come. Each row shows the next step and why it ranks there. Work bound to a place or device (📍 home, office, work PC) is tagged; pick where you are in the bar above the list — one place or several, matched with OR — and work bound to none of them moves to "📍 Somewhere else". Set an item's place with the 📍 button in its header (pick one, Anywhere, or type a new one); add, rename and delete places under "⚙ Manage places" — a rename or delete reaches every item. Below the ranking, every other unfinished item is listed exactly once, so nothing open goes missing: "📂 Other open items" (threads not ranked because it is not your move, or the triage is stale — review/action/waiting first, then the most recent), "🤖 Agents working", "🏁 Completion candidates" (folded behind a count) and "🔍 Hidden by filters" (items the time chip, a status chip, a saved view or the search kept out — folded, one tap shows them). Each header shows its count and opens or folds on a tap; the choice is remembered. A child whose family is already on screen is reached through that family's card instead of being listed again. Only finished (Done) items are left out. Reachable with `g f` |
 | **🧭 Goals** | Check whether daily work serves your long-term goals, and plan with AI. An optional [Workspace](#optional-ebi-workspace) note adds due dates, milestones and project tasks. See [Goals](#goals). Reachable with `g o` |
 | **Inbox** | The ball is on you: ❓ waiting for an answer, 👀 something to review, 📋 a task only you can do, ⚠️ a failed turn |
-| **Done?** | 🏁 Completion candidates: the agent believes the work is finished. Only you close an item — confirm it with Done (`e`) and it moves to Done; until then it stays listed and is never hidden by "✅ Done hidden". **🃏 Confirm one by one** goes [through them in a row](#confirming-completion-candidates-one-by-one). Reachable with `g c` |
+| **Done?** | 🏁 Completion candidates: the agent believes the work is finished. Confirm it with Done (`e`), or [let the AI check](#letting-the-ai-check-and-complete) the list and complete what is finished; until then it stays listed and is never hidden by "✅ Done hidden". **🃏 Confirm one by one** goes [through them in a row](#confirming-completion-candidates-one-by-one). Reachable with `g c` |
 | **Running / waiting** | Turns in progress, turns queued for a slot and threads waiting to resume automatically after a [registered wait](waits.md) |
 | **To do** | Work you wrote down that no agent has yet |
-| **Idle** | The agent stopped without saying whose move it is |
+| **Idle** | The agent stopped without saying whose move it is. [**🤖 Let the AI check and complete**](#letting-the-ai-check-and-complete) reads the listed threads and completes the finished ones |
 | **Tree** | Everything open, grouped by project (or Workspace folder when none is typed in), children under their parent |
 | **Recent** | Every item, finished ones included, newest activity first, grouped by day. Rows in Running / waiting show their specific status without a second list label |
 | **Snoozed / Done** | Hidden until the snooze ends / finished — by you: an agent's marker never moves an item here |
@@ -131,6 +131,13 @@ The view, the filter and the status chips still apply, and a card opens the same
 The preview is off by default and applies to the whole deployment. Each browser remembers its own
 layout and grouping. Turning the preview off restores List. See
 [ADR-0050](adr/0050-kanban-work-list.md).
+
+### draw.io diagrams (development preview)
+
+With `CONSOLE_DRAWIO_ORIGIN` set to a draw.io editor you host, **🧪 Development preview →
+draw.io diagrams** opens delivered `.drawio` files and vault diagrams in that editor, saves them
+after a revision check and sends change requests to the thread. It is off by default, and without
+the variable the switch does not appear. See [Edit draw.io diagrams in the Console](drawio.md).
 
 ### Compact phone header (development preview)
 
@@ -259,6 +266,10 @@ Two modes hide everything but the conversation — the navigation, the list and 
 
 Both modes are a view of the same board; they change nothing on the server.
 
+A [goal session](goals.md#take-time-with-your-goals) opens in a quieter screen of its own. It also
+hides the thread's controls and keeps other threads from chiming in that window. Esc or
+**✕ Full console** leaves it, and `z` brings it back.
+
 ## Pop out: one thread in its own window
 
 **🪟 Pop out** in a thread's header opens that thread in a separate browser window
@@ -362,11 +373,14 @@ Deadline: before the deletion on 11/17
   screen, never summarised); the first three of each kind show, the rest one click away:
   - **🏁 Finished? Confirm** — completion candidates, newest first: **✓ Complete** (the
     detail pane's finish, with the usual ✅ writeback) or **Keep going** with an optional note.
-    The header also offers [**🃏 Confirm one by one**](#confirming-completion-candidates-one-by-one).
+    The header also offers [**🃏 Confirm one by one**](#confirming-completion-candidates-one-by-one)
+    and [**🤖 Let the AI check and complete**](#letting-the-ai-check-and-complete).
   - **📭 Waiting without a request** — threads that wait on you (❓/👀/📋/⚠️) but whose agent
     wrote no request.
   - **⏸ Stopped** — top-level threads whose agent ended its turn without a marker, from the
     last 14 days, most recent first (a child's stop is its parent's to handle).
+    [**🤖 Let the AI check and complete**](#letting-the-ai-check-and-complete) in the header covers every
+    idle thread, not only these cards.
 
   The last two offer **▶ Continue** (replies "続けてください。"), **✓ Complete**, **⏬ Later**
   (moves the card to the end of its list until something new happens in the thread),
@@ -1432,6 +1446,38 @@ above it. Nothing is summarised.
 - A thread that starts working again leaves the queue. An undone completion is open again but no
   longer marked 🏁, so it moves to **Idle** when you close the screen.
 
+### Letting the AI check and complete
+
+**🤖 Let the AI check and complete** is on the **Idle** list, on the stopped threads of the
+Secretary home, and beside **🏁 Complete all candidates** and **🃏 Confirm one by one**. After you
+confirm, an AI reads how each of those threads ended:
+
+| Result | What happens |
+|---|---|
+| ✅ Completed | Nothing was left. The thread is done, with a note why; **Reopen** takes one or all of them back |
+| 👀 Something may be left | It stays open. The result says what is left and the next step, with **Let the agent continue** and **Complete** |
+| ❔ Could not tell | It stays open |
+| ⏳ Cannot be completed yet | It stays open, and the reason is shown |
+
+- The AI's answer alone never completes a thread. A running turn, a registered wait, an open
+  decision or review, an unfinished child, note changes not yet in the notes folder, a customer
+  reply draft and a pin each keep it open. So does anything that happened while it was being read.
+- [Goal sessions](goals.md#take-time-with-your-goals) are skipped: a pause in one is not its end.
+- Children are read before their parent, so a finished family goes in one run.
+- Progress shows on the button and in the dialog. Closing the dialog does not stop the run;
+  **Stop here** does. A restart ends a run early; what it found so far stays available.
+- Completing this way does not check off a [Workspace](#optional-ebi-workspace) task. It keeps the
+  same record as other [automatic closes](auto-close.md), under the tag `auto-closed:tidy`.
+- Your press is the approval, so it works whatever `CCDB_AUTO_CLOSE` says.
+
+Each thread is one model call on the backend chosen with `/backend`; threads that cannot be
+completed anyway are not sent. The button is hidden when neither the Claude nor the Codex CLI is
+installed. On Claude the model is `CCDB_CONSOLE_TIDY_MODEL` (default `sonnet`); on Codex it is the
+triage model. `CCDB_CONSOLE_TRIAGE=0` turns off automatic triage, not this button.
+
+API: `POST /console/api/tidy` with `{"ids": ["t123"], "lang": "en"}` starts a run (409 while one is
+going), `GET` returns `{available, run}` and `DELETE` stops it.
+
 ## Saved views and the filter language
 
 Use `status:auto_resume` to find **⏳ Waiting to resume automatically** threads.
@@ -1475,7 +1521,7 @@ tags existed (it is derived from the start of the first prompt). Rows show tags 
 
 The sidebar automatically lists the tags of open items under **＃ Tags**, below Pages and saved
 views, with their open item count. Tags the Console writes for its own bookkeeping
-(`auto-closed`, `auto-closed:<reason>`, `goal:<id>`) are left out of the menu, as is a tag whose
+(`auto-closed`, `auto-closed:<reason>`, `goal:<id>`, `goal-session`) are left out of the menu, as is a tag whose
 items are all finished; the filter box still selects on them. A tag an integration sets is shown
 by name instead of its key (`teams-exporter` reads "Teams reply drafts", `video-idea` reads
 "🎬 Video ideas", see [Video ideas](#video-ideas)). Clicking a tag opens matching items across lists, using the same filtering and
@@ -1620,7 +1666,8 @@ that moved only that way are shown apart as **🤖 AI only**. When attention met
 thread is counted as before and the screen says so.
 
 - The summary shows the share of threads linked to goals over 7 and 30 days.
-  A warning highlights recent unplaced activity.
+  A warning highlights recent unplaced activity. [Goal sessions](goals.md#take-time-with-your-goals)
+  count neither for nor against these figures.
 - The flat list shows the active count, optional limit and due dates. Goals with a
   current focus come first. Cards show progress and the first metric, when available.
 - **This week** picks up to two active goals by impending dates (within seven days), then recorded focus, then past dates. A next milestone named “7 consecutive days” counts back from its deadline inclusively, assuming work has yet to start. The overview keeps note order.
@@ -1727,7 +1774,9 @@ brief: the goal's title, state and due date, done-when and why, the goals note a
 an excerpt of the goal's section, the linked projects' `overview.md` / `status.md` with milestone
 progress, and what the parent conversation is doing. Like the Workspace brief it is filed under
 activity, not the conversation, and moving the thread to another goal (or to "No goal") changes it
-from the next turn. Threads that live in Discord or Teams do not get it.
+from the next turn. Threads that live in Discord or Teams do not get it. A
+[goal session](goals.md#take-time-with-your-goals) gets a short reminder of its own rules instead of
+both briefs.
 
 **Thread placement.** Use the header picker to select a goal, choose **No goal**
 to override inherited placement, or choose **Automatic** to remove the override.

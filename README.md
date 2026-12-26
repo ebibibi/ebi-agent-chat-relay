@@ -33,6 +33,9 @@ in your life, and check whether your days move toward it. A single task needs no
 - **See which goals need you now.** Goals and the Secretary home show up to three goals that
   stopped, passed a date or miss something, each with the reason and one next step. Fixed rules
   find them without AI. [How it works](docs/goals.md#see-what-needs-you-now).
+- **🧭 Take time with your goals.** Rethink the goals themselves with AI on a quiet screen. It asks
+  one question at a time and is told to start no other work.
+  [How it works](docs/goals.md#take-time-with-your-goals).
 - **See where your attention went.** Connect a goals note, such as one from the optional
   [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort conversations under your goals,
   see the 7- and 30-day shares and spot goals that got none. **Review goals with AI** proposes
@@ -120,7 +123,9 @@ question first: **"what do I do now?"**
 - **Search, share, finish in bulk** — search inside conversations, copy thread links, and complete
   several threads at once (a parent completes its children too), or go through what agents
   believe is finished [one by one](docs/console.md#confirming-completion-candidates-one-by-one),
-  full screen, with a key or a swipe.
+  full screen, with a key or a swipe. Or
+  [let the AI check](docs/console.md#letting-the-ai-check-and-complete) stopped threads and
+  candidates: it completes the ones with nothing left and says what is left in the others.
 - **[Board pages](docs/console-pages.md#board-pages-development-preview)** — turn on
   **🧪 Development preview → 🧩 Board pages** to see numbers, trees, text and links
   that agents or scripts publish as JSON via `PUT /api/pages/{slug}/board`.

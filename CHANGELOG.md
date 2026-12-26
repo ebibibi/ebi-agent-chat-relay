@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **🧭 Take time with your goals** on the Goals screen opens a quiet conversation about the goals
+  themselves. Only that conversation is on screen. The AI asks one question at a time, changes only
+  the goals note and only wording you agreed to, and sets everything else aside instead of starting
+  it. The relay refuses child threads from it (#2517).
+- **🤖 Let the AI check and complete** on stopped threads and completion candidates: an AI reads how
+  each thread ended, completes the ones with nothing left and lists what is left in the others,
+  with the next step. Running, waiting or undecided work always stays open, and **Reopen** takes
+  one or all of the completed threads back (#2515).
 - **🧭 Goals that need you now** leads the Goals screen and appears on the Secretary home: up to
   three goals that stopped, passed a date, finished their work or miss something, each with the
   reason and one step to take. It works by fixed rules without AI, with or without a goals note.
@@ -40,6 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the Kanban preview, **✅ Done** and **💤 Tomorrow** on the card, **Section** columns that put the
   sidebar's work lists side by side, and **Select all** on a column. A long due date no longer
   squeezes the title. Contributed by @hanaseleb (#2453, #2466).
+- **draw.io diagrams**, under **🧪 Development preview**, off by default and only with
+  `CONSOLE_DRAWIO_ORIGIN` set to an editor you host. Open a delivered or vault `.drawio` file, save
+  it after a revision check, ask the thread's AI to change one shape and watch the update move.
+  Contributed by @hanaseleb (#2508, #2505).
 - **Hold** on decision cards and on stopped-thread cards, for taking a card out of the list. A
   decision stays under **⏸ On hold** until you restore it; a stopped thread returns at 9:00
   tomorrow. Cards you had already put off are under **On hold** (#2407).

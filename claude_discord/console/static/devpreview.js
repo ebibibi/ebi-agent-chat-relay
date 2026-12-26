@@ -11,6 +11,7 @@ window.ConsoleDevPreview = (() => {
   // One row each, in this order. A server that does not know a feature answers nothing usable for
   // it, and its row is left out. `after` shows the change without a reload.
   const FEATURES = [
+    { key: "drawio", path: "/preview/drawio", id: "dp-drawio", after: () => location.reload() },
     { key: "kanban", path: "/preview/kanban", id: "dp-kanban", after: () => renderList() },
     // Board pages come and go with the page list, which travels with the board.
     { key: "boards", path: "/preview/boards", id: "dp-boards", after: () => (typeof refresh === "function" ? refresh() : null) },
@@ -20,6 +21,7 @@ window.ConsoleDevPreview = (() => {
   const STRINGS = {
     en: {
       quickask: { label: "Ask AI", desc: "Ask a short question without starting a thread (Alt+Q).", writes: "Nothing is saved until you continue in a thread." },
+      drawio: { label: "draw.io diagrams", desc: "Edit diagrams and ask AI for changes.", writes: "Saves overwrite the current file after checking its revision." },
       heading: "🧪 Development preview", badge: "In development", close: "Close", on: "On", off: "Off",
       warn: "These features are still being built. How they work and look may change without notice. They are meant for people interested in development; we do not recommend them for everyday use.",
       kanban: { label: "Kanban",
@@ -36,6 +38,7 @@ window.ConsoleDevPreview = (() => {
     },
     ja: {
       quickask: { label: "AIに質問", desc: "スレッドを作らずに短く質問します（Alt+Q）。", writes: "「スレッドで続ける」まで何も保存しません。" },
+      drawio: { label: "draw.io の図", desc: "図を編集し、スレッドの AI に変更を依頼できます。", writes: "保存時に版を照合し、元のファイルを更新します。" },
       heading: "🧪 開発プレビュー", badge: "開発中", close: "閉じる", on: "オン", off: "オフ",
       warn: "開発中の機能です。仕様と見た目は予告なく変わります。開発に興味がある人向けで、ふだん使いにはおすすめしません。",
       kanban: { label: "カンバン表示",

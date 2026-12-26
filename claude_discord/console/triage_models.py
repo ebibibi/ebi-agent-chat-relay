@@ -30,6 +30,8 @@ from .triage import ASK_TIMEOUT_SECONDS, ask_model, stop_process, triage_env
 logger = logging.getLogger(__name__)
 
 CLAUDE_TRIAGE_MODEL = "haiku"
+#: Reads a thread before it is closed (:mod:`.tidy`).
+CLAUDE_TIDY_MODEL = "sonnet"
 #: Words a Codex catalog uses for its cheap tier.
 _CHEAP = re.compile(r"\b(affordable|cheap|cheapest|efficient|fast|lite|mini|nano)\b", re.I)
 

@@ -139,13 +139,13 @@ Mark this thread as a completion candidate only after all steps are complete.`;
     return {completed,errors,workspace};
   }
   let finishing = false;
-  async function finish(id) {
+  async function finish(id, options = {}) {
     if (finishing) return false;
     finishing = true;
     renderDetail();
     try {
       const name = state.byId.get(id)?.title || state.byId.get(id)?.thread_name || id;
-      const result = await completeMany(targets([id]));
+      const result = await completeMany(targets([id]), undefined, options);
       if (result.cancelled) return false;
       if (result.completed.includes(id) && state.open === id) closeItem();
       await refresh();

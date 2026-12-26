@@ -43,6 +43,7 @@ __all__ = [
     "HUMAN_NEXT_TAG",
     "KIND_EVIDENCE",
     "KIND_SWEEP",
+    "KIND_TIDY",
     "KIND_TRIGGER",
     "KIND_UPGRADE",
     "MODE_DRY_RUN",
@@ -76,6 +77,10 @@ KIND_TRIGGER = "trigger"
 #: Evidence-based completion (:mod:`claude_discord.auto_complete`). Recorded the
 #: same way so it can be rescued, but governed by ``CCDB_AUTO_COMPLETE``, not here.
 KIND_EVIDENCE = "evidence"
+#: The signed-in person asked the Console to review these threads
+#: (:mod:`claude_discord.console.tidy`). Their press is the approval, so it is not
+#: one of the ``KINDS`` an operator switches on.
+KIND_TIDY = "tidy"
 KINDS = frozenset({KIND_UPGRADE, KIND_SWEEP, KIND_TRIGGER})
 
 MODE_ENV_VAR = "CCDB_AUTO_CLOSE"
@@ -120,6 +125,11 @@ class AutoClosePolicy:
         else:
             kinds = frozenset(k.strip().lower() for k in raw_kinds.split(",")) & KINDS
         return cls(mode=mode, kinds=kinds, rescue_days=_rescue_days(source))
+
+    @classmethod
+    def for_tidy(cls) -> AutoClosePolicy:
+        """What a review the person started may close: its own kind, whatever the mode says."""
+        return cls(MODE_ON, frozenset({KIND_TIDY}), cls.from_env().rescue_days)
 
     def allows(self, kind: str) -> bool:
         return self.mode != MODE_OFF and kind in self.kinds

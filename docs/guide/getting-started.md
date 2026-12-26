@@ -423,6 +423,7 @@ for idle deadlines, attachment retries, credentials and startup rollback.
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` lets a Google / Entra ID session invite a new passkey device under **🔑 Passkeys → Add a device** (removing stays with a passkey session). For devices the identity provider will not admit, e.g. not enrolled in Intune | (optional) |
 | `CCDB_CONSOLE_TRIAGE` | `0` turns off the console's [automatic triage](../console.md#automatic-triage) (priority, due date, next step and place guessed by a fast model) | `1` |
 | `CCDB_CONSOLE_TRIAGE_MODEL` | Model for triage on the Claude backend (`claude --model`) | `haiku` |
+| `CCDB_CONSOLE_TIDY_MODEL` | Model that reads threads for [**Let the AI check and complete**](../console.md#letting-the-ai-check-and-complete) on the Claude backend | `sonnet` |
 | `CCDB_CONSOLE_TRIAGE_CODEX_MODEL` | Model for triage on the Codex backend (`codex exec -m`) | (cheapest in Codex's catalog) |
 | `EBI_WORKSPACE_NOTES_FOLDER` | Absolute notes-folder path for optional [Console Workspace integration](../console.md#optional-ebi-workspace); must contain `02_Contexts`. Also accepts `CLAUDE_WORKSPACE_NOTES_FOLDER`. When unset, checks `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder`, then the same variables under `env` in `~/.claude/settings.local.json`. No guessed default vault | (optional) |
 

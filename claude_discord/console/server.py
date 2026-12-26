@@ -36,6 +36,7 @@ from claude_code_core.attention_repo import AttentionRecorder
 
 from .. import workspace_adapter
 from ..account_turns import session_home
+from ..auto_close import AutoClosePolicy
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
 from ..commands import CONSOLE, CommandContext, CommandRegistry, default_registry
 from ..database.pages_repo import PageRepository
@@ -53,7 +54,7 @@ from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
 from ..version import running_version
-from . import board_slots, handoff, placement, pull_boards
+from . import board_slots, goal_session_start, handoff, placement, pull_boards
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
@@ -82,6 +83,7 @@ from .decision_cleanup import DecisionReviewer
 from .decision_defaults import DecisionDefaulter
 from .decision_defaults_routes import DecisionDefaultsRoutes
 from .deliverables import DeliverableCollector
+from .drawio import DRAWIO, Diagrams, editor_origin
 from .files import resolve_file
 from .finder import Agent, FinderRoutes, finder_agent
 from .front_door import FrontDoorConfig, install_front_door
@@ -123,6 +125,8 @@ from .starter import OPENING_MESSAGES, started_by
 from .surface import apply_outcome
 from .switches import SwitchRoutes
 from .thread_notes import session_note_writes
+from .tidy import ThreadTidy
+from .tidy_routes import TidyRoutes
 from .triage import INTERVAL_SECONDS as TRIAGE_INTERVAL_SECONDS
 from .triage import (
     VIDEO_TAG,
@@ -130,7 +134,7 @@ from .triage import (
     TriageRepository,
     apply_triage,
 )
-from .triage_models import CLAUDE_TRIAGE_MODEL, BackendAsk, installed
+from .triage_models import CLAUDE_TIDY_MODEL, CLAUDE_TRIAGE_MODEL, BackendAsk, installed
 from .ui_defaults import ui_defaults
 from .unchanged import signature, signed_response
 from .uploads import (
@@ -514,6 +518,7 @@ class ConsoleServer:
             self.night_desk.night_shift = self.night_shift
         #: Web Push to subscribed devices (#1812); None without a VAPID key or a state table.
         self.push = self._build_push(state_repo)
+        self.tidy = self._build_tidy(state_repo)
         self.board_slots: dict[str, board_slots.BoardSlots] = {}
         self.app = self._build_app()
 
@@ -639,6 +644,14 @@ class ConsoleServer:
         self.goal_ask: Any = None
         self.providers = pull_boards.Runtime(self, tree_routes, workspace_routes, note_ask)
         board_slots.register(r, self, API_PREFIX, lambda req: req[IDENTITY])
+        self.drawio_origin = editor_origin()
+        if self.drawio_origin:
+            preview = PreviewRoutes(DRAWIO, self._settings_repo, lambda req: req[IDENTITY])
+            r.add_get(f"{API_PREFIX}/preview/drawio", preview.read)
+            r.add_post(f"{API_PREFIX}/preview/drawio", preview.change)
+            diagrams = Diagrams(self, self.drawio_origin)
+            r.add_get(f"{API_PREFIX}/drawio", diagrams.handle)
+            r.add_post(f"{API_PREFIX}/drawio", diagrams.handle)
         board_preview = PreviewRoutes(BOARDS, self._settings_repo, lambda req: req[IDENTITY])
         r.add_get(f"{API_PREFIX}/preview/boards", board_preview.read)
         r.add_post(f"{API_PREFIX}/preview/boards", board_preview.change)
@@ -666,6 +679,7 @@ class ConsoleServer:
         )
         NightRoutes(self, IDENTITY).register(r, API_PREFIX)
         PushRoutes(self, IDENTITY).register(r, API_PREFIX)
+        TidyRoutes(self).register(r, API_PREFIX)
         r.add_get(f"{API_PREFIX}/html-brief", self.html_brief)
         r.add_get(f"{API_PREFIX}/secretary/stats", secretary_routes.stats)
         r.add_post(f"{API_PREFIX}/pages/{{slug}}", page_routes.define)
@@ -712,6 +726,10 @@ class ConsoleServer:
     ) -> web.StreamResponse:
         response = await self._guarded(request, handler)
         for name, value in _SECURITY_HEADERS.items():
+            if name == "Content-Security-Policy" and self.drawio_origin:
+                value = value.replace(
+                    "frame-src 'self';", f"frame-src 'self' {self.drawio_origin};"
+                )
             response.headers.setdefault(name, value)
         _compress(request, response)
         return response
@@ -882,6 +900,17 @@ class ConsoleServer:
             limit=limit,
         )
 
+    def _build_tidy(self, repo: ConsoleStateRepository | None) -> ThreadTidy:
+        # Here, not at the top: ext.auto_close_api belongs to the API server that owns us.
+        from ..ext.auto_close_api import AutoCloser
+
+        return ThreadTidy(
+            repo,
+            board=self._board_items,
+            read_messages=self.triage_messages,
+            closer=AutoCloser(self.api, policy=AutoClosePolicy.for_tidy),
+        )
+
     def _build_push(self, repo: ConsoleStateRepository | None) -> PushNotifier | None:
         config = load_vapid()
         if repo is None or config is None:
@@ -914,6 +943,7 @@ class ConsoleServer:
         return written.as_dict() if written else None
 
     async def stop(self) -> None:
+        await self.tidy.stop()
         if self.push is not None:
             await self.push.stop()
         if self.night_shift is not None:
@@ -2786,7 +2816,11 @@ class ConsoleServer:
 
     async def _workspace_brief(self, item_id: str) -> str | None:
         """What the item's agent is told beside the human's text: the Workspace
-        instructions and, while the thread serves a goal, the goal (``[GOAL CONTEXT]``)."""
+        instructions and, while the thread serves a goal, the goal (``[GOAL CONTEXT]``).
+        A goal session gets its own reminder instead of both."""
+        session = await goal_session_start.brief(self, item_id)
+        if session is not None:
+            return session
         extra = await board_slots.brief(self, item_id)
         if self.workspace.root is None:
             return extra or None
@@ -3150,6 +3184,7 @@ async def _start_console(api_server: ApiServer, raw_port: str) -> ConsoleServer 
     await _restore_slot_limit(api_server)
     if triage_ask is not None:
         console.start_triage(triage_ask, model=triage_ask.model)
+    console.tidy.ask = _tidy_ask(api_server)
     console.finder_agent = finder_agent(api_server)
     if passkeys is not None:
         await passkeys.open_enrollment(force=os.getenv("CCDB_CONSOLE_ENROLL") == "1")
@@ -3300,6 +3335,16 @@ async def _restore_slot_limit(api_server: ApiServer) -> None:
         logger.warning("Ebi AI Console: ignoring the saved session limit", exc_info=True)
 
 
+def _tidy_ask(api_server: ApiServer) -> BackendAsk | None:
+    """The model that reads threads before they are closed, or None when no CLI is installed.
+
+    It runs only when a person presses the button, and a wrong "finished" hides work, so on
+    Claude it is a stronger model than the triage that reads every thread all day.
+    """
+    model = (os.getenv("CCDB_CONSOLE_TIDY_MODEL") or "").strip() or CLAUDE_TIDY_MODEL
+    return _backend_ask(api_server, claude_model=model)
+
+
 def _triage_ask(api_server: ApiServer) -> BackendAsk | None:
     """The model call for automatic triage, or None when it is off or no CLI is installed.
 
@@ -3309,6 +3354,12 @@ def _triage_ask(api_server: ApiServer) -> BackendAsk | None:
     """
     if (os.getenv("CCDB_CONSOLE_TRIAGE") or "1").strip().lower() in ("0", "false", "off", "no"):
         return None
+    model = (os.getenv("CCDB_CONSOLE_TRIAGE_MODEL") or "").strip() or CLAUDE_TRIAGE_MODEL
+    return _backend_ask(api_server, claude_model=model)
+
+
+def _backend_ask(api_server: ApiServer, *, claude_model: str) -> BackendAsk | None:
+    """One-shot questions to the backend chosen with ``/backend``, or to the CLI there is."""
     claude = installed((os.getenv("CCDB_CONSOLE_TRIAGE_COMMAND") or "claude").strip())
     codex = installed((os.getenv("CCDB_CODEX_COMMAND") or "codex").strip())
     if claude is None and codex is None:
@@ -3322,7 +3373,7 @@ def _triage_ask(api_server: ApiServer) -> BackendAsk | None:
         current_backend,
         claude_command=claude,
         codex_command=codex,
-        claude_model=(os.getenv("CCDB_CONSOLE_TRIAGE_MODEL") or "").strip() or CLAUDE_TRIAGE_MODEL,
+        claude_model=claude_model,
         codex_model=(os.getenv("CCDB_CONSOLE_TRIAGE_CODEX_MODEL") or "").strip() or None,
     )
 

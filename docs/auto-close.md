@@ -1,7 +1,7 @@
 # Auto-close for routine threads, with a way back
 
 Evidence-based completion ([auto-complete.md](auto-complete.md)) closes a thread whose agent proves
-the work is over. Two kinds of thread never get that far and still wait for someone to press Done:
+the work is over. These kinds of thread never get that far and still wait for someone to press Done:
 
 | Kind | What it is | When it closes |
 |---|---|---|
@@ -9,7 +9,12 @@ the work is over. Two kinds of thread never get that far and still wait for some
 | `trigger` | The thread a webhook trigger opens (e.g. `🔄 docs-sync` on every merge) | When the trigger's run finished successfully. A failed run, an active wait, an open decision request or an open [review deck](review-decks.md) keeps it open. |
 | `sweep` | A periodic housekeeping job reviews candidates and stalled threads | When the job calls `POST /api/threads/{id}/auto-close` for a thread it judged over |
 
-It is **off by default**; nothing changes until the operator sets `CCDB_AUTO_CLOSE`.
+These are **off by default**; nothing changes until the operator sets `CCDB_AUTO_CLOSE`.
+
+A fourth kind, `tidy`, is not automatic: a signed-in person presses
+[**Let the AI check and complete**](console.md#letting-the-ai-check-and-complete) in the Console.
+The press is the approval, so the setting does not apply. What keeps a thread open and the rescue
+record below are the same.
 
 ## What always keeps a thread open
 
