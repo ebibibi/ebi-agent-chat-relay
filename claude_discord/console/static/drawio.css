@@ -6,7 +6,7 @@
 .dio-dialog form { padding-bottom:max(8px,env(safe-area-inset-bottom)); }
 .dio-stage { position:relative; flex:1; min-height:0; }
 .dio-stage iframe,.dio-motion { position:absolute; inset:0; width:100%; height:100%; border:none; }
-.dio-motion { object-fit:contain; padding:5%; box-sizing:border-box; background:white; color-scheme:light; }
+.dio-motion { object-fit:contain; padding:5%; box-sizing:border-box; background:#121212; color-scheme:dark; }
 .dio-export { position:fixed; left:-1200px; top:0; width:1024px; height:700px; visibility:hidden; }
 .dio-tile.btn { display:flex; flex-direction:column; max-width:100%; overflow-wrap:anywhere; }
-.dio-tile img { width:180px; max-width:100%; height:100px; object-fit:contain; background:white; color-scheme:light; }
+.dio-tile img { width:180px; max-width:100%; height:100px; object-fit:contain; background:#121212; color-scheme:dark; }

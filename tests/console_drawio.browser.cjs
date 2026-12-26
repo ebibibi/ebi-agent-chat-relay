@@ -38,7 +38,7 @@ for (const width of [390, 1280]) test('draw.io edit, comment and animate at ' + 
           send({event:'load'});
         }
         if (m.action === 'export') {
-          const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><g data-cell-id="api"><rect x="'+(xml==='three'?40:0)+'" width="20" height="20"/></g></svg>';
+          const svg = '<svg xmlns="http://www.w3.org/2000/svg" style="color-scheme: light dark" width="80" height="40"><g data-cell-id="api"><rect x="'+(xml==='three'?40:0)+'" width="20" height="20"/></g></svg>';
           send({event:'export',data:'data:image/svg+xml;base64,' + btoa(svg)});
         }
       };
@@ -53,6 +53,7 @@ for (const width of [390, 1280]) test('draw.io edit, comment and animate at ' + 
   await page.locator('.dio-tile').evaluate(btn => btn.click());
   const frame = page.frameLocator('.dio-stage iframe');
   await frame.locator('body[data-loaded="one"]').waitFor();
+  assert.match(await page.locator('.dio-stage iframe').getAttribute('src'), /[?&]dark=1(&|$)/);
   // Only the configured editor frame may save.
   await page.evaluate(() => postMessage(JSON.stringify({event:'save', xml:'evil'}), '*'));
   await page.waitForTimeout(300);
@@ -69,5 +70,6 @@ for (const width of [390, 1280]) test('draw.io edit, comment and animate at ' + 
   doc = {...doc, revision:'3', xml:'three'};
   const src = await page.locator('.dio-motion').getAttribute('src');
   assert.match(decodeURIComponent(src), /animateTransform.*from="-40 0"/);
+  assert.match(decodeURIComponent(src), /color-scheme: dark"/);
   await frame.locator('body[data-loaded="three"]').waitFor();
 });
