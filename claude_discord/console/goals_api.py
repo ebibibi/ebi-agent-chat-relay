@@ -18,6 +18,7 @@ from aiohttp import web
 
 from . import goal_brief, goal_tasks, goal_tree_preview
 from . import goals as gl
+from .goal_build_cache import GoalBuildCache
 from .http_helpers import error_response as _error
 from .unchanged import signed_response
 from .vault import VaultConflictError, VaultError
@@ -51,6 +52,7 @@ def _read_plain(path: Path) -> str | None:
 class GoalRoutes:
     def __init__(self, server: ConsoleServer) -> None:
         self.server = server
+        self._builds = GoalBuildCache()
         self._human_cache: tuple[float, dict[str, str] | None] | None = None
 
     # -- reading --------------------------------------------------------------------------
@@ -128,15 +130,20 @@ class GoalRoutes:
         linked: set[str] = {p for g in goals for p in g["projects"]}
         bound: set[str] = {str(i["workspace_path"]) for i in items if i.get("workspace_path")}
         projects = self._projects(entries, linked | {p for p in bound if p in project_paths})
-        screen = gl.build(
-            goals,
-            items,
-            projects,
-            warn_percent=gl.unplaced_warn_percent(),
-            human_at=human_at,
+        warn_percent = gl.unplaced_warn_percent()
+        today = date.today()
+        now = datetime.now(UTC)
+
+        def build() -> dict[str, Any]:
+            screen = gl.build(
+                goals, items, projects, now=now, warn_percent=warn_percent, human_at=human_at
+            )
+            goal_tasks.attach(screen["goals"], entries, items, today)
+            return screen
+
+        screen = self._builds.get(
+            items, human_at, (goals, projects, entries, warn_percent, today), now, build
         )
-        # What can be done for each goal: its projects' open tasks, and whether it stalled.
-        goal_tasks.attach(screen["goals"], entries, items, date.today())
         active = sum(1 for g in goals if g["state"] == gl.STATE_ACTIVE)
         return {
             "available": True,
@@ -144,6 +151,9 @@ class GoalRoutes:
             "limit": config["limit"],
             "active": active,
             **screen,
+            # Deliverables are read separately and may change between identical builds.
+            "goals": [dict(goal) for goal in screen["goals"]],
+            "outside": [dict(project) for project in screen["outside"]],
         }
 
     async def _situations(self, items: list[dict[str, Any]], ids: list[str]) -> dict[str, Any]:

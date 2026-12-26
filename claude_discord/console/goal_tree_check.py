@@ -166,14 +166,6 @@ def _keys(item: dict[str, Any]) -> set[str]:
     return {k for k in (_norm(item.get("note")), _norm(item.get("title"))) if k}
 
 
-def _matches(task: dict[str, Any], item: dict[str, Any]) -> bool:
-    text = _norm(task.get("text"))
-    if not text:
-        return False
-    keys = _keys(item)
-    return text in keys or text[:200] in keys
-
-
 def _is_open(item: dict[str, Any]) -> bool:
     return item.get("bucket") != "done"
 
@@ -191,21 +183,51 @@ def _thread(item: dict[str, Any]) -> dict[str, Any]:
 def _task_findings(
     node: dict[str, Any], tasks: list[dict[str, Any]], members: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
+    if not tasks or not members:
+        return []
+    # Index the folder once. When a thread has both the full task and its 200-character
+    # title, the title alone covers every match for the full text. Index it only once
+    # so the two lists we look up below are disjoint.
+    positions: dict[str, list[int]] = {}
+    opened: dict[str, list[int]] = {}
+    unfinished: set[str] = set()
+    for pos, member in enumerate(members):
+        keys = _keys(member)
+        is_open = _is_open(member)
+        for key in keys:
+            if len(key) > 200 and key[:200] in keys:
+                continue
+            positions.setdefault(key, []).append(pos)
+            if is_open:
+                opened.setdefault(key, []).append(pos)
+            # A closed thread may have been put aside rather than completed.
+            if member.get("status") != _THREAD_DONE:
+                unfinished.add(key)
+
     out = []
     for task in tasks:
-        matched = [i for i in members if _matches(task, i)]
-        if not matched:
+        text = _norm(task.get("text"))
+        candidates = {text, text[:200]}
+        if not task["done"] and candidates & unfinished:
             continue
-        base = {
-            "node": node["id"],
-            "path": node["path"],
-            "task": task["text"],
-            "line": task["line"],
-        }
-        if not task["done"] and all(i.get("status") == _THREAD_DONE for i in matched):
-            out.append({"kind": "task_open_thread_done", **base, "threads": matched})
-        elif task["done"] and (still := [i for i in matched if _is_open(i)]):
-            out.append({"kind": "task_done_thread_open", **base, "threads": still})
+        index = opened if task["done"] else positions
+        groups = [index[key] for key in candidates if key in index]
+        if not groups:
+            continue
+        # Many tasks can share a title. Count all matches but merge only the short
+        # prefixes needed to show the first threads in their original board order.
+        first = sorted(pos for group in groups for pos in group[:MAX_THREADS])[:MAX_THREADS]
+        out.append(
+            {
+                "kind": "task_done_thread_open" if task["done"] else "task_open_thread_done",
+                "node": node["id"],
+                "path": node["path"],
+                "task": task["text"],
+                "line": task["line"],
+                "thread_count": sum(map(len, groups)),
+                "threads": [members[pos] for pos in first],
+            }
+        )
     return out
 
 
@@ -302,7 +324,7 @@ def find(
         counts[finding["kind"]] += 1
         if "threads" in finding:
             listed = finding["threads"]
-            finding["thread_count"] = len(listed)
+            finding.setdefault("thread_count", len(listed))
             finding["threads"] = [_thread(i) for i in listed[:MAX_THREADS]]
     return {
         "node": node,

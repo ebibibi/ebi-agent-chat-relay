@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from unittest.mock import patch
 
 import pytest
 
@@ -95,6 +96,76 @@ def test_threads_match_tasks_only_in_their_own_folder():
     items = [item("a", "W/Q", title="Ship it", status="done")]
     report = check(folders, items, [entry("W/P", ("Ship it", False))])
     assert report["findings"] == []
+
+
+def test_task_findings_agree_with_a_pairwise_scan() -> None:
+    """Include overlapping titles and notes, including both keys on one thread."""
+    prefix = "あ" * 200
+    texts = ["", " \t", "review   plan", prefix, prefix + " one", prefix + " two"]
+    texts.extend(f"task {i}" for i in range(20))
+    tasks = [(text, done) for text in texts for done in (True, False)]
+    members = [
+        item(
+            str(i),
+            "W/P",
+            title=text[:200] if i % 2 else text,
+            note=text.replace(" ", "\n") if i % 3 else texts[(i + 1) % len(texts)],
+            status=("running", "running", "done", "someday")[i % 4],
+        )
+        for i, text in enumerate(texts * 4)
+    ]
+    tasks.append(("finished", False))
+    members.append(item("last", "W/P", title="finished", status="done"))
+    expected = []
+    for line, (task, done) in enumerate(tasks, 1):
+        text = " ".join(task.split())
+        matched = []
+        for member in members:
+            keys = {" ".join((member[k] or "").split()) for k in ("note", "title")}
+            if text and (text in keys or text[:200] in keys):
+                matched.append(member)
+        if done:
+            matched = [m for m in matched if m["bucket"] != "done"]
+        elif any(m["status"] != "done" for m in matched):
+            continue
+        if matched:
+            kind = "task_done_thread_open" if done else "task_open_thread_done"
+            expected.append(
+                {
+                    "kind": kind,
+                    "node": "f:W/P",
+                    "path": "W/P",
+                    "task": task,
+                    "line": line,
+                    "threads": matched,
+                }
+            )
+
+    # Run both sets of matches through the same sorting, counting and truncation.
+    entries = [entry("W/P", *tasks)]
+    with patch.object(gc, "_task_findings", return_value=expected):
+        reference = check([folder("W/P")], members, entries)
+    assert check([folder("W/P")], members, entries) == reference
+
+
+def test_task_check_normalizes_each_input_at_most_once() -> None:
+    tasks = [(f"Task {i}", True) for i in range(30)]
+    members = [item(str(i), "W/P", title=f"Task {i}") for i in range(100)]
+    with patch.object(gc, "_norm", wraps=gc._norm) as normalize:
+        report = check([folder("W/P")], members, [entry("W/P", *tasks)])
+    assert report["total"] == len(tasks)
+    assert normalize.call_count <= 2 * len(members) + len(tasks)
+
+
+def test_many_tasks_with_the_same_title_count_each_thread_once() -> None:
+    prefix = "x" * 200
+    tasks = [(f"{prefix} {i}", True) for i in range(30)]
+    members = [item(str(i), "W/P", title=prefix, note=tasks[i % len(tasks)][0]) for i in range(100)]
+    with patch.object(gc, "_is_open", wraps=gc._is_open) as is_open:
+        report = check([folder("W/P")], members, [entry("W/P", *tasks)])
+    assert report["total"] == len(tasks)
+    assert all(f["thread_count"] == len(members) for f in report["findings"])
+    assert is_open.call_count <= 2 * len(members)  # One pass for tasks, one for the project.
 
 
 # -- the status of a project and of a pillar ----------------------------------------------------

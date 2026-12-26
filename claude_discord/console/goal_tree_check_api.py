@@ -202,8 +202,9 @@ class GoalTreeCheckRoutes:
         exclude: set[str],
         *,
         cycle: bool = False,
+        human_at: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        tree, entries, meta, bound = self.tree.compose_for_check(items)
+        tree, entries, meta, bound = self.tree.compose_for_check(items, human_at)
         report = gc.find(tree, entries, meta, bound, node=node, exclude=exclude)
         if node is not None:
             current = tree["nodes"][node]
@@ -255,7 +256,10 @@ class GoalTreeCheckRoutes:
         board = await self.server._board_items()
         running = await self.running(board)
         exclude = await self.excluded_items()
-        report = await asyncio.to_thread(self._report, board, node, exclude)
+        # Use the same progress basis as the tree on the home screen.
+        report = await asyncio.to_thread(
+            self._report, board, node, exclude, human_at=await self.tree._human_at()
+        )
         return report, running
 
     @staticmethod

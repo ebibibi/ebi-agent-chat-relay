@@ -27,6 +27,7 @@ from . import goal_tree as gt
 from . import goal_tree_check as gc
 from . import goal_tree_preview as preview
 from . import goals as gl
+from .goal_build_cache import GoalBuildCache
 from .http_helpers import error_response as _error
 from .http_helpers import preview_enabled
 from .unchanged import signed_response
@@ -98,6 +99,7 @@ class GoalTreeRoutes:
         from .goal_tree_refresh_api import GoalTreeRefreshRoutes
 
         self.server = server
+        self._builds = GoalBuildCache()
         self.check = GoalTreeCheckRoutes(server, self)
         self.refresh = GoalTreeRefreshRoutes(server, self, self.check)
         # Gone path -> (expires, archived copy): as long-lived as the snapshot's entries.
@@ -209,7 +211,14 @@ class GoalTreeRoutes:
                 pillar["linked"] = gl.resolve_projects(
                     pillar, resolve, note["path"], projects
                 ) + gl.resolve_contexts(pillar, resolve, note["path"], kinds)
-        tree = gt.build(pillars, folders, bound, now=datetime.now(UTC), human_at=human_at)
+        now = datetime.now(UTC)
+        tree = self._builds.get(
+            bound,
+            human_at,
+            (pillars, folders),
+            now,
+            lambda: gt.build(pillars, folders, bound, now=now, human_at=human_at),
+        ).copy()
         # Bindings to folders that are gone, read before bind_items re-guesses them.
         known = {f["path"] for f in folders}
         tree["stale_paths"] = gt.stale_paths(items, known, archived=self._archived)
