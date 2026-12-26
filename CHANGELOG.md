@@ -30,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A **compact phone header**, under **🧪 Development preview** and off by default. AI usage, search
   and the filter become icons on one row and the capture box shows one line until tapped, so at
   390×844 the list starts at 118px instead of about 440px. The 📊 icon turns red while a backend is
-  nearly used up or a CLI needs signing in. Contributed by @hanaseleb (#2397, #2398).
+  at its limit or a CLI needs signing in, and yellow while one is nearly used up.
+  Contributed by @hanaseleb (#2397, #2398).
 - In the Kanban preview, **✅ Done** and **💤 Tomorrow** on the card, **Section** columns that put the
   sidebar's work lists side by side, and **Select all** on a column. A long due date no longer
   squeezes the title. Contributed by @hanaseleb (#2453, #2466).
@@ -50,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Social destinations** are kept by the server instead of one browser, so the networks,
   languages and instructions you saved last are ready on every device. Choices already saved in a
   browser carry over (#2414).
+- In the **AI usage strip**, red now means only that a backend cannot take work: a window at 100%, or
+  refused until a set time. One that is nearly used up (80% or more) is yellow with a ⚠️ and still
+  usable. Contributed by @hanaseleb (#2502, #2501).
 - **Later** on a secretary card now only moves it to the end of its list. It used to take the card
   out of the list, where it was easily forgotten (#2407).
 
