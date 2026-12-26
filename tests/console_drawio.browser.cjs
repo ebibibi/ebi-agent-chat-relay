@@ -150,15 +150,15 @@ async function open(t, {path, item = null, hash = ''}) {
 
 test('the chosen shape stays the target after a save, and says when it is gone', async t => {
   const c = await open(t, {path:'demo.drawio', item:'t42'});
-  const select = c.page.locator('.dio-dialog select');
+  const select = c.page.locator('.dio-main select');
   await select.locator('option[value="db"]').waitFor({state:'attached'});
   await select.selectOption('db');
   await c.save('two');
   await c.info('Saved');
   await c.page.waitForTimeout(500);
   assert.equal(await select.inputValue(), 'db');
-  await c.page.locator('.dio-dialog input').fill('make it red');
-  await c.page.locator('.dio-dialog form button').click();
+  await c.page.locator('.dio-main textarea').fill('make it red');
+  await c.page.locator('.dio-main form button').click();
   await c.info('Request sent');
   assert.match(c.replies[0], /"cellId":"db"/);
   await c.save('no-db');
@@ -184,12 +184,12 @@ test('closing a diagram opened by address goes back to what the Console shows', 
   const c = await open(t, {hash:'#note/demo.drawio'});
   await c.page.evaluate(() => { state.open = 't42'; window.expected = viewHash(); });
   assert.notEqual(await c.page.evaluate(() => window.expected), '#focus');
-  await c.page.locator('.dio-dialog header button').click();
+  await c.page.locator('.dio-dialog > header button:last-child').click();
   assert.equal(await c.page.evaluate(() => location.hash), await c.page.evaluate(() => window.expected));
   // Back while a diagram is open: closing it leaves the address the person went to alone.
   await c.page.evaluate(() => { location.hash = '#note/demo.drawio'; });
   await c.page.locator('.dio-stage iframe').waitFor();
   await c.page.evaluate(() => { history.replaceState(null, '', '#elsewhere'); });
-  await c.page.locator('.dio-dialog header button').click();
+  await c.page.locator('.dio-dialog > header button:last-child').click();
   assert.equal(await c.page.evaluate(() => location.hash), '#elsewhere');
 });

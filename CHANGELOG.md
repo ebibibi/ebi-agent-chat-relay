@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The thread beside draw.io**: sending a change request from the draw.io editor opens its thread
+  on the right (over the whole width on a phone), and a **Thread** button folds it away and back.
+  It is the Console's own thread pane, so you can read the AI's answer and reply without closing
+  the diagram. The request box now sends with Ctrl/Cmd+Enter; Enter is a newline.
 - **📝 Open the note** on the Secretary's goal tasks shows the task's note with the AI beside it.
   Write what happened ("this is already submitted") and the note is redrawn within seconds of the
   AI's edit, with the updated parts marked, or edit it yourself. **✓ Complete** is now on every goal
