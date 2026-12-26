@@ -6,7 +6,7 @@ the work is over. Two kinds of thread never get that far and still wait for some
 | Kind | What it is | When it closes |
 |---|---|---|
 | `upgrade` | The thread ccdb opens for every release it applies | When the upgrade finished with nothing for a human: already up to date, applied, a quiet restart reserved, or restarted. A warning or a failure stays open. |
-| `trigger` | The thread a webhook trigger opens (e.g. `🔄 docs-sync` on every merge) | When the trigger's run finished successfully. A failed run, an active wait or an open decision request keeps it open. |
+| `trigger` | The thread a webhook trigger opens (e.g. `🔄 docs-sync` on every merge) | When the trigger's run finished successfully. A failed run, an active wait, an open decision request or an open [review deck](review-decks.md) keeps it open. |
 | `sweep` | A periodic housekeeping job reviews candidates and stalled threads | When the job calls `POST /api/threads/{id}/auto-close` for a thread it judged over |
 
 It is **off by default**; nothing changes until the operator sets `CCDB_AUTO_CLOSE`.
