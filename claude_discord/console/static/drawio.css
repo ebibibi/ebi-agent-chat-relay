@@ -1,12 +1,20 @@
 .dio-dialog[open] { display:flex; flex-direction:column; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0; border:0; background:#172333; color:white; }
-.dio-dialog header, .dio-dialog form { display:flex; align-items:center; padding:8px; gap:8px; }
-.dio-dialog header span, .dio-dialog input { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.dio-dialog select { max-width:30%; }
-.dio-dialog input,.dio-dialog select { padding:8px; border-radius:6px; font-size:16px; }
-.dio-dialog form { padding-bottom:max(8px,env(safe-area-inset-bottom)); }
+.dio-dialog > header, .dio-main > form { display:flex; align-items:center; padding:8px; gap:8px; }
+.dio-dialog > header span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dio-main textarea { flex:1; min-width:0; resize:vertical; font:inherit; }
+.dio-main select { max-width:30%; }
+.dio-main textarea,.dio-main select { padding:8px; border-radius:6px; font-size:16px; }
+.dio-main > form { padding-bottom:max(8px,env(safe-area-inset-bottom)); }
 .dio-stage { position:relative; flex:1; min-height:0; }
 .dio-stage iframe,.dio-motion { position:absolute; inset:0; width:100%; height:100%; border:none; }
 .dio-motion { object-fit:contain; padding:5%; box-sizing:border-box; background:#121212; color-scheme:dark; }
 .dio-export { position:fixed; left:-1200px; top:0; width:1024px; height:700px; visibility:hidden; }
 .dio-tile.btn { display:flex; flex-direction:column; max-width:100%; overflow-wrap:anywhere; }
 .dio-tile img { width:180px; max-width:100%; height:100px; object-fit:contain; background:#121212; color-scheme:dark; }
+.dio-body { position:relative; display:flex; flex:1; min-height:0; }
+.dio-main { display:flex; flex-direction:column; flex:1; min-width:0; }
+.dio-side { display:flex; width:min(480px,45%); min-height:0; border-left:1px solid #2c3e55; }
+.dio-side[hidden] { display:none; }
+.dio-side .detail { position:relative; inset:auto; top:auto; z-index:auto; flex:1; height:auto; min-width:0; }
+.dio-side .d-close, .dio-side .detail-nav-toggle { display:none; }
+@media (max-width:900px) { .dio-side { position:absolute; inset:0; width:auto; border:0; } }
