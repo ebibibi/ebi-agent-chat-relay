@@ -232,6 +232,10 @@ Two modes hide everything but the conversation — the navigation, the list and 
 
 Both modes are a view of the same board; they change nothing on the server.
 
+A [goal session](goals.md#take-time-with-your-goals) opens in a quieter screen of its own. It also
+hides the thread's controls and keeps other threads from chiming in that window. Esc or
+**✕ Full console** leaves it, and `z` brings it back.
+
 ## Pop out: one thread in its own window
 
 **🪟 Pop out** in a thread's header opens that thread in a separate browser window
@@ -1421,6 +1425,7 @@ confirm, an AI reads how each of those threads ended:
 - The AI's answer alone never completes a thread. A running turn, a registered wait, an open
   decision or review, an unfinished child, note changes not yet in the notes folder, a customer
   reply draft and a pin each keep it open. So does anything that happened while it was being read.
+- [Goal sessions](goals.md#take-time-with-your-goals) are skipped: a pause in one is not its end.
 - Children are read before their parent, so a finished family goes in one run.
 - Progress shows on the button and in the dialog. Closing the dialog does not stop the run;
   **Stop here** does. A restart ends a run early; what it found so far stays available.
@@ -1479,7 +1484,7 @@ tags existed (it is derived from the start of the first prompt). Rows show tags 
 
 The sidebar automatically lists the tags of open items under **＃ Tags**, below Pages and saved
 views, with their open item count. Tags the Console writes for its own bookkeeping
-(`auto-closed`, `auto-closed:<reason>`, `goal:<id>`) are left out of the menu, as is a tag whose
+(`auto-closed`, `auto-closed:<reason>`, `goal:<id>`, `goal-session`) are left out of the menu, as is a tag whose
 items are all finished; the filter box still selects on them. A tag an integration sets is shown
 by name instead of its key (`teams-exporter` reads "Teams reply drafts", `video-idea` reads
 "🎬 Video ideas", see [Video ideas](#video-ideas)). Clicking a tag opens matching items across lists, using the same filtering and
@@ -1624,7 +1629,8 @@ that moved only that way are shown apart as **🤖 AI only**. When attention met
 thread is counted as before and the screen says so.
 
 - The summary shows the share of threads linked to goals over 7 and 30 days.
-  A warning highlights recent unplaced activity.
+  A warning highlights recent unplaced activity. [Goal sessions](goals.md#take-time-with-your-goals)
+  count neither for nor against these figures.
 - The flat list shows the active count, optional limit and due dates. Goals with a
   current focus come first. Cards show progress and the first metric, when available.
 - **This week** picks up to two active goals by impending dates (within seven days), then recorded focus, then past dates. A next milestone named “7 consecutive days” counts back from its deadline inclusively, assuming work has yet to start. The overview keeps note order.
@@ -1731,7 +1737,9 @@ brief: the goal's title, state and due date, done-when and why, the goals note a
 an excerpt of the goal's section, the linked projects' `overview.md` / `status.md` with milestone
 progress, and what the parent conversation is doing. Like the Workspace brief it is filed under
 activity, not the conversation, and moving the thread to another goal (or to "No goal") changes it
-from the next turn. Threads that live in Discord or Teams do not get it.
+from the next turn. Threads that live in Discord or Teams do not get it. A
+[goal session](goals.md#take-time-with-your-goals) gets a short reminder of its own rules instead of
+both briefs.
 
 **Thread placement.** Use the header picker to select a goal, choose **No goal**
 to override inherited placement, or choose **Automatic** to remove the override.

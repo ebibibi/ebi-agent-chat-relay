@@ -14,6 +14,7 @@ A useful rhythm is ten minutes once a week: look at which goals got attention, c
 | Where goals live | The Console settings database | A Markdown note you choose |
 | Save, edit and mark goals achieved | ✅ | ✅ (edits the note) |
 | Plan with AI, Talk to AI, linked conversations | ✅ | ✅ |
+| Take time with your goals: a quiet conversation about the goals themselves | ✅ once you save a goal; you enter agreed changes | ✅ writes agreed changes to the note |
 | Sort other conversations under goals | — | ✅ by your choice, project, parent or context |
 | Stopped goals, passed dates and the next step, without AI | ✅ | ✅ also milestones, tasks and metrics |
 | 7- and 30-day shares, neglected goals | — | ✅ |
@@ -134,7 +135,7 @@ The original `console.preview.goal_tree` setting and `/console/api/preview/goal-
 
 ## Read the numbers
 
-Select a count to see running threads, threads done this week (approximately, based on finished threads updated since Monday) or pending decisions. **Thread activity and tools** shows the share of threads linked to goals over 7 and 30 days, counting threads you wrote in. These counts measure neither hours worked nor progress.
+Select a count to see running threads, threads done this week (approximately, based on finished threads updated since Monday) or pending decisions. **Thread activity and tools** shows the share of threads linked to goals over 7 and 30 days, counting threads you wrote in. [Conversations about the goals themselves](#take-time-with-your-goals) are left out. These counts measure neither hours worked nor progress.
 Under **Projects and conversations**, each goal shows how many threads you wrote in over 7 and 30 days, threads that moved only with AI, and milestone progress.
 A goal with **You 7d 0 · 30d 0** got none of your attention: decide whether to start, pause or drop it.
 
