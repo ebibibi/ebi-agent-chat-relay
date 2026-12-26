@@ -421,6 +421,7 @@ Consultez le guide de [récupération à l’exécution et limites du service de
 | `CCDB_CONSOLE_TOKEN` | Jeton Bearer d’au moins 32 caractères pour les clients locaux. Employé seul, à réserver à un réseau privé (tailnet, tunnel SSH, boucle locale). | (facultatif) |
 | `CCDB_CONSOLE_PASSKEYS` | `0` désactive la connexion par clé d’accès (Access ou jeton alors obligatoire) | `1` |
 | `CCDB_CONSOLE_ORIGIN` | Origines autorisées pour la console, séparées par des virgules (par exemple `https://console.example.com`). À définir si un proxy réécrit `Host`. | (selon la requête) |
+| `CONSOLE_DRAWIO_ORIGIN` | Origine d’un éditeur draw.io de confiance que vous hébergez, pour [les diagrammes draw.io dans la Console](../../drawio.md) (aperçu de développement). `https://`, ou `http://` uniquement sur `localhost` / `127.0.0.1` | (facultatif) |
 | `CCDB_CONSOLE_SESSION_DAYS` | Durée de connexion à la console en jours | `30` |
 | `CCDB_CONSOLE_ENROLL` | `1` inscrit au démarrage un nouveau code de configuration à usage unique, même si des clés existent déjà (récupération après perte de toutes les clés d’accès). | (facultatif) |
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` autorise une session Google ou Entra ID à inviter un nouvel appareil sous **🔑 Passkeys → Add a device**. La suppression reste réservée aux sessions par clé d’accès. Utile pour les appareils refusés par le fournisseur d’identité, par exemple hors Intune. | (facultatif) |

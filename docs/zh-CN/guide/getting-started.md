@@ -417,6 +417,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_CONSOLE_TOKEN` | 本地客户端 Bearer 令牌（至少 32 字符）。单独使用时仅限私有网络（tailnet、SSH 隧道、回环） | （可选） |
 | `CCDB_CONSOLE_PASSKEYS` | `0` 关闭通行密钥登录（此时必须有 Access 或令牌） | `1` |
 | `CCDB_CONSOLE_ORIGIN` | 控制台允许的来源，逗号分隔（如 `https://console.example.com`）。代理改写 `Host` 时请设置 | （取自请求） |
+| `CONSOLE_DRAWIO_ORIGIN` | 你自行托管的可信 draw.io 编辑器的来源，用于[在 Console 中编辑 draw.io 图表](../../drawio.md)（开发预览）。使用 `https://`；仅 `localhost` / `127.0.0.1` 可使用 `http://` | （可选） |
 | `CCDB_CONSOLE_SESSION_DAYS` | 控制台登录有效天数 | `30` |
 | `CCDB_CONSOLE_ENROLL` | `1` 启动时即使已有通行密钥也会记录新的一次性设置码（丢失全部通行密钥后恢复） | （可选） |
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` 允许 Google / Entra ID 会话在 **🔑 Passkeys → Add a device** 邀请新的通行密钥设备（移除仍须通行密钥会话），适用于身份提供商不接受的设备，如未注册 Intune 的设备 | （可选） |

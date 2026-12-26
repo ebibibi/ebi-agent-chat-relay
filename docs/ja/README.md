@@ -49,6 +49,8 @@
 - **📣 SNSごとの投稿先の設定。** SNSごとに、1つの言語か、1つの投稿に2言語を選び、独自の指示を追加できます。
   [ガイド](guide/features.md#クイック入力からsnsに投稿する)。
 - **「ℹ️ このConsoleについて」** では、動作中のバージョン、更新内容、使い方、不具合の報告・要望のフォームを確認できます。
+  その中の **「⏱ 表示にかかった時間」** では、Console を開くのにかかった時間と、遅い API ルートを確認できます。
+  [ガイド](../console.md#how-long-the-console-takes)。
 
 5.x からアップグレードする場合は、[アップグレードとロールバックの手順](../releases/v6.0.0.md#upgrade-from-5x)をお読みください。
 
@@ -123,6 +125,10 @@
   作業の一覧を状態・セクション・プロジェクト・目標ごとの列で表示し、カードから作業を完了したりスヌーズしたりできます。
 - **[スマホ向けコンパクトヘッダー](../console.md#compact-phone-header-development-preview)** — **🧪 Development preview → 📱 Compact phone header** をオンにすると、
   スマートフォンの画面で一覧を表示できる範囲が広がります。
+- **[AIに質問](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — **🧪 Development preview → Ask AI**（日本語表示では「AIに質問」）をオンにして **Alt+Q** を押すと、
+  スレッドを作らずに短い質問ができます。
+- **[draw.io の図](../drawio.md)** — 自分で用意した draw.io エディターを接続すると、Console で `.drawio` ファイルを編集し、
+  スレッドの AI に変更を頼めます（開発プレビュー）。
 
 <img src="../images/readme/ja/console-mobile.png" alt="スマートフォンで見たコンソール" width="260" align="right">
 

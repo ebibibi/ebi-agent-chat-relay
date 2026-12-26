@@ -27,6 +27,7 @@
 - **⚙️ 기본 제공 일정.** **Automation**을 열어 [목표 정합성 확인](../routines.md)을 한 번 또는 매일 실행하세요. 모델 호출은 사용하지 않습니다. 운영자는 신뢰할 수 있는 작업을 등록할 수 있고 사용자는 이를 실행, 일시 정지하고 기록을 검토하며 재시도할 수 있습니다. [가이드](guide/automation.md#console의-기본-제공-일정).
 - **📣 네트워크별 소셜 게시 대상.** 네트워크마다 언어 하나 또는 한 게시물에 두 언어를 고르고 직접 작성한 지시를 추가하세요. [가이드](guide/features.md#빠른-등록에서-소셜-네트워크에-게시).
 - **ℹ️ About this Console**은 실행 중인 버전, 릴리스 노트, 가이드와 이슈 양식을 보여 줍니다.
+  그 안의 **⏱ Load times**는 콘솔을 여는 데 걸리는 시간과 느린 API 경로를 보여 줍니다. [가이드](../console.md#how-long-the-console-takes).
 
 5.x에서 업그레이드하나요? [업그레이드 및 롤백 절차](../releases/v6.0.0.md#upgrade-from-5x)를 읽어 보세요.
 
@@ -63,6 +64,8 @@
 - **[보드 페이지](../console-pages.md#board-pages-development-preview)** — **🧪 Development preview → 🧩 Board pages**를 켜면 에이전트나 스크립트가 `PUT /api/pages/{slug}/board`로 JSON 형식으로 게시한 수치, 트리, 텍스트와 링크를 볼 수 있습니다.
 - **[칸반 레이아웃](../console.md#kanban-layout-development-preview)** — **🧪 Development preview → Kanban**을 켜면 작업 목록을 상태, 섹션, 프로젝트 또는 목표별 열로 보고, 카드에서 바로 작업을 완료하거나 나중으로 미룰 수 있습니다.
 - **[휴대폰용 컴팩트 헤더](../console.md#compact-phone-header-development-preview)** — **🧪 Development preview → 📱 Compact phone header**를 켜면 휴대폰 화면에서 목록이 더 넓은 공간을 차지합니다.
+- **[Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — **🧪 Development preview → Ask AI**를 켠 다음 **Alt+Q**를 누르면 스레드를 시작하지 않고 짧은 질문을 할 수 있습니다.
+- **[draw.io 다이어그램](../drawio.md)** — 직접 호스팅하는 draw.io 편집기를 연결하면 콘솔에서 `.drawio` 파일을 편집하고 스레드의 AI에 변경을 요청할 수 있습니다(개발 미리보기).
 
 <img src="../images/readme/console-mobile.png" alt="휴대폰의 콘솔" width="260" align="right">
 

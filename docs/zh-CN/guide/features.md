@@ -404,6 +404,10 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 要让列表在手机屏幕上占用更多空间，请打开 **🧪 Development preview → 📱 Compact phone header**。AI 用量、消息搜索和筛选会变成同一行页眉中的图标，快速记录框在点按之前只显示一行。该功能默认关闭，宽屏显示不变。见[手机紧凑页眉](../../console.md#compact-phone-header-development-preview)。
 
+要在不新建线程的情况下提出简短问题，请打开 **🧪 Development preview → Ask AI**，然后按 **Alt+Q** 或 **Ask AI** 按钮。Claude、Codex、pi 或 agy 会在小窗口中回答。除非选择 **Continue in a thread**，否则不会保存任何内容。该功能默认关闭。见 [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview)。
+
+要在 Console 中编辑 `.drawio` 文件，请将 `CONSOLE_DRAWIO_ORIGIN` 设为你自行托管的 draw.io 编辑器，并打开 **🧪 Development preview → draw.io diagrams**。保存时会检查文件是否已被他人修改，你还可以让线程中的 AI 修改单个图形或整张图表。该功能默认关闭。见[在 Console 中编辑 draw.io 图表](../../drawio.md)。
+
 要清理已停止的线程和完成候选而不逐个打开，请按 **🤖 Let the AI check and complete**。AI 会阅读每个线程是如何结束的，完成没有遗留事项的线程，并列出其余线程还剩什么以及下一步。正在运行或等待的工作以及未决的决策会让线程保持打开，**Reopen** 可撤销完成。见[让 AI 检查并完成](../../console.md#letting-the-ai-check-and-complete)。
 
 #### Goals：检查日常工作是否服务于重要的事
@@ -428,9 +432,11 @@ Console 服务器会记住你选择的发布平台，以及每个平台的语言
 
 ![About this Console：版本 6.0.0 和链接](../../images/guide/en/about.png)
 
+如果感觉 Console 较慢，请在其中选择 **⏱ Load times**。它显示最近 7 天打开 Console 所用的时间，以及服务器上最慢的 API 路由。测量数据只保留在你的中继上，仅包含数字和固定列表中的名称（例如路由模式），绝不包含标题、ID 或内容。见[打开 Console 需要多长时间](../../console.md#how-long-the-console-takes)。
+
 #### 不离开 Console 即可阅读笔记
 
-配置 Workspace 后，`#note/<vault path>` 或 **📝 Find a note** 可打开笔记库中的任意笔记，并渲染其中的链接。**Ask AI** 会开始关于该笔记的对话。使用 Ebi Workspace 插件时，Focus 中 **🗂️ From Ebi Workspace** 下的每个任务都有 **📝 Note** 按钮，可打开源笔记，并标记该任务所在的行。
+配置 Workspace 后，`#note/<vault path>` 或 **📝 Find a note** 可打开笔记库中的任意笔记，并渲染其中的链接。**Ask AI** 会在笔记旁打开对话：AI 更新笔记时，笔记会重新渲染并标出更改的部分，你也可以随时手动编辑。Secretary 主页上的目标任务也以这种方式打开笔记。使用 Ebi Workspace 插件时，Focus 中 **🗂️ From Ebi Workspace** 下的每个任务都有 **📝 Note** 按钮，可打开源笔记，并标记该任务所在的行。
 
 ![显示目标笔记的笔记查看器](../../images/guide/en/note-viewer.png)
 
