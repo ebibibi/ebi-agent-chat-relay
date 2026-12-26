@@ -103,6 +103,7 @@ from .night_shift import NightShift
 from .note_ask import NoteAskRoutes
 from .note_delivery import NoteDelivery
 from .oidc import OidcClient, OidcConfig, provider_name
+from .page_loads import PageLoadLog, TimingRoutes
 from .pages import PageRoutes, register_actions
 from .parent_mode_routes import ParentModeRoutes
 from .passkey_store import PasskeyStore
@@ -127,6 +128,7 @@ from .switches import SwitchRoutes
 from .thread_notes import session_note_writes
 from .tidy import ThreadTidy
 from .tidy_routes import TidyRoutes
+from .timing import RequestTimer
 from .triage import INTERVAL_SECONDS as TRIAGE_INTERVAL_SECONDS
 from .triage import (
     VIDEO_TAG,
@@ -297,6 +299,8 @@ RESUME_PROMPT = (
 )
 #: Where a limit changed from the console is kept (the settings table).
 SLOTS_SETTING = "console.max_sessions"
+#: Page load times, beside the session database (see page_loads.py for why not inside it).
+PAGE_LOADS_FILE = "console_page_loads.jsonl"
 
 
 def _no_skills(backend: str) -> list[dict[str, str]]:
@@ -535,7 +539,11 @@ class ConsoleServer:
     # -- app ---------------------------------------------------------------
     def _build_app(self) -> web.Application:
         app = web.Application(client_max_size=MAX_BODY_BYTES, middlewares=[self._middleware])
+        timer = RequestTimer(API_PREFIX)
+        timer.install(app)
         r = app.router
+        page_loads = PageLoadLog(Path(self.work_repo.db_path).with_name(PAGE_LOADS_FILE))
+        TimingRoutes(timer, page_loads).register(r, API_PREFIX)
         r.add_get("/", self.index)
         r.add_get("/static/{name}", self.static)
         # The service worker lives at the root so its scope covers the whole Console (#1812).
@@ -756,8 +764,9 @@ class ConsoleServer:
             if not self._limiter.allow(who):
                 return _error("too many changes, slow down", 429)
             # A change made by a person: a reserved restart waits for them to go quiet.
-            # Answering the restart banner itself is not "using" the bot.
-            if not request.path.startswith(f"{API_PREFIX}/restart"):
+            # Answering the restart banner itself is not "using" the bot, and neither is the
+            # page reporting how long it took to open.
+            if not request.path.startswith((f"{API_PREFIX}/restart", f"{API_PREFIX}/timing")):
                 note_human_activity("console")
         request[IDENTITY] = who
         return await handler(request)

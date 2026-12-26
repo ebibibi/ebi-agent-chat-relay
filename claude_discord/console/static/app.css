@@ -638,6 +638,12 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 .about-dialog h3 { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .about-links { display: flex; flex-wrap: wrap; gap: 6px; }
 .about-links a { text-decoration: none; }
+.timing-dialog { width: min(760px, 94vw); }
+.timing-dialog form, .timing-dialog .timing-body { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.timing-dialog .timing-table { overflow-x: auto; }
+.timing-dialog td:not(:first-child), .timing-dialog th:not(:first-child) { text-align: right; white-space: nowrap; }
+.timing-dialog .auto-table th { position: static; }
+.timing-dialog code { display: block; min-width: 150px; overflow-wrap: anywhere; }
 .nav .nav-about { color: var(--dim); }
 
 .kanban-track { display: flex; align-items: flex-start; overflow-x: auto; gap: 12px;
