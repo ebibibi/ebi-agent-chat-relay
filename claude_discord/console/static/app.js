@@ -1147,6 +1147,8 @@ function messageNode(m) {
   }
   for (const a of m.attachments || []) {
     const remote = /^https:\/\//.test(a.url);
+    const diagram = window.ConsoleDrawio?.attachment(a.url, a.filename, state.open);
+    if (diagram) body.append(diagram);
     if (remote && isImage(a)) body.append(chatImage(a));
     const P = window.ConsolePreview;
     const look = remote && P && P.kind(a.filename)

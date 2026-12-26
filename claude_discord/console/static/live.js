@@ -157,6 +157,10 @@
       if (!found.length) continue;
       const row = el("div", "live-files");
       for (const href of new Set(found)) {
+        if (/\.drawio$/i.test(href) && window.ConsoleDrawio) {
+          const tile = window.ConsoleDrawio.attachment(href, fileName(href), state.open);
+          if (tile) row.append(tile);
+        }
         if (imageType(href)) row.append(thumbnail(href));
         const P = window.ConsolePreview;
         if (P && P.kind(fileName(href))) {
