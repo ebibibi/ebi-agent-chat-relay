@@ -20,6 +20,7 @@ from typing import Any
 import aiosqlite
 
 from claude_code_core import sqlite_pool
+from claude_code_core.row_cache import RowCache
 
 from ..timestamps import now_timestamp, precise_timestamp
 
@@ -337,6 +338,7 @@ class WorkItemRepository:
 
     def __init__(self, db_path: str) -> None:
         self._db_path = db_path
+        self._rows = RowCache[WorkItem]("id", row_to_item)
 
     @property
     def db_path(self) -> str:
@@ -376,7 +378,7 @@ class WorkItemRepository:
 
     async def list_all(self) -> list[WorkItem]:
         rows = await sqlite_pool.fetch_rows(self._db_path, "SELECT * FROM work_items")
-        return [row_to_item(r) for r in rows]
+        return list(self._rows.objects(rows).values())
 
     async def get(self, item_id: str) -> WorkItem | None:
         rows = await sqlite_pool.fetch_rows(

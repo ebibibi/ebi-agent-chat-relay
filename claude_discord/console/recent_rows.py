@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from claude_code_core import sqlite_pool
+from claude_code_core.row_cache import RowCache
 
 from .conversations import Conversation, row_to_conversation
 from .work_repo import STATE_DONE, STATE_SOMEDAY, WorkItem, row_to_item, thread_item_id
@@ -55,6 +56,14 @@ class RecentRows:
     conversations: list[Conversation]
 
 
+class RecentRowCaches:
+    """The objects of the last read, reused for the rows that did not change (#2531)."""
+
+    def __init__(self) -> None:
+        self.overlays = RowCache[WorkItem]("id", row_to_item)
+        self.conversations = RowCache[Conversation]("thread_key", row_to_conversation)
+
+
 def _missing_parents(
     overlays: Mapping[str, WorkItem],
     threads: Iterable[int],
@@ -79,7 +88,12 @@ def _thread_keys(ids: Iterable[str]) -> list[int]:
 
 
 async def read_recent(
-    db_path: str, *, cutoff: datetime, keep: set[int], lineage: Mapping[int, int]
+    db_path: str,
+    *,
+    cutoff: datetime,
+    keep: set[int],
+    lineage: Mapping[int, int],
+    caches: RecentRowCaches | None = None,
 ) -> RecentRows:
     """Every row except items finished before *cutoff*, plus the parents of what is kept.
 
@@ -90,12 +104,13 @@ async def read_recent(
         "cutoff": cutoff.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "keep": json.dumps(sorted(keep)),
     }
+    caches = caches or RecentRowCaches()
     async with sqlite_pool.connect_rows(db_path) as db:
         await db.execute("BEGIN")  # both tables as of the same moment
         rows = {r["id"]: r for r in await db.execute_fetchall(_ITEMS, params)}
-        overlays = {key: row_to_item(r) for key, r in rows.items()}
+        overlays = {o.id: o for o in caches.overlays.objects(rows.values()).values()}
         found = await db.execute_fetchall(_CONVERSATIONS, params)
-        conversations = {int(r["thread_key"]): row_to_conversation(r) for r in found}
+        conversations = {c.thread_key: c for c in caches.conversations.objects(found).values()}
 
         known = {thread_item_id(k) for k in conversations} | {
             o.id for o in overlays.values() if o.thread_id is None

@@ -117,9 +117,11 @@ def _drift(
     items: Iterable[dict[str, Any]], records: Mapping[str, Mapping[str, Any]], *, now: datetime
 ) -> list[dict[str, Any]]:
     out = []
+    #: Per path, the texts of its open tasks: many finished threads share one long record.
+    open_tasks: dict[str, set[str]] = {}
     for item in items:
-        path = item.get("workspace_path")
-        record = records.get(path) if path else None
+        path = item.get("workspace_path") or ""
+        record = records.get(path)
         activity = parse_timestamp(item.get("last_activity_at"))
         if (
             record is None
@@ -130,10 +132,12 @@ def _drift(
         ):
             continue
         names = {" ".join(str(item.get(k) or "").split()) for k in ("title", "note")} - {""}
-        task = next(
-            (t for t in record.get("tasks", []) if not t.get("done") and t.get("text") in names),
-            None,
-        )
+        if path not in open_tasks:
+            tasks = record.get("tasks", [])
+            open_tasks[path] = {t["text"] for t in tasks if not t.get("done") and t.get("text")}
+        task = None
+        if names & open_tasks[path]:
+            task = next(t for t in record["tasks"] if not t.get("done") and t.get("text") in names)
         base = {"id": item["id"], "title": item.get("title") or "", "workspace_path": path}
         if task is not None:
             out.append({**base, "kind": "task_open", "task": task["text"]})

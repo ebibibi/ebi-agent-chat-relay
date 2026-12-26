@@ -279,7 +279,7 @@ async function request(path, { method = "GET", body } = {}) {
 // pile up); the views that show finished work, and opening one that is not listed, ask
 // for all of them.
 function wantsAllDone() {
-  if (state.view === "done" || window.ConsoleBoards.active()) return true;
+  if (state.view === "done" || window.ConsoleBoards.wantsHistory()) return true;
   if (window.ConsoleQuery.wantsDone(`${window.ConsoleViews.query() || ""} ${state.filter}`)) return true;
   return Boolean(state.open && state.fetchAllFor === state.open);
 }
@@ -289,6 +289,8 @@ function boardPath(allDone) {
   // A search hit pushed into state.items locally must still be reconciled, so only a
   // list exactly as the server sent it may be answered with "unchanged".
   if (state.boardSig && state.items.length === state.serverCount) params.set("since", state.boardSig);
+  // Where every item sits on a board is most of the answer: ask for it only when it changed.
+  if (state.pagesSig) params.set("pages", state.pagesSig);
   const query = params.toString();
   return query ? `/board?${query}` : "/board";
 }
@@ -306,6 +308,13 @@ async function pollBoard() {
   try { await refresh(); } finally { if (pollStarted === mine) pollStarted = 0; }
 }
 let boardAsked = 0, boardShown = 0;
+// The signature is kept with the pages it describes: an answer that is dropped for another
+// refresh must not claim placements this browser never stored.
+function holdPages(data) {
+  state.pagesSig = data.pages_sig || null;
+  window.ConsoleBoards.onBoard(data.pages || []);
+}
+
 async function refresh() {
   let boardResponseReceived = false;
   const mine = ++boardAsked;
@@ -316,10 +325,12 @@ async function refresh() {
     if (allDone !== state.boardAllDone) state.boardSig = null;
     // Changes apply to the list this request was made from; another refresh may replace it meanwhile.
     const base = window.ConsoleLocal.serverItems(state.items);
+    const heldPages = window.ConsoleBoards.pages();
     const data = await api(boardPath(allDone));
     // Requests overlap: an answer older than the list on screen would undo it.
     if (mine < boardShown) return;
     boardShown = mine;
+    if (data?.pages) data.pages = window.ConsoleBoards.withKept(data.pages, heldPages);
     if (data?.delta) {
       data.items = window.ConsoleBoardDelta.merge(base, data.delta);
       if (!data.items) { state.boardSig = ""; return refresh(); }
@@ -339,7 +350,7 @@ async function refresh() {
     // seconds is what makes a phone stutter. Relative times still tick once a minute.
     if (data.unchanged) {
       // A page that computes itself asks to be read again while the board stays the same.
-      if (data.pages) window.ConsoleBoards.onBoard(data.pages);
+      if (data.pages) holdPages(data);
       if (Date.now() - state.renderedAt >= STALE_RENDER_MS) { state.renderedAt = Date.now(); render(); }
       return;
     }
@@ -369,7 +380,7 @@ async function refresh() {
     if (initialBoard && state.view === "goals" && !state.open &&
         data.pages?.some(p=>p.kind==="board" && p.slug===initialBoard)) state.view=window.ConsoleBoards.keyOf(initialBoard);
     initialBoard=null;
-    window.ConsoleBoards.onBoard(data.pages || []);
+    holdPages(data);
     window.ConsoleSwitches.onBoard();
     window.ConsoleReview.onBoard(data.reviews || []);
     window.ConsoleFocus.setGuide(data.guide || null);

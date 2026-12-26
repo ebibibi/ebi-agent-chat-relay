@@ -421,6 +421,7 @@ window.ConsoleBoardLive = (() => {
         };
       }
       if (w.type === "threads") {
+        if (w.ids.length) window.ConsoleBoards.needHistory();
         const items = w.ids.map(byThread).filter(Boolean);
         const parents = new Set(items.map((i) => i.id));
         const children = state.items.filter(i => parents.has(i.parent_id));

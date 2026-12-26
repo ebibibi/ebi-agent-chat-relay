@@ -43,6 +43,7 @@ import aiosqlite
 from claude_code_core import sqlite_pool
 from claude_code_core.async_tasks import map_limited
 from claude_code_core.child_env import strip_transport_credentials
+from claude_code_core.row_cache import RowCache
 from claude_code_core.runner import resolve_cli_argv
 
 from ..background import BackgroundWorker, repeat
@@ -254,6 +255,7 @@ class TriageRepository:
 
     def __init__(self, db_path: str) -> None:
         self._db_path = db_path
+        self._rows = RowCache[Triage]("item_id", _to_triage)
 
     @property
     def db_path(self) -> str:
@@ -269,16 +271,7 @@ class TriageRepository:
 
     async def all(self) -> dict[str, Triage]:
         rows = await sqlite_pool.fetch_rows(self._db_path, "SELECT * FROM ai_triage")
-        return {r["item_id"]: _to_triage(r) for r in rows}
-
-    async def many(self, item_ids: Iterable[str]) -> dict[str, Triage]:
-        """The rows of *item_ids* only: the board does not need the ones of old items."""
-        async with sqlite_pool.connect_rows(self._db_path) as db:
-            rows = await db.execute_fetchall(
-                "SELECT * FROM ai_triage WHERE item_id IN (SELECT value FROM json_each(?))",
-                (json.dumps(list(item_ids)),),
-            )
-        return {r["item_id"]: _to_triage(r) for r in rows}
+        return {str(key): row for key, row in self._rows.objects(rows).items()}
 
     async def get(self, item_id: str) -> Triage | None:
         rows = await sqlite_pool.fetch_rows(
@@ -644,78 +637,117 @@ async def ask_model(
 # -- the board -------------------------------------------------------------
 
 
+class TriagedItems:
+    """The triaged items of the last board, reused where nothing they depend on changed.
+
+    Only items whose result does not move with the clock are kept: a due date gets closer
+    and a wait ends without anybody writing a row.
+    """
+
+    def __init__(self) -> None:
+        self._held: dict[str, tuple[dict[str, Any], Triage | None, dict[str, Any]]] = {}
+
+    def apply(
+        self, items: Iterable[dict[str, Any]], rows: dict[str, Triage], *, now: datetime
+    ) -> list[dict[str, Any]]:
+        before, held = self._held, {}
+        out = []
+        for item in items:
+            row = rows.get(item["id"])
+            if item.get("due_at") or (row is not None and (row.due_at or row.ready_at)):
+                out.append(_triaged(item, row, now=now))
+                continue
+            last = before.get(item["id"])
+            if last is None or last[1] != row or last[0] != item:
+                last = (item, row, _triaged(item, row, now=now))
+            held[item["id"]] = last
+            out.append(last[2])
+        self._held = held
+        return out
+
+
 def apply_triage(
-    items: Iterable[dict[str, Any]], rows: dict[str, Triage], *, now: datetime | None = None
+    items: Iterable[dict[str, Any]],
+    rows: dict[str, Triage],
+    *,
+    now: datetime | None = None,
+    reuse: TriagedItems | None = None,
 ) -> list[dict[str, Any]]:
     """Copies of *items* with the model's guesses filled in where a human set nothing.
 
     A filled-in field is marked (``priority_by`` / ``due_by`` = ``"ai"``) so the
     client can tell a guess from a decision. A priority other than the default
     counts as a human's even without a pin: it was set before triage existed.
+
+    With *reuse* the result shares dicts with later calls: treat it as read-only, and do
+    not change *items* afterwards either.
     """
     now = now or datetime.now(UTC)
-    out = []
-    for item in items:
-        row = rows.get(item["id"])
-        new = dict(item)
-        if row is not None and row.priority is not None:
-            new["ai"] = {
-                "priority": row.priority,
-                "due_at": row.due_at,
-                "reason": row.reason,
-                "next_step": row.next_step,
-                "ready": row.ready,
-                "ready_at": row.ready_at,
-                "waiting_for": row.waiting_for,
-                "place": row.place,
-                "minutes": row.minutes,
-                "updated_at": row.updated_at,
-                "needs_human": row.needs_human,
-            }
-            new["effort"] = effort(row.minutes)
-            human_priority = row.pinned_priority or item.get("priority") != DEFAULT_PRIORITY
-            if not human_priority:
-                new["priority"] = row.priority
-                new["priority_by"] = "ai"
-            if row.place and not item.get("place") and not row.pinned_place:
-                new["place"] = row.place
-                new["place_by"] = "ai"
-            if row.due_at and not item.get("due_at") and not row.pinned_due:
-                due = parse_timestamp(row.due_at)
-                new["due_at"] = row.due_at
-                new["due_by"] = "ai"
-                new["overdue"] = (
-                    due is not None and due < now and item.get("status") not in _SKIP_STATUSES
-                )
-        _apply_video(new, item, row)
-        human = human_readiness(item)
-        current = row is not None and row.basis == _basis(item)
-        # Continuing conversations are not tasks. Unknown/stale guesses cannot invent one;
-        # a person's explicit current readiness or a captured task remains authoritative.
-        needs_human = (
-            not item.get("thread_id")
-            or human is not None
-            or bool(
-                current
-                and row is not None
-                and row.needs_human is True
-                and row.next_step
-                and row.next_step.strip()
+    if reuse is not None:
+        return collapse_series(reuse.apply(items, rows, now=now))
+    return collapse_series([_triaged(i, rows.get(i["id"]), now=now) for i in items])
+
+
+def _triaged(item: dict[str, Any], row: Triage | None, *, now: datetime) -> dict[str, Any]:
+    """A copy of *item* with the guesses of *row*; see :func:`apply_triage`."""
+    new = dict(item)
+    if row is not None and row.priority is not None:
+        new["ai"] = {
+            "priority": row.priority,
+            "due_at": row.due_at,
+            "reason": row.reason,
+            "next_step": row.next_step,
+            "ready": row.ready,
+            "ready_at": row.ready_at,
+            "waiting_for": row.waiting_for,
+            "place": row.place,
+            "minutes": row.minutes,
+            "updated_at": row.updated_at,
+            "needs_human": row.needs_human,
+        }
+        new["effort"] = effort(row.minutes)
+        human_priority = row.pinned_priority or item.get("priority") != DEFAULT_PRIORITY
+        if not human_priority:
+            new["priority"] = row.priority
+            new["priority_by"] = "ai"
+        if row.place and not item.get("place") and not row.pinned_place:
+            new["place"] = row.place
+            new["place_by"] = "ai"
+        if row.due_at and not item.get("due_at") and not row.pinned_due:
+            due = parse_timestamp(row.due_at)
+            new["due_at"] = row.due_at
+            new["due_by"] = "ai"
+            new["overdue"] = (
+                due is not None and due < now and item.get("status") not in _SKIP_STATUSES
             )
+    _apply_video(new, item, row)
+    human = human_readiness(item)
+    current = row is not None and row.basis == _basis(item)
+    # Continuing conversations are not tasks. Unknown/stale guesses cannot invent one;
+    # a person's explicit current readiness or a captured task remains authoritative.
+    needs_human = (
+        not item.get("thread_id")
+        or human is not None
+        or bool(
+            current
+            and row is not None
+            and row.needs_human is True
+            and row.next_step
+            and row.next_step.strip()
         )
-        new["triage_current"] = current
-        new["needs_human"] = needs_human
-        new["focus"] = focus_score(new, now=now) if needs_human else None
-        # A stale override is dropped from the output too, so the client draws the guess.
-        new["readiness"] = None if human is None else item["readiness"]
-        if human is None:
-            ready = actionable(row, now=now)
-        else:
-            ready = human
-            new["readiness_by"] = "you"
-        new["actionable"] = ready if new["focus"] is not None else None
-        out.append(new)
-    return collapse_series(out)
+    )
+    new["triage_current"] = current
+    new["needs_human"] = needs_human
+    new["focus"] = focus_score(new, now=now) if needs_human else None
+    # A stale override is dropped from the output too, so the client draws the guess.
+    new["readiness"] = None if human is None else item["readiness"]
+    if human is None:
+        ready = actionable(row, now=now)
+    else:
+        ready = human
+        new["readiness_by"] = "you"
+    new["actionable"] = ready if new["focus"] is not None else None
+    return new
 
 
 def _apply_video(new: dict[str, Any], item: dict[str, Any], row: Triage | None) -> None:

@@ -6,9 +6,12 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 import threading
 import time
+from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -173,13 +176,67 @@ def _copy_entry(entry: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _fingerprint(file: Path) -> tuple[int, int, int]:
+@dataclass(frozen=True)
+class _Folder:
+    """What the walk needs to know about one directory."""
+
+    fingerprint: tuple[int, int, int]
+    expires: float
+    #: Folders to visit, sorted.
+    dirs: tuple[str, ...] = ()
+    #: The file with this entry's tasks; None when the folder is no entry.
+    tasks: str | None = None
+
+
+def _folder(directory: str, held: _Folder | None) -> _Folder:
+    """List *directory*, unless it is the one listed before.
+
+    Adding, removing or replacing anything in a directory moves its own modification time,
+    so one ``stat`` answers for the listing. The short lifetime bounds a change that falls
+    into the same clock tick as the listing.
+    """
+    fingerprint, now = _fingerprint(directory), time.monotonic()
+    if held is not None and held.fingerprint == fingerprint and held.expires > now:
+        return held
+    dirs, files = [], set()
+    try:
+        with os.scandir(directory) as found:
+            for entry in found:
+                if not entry.is_dir():
+                    files.add(entry.name)
+                elif not entry.name.startswith((".", "_")) and not entry.is_symlink():
+                    dirs.append(entry.name)
+    except OSError:
+        return _Folder(fingerprint, 0.0)  # skipped this time, tried again on the next walk
+    tasks = "status.md" if "status.md" in files else None
+    if tasks is None and "AGENTS.md" in files:
+        tasks = "single-actions.md"
+    return _Folder(fingerprint, now + ENTRY_CACHE_SECONDS, tuple(sorted(dirs)), tasks)
+
+
+def _modified(file: str) -> float | None:
+    """When *file* last changed; None when it is not a regular file of its own."""
+    try:
+        found = os.lstat(file)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    return found.st_mtime if stat.S_ISREG(found.st_mode) else None
+
+
+def _record(entry: dict[str, Any], stamps: list[float]) -> dict[str, Any]:
+    updated = (
+        datetime.fromtimestamp(max(stamps), UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if stamps else None
+    )
+    return {"tasks": entry["tasks"], "updated_at": updated}
+
+
+def _fingerprint(file: str | Path) -> tuple[int, int, int]:
     """What changes when *file* is edited or replaced; zeros when it does not exist."""
     try:
-        stat = file.stat()
+        found = os.stat(file)
     except (FileNotFoundError, NotADirectoryError):
         return (0, 0, 0)
-    return (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    return (found.st_mtime_ns, found.st_size, found.st_ino)
 
 
 def _revision(content: str) -> str:
@@ -282,6 +339,8 @@ class Workspace:
         self._entries: dict[str, tuple[tuple[int, int, int], float, dict[str, Any]]] = {}
         # path -> (overview.md fingerprint, expires at, repository); see _repository.
         self._repositories: dict[str, tuple[tuple[int, int, int], float, Path | None]] = {}
+        # directory -> what it holds, reused while the directory is unchanged; see _folder.
+        self._folders: dict[str, _Folder] = {}
 
     @classmethod
     def discover(cls) -> Workspace:
@@ -355,26 +414,44 @@ class Workspace:
     def snapshot(self) -> dict[str, Any]:
         if self.root is None:
             return {"available": False, "entries": []}
-        entries = []
-        base = self.root / "02_Contexts"
-        for directory, dirs, files in os.walk(base, followlinks=False):
-            dirs[:] = sorted(
-                d
-                for d in dirs
-                if not d.startswith((".", "_")) and not (Path(directory) / d).is_symlink()
-            )
-            if Path(directory) == base or not {"status.md", "AGENTS.md"}.intersection(files):
+        entries = [entry for entry, _ in self._walk(self.root)]
+        return {"available": True, "name": self.root.name, "entries": entries}
+
+    def state(self) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+        """The entries and their :meth:`records`, from one pass over the folders."""
+        if self.root is None:
+            return [], {}
+        entries, records = [], {}
+        for entry, directory in self._walk(self.root):
+            entries.append(entry)
+            stamps = [_modified(f"{directory}/{name}") for name in (entry["file"], "log.md")]
+            records[entry["path"]] = _record(entry, [s for s in stamps if s is not None])
+        return entries, records
+
+    def _walk(self, root: Path) -> Iterator[tuple[dict[str, Any], str]]:
+        """Each readable entry with its directory, in path order.
+
+        Every board refresh comes through here, so it works on strings: building a ``Path``
+        for each of the hundreds of folders cost more than reading them.
+        """
+        base = f"{root}/02_Contexts"
+        before, now = self._folders, {}
+        waiting = [base]
+        while waiting:
+            directory = waiting.pop()
+            folder = now[directory] = _folder(directory, before.get(directory))
+            waiting.extend(f"{directory}/{d}" for d in reversed(folder.dirs))
+            if directory == base or folder.tasks is None:
                 continue
-            path = Path(directory).relative_to(base).as_posix()
-            name = "status.md" if "status.md" in files else "single-actions.md"
+            path, name = directory[len(base) + 1 :], folder.tasks
             try:
-                entries.append(self._cached_entry(path, Path(directory) / name))
+                yield self._cached_entry(path, f"{directory}/{name}"), directory
             except (WorkspaceError, OSError, UnicodeError):
                 # One unreadable entry must not expose its target or hide the others.
                 continue
-        return {"available": True, "name": self.root.name, "entries": entries}
+        self._folders = now
 
-    def _cached_entry(self, path: str, file: Path) -> dict[str, Any]:
+    def _cached_entry(self, path: str, file: str) -> dict[str, Any]:
         """``entry(path)``, reused while its file is unchanged and for at most a minute.
 
         The board reads the snapshot on every poll; parsing every project's Markdown each
@@ -684,11 +761,8 @@ class Workspace:
         ``overview.md`` each time cost more than the rest of the binding. The answer is
         reused while the file is unchanged, for at most ``ENTRY_CACHE_SECONDS``.
         """
-        try:
-            file = self._directory(path) / "overview.md"
-        except (WorkspaceError, OSError):
-            return None
-        fingerprint = _fingerprint(file)
+        # Only looked at here; _read_repository checks the path before it reads the file.
+        fingerprint = _fingerprint(f"{self.root}/02_Contexts/{path}/overview.md")
         now = time.monotonic()
         with self._lock:
             cached = self._repositories.get(path)
@@ -810,12 +884,7 @@ class Workspace:
                 ]
             except (WorkspaceError, OSError):
                 continue
-            updated = (
-                datetime.fromtimestamp(max(stamps), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-                if stamps
-                else None
-            )
-            out[entry["path"]] = {"tasks": entry["tasks"], "updated_at": updated}
+            out[entry["path"]] = _record(entry, stamps)
         return out
 
     def prompt(self, path: str, text: str) -> str:

@@ -14,13 +14,14 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
-from claude_discord.console.board import ThreadSnapshot, trim_done
+from claude_discord.console.board import BuiltItems, ThreadSnapshot, build_board, trim_done
 from claude_discord.console.conversations import ConversationRepository
 from claude_discord.console.db_version import DbVersion
 from claude_discord.console.memo import Memo
-from claude_discord.console.server import ConsoleServer
+from claude_discord.console.recent_rows import RecentRowCaches
+from claude_discord.console.server import ConsoleServer, KeptBoard
 from claude_discord.console.triage import TriageRepository
-from claude_discord.console.work_repo import WorkItemRepository
+from claude_discord.console.work_repo import WorkItem, WorkItemRepository
 from claude_discord.database.lineage_repo import ThreadLineageRepository
 from claude_discord.database.models import init_db
 from tests.console_http import console_api
@@ -177,6 +178,179 @@ async def test_the_recent_board_is_the_trimmed_whole_board(console, seed: int) -
     assert len(recent) < len(whole)
     assert trim_done(recent, now=now) == trim_done(whole, now=now)
     assert await console._place_list(recent) == await console._place_list(whole)
+
+
+async def _board(console: ConsoleServer) -> dict:
+    payload, _ = await console._board_payload(all_done=False, lang="en")
+    return payload
+
+
+def _forget(console: ConsoleServer) -> None:
+    """Drop everything kept from earlier boards, as in a Console that just started."""
+    console._memo = Memo()
+    console._kept = {"items": KeptBoard(), "recent": KeptBoard()}
+    console._recent_rows = RecentRowCaches()
+    for repo in (console.work_repo, console.conversations, console.triage):
+        repo._rows._held = {}
+
+
+def _random_write(db: sqlite3.Connection, rnd: random.Random) -> None:
+    key, days = rnd.randrange(1, 41), rnd.choice((0.1, 3, 6.9, 7.1, 20, 60))
+    due = rnd.choice([None, _ago(1), _ago(-1), _ago(-5)])
+    write = rnd.randrange(8)
+    if write == 0:
+        mark = rnd.choice(["", "\u2753 ", "\U0001f3c1 "])
+        db.execute(
+            "UPDATE console_conversations SET name = ? WHERE thread_key = ?",
+            (f"{mark}name {rnd.random()}", key),
+        )
+    elif write == 1:
+        db.execute(
+            "UPDATE console_conversations SET last_activity_at = ? WHERE thread_key = ?",
+            (_ago(days), key),
+        )
+    elif write == 2:
+        db.execute("DELETE FROM work_items WHERE id = ?", (f"t{key}",))
+        _item(
+            db,
+            f"t{key}",
+            state=rnd.choice(["done", "open", "someday"]),
+            updated=days,
+            parent=rnd.choice([None, f"t{rnd.randrange(1, 41)}", "c1"]),
+            place=rnd.choice([None, "home"]),
+        )
+    elif write == 3:
+        db.execute(
+            "UPDATE work_items SET due_at = ?, snoozed_until = ?, tags = ? WHERE id = ?",
+            (due, rnd.choice([None, _ago(-2)]), rnd.choice([None, '["a","b"]']), f"t{key}"),
+        )
+    elif write == 4:
+        db.execute(
+            "INSERT OR REPLACE INTO ai_triage (item_id, priority, due_at, next_step, needs_human,"
+            " ready, ready_at, updated_at) VALUES (?, ?, ?, 'x', 1, ?, ?, ?)",
+            (f"t{key}", rnd.randrange(4), due, rnd.randrange(2), due, _ago(0)),
+        )
+    elif write == 5:
+        db.execute("DELETE FROM ai_triage WHERE item_id = ?", (f"t{key}",))
+    elif write == 6:
+        db.execute("DELETE FROM work_items WHERE id = ?", (f"t{key}",))
+    else:
+        db.execute("DELETE FROM console_conversations WHERE thread_key = ?", (key,))
+        _talk(db, key, active=days)
+
+
+@pytest.mark.parametrize("seed", range(6))
+async def test_a_board_that_reuses_the_last_one_equals_a_new_one(console, seed: int) -> None:
+    rnd = random.Random(seed)
+    with _connect(console) as db:
+        for key in range(1, 41):
+            _talk(db, key, active=rnd.choice((1, 20)))
+        _item(db, "c1", updated=30)
+    console._page_list = AsyncMock(return_value=[])  # its version is a clock
+    kept = (console._memo, console._kept, console._recent_rows)
+    for _ in range(25):
+        with _connect(console) as db:
+            for _ in range(rnd.randrange(1, 4)):
+                _random_write(db, rnd)
+        console.api._running_thread_ids.return_value = {rnd.randrange(1, 41)}
+        console._memo, console._kept, console._recent_rows = kept
+        reused = [await console._board_payload(all_done=a, lang="en") for a in (False, True)]
+        _forget(console)
+        fresh = [await console._board_payload(all_done=a, lang="en") for a in (False, True)]
+        for (one, one_sig), (two, two_sig) in zip(reused, fresh, strict=True):
+            assert one["items"] == two["items"]
+            assert {k: v for k, v in one.items() if k != "items"} == {
+                k: v for k, v in two.items() if k != "items"
+            }
+            assert one_sig == two_sig
+
+
+def test_time_alone_changes_a_reused_item() -> None:
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    item = WorkItem(
+        **{f: None for f in ("thread_id", "title", "note", "parent_id", "project")},
+        id="c1",
+        priority=2,
+        due_at="2026-01-01T01:00:00Z",
+        snoozed_until="2026-01-01T02:00:00Z",
+        state="open",
+        created_at="2025-12-01T00:00:00Z",
+        updated_at="2025-12-01T00:00:00Z",
+    )
+    built = BuiltItems()
+
+    def at(hours: float) -> tuple[bool, str]:
+        [row] = build_board(
+            threads=[],
+            overlays=[item],
+            lineage={},
+            running=set(),
+            now=now + timedelta(hours=hours),
+            built=built,
+        )
+        return row["overdue"], row["bucket"]
+
+    assert [at(0), at(0.5), at(1.5), at(2.5)] == [
+        (False, "snoozed"),
+        (False, "snoozed"),
+        (True, "snoozed"),
+        (True, "todo"),
+    ]
+
+
+async def test_a_client_that_holds_the_placements_is_not_sent_them_again(console) -> None:
+    page = {
+        "slug": "goals",
+        "kind": "board",
+        "pull": True,
+        "board_version": "1",
+        "targets": {"n": "Node"},
+        "placements": {"t1": {"node": "n"}},
+    }
+
+    async def pages(language: str = "en") -> list[dict]:
+        return [dict(page), {"slug": "own", "kind": "doc"}]
+
+    console._page_list = pages
+    async with TestClient(TestServer(console.app)) as client:
+
+        async def poll(**query: str) -> dict:
+            async with client.get("/console/api/board", params=query, headers=AUTH) as res:
+                assert res.status == 200
+                return await res.json()
+
+        first = await poll()
+        assert first["pages"][0] == page
+        # A client that does not know the parameter gets them every time, as before.
+        assert (await poll(since=first["sig"]))["pages"][0] == page
+        light = await poll(since=first["sig"], pages=first["pages_sig"])
+        assert light["unchanged"] is True
+        assert light["pages"] == [
+            {"slug": "goals", "kind": "board", "pull": True, "board_version": "1", "kept": True},
+            {"slug": "own", "kind": "doc"},
+        ]
+        page["placements"] = {"t2": {"node": "n"}}
+        moved = await poll(since=first["sig"], pages=first["pages_sig"])
+        assert moved["pages"][0] == page
+
+
+async def test_a_slow_page_does_not_hold_up_the_board(console, monkeypatch) -> None:
+    monkeypatch.setattr("claude_discord.console.server.MENU_PATIENCE_SECONDS", 0.01)
+    release, runs = asyncio.Event(), []
+
+    async def slots(slug: str, language: str = "en") -> None:
+        runs.append(slug)
+        await release.wait()
+
+    monkeypatch.setattr(console.providers, "slots", slots)
+    first, second = (await _board(console))["pages"], (await _board(console))["pages"]
+    assert [p["slug"] for p in first] == [p["slug"] for p in second] == ["goals-preview"]
+    assert len(runs) == 1, "a poll joins the menu that is still being computed"
+    # After a change by the person the next board starts a menu that has it.
+    console._menu_runs.clear()
+    await _board(console)
+    assert len(runs) == 2
+    release.set()
 
 
 async def test_an_unchanged_board_is_not_rebuilt(console) -> None:

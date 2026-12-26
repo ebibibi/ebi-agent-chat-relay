@@ -58,8 +58,8 @@ from . import board_slots, goal_session_start, handoff, placement, pull_boards
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
-from .board import DONE_KEEP_DAYS, SessionInfo, ThreadSnapshot, build_board, trim_done
-from .board_delta import BoardVersions, Digests, digest_signature, item_digests
+from .board import DONE_KEEP_DAYS, BuiltItems, SessionInfo, ThreadSnapshot, build_board, trim_done
+from .board_delta import BoardVersions, Digests, ItemDigests, digest_signature
 from .board_preview import BOARDS, COMPACT_PHONE, KANBAN, PreviewRoutes
 from .cli_login import CliLogin, login_commands
 from .cli_login_routes import CliLoginRoutes
@@ -114,7 +114,7 @@ from .push import PushNotifier, PushSubscriptions, load_vapid
 from .push_routes import PushRoutes
 from .quick_ask import QUICK_ASK, QuickAsk
 from .ratelimit import RateLimiter
-from .recent_rows import read_recent
+from .recent_rows import RecentRowCaches, read_recent
 from .request_files import DISCORD_CACHE_SECONDS, DISCORD_SCAN, attachment_files, files_for
 from .restart_routes import RestartRoutes, restart_state
 from .reviews import ReviewRoutes
@@ -132,13 +132,14 @@ from .timing import RequestTimer
 from .triage import INTERVAL_SECONDS as TRIAGE_INTERVAL_SECONDS
 from .triage import (
     VIDEO_TAG,
+    TriagedItems,
     Triager,
     TriageRepository,
     apply_triage,
 )
 from .triage_models import CLAUDE_TIDY_MODEL, CLAUDE_TRIAGE_MODEL, BackendAsk, installed
 from .ui_defaults import ui_defaults
-from .unchanged import signature, signed_response
+from .unchanged import signature, signed_response, without_slots
 from .uploads import (
     MAX_ATTACHMENTS_PER_REPLY,
     UploadError,
@@ -246,6 +247,8 @@ MUTATION_RATE_PER_MINUTE = 60
 #: code within its 15 minutes is hopeless.
 AUTH_RATE_PER_MINUTE = 120
 MAX_BODY_BYTES = 64 * 1024
+#: How long the board waits for pages that compute themselves (see ``_menu``).
+MENU_PATIENCE_SECONDS = 0.5
 IDENTITY = web.RequestKey("console_identity", str)
 
 _STATIC_TYPES = {
@@ -402,6 +405,15 @@ def _thread_of(item_id: str) -> int | None:
 FOLLOWUP_TAIL = 8
 
 
+class KeptBoard:
+    """What one scope's last board was made of, item by item."""
+
+    def __init__(self) -> None:
+        self.built = BuiltItems()
+        self.triaged = TriagedItems()
+        self.digests = ItemDigests()
+
+
 class ConsoleServer:
     """Owns the console listener. Reads ccdb state through ``api_server``."""
 
@@ -450,6 +462,14 @@ class ConsoleServer:
         self._shared = SharedRuns()
         #: The board is rebuilt only when what it is made of changed (#2006).
         self._memo = Memo()
+        #: What the last board of each scope was made of, so the next one computes only the
+        #: items that changed (#2531).
+        self._kept = {"items": KeptBoard(), "recent": KeptBoard()}
+        self._recent_rows = RecentRowCaches()
+        #: Per language, the menu being computed and the last one that finished.
+        self._menu_runs: dict[str, asyncio.Task[list[dict[str, Any]]]] = {}
+        self._menus: dict[str, list[dict[str, Any]]] = {}
+        self._warm_task: asyncio.Task[None] | None = None
         self._versions = BoardVersions()
         self._db_version = DbVersion(work_repo.db_path)
         self.workspace = Workspace.discover()
@@ -733,6 +753,9 @@ class ConsoleServer:
         handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
     ) -> web.StreamResponse:
         response = await self._guarded(request, handler)
+        if request.method != "GET":
+            # A menu begun before this change may lack it; the next board computes its own.
+            self._menu_runs.clear()
         for name, value in _SECURITY_HEADERS.items():
             if name == "Content-Security-Policy" and self.drawio_origin:
                 value = value.replace(
@@ -786,6 +809,7 @@ class ConsoleServer:
             if self.push is not None:
                 self.push.start()
             self._routines.start_timer()
+            self._warm_task = asyncio.create_task(self._warm())
         except BaseException:
             # AppRunner.setup may already hold the routine database lock.
             await self.stop()
@@ -963,6 +987,9 @@ class ConsoleServer:
         if self._records_task is not None:
             await cancel_and_wait(self._records_task)
             self._records_task = None
+        if self._warm_task is not None:
+            await cancel_and_wait(self._warm_task)
+            self._warm_task = None
         if self._triager is not None:
             await self._triager.stop()
         if self._placement is not None:
@@ -1202,51 +1229,65 @@ class ConsoleServer:
         payload, sig = await self._shared.run(
             ("board", all_done, lang), lambda: self._board_payload(all_done=all_done, lang=lang)
         )
+        if request.query.get("pages") == payload["pages_sig"]:
+            payload = {**payload, "pages": without_slots(payload["pages"])}
         since = request.query.get("since")
         if since and since != sig and request.query.get("delta") == "1":
             changes = self._versions.delta(payload, all_done=all_done, since=since, sig=sig)
             payload = changes or payload
-        return signed_response(payload, since=since, sig=sig, always={"pages": payload["pages"]})
+        return signed_response(
+            payload,
+            since=since,
+            sig=sig,
+            always={"pages": payload["pages"], "pages_sig": payload["pages_sig"]},
+        )
 
     async def _board_payload(self, *, all_done: bool, lang: str) -> tuple[dict[str, Any], str]:
         """Everything the board answers with, and its signature. Shared: do not change it."""
         inputs = await self._item_inputs()
         workspace = None
         if self.workspace.root is not None:
-            workspace = await asyncio.to_thread(self._workspace_state)
+            workspace = await asyncio.to_thread(self.workspace.state)
+        made_of = None if inputs is None else (inputs, workspace)
+
         core, core_sig, digests = await self._memo.get(
             ("board", all_done),
-            None if inputs is None else (inputs, workspace),
+            made_of,
             lambda: self._board_core(all_done=all_done, workspace=workspace),
         )
         live = {"slots": self._slots(), "restart": restart_state()}
         pages = await self._page_list(lang)
         # A pull page's version is a clock that says "read me again"; it is no new content,
         # so it must not make every poll carry the whole board.
-        steady = [
-            {k: v for k, v in p.items() if k != "board_version"} if p.get("pull") else p
-            for p in pages
-        ]
-        sig = signature({"core": core_sig, **live, "pages": steady})
+        pages_sig = signature(
+            {
+                "pages": [
+                    {k: v for k, v in p.items() if k != "board_version"} if p.get("pull") else p
+                    for p in pages
+                ]
+            }
+        )
+        sig = signature({"core": core_sig, **live, "pages": pages_sig})
         self._versions.remember(all_done, sig, digests)
-        return {**core, **live, "pages": pages}, sig
+        return {**core, **live, "pages": pages, "pages_sig": pages_sig}, sig
 
     async def _board_core(
         self, *, all_done: bool, workspace: WorkspaceState | None
     ) -> tuple[dict[str, Any], str, Digests]:
         """What the board derives from the database and the Workspace, its signature and digests."""
         items = await (self._board_items() if all_done else self._recent_items())
+        kept = self._kept["items" if all_done else "recent"]
         records = None
         if workspace is not None:
             entries, records = workspace
             bound = await asyncio.to_thread(self.workspace.bind_items, items, entries)
             if await self._write_back_drift(bound, records):
-                entries, records = await asyncio.to_thread(self._workspace_state)
+                entries, records = await asyncio.to_thread(self.workspace.state)
                 bound = await asyncio.to_thread(self.workspace.bind_items, items, entries)
             items = bound
         if self.triage is not None:
             try:
-                items = apply_triage(items, await self.triage.many(i["id"] for i in items))
+                items = apply_triage(items, await self.triage.all(), reuse=kept.triaged)
             except Exception:
                 # Guesses are garnish; the board still answers without them.
                 logger.exception("console: could not read triage")
@@ -1260,7 +1301,7 @@ class ConsoleServer:
             "views": await self._view_list(),
             "reviews": await self.review_routes.open_decks(),
         }
-        digests = item_digests(core["items"])
+        digests = kept.digests.of(core["items"])
         return core, signature({**core, "items": digest_signature(digests)}), digests
 
     async def _open_requests(self) -> list[dict[str, Any]]:
@@ -1429,15 +1470,39 @@ class ConsoleServer:
             for page in pages:
                 if page["kind"] == "board" and (slots := self.board_slots.get(page["slug"])):
                     page.update(slots.public())
-            return await self.providers.menu(pages, language)
+            return await self._menu(pages, language)
         except Exception:
             logger.exception("console: could not read pages")
             return []
 
-    def _workspace_state(self) -> WorkspaceState:
-        """The Workspace entries and their records, from one snapshot."""
-        entries = self.workspace.snapshot()["entries"]
-        return entries, self.workspace.records(entries)
+    async def _menu(self, pages: list[dict[str, Any]], language: str) -> list[dict[str, Any]]:
+        """*pages* plus the ones that compute themselves, which must not hold up the board.
+
+        Placing every item under a goal reads the whole notes folder. When that takes longer
+        than :data:`MENU_PATIENCE_SECONDS`, the board goes out with the last placements (none
+        right after a start) and a later poll brings the new ones.
+        """
+        run = self._menu_runs.get(language)
+        if run is None or run.done():
+            run = asyncio.create_task(self.providers.menu(pages, language))
+            self._menu_runs[language] = run
+        await asyncio.wait({run}, timeout=MENU_PATIENCE_SECONDS)
+        if run.done():
+            menu = self._menus[language] = run.result()
+        else:
+            menu = self._menus.get(language)
+            if menu is None:
+                menu = await self.providers.menu(pages, language, slots=False)
+        # An installed slug owns its namespace, also over a pushed page of that name.
+        own = [p for p in pages if p["slug"] not in self.providers.providers]
+        return own + [p for p in menu if p.get("pull")]
+
+    async def _warm(self) -> None:
+        """Compute the first board after a start before anybody asks for it."""
+        try:
+            await self._board_payload(all_done=False, lang="ja")
+        except Exception:
+            logger.exception("console: could not prepare the board")
 
     async def _write_back_drift(
         self, items: list[dict[str, Any]], records: dict[str, dict[str, Any]]
@@ -1557,7 +1622,7 @@ class ConsoleServer:
     async def _compute_board_items(self) -> list[dict[str, Any]]:
         threads = await self._thread_snapshots() + await self._conversation_snapshots()
         return await self._build_items(
-            threads, await self.work_repo.list_all(), await self._lineage()
+            threads, await self.work_repo.list_all(), await self._lineage(), "items"
         )
 
     async def _compute_recent_items(self) -> list[dict[str, Any]]:
@@ -1570,12 +1635,17 @@ class ConsoleServer:
             cutoff=datetime.now(UTC) - timedelta(days=DONE_KEEP_DAYS),
             keep=keep,
             lineage=lineage,
+            caches=self._recent_rows,
         )
         threads = listed + self._conversation_threads(rows.conversations, standing)
-        return await self._build_items(threads, rows.overlays, lineage)
+        return await self._build_items(threads, rows.overlays, lineage, "recent")
 
     async def _build_items(
-        self, threads: list[ThreadSnapshot], overlays: list[WorkItem], lineage: dict[int, int]
+        self,
+        threads: list[ThreadSnapshot],
+        overlays: list[WorkItem],
+        lineage: dict[int, int],
+        scope: str,
     ) -> list[dict[str, Any]]:
         sessions = await self._sessions()
         running = self.api._running_thread_ids()
@@ -1586,6 +1656,7 @@ class ConsoleServer:
             running=running,
             sessions=sessions,
             waiting=await self._waiting_thread_ids(),
+            built=self._kept[scope].built,
         )
         queued = self._queued_thread_ids()
         starters = await self._started_by(items)

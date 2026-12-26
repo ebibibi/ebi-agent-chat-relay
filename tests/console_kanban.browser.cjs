@@ -283,6 +283,9 @@ test('Done on a card names its family, waits for a running child and is not offe
 
 test('Section columns keep the cards of a view that is not a work list', async t => {
   const {page} = await board(t);
+  // Opening Done fetches the finished items once, which would undo the buckets set below.
+  await page.evaluate(() => setView('done'));
+  await page.waitForFunction(() => state.boardAllDone);
   await page.evaluate(() => {
     for (const [id, bucket] of [['a', 'todo'], ['b', 'done'], ['c', 'snoozed']]) state.byId.get(id).bucket = bucket;
     renderList();

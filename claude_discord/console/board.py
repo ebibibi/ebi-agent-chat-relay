@@ -193,6 +193,54 @@ def derive_bucket(status: str, *, snoozed: bool, awaiting_job: bool = False) -> 
     return BUCKET_IDLE
 
 
+class BuiltItems:
+    """The items of the last board, reused where nothing they are made of changed (#2531).
+
+    One agent message changes one item out of thousands, so building all of them again on
+    every poll is what made a long history slow. What goes into an item is compared, not
+    tracked: a caller cannot forget to announce a change.
+    """
+
+    def __init__(self) -> None:
+        self._held: dict[str, tuple[tuple[Any, ...], dict[str, Any]]] = {}
+        self._next: dict[str, tuple[tuple[Any, ...], dict[str, Any]]] = {}
+        self._titles: dict[str, str] = {}
+
+    def title(self, name: str) -> str:
+        found = self._titles.get(name)
+        if found is None:
+            if len(self._titles) > MAX_TITLES:
+                self._titles.clear()
+            found = self._titles[name] = clean_title(name)
+        return found
+
+    def item(self, *, now: datetime, overlay: WorkItem | None, **parts: Any) -> dict[str, Any]:
+        """``_item(...)`` as a dict the caller may change."""
+        clock = _clock(overlay, now)
+        made_of = (clock, overlay, *parts.values())
+        held = self._held.get(parts["item_id"])
+        if held is None or held[0] != made_of:
+            held = (made_of, _item(now=now, overlay=overlay, **parts))
+        self._next[parts["item_id"]] = held
+        return dict(held[1])
+
+    def finish(self) -> None:
+        """Forget the items the board just built does not hold."""
+        self._held, self._next = self._next, {}
+
+
+#: Thread names remembered with their cleaned title.
+MAX_TITLES = 20_000
+
+
+def _clock(overlay: WorkItem | None, now: datetime) -> tuple[bool, bool]:
+    """What passing time alone changes about an item: its snooze ended, its due date passed."""
+    if overlay is None or not (overlay.snoozed_until or overlay.due_at):
+        return (False, False)
+    snooze, due = parse_timestamp(overlay.snoozed_until), parse_timestamp(overlay.due_at)
+    return (snooze is not None and snooze > now, due is not None and due < now)
+
+
 def build_board(
     *,
     threads: Iterable[ThreadSnapshot],
@@ -202,6 +250,7 @@ def build_board(
     sessions: dict[int, SessionInfo] | None = None,
     waiting: set[int] | None = None,
     now: datetime | None = None,
+    built: BuiltItems | None = None,
 ) -> list[dict[str, Any]]:
     """Merge every source into one flat list of items, sorted for triage.
 
@@ -213,6 +262,7 @@ def build_board(
         sessions: Per-thread session details, when known.
         waiting: Threads with an active registered wait (CI, deploy, ...).
         now: Injected for tests.
+        built: The items of the board before this one, to reuse what did not change.
 
     The list is flat; ``parent_id`` makes it a tree. A parent that is not on
     the board (an old thread that has scrolled away) is dropped rather than
@@ -221,6 +271,7 @@ def build_board(
     now = now or datetime.now(UTC)
     sessions = sessions or {}
     waiting = waiting or set()
+    built = built or BuiltItems()
     by_id = {o.id: o for o in overlays}
     snapshots = {t.thread_id: t for t in threads}
     items: list[dict[str, Any]] = []
@@ -232,10 +283,10 @@ def build_board(
         if parent is None and thread_id in lineage:
             parent = thread_item_id(lineage[thread_id])
         items.append(
-            _item(
+            built.item(
                 item_id=item_id,
                 thread_id=thread_id,
-                title=(overlay.title if overlay and overlay.title else clean_title(snap.name)),
+                title=(overlay.title if overlay and overlay.title else built.title(snap.name)),
                 thread_name=snap.name,
                 overlay=overlay,
                 parent_id=parent,
@@ -255,7 +306,7 @@ def build_board(
         if overlay.thread_id is not None:
             continue
         items.append(
-            _item(
+            built.item(
                 item_id=overlay.id,
                 thread_id=None,
                 title=overlay.title or "",
@@ -270,8 +321,10 @@ def build_board(
                 archived=False,
                 session=None,
                 now=now,
+                standing=None,
             )
         )
+    built.finish()
 
     present = {i["id"] for i in items}
     parents = {i["id"]: (i["parent_id"] if i["parent_id"] in present else None) for i in items}

@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from functools import lru_cache
 
 
 def parse_timestamp(value: object) -> datetime | None:
     """Read optional stored timestamps. SQLite's offset-free values are UTC."""
     if not isinstance(value, str) or not value:
         return None
+    return _parse(value)
+
+
+# The Console compares the same few thousand stored times on every board refresh.
+@lru_cache(maxsize=65_536)
+def _parse(value: str) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
