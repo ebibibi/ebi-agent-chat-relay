@@ -210,7 +210,7 @@ uv sync --extra api
 | GET | `/api/tasks` | Listar tarefas registradas |
 | DELETE | `/api/tasks/{id}` | Remover uma tarefa |
 | PATCH | `/api/tasks/{id}` | Atualizar uma tarefa (ativar/desativar, mudar agendamento) |
-| POST | `/api/spawn` | Crie uma thread no Discord e inicie uma sessão do Claude Code sem bloquear. Use `auto_start: false` para adiar Claude até a primeira resposta do usuário, `user_id` para incluir o solicitante ou `ai` (`{backend, model, effort, connection}`) para fixar a IA em todos os turnos da thread (veja [backends](../../backends.md#choosing-the-ai-per-spawn)) |
+| POST | `/api/spawn` | Crie uma thread no Discord e inicie uma sessão do Claude Code sem bloquear. Use `auto_start: false` para adiar Claude até a primeira resposta do usuário, `user_id` para incluir o solicitante ou `ai` (`{backend, model, effort, connection}`) para fixar a IA em todos os turnos da thread (veja [backends](../../backends.md#choosing-the-ai-per-spawn)). Retorna 409 quando `parent_thread_id` é uma [sessão de metas](../goals.md#dedicar-tempo-às-suas-metas), que não inicia nenhum outro trabalho |
 | POST | `/api/ingest` | Spawn externo autenticado (extensão de navegador / webhook) com anexos base64; retorna um `result_id` quando a recuperação de resultados está configurada |
 | GET | `/api/ingest/{result_id}` | Fazer polling da resposta final da sessão criada (`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | Leia o resumo acumulado e o `marker` de uma thread longa de ingestão por `key` (exige token de ingestão) para que o cliente exporte apenas as diferenças |

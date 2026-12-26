@@ -232,7 +232,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 
 **하위 보고 받기(`notify_parent`)** — 생성 시 `"notify_parent": true`를 추가하면 하위가 스스로 보고합니다. `candidate`, `done`, `waiting`, `review` 또는 `action`로 표시할 때마다 릴레이가 상위 스레드에 짧은 보고 하나(제목, 상태, 결과 위치)를 대기시킵니다. `queue` 전달로 유휴 상위는 턴을 시작하고 바쁜 상위는 현재 턴 후 읽습니다. 사람이 일일이 전달하지 않아도 상위가 결과를 확인하고 후속 작업을 보내 하나의 종합 보고를 제공합니다. 생성 시 릴레이가 기록한 연결만 따릅니다. 변경이 없거나 10분 이내 같은 상태가 반복되면 다시 보고하지 않습니다. 서로 무한히 깨우지 않도록 하위별 최대 `CCDB_NOTIFY_PARENT_MAX_PER_CHILD`회(기본 10회)이며 모든 보고에 `/api/threads/{id}/message`와 같은 릴레이 보호 규칙이 적용됩니다. 요청해야 켜집니다. `CCDB_NOTIFY_PARENT_DEFAULT=1`은 상위를 지정하고 `false`를 명시하지 않은 모든 생성에 적용됩니다.
 
-**상위 모드(기본 다중 에이전트)** — 이 모드의 스레드는 별도 지시 없이 관리자 역할을 합니다. 큰 일은 자신의 `parent_thread_id`로 생성한 하위 스레드에 나누고 작은 일(조회, 파일 하나 수정, 몇 분 걸리는 작업)은 직접 합니다. 각 하위의 진행, CI와 실패를 추적해 해당 스레드에서 사람에게 한 번 보고합니다. 사람은 상위하고만 대화합니다. 콘솔에서 대화별로 “👪 Parent mode”(켜기 / 끄기 / 기본값 따르기)를 바꾸고 탐색 메뉴의 “👪 Parent mode default”에서 배포 기본값과 상한을 설정합니다. 스레드 프롬프트에 “Parent mode” 절이 추가되고 여기서 생성할 때 `notify_parent: true`가 기본이 됩니다(명시한 `false` 우선). 상위에 이미 미완료 하위가 `max_children`개 있으면 `/api/spawn`가 `429`로 거부합니다(후보, 완료 또는 사람이 닫은 하위는 완료로 계산). 하위는 기본값을 따르지 않고 작업자로 남으며 자체 하위 생성을 금지하는 지시를 받으므로 명시적으로 하위에서 켜지 않으면 한 단계로 유지됩니다. 운영자가 켜기 전에는 꺼져 있습니다. `CCDB_PARENT_MODE_DEFAULT=1`은 초기 기본값, `CCDB_PARENT_MODE_MAX_CHILDREN`(기본 5, 1~50)은 초기 상한을 설정하며 콘솔에 저장한 값이 둘보다 우선합니다. 콘솔 API는 `GET/POST /console/api/defaults/parent-mode`(`{"enabled", "max_children"}`) 및 `GET/POST /console/api/items/{id}/parent-mode`(`{"mode": "on"|"off"|"default"}`)입니다.
+**상위 모드(기본 다중 에이전트)** — 이 모드의 스레드는 별도 지시 없이 관리자 역할을 합니다. 큰 일은 자신의 `parent_thread_id`로 생성한 하위 스레드에 나누고 작은 일(조회, 파일 하나 수정, 몇 분 걸리는 작업)은 직접 합니다. 각 하위의 진행, CI와 실패를 추적해 해당 스레드에서 사람에게 한 번 보고합니다. 사람은 상위하고만 대화합니다. 콘솔에서 대화별로 “👪 Parent mode”(켜기 / 끄기 / 기본값 따르기)를 바꾸고 탐색 메뉴의 “👪 Parent mode default”에서 배포 기본값과 상한을 설정합니다. 스레드 프롬프트에 “Parent mode” 절이 추가되고 여기서 생성할 때 `notify_parent: true`가 기본이 됩니다(명시한 `false` 우선). 상위에 이미 미완료 하위가 `max_children`개 있으면 `/api/spawn`가 `429`로 거부합니다(후보, 완료 또는 사람이 닫은 하위는 완료로 계산). 하위는 기본값을 따르지 않고 작업자로 남으며 자체 하위 생성을 금지하는 지시를 받으므로 명시적으로 하위에서 켜지 않으면 한 단계로 유지됩니다. 운영자가 켜기 전에는 꺼져 있습니다. `CCDB_PARENT_MODE_DEFAULT=1`은 초기 기본값, `CCDB_PARENT_MODE_MAX_CHILDREN`(기본 5, 1~50)은 초기 상한을 설정하며 콘솔에 저장한 값이 둘보다 우선합니다. [목표 세션](../goals.md#목표와-차분히-마주하기)은 상위 모드를 무시하며, 이를 상위로 지정하면 `/api/spawn`이 `409`로 응답합니다. 콘솔 API는 `GET/POST /console/api/defaults/parent-mode`(`{"enabled", "max_children"}`) 및 `GET/POST /console/api/items/{id}/parent-mode`(`{"mode": "on"|"off"|"default"}`)입니다.
 
 **계통 전체의 동일한 질문을 카드 하나로** — 여러 하위가 사람에게 같은 질문을 하면 상위가 카드 하나로 답을 받을 수 있습니다. 계통의 열린 카드를 조회하고(`GET /api/threads/{id}/decisions?family=1`) 자체 카드를 보내 `POST /api/threads/{id}/decisions/{key}/covers` `{"request_ids": [...]}`로 하위 카드를 포함합니다. 직접 또는 간접 생성한 스레드의 카드만 포함할 수 있고 그 외에는 전체 호출이 거부됩니다. 포함된 카드는 닫히고(`close_reason` `bundled:<card id>`) 모든 패널에서 사라집니다. 사람이 콘솔이나 비서를 통해 상위 카드에 답하면 통합 카드에서 받은 답임을 표시해 같은 답을 각 하위에 전달합니다. 상위가 같은 키로 카드를 다시 작성해도 포함 관계는 유지됩니다. 상위 모드에서는 언제 이렇게 할지 에이전트에 알려 줍니다.
 
@@ -247,7 +247,7 @@ ln -s "$PWD/skills/relay-thread-manager" ~/.codex/skills/relay-thread-manager   
 
 그런 다음 스레드에 “이 일을 세 작업 스레드에 나눠 맡기고 결과를 보고해 줘”라고 요청하세요.
 
-작업이 끝난 것으로 보이면 에이전트가 사용자에게 스레드를 닫을 수 있다고 알리고 `POST /api/threads/{thread_id}/candidate`를 호출합니다(기존 `/done`도 동일). 제목 앞에 **🏁**가 붙어 완료 후보가 됩니다. 이는 제안이며 사람만 작업을 닫으므로(✅, 콘솔의 Done) 에이전트의 추측으로 미완료 요청이 목록에서 사라지지 않습니다. 사람이 새로 답하면 표시가 자동 제거됩니다. `CCDB_CANDIDATE_THREAD_MARKER`로 `🏁`을 바꾸고(빈 값이면 표시와 지침 비활성화) `CCDB_DONE_THREAD_MARKER`로 사람이 쓰는 `✅`를 바꿉니다.
+작업이 끝난 것으로 보이면 에이전트가 사용자에게 스레드를 닫을 수 있다고 알리고 `POST /api/threads/{thread_id}/candidate`를 호출합니다(기존 `/done`도 동일). 제목 앞에 **🏁**가 붙어 완료 후보가 됩니다. 이는 확정이 아니라 제안입니다. 기본적으로 스레드는 사람이 완료하거나(✅, 콘솔의 Done) 끝난 스레드를 [AI가 확인하고 완료](../../console.md#letting-the-ai-check-and-complete)하도록 콘솔에 요청할 때만 닫히므로, 표시만으로 미완료 요청이 목록에서 사라지지 않습니다. 사람이 새로 답하면 표시가 자동 제거됩니다. `CCDB_CANDIDATE_THREAD_MARKER`로 `🏁`을 바꾸고(빈 값이면 표시와 지침 비활성화) `CCDB_DONE_THREAD_MARKER`로 사람이 쓰는 `✅`를 바꿉니다.
 
 선택적으로 근거(결과물, 검증, 범위)가 있는 후보는 ccdb가 대기, 결정 요청, 미완료 하위 스레드가 남지 않았음을 확인하면 스스로 닫을 수 있습니다. 시간 경과만으로 닫지 않으며 전송, 게시, 결제에는 적용하지 않습니다. Git으로 관리하는 Workspace에서는 [Vault 검사](../../vault-guard.md)로 인해 후보가 열린 상태로 남을 수도 있습니다. 턴에서 새로 작성한 노트가 저장되지 않았거나 전달되지 않은 채 남으면 같은 에이전트가 저장을 마치도록 자동으로 한 번만 이어서 실행합니다. 대화에는 Git 경고를 표시하지 않으며, 노트가 통합될 때까지 후보는 열린 상태로 남습니다. 자동 완료는 기본적으로 꺼져 있습니다. [근거 기반 자동 완료](../../auto-complete.md) 참조.
 
@@ -403,9 +403,11 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 휴대폰 화면에서 목록을 더 넓게 보려면 **🧪 Development preview → 📱 Compact phone header**를 켜세요. AI 사용량, 메시지 검색, 필터가 헤더 한 줄의 아이콘으로 바뀌고, 빠른 등록 입력창은 탭하기 전까지 한 줄로 표시됩니다. 기본값은 꺼짐이며 넓은 화면은 달라지지 않습니다. [휴대폰용 컴팩트 헤더](../../console.md#compact-phone-header-development-preview)를 참조하세요.
 
+멈춘 스레드와 완료 후보를 하나씩 열지 않고 정리하려면 **🤖 Let the AI check and complete**를 누르세요. AI가 각 스레드가 어떻게 끝났는지 읽고 남은 일이 없는 스레드는 완료하며, 나머지는 남은 일과 다음 단계를 목록으로 보여 줍니다. 실행 중이거나 대기 중인 작업과 미결정 사항이 있으면 스레드는 열린 채로 유지되며, **Reopen**으로 완료를 되돌릴 수 있습니다. [AI에 확인과 완료 맡기기](../../console.md#letting-the-ai-check-and-complete)를 참조하세요.
+
 #### 목표: 매일의 작업이 중요한 일에 도움이 되는지 확인
 
-**🧭 Goals**에서는 매일의 작업이 몇 달이나 몇 년에 걸쳐 이루고 싶은 것에 도움이 되는지 확인할 수 있습니다. Console만으로도 목표를 저장하고 AI와 계획하며 대화를 연결합니다. 선택 사항인 목표 노트를 연결하면 목표 트리와 AI 검토가 추가됩니다. [목표](../goals.md)를 참조하세요.
+**🧭 Goals**에서는 매일의 작업이 몇 달이나 몇 년에 걸쳐 이루고 싶은 것에 도움이 되는지 확인할 수 있습니다. Console만으로도 목표를 저장하고 AI와 계획하며 대화를 연결합니다. 선택 사항인 목표 노트를 연결하면 목표 트리와 AI 검토가 추가됩니다. 목표 자체를 다시 생각하려면 **🧭 Take time with your goals**를 선택하세요. 다른 작업을 시작하지 말라는 지시를 받은 AI와 나누는 [조용한 대화](../goals.md#목표와-차분히-마주하기)입니다. [목표](../goals.md)를 참조하세요.
 
 ![Talk to AI와 Plan with AI가 있는 Console 목표](../../images/guide/en/goals-console.png)
 

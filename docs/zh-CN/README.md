@@ -22,6 +22,7 @@
 
 - **🧭 无需插件即可使用目标。** 保存目标和完成条件，然后选择 **Plan with AI** 或 **💬 Talk to AI**。从目标发起的对话会一直与它关联。不需要插件或外部调度器。[仅用 Console 开始](goals.md#仅用-console-开始)。
 - **看清哪些目标现在需要你处理。** Goals 画面和 Secretary 主页最多显示三个停滞、已过日期或缺少内容的目标，并为每个目标给出原因和一个下一步。它们由固定规则找出，不使用 AI。[工作原理](goals.md#查看现在需要你处理的目标)。
+- **🧭 花时间审视自己的目标。** 在安静的画面中与 AI 一起重新思考目标本身。它一次只问一个问题，并且被要求不启动任何其他工作。[工作原理](goals.md#花时间审视自己的目标)。
 - **看清注意力花在了哪里。** 连接目标笔记（例如可选的 [Ebi Workspace](../console.md#optional-ebi-workspace) 提供的笔记），即可把对话归到各目标下，查看 7 天和 30 天占比，并发现完全没有得到关注的目标。**Review goals with AI** 会建议本周专注或放下哪些事项。由你决定。
 - **⚙️ 内置定时任务。** 打开 **Automation**，运行一次或每天运行[目标一致性检查](../routines.md)。它不调用任何模型。运维人员可以注册受信任的任务；你可以运行、暂停、查看历史并重试。[指南](guide/automation.md#console-中的内置定时任务)。
 - **📣 按平台设置社交发布目标。** 为每个平台选择一种语言或在一条帖子中使用两种语言，并添加你自己的指示。[指南](guide/features.md#通过快速记录发布到社交网络)。
@@ -58,7 +59,7 @@
 - **就地操作** — 带附件回复，内嵌预览图片、Markdown、HTML、CSV 和日志，自动补全斜杠命令和技能，⏸ 暂停、■ 停止和 ▶ 恢复工作。
 - **提前掌握成本** — 页眉显示 Claude 和 Codex 的 5 小时及每周配额，每个线程显示上下文窗口占用率（🧠 41%）。
 - **随手记录任务** — 写下任务，代理立即在控制台管理的对话里开始工作，无需聊天应用。
-- **搜索、分享、批量完成** — 搜索对话内容、复制线程链接、一次完成多个线程（完成父线程也会完成子线程）；也可以全屏[逐个确认](../console.md#confirming-completion-candidates-one-by-one)代理认为已完成的工作，用按键或滑动操作。
+- **搜索、分享、批量完成** — 搜索对话内容、复制线程链接、一次完成多个线程（完成父线程也会完成子线程）；也可以全屏[逐个确认](../console.md#confirming-completion-candidates-one-by-one)代理认为已完成的工作，用按键或滑动操作。还可以[让 AI 检查](../console.md#letting-the-ai-check-and-complete)已停止的线程和完成候选：它会完成没有遗留事项的线程，并说明其余线程还剩什么。
 - **[看板页面](../console-pages.md#board-pages-development-preview)** — 打开 **🧪 Development preview → 🧩 Board pages**，查看代理或脚本通过 `PUT /api/pages/{slug}/board` 以 JSON 发布的数字、树状图、文本与链接。
 - **[Kanban 布局](../console.md#kanban-layout-development-preview)** — 打开 **🧪 Development preview → Kanban**，按状态、分区、项目或目标分列查看工作列表，并直接在卡片上完成工作或设置稍后提醒。
 - **[手机紧凑页眉](../console.md#compact-phone-header-development-preview)** — 打开 **🧪 Development preview → 📱 Compact phone header**，让列表在手机屏幕上占用更多空间。

@@ -210,7 +210,7 @@ uv sync --extra api
 | GET | `/api/tasks` | 등록된 작업 목록 |
 | DELETE | `/api/tasks/{id}` | 작업 삭제 |
 | PATCH | `/api/tasks/{id}` | 작업 업데이트(활성화/비활성화, 일정 변경, 백엔드/모델 고정) |
-| POST | `/api/spawn` | 새 Discord 스레드를 만들고 Claude Code 세션을 비차단 방식으로 시작합니다. `auto_start: false`로 첫 사용자 답장까지 Claude를 보류하고 `user_id`로 요청자를 스레드에 추가하거나 `ai`(`{backend, model, effort, connection}`)으로 모든 턴의 AI를 고정합니다([백엔드](../../backends.md#choosing-the-ai-per-spawn) 참조). |
+| POST | `/api/spawn` | 새 Discord 스레드를 만들고 Claude Code 세션을 비차단 방식으로 시작합니다. `auto_start: false`로 첫 사용자 답장까지 Claude를 보류하고 `user_id`로 요청자를 스레드에 추가하거나 `ai`(`{backend, model, effort, connection}`)으로 모든 턴의 AI를 고정합니다([백엔드](../../backends.md#choosing-the-ai-per-spawn) 참조). `parent_thread_id`가 다른 작업을 시작하지 않는 [목표 세션](../goals.md#목표와-차분히-마주하기)이면 409를 반환합니다. |
 | POST | `/api/ingest` | base64 첨부 파일이 있는 인증된 외부 스폰(브라우저 확장 / webhook); 결과 조회가 구성된 경우 `result_id` 반환 |
 | GET | `/api/ingest/{result_id}` | 스폰된 세션의 최종 답변 폴링(`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | 긴 인제스트 스레드의 누적 요약과 `marker`을 `key`로 조회해 클라이언트가 차이만 내보내도록 합니다(인제스트 토큰 필요). |

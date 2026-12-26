@@ -422,6 +422,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` 允许 Google / Entra ID 会话在 **🔑 Passkeys → Add a device** 邀请新的通行密钥设备（移除仍须通行密钥会话），适用于身份提供商不接受的设备，如未注册 Intune 的设备 | （可选） |
 | `CCDB_CONSOLE_TRIAGE` | `0` 关闭控制台[自动分流](../../console.md#automatic-triage)（快速模型推测优先级、截止日期、下一步和地点） | `1` |
 | `CCDB_CONSOLE_TRIAGE_MODEL` | Claude 后端分流模型（`claude --model`） | `haiku` |
+| `CCDB_CONSOLE_TIDY_MODEL` | Claude 后端上为 [**Let the AI check and complete**](../../console.md#letting-the-ai-check-and-complete) 阅读线程的模型 | `sonnet` |
 | `CCDB_CONSOLE_TRIAGE_CODEX_MODEL` | Codex 后端分流模型（`codex exec -m`） | （Codex 目录中最便宜的模型） |
 | `EBI_WORKSPACE_NOTES_FOLDER` | 可选的[控制台 Workspace 集成](../../console.md#optional-ebi-workspace)笔记文件夹绝对路径，必须包含 `02_Contexts`。也接受 `CLAUDE_WORKSPACE_NOTES_FOLDER`。未设置时先检查 `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder`，再检查 `env` 下的同名变量（位于 `~/.claude/settings.local.json`）。不猜测默认知识库 | （可选） |
 

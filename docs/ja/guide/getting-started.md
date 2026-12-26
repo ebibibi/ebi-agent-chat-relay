@@ -424,6 +424,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` にすると、Google・Entra ID などでサインインした画面からも「🔑 パスキー → デバイスを追加」で新しい端末を招待できる（削除はパスキーでサインインした画面だけ）。Intune 未参加などで ID プロバイダーに入れない端末向け | (optional) |
 | `CCDB_CONSOLE_TRIAGE` | `0` でコンソールの[自動トリアージ](../../console.md#automatic-triage)（高速なモデルによる優先度・期日・次の一手・場所の推定）を無効化する | `1` |
 | `CCDB_CONSOLE_TRIAGE_MODEL` | Claude バックエンドでのトリアージに使うモデル（`claude --model`） | `haiku` |
+| `CCDB_CONSOLE_TIDY_MODEL` | Claude バックエンドで [**AIが確認して完了**](../../console.md#letting-the-ai-check-and-complete)がスレッドを読むときに使うモデル | `sonnet` |
 | `CCDB_CONSOLE_TRIAGE_CODEX_MODEL` | Codex バックエンドでのトリアージに使うモデル（`codex exec -m`） | (Codex のカタログで最も安いモデル) |
 | `EBI_WORKSPACE_NOTES_FOLDER` | 任意の [Console の Workspace 連携](../../console.md#optional-ebi-workspace)に使用する notes-folder の絶対パス。`02_Contexts` が必要です。`CLAUDE_WORKSPACE_NOTES_FOLDER` も利用できます。未設定の場合は `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder`、次に `~/.claude/settings.local.json` の `env` 内の同じ変数を確認します。既定の Vault を推測して有効にすることはありません | （オプション） |
 

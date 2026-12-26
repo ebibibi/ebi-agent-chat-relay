@@ -233,7 +233,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 
 **接收子线程报告（`notify_parent`）** — 派生时加 `"notify_parent": true`，子线程每次标为 `candidate`、`done`、`waiting`、`review` 或 `action` 时，中继会自动在父线程排入简报（标题、状态、查看结果的位置）。`queue` 投递让空闲父线程启动一轮，忙碌时则在当前轮次后读取，父线程可核查结果、追加任务并给用户一份汇总，无需人工逐个转达。只沿派生时中继记录的关联投递。标记无变化或 10 分钟内重复同一状态不会再报。每个子线程最多报告 `CCDB_NOTIFY_PARENT_MAX_PER_CHILD` 次（默认 10），防止父子无限互唤。所有报告经过与 `/api/threads/{id}/message` 相同的转发防护。默认关闭，设置 `CCDB_NOTIFY_PARENT_DEFAULT=1` 可为所有指定父线程且未显式设 `false` 的派生启用。
 
-**父线程模式（默认多代理协作）** — 开启后线程自动充当管理者，把大型工作拆给子线程（派生时带上自己的 `parent_thread_id`），查询、改单个文件等几分钟的小事自己做，跟踪每个子线程的进度、CI 和失败，最后在原线程向人汇报一次。人只与父线程交谈。控制台可逐对话切换（“👪 Parent mode”：开 / 关 / 跟随默认），导航栏“👪 Parent mode default”设置部署默认值和上限。线程提示新增“Parent mode”一节，派生默认 `notify_parent: true`（显式 `false` 仍优先）。`/api/spawn` 会返回 `429` 拒绝派生，条件是父线程已有 `max_children` 个未完成子线程（成为候选、完成或由人关闭即算完成）。子线程不跟随默认，作为执行者收到不得再派生的指令，因此除非明确为某子线程开启，否则树只有一层。运维方开启前默认关闭，`CCDB_PARENT_MODE_DEFAULT=1` 设置初始默认值，`CCDB_PARENT_MODE_MAX_CHILDREN` 设置初始上限（默认 5，范围 1–50）。控制台保存值均优先。控制台 API：`GET/POST /console/api/defaults/parent-mode`（`{"enabled", "max_children"}`）及 `GET/POST /console/api/items/{id}/parent-mode`（`{"mode": "on"|"off"|"default"}`）。
+**父线程模式（默认多代理协作）** — 开启后线程自动充当管理者，把大型工作拆给子线程（派生时带上自己的 `parent_thread_id`），查询、改单个文件等几分钟的小事自己做，跟踪每个子线程的进度、CI 和失败，最后在原线程向人汇报一次。人只与父线程交谈。控制台可逐对话切换（“👪 Parent mode”：开 / 关 / 跟随默认），导航栏“👪 Parent mode default”设置部署默认值和上限。线程提示新增“Parent mode”一节，派生默认 `notify_parent: true`（显式 `false` 仍优先）。`/api/spawn` 会返回 `429` 拒绝派生，条件是父线程已有 `max_children` 个未完成子线程（成为候选、完成或由人关闭即算完成）。子线程不跟随默认，作为执行者收到不得再派生的指令，因此除非明确为某子线程开启，否则树只有一层。运维方开启前默认关闭，`CCDB_PARENT_MODE_DEFAULT=1` 设置初始默认值，`CCDB_PARENT_MODE_MAX_CHILDREN` 设置初始上限（默认 5，范围 1–50）。控制台保存值均优先。[目标会话](../goals.md#花时间审视自己的目标)不受父线程模式影响，将其指定为父线程时 `/api/spawn` 返回 `409`。控制台 API：`GET/POST /console/api/defaults/parent-mode`（`{"enabled", "max_children"}`）及 `GET/POST /console/api/items/{id}/parent-mode`（`{"mode": "on"|"off"|"default"}`）。
 
 **同一家族同一问题只用一张卡** — 多个子线程向人问同一件事时，父线程可用一张卡解决。先列出家族未答卡片（`GET /api/threads/{id}/decisions?family=1`），发送自己的卡，再用 `POST /api/threads/{id}/decisions/{key}/covers` `{"request_ids": [...]}` 覆盖子卡。只能覆盖直接或间接派生的线程卡片，否则整次调用被拒。被覆盖的卡关闭（`close_reason` `bundled:<card id>`），从所有面板消失。用户在控制台或通过秘书回答父卡时，每个被覆盖的子线程都会收到相同答案，注明来自合并卡。父线程以相同键重写卡片时保留覆盖关系。父线程模式会告诉代理何时这样做。
 
@@ -248,7 +248,7 @@ ln -s "$PWD/skills/relay-thread-manager" ~/.codex/skills/relay-thread-manager   
 
 然后请线程“把任务分给三个执行线程并汇报结果”。
 
-线程工作看起来已完成时，代理告知用户可关闭线程并调用 `POST /api/threads/{thread_id}/candidate`（旧 `/done` 效果相同），在标题前加 **🏁**，表示完成候选。这只是一项提议，只有人能关闭工作（✅，控制台 Done），避免代理误判让未完成请求从列表消失。人再次回复时标记自动移除。`CCDB_CANDIDATE_THREAD_MARKER` 更改 `🏁`（空值同时禁用标记与指令），`CCDB_DONE_THREAD_MARKER` 更改人工的 `✅`。
+线程工作看起来已完成时，代理告知用户可关闭线程并调用 `POST /api/threads/{thread_id}/candidate`（旧 `/done` 效果相同），在标题前加 **🏁**，表示完成候选。这只是一项提议，默认情况下，只有当人将线程完成（✅，控制台 Done），或要求控制台[让 AI 检查并完成](../../console.md#letting-the-ai-check-and-complete)已结束的线程时，线程才会关闭，因此仅凭标记绝不会让未完成请求从列表消失。人再次回复时标记自动移除。`CCDB_CANDIDATE_THREAD_MARKER` 更改 `🏁`（空值同时禁用标记与指令），`CCDB_DONE_THREAD_MARKER` 更改人工的 `✅`。
 
 也可允许附有证据（交付物、验证、范围）的候选在 ccdb 确认没有等待项、决策请求或未完成子线程后自动关闭。绝不会仅因时间流逝而关闭，也不适用于发送、发布或付款。对于使用 Git 管理的 Workspace，[Vault 检查](../../vault-guard.md)也可能阻止候选自动关闭。如果某一轮留下了未保存或未交付的新笔记，中继会让同一代理自动继续一次，完成保存。对话中不显示 Git 警告；笔记合入之前，候选保持开启。自动完成默认关闭，见[基于证据的自动完成](../../auto-complete.md)。
 
@@ -404,9 +404,11 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 要让列表在手机屏幕上占用更多空间，请打开 **🧪 Development preview → 📱 Compact phone header**。AI 用量、消息搜索和筛选会变成同一行页眉中的图标，快速记录框在点按之前只显示一行。该功能默认关闭，宽屏显示不变。见[手机紧凑页眉](../../console.md#compact-phone-header-development-preview)。
 
+要清理已停止的线程和完成候选而不逐个打开，请按 **🤖 Let the AI check and complete**。AI 会阅读每个线程是如何结束的，完成没有遗留事项的线程，并列出其余线程还剩什么以及下一步。正在运行或等待的工作以及未决的决策会让线程保持打开，**Reopen** 可撤销完成。见[让 AI 检查并完成](../../console.md#letting-the-ai-check-and-complete)。
+
 #### Goals：检查日常工作是否服务于重要的事
 
-**🧭 Goals** 让你检查日常工作是否服务于你在几个月或几年内想要实现的状态。只用 Console 就能保存目标、与 AI 一起制定计划并关联对话；可选的目标笔记还会加入目标树和 AI 审查。见 [Goals](../goals.md)。
+**🧭 Goals** 让你检查日常工作是否服务于你在几个月或几年内想要实现的状态。只用 Console 就能保存目标、与 AI 一起制定计划并关联对话；可选的目标笔记还会加入目标树和 AI 审查。要重新思考目标本身，请选择 **🧭 Take time with your goals**：这是一个[安静的对话](../goals.md#花时间审视自己的目标)，其中的 AI 被要求不启动任何其他工作。见 [Goals](../goals.md)。
 
 ![带有 Talk to AI 和 Plan with AI 的 Console 目标](../../images/guide/en/goals-console.png)
 

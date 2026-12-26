@@ -422,6 +422,7 @@ Veja [Recuperação de tempo de execução e limites de plano de controle](../..
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` permite que uma sessão do Google ou do Entra ID convide um novo dispositivo com chave de acesso em **🔑 Passkeys → Add a device** (a remoção ainda exige uma sessão com chave de acesso). Para dispositivos que o provedor de identidade não admitirá, por exemplo, não inscritos no Intune | (opcional) |
 | `CCDB_CONSOLE_TRIAGE` | `0` desliga o [triagem automática](../../console.md#automatic-triage) do console (prioridade, data de vencimento, próximo passo e lugar adivinhado por um modelo rápido) | `1` |
 | `CCDB_CONSOLE_TRIAGE_MODEL` | Modelo para triagem no backend Claude (`claude --model`) | `haiku` |
+| `CCDB_CONSOLE_TIDY_MODEL` | Modelo que lê as threads para [**Let the AI check and complete**](../../console.md#letting-the-ai-check-and-complete) no backend Claude | `sonnet` |
 | `CCDB_CONSOLE_TRIAGE_CODEX_MODEL` | Modelo para triagem no backend Codex (`codex exec -m`) | (mais barato no catálogo Codex) |
 | `EBI_WORKSPACE_NOTES_FOLDER` | O caminho absoluto da pasta de notas para o [Integração de Workspace](../../console.md#optional-ebi-workspace) opcional; deve conter `02_Contexts`. Também aceita `CLAUDE_WORKSPACE_NOTES_FOLDER`. Quando desmarcado, verifica `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder`, então as mesmas variáveis sob `env` em `~/.claude/settings.local.json`. Não adivinhou o cofre padrão | (opcional) |
 
