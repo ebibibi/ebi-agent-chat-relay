@@ -240,6 +240,14 @@ console = { status = "yes", via = "Goals → Goals that need you now, also on th
 teams = { status = "gap", issue = 1838, reason = "Goals needing attention are read on the Goals screen or the Secretary home." }
 
 [[capability]]
+id = "goal-session"
+title = "Review and rethink the goals in a quiet conversation that starts no other work (ADR-0052)"
+area = "automation"
+discord = { status = "gap", issue = 1838, reason = "A goal session is opened from the Goals screen." }
+console = { status = "yes", via = "Goals → Take time with your goals; only the conversation stays on screen" }
+teams = { status = "gap", issue = 1838, reason = "A goal session is opened from the Goals screen." }
+
+[[capability]]
 id = "scheduled-routines"
 title = "Run, pause and retry registered routines and inspect run history"
 area = "automation"
@@ -571,3 +579,11 @@ area = "conversation"
 discord = { status = "gap", issue = 2505, reason = "Discord cannot embed the draw.io editor." }
 console = { status = "yes", via = "Development preview → draw.io diagrams (needs CONSOLE_DRAWIO_ORIGIN)" }
 teams = { status = "gap", issue = 2505, reason = "Teams cards cannot embed the draw.io editor." }
+
+[[capability]]
+id = "ai-tidy"
+title = "Have the AI read stopped threads and candidates and complete the finished ones"
+area = "conversation"
+discord = { status = "gap", issue = 1838, reason = "Discord has no list of stopped threads to press a button on." }
+console = { status = "yes", via = "🤖 Let the AI check and complete, on the Idle and Done? lists" }
+teams = { status = "gap", issue = 1838, reason = "Teams has no list of stopped threads to press a button on." }

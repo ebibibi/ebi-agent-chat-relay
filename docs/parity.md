@@ -18,8 +18,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 48 | 54 | 44 |
-| ❌ gap | 7 | 1 | 10 |
+| ✅ works | 48 | 56 | 44 |
+| ❌ gap | 9 | 1 | 12 |
 | ➖ n/a | 0 | 0 | 1 |
 
 **Discord only** (0): .
@@ -42,6 +42,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Title the conversation | ✅ | ✅ | ➖ |
 | Group the current work list into status, project or goal columns | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Edit a .drawio diagram and watch an agent's revision animate in place | ❌ [#2505](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2505) | ✅ | ❌ [#2505](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2505) |
+| Have the AI read stopped threads and candidates and complete the finished ones | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 
 - **Approve or deny a tool the agent asks for** on Console: ConsoleSurface.prompt_choice has no live buttons and returns None at once, so the prompt takes its default.
 - **Send files to the agent** on Teams: TeamsSessionHost passes only the message text; attached files are counted for attention but never reach the agent.
@@ -50,6 +51,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 - **Group the current work list into status, project or goal columns** on Teams: Teams has no switch for the Console work list layout.
 - **Edit a .drawio diagram and watch an agent's revision animate in place** on Discord: Discord cannot embed the draw.io editor.
 - **Edit a .drawio diagram and watch an agent's revision animate in place** on Teams: Teams cards cannot embed the draw.io editor.
+- **Have the AI read stopped threads and candidates and complete the finished ones** on Discord: Discord has no list of stopped threads to press a button on.
+- **Have the AI read stopped threads and candidates and complete the finished ones** on Teams: Teams has no list of stopped threads to press a button on.
 
 ## Waits, schedules, notifications and triggers
 
@@ -66,6 +69,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Update the project notes after a conversation is completed (ADR-0044) | ✅ | ✅ | ✅ |
 | Define an outcome, plan with AI and mark a goal achieved without a notes provider | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | See without AI which goals stopped or passed a date, and start the next step (ADR-0051) | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
+| Review and rethink the goals in a quiet conversation that starts no other work (ADR-0052) | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Run, pause and retry registered routines and inspect run history | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Bring a goal tree scope's notes up to date, one project at a time (ADR-0047) | ✅ | ✅ | ✅ |
 | Receive upgrades after a merge (`/upgrade`) 🧪 | ✅ | ✅ | ✅ |
@@ -80,6 +84,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 - **Define an outcome, plan with AI and mark a goal achieved without a notes provider** on Teams: Managing Console goals requires the Goals screen.
 - **See without AI which goals stopped or passed a date, and start the next step (ADR-0051)** on Discord: Goals needing attention are read on the Goals screen or the Secretary home.
 - **See without AI which goals stopped or passed a date, and start the next step (ADR-0051)** on Teams: Goals needing attention are read on the Goals screen or the Secretary home.
+- **Review and rethink the goals in a quiet conversation that starts no other work (ADR-0052)** on Discord: A goal session is opened from the Goals screen.
+- **Review and rethink the goals in a quiet conversation that starts no other work (ADR-0052)** on Teams: A goal session is opened from the Goals screen.
 - **Run, pause and retry registered routines and inspect run history** on Discord: The chat scheduler handles prompts. Routine controls require Console access.
 - **Run, pause and retry registered routines and inspect run history** on Teams: Routine controls and history require Console access.
 - **Post project links when a conversation starts** on Teams: A Teams conversation has no title to match a project against, so no conversation.started event is raised for it.

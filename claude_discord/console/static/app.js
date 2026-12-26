@@ -386,6 +386,7 @@ async function refresh() {
     render();
     window.ConsoleZen.onBoard();
     window.ConsoleConfirm.onBoard();
+    window.ConsoleTidy.onBoard();
     // The main window announces; a popped-out one would ring a second time.
     if (window.ConsoleNotify && !window.ConsoleSolo.active()) window.ConsoleNotify.onBoard(data.items);
     const open = state.open && state.byId.get(state.open);
@@ -640,6 +641,7 @@ function syncHideDone() {
 
 // ---------------------------------------------------------------- render
 function render() {
+  window.ConsoleZen.follow();
   syncHash();
   window.ConsoleViews.syncSaveButton();
   renderNav();
@@ -731,7 +733,8 @@ function renderNav() {
   ].filter(Boolean));
   $("view-title").textContent = window.ConsoleViews.title() ||
     (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]) || window.ConsoleBoards.title();
-  const hot = counts.me || 0;
+  // The count of what waits elsewhere stays out of a goal session's title too (zen.js).
+  const hot = window.ConsoleZen.active() === "goals" ? 0 : counts.me || 0;
   // A popped-out window is titled after its thread (solo.js).
   if (!window.ConsoleSolo.active()) document.title = hot ? `(${hot}) Ebi AI Console` : "Ebi AI Console";
 }

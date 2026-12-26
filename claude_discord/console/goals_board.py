@@ -17,6 +17,7 @@ from . import (
     goal_monthly,
     goal_report,
     goal_schedule,
+    goal_session_start,
     goal_tasks,
     goal_tree_preview,
     goals,
@@ -1243,7 +1244,45 @@ class View(AttentionView):
         if found and not self.axis:  # A filtered board shows only the goals of that area.
             first = next((n for n, s in enumerate(self.sections) if s["id"] == "report"), 0)
             self.sections.insert(first, found)
+        if self.d["available"] or self.local:
+            self.sections.insert(0, self.session_section())
         return {**board, "sections": self.sections}
+
+    def session_section(self):
+        """The way into a quiet conversation about the goals themselves (#2517)."""
+        t = self.t
+        current = goal_session_start.latest(self.raw)
+        token = signature({"session": current["id"] if current else ""})
+        ids = [
+            self.add(
+                "goal-session",
+                t("🧭 前回の続きから話す", "🧭 Continue the last session")
+                if current
+                else t("🧭 目標とじっくり向き合う", "🧭 Take time with your goals"),
+                token,
+                ("session", False),
+            )
+        ]
+        if current:
+            ids.append(
+                self.add(
+                    "goal-session-new", t("新しく始める", "Start afresh"), token, ("session", True)
+                )
+            )
+        return section(
+            "goal-session",
+            t("目標そのものを見直す", "Think about the goals themselves"),
+            dict(
+                type="text",
+                text=t(
+                    "静かな画面で、これまで・いま・これからをAIとゆっくり話します。"
+                    "ほかの作業は始めません。",
+                    "Look back, look at what is moving and rethink your goals with AI, on a "
+                    "quiet screen. No other work starts.",
+                ),
+            ),
+            buttons(*ids),
+        )
 
     async def everything(self):
         await self.local_goals()
@@ -2246,6 +2285,7 @@ class Goals:
 
     def __init__(self, tree):
         self.local_lock = asyncio.Lock()
+        self.session_lock = asyncio.Lock()
         self.advice = Advice()
         self.cycle = GoalCycle(tree)
         self.mismatches: tuple[float, list[dict[str, Any]]] | None = None
@@ -2411,6 +2451,27 @@ class Goals:
             await ctx.call(routes.goals.config, v, method="PUT")
         elif kind == "daily":
             await ctx.call(self.cycle.change, args)
+        elif kind == "session":
+            async with self.session_lock:
+
+                async def open_session(request):
+                    return await goal_session_start.start(
+                        ctx.server,
+                        ctx.actor,
+                        title=t("🧭 目標とじっくり向き合う", "🧭 Time with my goals")
+                        + f" · {date.today().isoformat()}",
+                        words=t(
+                            "落ち着いて、目標そのものを見直したいです。記録を読んでから、"
+                            "これまでの取り組み、いまやっていること、これからのことを、"
+                            "ひとつずつ一緒に考えてください。",
+                            "I want to slow down and look at the goals themselves. Read the "
+                            "records first, then think with me, one thing at a time: what I have "
+                            "done, what I am doing and what comes next.",
+                        ),
+                        fresh=args,
+                    )
+
+                return opened((await ctx.call(open_session))["item"])
         elif kind == "start":
             result = await ctx.start(**args)
             if result.get("start_error"):
