@@ -10,6 +10,7 @@ import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -23,6 +24,7 @@ from claude_discord.console.goal_focus import checkpoint
 from claude_discord.console.goal_inputs import FolderWatch, Kept, next_change
 from claude_discord.console.goal_tree_api import GoalTreeRoutes
 from claude_discord.console.goals_api import GoalRoutes
+from claude_discord.console.pull_boards import Context, Runtime
 from claude_discord.database.settings_repo import SettingsRepository
 from claude_discord.goal_session import TAG
 from tests import goal_reference as old
@@ -361,6 +363,16 @@ async def test_kept_answers_are_the_fresh_ones_after_every_change(
         if asyncio.iscoroutine(result):
             await result
         got = await answers(server, server.goal_routes, server.goal_tree_routes)
+        # The menu beside every board, against placements that nothing was kept for.
+        server.providers.menu_slots.clear()
+        page = (await server.providers.menu([], "ja"))[0]
+        goals, tree = fresh(server)
+        new = Runtime(
+            SimpleNamespace(goal_routes=goals, _board_items=server._board_items), tree, None, None
+        )
+        slots = await new.providers[new.builtin].placements(Context(new, new.builtin, "", "ja"))
+        assert {k: page[k] for k in ("targets", "placements")} == slots.public()
+        assert page["placements"].keys() == {i["id"] for i in await server._board_items()}
         assert got == await answers(server, *fresh(server)), f"step {number}"
         seen.append(json.dumps(got, sort_keys=True))
     assert len(set(seen)) >= len(steps) - 3  # The steps do change the answers.

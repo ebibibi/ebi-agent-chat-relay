@@ -28,6 +28,7 @@ import stat
 import tempfile
 import threading
 import time
+from collections.abc import Callable, Container
 from datetime import date
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
@@ -101,6 +102,50 @@ def excluded(rel: str, patterns: list[str]) -> bool:
             if any(fnmatch.fnmatchcase(name, body) for name in names):
                 return True
     return False
+
+
+def _any_of(bodies: list[str]) -> Callable[[str], object]:
+    """One matcher for several ``fnmatchcase`` patterns."""
+    if not bodies:
+        return lambda name: None
+    return re.compile("|".join(f"(?:{fnmatch.translate(b)})" for b in bodies)).match
+
+
+class _Filter:
+    """:func:`excluded` for a walk that enters a folder only after it passed.
+
+    What is above an entry was judged on the way down, so its own name and path are all that
+    is left to judge. Answers exactly what :func:`excluded` answers for the whole path.
+    """
+
+    def __init__(self, patterns: list[str]) -> None:
+        folders, files, inside, at = [], [], [], []
+        for pattern in patterns:
+            directory = pattern.endswith("/")
+            body = pattern.rstrip("/")
+            if body and "/" in body:
+                inside.append(body)
+                if not directory:
+                    at.append(body)
+            elif body:
+                folders.append(body)
+                if not directory:
+                    files.append(body)
+        self._folder_name, self._file_name = _any_of(folders), _any_of(files)
+        self._folder_path, self._file_path = _any_of(inside), _any_of(at)
+
+    def folder(self, name: str, rel: str) -> bool:
+        """Whether nothing in the folder *rel* may be seen; asked, as ever, with a file "x"."""
+        return bool(
+            name.startswith(".")
+            or self._folder_name(name)
+            or self._file_name("x")
+            or self._folder_path(rel)
+            or self._file_path(f"{rel}/x")
+        )
+
+    def file(self, name: str, rel: str) -> bool:
+        return bool(name.startswith(".") or self._file_name(name) or self._file_path(rel))
 
 
 def _revision(data: bytes) -> str:
@@ -305,6 +350,12 @@ def _changed(stamps: dict[str, int]) -> list[str]:
     return [d for d, stamp in stamps.items() if stamp < 0 or _stamp_of(d) != stamp]
 
 
+def _readable(name: str) -> bool:
+    """Whether the Console shows files with this name's ending."""
+    suffix = "." + name.rpartition(".")[2].lower()
+    return suffix in NOTE_SUFFIXES or suffix in FILE_TYPES
+
+
 class NoteIndex:
     """File names in the vault for Obsidian-style link resolution, plus backlinks.
 
@@ -334,40 +385,42 @@ class NoteIndex:
         patterns: list[str],
         stamps: dict[str, int],
         start: Path | None = None,
-        skip: set[str] | frozenset[str] = frozenset(),
+        skip: Container[str] = frozenset(),
     ) -> list[str]:
         """Every visible file under *start* (the vault root by default).
 
         Records each visited folder's mtime in *stamps*. Folders named in *skip* are not
         entered: an incremental refresh already holds what is under them.
         """
-        root = self.vault.root
-        if root is None:
+        if self.vault.root is None:
             return []
+        root = str(self.vault.root)
+        hidden = _Filter(patterns)
         out = []
-        for directory, dirs, files in os.walk(start or root, followlinks=False):
-            base = Path(directory)
+        waiting = [str(start or root)]
+        while waiting:
+            directory = waiting.pop()
+            # Read before the listing: what is added meanwhile moves it and shows next time.
             stamp = _stamp_of(directory)
+            try:
+                with os.scandir(directory) as found:
+                    entries = [(e.name, e.is_dir()) for e in found if not e.is_symlink()]
+            except OSError:
+                continue
             # Folder mtimes tick coarsely (milliseconds): an entry added within the same
             # tick as this listing leaves the mtime as recorded. A folder changed that
             # recently is therefore marked to be listed again at the next refresh.
             stamps[directory] = -1 if time.time_ns() - stamp < RACY_NS else stamp
-            rel_dir = base.relative_to(root).as_posix()
-            dirs[:] = sorted(
-                d
-                for d in dirs
-                if not (base / d).is_symlink()
-                and not excluded(f"{rel_dir}/{d}/x" if rel_dir != "." else f"{d}/x", patterns)
-                and str(base / d) not in skip
-            )
-            for name in files:
-                rel = name if rel_dir == "." else f"{rel_dir}/{name}"
-                suffix = PurePosixPath(name).suffix.lower()
-                if suffix not in NOTE_SUFFIXES and suffix not in FILE_TYPES:
-                    continue
-                if (base / name).is_symlink() or excluded(rel, patterns):
-                    continue
-                out.append(rel)
+            inside = directory[len(root) + 1 :]
+            prefix = f"{inside}/" if inside else ""
+            for name, is_dir in entries:
+                rel = prefix + name
+                if is_dir:
+                    path = f"{directory}/{name}"
+                    if path not in skip and not hidden.folder(name, rel):
+                        waiting.append(path)
+                elif _readable(name) and not hidden.file(name, rel):
+                    out.append(rel)
         return sorted(out)
 
     def _update(self, snap: _Snapshot, changed: list[str]) -> tuple[list[str], dict[str, int]]:
@@ -378,34 +431,30 @@ class NoteIndex:
         the index has not seen; the ones it knows are either unchanged or in *changed*
         themselves. The same filters as a full walk apply to everything listed.
         """
-        root = self.vault.root
-        assert root is not None
+        assert self.vault.root is not None
+        root = str(self.vault.root)
         patterns = snap.patterns or []
         stamps = dict(snap.stamps)
-        paths = set(snap.paths)
-        gone = [d for d in changed if _stamp_of(d) < 0]
-        for directory in gone:
-            rel = Path(directory).relative_to(root).as_posix()
-            prefix = "" if rel == "." else rel + "/"
-            paths = {p for p in paths if not p.startswith(prefix)}
+        gone = [d[len(root) + 1 :] for d in changed if _stamp_of(d) < 0]
+        for rel in gone:
+            directory = f"{root}/{rel}" if rel else root
             stamps = {
                 d: v
                 for d, v in stamps.items()
-                if d != directory and not d.startswith(directory + "/")
+                if d != directory and (rel and not d.startswith(directory + "/"))
             }
-        relisted = {
-            "" if (rel := Path(d).relative_to(root).as_posix()) == "." else rel
-            for d in changed
-            if d not in gone and d in stamps
-        }
-        # Drop the files directly inside every folder listed again, in one pass.
-        paths = {p for p in paths if p.rpartition("/")[0] not in relisted}
-        for directory in changed:
-            if directory in gone or directory not in stamps:
-                continue
-            known = set(stamps) - {directory}
-            paths.update(self._walk(patterns, stamps, Path(directory), known))
-        return sorted(paths), stamps
+        below = tuple(f"{rel}/" if rel else "" for rel in gone)
+        listed = [d for d in changed if d in stamps]
+        relisted = {d[len(root) + 1 :] for d in listed}
+        # The files directly inside every folder listed again, and all under a gone one.
+        before = {p for p in snap.paths if p.rpartition("/")[0] in relisted or p.startswith(below)}
+        after: set[str] = set()
+        for directory in listed:
+            # Folders seen on the way join *stamps*; none of them is met a second time.
+            after.update(self._walk(patterns, stamps, Path(directory), stamps.keys()))
+        if after == before:
+            return snap.paths, stamps  # Saving a file as editors do moves only the folder's time.
+        return sorted((set(snap.paths) - before) | after), stamps
 
     def refresh(self, *, force: bool = False) -> None:
         """Rebuild when stale, and at once when the exclusion list changed (never fail open).
@@ -435,6 +484,10 @@ class NoteIndex:
                 paths, stamps = self._update(snap, changed)
             else:
                 paths = self._walk(patterns, stamps)
+            if paths is snap.paths:
+                self._snap = snap._replace(stamps=stamps)
+                self._built = time.monotonic()
+                return
             by_name: dict[str, list[str]] = {}
             for rel in paths:
                 name = rel.rpartition("/")[2].lower()
@@ -448,7 +501,7 @@ class NoteIndex:
         """What names resolve against now: equal to an earlier one while every link still
         points where it did."""
         self.refresh()
-        return self._snap
+        return self._snap.known
 
     def _visible(self, paths: list[str], snap: _Snapshot | None = None) -> list[str]:
         """Drop anything the current exclusion list hides, whatever the index holds.

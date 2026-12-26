@@ -22,6 +22,7 @@ from ..database.board_actions import ConflictError, effects_for, values_for
 from ..database.board_schema import BoardError, CheckedBoard, check_board, declaration
 from ..database.pages_repo import PageRepository
 from .board_preview import BOARDS
+from .board_slots import BoardSlots
 from .goal_inputs import Kept
 from .http_helpers import error_response as _error
 from .unchanged import signature, signed_response
@@ -122,6 +123,7 @@ class Runtime:
         self.counts: dict[str, int] = {}
         #: The last board of each GET, checked and signed: most polls build the same one.
         self.checked: dict[Hashable, Kept[tuple[CheckedBoard, str]]] = {}
+        self.shown: dict[str, Kept[dict[str, Any]]] = {}
         self.menu_slots: dict[str, dict[str, tuple[int, dict[str, Any]]]] = {}
         from .goals_board import Goals
 
@@ -187,6 +189,16 @@ class Runtime:
             log.error("Board %s placements failed", slug)
             return None
 
+    def public(self, slug: str, language: str, slots: BoardSlots | None) -> dict[str, Any]:
+        """What the menu shows of *slots*. The built-in board answers the same dicts while
+        nothing moved, so they are turned into JSON's shape once."""
+        if slots is None:
+            return {}
+        if slug != self.builtin:
+            return slots.public()
+        kept = self.shown.setdefault(language, Kept())
+        return kept.get((slots.nodes, slots.placements), slots.public)
+
     async def menu(self, pages, language: str = "en", *, slots: bool = True):
         """The menu entries; without *slots* only what is known without reading a goal."""
         preview = len(self.providers) > 1 and await self.optional_boards()
@@ -209,7 +221,7 @@ class Runtime:
                 cache = self.menu_slots.setdefault(slug, {})
                 if slots and (language not in cache or cache[language][0] != version):
                     found = await self.slots(slug, language)
-                    cache[language] = (version, found.public() if found else {})
+                    cache[language] = (version, self.public(slug, language, found))
                 if language in cache:
                     page.update(cache[language][1])
                 page["open_count"] = self.counts.get(slug, 0)

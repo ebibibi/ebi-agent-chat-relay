@@ -83,7 +83,7 @@ def same_rows(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> list[dict
 
     One pass over thousands of items; every later comparison then stops at the objects.
     """
-    if new is old:
+    if new == old:  # One comparison of the lists is several times faster than the loop.
         return old
     before = {i["id"]: i for i in old}
     rows = [held if (held := before.get(i["id"], i)) == i else i for i in new]
