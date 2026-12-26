@@ -446,3 +446,86 @@ def test_a_folder_changed_while_it_was_listed_is_listed_again(vault, tmp_path):
     os.utime(vault / "Fast", ns=(stamp, stamp))  # the same tick: mtime did not move
     index._built -= vault_mod.INDEX_SECONDS + 1
     assert index.resolve("b")["path"] == "Fast/b.md"
+
+
+PARTS = (
+    "a",
+    "ab",
+    "x",
+    "secret",
+    "b.md",
+    "c.private.md",
+    ".git",
+    "d.png",
+    "e.txt",
+    "メモ.md",
+    "S.MD",
+)
+PATTERNS = (
+    "secret/", "a/", "a/b*", "a/ab/", "*.private.md", "x", "?", "[ab]*/", "*/x", "a/*.md",
+    "a*/secret/x", "メモ*", "/ab/", "s*", "**", "a/x/",
+)  # fmt: skip
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_the_walk_finds_exactly_what_the_exclusion_list_allows(tmp_path, seed):
+    # The walk judges an entry by its own name only, its folders having passed before it. That
+    # must never show what the whole path, judged as the Console opens a note, would hide.
+    import random
+
+    from claude_discord.console.vault import FILE_TYPES, NOTE_SUFFIXES, NoteIndex, excluded
+
+    rng = random.Random(seed)
+    root = tmp_path / "vault"
+    root.mkdir()
+    for _ in range(80):
+        target = root.joinpath(*rng.choices(PARTS, k=rng.randint(1, 4)))
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if rng.random() < 0.1:
+                target.symlink_to(root)
+            else:
+                target.write_text("x")
+        except OSError:
+            continue  # A file where a folder should be, or the other way round.
+    v = Vault(root, tmp_path / "exclude.txt")
+    v.save_excludes("\n".join(rng.sample(PATTERNS, rng.randint(0, 3))))
+    patterns = v.patterns()
+
+    def visible(path) -> bool:
+        rel = path.relative_to(root)
+        folders = [p.as_posix() for p in list(rel.parents)[:-1]]
+        return (
+            path.is_file()
+            and not any((root / p).is_symlink() for p in (rel, *folders))
+            and path.suffix.lower() in NOTE_SUFFIXES | FILE_TYPES.keys()
+            and not excluded(rel.as_posix(), patterns)
+            and not any(excluded(f"{f}/x", patterns) for f in folders)
+        )
+
+    index = NoteIndex(v)
+    index.refresh()
+    assert index._paths == sorted(
+        p.relative_to(root).as_posix() for p in root.rglob("*") if visible(p)
+    )
+
+
+def test_saving_a_note_as_editors_do_keeps_what_the_links_were_resolved_with(vault, tmp_path):
+    from claude_discord.console import vault as vault_mod
+    from claude_discord.console.vault import NoteIndex
+
+    index = NoteIndex(Vault(vault, tmp_path / "exclude.txt"))
+    before = index.state()
+
+    def later() -> object:
+        index._built -= vault_mod.INDEX_SECONDS + 1
+        return index.state()
+
+    folder = vault / "04_Knowledge"
+    (folder / "Idea.tmp").write_text("# edited\n", encoding="utf-8")
+    (folder / "Idea.tmp").replace(folder / "Idea.md")
+    assert later() is before
+    (folder / "Idea.md").rename(folder / "Renamed.md")
+    assert later() != before
+    assert index.resolve("Idea")["path"] is None
+    assert index.resolve("Renamed")["path"] == "04_Knowledge/Renamed.md"

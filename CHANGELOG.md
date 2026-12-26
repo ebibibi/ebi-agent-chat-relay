@@ -73,7 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   board (#2531).
 - **The Goals screen and the Secretary home open faster** on a large board. Goals, the goal tree and
   its check are computed again only when the board items, the notes or the date they are made from
-  change, and requests that overlap share one run (#2533).
+  change, and requests that overlap share one run (#2533). Where each thread is placed is kept the
+  same way, and listing the notes for links takes a fraction of the time (#2555).
 - **🔄 Update** and **🔍 Check** on the goal tree ask at most five questions in their decision card.
   The others become dated 🧑 tasks in the notes of their projects, at most two per day, so they
   come up with the daily work instead of all at once (#2457).

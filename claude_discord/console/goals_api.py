@@ -50,8 +50,8 @@ def _read_plain(path: Path) -> str | None:
         return None
 
 
-def _unavailable(**why: Any) -> tuple[dict[str, Any], str]:
-    return {"available": False, **why}, ""
+def _unavailable(**why: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    return {"available": False, **why}, []
 
 
 class GoalRoutes:
@@ -234,6 +234,17 @@ class GoalRoutes:
 
         Without *items* the board is read here, and only when there is a goals note to show.
         """
+        found = await self.placed(items)
+        if found is None:
+            return None
+        data, items = found
+        return await self._answer(data, items) if data["available"] else (data, "")
+
+    async def placed(
+        self, items: list[dict[str, Any]] | None = None
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
+        """The goals with every item placed, before what the threads wrote is added, and the
+        items as :meth:`GoalInputs.same` answers them. As :meth:`screen` otherwise."""
         if self.server.workspace.root is None:
             return _unavailable(reason="workspace")
         config = await asyncio.to_thread(gl.load_config)
@@ -250,6 +261,11 @@ class GoalRoutes:
         except (WorkspaceError, OSError, UnicodeError):
             logger.exception("console: goals unreadable")
             return None
+        return data, items
+
+    async def _answer(
+        self, data: dict[str, Any], items: list[dict[str, Any]]
+    ) -> tuple[dict[str, Any], str]:
         groups = [g["items"] for g in data["goals"]] + [p["items"] for p in data["outside"]]
         listed = [i for ids in groups for i in ids]
         stored = await self._situations(items, listed)

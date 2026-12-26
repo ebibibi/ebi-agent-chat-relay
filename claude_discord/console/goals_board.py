@@ -28,6 +28,7 @@ from .goal_advice import Advice
 from .goal_attention_view import LATER, PREFIX, AttentionView
 from .goal_cycle import GoalCycle
 from .goal_focus import checkpoint, day, priorities, review_request
+from .goal_inputs import Kept
 from .goal_tree_check import subtree
 from .pull_boards import Context
 from .unchanged import signature
@@ -44,6 +45,43 @@ def readable(answer: tuple[dict[str, Any], str] | None) -> dict[str, Any]:
     if answer is None:
         raise BoardError("Could not read the goals")
     return answer[0]
+
+
+def place_token(tags, note):
+    return signature({"tags": tags, "note": note["revision"]})
+
+
+def place_items(t, d, items):
+    """The goals a thread can be put under, and where each of *items* is."""
+    nodes = {"unlinked": t("自動", "Automatic"), "none": t("目標なし", "No goal")}
+    reasons = {
+        "chosen": t("あなたが選択", "your choice"),
+        "project": t("プロジェクトから", "from the project"),
+        "parent": t("親スレッドから", "from the parent"),
+        "context": t("コンテキストから", "from the context"),
+    }
+    membership = {}
+    for g in d["goals"]:
+        node = "p:" + g["id"]
+        nodes[node] = g["title"]
+        for key, why in g["why_placed"].items():
+            membership[key] = (node, why)
+    tokens = {}  # Most items share their tags with many others.
+    placements = {}
+    for i in items:
+        node, reason = membership.get(i["id"], ("unlinked", "—"))
+        if goals.chosen_goal(i) == "none":
+            node, reason = "none", "chosen"
+        tags = i.get("tags", [])
+        if (key := tuple(tags)) not in tokens:
+            tokens[key] = place_token(tags, d["note"])
+        placements[i["id"]] = Placement(
+            node,
+            reasons.get(reason, "—"),
+            tokens[key],
+            jump="unlinked" if node == "none" else "",
+        )
+    return nodes, placements
 
 
 def field(key, label, kind="text", **kwargs) -> dict[str, Any]:
@@ -2292,6 +2330,8 @@ class Goals:
         self.advice = Advice()
         self.cycle = GoalCycle(tree)
         self.mismatches: tuple[float, list[dict[str, Any]]] | None = None
+        #: Per language, the last placements: they are asked for beside every board.
+        self.placed: dict[str, Kept[Any]] = {}
 
     async def view(self, ctx):
         if "view" in ctx.data:
@@ -2635,42 +2675,21 @@ class Goals:
         await self.cycle.tick()
 
     async def placements(self, ctx):
-        d = readable(await ctx.runtime.routes.goals.screen())
+        found = await ctx.runtime.routes.goals.placed()
+        if found is None:
+            raise BoardError("Could not read the goals")
+        d, items = found
         ctx.runtime.counts[self.slug] = d.get("active", 0)
         if not d["available"]:
             return None
-        nodes = {"unlinked": ctx.tr("自動", "Automatic"), "none": ctx.tr("目標なし", "No goal")}
-        reasons = {
-            "chosen": ctx.tr("あなたが選択", "your choice"),
-            "project": ctx.tr("プロジェクトから", "from the project"),
-            "parent": ctx.tr("親スレッドから", "from the parent"),
-            "context": ctx.tr("コンテキストから", "from the context"),
-        }
-        membership = {}
-        for g in d["goals"]:
-            node = "p:" + g["id"]
-            nodes[node] = g["title"]
-            for key, why in g["why_placed"].items():
-                membership[key] = (node, why)
-        placements = {}
-        for i in await ctx.items():
-            node, reason = membership.get(i["id"], ("unlinked", "—"))
-            if goals.chosen_goal(i) == "none":
-                node, reason = "none", "chosen"
-            placements[i["id"]] = Placement(
-                node,
-                reasons.get(reason, "—"),
-                signature({"tags": i.get("tags", []), "note": d["note"]["revision"]}),
-                jump="unlinked" if node == "none" else "",
-            )
+        kept = self.placed.setdefault(ctx.language, Kept())
+        nodes, placements = await asyncio.to_thread(
+            kept.get, (d, items), lambda: place_items(ctx.tr, d, items)
+        )
 
         async def place(item, node, token, actor):
             current = next((i for i in await ctx.items() if i["id"] == item), None)
-            if (
-                not current
-                or signature({"tags": current.get("tags", []), "note": d["note"]["revision"]})
-                != token
-            ):
+            if not current or place_token(current.get("tags", []), d["note"]) != token:
                 return False
             choice = None if node == "unlinked" else node.removeprefix("p:")
             tags = goals.with_goal_tag(current.get("tags", []), choice)
