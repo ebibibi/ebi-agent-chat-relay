@@ -27,9 +27,10 @@ from . import goal_tree as gt
 from . import goal_tree_check as gc
 from . import goal_tree_preview as preview
 from . import goals as gl
+from .goal_inputs import GoalInputs, Kept, equal
 from .http_helpers import error_response as _error
 from .http_helpers import preview_enabled
-from .unchanged import signed_response
+from .unchanged import signature, signed_response
 from .vault import VaultConflictError, VaultError
 from .work_repo import WorkItemError
 from .workspace import ENTRY_CACHE_SECONDS, WorkspaceError
@@ -102,6 +103,14 @@ class GoalTreeRoutes:
         self.refresh = GoalTreeRefreshRoutes(server, self, self.check)
         # Gone path -> (expires, archived copy): as long-lived as the snapshot's entries.
         self._archives: dict[str, tuple[float, str | None]] = {}
+        goals = getattr(server, "goal_routes", None)
+        self._inputs: GoalInputs = goals.inputs if goals is not None else GoalInputs(server)
+        self._pillars_kept: Kept[list[dict[str, Any]]] = Kept(equal)
+        self._parsed: Kept[list[dict[str, Any]]] = Kept(equal)
+        self._folders: Kept[list[dict[str, Any]]] = Kept(equal)
+        self._lost: Kept[list[dict[str, Any]]] = Kept()
+        self._trees: Kept[dict[str, Any]] = Kept()
+        self._answers: Kept[tuple[dict[str, Any], str]] = Kept()
 
     def _settings_repo(self) -> Any:
         return getattr(self.server._backend_settings(), "repo", None)
@@ -136,7 +145,11 @@ class GoalTreeRoutes:
     def _folder(self, entry: dict[str, Any]) -> dict[str, Any]:
         root = self.server.workspace.root
         assert root is not None
-        return read_folder(root, entry)
+        directory = root / "02_Contexts" / entry["path"]
+        files = (directory / key_file(str(entry.get("kind"))), directory / "overview.md")
+        return self._inputs.fact(
+            ("tree", entry["path"]), files, entry, lambda: read_folder(root, entry)
+        )
 
     def _archived(self, path: str) -> str | None:
         """Where the gone folder *path* was archived (``<parent>/_archive/<name>`` or higher
@@ -173,7 +186,7 @@ class GoalTreeRoutes:
             note = self.server.vault.note(config["note"])
         except VaultError:
             return [], None
-        return gt.parse_pillars(note["text"]), note
+        return self._parsed.get(note["text"], lambda: gt.parse_pillars(note["text"])), note
 
     def _compose(
         self, items: list[dict[str, Any]], human_at: dict[str, str] | None = None
@@ -191,50 +204,97 @@ class GoalTreeRoutes:
     ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any], list[dict[str, Any]]]:
         """The tree (as GET answers it), the Workspace entries, each project's ``status:`` and
         stated date, and the board items with their bindings (done ones included)."""
-        workspace = self.server.workspace
-        entries = workspace.snapshot()["entries"]
-        bound = workspace.bind_items(items, entries)
-        folders = [self._folder(e) for e in entries]
+        # Kept while nothing it is made of changed: read it, never change it.
+        version, entries = self._inputs.entries()
+        bound = self._inputs.bound(items, version, entries)
+        folders = self._folders.get(version, lambda: [self._folder(e) for e in entries])
         meta = {f["path"]: f["record"] for f in folders if f.get("record")}
         pillars, note = self._pillars()
         if note is not None:
+            pillars = self._linked(pillars, note, entries, version)
+        # Bindings to folders that are gone, read before bind_items re-guesses them.
+        known = {e["path"] for e in entries}
+        lost = self._lost.get(
+            (version, items),
+            lambda: [i for i in items if (p := i.get("workspace_path")) and p not in known],
+        )
+        gone = gt.stale_paths(lost, known, archived=self._archived)
+        head = {k: note[k] for k in ("path", "revision", "modified")} if note is not None else None
+        now = datetime.now(UTC)
+
+        def compute() -> dict[str, Any]:
+            return {
+                "available": True,
+                **gt.build(pillars, folders, bound, now=now, human_at=human_at),
+                "stale_paths": gone,
+                "stale": sum(s["count"] for s in gone),
+                "note": head,
+            }
+
+        tree = self._trees.get(
+            (pillars, folders, bound, human_at, gone, head),
+            compute,
+            until=lambda: self._inputs.holds_until(now, bound, human_at),
+        )
+        return tree, entries, meta, bound
+
+    def _linked(
+        self,
+        pillars: list[dict[str, Any]],
+        note: dict[str, Any],
+        entries: list[dict[str, Any]],
+        version: int,
+    ) -> list[dict[str, Any]]:
+        """*pillars* with the Workspace folders their projects line names."""
+        index = self.server.note_index
+
+        def resolve(target: str, source: str) -> str | None:
+            return index.resolve(target, source)["path"]
+
+        def compute() -> list[dict[str, Any]]:
             kinds = {e["path"]: str(e.get("kind")) for e in entries}
             projects = {p for p, k in kinds.items() if k == "project"}
-            index = self.server.note_index
+            return [
+                {
+                    **pillar,
+                    "linked": gl.resolve_projects(pillar, resolve, note["path"], projects)
+                    + gl.resolve_contexts(pillar, resolve, note["path"], kinds),
+                }
+                for pillar in pillars
+            ]
 
-            def resolve(target: str, source: str) -> str | None:
-                return index.resolve(target, source)["path"]
+        return self._pillars_kept.get((pillars, note["path"], version, index.state()), compute)
 
-            for pillar in pillars:
-                pillar["linked"] = gl.resolve_projects(
-                    pillar, resolve, note["path"], projects
-                ) + gl.resolve_contexts(pillar, resolve, note["path"], kinds)
-        tree = gt.build(pillars, folders, bound, now=datetime.now(UTC), human_at=human_at)
-        # Bindings to folders that are gone, read before bind_items re-guesses them.
-        known = {f["path"] for f in folders}
-        tree["stale_paths"] = gt.stale_paths(items, known, archived=self._archived)
-        tree["stale"] = sum(s["count"] for s in tree["stale_paths"])
-        tree["note"] = (
-            {k: note[k] for k in ("path", "revision", "modified")} if note is not None else None
-        )
-        return {"available": True, **tree}, entries, meta, bound
+    async def answer(self, items: list[dict[str, Any]]) -> tuple[dict[str, Any], str] | None:
+        """What GET answers for the board *items*, and its signature; None when it cannot be
+        read. Kept while nothing it is made of changed: read it, never change it."""
+        human_at = await self._human_at()
+        items = await asyncio.to_thread(self._inputs.same, items)
+        try:
+            tree = await asyncio.to_thread(self._compose, items, human_at)
+        except (WorkspaceError, OSError, UnicodeError):
+            logger.exception("console: goal tree unreadable")
+            return None
+        # The checks still open per scope ("" = the whole tree): the button becomes a link.
+        checks = await self.check.running(items)
+        refreshes = await self.check.refreshing(items)
+
+        def compute() -> tuple[dict[str, Any], str]:
+            data = {**tree, "checks": checks, "refreshes": refreshes}
+            return data, signature(data)
+
+        return await asyncio.to_thread(self._answers.get, (tree, checks, refreshes), compute)
 
     async def read(self, request: web.Request) -> web.Response:
         if not await self.active():
             raise web.HTTPNotFound()
         if self.server.workspace.root is None:
             return web.json_response({"available": False, "reason": "workspace"})
-        items = await self.server._board_items()
-        human_at = await self._human_at()
-        try:
-            data = await asyncio.to_thread(self._compose, items, human_at)
-        except (WorkspaceError, OSError, UnicodeError):
-            logger.exception("console: goal tree unreadable")
+        found = await self.answer(await self.server._board_items())
+        if found is None:
             return _error("Could not read the goal tree", 500)
-        # The checks still open per scope ("" = the whole tree): the button becomes a link.
-        data["checks"] = await self.check.running(items)
-        data["refreshes"] = await self.check.refreshing(items)
-        return signed_response(data, since=request.rel_url.query.get("since"))
+        data, sig = found
+        return signed_response(data, since=request.rel_url.query.get("since"), sig=sig)
 
     # -- writing ----------------------------------------------------------------------------
     def _write(self, path: str, value: str | None, revision: str) -> dict[str, Any]:

@@ -17,6 +17,9 @@ from . import goal_attention as ga
 from .goal_tree_check import subtree
 from .unchanged import signature
 
+if TYPE_CHECKING:
+    from .goal_inputs import BoardIndex
+
 PREFIX = "attention/"
 LATER = "attention-later"
 SECTION = "attention"
@@ -34,6 +37,7 @@ class AttentionView:
         tree: dict[str, Any]
         raw: list[dict[str, Any]]
         items: dict[str, str]
+        index: BoardIndex
         local: dict[str, Any]
         findings: list[dict[str, Any]]
         delivery: dict[str, Any]
@@ -65,12 +69,11 @@ class AttentionView:
                 continue
             key = "p:" + g["id"]
             goal = {**g, "id": original["id"]}
-            threads = set(self.linked([g]))
             scope = subtree(self.tree, key) if key in self.tree.get("nodes", {}) else set()
             signals = ga.note_goal(
                 goal,
                 today,
-                items=[i for i in self.raw if self.items.get(i["id"]) in threads],
+                items=self.index.of_threads(self.linked([g])),
                 findings=[f for f in self.findings if f.get("node") in scope],
                 measured=g["id"] in monthly,
             )

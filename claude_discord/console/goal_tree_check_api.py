@@ -29,6 +29,7 @@ from aiohttp import web
 from claude_code_core import sqlite_pool
 
 from . import goal_tree_check as gc
+from .goal_inputs import Kept
 from .goal_tasks import goal_tag
 from .http_helpers import error_response as _error
 from .thread_start import capture_fields, started_item_id
@@ -150,6 +151,7 @@ class GoalTreeCheckRoutes:
         self._checks: GoalChecks | None = None
         self.cycle_lock = asyncio.Lock()
         self._locks: dict[str, asyncio.Lock] = {}
+        self._found: Kept[dict[str, Any]] = Kept()
 
     @property
     def checks(self) -> GoalChecks:
@@ -202,9 +204,16 @@ class GoalTreeCheckRoutes:
         exclude: set[str],
         *,
         cycle: bool = False,
+        human_at: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        tree, entries, meta, bound = self.tree.compose_for_check(items)
-        report = gc.find(tree, entries, meta, bound, node=node, exclude=exclude)
+        # *human_at* changes no finding: with it, the tree the screen just drew is used again.
+        tree, entries, meta, bound = self.tree.compose_for_check(items, human_at)
+        report = dict(
+            self._found.get(
+                (tree, entries, meta, bound, node, exclude),
+                lambda: gc.find(tree, entries, meta, bound, node=node, exclude=exclude),
+            )
+        )
         if node is not None:
             current = tree["nodes"][node]
             if cycle:
@@ -251,11 +260,22 @@ class GoalTreeCheckRoutes:
                 return "pending"
         return "success"
 
+    async def whole(self, board: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """The mismatches of the whole tree for the board items; None when it is unreadable."""
+        exclude = await self.excluded_items()
+        human_at = await self.tree._human_at()
+        try:
+            return await asyncio.to_thread(self._report, board, None, exclude, human_at=human_at)
+        except (WorkspaceError, OSError, UnicodeError):
+            logger.exception("console: goal tree check unreadable")
+            return None
+
     async def _gather(self, node: str | None) -> tuple[dict[str, Any], dict[str, Any]]:
         board = await self.server._board_items()
         running = await self.running(board)
         exclude = await self.excluded_items()
-        report = await asyncio.to_thread(self._report, board, node, exclude)
+        human_at = await self.tree._human_at()
+        report = await asyncio.to_thread(self._report, board, node, exclude, human_at=human_at)
         return report, running
 
     @staticmethod

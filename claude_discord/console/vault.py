@@ -444,6 +444,12 @@ class NoteIndex:
             self._snap = _Snapshot(list(patterns), paths, by_name, frozenset(paths), stamps)
             self._built = time.monotonic()
 
+    def state(self) -> object:
+        """What names resolve against now: equal to an earlier one while every link still
+        points where it did."""
+        self.refresh()
+        return self._snap
+
     def _visible(self, paths: list[str], snap: _Snapshot | None = None) -> list[str]:
         """Drop anything the current exclusion list hides, whatever the index holds.
 
