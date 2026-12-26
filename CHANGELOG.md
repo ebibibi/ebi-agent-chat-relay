@@ -88,6 +88,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The close button of an open conversation points right** in the Console while the conversation
+  sits beside the list, so it reads as "close this pane". Full screen on a phone it is still **←**
+  (back).
 - **A press always answers at once** in the Console: a ring where it landed, a line naming the
   button while its request is open, and a failure that stays readable. Pin, priority and similar
   changes show immediately and are put back if refused. A list refresh that arrived between press
