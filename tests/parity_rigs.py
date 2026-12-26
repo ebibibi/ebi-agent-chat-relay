@@ -37,6 +37,7 @@ from claude_discord.console.surface import ConsoleFrontend
 from claude_discord.database.conversation_label_repo import ConversationLabelRepository
 from claude_discord.database.frontend_thread_repo import FrontendThreadRepository
 from claude_discord.database.models import init_db
+from claude_discord.database.pending_opening_repo import PendingOpeningRepository
 from claude_discord.frontend import DiscordFrontend
 from claude_discord.teams_integration import FrontendRouter, TeamsSessionHost
 from claude_discord.utils.tasks import drain_tasks
@@ -361,6 +362,7 @@ class TeamsRig(ParityRig):
             backend_settings=_backend_settings(),
             run_session=self.record_run,
             labels=ConversationLabelRepository(db_path),
+            openings=PendingOpeningRepository(db_path),
         )
         # Teams runs beside Discord: the chat cog is loaded, the Discord thread is not there.
         chat = MagicMock()

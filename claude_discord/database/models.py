@@ -138,6 +138,19 @@ CREATE TABLE IF NOT EXISTS conversation_labels (
     updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- A deferred Teams spawn has no transcript to read back on the first reply.
+CREATE TABLE IF NOT EXISTS pending_openings (
+    thread_key INTEGER PRIMARY KEY,
+    post TEXT NOT NULL
+);
+
+-- Consume the post in the same transaction that records the first session.
+-- A failed launch can retry, and even a restart followed by /clear cannot replay it.
+CREATE TRIGGER IF NOT EXISTS consume_pending_opening AFTER INSERT ON sessions
+BEGIN
+    DELETE FROM pending_openings WHERE thread_key = NEW.thread_id;
+END;
+
 -- Which thread spawned which. Written at spawn time (before any session row
 -- exists, so an auto_start=false thread is not an orphan) and read back to
 -- answer "what did I start?" without parsing thread titles.
