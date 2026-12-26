@@ -58,8 +58,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A thread that only waits for CI or another job no longer puts an empty question card in front of
   you. A question the agent really asks still becomes a card (#2427).
 - A Console conversation whose turn was cut off by a restart, a crash or running out of memory
-  continues by itself when the relay is back, as Discord threads already did. After two crashes in
+  continues by itself when the relay is back, as Discord threads already did. After three crashes in
   a row, or a long outage, it says it stopped instead (#2386).
+- When a turn keeps crashing the bot, the message that it was not restarted counts every crash: 3
+  with the default limit. It used to leave out the last one and say 2.
+  Contributed by @pranavborude575 (#2492, #2433).
 - Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on
   for everyone, since 6.0. Switch its layout on the Goals page (#2342).
 - **↗ Open** in the note viewer, and any link to a conversation or board inside a note, closes the
@@ -479,8 +482,9 @@ About 140 changes since v5.2.0. The detailed entries follow below; this is the s
   process means it died mid-turn (SIGKILL, the OOM killer) without the clean shutdown that writes
   `pending_resumes`. On the first `on_ready` such a turn is queued as a `crash_recovery` resume,
   quoting the message it was handling, through the same startup loop and 5-minute window as a
-  clean restart. A turn silent for longer than that window, or one that already crashed the bot
-  twice in a row, is not run again: the thread is told instead. See `docs/runtime-reliability.md`.
+  clean restart. A turn silent for longer than that window, or one that crashed the bot three
+  times in a row (after two automatic resumes by default), is not run again: the thread is told
+  instead. See `docs/runtime-reliability.md`.
 
 - Console **canvas mode** (#1358, ADR-0025): a third display mode in which one resident
   secretary agent lays out the whole screen. Widgets on the left (`decision`, `diff`, `table`,

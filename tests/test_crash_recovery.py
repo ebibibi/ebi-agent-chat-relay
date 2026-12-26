@@ -160,8 +160,8 @@ class TestCrashLoopLimit:
 
         assert self.plan.resumed == {}
         [notice] = self.plan.notices
-        assert (notice.thread_id, notice.reason, notice.crash_count) == (10, "limit", 2)
-        assert "2 times in a row" in crash_notice_text(notice)
+        assert (notice.thread_id, notice.reason, notice.crash_count) == (10, "limit", 3)
+        assert "3 times in a row" in crash_notice_text(notice)
 
     async def test_a_turn_that_finishes_resets_the_count(self, db_path: str) -> None:
         tracker = InflightTracker(InflightTurnRepository(db_path))
