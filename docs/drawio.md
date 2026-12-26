@@ -27,3 +27,35 @@ cell IDs on the exported page. Unmatched shapes fade in or out. Grouped shapes,
 edge routing and changes to the export crop can make motion approximate.
 Reduced motion skips the transition. If someone else saved while you were
 editing, local edits stay in the editor. Copy your changes before reopening.
+
+## Shape libraries shown on first open
+
+The Console does not choose shape libraries; configure the editor container.
+Mount a folder with a configuration file and any custom libraries into the
+webapp, then point `DRAWIO_CONFIG_FILE` at the file:
+
+```sh
+docker run -d --restart unless-stopped --name drawio -p 127.0.0.1:8498:8080 \
+  -v /srv/drawio-libs:/usr/local/tomcat/webapps/draw/custom:ro \
+  -e DRAWIO_CONFIG_FILE=/usr/local/tomcat/webapps/draw/custom/config.json \
+  jgraph/drawio
+```
+
+```json
+{
+  "version": "1",
+  "defaultLibraries": "general;aws4;azure2;office;dynamics365;my-icons",
+  "libraries": [{"title": {"main": "My icons"}, "entries": [{"id": "my-icons",
+    "title": {"main": "My icons"},
+    "libs": [{"title": {"main": "My icons"}, "expand": true,
+              "url": "https://diagrams.example.org/custom/my-icons.xml"}]}]}]
+}
+```
+
+Use absolute library URLs: a relative URL is fetched through the editor's
+`/proxy` and fails. The editor prefetches configured URL libraries on every
+open, so keep large ones out of the configuration and open them from
+File > Open Library from > URL. Change `version` when you change the defaults,
+or browsers keep the libraries they saved earlier. Nothing here adds outside
+requests: built-in libraries ship with the image and custom ones come from the
+editor's own origin.
