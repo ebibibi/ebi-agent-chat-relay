@@ -85,3 +85,36 @@ for(const [width,height] of [[1280,800],[390,844]])test(`usage fold ${width}x${h
  assert.deepEqual(await names(),['Codex']);
  assert.equal(await toggle.textContent(),'+2 ▾');
 });
+
+// Red is only for what cannot take work now, everywhere the strip speaks: the percentage never reads
+// 100% early, the phone icon is yellow while every backend still works, and a sign-in chip stays red.
+test('usage colours: red only when a backend cannot take work', async t => {
+ const browser = await launchBrowser(t);
+ const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});page.setDefaultTimeout(4000);
+ let agy = .996, loggedIn = true;
+ await routeConsole(page, async (route, {pathname: name}) => route.fulfill({json:
+  name.endsWith('/board') ? {items:[],slots:{},places:[]}
+  : name.endsWith('/usage') ? {now:Math.floor(Date.now()/1000),...USAGE(agy)}
+  : name.endsWith('/defaults') ? {backend:'claude',model:null,effort:null}
+  : name.endsWith('/preview/compact-phone') ? {enabled:true,store:true}
+  : name.endsWith('/cli-login') ? {backends:[{backend:'codex',logged_in:loggedIn,method:null,flow:null}]}
+  : {}}));
+ await page.goto('http://console.test/?lang=en');
+ const icon = page.locator('.usage-icon');
+ const red = 'rgb(255, 107, 107)';
+ const border = (sel) => page.locator(sel).first().evaluate(e => getComputedStyle(e).borderTopColor);
+ await page.waitForFunction(() => document.querySelector('.usage-icon').classList.contains('alert'));
+ await icon.click();
+ assert.equal(await page.locator('#usage .u-be.warn .u-pct').textContent(), '99%');
+ assert.equal(await border('.usage-icon'), 'rgb(227, 179, 65)');
+ agy = 1;
+ await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+ await page.locator('#usage .u-be.hot').waitFor();
+ assert.equal(await page.locator('#usage .u-be.hot .u-pct').textContent(), '100%');
+ assert.equal(await border('.usage-icon'), red);
+ agy = .5; loggedIn = false;
+ await page.reload();
+ await page.locator('.usage-icon.alert').click();
+ assert.equal(await border('#usage .cl-chip'), red);
+ assert.equal(await border('.usage-icon'), red);
+});

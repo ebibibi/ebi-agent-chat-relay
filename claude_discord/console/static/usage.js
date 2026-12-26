@@ -2,7 +2,7 @@
 // Always on screen, above the board, with every backend on a wide screen (#1938: the Auto line of
 // aifold.js does not fold it); on a phone it folds to the default backend (plus any backend that
 // is nearly used up) until opened. With the compact phone header preview (devpreview.js) on, the
-// strip waits behind a 📊 icon on the list header instead, red while something is urgent.
+// strip waits behind a 📊 icon on the list header instead, coloured while something is urgent.
 // Server data reaches the page through textContent only.
 "use strict";
 
@@ -48,6 +48,7 @@
   };
   // Red: used up, or the backend refuses work right now. Yellow: nearly used up.
   const level = (u, out = false) => (u >= 1 || (out && u >= 0.8) ? "hot" : u >= 0.8 ? "warn" : "ok");
+  const stopped = (b) => !b.available || b.windows.some((w) => !w.reset && level(w.utilization) === "hot");
   // Nearly or fully used up: never folded away on a phone.
   const tight = (b) => !b.available || b.windows.some((w) => !w.reset && level(w.utilization) !== "ok");
 
@@ -71,7 +72,8 @@
   }
 
   function windowChip(w, out) {
-    const pct = Math.round(w.utilization * 100);
+    // 100% means used up: 99.6% still works, so it must not read as 100%.
+    const pct = w.utilization < 1 ? Math.min(99, Math.round(w.utilization * 100)) : Math.round(w.utilization * 100);
     const chip = el("span", `u-win ${level(w.utilization, out)}`);
     const bar = el("span", "u-bar");
     const fill = el("i");
@@ -111,6 +113,7 @@
     const blocks = backends.map(backendBlock);
     icon.hidden = strip.hidden;
     icon.classList.toggle("alert", backends.some(tight) || signIn.length > 0);
+    icon.classList.toggle("warn", signIn.length === 0 && backends.some(tight) && !backends.some(stopped));
     icon.title = shown ? L.hide : L.show;
     icon.setAttribute("aria-label", icon.title);
     icon.setAttribute("aria-expanded", String(shown));
