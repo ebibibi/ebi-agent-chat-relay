@@ -54,7 +54,7 @@ def _save(path: Path, xml: str, revision: str) -> bool:
         or ElementTree.fromstring(xml).tag not in {"mxfile", "mxGraphModel"}
     ):
         raise ValueError("Invalid diagram")
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+    with tempfile.NamedTemporaryFile(prefix=".console-", dir=path.parent, delete=False) as out:
         temp = Path(out.name)
         try:
             out.write(data)

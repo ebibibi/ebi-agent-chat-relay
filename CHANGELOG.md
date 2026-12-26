@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the Kanban preview, **✅ Done** and **💤 Tomorrow** on the card, **Section** columns that put the
   sidebar's work lists side by side, and **Select all** on a column. A long due date no longer
   squeezes the title. Contributed by @hanaseleb (#2453, #2466).
+- **draw.io diagrams**, under **🧪 Development preview**, off by default and only with
+  `CONSOLE_DRAWIO_ORIGIN` set to an editor you host. Open a delivered or vault `.drawio` file, save
+  it after a revision check, ask the thread's AI to change one shape and watch the update move.
+  Contributed by @hanaseleb (#2508, #2505).
 - **Hold** on decision cards and on stopped-thread cards, for taking a card out of the list. A
   decision stays under **⏸ On hold** until you restore it; a stopped thread returns at 9:00
   tomorrow. Cards you had already put off are under **On hold** (#2407).

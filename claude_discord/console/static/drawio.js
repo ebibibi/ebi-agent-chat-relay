@@ -150,11 +150,12 @@ window.ConsoleDrawio = (() => {
     let doc;
     try { doc = await read(path); } catch (e) { toast(e.message); onClose(); return; }
     if (document.querySelector(".dio-dialog")) return;
-    let dirty = false, saving = false, busy = false, changes = 0, closed = false;
+    let dirty = false, saving = false, waiting = null, busy = false, changes = 0, closed = false;
     const frame = h("iframe", { title: "draw.io" });
     const info = h("span", { role: "status", text: path.split("/").pop() });
     const stage = h("div", { class: "dio-stage" }, frame);
-    const select = h("select", { "aria-label": tr("対象", "Target") });
+    const whole = () => h("option", { value: "", text: tr("図全体", "Diagram") });
+    const select = h("select", { "aria-label": tr("対象", "Target") }, whole());
     const input = h("input", { placeholder: tr("AI に変更を依頼", "Ask AI for a change"), required: true });
     const submit = h("button", { class: "btn", text: tr("送信", "Send") });
     const form = h("form", { onsubmit: comment }, select, input, submit);
@@ -165,15 +166,20 @@ window.ConsoleDrawio = (() => {
       document.querySelectorAll(".dio-tile").forEach(btn => {
         if (btn.dataset.diagram === path) btn.dispatchEvent(new Event("diagram-change"));
       });
-      select.replaceChildren(h("option", { value: "", text: tr("図全体", "Diagram") }));
       const current = doc;
       render(current).then(src => {
         if (doc !== current || closed) return;
+        // Swap the list in one go and keep the choice: a request must not lose its target.
+        const chosen = select.value;
+        const options = [whole()];
         for (const [id, g] of cells(decode(src))) {
           if (g.querySelector("[data-cell-id]")) continue;
           const label = g.querySelector("foreignObject,text")?.textContent.trim().slice(0, 48);
-          select.append(h("option", { value: id, text: label ? label + " · " + id : id }));
+          options.push(h("option", { value: id, text: label ? label + " · " + id : id }));
         }
+        select.replaceChildren(...options);
+        if (options.some(o => o.value === chosen)) select.value = chosen;
+        else info.textContent = tr("選んでいた図形がなくなりました。対象は図全体です", "The chosen shape is gone. The target is now the whole diagram");
       }).catch(e => { info.textContent = e.message; });
     }
     async function comment(e) {
@@ -196,16 +202,21 @@ window.ConsoleDrawio = (() => {
       if (m.event === "init") load();
       if (m.event === "exit") close();
       if (m.event === "autosave") { dirty = true; changes++; }
-      if (m.event !== "save" || saving) return;
+      if (m.event !== "save") return;
+      waiting = { xml: m.xml, version: changes };
+      if (saving) return; // written after the save in flight; only the newest one matters
       saving = dirty = true;
-      const version = changes;
       try {
-        doc = await api("/drawio", { method: "POST", body: { path, revision: doc.revision, xml: m.xml } });
-        dirty = changes !== version;
+        while (waiting) {
+          const { xml, version } = waiting;
+          waiting = null;
+          doc = await api("/drawio", { method: "POST", body: { path, revision: doc.revision, xml } });
+          dirty = changes !== version;
+        }
         info.textContent = tr("保存しました", "Saved");
         refresh();
-      } catch (err) { if (err.status === 409) conflict(); else info.textContent = err.message; }
-      finally { saving = false; }
+      } catch (err) { if (err.status === 409) conflict(); else info.textContent = err.message; dirty = true; }
+      finally { saving = false; waiting = null; }
     });
     async function poll() {
       if (busy || saving || closed || document.hidden) return;

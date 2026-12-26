@@ -132,6 +132,13 @@ The preview is off by default and applies to the whole deployment. Each browser 
 layout and grouping. Turning the preview off restores List. See
 [ADR-0050](adr/0050-kanban-work-list.md).
 
+### draw.io diagrams (development preview)
+
+With `CONSOLE_DRAWIO_ORIGIN` set to a draw.io editor you host, **🧪 Development preview →
+draw.io diagrams** opens delivered `.drawio` files and vault diagrams in that editor, saves them
+after a revision check and sends change requests to the thread. It is off by default, and without
+the variable the switch does not appear. See [Edit draw.io diagrams in the Console](drawio.md).
+
 ### Compact phone header (development preview)
 
 Turn on **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone

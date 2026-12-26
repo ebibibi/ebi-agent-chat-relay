@@ -471,17 +471,26 @@ window.ConsoleNotes = (() => {
   }
   // Closing leaves the list and the open thread exactly as they are: the address goes back
   // to what the Console itself shows, without a hashchange that would re-navigate.
-  function close() {
-    if (!leave()) return;
+  function restoreHash() {
     const here = typeof state === "object" && state.view ? viewHash() : returnHash;
     history.replaceState(null, "", here || "#focus");
+  }
+  function close() {
+    if (leave()) restoreHash();
+  }
+  // A diagram opened by address closes to the note or screen beneath it, unless the person
+  // has gone somewhere else in the meantime.
+  function diagramClosed(path) {
+    if (decodeHash() !== path) return;
+    if (panel && !panel.hidden && current) history.replaceState(null, "", noteHref(current.path));
+    else restoreHash();
   }
   function route() {
     const path = decodeHash();
     if (path && /\.drawio$/i.test(path) && window.ConsoleDrawio) {
       window.ConsoleDevPreview.load().then(() => {
         if (decodeHash() !== path) return;
-        if (window.ConsoleDrawio.enabled()) window.ConsoleDrawio.open(path, state.open, () => history.replaceState(null, "", returnHash || "#focus"));
+        if (window.ConsoleDrawio.enabled()) window.ConsoleDrawio.open(path, state.open, () => diagramClosed(path));
         else show(path);
       });
     } else if (path) show(path);
