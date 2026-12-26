@@ -23,7 +23,9 @@ for (const width of [390, 1280]) test('draw.io edit, comment and animate at ' + 
       return json(doc);
     }
     if (p.endsWith('/items/t42/reply')) reply = request.postDataJSON();
-    if (p.endsWith('/board')) return json({items:[], slots:{}, places:[], pages:[]});
+    if (p.endsWith('/items/t42/messages')) return json({messages:[...Array.from({length:30}, (_, i) => ({id:'o'+i, author:'AI', content:'Older note '+i, created_at:'2026-12-25T00:00:00Z'})),
+      {id:'m1', author:'AI', content:'Moved it right.', created_at:'2026-12-26T00:00:00Z'}]});
+    if (p.endsWith('/board')) return json({items:[{id:'t42', thread_id:'42', title:'Diagram thread', status:'idle', bucket:'idle'}], slots:{}, places:[], pages:[]});
     return json({});
   });
   await page.route(origin + '/**', route => route.fulfill({contentType:'text/html', body:`
@@ -62,10 +64,21 @@ for (const width of [390, 1280]) test('draw.io edit, comment and animate at ' + 
   await frame.getByText('Save').click();
   await page.waitForFunction(() => document.querySelector('.dio-dialog header span').textContent === 'Saved');
   assert.deepEqual(saved, {path:'demo.drawio', revision:'1', xml:'two'});
-  await page.locator('.dio-dialog select').selectOption('api');
-  await page.locator('.dio-dialog input').fill('move right');
-  await page.locator('.dio-dialog form button').click();
-  await page.waitForFunction(() => document.querySelector('.dio-dialog input').value === '');
+  await page.locator('.dio-main select').selectOption('api');
+  await page.locator('.dio-main input').fill('move right');
+  await page.locator('.dio-main form button').click();
+  await page.waitForFunction(() => document.querySelector('.dio-main input').value === '');
+  // Sending opens the thread beside the diagram; the toggle folds it away again.
+  await page.locator('.dio-side #msgs', {hasText:'Moved it right.'}).waitFor();
+  await page.waitForFunction(() => { const m = document.getElementById('msgs'); return m.scrollHeight > m.clientHeight && m.scrollHeight - m.scrollTop - m.clientHeight < 40; });
+  // What the panel puts on <body> must not sit behind the modal dialog.
+  await page.evaluate(() => toast('panel toast'));
+  assert.equal(await page.locator('.dio-dialog > .toast', {hasText:'panel toast'}).isVisible(), true);
+  await page.screenshot({path:`/tmp/dio-thread-${width}.png`});
+  await page.locator('.dio-dialog > header button[aria-expanded]').click();
+  assert.equal(await page.locator('.dio-side').isHidden(), true);
+  await page.locator('.dio-dialog > header button[aria-expanded]').click();
+  assert.equal(await page.locator('.dio-side').isVisible(), true);
   assert.match(reply.text, /"cellId":"api"/);
   assert.ok(reply.text.includes(file));
   doc = {...doc, revision:'3', xml:'three'};
@@ -74,8 +87,9 @@ for (const width of [390, 1280]) test('draw.io edit, comment and animate at ' + 
   assert.match(decodeURIComponent(src), /color-scheme: dark"/);
   await frame.locator('body[data-loaded="three"]').waitFor();
   // The file link in a message opens the editor too; a phone cannot show a downloaded .drawio.
-  await page.locator('.dio-dialog header button').click();
+  await page.locator('.dio-dialog > header button:last-child').click();
   await page.locator('.dio-dialog').waitFor({state:'detached'});
+  assert.equal(await page.evaluate(() => document.getElementById('detail').parentNode.id), 'app');
   const link = '/console/api/files/42/' + 'a'.repeat(32) + '/%E5%9B%B3.drawio';
   await page.evaluate(href => {
     const a = document.createElement('a');

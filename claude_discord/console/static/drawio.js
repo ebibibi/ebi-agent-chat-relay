@@ -164,9 +164,40 @@ window.ConsoleDrawio = (() => {
     const input = h("input", { placeholder: tr("AI に変更を依頼", "Ask AI for a change"), required: true });
     const submit = h("button", { class: "btn", text: tr("送信", "Send") });
     const form = h("form", { onsubmit: comment }, select, input, submit);
+    // The thread beside the diagram is the Console's own detail pane, borrowed
+    // while the dialog is open so replies, live status and polling keep working.
+    const pane = item && document.getElementById("detail");
+    const home = pane && [pane.parentNode, pane.nextSibling];
+    let previous;
+    const side = h("aside", { class: "dio-side", hidden: true, "aria-label": tr("スレッド", "Thread") });
+    const toggle = pane && h("button", { class: "btn", type: "button", "aria-expanded": "false",
+      text: tr("スレッド", "Thread"), onclick: () => showThread(side.hidden) });
+    function showThread(on) {
+      if (!pane) return;
+      // Opened from elsewhere (notes, a family file): show this thread, put the old one back on close.
+      if (on && state.open !== item) { previous ??= [state.open]; openItem(item); }
+      if (on && pane.parentNode !== side) side.append(pane);
+      side.hidden = !on;
+      toggle.setAttribute("aria-expanded", String(on));
+      const msgs = on && document.getElementById("msgs");
+      if (msgs) msgs.scrollTop = msgs.scrollHeight;
+    }
+    // A modal dialog hides what the borrowed pane puts on <body> (toasts, menus,
+    // previews). Lift those into the dialog and hand them back on close.
+    const lifted = new Set();
+    const lift = new MutationObserver(records => {
+      for (const r of records) for (const n of r.addedNodes) {
+        if (n.nodeType !== 1 || n.parentNode !== document.body || n.matches("dialog, iframe, script")) continue;
+        lifted.add(n);
+        dialog.append(n);
+      }
+    });
     const dialog = h("dialog", { class: "dio-dialog", "aria-label": "draw.io" },
-      h("header", {}, info, h("button", { class: "btn", text: tr("閉じる", "Close"), onclick: close })),
-      stage, item ? form : h("span", { text: tr("AI への依頼はスレッドから図を開いてください", "Open from a thread to comment") }));
+      h("header", {}, info, toggle, h("button", { class: "btn", text: tr("閉じる", "Close"), onclick: close })),
+      h("div", { class: "dio-body" },
+        h("div", { class: "dio-main" }, stage,
+          item ? form : h("span", { text: tr("AI への依頼はスレッドから図を開いてください", "Open from a thread to comment") })),
+        side));
     function refresh() {
       document.querySelectorAll(".dio-tile").forEach(btn => {
         if (btn.dataset.diagram === path) btn.dispatchEvent(new Event("diagram-change"));
@@ -198,6 +229,8 @@ window.ConsoleDrawio = (() => {
         await api("/items/" + encodeURIComponent(item) + "/reply", { method: "POST", body: { text } });
         input.value = "";
         info.textContent = tr("依頼を送信しました", "Request sent");
+        showThread(true);
+        setTimeout(() => state.open === item && loadMessages(item), 1500);
       } catch (err) { info.textContent = err.message; }
       finally { submit.disabled = false; }
     }
@@ -261,12 +294,17 @@ window.ConsoleDrawio = (() => {
       window.removeEventListener("beforeunload", beforeUnload);
       disconnect();
       dialog.close();
+      lift.disconnect();
+      for (const n of lifted) if (n.parentNode === dialog) document.body.append(n);
+      if (pane?.parentNode === side) home[0].insertBefore(pane, home[1]);
+      if (previous) { if (previous[0]) openItem(previous[0]); else closeItem(); }
       dialog.remove();
       onClose();
     }
     dialog.oncancel = e => { e.preventDefault(); close(); };
     document.body.append(dialog);
     dialog.showModal();
+    lift.observe(document.body, { childList: true });
     refresh();
   }
   return { open, tile, attachment, enabled };
