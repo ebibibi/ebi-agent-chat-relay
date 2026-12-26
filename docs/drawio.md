@@ -10,8 +10,11 @@ docker run -d --restart unless-stopped --name drawio -p 127.0.0.1:8498:8080 jgra
 Set `CONSOLE_DRAWIO_ORIGIN` on the Console server to the origin only, for example
 `https://diagrams.example.org` or `http://127.0.0.1:8498` for local testing. Restart
 the Console, then enable **Development preview → draw.io diagrams**. No origin
-means no switch. The editor, thumbnails and transitions use draw.io's dark theme to
-match the Console. The editor receives diagram XML, including for thumbnails.
+means no switch. An origin with a path, or `http://` on a host other than
+`localhost` or `127.0.0.1`, is ignored as if it were not set.
+
+The editor, thumbnails and transitions use draw.io's dark theme to match the
+Console. The editor receives diagram XML, including for thumbnails.
 Only use an editor you trust. Do not share Console authentication cookies with it.
 
 Open a delivered .drawio file in a conversation or its deliverables, or follow a
