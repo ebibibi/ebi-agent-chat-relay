@@ -358,8 +358,10 @@ Deadline: before the deletion on 11/17
     ([ADR-0051](adr/0051-let-goals-say-what-needs-the-person.md)).
   - **🎯 Goal tasks** groups active goals' tasks by due date. Overdue work, today,
     the next seven days and later or undated work each have a separate list.
-    Open an owner's preparation thread or mark the owner's work complete. For
-    a pending reply, the agent is asked to check status and draft a reminder.
+    Open an owner's preparation thread. For a pending reply, the agent is asked to
+    check status and draft a reminder. When a task's facts have moved on, **📝 Open the
+    note** shows its note with the task's line marked and the AI beside it: correct the
+    text yourself or say what happened. **✓ Complete** closes any of these tasks.
 - **🤖 Agents at work** (one line each, no progress text) and **✅ Finished today** (a
   candidate with its own card above is not listed again). With **✅ Done hidden**, only
   candidates awaiting confirmation appear in **Finished today**. If none remain to list,
@@ -2004,36 +2006,43 @@ Obsidian reads it) and `![[name.png]]` by the server's link resolution, both ser
 `/workspace/file`; the reading view resolves `![alt](path)` the same way. Syntax colours are a dark
 palette on the Console's variables — CodeMirror's default style is made for a white page.
 
-**Asking the AI about a note.** **🤖 Ask AI** in the viewer opens a request box over the note
-(multi-line; `Ctrl+Enter` / ⌘Enter or **Send**; Escape inside it does not close the viewer). The
-person writes what happened or how the note should change, and `POST /console/api/workspace/note/ask`
-(`path`, `revision` — the one on screen —, `text` up to 4,000 characters) starts a new thread:
+**Talking to the AI about a note.** **🤖 Ask AI** in the viewer opens a conversation beside the
+note: the note on the left, the messages on the right (below the note on a window up to 900 px wide).
+The person writes what happened or how the note should change (`Ctrl+Enter` / ⌘Enter or **Send**;
+files can be pasted, dropped or picked), and `POST /console/api/workspace/note/ask` (`path`,
+`revision` — the one on screen —, `text`, optional `about` and `files`) starts a new thread:
 
 - the person's words are the thread's first message (titled `📝 <note>: <first line>`);
 - beside them, never as their words, the agent gets a `[NOTE CONTEXT]` brief: the vault-relative
   path and file of the note, the revision the person was looking at (and the current one if it has
-  changed since), and the instruction to bring this note up to date, to touch other notes only when
-  the request needs it, and to read the note again right before writing because someone may be
-  editing it;
+  changed since), the line the note was opened for (`about`, quoted), and the instruction to bring
+  this note up to date, to touch other notes only when the request needs it, and to read the note
+  again right before writing because someone may be editing it;
+- the agent is asked to write note edits to the notes folder itself, as the Console's own save does,
+  instead of a separate worktree, and to leave committing to the folder's own saving. An edit
+  delivered through a queue would show up a minute or more later;
 - the thread is pinned to the closest Workspace entry holding the note (project, then context) with
   `workspace_source: "pinned"`, `workspace_reason: "note"`, so it also gets the usual
   `[EBI WORKSPACE CONTEXT]`. A note outside every entry starts an unbound thread.
 
-Which threads a note started is kept in the `note_threads` table (work-item database, created on
-first use). The viewer lists them above the note — running first, at most five — with **↗ Open**
-(`#focus/<id>`) and **Ask more**, which sends a follow-up into that thread (`item` in the same
-request; only a thread this note started is accepted) instead of starting a new one. The box's
-**Send to** menu offers the same choice.
+The pane then shows that thread: its messages, what the agent is doing now, and whether it waits for
+an answer. The next message continues it (`item` in the same request; only a thread this note started
+is accepted). The menu at the top picks another thread of the note or **New conversation**, and
+**↗ Open** (`#focus/<id>`) goes to the full thread, which is also where decision cards and message
+buttons are answered. Which threads a note started is kept in the `note_threads` table (work-item
+database, created on first use). With the pane closed, the viewer lists them above the note —
+running first, at most five — with **↗ Open** and **Continue**.
 
 While the note is open, the viewer polls `GET /console/api/workspace/note/threads?path=…`
-(`revision`, `threads`) every 5 seconds while one of its threads runs or for two minutes after a
-request, every 30 seconds otherwise, and not while the tab is hidden. When the revision changes —
-the agent wrote the note — the viewer reloads it in place, keeping the scroll position. While the
-person is editing, or has typed into the request box, it only says the note changed (a banner with
-**Reload**, or a toast over the editor); saving over it then shows the usual 409 diff.
+(`revision`, `threads`) every 2.5 seconds while one of its threads runs or for two minutes after a
+message, every 30 seconds otherwise, and not while the tab is hidden. When the revision changes —
+whoever wrote the note — the viewer redraws it in place, keeping the scroll position and whatever is
+being typed in the pane. The updated parts are marked in green, and **✨ Show the updated parts**
+goes through them. While the person is editing the note by hand it is not redrawn: the pane says so,
+with **Reload** (a toast if the pane is closed), and saving over it shows the usual 409 diff.
 
-Asking with unsaved edits is refused with "save first": the agent reads the file, so it must see
-what is on screen. An editor without changes is closed and the request box opens.
+Sending with unsaved edits is refused with "save first": the agent reads the file, so it must see
+what is on screen. An editor without changes is closed when the message is sent.
 
 **Notes a thread changed.** Under a conversation, **📝 Notes this thread changed** (folded, read
 when opened) lists the vault notes its session wrote — found in the session transcript like the
@@ -2060,7 +2069,7 @@ Authenticated API routes:
 - `POST /console/api/workspace/handoff` — read the task evidence for a batch of item IDs (`ids`). Before manual completion, the Console shows linked rows, owners, the earliest open deadline and related goals. A Workspace conversation asks the agent to include `<!-- ccdb:ITEM_ID -->` on new or explicitly handed-off task lines. The preview also recognizes a unique task launched from its original note text. Unverified means no matching evidence was found or the preview was unavailable. It does not mean there is no work left. Go back to correct omissions. Automated completion does not show this dialog.
 - `POST /console/api/workspace/run` — start the current open task (`path`, `revision`, `line`).
 - `POST /console/api/workspace/note/ask` — ask the AI about a vault note (`path`, `revision`,
-  `text`; `item`: continue a thread the note started).
+  `text`; `item`: continue a thread the note started; `about`: the line it is about; `files`).
 - `GET /console/api/workspace/note/threads?path=…` — the note's revision and the threads it started.
 
 Mutations use the same authentication and CSRF checks as other Console actions. Workspace
