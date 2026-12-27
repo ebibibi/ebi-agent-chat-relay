@@ -32,6 +32,7 @@ claude_discord/
   collision.py             # File-write tracking + collision rules (pure, clock-injected)
   lounge.py                # AI Lounge prompt builder
   session_turns.py         # Console and Teams turn preparation, resume, and dispatch
+  opening_material.py      # with_opening() — adds a deferred conversation's first post as background
   session_view.py          # Cross-session views for GET /api/sessions (pure merge logic)
   session_slots.py         # Steerable session slot queue (prioritize / defer / pause + auto-resume)
   relay.py                 # RelayGuard + relay prompt wrapper (hop/duplicate/burst limits)
@@ -67,6 +68,7 @@ claude_discord/
     resume_repo.py         # Startup resume CRUD (pending resumes across bot restarts)
     settings_repo.py       # Per-guild settings
     frontend_thread_repo.py  # ThreadKey → where the conversation lives
+    pending_opening_repo.py  # First post of a deferred Teams conversation, kept until its session is saved
     inbox_repo.py          # Thread inbox CRUD (THREAD_INBOX_ENABLED)
   discord_ui/
     status.py              # Emoji reaction manager (debounced)
