@@ -34,7 +34,7 @@ names are replaced on your computer before anything goes to the model, and put b
   cannot run, nothing is sent. [Guide](docs/anonymize-contexts.md).
 - **Know the limits.** Detection can miss names, so add the ones you know to the dictionary. Images,
   PDF files, web search, MCP servers and other backends are off in these conversations; Codex is
-  planned for 6.2. [What it does not protect](docs/anonymization.md#what-it-does-not-protect).
+  planned for 6.2. [What it does not protect](docs/anonymization.md#what-it-does-not-protect-1).
 
 ## New in [6.0](docs/releases/v6.0.0.md)
 

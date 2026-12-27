@@ -161,6 +161,14 @@ curl -X POST http://localhost:8080/api/tasks \
 - `/effort` is **not** pinned. It resolves from the settings of whichever backend the
   task ends up on, so an effort change still reaches pinned tasks.
 
+### Anonymizing a task
+
+Send `"anonymize": true` when you register a task, and its conversations are
+[anonymized](../anonymize-contexts.md). It must be a boolean; anything else is a `400`.
+Leaving it out does not turn anonymization off where a context or the default turns it on.
+`PATCH` does not change it: delete the task and register it again. Only the `claude` backend
+can run anonymized; on any other one the run is refused.
+
 ## Auto-Upgrade
 
 Automatically upgrade the bot when a new release is published:
@@ -223,7 +231,7 @@ uv sync --extra api
 | POST | `/api/schedule` | Schedule a notification |
 | GET | `/api/scheduled` | List pending notifications |
 | DELETE | `/api/scheduled/{id}` | Cancel a notification |
-| POST | `/api/tasks` | Register a scheduled Claude Code task |
+| POST | `/api/tasks` | Register a scheduled Claude Code task; `anonymize: true` [anonymizes its conversations](#anonymizing-a-task) |
 | GET | `/api/tasks` | List registered tasks |
 | DELETE | `/api/tasks/{id}` | Remove a task |
 | PATCH | `/api/tasks/{id}` | Update a task (enable/disable, change schedule, pin backend/model) |
