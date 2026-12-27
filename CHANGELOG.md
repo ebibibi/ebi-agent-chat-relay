@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-21
+Last updated: 2026-12-27
 
 All notable changes to this project will be documented in this file.
 
@@ -9,8 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The close button of an open conversation points right** in the Console while the conversation
+  sits beside the list, so it reads as "close this pane". Full screen on a phone it is still **←**
+  (back). Contributed by @hanaseleb (#2562, #2561).
+- A review card with nothing attached can be answered inside its own thread. It used to show only
+  **Open the thread to check**, which reopened the thread already on screen, so a tap did nothing.
+  Contributed by @hanaseleb (#2563, #2566).
+
+## [6.1.0] - 2026-12-27
+
+The main addition is anonymized conversations. See the [release notes](docs/releases/v6.1.0.md) for
+limits, upgrade and rollback. This version also collects the changes of the 6.0.x releases.
+
 ### Added
 
+- **Anonymize a whole Claude Code conversation** (optional, off by default): a relay on your computer
+  replaces names in everything that goes to the model, including files, command output and tool
+  arguments, and puts them back in the answer. A CPU-only detector finds the names; install it with
+  `ccdb anonymize install`. When it cannot protect a conversation it refuses to run it. Limits and
+  setup: [docs/anonymization.md](docs/anonymization.md) (#2592).
+- **🛡️ Anonymize by context**: turn anonymization on for a context or project once, and every
+  conversation started there is anonymized. The capture box says on or off, and why, before you
+  send; each conversation shows the same and can be switched, also with `/anonymize`. A conversation
+  keeps it when it moves, its children, forks and resumed sessions get it too, and the relay's own
+  model calls (titles, triage and more) follow it. If it cannot run, nothing is sent. Off by default
+  ([guide](docs/anonymize-contexts.md), #2593).
 - **📝 Open the note** on the Secretary's goal tasks shows the task's note with the AI beside it.
   Write what happened ("this is already submitted") and the note is redrawn within seconds of the
   AI's edit, with the updated parts marked, or edit it yourself. **✓ Complete** is now on every goal
@@ -91,12 +116,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **The close button of an open conversation points right** in the Console while the conversation
-  sits beside the list, so it reads as "close this pane". Full screen on a phone it is still **←**
-  (back). Contributed by @hanaseleb (#2562, #2561).
-- A review card with nothing attached can be answered inside its own thread. It used to show only
-  **Open the thread to check**, which reopened the thread already on screen, so a tap did nothing.
-  Contributed by @hanaseleb (#2563, #2566).
+- The anonymization inspector reads all of a long message, not only its first 12,000 characters, and
+  a reply it cannot use counts as "not inspected" instead of "nothing found". With the default
+  policy such a message is not sent (#2585).
 - **Searching past conversations no longer stalls the Console.** Transcripts are read in a process
   of their own, newest first and three searches at a time. With a dozen searches at once on a large
   history, the slowest list refresh went from 15.7 to 0.4 seconds (#2586).

@@ -46,6 +46,7 @@ from claude_code_core.child_env import strip_transport_credentials
 from claude_code_core.row_cache import RowCache
 from claude_code_core.runner import resolve_cli_argv
 
+from .. import anonymize_link, anonymize_policy
 from ..background import BackgroundWorker, repeat
 from ..timestamps import now_timestamp, parse_timestamp
 from .work_repo import DEFAULT_PRIORITY, READINESS_NOW, READINESS_WAITING
@@ -570,6 +571,9 @@ async def stop_process(proc: asyncio.subprocess.Process) -> None:
         await asyncio.wait_for(proc.communicate(), 5)
 
 
+_NO_HOOKS = '{"disableAllHooks": true}'
+
+
 async def ask_model(
     prompt: str,
     *,
@@ -585,36 +589,52 @@ async def ask_model(
     if argv is None:
         logger.warning("console triage: cannot start %s on this platform", command)
         return None
+    args = [
+        *argv,
+        "-p",
+        "--model",
+        model,
+        "--tools",
+        "WebSearch" if web_search else "",
+        *(
+            [
+                "--allowedTools",
+                "WebSearch",
+                "--strict-mcp-config",
+                "--no-session-persistence",
+                "--disable-slash-commands",
+            ]
+            if web_search
+            else []
+        ),
+        *(["--effort", effort] if effort else []),
+        "--setting-sources",
+        "",
+        # The anonymizing relay brings its own settings file and takes no second one. No settings
+        # are loaded above, so there are no hooks to switch off either way.
+        *([] if (await anonymize_policy.own_call()).on else ["--settings", _NO_HOOKS]),
+        "--",
+        prompt,
+    ]
+    try:
+        async with anonymize_link.launching(
+            "claude", args, env={**triage_env(), **(env or {})}, cwd=tempfile.gettempdir()
+        ) as launch:
+            return await _answer(launch, command, timeout)
+    except anonymize_link.AnonymizeUnavailableError as exc:
+        logger.info("console: a model call was not made: %s", exc)
+        return None
+
+
+async def _answer(launch: anonymize_link.Launch, command: str, timeout: float) -> str | None:
+    """Start *launch* and return what it printed, or None on any failure."""
     try:
         proc = await asyncio.create_subprocess_exec(
-            *argv,
-            "-p",
-            "--model",
-            model,
-            "--tools",
-            "WebSearch" if web_search else "",
-            *(
-                [
-                    "--allowedTools",
-                    "WebSearch",
-                    "--strict-mcp-config",
-                    "--no-session-persistence",
-                    "--disable-slash-commands",
-                ]
-                if web_search
-                else []
-            ),
-            *(["--effort", effort] if effort else []),
-            "--setting-sources",
-            "",
-            "--settings",
-            '{"disableAllHooks": true}',
-            "--",
-            prompt,
+            *launch.argv,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env={**triage_env(), **(env or {})},
-            cwd=tempfile.gettempdir(),
+            env=launch.env,
+            cwd=launch.cwd,
             start_new_session=True,
         )
     except (OSError, ValueError) as exc:
@@ -985,7 +1005,10 @@ class Triager(BackgroundWorker):
                 places=places,
                 workspace=workspace if guess else (),
             )
-            result = parse_reply(await self._ask(prompt) or "", now=datetime.now(UTC))
+            listed = [path for path, _ in workspace] if guess else []
+            async with anonymize_policy.deciding_for(item, entries=listed):
+                answer = await self._ask(prompt)
+            result = parse_reply(answer or "", now=datetime.now(UTC))
             if result is None:
                 raise ValueError("no usable answer")
             # A backend-following ask names the model it used for this item.

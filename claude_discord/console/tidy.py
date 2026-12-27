@@ -30,7 +30,7 @@ from typing import Any, Protocol
 
 from claude_code_core.async_tasks import cancel_and_wait
 
-from .. import goal_session
+from .. import anonymize_policy, goal_session
 from ..auto_close import KIND_TIDY, MAX_REASON_CHARS, CloseFacts, CloseVerdict, Closure
 from ..timestamps import now_timestamp
 from .board import item_title
@@ -404,9 +404,10 @@ class ThreadTidy:
         messages = await self._read(item)
         if not any(text.strip() for _, text in messages):
             return {"outcome": UNSURE, "code": "empty"}
-        answer = await ask(
-            build_prompt(item, messages, now=now_timestamp(), newer=newer, lang=lang)
-        )
+        async with anonymize_policy.deciding_for(item):
+            answer = await ask(
+                build_prompt(item, messages, now=now_timestamp(), newer=newer, lang=lang)
+            )
         review = parse_review(answer)
         found = {"reason": review.reason, "left": review.left, "next": review.next_step}
         if review.verdict != CLOSED:

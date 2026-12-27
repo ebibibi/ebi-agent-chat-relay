@@ -8,6 +8,7 @@ import logging
 import time
 from datetime import date, datetime
 
+from .. import anonymize_policy
 from . import goal_schedule as schedule
 from .goal_focus import checkpoint
 
@@ -182,7 +183,9 @@ class Advice:
 
     async def generate(self, ask, key, rows, language):
         try:
-            raw = await ask(key[0], timeout=55)
+            # The goals of every context in one question.
+            with anonymize_policy.undecided():
+                raw = await ask(key[0], timeout=55)
             result = parse(raw, rows)
             if not result:
                 return

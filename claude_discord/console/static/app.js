@@ -267,7 +267,7 @@ async function request(path, { method = "GET", body } = {}) {
   }
   if (!res.ok) {
     // Callers that care (a 409 carrying the current version) read status and data.
-    const err = new Error((data && data.error) || `HTTP ${res.status}`);
+    const err = new Error(window.ConsoleAnonymize?.refused(data) || (data && data.error) || `HTTP ${res.status}`);
     err.status = res.status;
     err.data = data;
     throw err;
@@ -837,6 +837,8 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
   const meta = [];
   const wsTag = window.ConsoleWsBind.badge(item);
   if (wsTag) meta.push(wsTag);
+  const anonTag = window.ConsoleAnonymize.badge(item);
+  if (anonTag) meta.push(anonTag);
   const familyTag = family && depth > 1 ? h('span', {class:'tag', text:`↳ ${state.byId.get(item.parent_id)?.title || item.parent_id}`}) : null;
   if (familyTag) meta.push(familyTag);
   // In Recent, name the list the item lives in now, unless its status already says so.
@@ -1042,6 +1044,7 @@ function headParts(item) {
   const ready = window.ConsoleFocus.readyToggle(item);
   if (ready) parts.push(ready);
   parts.push(window.ConsoleWsBind.control(item));
+  parts.push(window.ConsoleAnonymize.control(item));
   // Tool calls and status lines: one click away, never folded into the drawer.
   if (item.thread_id) parts.push(activityToggle());
   parts.push(h("button", { class: "btn d-more" + (state.drawerOpen ? " on" : ""), type: "button",
@@ -1148,13 +1151,16 @@ function grow(box) {
   box.style.height = `${box.scrollHeight + 2}px`;
 }
 
+// What a message says on this page: a refusal the relay posted is worded in the page's language.
+const wording = (m) => (m.is_bot && window.ConsoleAnonymize?.posted(m.content)) || m.content;
+
 function messageNode(m) {
   const kind = m.kind || (m.is_bot ? "agent" : "human");
   const body = h("div", { class: "body md" });
   const sent = window.ConsoleWsPane.splitMessage(m.content);
   const md = (text) => window.ConsoleNotes.linkify(MD.render(text));
   if (sent) body.append(md(sent.text), window.ConsoleWsPane.sentNote(sent));
-  else if (m.content) body.append(md(m.content + (m.truncated ? " …" : "")));
+  else if (m.content) body.append(md(wording(m) + (m.truncated ? " …" : "")));
   for (const e of m.embeds || []) {
     const card = h("div", { class: "embed" });
     if (e.color != null) card.style.borderLeftColor = `#${e.color.toString(16).padStart(6, "0")}`;
@@ -1224,7 +1230,7 @@ function chatImage(a) {
 // selection inside them alone and nothing above the reader changes height. Rebuilding every
 // node dropped the thumbnails until they loaded again: the text jumped and came back.
 function messageKey(m, background) {
-  return JSON.stringify([m.kind, m.is_bot, m.author, m.model, m.created_at, m.content, m.truncated,
+  return JSON.stringify([m.kind, m.is_bot, m.author, m.model, m.created_at, wording(m), m.truncated,
     m.embeds, m.attachments, m.actions, background]);
 }
 function syncMessages(container, shown, background) {
@@ -1565,7 +1571,7 @@ document.addEventListener("focusin", e => {
   }
 });
 document.addEventListener("click", e => {
-  if (!e.target.closest?.("#capture,#workspace-capture")) {
+  if (!e.target.closest?.("#capture,#workspace-capture,#anonymize-capture,.anon-pop")) {
     document.querySelector(".goal-writing")?.classList.remove("goal-writing");
   }
 });
@@ -1620,6 +1626,8 @@ async function capture(text) {
     if ($("capture-pin").checked) body.pinned = true;
     const workspacePath = window.ConsoleWorkspace?.path();
     if (workspacePath) body.workspace_path = workspacePath;
+    const anonymize = window.ConsoleAnonymize?.chosen() ?? null;
+    if (anonymize !== null) body.anonymize = anonymize;
     const note = first.trim().length > 200 ? text : rest.join("\n").trim();
     if (note) body.note = note;
     const files = window.ConsolePaste.ready(CAPTURE);
@@ -1642,6 +1650,7 @@ async function capture(text) {
     accepted = true;
     // A Workspace picked for this capture applies to it only; the next one starts unresolved.
     window.ConsoleWorkspace?.consumed();
+    window.ConsoleAnonymize?.consumed();
     window.ConsolePaste.clear(CAPTURE);
     // The pin is for this request only, like the Workspace pick.
     $("capture-pin").checked = false;
@@ -1655,7 +1664,7 @@ async function capture(text) {
       renderList();
       revealSelection();
     }
-    toast(data.start_error || (started ? T.started : T.captured));
+    toast(window.ConsoleAnonymize?.refused(data) || data.start_error || (started ? T.started : T.captured));
     return true;
   } catch (err) { toast(err.message); return accepted; }
   finally { setCapturePending(false); }
@@ -1690,7 +1699,7 @@ function showLogin() {
   window.ConsoleTiming?.skip();
   // Startup requests that got a 401 are not retried by refresh(), so the Workspace nav is
   // loaded again here; without it the button stays hidden until the page is reloaded.
-  window.ConsoleAuth.showLogin(() => { window.ConsoleWorkspace.load(); return refresh(); });
+  window.ConsoleAuth.showLogin(() => { window.ConsoleWorkspace.load(); window.ConsoleAnonymize.load(); return refresh(); });
 }
 function showHelp(show) {
   $("help").dataset.mode = "help";
@@ -1840,5 +1849,6 @@ readHash();
 wire();
 window.ConsoleLinks.wire();
 window.ConsoleWorkspace.load();
+window.ConsoleAnonymize.load();
 render();
 refresh().then(() => { if (state.open) openItem(state.open); });

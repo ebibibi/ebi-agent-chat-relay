@@ -32,6 +32,7 @@ from typing import Any
 from claude_code_core import sqlite_pool
 from claude_code_core.async_tasks import map_limited
 
+from .. import anonymize_policy
 from ..background import BackgroundWorker, repeat
 from ..timestamps import now_timestamp, parse_timestamp
 from .goals import chosen_goal
@@ -313,7 +314,10 @@ class PlacementBackfill(BackgroundWorker):
                 context=context,
                 first=projects_under(context, kinds) if context else (),
             )
-            answer = parse_answer(await self._ask(prompt) or "")
+            listed = [path for path, _ in workspace]
+            async with anonymize_policy.deciding_for(item, entries=listed):
+                raw = await self._ask(prompt)
+            answer = parse_answer(raw or "")
             if answer is None:
                 raise ValueError("no usable answer")
             target, confidence = answer

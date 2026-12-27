@@ -40,6 +40,7 @@ from typing import Any
 
 from .cli_process import _UNSET, SinglePromptProcess, TurnUsage
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
+from .privacy import anonymization_refusal
 from .types import TOOL_CATEGORIES, ImageData, MessageType, StreamEvent, ToolCategory, ToolUseEvent
 
 logger = logging.getLogger(__name__)
@@ -310,6 +311,9 @@ class AntigravityRunner(SinglePromptProcess):
         self, prompt: str, session_id: str | None = None
     ) -> AsyncGenerator[StreamEvent, None]:
         """Run agy for one turn and yield stream events."""
+        if refused := anonymization_refusal(self, BACKEND_NAME):
+            yield refused
+            return
         if self.allowed_tools and self._self_approves():
             yield StreamEvent(
                 raw={}, message_type=MessageType.RESULT, is_complete=True, error=ALLOWLIST_REFUSAL

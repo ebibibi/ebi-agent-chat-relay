@@ -97,7 +97,7 @@ async def test_each_backend_runs_once(env, on, monkeypatch):
     claude, codex = AsyncMock(return_value="c"), AsyncMock(return_value="x")
     runs = []
 
-    async def run_once(argv, stdin, env_):
+    async def run_once(argv, stdin, env_, **_):
         runs.append((argv, stdin))
         if argv[0] == "agy":
             lines = [

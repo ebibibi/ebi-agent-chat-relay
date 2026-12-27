@@ -14,6 +14,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from claude_discord.cogs._run_helper import _refuse_turn
+from claude_discord.cogs.run_config import RunConfig
 from claude_discord.opening_material import MAX_OPENING_CHARS, with_opening
 from tests.parity_rigs import ConsoleRig, build_rig
 
@@ -90,6 +92,21 @@ class TestConsole:
         key = await _deferred(rig)
         rig.host._run_session = AsyncMock(side_effect=RuntimeError("no CLI"))
         await rig.host.reply(key, "Go ahead", "owner", brief="[BRIEF]")
+        await rig.drain()
+        rig.host._run_session = rig.record_run
+        await rig.reply(key, "Try again")
+        assert SEED in rig.turns[0].prompt
+
+    async def test_a_retry_after_a_refused_anonymized_turn_still_carries_it(
+        self, rig: ConsoleRig
+    ) -> None:
+        key = await _deferred(rig)
+
+        async def refuse(config: RunConfig) -> None:
+            await _refuse_turn(config, "The detector is not installed.")
+
+        rig.host._run_session = refuse
+        await rig.reply(key, "Go ahead")
         await rig.drain()
         rig.host._run_session = rig.record_run
         await rig.reply(key, "Try again")

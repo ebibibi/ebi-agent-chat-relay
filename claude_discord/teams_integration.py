@@ -19,6 +19,7 @@ from claude_code_core.attention import HumanActivity
 from claude_code_core.attention_repo import AttentionRecorder
 from claude_code_core.frontend import ConversationSurface, SessionFrontend, ThreadKey
 
+from . import anonymize_policy
 from .cogs._run_helper import run_claude_with_config
 from .cogs.run_config import RunConfig
 from .commands import TEAMS, CommandContext, CommandRegistry, default_registry
@@ -367,6 +368,7 @@ class TeamsSessionHost(SessionTurns):
             if self._labels is not None:
                 await self._labels.set(key, name)
             await self._pin_child_ai(key, ai, parent_thread_id)
+            await anonymize_policy.carry(parent_thread_id, key, anonymize_policy.SOURCE_PARENT)
             await surface.send_text(prompt)
             if not auto_start and self._openings is not None:
                 post = prompt

@@ -16,14 +16,22 @@ guards against is a real name leaving the machine.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
+import unicodedata
 from dataclasses import dataclass
 
-from .local_llm import TRANSPORT_ERRORS, chat_json, extract_json_object
+from .local_llm import OLLAMA, TRANSPORT_ERRORS, chat_json, extract_json_object
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["LocalLlmInspector", "InspectionResult", "Suspect"]
+
+# Longer than any name worth finding, so one that straddles a cut is whole in a piece.
+PIECE_OVERLAP = 200
+
+# Stand-alone voicing marks, which NFKC turns into a space plus a mark.
+_VOICING = {"\uff9e": "\u3099", "\uff9f": "\u309a", "\u309b": "\u3099", "\u309c": "\u309a"}
 
 _SYSTEM_PROMPT = (
     "You are a privacy leak detector. You are given text that has ALREADY been "
@@ -73,7 +81,7 @@ class InspectionResult:
 
 
 class LocalLlmInspector:
-    """Calls a local Ollama-compatible model to find replacement misses."""
+    """Asks a model the operator runs to find replacement misses."""
 
     def __init__(
         self,
@@ -82,60 +90,137 @@ class LocalLlmInspector:
         model: str = "qwen3:4b",
         timeout_seconds: float = 30.0,
         max_chars: int = 12000,
+        api: str = OLLAMA,
+        api_key: str | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout_seconds = timeout_seconds
         self.max_chars = max_chars
+        self.api = api
+        self._api_key = api_key
 
     async def inspect(self, text: str) -> InspectionResult:
-        """Inspect ``text``; never raises — failures come back as ``available=False``."""
+        """Inspect all of ``text``; never raises — failures come back as ``available=False``.
+
+        Text longer than the model's budget goes out in overlapping pieces. One
+        piece that could not be read makes the whole result unavailable: a
+        partial inspection that says "clean" is the leak this class guards against.
+        """
         if not text.strip():
             return InspectionResult(model=self.model)
-        try:
-            raw = await chat_json(
-                base_url=self.base_url,
-                model=self.model,
-                system=_SYSTEM_PROMPT,
-                user=text,
-                timeout_seconds=self.timeout_seconds,
-                max_chars=self.max_chars,
-            )
-        except TRANSPORT_ERRORS as exc:
-            logger.warning("Local inspector unreachable at %s: %s", self.base_url, exc)
-            return InspectionResult(available=False, error=str(exc), model=self.model)
-        except Exception as exc:  # noqa: BLE001 - inspector must never break a run
-            logger.exception("Local inspector failed")
-            return InspectionResult(available=False, error=str(exc), model=self.model)
-
-        suspects = _parse_suspects(raw)
-        # Hallucination guard: a suspect that does not literally occur in the
-        # text is the model inventing work for a human. Drop it.
-        present = tuple(s for s in suspects if s.value and s.value in text)
-        dropped = len(suspects) - len(present)
+        found: dict[str, Suspect] = {}
+        folded = _folded(text)
+        dropped = 0
+        for piece in overlapping_pieces(text, self.max_chars):
+            try:
+                raw = await chat_json(
+                    base_url=self.base_url,
+                    model=self.model,
+                    system=_SYSTEM_PROMPT,
+                    user=piece,
+                    timeout_seconds=self.timeout_seconds,
+                    max_chars=self.max_chars,
+                    api=self.api,
+                    api_key=self._api_key,
+                )
+            except TRANSPORT_ERRORS as exc:
+                logger.warning("Local inspector unreachable at %s: %s", self.base_url, exc)
+                return self._unavailable(str(exc))
+            except Exception as exc:  # noqa: BLE001 - inspector must never break a run
+                logger.exception("Local inspector failed")
+                return self._unavailable(str(exc))
+            suspects = _parse_suspects(raw)
+            if suspects is None:
+                logger.warning("Local inspector %s returned an unusable reply", self.model)
+                return self._unavailable("the inspector's reply was not a list of suspects")
+            for suspect in suspects:
+                # Hallucination guard: a suspect that does not occur in the text
+                # is the model inventing work for a human. Drop it. One that is
+                # only spelled differently is real, and is reported as written.
+                spellings = _find_folded(suspect.value, text, folded)
+                for spelling in spellings:
+                    found.setdefault(spelling, dataclasses.replace(suspect, value=spelling))
+                dropped += not spellings
         if dropped:
             logger.info("Inspector proposed %d suspect(s) absent from the text", dropped)
-        return InspectionResult(suspects=present, model=self.model)
+        return InspectionResult(suspects=tuple(found.values()), model=self.model)
+
+    def _unavailable(self, error: str) -> InspectionResult:
+        return InspectionResult(available=False, error=error, model=self.model)
 
 
-def _parse_suspects(raw: str) -> tuple[Suspect, ...]:
-    """Parse the model's JSON reply, tolerating fenced or padded output."""
+def overlapping_pieces(text: str, size: int) -> list[str]:
+    """``text`` in pieces of at most ``size``, each repeating the end of the last.
+
+    The overlap is what keeps a name that straddles a cut whole in one piece.
+    """
+    if len(text) <= size:
+        return [text]
+    overlap = min(PIECE_OVERLAP, size // 4)
+    return [text[i : i + size] for i in range(0, len(text) - overlap, size - overlap)]
+
+
+def find_as_written(value: str, text: str) -> tuple[str, ...]:
+    """Every spelling of ``value`` in ``text``, ignoring case, width and spacing."""
+    return _find_folded(value, text, _folded(text))
+
+
+def _find_folded(value: str, text: str, folded: list[tuple[str, int]]) -> tuple[str, ...]:
+    wanted = "".join(char for char, _ in _folded(value))
+    if not wanted:
+        return ()
+    haystack = "".join(char for char, _ in folded)
+    spellings: dict[str, None] = {}
+    start = haystack.find(wanted)
+    while start != -1:
+        first, last = folded[start][1], folded[start + len(wanted) - 1][1]
+        end = last + 1
+        while end < len(text) and unicodedata.combining(text[end]):
+            end += 1
+        spellings[text[first:end]] = None
+        start = haystack.find(wanted, start + 1)
+    return tuple(spellings)
+
+
+def _folded(text: str) -> list[tuple[str, int]]:
+    """Comparable characters of ``text``, each with its position in ``text``.
+
+    Fully decomposed, so a composed letter, a decomposed one and a half-width
+    kana with its separate voicing mark all compare equal.
+    """
+    return [
+        (char, index)
+        for index, original in enumerate(text)
+        for char in unicodedata.normalize(
+            "NFKD", unicodedata.normalize("NFKC", _VOICING.get(original, original)).casefold()
+        )
+        if not char.isspace()
+    ]
+
+
+def _parse_suspects(raw: str) -> tuple[Suspect, ...] | None:
+    """Parse the model's JSON reply, tolerating fenced or padded output.
+
+    ``None`` means the reply says nothing about the text, which is not the same
+    as an empty list and must not be reported as one.
+    """
     data = extract_json_object(raw)
-    if data is None:
-        return ()
-    entries = data.get("suspects")
+    entries = data.get("suspects") if data is not None else None
     if not isinstance(entries, list):
-        return ()
+        return None
     suspects: list[Suspect] = []
     for entry in entries:
         if isinstance(entry, str):
             suspects.append(Suspect(value=entry.strip()))
-        elif isinstance(entry, dict):
+        elif isinstance(entry, dict) and isinstance(entry.get("value"), str):
             suspects.append(
                 Suspect(
-                    value=str(entry.get("value", "")).strip(),
+                    value=entry["value"].strip(),
                     kind=str(entry.get("kind", "")).strip(),
                     reason=str(entry.get("reason", "")).strip(),
                 )
             )
+        else:
+            return None
     return tuple(s for s in suspects if s.value)

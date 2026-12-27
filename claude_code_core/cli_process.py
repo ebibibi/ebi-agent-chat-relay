@@ -65,6 +65,10 @@ class SinglePromptProcess:
 
     execution_mode: str | None = None
     execution_served: str | None = None
+    #: Anonymize the whole session (:mod:`.privacy.session`). A backend that cannot
+    #: refuses the turn. The namespace keeps one customer's names apart from another's.
+    anonymize: bool = False
+    anonymize_namespace: str | None = None
 
     command: str
     model: str | None

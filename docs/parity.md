@@ -18,7 +18,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 49 | 58 | 45 |
+| ✅ works | 50 | 59 | 46 |
 | ❌ gap | 10 | 1 | 13 |
 | ➖ n/a | 0 | 0 | 1 |
 
@@ -118,6 +118,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Go back to an earlier point (`/rewind`) | ✅ | ✅ | ✅ |
 | Branch the conversation into a new one (`/fork`) | ✅ | ✅ | ✅ |
 | Choose where the agent runs (execution environment) (`/sandbox`) | ✅ | ✅ | ✅ |
+| Hide real names from the model, per context or per conversation (`/anonymize`) | ✅ | ✅ | ✅ |
 | Manage the local model runtime (Ollama) (`/model install`, `/ollama status`, `/ollama list`, `/ollama ps`, `/ollama show`, `/ollama pull`, `/ollama rm`, `/ollama use`) | ✅ | ✅ | ✅ |
 | Show or change the allowed tools (`/tools-show`, `/tools-set`, `/tools-reset`) | ✅ | ✅ | ✅ |
 | Import CLI sessions and change sync settings (`/sync-sessions`, `/sync-settings`) | ✅ | ✅ | ✅ |
