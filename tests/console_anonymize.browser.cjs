@@ -245,6 +245,13 @@ test('phone: the small button is an icon, and the capture options never sit unde
     return options.some((o) => buttons.some((b) => o.left < b.right && b.left < o.right && o.top < b.bottom && b.top < o.bottom));
   });
   assert.equal(overlaps, false);
+  // 📎, 🌙 and 🛡️ sit side by side: one size of box and of glyph.
+  const sizes = await page.evaluate(() => ['.capture .attach', '.capture .night', '#anonymize-small'].map((q) => {
+    const el = document.querySelector(q);
+    const r = el.getBoundingClientRect();
+    return `${Math.round(r.width)}x${Math.round(r.height)} ${getComputedStyle(el).fontSize}`;
+  }));
+  assert.deepEqual(new Set(sizes).size, 1, sizes.join(' / '));
   await noOverflow(page);
   await shot(page, 'phone-11-capture-row');
 });
