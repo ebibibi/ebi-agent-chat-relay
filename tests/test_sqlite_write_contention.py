@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
-import threading
 import time
 from collections.abc import Awaitable, Callable
 from functools import partial
@@ -13,7 +12,7 @@ from pathlib import Path
 import aiosqlite
 import pytest
 
-from claude_code_core import sqlite_pool, transcript_search
+from claude_code_core import sqlite_pool
 from claude_code_core.frontend import ActivitySpec
 from claude_discord.console.conversations import ConversationRepository
 from claude_discord.console.surface import ConsoleSurface
@@ -124,20 +123,3 @@ async def test_run_transaction_rolls_back_when_the_work_fails(db_path: str) -> N
     rows = await sqlite_pool.fetch_tuples(db_path, "SELECT name FROM console_conversations")
     assert rows == [("one",)]
     await sqlite_pool.execute_write(db_path, "UPDATE console_conversations SET name = 'kept'")
-
-
-async def test_transcripts_are_read_off_the_event_loop(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (tmp_path / f"{'a' * 8}-0000-0000-0000-{'b' * 12}.jsonl").write_text("{}\n")
-    threads: list[int] = []
-
-    def scan(path: str, query: str) -> str:
-        threads.append(threading.get_ident())
-        return "snippet"
-
-    monkeypatch.setattr(transcript_search, "scan_file_for_query", scan)
-    hits = await transcript_search.search_transcripts(str(tmp_path), "x", use_grep=False)
-
-    assert [h.snippet for h in hits] == ["snippet"]
-    assert threads and threading.get_ident() not in threads

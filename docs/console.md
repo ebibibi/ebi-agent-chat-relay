@@ -1582,6 +1582,8 @@ cache (up to 50 threads), so opening it survives the next refresh. Unrelated CLI
 are not exposed. Discord messages without a local Claude transcript, such as unrecorded chat
 or another backend's Discord history, are not covered; Console-owned conversations are covered
 regardless of backend. Results are capped at 50; use a more specific phrase for broad searches.
+Transcripts are searched in a process of their own, newest first and three searches at a time
+([ADR-0054](adr/0054-search-transcripts-in-a-process-of-their-own.md)).
 A timed-out transcript scan shows a partial-results notice. `GET /console/api/search?q=…`
 is authenticated and accepts a literal query of 1–500 characters.
 

@@ -91,6 +91,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Searching past conversations no longer stalls the Console.** Transcripts are read in a process
+  of their own, newest first and three searches at a time. With a dozen searches at once on a large
+  history, the slowest list refresh went from 15.7 to 0.4 seconds (#2586).
 - **A press always answers at once** in the Console: a ring where it landed, a line naming the
   button while its request is open, and a failure that stays readable. Pin, priority and similar
   changes show immediately and are put back if refused. A list refresh that arrived between press
