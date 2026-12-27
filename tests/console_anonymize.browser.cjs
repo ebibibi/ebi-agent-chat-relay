@@ -227,3 +227,24 @@ test('without Ebi Workspace: the default and one conversation at a time', {timeo
   assert.deepEqual(s.changes.at(-1), {default:true});
   await shot(page, 'pc-10-without-workspace');
 });
+
+test('phone: the small button is an icon, and the capture options never sit under the buttons', {timeout:30000}, async t => {
+  const {page, s} = await openConsole(t, {width:390, height:844, workspace:false});
+  s.items.t1 = {on:false,source:'default',path:null,late:false};
+  await page.evaluate(() => window.ConsoleAnonymize.load());
+  await page.locator('#capture-input').click();
+  await page.locator('#capture-input').fill('https://example.com/a-fairly-long-address/');
+  const small = page.getByRole('button', {name:'匿名モード: オフ'});
+  await small.waitFor();
+  assert.equal((await small.textContent()).trim(), '🛡️');
+  const overlaps = await page.evaluate(() => {
+    const box = (el) => el.getBoundingClientRect();
+    const options = [...document.querySelectorAll('.capture .capture-options .autostart')].map(box);
+    const buttons = [...document.querySelector('.capture .capture-actions').children]
+      .filter((el) => !el.classList.contains('capture-options') && el.offsetParent).map(box);
+    return options.some((o) => buttons.some((b) => o.left < b.right && b.left < o.right && o.top < b.bottom && b.top < o.bottom));
+  });
+  assert.equal(overlaps, false);
+  await noOverflow(page);
+  await shot(page, 'phone-11-capture-row');
+});

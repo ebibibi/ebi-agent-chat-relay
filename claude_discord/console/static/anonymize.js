@@ -160,7 +160,9 @@ window.ConsoleAnonymize = (() => {
     const full = data.available && (inUse() || choice !== null || Boolean(preview?.on));
     line.hidden = !full;
     small.hidden = !data.available || full;
-    small.textContent = `🛡️ ${l.name}: ${l.off}`;
+    // An icon only: the row beside it already holds the options, 📎, 🌙 and Send on a phone.
+    small.textContent = "🛡️";
+    small.title = small.ariaLabel = `${l.name}: ${l.off}`;
     line.className = "workspace-capture anon-capture" + (value?.on ? " on" : "") + (value?.on && !value.relay.ok ? " bad" : "");
     if (!full) return;
     line.replaceChildren(...[
