@@ -24,6 +24,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from . import anonymize_policy
 from .lounge import format_lounge_messages
 
 if TYPE_CHECKING:
@@ -119,13 +120,14 @@ async def build_turn_context(
     sections: list[str] = []
     new_seen = _Seen(last_lounge_id=seen.last_lounge_id, sessions=seen.sessions)
 
-    lounge = await _lounge_section(config, seen, full)
+    hidden = await anonymize_policy.hidden_from(thread_key)
+    lounge = await _lounge_section(config, seen, full, hidden)
     if lounge is not None:
         text, new_seen.last_lounge_id = lounge
         if text:
             sections.append(text)
 
-    sessions = _sessions_section(config, seen, full)
+    sessions = _sessions_section(config, seen, full, hidden)
     if sessions is not None:
         text, new_seen.sessions = sessions
         if text:
@@ -148,7 +150,7 @@ async def build_turn_context(
 
 
 async def _lounge_section(
-    config: RunConfig, seen: _Seen, full: bool
+    config: RunConfig, seen: _Seen, full: bool, hidden: frozenset[int] = frozenset()
 ) -> tuple[str, int | None] | None:
     """Lounge posts to show and the newest id shown; None when the lounge is off or failed."""
     if config.lounge_repo is None:
@@ -166,6 +168,8 @@ async def _lounge_section(
         after = seen.last_lounge_id if seen.last_lounge_id is not None else -1
         shown = [m for m in recent if m.id > after]
         header = "New AI Lounge messages since your last turn:"
+    # An anonymized session's post holds real names: its agent works with them locally.
+    shown = [m for m in shown if m.thread_id not in hidden]
     if not shown:
         text = "AI Lounge: no messages yet." if full else ""
         return text, newest
@@ -173,7 +177,9 @@ async def _lounge_section(
     return "\n".join([header, *lines]), newest
 
 
-def _sessions_section(config: RunConfig, seen: _Seen, full: bool) -> tuple[str, _SessionKey] | None:
+def _sessions_section(
+    config: RunConfig, seen: _Seen, full: bool, hidden: frozenset[int] = frozenset()
+) -> tuple[str, _SessionKey] | None:
     """The other-sessions list when it is new or changed; None without a registry.
 
     Membership and directories decide "changed": another session's description
@@ -187,7 +193,7 @@ def _sessions_section(config: RunConfig, seen: _Seen, full: bool) -> tuple[str, 
     key: _SessionKey = frozenset((s.thread_id, s.working_dir) for s in others)
     if not full and key == seen.sessions:
         return "", key
-    notice = registry.build_other_sessions_notice(thread_key).strip()
+    notice = registry.build_other_sessions_notice(thread_key, hidden=hidden).strip()
     if notice:
         return notice, key
     return ("" if full else "No other AI sessions are active right now."), key

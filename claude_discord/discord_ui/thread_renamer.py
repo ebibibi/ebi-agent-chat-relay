@@ -24,6 +24,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+from .. import anonymize_link
+
 logger = logging.getLogger(__name__)
 
 _PROMPT_TEMPLATE = """\
@@ -168,21 +170,28 @@ async def _ask_for_a_line(
     Prompt is passed as a direct argument to the binary (no shell, no injection
     risk). Returns None on timeout, non-zero exit, empty output or any error.
     """
+    # What follows "--" is never an option. The prompt is a fixed template with the text
+    # interpolated into its middle, but the separator is not optional for that reason: it is
+    # what makes "could this argument ever start with a dash?" a question nobody has to
+    # re-answer when the template changes.
+    argv = [claude_command, "-p", "--model", "haiku", "--", prompt]
+    try:
+        async with anonymize_link.launching("claude", argv, env=env) as launch:
+            return await _first_line(launch)
+    except anonymize_link.AnonymizeUnavailableError as exc:
+        logger.info("thread title not suggested: %s", exc)
+        return None
+
+
+async def _first_line(launch: anonymize_link.Launch) -> str | None:
+    """Start *launch* and return the first meaningful line of its answer."""
     try:
         proc = await asyncio.create_subprocess_exec(
-            claude_command,
-            "-p",
-            "--model",
-            "haiku",
-            # The prompt is a fixed template with the text interpolated into its
-            # middle, but the separator is not optional for that reason: it is
-            # what makes "could this argument ever start with a dash?" a
-            # question nobody has to re-answer when the template changes.
-            "--",
-            prompt,
+            *launch.argv,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env=env,
+            env=launch.env,
+            cwd=launch.cwd,
         )
         try:
             stdout, _stderr = await asyncio.wait_for(proc.communicate(), timeout=_TIMEOUT_SECONDS)

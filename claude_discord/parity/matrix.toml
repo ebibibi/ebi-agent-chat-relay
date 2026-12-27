@@ -508,6 +508,17 @@ console = { status = "yes", via = "/sandbox" }
 teams = { status = "yes", via = "/sandbox (privileged: CCDB_TEAMS_ALLOWED_USER_IDS)" }
 
 [[capability]]
+id = "anonymize"
+title = "Hide real names from the model, per context or per conversation"
+area = "command"
+discord_commands = ["anonymize"]
+console_commands = ["anonymize"]
+teams_commands = ["anonymize"]
+discord = { status = "yes", via = "/anonymize; a context's choice applies by itself" }
+console = { status = "yes", via = "the 🛡️ control beside the context, or /anonymize" }
+teams = { status = "yes", via = "/anonymize (privileged: CCDB_TEAMS_ALLOWED_USER_IDS); a context's choice applies by itself" }
+
+[[capability]]
 id = "ollama"
 title = "Manage the local model runtime (Ollama)"
 area = "command"

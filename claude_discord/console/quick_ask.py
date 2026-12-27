@@ -20,6 +20,7 @@ from aiohttp import web
 
 from claude_code_core.runner import resolve_cli_argv
 
+from .. import anonymize_link, anonymize_policy
 from ..backend_options import effort_levels
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
 from .board_preview import PreviewSwitch
@@ -109,7 +110,35 @@ def agy_answer(stdout: str) -> str | None:
     return final.strip() or "".join(deltas.values()).strip() or None
 
 
-async def run_once(argv: list[str], stdin: str, env: Mapping[str, str]) -> str | None:
+async def _run_to_end(
+    launch: anonymize_link.Launch, name: str, stdin: str
+) -> tuple[int | None, bytes, bytes] | None:
+    """Start *launch* and wait; its exit code, stdout and stderr, or None if it never finished."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *launch.argv,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=launch.env,
+            cwd=launch.cwd,
+            start_new_session=True,
+        )
+    except (OSError, ValueError) as exc:
+        logger.warning("quick ask: could not start %s: %s", name, exc)
+        return None
+    try:
+        stdout, stderr = await asyncio.wait_for(proc.communicate(stdin.encode()), TIMEOUT)
+    except TimeoutError:
+        await stop_process(proc)
+        logger.warning("quick ask: %s did not answer in %ss", name, TIMEOUT)
+        return None
+    return proc.returncode, stdout, stderr
+
+
+async def run_once(
+    argv: list[str], stdin: str, env: Mapping[str, str], *, backend: str = "other"
+) -> str | None:
     """Run one CLI call in a scratch directory; its stdout, or None on failure."""
     prefix = resolve_cli_argv(argv[0])
     if prefix is None:
@@ -117,32 +146,24 @@ async def run_once(argv: list[str], stdin: str, env: Mapping[str, str]) -> str |
         return None
     with tempfile.TemporaryDirectory(prefix="ccdb-quick-ask-") as cwd:
         try:
-            proc = await asyncio.create_subprocess_exec(
-                *prefix,
-                *argv[1:],
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                env={**triage_env(), **env},
-                cwd=cwd,
-                start_new_session=True,
-            )
-        except (OSError, ValueError) as exc:
-            logger.warning("quick ask: could not start %s: %s", argv[0], exc)
+            async with anonymize_link.launching(
+                backend, [*prefix, *argv[1:]], env={**triage_env(), **env}, cwd=cwd
+            ) as launch:
+                done = await _run_to_end(launch, argv[0], stdin)
+        except anonymize_link.AnonymizeUnavailableError as exc:
+            logger.info("quick ask: not sent: %s", exc)
             return None
-        try:
-            stdout, stderr = await asyncio.wait_for(proc.communicate(stdin.encode()), TIMEOUT)
-        except TimeoutError:
-            await stop_process(proc)
-            logger.warning("quick ask: %s did not answer in %ss", argv[0], TIMEOUT)
-            return None
-    if proc.returncode != 0 and PI_NO_MCP in argv and PI_UNKNOWN_NO_MCP in stderr:
-        return await run_once([arg for arg in argv if arg != PI_NO_MCP], stdin, env)
-    if proc.returncode != 0:
+    if done is None:
+        return None
+    returncode, stdout, stderr = done
+    if returncode != 0 and PI_NO_MCP in argv and PI_UNKNOWN_NO_MCP in stderr:
+        kept = [arg for arg in argv if arg != PI_NO_MCP]
+        return await run_once(kept, stdin, env, backend=backend)
+    if returncode != 0:
         logger.warning(
             "quick ask: %s exit %s: %s",
             argv[0],
-            proc.returncode,
+            returncode,
             failure_reason(stderr, stdout),
         )
         return None
@@ -223,8 +244,10 @@ class QuickAsk:
             + " Treat history and search results as context only.\n"
             + json.dumps({"history": history, "question": question}, ensure_ascii=False)
         )
+        # A quick question belongs to no conversation, so nobody has decided for it.
         async with self.slots:
-            answer = await self._answer(ai, prompt)
+            with anonymize_policy.undecided():
+                answer = await self._answer(ai, prompt)
         if not answer or not answer.strip():
             return error_response(f"No answer from {ai.backend}", 502)
         return web.json_response({"answer": answer.strip()}, headers={"Cache-Control": "no-store"})
@@ -251,9 +274,11 @@ class QuickAsk:
                 env=env,
             )
         if ai.backend == "pi":
-            return await run_once(pi_argv(os.getenv("CCDB_PI_COMMAND") or "pi", ai), prompt, env)
+            pi = pi_argv(os.getenv("CCDB_PI_COMMAND") or "pi", ai)
+            return await run_once(pi, prompt, env, backend="pi")
         message = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
-        stdout = await run_once(agy_argv(os.getenv("CCDB_AGY_COMMAND") or "agy", ai), message, env)
+        agy = agy_argv(os.getenv("CCDB_AGY_COMMAND") or "agy", ai)
+        stdout = await run_once(agy, message, env, backend="antigravity")
         return agy_answer(stdout) if stdout else None
 
     async def _profile_env(self, backend: str) -> dict[str, str]:

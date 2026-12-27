@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arguments, and puts them back in the answer. A CPU-only detector finds the names; install it with
   `ccdb anonymize install`. When it cannot protect a conversation it refuses to run it. Limits and
   setup: [docs/anonymization.md](docs/anonymization.md) (#2592).
+- **🛡️ Anonymize by context**: turn anonymization on for a context or project once, and every
+  conversation started there is anonymized. The capture box says on or off, and why, before you
+  send; each conversation shows the same and can be switched, also with `/anonymize`. A conversation
+  keeps it when it moves, its children, forks and resumed sessions get it too, and the relay's own
+  model calls (titles, triage and more) follow it. If it cannot run, nothing is sent. Off by default
+  ([guide](docs/anonymize-contexts.md), #2593).
 - **📝 Open the note** on the Secretary's goal tasks shows the task's note with the AI beside it.
   Write what happened ("this is already submitted") and the note is redrawn within seconds of the
   AI's edit, with the updated parts marked, or edit it yourself. **✓ Complete** is now on every goal

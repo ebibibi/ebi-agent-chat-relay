@@ -35,7 +35,7 @@ from claude_code_core.account_pool import HOME_ENV_VAR
 from claude_code_core.async_tasks import cancel_and_wait
 from claude_code_core.attention_repo import AttentionRecorder
 
-from .. import workspace_adapter
+from .. import anonymize_policy, workspace_adapter
 from ..account_turns import session_home
 from ..auto_close import AutoClosePolicy
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
@@ -56,6 +56,7 @@ from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
 from ..version import running_version
 from . import board_slots, goal_session_start, handoff, placement, pull_boards
+from .anonymize_routes import AnonymizeRoutes, choice_from
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
@@ -693,6 +694,8 @@ class ConsoleServer:
         r.add_get(f"{API_PREFIX}/pages/{{slug}}/board", self.providers.read)
         r.add_get(f"{API_PREFIX}/goals/attention", self.providers.attention)
         SwitchRoutes(self.api, lambda req: req[IDENTITY]).register(r, API_PREFIX)
+        self.anonymize = AnonymizeRoutes(self, lambda req: req[IDENTITY])
+        self.anonymize.register(r, API_PREFIX)
         self.review_routes = ReviewRoutes(self, IDENTITY)
         self.review_routes.register(r, API_PREFIX)
         secretary_routes = SecretaryRoutes(self, self.secretary_events)
@@ -2015,7 +2018,8 @@ class ConsoleServer:
             return _error("start must be a boolean", 400)
         try:
             ai = parse_turn_ai(body.pop("ai", None))
-        except TurnAIError as exc:
+            anonymize = choice_from(body)
+        except (TurnAIError, anonymize_policy.AnonymizeError) as exc:
             return _error(str(exc), 400)
         # Files attached while writing it down travel in the note, as a reply's would.
         files, err = self._reply_files(_listed(body.pop("files", None)))
@@ -2032,18 +2036,28 @@ class ConsoleServer:
             item = await self.work_repo.create_capture(body)
         except WorkItemError as exc:
             return _error(str(exc), 400)
+        policy = anonymize_policy.current()
+        if policy is not None and anonymize is not None:
+            await policy.choose(item.id, anonymize, request[IDENTITY])
         if not start:
             return web.json_response({"item": item.as_dict()}, status=201)
         # Hand it to an agent in the same request. A failed start keeps the
         # capture: the words are never lost, and the "Hand to AI" button can
         # retry once the cause is fixed.
         started = await self._start_guarded(
-            item.id, {}, request[IDENTITY], prepare=self._pin_ai(ai) if ai else None
+            item.id,
+            {"backend": ai.backend} if ai else {},
+            request[IDENTITY],
+            prepare=self._pin_ai(ai) if ai else None,
         )
         if started.status == 201:
             return started
-        reason = json.loads(started.text or "{}").get("error", "could not start the conversation")
-        return web.json_response({"item": item.as_dict(), "start_error": reason}, status=201)
+        failure = json.loads(started.text or "{}")
+        reason = failure.get("error", "could not start the conversation")
+        answer = {"item": item.as_dict(), "start_error": reason}
+        if "anonymize" in failure:
+            answer["anonymize"] = failure["anonymize"]
+        return web.json_response(answer, status=201)
 
     async def patch_item(self, request: web.Request) -> web.Response:
         body, err = await self._json(request)
@@ -2385,6 +2399,9 @@ class ConsoleServer:
         (docs/attention.md). Canned prompts a button sends pass ``False``.
         *note*: told to the agent beside *text*, never posted in the thread.
         """
+        refusal = await self.anonymize.refusal(item_id, ai.backend if ai else None)
+        if refusal is not None:
+            return refusal
         try:
             brief = await self._workspace_brief(item_id)
         except WorkspaceError as exc:
@@ -2645,6 +2662,9 @@ class ConsoleServer:
         record = await repo.get(key) if repo is not None else None
         if repo is None or record is None or record.backend != "codex":
             return _error("this conversation has no Codex session to compact yet", 409)
+        if await anonymize_policy.item_on(item_id):
+            # ``codex app-server`` is started here directly, past the anonymizing relay.
+            return _error("an anonymized Codex conversation cannot be compacted", 409)
         factory = vars(getattr(self.api, "components", None) or object()).get("backend_factory")
         command = getattr(factory, "codex_command", None) or "codex"
         # A pooled session's rollout is in its profile's CODEX_HOME. Read the pin
@@ -2795,6 +2815,10 @@ class ConsoleServer:
         except WorkspaceError as exc:
             return _error(str(exc), 400)
         brief = "\n\n".join(p for p in (note, brief) if p) or None
+        refusal = await self.anonymize.refusal(item_id, str(body.get("backend") or "") or None)
+        if refusal is not None:
+            return refusal
+        prepare = _in_order(await self.anonymize.adopter(item_id), prepare)
         prompt, err = await self._attach_long_text(prompt)
         if err:
             return err
@@ -3283,6 +3307,21 @@ async def _start_console(api_server: ApiServer, raw_port: str) -> ConsoleServer 
     if passkeys is not None:
         await passkeys.open_enrollment(force=os.getenv("CCDB_CONSOLE_ENROLL") == "1")
     return console
+
+
+def _in_order(
+    *steps: Callable[[int], Awaitable[None]] | None,
+) -> Callable[[int], Awaitable[None]] | None:
+    """One ``prepare`` hook that runs the given ones in order; None when there are none."""
+    found = [step for step in steps if step is not None]
+    if not found:
+        return None
+
+    async def run(thread_key: int) -> None:
+        for step in found:
+            await step(thread_key)
+
+    return run
 
 
 def _attention_recorder(api_server: Any) -> AttentionRecorder | None:

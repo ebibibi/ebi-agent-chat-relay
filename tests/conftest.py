@@ -64,6 +64,16 @@ def _isolate_operator_statusline(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+@pytest.fixture(autouse=True)
+def _no_anonymize_policy():
+    """The policy is process-wide: a test that configures one must not leave it behind."""
+    from claude_discord import anonymize_policy
+
+    anonymize_policy.configure(None)
+    yield
+    anonymize_policy.configure(None)
+
+
 @pytest.fixture
 async def api_db_path() -> AsyncIterator[str]:
     """Give all repositories in a request the same fresh, file-backed database."""

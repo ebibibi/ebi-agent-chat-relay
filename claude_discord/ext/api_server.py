@@ -39,7 +39,7 @@ from aiohttp import web
 from claude_code_core.thread_search import run_thread_search
 from claude_code_core.transcript_search import default_transcripts_root
 
-from .. import question_nudge
+from .. import anonymize_policy, question_nudge
 from ..automation_ai import AutomationAIPolicy, entry_ai, valid_job_id
 from ..automation_routes import ControlPlaneRoutes
 from ..backend_settings import ALL_BACKENDS
@@ -432,6 +432,7 @@ class ApiServer:
         self.max_body_bytes = max_body_bytes or _DEFAULT_MAX_BODY_BYTES
         self.working_dir = working_dir
         self.task_repo = task_repo
+        self._task_create_lock = asyncio.Lock()
         self.lounge_repo = lounge_repo
         self.resume_repo = resume_repo
         self.session_repo = session_repo
@@ -1235,6 +1236,8 @@ class ApiServer:
                 instead of creating a new one.
             one_shot: (optional, default false) If true, auto-disable after
                 a single execution.
+            anonymize: (optional, default false) If true, the task's conversations are
+                anonymized (ADR-0056). Leaving it out never turns the mode off.
             backend: (optional) Pin the task to one backend — one of
                 ``claude``, ``codex``, ``local``, ``agui``, ``pi``. Omit it and
                 the task keeps following whatever backend is active for its
@@ -1267,6 +1270,9 @@ class ApiServer:
                 thread_id = int(raw_thread_id)
 
         one_shot = bool(data.get("one_shot", False))
+        # "true" as text must not quietly mean off.
+        if not isinstance(data.get("anonymize", False), bool):
+            return web.json_response({"error": "anonymize must be a boolean"}, status=400)
 
         raw_backend = data.get("backend")
         backend = None if raw_backend is None else str(raw_backend)
@@ -1290,26 +1296,39 @@ class ApiServer:
         except (TypeError, ValueError):
             return web.json_response({"error": "interval_seconds must be an integer"}, status=400)
 
-        try:
-            task_id = await self.task_repo.create(
-                name=str(data["name"]),
-                prompt=str(data["prompt"]),
-                interval_seconds=interval_seconds,
-                channel_id=channel_id,
-                working_dir=data.get("working_dir"),
-                run_immediately=bool(data.get("run_immediately", True)),
-                anchor_hour=anchor_hour,
-                anchor_minute=anchor_minute,
-                thread_id=thread_id,
-                one_shot=one_shot,
-                backend=backend,
-                model=model,
-            )
-        except Exception as exc:
-            # Most likely a UNIQUE constraint violation on name
-            logger.warning("Failed to create task: %s", exc)
-            return web.json_response({"error": "Task name already exists"}, status=409)
+        # Stored before the task exists: it may run the moment it does.
+        # One at a time: a refused second task of this name must not take back the first's setting.
+        async with self._task_create_lock:
+            name = str(data["name"])
+            policy = anonymize_policy.current()
+            protect = data.get("anonymize") is True
+            had = policy is not None and await policy.task_on(name)
+            if policy is not None and protect:
+                await policy.set_task(name, True)
+            try:
+                task_id = await self.task_repo.create(
+                    name=name,
+                    prompt=str(data["prompt"]),
+                    interval_seconds=interval_seconds,
+                    channel_id=channel_id,
+                    working_dir=data.get("working_dir"),
+                    run_immediately=bool(data.get("run_immediately", True)),
+                    anchor_hour=anchor_hour,
+                    anchor_minute=anchor_minute,
+                    thread_id=thread_id,
+                    one_shot=one_shot,
+                    backend=backend,
+                    model=model,
+                )
+            except Exception as exc:
+                # Most likely a UNIQUE constraint violation on name
+                logger.warning("Failed to create task: %s", exc)
+                if policy is not None and protect and not had:
+                    await policy.set_task(name, False)
+                return web.json_response({"error": "Task name already exists"}, status=409)
 
+            if policy is not None and not protect:
+                await policy.set_task(name, False)  # a deleted task of this name may have had it
         logger.info("Task registered via API: id=%d, name=%s", task_id, _sanitize_log(data["name"]))
         return web.json_response({"status": "created", "id": task_id}, status=201)
 
@@ -1671,6 +1690,8 @@ class ApiServer:
     ) -> web.Response:
         if prompt is None:
             prompt = build_relay_prompt(text=text, from_thread=from_thread, hop=hop)
+        # The message carries the sender's text, so an anonymized sender's value comes along.
+        await anonymize_policy.carry(from_thread, thread_id)
 
         # A Console or Teams conversation shares the thread-key space but has no
         # Discord channel behind it: looking one up would fail with "Unknown Channel".

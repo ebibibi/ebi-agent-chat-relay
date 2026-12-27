@@ -43,7 +43,7 @@ window.ConsoleBoardLive = (() => {
       method: "POST",
       body: { title, note: prepared.text, files: prepared.files, start: true },
     });
-    toast(data.start_error || (data.item.thread_id ? T.started : T.captured));
+    toast(window.ConsoleAnonymize?.refused(data) || data.start_error || (data.item.thread_id ? T.started : T.captured));
     await refresh();
   }
 
