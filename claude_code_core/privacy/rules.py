@@ -2,7 +2,7 @@
 
 Rules are *data*, not code: a JSON file lists the literal terms and regular
 expressions that identify the operator's organisation. The engine never asks a
-model what to replace — see ``docs/ja/anonymization.md`` for why.
+model what to replace — see ``docs/anonymization.md`` for why.
 """
 
 from __future__ import annotations

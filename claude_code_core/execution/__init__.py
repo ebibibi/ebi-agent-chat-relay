@@ -54,6 +54,9 @@ def refusal_event(exc: ExecutionRefusedError) -> StreamEvent:
 
 
 def carry_execution_mode(source: Any, target: Any) -> Any:
-    """Copy a thread's execution-mode choice onto a cloned runner and return it."""
+    """Copy a thread's choices about how its CLI runs onto a cloned runner and return it."""
     target.execution_mode = getattr(source, "execution_mode", None)
+    # Anonymization travels with it: a clone that lost it would send real names.
+    target.anonymize = getattr(source, "anonymize", False)
+    target.anonymize_namespace = getattr(source, "anonymize_namespace", None)
     return target

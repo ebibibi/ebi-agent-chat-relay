@@ -150,7 +150,7 @@ window.ConsoleQuickAsk = (() => {
         return;
       }
       dialog.close();
-      if (data.start_error) toast(data.start_error);
+      if (data.start_error) toast(window.ConsoleAnonymize?.refused(data) || data.start_error);
       await refresh();
       openItem(data.item.id);
     }

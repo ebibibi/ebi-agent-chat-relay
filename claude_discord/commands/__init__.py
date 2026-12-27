@@ -49,6 +49,7 @@ from .resume import (
 )
 from .settings import (
     SETTING_COMMANDS,
+    anonymize_command,
     engine_status_command,
     sandbox_command,
     setting_command,
@@ -126,6 +127,16 @@ def _specs(registry: CommandRegistry) -> list[CommandSpec]:
             usage="[mode|default]",
             discord_commands=("sandbox",),
             privileged=True,
+        ),
+        CommandSpec(
+            "anonymize",
+            "Show or choose whether real names are hidden from the model here",
+            anonymize_command,
+            capability="anonymize",
+            usage="[on|off]",
+            discord_generated=True,
+            privileged=True,
+            needs_conversation=True,
         ),
         CommandSpec(
             "engine-status",

@@ -398,6 +398,15 @@ async def setup_bridge(
 
     stores = await build_session_stores(session_db_path)
 
+    # Which conversations are anonymized (ADR-0056). Off until a person turns something on.
+    from . import anonymize_policy
+
+    policy = anonymize_policy.AnonymizePolicy(
+        session_db_path, guess_directory=anonymize_policy.workspace_guess()
+    )
+    await policy.init_db()
+    anonymize_policy.configure(policy)
+
     # The frontend seam. Built once and handed to everything that needs to
     # reach a conversation, so a Cog never has to call bot.get_channel itself.
     frontend = FrontendRouter(DiscordFrontend(bot, ledger=stores.frontend_threads))

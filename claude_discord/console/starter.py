@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING
 
+from ..anonymize_policy import REFUSAL_TITLE
 from .messages import is_machine_author
 
 if TYPE_CHECKING:
@@ -65,21 +66,25 @@ def started_by(opening: Iterable[tuple[str, bool, str]]) -> str | None:
     return None
 
 
+def _never_ran(message: ConsoleMessage) -> bool:
+    """Whether the relay posted this because a turn could not start."""
+    refused = message.is_bot and message.content.startswith(f"**{REFUSAL_TITLE}**\n")
+    return refused or message.content == TURN_FAILED_TEXT
+
+
 def posts_before_first_turn(messages: Sequence[ConsoleMessage]) -> str | None:
     """What was posted before anybody replied, or None when an agent already ran here.
 
     *messages* is the start of the transcript. A session record alone cannot tell: ``/clear``
     deletes it, and a cleared conversation must start fresh. So an agent's answer, before or
-    after the first reply, means the agent has run. A turn that failed to start is no answer:
-    the next reply still needs the posts. Who answered is not compared with a name: a
+    after the first reply, means the agent has run. A turn that failed to start or was refused
+    is no answer: the next reply still needs the posts. Who answered is not compared with a name: a
     conversation carried over from Discord has the bot's name there.
     """
     posts: list[str] = []
     replied = False
     for message in messages:
-        if message.content == TURN_FAILED_TEXT or (
-            message.is_bot and message.author == BRIEF_AUTHOR
-        ):
+        if _never_ran(message) or (message.is_bot and message.author == BRIEF_AUTHOR):
             continue
         if not message.is_bot and message.author != SPAWN_AUTHOR:
             replied = True

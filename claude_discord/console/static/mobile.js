@@ -43,12 +43,15 @@ window.ConsoleMobile = (() => {
     }
     const team = pane.querySelector('.team-settings');
     const actions = panel.querySelector('.mobile-actions');
-    if (rebuilt) actions.replaceChildren();
+    if (rebuilt) {actions.replaceChildren(); head.querySelector(':scope > .anon-head')?.remove();}
     if (narrow.matches) {
       if (itemId !== item.id) {state.drawerOpen = false; itemId = item.id;}
       for (const node of [...row.children]) {
         if (!node.matches('[aria-label=close], .d-status, .d-title-input, .detail-nav-toggle, .d-more, .stop, .d-ctx')) actions.append(node);
       }
+      // Whether real names are hidden stays in sight, on a line of its own, while that is in use.
+      const anon = actions.querySelector('.anon-head.in-use');
+      if (anon) row.after(anon);
       // Finish leads the panel so it is in the same spot in every thread.
       const finish = head.querySelector(':scope > .d-finish');
       if (finish) actions.prepend(finish);
@@ -65,6 +68,7 @@ window.ConsoleMobile = (() => {
       panel.hidden=!state.drawerOpen;
     } else {
       panel.hidden=true;
+      if (!rebuilt) for (const node of head.querySelectorAll(':scope > .anon-head')) row.append(node);
       if (!rebuilt) for (const node of [...actions.children]) (node.matches('.d-finish') ? head : row).append(node);
       if (head.nextElementSibling !== drawer) head.after(drawer);
       if (team && drawer.nextElementSibling !== team) drawer.after(team);
@@ -188,8 +192,10 @@ window.ConsoleMobile = (() => {
   function captureFold(e) {
     const form = $('capture'), picker = $('workspace-capture');
     if (!form) return;
-    if (form.contains(e.target) || picker?.contains(e.target)) { form.classList.add('open'); return; }
-    const waiting = $('capture-input').value.trim() || !$('capture-tray').hidden || picker?.querySelector('select')?.value;
+    if (form.contains(e.target) || picker?.contains(e.target) ||
+        e.target.closest?.('#anonymize-capture,.anon-pop')) { form.classList.add('open'); return; }
+    const waiting = $('capture-input').value.trim() || !$('capture-tray').hidden || picker?.querySelector('select')?.value ||
+      window.ConsoleAnonymize?.chosen() != null;
     if (!waiting) form.classList.remove('open');
   }
   document.addEventListener('focusin', captureFold);

@@ -78,7 +78,7 @@ clears them. Each chip counts what the current list holds, and the choice is rem
 
 Typing **/** in the reply box lists the commands of the shared registry (`claude_discord/commands`,
 the same list Teams answers and Discord's slash commands mirror): `/backend`, `/model`,
-`/effort`, `/connection`, `/sandbox`, `/stop`, `/clear`, `/rewind` (then `/rewind N`), `/goal`,
+`/effort`, `/connection`, `/anonymize`, `/sandbox`, `/stop`, `/clear`, `/rewind` (then `/rewind N`), `/goal`,
 `/ask`, `/attention`, `/engine-status`, `/sessions`, `/usage`, `/tools`, `/worktrees`, `/queue`,
 `/ollama` (a `pull` reports in the conversation when it ends), `/fork`, `/resume`, `/resume-info`,
 `/sync-sessions`, `/sync-settings` and `/help`, then the current
@@ -1213,6 +1213,9 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/pages/{slug}/board` | What a [board page](console-pages.md#board-pages-development-preview) shows (`?since=<sig>`); 404 while the preview is off |
 | GET / POST | `/console/api/preview/boards` | Whether board pages are shown; `{"enabled": true}` turns them on |
 | GET / POST | `/console/api/preview/kanban` | Whether the Kanban layout is offered; `{"enabled": true}` turns it on |
+| GET / PATCH | `/console/api/anonymize` | [Anonymization](anonymize-contexts.md): `default`, `unplaced`, `scopes`, the `threads` that are on and `relay` (whether it can run; `code`, `reason`, `fix`). `PATCH` takes `{"path", "value": "on"\|"off"\|"inherit"}`, `{"default": bool}` or `{"unplaced": "protect"\|"default"}` |
+| GET | `/console/api/anonymize/preview?path=<entry>` | What a conversation started now would be: `on`, `source`, `path`, `late`, `relay` |
+| GET / POST | `/console/api/anonymize/items/{id}` | The same for one item; `{"value": "on"\|"off"}` is the person's own choice |
 | GET / POST | `/console/api/preview/quick-ask` | Whether [Ask AI](#ask-ai-a-short-question-without-a-thread-development-preview) is offered; `{"enabled": true}` turns it on |
 | GET / POST | `/console/api/preview/drawio` | Whether [draw.io diagrams](drawio.md) are offered; `{"enabled": true}` turns them on. Exists only with a valid `CONSOLE_DRAWIO_ORIGIN` |
 | GET / POST | `/console/api/drawio` | Read a diagram with `?path=` (`since=<revision>` returns only the revision when unchanged), or save `{path, xml, revision}`; 409 when the file changed since that revision, 404 while the preview is off |
@@ -1888,6 +1891,8 @@ Console stores only the association (`workspace_path`), never a second task list
 preserve unrelated sections, check a content revision to refuse stale edits, replace files
 atomically, and record the change in the project's/context's log plus a link in the daily note.
 Archived, someday, hidden and symlinked directories are excluded.
+
+Each context and project can also be set to [anonymize its conversations](anonymize-contexts.md).
 
 **Run with AI** starts a Console conversation associated with the task's context/project.
 Starting work does not mark the task complete. The agent receives the paths of the applicable

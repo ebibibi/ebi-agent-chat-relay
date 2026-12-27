@@ -123,6 +123,13 @@ note = "「🧭 目標」で目標の「開く」から「関連ノートを開�
 priority = 1
 project = "Console確認"
 
+# Anonymization per context (docs/anonymize-contexts.md). It needs the anonymizing relay to send.
+[[items]]
+title = "コンテキストを匿名モードにする"
+note = "「🗂️ Ebi Workspace」で 情シス を選び、🛡️ 匿名モードを「オン」にする。受信箱の入力欄の上に「匿名モード: オン」と理由が送る前に出ることを確認する。プロジェクトを「オフ」にすると、そこだけ変わる。「変更」から、次の会話だけの切り替えと全体の設定も試す。会話を開くと、上に同じ表示が出る。スマホ幅でも確認する。最後に「継承」へ戻す。"
+priority = 1
+project = "Console確認"
+
 # The goal cards act: each goal's Workspace tasks, one box to add a task or start work, the next move.
 [[items]]
 title = "目標カードからタスクを開き、足し、次の一手を打つ"

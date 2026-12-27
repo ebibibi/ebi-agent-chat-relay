@@ -27,7 +27,7 @@ from claude_code_core.account_pool import AccountTurn
 from claude_code_core.attention_repo import AttentionRecorder
 from claude_code_core.backend import SessionBackend
 
-from .. import live_runs
+from .. import anonymize_policy, live_runs
 from ..account_turns import (
     failover_notice,
     history_reader_at,
@@ -133,6 +133,7 @@ _HELP_CATEGORY: dict[str, str | None] = {
     "sandbox": "🤖 Model",  # where the agent runs (execution environment)
     "ask": "🤖 Model",  # one anonymized question to an external model
     "effort": "⚡ Effort",
+    "anonymize": "🤖 Model",  # generated from the shared command registry
     "connection": "🤖 Model",  # generated from the shared command registry
     "tools-show": "🔧 Advanced",
     "tools-set": "🔧 Advanced",
@@ -396,6 +397,12 @@ class ClaudeChatCog(commands.Cog):
         if getattr(message, "guild", None) is None:
             return False
         return self.bot.user is not None and self.bot.user in message.mentions
+
+    async def _title_folder(self, thread_id: int) -> str | None:
+        """Where a conversation runs, also before its first turn is stored."""
+        record = await self.repo.get(thread_id)
+        folder = getattr(record, "working_dir", None) or getattr(self.runner, "working_dir", None)
+        return folder if isinstance(folder, str) else None
 
     async def _build_runner_for_thread(
         self,
@@ -891,11 +898,13 @@ class ClaudeChatCog(commands.Cog):
         Runs as a background asyncio task so it does not block the main session.
         Silently no-ops on any error so the thread name is never left in a bad state.
         """
-        title = await suggest_title(
-            user_message,
-            claude_command=self.runner.command,
-            env=self.runner._build_env(),
-        )
+        folder = await self._title_folder(thread.id)
+        async with anonymize_policy.deciding_for_thread(thread.id, folder):
+            title = await suggest_title(
+                user_message,
+                claude_command=self.runner.command,
+                env=self.runner._build_env(),
+            )
         if title:
             try:
                 await thread.edit(name=title)
@@ -948,12 +957,14 @@ class ClaudeChatCog(commands.Cog):
         KEEP all look the same from Discord: nothing happened.
         """
         current = thread.name or ""
-        title = await suggest_retitle(
-            current,
-            recent_messages,
-            claude_command=self.runner.command,
-            env=self.runner._build_env(),
-        )
+        folder = await self._title_folder(thread.id)
+        async with anonymize_policy.deciding_for_thread(thread.id, folder):
+            title = await suggest_retitle(
+                current,
+                recent_messages,
+                claude_command=self.runner.command,
+                env=self.runner._build_env(),
+            )
         if not title:
             return
         new_name = retag_thread_name(current, title)
@@ -1104,6 +1115,8 @@ class ClaudeChatCog(commands.Cog):
         if invite_user_id:
             with contextlib.suppress(Exception):
                 await thread.add_user(discord.Object(id=invite_user_id))
+        # Before the first turn: the lineage row is written only after this returns.
+        await anonymize_policy.carry(parent_thread_id, thread.id, anonymize_policy.SOURCE_PARENT)
         if agent_spawned and parent_thread_id:
             await self._link_to_parent_thread(thread, parent_thread_id)
         # Post the prompt so StatusManager has a Message to add reactions to.
