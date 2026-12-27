@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -14,6 +15,7 @@ from claude_discord.cogs.claude_chat import ClaudeChatCog
 from claude_discord.cogs.run_config import RunConfig
 from claude_discord.cogs.scheduler import SchedulerCog
 from claude_discord.concurrency import SessionRegistry
+from claude_discord.console.surface import _notice_text
 from claude_discord.database.task_repo import TaskRepository
 from claude_discord.ext.api_server import ApiServer
 from claude_discord.turn_context import TurnContextTracker, build_turn_context
@@ -279,3 +281,27 @@ async def test_a_new_title_is_decided_by_the_folder_the_conversation_runs_in() -
     assert await ClaudeChatCog._title_folder(cog, 7) == "/w/acme"
     cog.repo.get.return_value = None
     assert await ClaudeChatCog._title_folder(cog, 7) == "/w/home"
+
+
+async def test_a_refusal_is_stored_in_the_form_the_console_words(policy, relay) -> None:
+    # The pattern is POSTED in console/static/anonymize.js.
+    form = r"\*\*Anonymization\*\*\nNot started: [^\n]*\(code: ([a-z_]+)\)"
+    stored: list[str] = []
+
+    async def refused() -> str:
+        config, launched = turn()
+        config.surface.send_notice = AsyncMock(
+            side_effect=lambda notice: stored.append(_notice_text(notice))
+        )
+        await run_claude_with_config(config)
+        assert launched == []
+        found = re.fullmatch(form, stored[-1])
+        assert found, stored[-1]
+        return found[1]
+
+    await policy.choose("t7", True, "me")
+    relay.working = False
+    assert await refused() == "dependency_missing"
+    policy.start_turn = AsyncMock(side_effect=OSError("locked"))
+    assert await refused() == "undecided"
+    assert len(stored) == 2

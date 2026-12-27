@@ -73,7 +73,8 @@ async function openConsole(t, {width = 1440, height = 900, workspace = true, rel
       if (!s.relay.ok) Object.assign(data, {start_error:'Not started: anonymization is on',anonymize:s.relay});
     } else if (p.endsWith('/messages')) data = {messages:[
       {id:1,kind:'human',author:'あなた',content:'佐藤花子さんへの見積の文面を整えて。',created_at:now},
-      {id:2,kind:'agent',author:'agent',is_bot:true,content:'佐藤花子さんへの文面を整えました。',created_at:now}]};
+      {id:2,kind:'agent',author:'agent',is_bot:true,content:'佐藤花子さんへの文面を整えました。',created_at:now},
+      ...(s.posted || []).map((content, i) => ({id:3+i,kind:'agent',author:'agent',is_bot:true,content,created_at:now}))]};
     return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
   });
   await page.goto('http://console.test/');
@@ -195,6 +196,20 @@ for (const [name, width, height] of [['pc', 1440, 900], ['phone', 390, 844]]) {
     await page.getByText('このAIは匿名モードに対応していません').first().waitFor();
   });
 }
+
+// What _refuse_turn stores: tests/test_anonymize_turns.py holds the same text.
+const REFUSED = '**Anonymization**\nNot started: anonymization is on for this conversation, but it cannot run. No model. Download it. (code: models_missing)';
+test('a refusal inside a conversation is worded in the language of the page', {timeout:30000}, async t => {
+  const {page, s} = await openConsole(t, {width:390, height:844});
+  s.posted = [REFUSED, REFUSED.replace('models_missing', 'something_new')];
+  await page.locator('.row').first().click();
+  const known = page.getByText('実名を見つけるモデルが入っていません。モデルをダウンロードしてください。');
+  await known.waitFor();
+  assert.equal(await known.count(), 1);
+  assert.equal(await page.getByText('Not started:').count(), 1);
+  await noOverflow(page);
+  await shot(page, 'phone-10-refused-in-conversation');
+});
 
 test('without Ebi Workspace: the default and one conversation at a time', {timeout:30000}, async t => {
   const {page, s} = await openConsole(t, {workspace:false});

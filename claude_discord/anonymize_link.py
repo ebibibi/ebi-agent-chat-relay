@@ -26,10 +26,20 @@ logger = logging.getLogger(__name__)
 
 NOT_INSTALLED = "not_installed"
 CHECK_FAILED = "check_failed"
+UNDECIDED = "undecided"
 
 
 class AnonymizeUnavailableError(RuntimeError):
     """Anonymization is on and cannot be guaranteed, so nothing may be sent."""
+
+
+def with_code(text: str, code: str) -> str:
+    """*text* as it is posted in a conversation, with the code the Console words it by.
+
+    The post is stored once and read in any language, so ``posted`` in anonymize.js puts the
+    page's own words in its place; elsewhere the code is what to search the guide for.
+    """
+    return f"{text} (code: {code})" if code else text
 
 
 @dataclass(frozen=True)
@@ -46,7 +56,7 @@ class Availability:
 
     def message(self) -> str:
         parts = ["Not started: anonymization is on for this conversation, but it cannot run."]
-        return " ".join([*parts, *(p for p in (self.reason, self.fix) if p)])
+        return with_code(" ".join([*parts, *(p for p in (self.reason, self.fix) if p)]), self.code)
 
 
 @dataclass(frozen=True)

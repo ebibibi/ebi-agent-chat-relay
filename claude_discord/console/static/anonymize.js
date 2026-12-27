@@ -35,6 +35,7 @@ window.ConsoleAnonymize = (() => {
     confirmScope: (p) => `「${p}」の匿名モードを弱めますか？\n次に始める会話から変わります。いま匿名の会話はオンのままです。`,
     unavailable: "匿名モードを使えないため、送信できません。",
     codes: { not_installed: ["匿名化の中継がまだ入っていません。", "更新するか、この会話だけオフにしてください。"],
+      undecided: ["匿名モードかどうかを確認できませんでした。", "Consoleのログを確認して、もう一度送ってください。"],
       check_failed: ["動作確認に失敗しました。", "Consoleのログを確認してください。"],
       unsupported_backend: ["このAIは匿名モードに対応していません。", "Claudeに切り替えてください。"],
       unsupported_execution_mode: ["この実行環境は匿名モードに対応していません。", "実行環境の設定を変えてください。"],
@@ -86,6 +87,14 @@ window.ConsoleAnonymize = (() => {
 
   // An answer that says a message was refused, in this page's language; null for any other.
   const refused = (answer) => answer?.anonymize?.ok === false ? `🛡️ ${relayText(answer.anonymize)}` : null;
+
+  // A refusal posted in a conversation (Availability.message in anonymize_link.py) in this page's
+  // language; any other text, and a code this file does not know, as it is.
+  const POSTED = /^\*\*Anonymization\*\*\nNot started: [^\n]*\(code: ([a-z_]+)\)$/;
+  function posted(text) {
+    const code = POSTED.exec(text || "")?.[1];
+    return code && Object.hasOwn(L().codes, code) ? `**${L().name}**\n${relayText({ code })}` : text;
+  }
 
   // -- reading ---------------------------------------------------------------
   async function load() {
@@ -290,5 +299,5 @@ window.ConsoleAnonymize = (() => {
   async function poll() {
     if (data.available) await load();
   }
-  return { refused, load, look, badge, control, scope, mark, chosen, consumed };
+  return { refused, posted, load, look, badge, control, scope, mark, chosen, consumed };
 })();

@@ -780,8 +780,11 @@ async def _anonymize_turn(config: RunConfig) -> anonymize_policy.Decision | None
         logger.exception("Anonymization could not be decided for %d", config.surface.thread_key)
         await _refuse_turn(
             config,
-            "Not started: the relay could not read whether this conversation is anonymized "
-            f"({type(exc).__name__}). Check the relay's database and send the message again.",
+            anonymize_link.with_code(
+                "Not started: the relay could not read whether this conversation is anonymized "
+                f"({type(exc).__name__}). Check the relay's database and send the message again.",
+                anonymize_link.UNDECIDED,
+            ),
         )
         return None
     if decision.on:

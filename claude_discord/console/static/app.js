@@ -1151,13 +1151,16 @@ function grow(box) {
   box.style.height = `${box.scrollHeight + 2}px`;
 }
 
+// What a message says on this page: a refusal the relay posted is worded in the page's language.
+const wording = (m) => (m.is_bot && window.ConsoleAnonymize?.posted(m.content)) || m.content;
+
 function messageNode(m) {
   const kind = m.kind || (m.is_bot ? "agent" : "human");
   const body = h("div", { class: "body md" });
   const sent = window.ConsoleWsPane.splitMessage(m.content);
   const md = (text) => window.ConsoleNotes.linkify(MD.render(text));
   if (sent) body.append(md(sent.text), window.ConsoleWsPane.sentNote(sent));
-  else if (m.content) body.append(md(m.content + (m.truncated ? " …" : "")));
+  else if (m.content) body.append(md(wording(m) + (m.truncated ? " …" : "")));
   for (const e of m.embeds || []) {
     const card = h("div", { class: "embed" });
     if (e.color != null) card.style.borderLeftColor = `#${e.color.toString(16).padStart(6, "0")}`;
@@ -1227,7 +1230,7 @@ function chatImage(a) {
 // selection inside them alone and nothing above the reader changes height. Rebuilding every
 // node dropped the thumbnails until they loaded again: the text jumped and came back.
 function messageKey(m, background) {
-  return JSON.stringify([m.kind, m.is_bot, m.author, m.model, m.created_at, m.content, m.truncated,
+  return JSON.stringify([m.kind, m.is_bot, m.author, m.model, m.created_at, wording(m), m.truncated,
     m.embeds, m.attachments, m.actions, background]);
 }
 function syncMessages(container, shown, background) {
