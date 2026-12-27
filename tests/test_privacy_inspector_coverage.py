@@ -2,11 +2,24 @@
 
 from __future__ import annotations
 
+import io
 import json
 
 import pytest
 
-from claude_code_core.privacy import LocalLlmInspector, inspector
+from claude_code_core.privacy import (
+    AnonymizationRules,
+    Anonymizer,
+    AuditLog,
+    InspectionPolicy,
+    InspectionResult,
+    LocalLlmInspector,
+    MappingStore,
+    PrivacyGateway,
+    Suspect,
+    inspector,
+    local_llm,
+)
 
 
 def _stub(monkeypatch: pytest.MonkeyPatch, reply) -> list[str]:
@@ -73,4 +86,54 @@ async def test_one_unusable_chunk_makes_the_whole_inspection_unavailable(monkeyp
     replies = iter(['{"suspects": []}', "not json"])
     _stub(monkeypatch, lambda _sent: next(replies))
     result = await LocalLlmInspector(max_chars=1000).inspect("y" * 1500)
+    assert not result.available
+
+
+@pytest.mark.parametrize("reported", ["fabrikam  ltd", "FABRIKAM LTD", "Ｆａｂｒｉｋａｍ Ltd"])
+async def test_a_name_reported_in_another_spelling_is_mapped_back_to_the_text(
+    monkeypatch, reported
+):
+    _stub(monkeypatch, lambda _sent: json.dumps({"suspects": [reported]}))
+    result = await LocalLlmInspector().inspect("call Fabrikam Ltd today")
+    assert [s.value for s in result.suspects] == ["Fabrikam Ltd"]
+
+
+async def test_terms_past_the_adoption_limit_still_block():
+    names = [f"Fabrikam{chr(65 + i // 26)}{chr(65 + i % 26)}" for i in range(40)]
+
+    class Inspector:
+        model = "fake"
+
+        async def inspect(self, text: str) -> InspectionResult:
+            return InspectionResult(suspects=tuple(Suspect(n) for n in names if n in text))
+
+    gateway = PrivacyGateway(
+        anonymizer=Anonymizer(rules=AnonymizationRules.from_dict({}), store=MappingStore()),
+        inspector=Inspector(),  # type: ignore[arg-type]
+        policy=InspectionPolicy.ADOPT,
+        audit=AuditLog(None),
+    )
+    outcome = await gateway.guard(" ".join(names))
+    assert not outcome.allowed
+
+
+async def test_a_prompt_the_model_may_have_cut_is_not_clean(monkeypatch):
+    sent: dict = {}
+
+    class Response(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+    def fake_urlopen(request, timeout):
+        sent.update(json.loads(request.data))
+        limit = sent["options"]["num_ctx"]
+        body = {"message": {"content": '{"suspects": []}'}, "prompt_eval_count": limit}
+        return Response(json.dumps(body).encode())
+
+    monkeypatch.setattr(local_llm.urllib.request, "urlopen", fake_urlopen)
+    result = await LocalLlmInspector().inspect("Fabrikam called")
+    assert sent["options"]["num_ctx"] > 12000
     assert not result.available

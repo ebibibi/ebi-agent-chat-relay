@@ -16,7 +16,9 @@ guards against is a real name leaving the machine.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
+import unicodedata
 from dataclasses import dataclass
 
 from .local_llm import TRANSPORT_ERRORS, chat_json, extract_json_object
@@ -123,10 +125,12 @@ class LocalLlmInspector:
                 logger.warning("Local inspector %s returned an unusable reply", self.model)
                 return self._unavailable("the inspector's reply was not a list of suspects")
             for suspect in suspects:
-                # Hallucination guard: a suspect that does not literally occur in
-                # the text is the model inventing work for a human. Drop it.
-                if suspect.value in text:
-                    found.setdefault(suspect.value, suspect)
+                # Hallucination guard: a suspect that does not occur in the text
+                # is the model inventing work for a human. Drop it. One that is
+                # only spelled differently is real, and is reported as written.
+                literal = find_as_written(suspect.value, text)
+                if literal:
+                    found.setdefault(literal, dataclasses.replace(suspect, value=literal))
                 else:
                     dropped += 1
         if dropped:
@@ -146,6 +150,28 @@ def overlapping_pieces(text: str, size: int) -> list[str]:
         return [text]
     overlap = min(PIECE_OVERLAP, size // 4)
     return [text[i : i + size] for i in range(0, len(text) - overlap, size - overlap)]
+
+
+def find_as_written(value: str, text: str) -> str | None:
+    """How ``value`` is spelled in ``text``, ignoring case, width and spacing."""
+    if not value or value in text:
+        return value or None
+    wanted = "".join(char for char, _ in _folded(value))
+    folded = _folded(text)
+    start = "".join(char for char, _ in folded).find(wanted) if wanted else -1
+    if start == -1:
+        return None
+    return text[folded[start][1] : folded[start + len(wanted) - 1][1] + 1]
+
+
+def _folded(text: str) -> list[tuple[str, int]]:
+    """Comparable characters of ``text``, each with its position in ``text``."""
+    return [
+        (char, index)
+        for index, original in enumerate(text)
+        for char in unicodedata.normalize("NFKC", original).casefold()
+        if not char.isspace()
+    ]
 
 
 def _parse_suspects(raw: str) -> tuple[Suspect, ...] | None:

@@ -31,6 +31,10 @@ __all__ = ["chat_json", "extract_json_object", "TRANSPORT_ERRORS"]
 # let propagate. Named once so the inspector and the judge agree on the set.
 TRANSPORT_ERRORS = (urllib.error.URLError, OSError, TimeoutError)
 
+# Room for a 12,000-character text at one token per character (Japanese is close
+# to that), the instructions and the reply. The runtime's own default is smaller.
+CONTEXT_TOKENS = 16384
+
 
 async def chat_json(
     *,
@@ -67,7 +71,7 @@ def _request(*, base_url: str, model: str, system: str, user: str, timeout_secon
         "format": "json",
         # Thinking models return an empty `content` unless this is off.
         "think": False,
-        "options": {"temperature": 0},
+        "options": {"temperature": 0, "num_ctx": CONTEXT_TOKENS},
     }
     request = urllib.request.Request(  # noqa: S310 - operator-configured local URL
         f"{base_url}/api/chat",
@@ -78,6 +82,9 @@ def _request(*, base_url: str, model: str, system: str, user: str, timeout_secon
     with urllib.request.urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310
         body = response.read().decode("utf-8", errors="replace")
     parsed = json.loads(body)
+    # The runtime drops the start of a prompt that does not fit, and says nothing.
+    if int(parsed.get("prompt_eval_count") or 0) >= CONTEXT_TOKENS:
+        raise ValueError(f"the text may not have fitted in {model}'s context window")
     return str(parsed.get("message", {}).get("content", ""))
 
 
