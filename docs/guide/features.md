@@ -189,10 +189,10 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**Deferred start (`auto_start=false`)** — Create a thread and post a seed message without starting Claude immediately. Claude starts only when a user replies, and receives the seed message as context automatically. A seed longer than Discord's per-message limit is posted as several messages, and all of them are recovered as context — the seed is read up to the first human reply, so it is never truncated mid-sentence.
+**Deferred start (`auto_start=false`)** — Open a conversation and post a seed message without starting the agent. The agent starts when a user replies. On Discord, the Console and Teams, it receives the reply first, then the seed message marked as background rather than instructions. Up to 80,000 characters of the seed are included; a longer one is cut, and the agent is told so. On Discord, a seed longer than the per-message limit is posted as several messages, and up to 40 messages before the first human reply are read back. See [Teams](../teams.md) for how the relay keeps the post there.
 
 ```bash
-# Post a notification; Claude starts when the user replies
+# Post a notification; the agent starts when the user replies
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
@@ -202,7 +202,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
   }'
 ```
 
-This is useful for notification-style workflows (e.g. daily briefings, CI alerts) where you want to display information upfront and let the user decide whether to engage Claude.
+This is useful for notification-style workflows (e.g. daily briefings, CI alerts) where you want to display information upfront and let the user decide whether to engage the agent.
 
 **Adding the requester to the thread (`user_id`)** — A spawned thread is created by the bot, so nobody is watching it: it sits in the channel list until someone goes looking. Pass a Discord `user_id` and ccdb adds that user as a thread member before the seed message is posted, so the thread lands in their joined list and they see it from its first line.
 
