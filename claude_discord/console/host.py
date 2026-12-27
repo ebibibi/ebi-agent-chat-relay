@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from claude_code_core.account_pool import AccountTurn
 
-from .. import live_runs
+from .. import anonymize_policy, live_runs
 from ..account_turns import (
     failover_notice,
     plan_account_turn,
@@ -201,6 +201,7 @@ class ConsoleSessionHost(SessionTurns):
             )
         if parent_thread_id is not None:
             await self._record_lineage(key, parent_thread_id, lineage_repo)
+            await anonymize_policy.carry(parent_thread_id, key, anonymize_policy.SOURCE_PARENT)
         await self.frontend.repo.append(key, author="agent session", is_bot=False, content=prompt)
         if attachments:
             await surface.deliver_files(
@@ -287,6 +288,8 @@ class ConsoleSessionHost(SessionTurns):
         if prepare is not None:
             try:
                 await prepare(surface.thread_key)
+            except anonymize_policy.AnonymizeError:
+                raise  # Starting without it would send what a person asked to protect.
             except Exception:
                 logger.warning(
                     "Preparing conversation %s failed", surface.thread_key, exc_info=True

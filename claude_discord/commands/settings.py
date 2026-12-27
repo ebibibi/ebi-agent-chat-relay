@@ -17,6 +17,7 @@ from .registry import CommandContext, CommandReply
 __all__ = [
     "SETTING_COMMANDS",
     "engine_status_command",
+    "anonymize_command",
     "sandbox_command",
     "setting_command",
 ]
@@ -71,6 +72,48 @@ async def sandbox_command(ctx: CommandContext, args: str) -> CommandReply:
     mode = args.strip().lower() or None
     text, _ephemeral = await sandbox_reply(ExecutionSettings(repo), ctx.thread_key, mode)
     return CommandReply(text, ok=not text.startswith(("⚠️", "🚫")))
+
+
+async def anonymize_command(ctx: CommandContext, args: str) -> CommandReply:
+    """``/anonymize [on|off]`` — whether real names are hidden from the model here (ADR-0056)."""
+    from .. import anonymize_link, anonymize_policy
+
+    policy = anonymize_policy.current()
+    if policy is None or ctx.thread_key is None:
+        return CommandReply("Anonymization is not available here.", ok=False)
+    item_id = anonymize_policy.item_key(ctx.thread_key)
+    word = args.strip().lower()
+    if word not in ("", "on", "off"):
+        return CommandReply("Use `/anonymize`, `/anonymize on` or `/anonymize off`.", ok=False)
+    if word:
+        decision = await policy.choose(item_id, word == "on", ctx.actor_id or "person")
+    else:
+        decision = await policy.for_item(item_id)
+    lines = [f"Anonymization: **{'on' if decision.on else 'off'}** ({_why(decision)})."]
+    if decision.late:
+        lines.append("Messages sent before it was turned on went out with their real names.")
+    if word == "off":
+        lines.append("From the next turn on, the whole conversation is sent as it is.")
+    settings = ctx.service("backend_settings")
+    if decision.on and settings is not None:
+        relay = await anonymize_link.availability(await settings.current_backend(ctx.thread_key))
+        if not relay.ok:
+            lines.append(f"⚠️ {relay.message()}")
+    return CommandReply("\n".join(lines))
+
+
+def _why(decision: Any) -> str:
+    where = f" `{decision.path}`" if decision.path else ""
+    return {
+        "person": "chosen for this conversation",
+        "scope": f"from{where}",
+        "guess": f"it seems to belong to{where}",
+        "unplaced": "its context is not known yet",
+        "parent": "same as the conversation that started it",
+        "relay": "it received text from an anonymized conversation",
+        "session": "it continues an anonymized session",
+        "task": "set on the scheduled task",
+    }.get(decision.source, "the global default")
 
 
 async def engine_status_command(ctx: CommandContext, args: str) -> CommandReply:

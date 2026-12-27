@@ -24,6 +24,7 @@ from typing import Any
 
 from claude_code_core.runner import resolve_cli_argv
 
+from .. import anonymize_link
 from ..model_catalog import CODEX_LISTED_VISIBILITY, CODEX_MODELS_CACHE
 from .triage import ASK_TIMEOUT_SECONDS, ask_model, stop_process, triage_env
 
@@ -103,13 +104,27 @@ async def ask_codex(
         args += ["-m", model]
     args.append("-")  # the prompt comes on stdin
     try:
+        async with anonymize_link.launching(
+            "codex", args, env={**triage_env(), **(env or {})}, cwd=tempfile.gettempdir()
+        ) as launch:
+            return await _codex_answer(launch, prompt, command, timeout)
+    except anonymize_link.AnonymizeUnavailableError as exc:
+        logger.info("console: a model call was not made: %s", exc)
+        return None
+
+
+async def _codex_answer(
+    launch: anonymize_link.Launch, prompt: str, command: str, timeout: float
+) -> str | None:
+    """Start *launch*, give it *prompt* and return its final message, or None on any failure."""
+    try:
         proc = await asyncio.create_subprocess_exec(
-            *args,
+            *launch.argv,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env={**triage_env(), **(env or {})},
-            cwd=tempfile.gettempdir(),
+            env=launch.env,
+            cwd=launch.cwd,
             start_new_session=True,
         )
     except (OSError, ValueError) as exc:

@@ -26,7 +26,7 @@ import discord
 
 from claude_code_core.frontend import Notice, NoticeLevel
 
-from .. import live_runs, vault_followup
+from .. import anonymize_link, anonymize_policy, live_runs, vault_followup
 from ..discord_ui.ask_handler import collect_ask_answers
 from ..discord_ui.slot_views import SlotWaitView, waiting_embed
 from ..ext.parent_notify import forget_turn, note_turn_start, report_turn_end
@@ -57,6 +57,7 @@ from .run_config import RunConfig
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from claude_code_core.backend import SessionBackend
     from claude_code_core.types import AskQuestion, InjectedMessage
 
     from ..database.wait_repo import WaitRepository
@@ -760,6 +761,100 @@ class _WrapUp:
             self._end = None
 
 
+async def _anonymize_turn(config: RunConfig) -> anonymize_policy.Decision | None:
+    """Whether this turn runs anonymized; None when it must not run (already reported).
+
+    A failure to decide refuses the turn while the deployment has a policy: running it as if
+    nothing were chosen is the one outcome a person who turned the mode on cannot accept.
+    """
+    policy = anonymize_policy.current()
+    if policy is None:
+        return anonymize_policy.Decision(False, anonymize_policy.SOURCE_DEFAULT)
+    try:
+        decision = await policy.start_turn(
+            config.surface.thread_key,
+            working_dir=getattr(config.runner, "working_dir", None),
+            session_id=config.session_id,
+        )
+    except Exception as exc:
+        logger.exception("Anonymization could not be decided for %d", config.surface.thread_key)
+        await _refuse_turn(
+            config,
+            "Not started: the relay could not read whether this conversation is anonymized "
+            f"({type(exc).__name__}). Check the relay's database and send the message again.",
+        )
+        return None
+    if decision.on:
+        mode = getattr(config.runner, "execution_mode", None)
+        found = await anonymize_link.availability(
+            _backend_name_from_runner(config.runner) or "", mode if isinstance(mode, str) else None
+        )
+        if not found.ok:
+            await _refuse_turn(config, found.message())
+            return None
+    return decision
+
+
+async def _anonymize_runner(
+    config: RunConfig, runner: SessionBackend, decision: anonymize_policy.Decision
+) -> bool:
+    """Put *decision* on the runner that will be launched; False when refused (reported)."""
+    try:
+        anonymize_link.apply(runner, decision)
+    except anonymize_link.AnonymizeUnavailableError as exc:
+        await _refuse_turn(config, str(exc))
+        return False
+    return True
+
+
+async def _after_waiting(
+    config: RunConfig, runner: SessionBackend, decision: anonymize_policy.Decision
+) -> tuple[anonymize_policy.Decision, str] | None:
+    """The decision and the prompt to launch with, made once the slot is ours; None if refused.
+
+    Waiting can take long, and somebody may have turned the mode on meanwhile, here or in a
+    conversation the relay context would name. A turn that was on stays on.
+    """
+    if not decision.on:
+        again = await _anonymize_turn(config)
+        if again is None or (again.on and not await _anonymize_runner(config, runner, again)):
+            return None
+        decision = again
+    return decision, attach_turn_context(config.prompt, await build_turn_context(config))
+
+
+def _forget_unstarted(config: RunConfig) -> None:
+    """Take back what was noted for a turn that never launched."""
+    forget_turn(config.surface.thread_key)
+    if config.registry is not None:
+        config.registry.unregister(config.surface.thread_key)
+
+
+async def _refuse_turn(config: RunConfig, reason: str) -> None:
+    """End a turn before anything was sent, and say why where the person is looking."""
+    logger.warning("Turn refused in %d: %s", config.surface.thread_key, reason)
+    with contextlib.suppress(Exception):
+        await config.surface.send_notice(
+            Notice(level=NoticeLevel.ERROR, title="Anonymization", body=reason)
+        )
+    if config.status:
+        with contextlib.suppress(Exception):
+            await config.status.set_error()
+    await _show_outcome(config, OUTCOME_ERROR)
+    await _emit_result_sink(config, None, reason)
+
+
+async def _note_anonymized_session(session_id: str | None, namespace: str | None) -> None:
+    """Remember the session, so a fork or resume of it elsewhere is anonymized too."""
+    policy = anonymize_policy.current()
+    if policy is None:
+        return
+    try:
+        await policy.note_session(session_id, namespace)
+    except Exception:
+        logger.exception("An anonymized session could not be recorded")
+
+
 async def run_claude_with_config(config: RunConfig) -> str | None:
     """Execute Claude Code CLI and stream results to a Discord thread.
 
@@ -785,15 +880,25 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     person (reruns, AskUserQuestion): a held queue or an unanswered question
     must not keep a reserved restart waiting forever.
     """
+    anonymized = await _anonymize_turn(config)
+    if anonymized is None:
+        return config.session_id
     note_turn_start(config.surface.thread_key, config.prompt, fresh=config.session_id is None)
     await vault_followup.note_turn_start(config.surface.thread_key)
     system_context = await _build_system_context(config)
-    run_prompt = attach_turn_context(config.prompt, await build_turn_context(config))
+    if config.registry is not None:  # other sessions see this one while it is still queued
+        config.registry.register(
+            config.surface.thread_key, config.prompt[:100], config.runner.working_dir
+        )
     runner = (
         config.runner.clone(append_system_prompt=system_context)
         if system_context
         else config.runner
     )
+    # On the runner that will be launched: a clone need not carry the value over.
+    if not await _anonymize_runner(config, runner, anonymized):
+        _forget_unstarted(config)
+        return config.session_id
     # Inject per-invocation images (not inherited by runner.clone()).
     if config.images:
         runner.images = config.images
@@ -819,6 +924,17 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     # --- Session slot limiter (reorderable queue) ---
     slots = get_session_slots()
     slot = await _acquire_slot(config, slots) if slots is not None else None
+    ready: tuple[anonymize_policy.Decision, str] | None = None
+    try:
+        ready = await _after_waiting(config, runner, anonymized)
+    finally:
+        if ready is None:  # refused, failed or cancelled: the next in the queue may go
+            if slots is not None and slot is not None:
+                slots.release(slot)
+            _forget_unstarted(config)
+    if ready is None:
+        return config.session_id
+    anonymized, run_prompt = ready
     if slot is not None:
         slot.on_pause = runner.interrupt
     if config.resumed_from_pause:
@@ -830,6 +946,7 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
         slot=slot,
         processor=processor,
         backend=_backend_name_from_runner(runner),
+        anonymized=anonymized.on,
     )
     live_runs.register(config.surface.thread_key, live)
     try:
@@ -878,6 +995,8 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
             wrap_up.begin(slots, config.surface.thread_key)
             slots.release(slot)
         await processor.finalize()
+        if anonymized.on:
+            await _note_anonymized_session(processor.session_id, anonymized.namespace)
         if config.registry is not None:
             config.registry.unregister(config.surface.thread_key)
         vault_state = await vault_followup.left_behind(config.surface.thread_key)
