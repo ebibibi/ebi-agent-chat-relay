@@ -580,6 +580,19 @@ By default every CLI backend runs on the host as the relay's own user (`host`, u
 
 The operator sets the default and an allowlist in the environment (`CCDB_EXECUTION_MODE`, `CCDB_EXECUTION_ALLOWED_MODES`); `/sandbox` lets a user pick a mode for one thread **from that allowlist only**. Preflight failures (no `bwrap`, missing image, unreachable host) fail the turn with one sentence and start no process, and the completion notice shows which environment served the turn. See [docs/execution-environments.md](../execution-environments.md) and ADR-0008.
 
+### Anonymized Conversations — Keep Names on Your Computer
+
+Work on a customer's documents with Claude Code while a relay on your computer replaces the names it finds in everything that goes to the model, including the files the agent reads, command output and tool arguments. The real names are put back in the answer. It is off by default.
+
+```bash
+ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
+ccdb anonymize status    # can it run here, and if not, why
+```
+
+Then set a context or project to **On** in the Console, or type `/anonymize on` in one conversation (Discord, Teams or the Console). `/anonymize` alone shows the state and the reason. When it cannot run, nothing is sent.
+
+Detection can miss names, so add the ones you know to the [dictionary](../anonymization.md#give-it-a-dictionary). These conversations need the `claude` backend and the `host` execution environment, and have no images, PDF files, web search or MCP servers. Guide: [docs/anonymize-contexts.md](../anonymize-contexts.md) · limits: [docs/anonymization.md](../anonymization.md#what-it-does-not-protect-1).
+
 ---
 
 **What You Can Do** · [Feature Reference](reference.md) · [Getting Started](getting-started.md) · [Automation, Scheduler & REST API](automation.md) · [Architecture & Project Background](architecture.md)
