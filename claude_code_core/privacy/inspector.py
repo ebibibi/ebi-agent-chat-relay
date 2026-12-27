@@ -30,6 +30,9 @@ __all__ = ["LocalLlmInspector", "InspectionResult", "Suspect"]
 # Longer than any name worth finding, so one that straddles a cut is whole in a piece.
 PIECE_OVERLAP = 200
 
+# Stand-alone voicing marks, which NFKC turns into a space plus a mark.
+_VOICING = {"\uff9e": "\u3099", "\uff9f": "\u309a", "\u309b": "\u3099", "\u309c": "\u309a"}
+
 _SYSTEM_PROMPT = (
     "You are a privacy leak detector. You are given text that has ALREADY been "
     "anonymized by a rule-based system. Your only job is to list identifiers "
@@ -103,6 +106,7 @@ class LocalLlmInspector:
         if not text.strip():
             return InspectionResult(model=self.model)
         found: dict[str, Suspect] = {}
+        folded = _folded(text)
         dropped = 0
         for piece in overlapping_pieces(text, self.max_chars):
             try:
@@ -128,11 +132,10 @@ class LocalLlmInspector:
                 # Hallucination guard: a suspect that does not occur in the text
                 # is the model inventing work for a human. Drop it. One that is
                 # only spelled differently is real, and is reported as written.
-                literal = find_as_written(suspect.value, text)
-                if literal:
-                    found.setdefault(literal, dataclasses.replace(suspect, value=literal))
-                else:
-                    dropped += 1
+                spellings = _find_folded(suspect.value, text, folded)
+                for spelling in spellings:
+                    found.setdefault(spelling, dataclasses.replace(suspect, value=spelling))
+                dropped += not spellings
         if dropped:
             logger.info("Inspector proposed %d suspect(s) absent from the text", dropped)
         return InspectionResult(suspects=tuple(found.values()), model=self.model)
@@ -152,24 +155,40 @@ def overlapping_pieces(text: str, size: int) -> list[str]:
     return [text[i : i + size] for i in range(0, len(text) - overlap, size - overlap)]
 
 
-def find_as_written(value: str, text: str) -> str | None:
-    """How ``value`` is spelled in ``text``, ignoring case, width and spacing."""
-    if not value or value in text:
-        return value or None
+def find_as_written(value: str, text: str) -> tuple[str, ...]:
+    """Every spelling of ``value`` in ``text``, ignoring case, width and spacing."""
+    return _find_folded(value, text, _folded(text))
+
+
+def _find_folded(value: str, text: str, folded: list[tuple[str, int]]) -> tuple[str, ...]:
     wanted = "".join(char for char, _ in _folded(value))
-    folded = _folded(text)
-    start = "".join(char for char, _ in folded).find(wanted) if wanted else -1
-    if start == -1:
-        return None
-    return text[folded[start][1] : folded[start + len(wanted) - 1][1] + 1]
+    if not wanted:
+        return ()
+    haystack = "".join(char for char, _ in folded)
+    spellings: dict[str, None] = {}
+    start = haystack.find(wanted)
+    while start != -1:
+        first, last = folded[start][1], folded[start + len(wanted) - 1][1]
+        end = last + 1
+        while end < len(text) and unicodedata.combining(text[end]):
+            end += 1
+        spellings[text[first:end]] = None
+        start = haystack.find(wanted, start + 1)
+    return tuple(spellings)
 
 
 def _folded(text: str) -> list[tuple[str, int]]:
-    """Comparable characters of ``text``, each with its position in ``text``."""
+    """Comparable characters of ``text``, each with its position in ``text``.
+
+    Fully decomposed, so a composed letter, a decomposed one and a half-width
+    kana with its separate voicing mark all compare equal.
+    """
     return [
         (char, index)
         for index, original in enumerate(text)
-        for char in unicodedata.normalize("NFKC", original).casefold()
+        for char in unicodedata.normalize(
+            "NFKD", unicodedata.normalize("NFKC", _VOICING.get(original, original)).casefold()
+        )
         if not char.isspace()
     ]
 

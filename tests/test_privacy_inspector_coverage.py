@@ -117,7 +117,17 @@ async def test_terms_past_the_adoption_limit_still_block():
     assert not outcome.allowed
 
 
-async def test_a_prompt_the_model_may_have_cut_is_not_clean(monkeypatch):
+@pytest.mark.parametrize(
+    ("window", "count", "fits"),
+    [
+        (32768, {"prompt_eval_count": 3200}, True),
+        (32768, {"prompt_eval_count": 16384}, False),
+        (2048, {"prompt_eval_count": 2048}, False),
+        (2048, {}, False),
+        (32768, {}, True),
+    ],
+)
+async def test_a_prompt_the_model_may_have_cut_is_not_clean(monkeypatch, window, count, fits):
     sent: dict = {}
 
     class Response(io.BytesIO):
@@ -128,12 +138,28 @@ async def test_a_prompt_the_model_may_have_cut_is_not_clean(monkeypatch):
             return None
 
     def fake_urlopen(request, timeout):
+        if request.full_url.endswith("/api/show"):
+            return Response(json.dumps({"model_info": {"x.context_length": window}}).encode())
         sent.update(json.loads(request.data))
-        limit = sent["options"]["num_ctx"]
-        body = {"message": {"content": '{"suspects": []}'}, "prompt_eval_count": limit}
+        body = {"message": {"content": '{"suspects": []}'}, **count}
         return Response(json.dumps(body).encode())
 
     monkeypatch.setattr(local_llm.urllib.request, "urlopen", fake_urlopen)
-    result = await LocalLlmInspector().inspect("Fabrikam called")
+    local_llm._model_window.cache_clear()
+    result = await LocalLlmInspector().inspect("Fabrikam called" + " x" * 3000)
+    local_llm._model_window.cache_clear()
     assert sent["options"]["num_ctx"] > 12000
-    assert not result.available
+    assert result.available is fits
+
+
+async def test_every_spelling_of_a_reported_name_is_reported(monkeypatch):
+    _stub(monkeypatch, lambda _sent: json.dumps({"suspects": ["Fabrikam"]}))
+    result = await LocalLlmInspector().inspect("Fabrikam, FABRIKAM and fabrikam")
+    assert [s.value for s in result.suspects] == ["Fabrikam", "FABRIKAM", "fabrikam"]
+
+
+@pytest.mark.parametrize("written", ["ガゼル商会", "ｶﾞｾﾞﾙ商会", "カ\u3099セ\u3099ル商会"])
+async def test_voiced_kana_are_found_in_every_encoding(monkeypatch, written):
+    _stub(monkeypatch, lambda _sent: json.dumps({"suspects": ["ガゼル商会"]}))
+    result = await LocalLlmInspector().inspect(f"{written}様")
+    assert [s.value for s in result.suspects] == [written]

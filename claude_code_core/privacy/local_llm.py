@@ -17,6 +17,7 @@ A second hand-rolled copy of this is where those come back one at a time.
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import logging
 import urllib.error
@@ -60,7 +61,32 @@ async def chat_json(
     )
 
 
+def _post(url: str, payload: dict[str, Any], timeout_seconds: float) -> dict[str, Any]:
+    request = urllib.request.Request(  # noqa: S310 - operator-configured local URL
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310
+        parsed = json.loads(response.read().decode("utf-8", errors="replace"))
+    return parsed if isinstance(parsed, dict) else {}
+
+
+@functools.lru_cache(maxsize=16)
+def _model_window(base_url: str, model: str) -> int:
+    """The model's own context length, which caps whatever a request asks for."""
+    info = _post(f"{base_url}/api/show", {"model": model}, 10.0).get("model_info") or {}
+    lengths = [
+        value
+        for key, value in info.items()
+        if key.endswith(".context_length") and isinstance(value, int) and value > 0
+    ]
+    return min([CONTEXT_TOKENS, *lengths])
+
+
 def _request(*, base_url: str, model: str, system: str, user: str, timeout_seconds: float) -> str:
+    window = _model_window(base_url, model)
     payload = {
         "model": model,
         "messages": [
@@ -73,17 +99,12 @@ def _request(*, base_url: str, model: str, system: str, user: str, timeout_secon
         "think": False,
         "options": {"temperature": 0, "num_ctx": CONTEXT_TOKENS},
     }
-    request = urllib.request.Request(  # noqa: S310 - operator-configured local URL
-        f"{base_url}/api/chat",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310
-        body = response.read().decode("utf-8", errors="replace")
-    parsed = json.loads(body)
+    parsed = _post(f"{base_url}/api/chat", payload, timeout_seconds)
     # The runtime drops the start of a prompt that does not fit, and says nothing.
-    if int(parsed.get("prompt_eval_count") or 0) >= CONTEXT_TOKENS:
+    # Without a count, only a prompt far below the window is known to have fitted.
+    read = parsed.get("prompt_eval_count")
+    fitted = read < window if isinstance(read, int) else len(system) + len(user) < window // 2
+    if not fitted:
         raise ValueError(f"the text may not have fitted in {model}'s context window")
     return str(parsed.get("message", {}).get("content", ""))
 
