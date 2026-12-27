@@ -144,6 +144,10 @@ curl -X POST http://localhost:8080/api/tasks \
 - `PATCH /api/tasks/{id}` définit ou modifie l’association et `null` la supprime. Pour la même raison, supprimer le moteur en gardant un modèle fixé est refusé.
 - `/effort` **reste variable** et dépend des paramètres du moteur retenu. Les changements d’effort s’appliquent donc aussi aux tâches associées à un moteur précis.
 
+### Anonymiser une tâche
+
+Envoyez `"anonymize": true` lors de l’enregistrement d’une tâche pour que ses conversations soient [anonymisées](../../anonymize-contexts.md). La valeur doit être un booléen ; toute autre valeur renvoie `400`. L’omettre ne désactive pas l’anonymisation lorsqu’un contexte ou le réglage par défaut l’active. `PATCH` ne la modifie pas : supprimez la tâche et enregistrez-la de nouveau. Seul le moteur `claude` peut s’exécuter avec anonymisation ; avec tout autre moteur, l’exécution est refusée.
+
 ## Mise à niveau automatique
 
 Configurez le bot pour qu’il se mette à niveau automatiquement dès la publication d’une version.
@@ -206,11 +210,11 @@ uv sync --extra api
 | POST | `/api/schedule` | Planifier une notification |
 | GET | `/api/scheduled` | Lister les notifications en attente |
 | DELETE | `/api/scheduled/{id}` | Annuler une notification |
-| POST | `/api/tasks` | Enregistrer une tâche Claude Code planifiée |
+| POST | `/api/tasks` | Enregistrer une tâche Claude Code planifiée ; `anonymize: true` [anonymise ses conversations](#anonymiser-une-tâche) |
 | GET | `/api/tasks` | Lister les tâches enregistrées |
 | DELETE | `/api/tasks/{id}` | Supprimer une tâche |
 | PATCH | `/api/tasks/{id}` | Modifier une tâche (activation, désactivation, calendrier, moteur et modèle imposés) |
-| POST | `/api/spawn` | Créer un fil Discord et démarrer une session Claude Code sans bloquer. Utiliser `auto_start: false` pour attendre la première réponse de l’utilisateur avant de lancer Claude, `user_id` pour ajouter le demandeur au fil ou `ai` (`{backend, model, effort, connection}`) pour fixer l’IA pour tous les tours du fil (voir [moteurs](../../backends.md#choosing-the-ai-per-spawn)). Renvoie 409 lorsque `parent_thread_id` est une [session sur les objectifs](../goals.md#prendre-le-temps-de-réfléchir-à-vos-objectifs), qui ne lance aucun autre travail |
+| POST | `/api/spawn` | Créer un fil Discord et démarrer une session Claude Code sans bloquer. Utiliser `auto_start: false` pour attendre, avant de lancer l’agent, la première réponse de l’utilisateur, qui lui parvient [avec la publication initiale comme contexte](features.md#création-programmatique-de-sessions), `user_id` pour ajouter le demandeur au fil ou `ai` (`{backend, model, effort, connection}`) pour fixer l’IA pour tous les tours du fil (voir [moteurs](../../backends.md#choosing-the-ai-per-spawn)). Renvoie 409 lorsque `parent_thread_id` est une [session sur les objectifs](../goals.md#prendre-le-temps-de-réfléchir-à-vos-objectifs), qui ne lance aucun autre travail |
 | POST | `/api/ingest` | Lancement externe authentifié (extension de navigateur ou webhook) avec pièces jointes en base64. Renvoie un `result_id` si la récupération du résultat est configurée |
 | GET | `/api/ingest/{result_id}` | Interroger périodiquement la réponse finale de la session lancée (`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | Lire le résumé évolutif et `marker` d’un long fil d’ingestion via `key` (jeton d’ingestion requis) pour que le client exporte seulement les différences |

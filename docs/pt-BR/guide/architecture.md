@@ -19,19 +19,24 @@ claude_code_core/          # Shared core library (backend-agnostic)
   transcript_scan.py       # The scan itself, run as a process of its own (ADR-0054)
   lounge_repo.py           # AI Lounge message CRUD
   rewind.py                # Session rewind helpers
+  privacy/                 # Anonymization: message gateway for /ask, and the relay + name detector
+                           # for whole Claude Code conversations (ADR-0055)
 claude_discord/
   main.py                  # Standalone entry point (setup_bridge + custom cog loader)
-  cli.py                   # CLI entry point (ccdb setup/start commands)
+  cli.py                   # CLI entry point (ccdb setup/start/anonymize commands)
   setup.py                 # setup_bridge() — one-call Cog wiring
   cog_loader.py            # Dynamic custom Cog loader (CUSTOM_COGS_DIR)
   bot.py                   # Discord Bot class
   protocols.py             # Shared protocols (DrainAware)
   frontend.py              # DiscordFrontend — resolve/create a conversation by key
   stores.py                # build_session_stores() — every repo, no frontend
+  anonymize_policy.py      # Whether a conversation is anonymized, and why (ADR-0056)
+  anonymize_link.py        # The one place that calls the anonymizing relay in claude_code_core/privacy
   concurrency.py           # Worktree instructions + active session registry
   collision.py             # File-write tracking + collision rules (pure, clock-injected)
   lounge.py                # AI Lounge prompt builder
   session_turns.py         # Console and Teams turn preparation, resume, and dispatch
+  opening_material.py      # with_opening() — adds a deferred conversation's first post as background
   session_view.py          # Cross-session views for GET /api/sessions (pure merge logic)
   session_slots.py         # Steerable session slot queue (prioritize / defer / pause + auto-resume)
   relay.py                 # RelayGuard + relay prompt wrapper (hop/duplicate/burst limits)
@@ -67,6 +72,7 @@ claude_discord/
     resume_repo.py         # Startup resume CRUD (pending resumes across bot restarts)
     settings_repo.py       # Per-guild settings
     frontend_thread_repo.py  # ThreadKey → where the conversation lives
+    pending_opening_repo.py  # First post of a deferred Teams conversation, kept until its session is saved
     inbox_repo.py          # Thread inbox CRUD (THREAD_INBOX_ENABLED)
   discord_ui/
     status.py              # Emoji reaction manager (debounced)

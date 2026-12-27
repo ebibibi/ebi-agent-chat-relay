@@ -180,10 +180,10 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**Inicio aplazado (`auto_start=false`)** — Crea un hilo y publica un mensaje inicial sin iniciar Claude inmediatamente. Claude arranca solo al responder un usuario y recibe automáticamente el mensaje inicial como contexto. Si supera el límite por mensaje de Discord, se publica en varios mensajes y todos se recuperan como contexto. Se lee hasta la primera respuesta humana sin cortar frases.
+**Inicio aplazado (`auto_start=false`)** — Abre una conversación y publica un mensaje inicial sin iniciar el agente. El agente arranca cuando responde un usuario. En Discord, la Console y Teams recibe primero la respuesta y después el mensaje inicial, marcado como contexto y no como instrucciones. Se incluyen hasta 80 000 caracteres del mensaje inicial; si es más largo, se recorta y se avisa al agente. En Discord, un mensaje inicial que supera el límite por mensaje se publica en varios mensajes, y se vuelven a leer hasta 40 mensajes anteriores a la primera respuesta humana. Consulta [Teams](../../teams.md) para saber cómo conserva allí el relay la publicación.
 
 ```bash
-# Post a notification; Claude starts when the user replies
+# Post a notification; the agent starts when the user replies
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
@@ -193,7 +193,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
   }'
 ```
 
-Es útil para flujos de notificación (informes diarios, alertas de CI) donde interesa mostrar información de entrada y dejar que el usuario decida si quiere recurrir a Claude.
+Es útil para flujos de notificación (informes diarios, alertas de CI) donde interesa mostrar información de entrada y dejar que el usuario decida si quiere recurrir al agente.
 
 **Añadir al solicitante al hilo (`user_id`)** — Como el bot crea el hilo, nadie lo sigue y permanece en la lista del canal hasta que alguien lo busca. Pasa un `user_id` de Discord y ccdb añadirá al usuario como miembro antes de publicar el mensaje inicial. Así aparecerá entre sus hilos y lo verá desde la primera línea.
 
@@ -557,6 +557,19 @@ Por defecto todos los backends de CLI se ejecutan en el equipo anfitrión con el
 | `ssh` (preliminar) | Ejecuta la CLI en otra máquina transmitiendo stdin/stdout |
 
 El operador define el valor predeterminado y una lista de modos permitidos en el entorno (`CCDB_EXECUTION_MODE`, `CCDB_EXECUTION_ALLOWED_MODES`). `/sandbox` permite al usuario elegir un modo para un hilo **solo de esa lista**. Si fallan las comprobaciones previas (falta `bwrap`, imagen ausente, equipo inaccesible), el turno falla con una frase sin iniciar ningún proceso. El aviso final indica qué entorno atendió el turno. Consulta [docs/execution-environments.md](../../execution-environments.md) y ADR-0008.
+
+### Conversaciones anonimizadas — Los nombres se quedan en tu ordenador
+
+Trabaja con los documentos de un cliente en Claude Code mientras un relay en tu ordenador sustituye los nombres que encuentra en todo lo que se envía al modelo, incluidos los archivos que lee el agente, la salida de los comandos y los argumentos de las herramientas. Los nombres reales se restauran en la respuesta. Está desactivado por defecto.
+
+```bash
+ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
+ccdb anonymize status    # can it run here, and if not, why
+```
+
+Después, pon un contexto o proyecto en **On** en la Console, o escribe `/anonymize on` en una conversación (Discord, Teams o la Console). `/anonymize` sin argumentos muestra el estado y el motivo. Si no puede funcionar, no se envía nada.
+
+La detección puede pasar por alto algún nombre, así que añade los que conozcas al [diccionario](../../anonymization.md#give-it-a-dictionary). Estas conversaciones necesitan el backend `claude` y el entorno de ejecución `host`, y no admiten imágenes, archivos PDF, búsqueda web ni servidores MCP. Guía: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · límites: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

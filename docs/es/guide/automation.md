@@ -144,6 +144,10 @@ curl -X POST http://localhost:8080/api/tasks \
 - `PATCH /api/tasks/{id}` establece o cambia la asignación y `null` la elimina. Por el mismo motivo, se rechaza quitar el backend si aún hay un modelo fijo.
 - `/effort` **no** queda fijo. Se obtiene de los ajustes del backend donde termine la tarea, así que los cambios de esfuerzo también se aplican a tareas con asignación fija.
 
+### Anonimizar una tarea
+
+Envía `"anonymize": true` al registrar una tarea y sus conversaciones se [anonimizarán](../../anonymize-contexts.md). Debe ser un booleano; cualquier otro valor devuelve `400`. Omitirlo no desactiva la anonimización cuando un contexto o el valor predeterminado la activan. `PATCH` no lo cambia: elimina la tarea y vuelve a registrarla. Solo el backend `claude` puede ejecutarse con anonimización; en cualquier otro se rechaza la ejecución.
+
 ## Actualización automática
 
 Actualiza automáticamente el bot al publicarse una nueva versión.
@@ -206,11 +210,11 @@ uv sync --extra api
 | POST | `/api/schedule` | Programar una notificación |
 | GET | `/api/scheduled` | Enumerar las notificaciones pendientes |
 | DELETE | `/api/scheduled/{id}` | Cancelar una notificación |
-| POST | `/api/tasks` | Registrar una tarea programada de Claude Code |
+| POST | `/api/tasks` | Registrar una tarea programada de Claude Code; `anonymize: true` [anonimiza sus conversaciones](#anonimizar-una-tarea) |
 | GET | `/api/tasks` | Enumerar las tareas registradas |
 | DELETE | `/api/tasks/{id}` | Eliminar una tarea |
 | PATCH | `/api/tasks/{id}` | Actualizar una tarea (activar/desactivar, cambiar horario, fijar backend/modelo) |
-| POST | `/api/spawn` | Crear un hilo de Discord e iniciar una sesión de Claude Code sin bloquear. Pasa `auto_start: false` para aplazar Claude hasta la primera respuesta del usuario, `user_id` para añadir al solicitante al hilo o `ai` (`{backend, model, effort, connection}`) para fijar la IA del hilo en todos sus turnos (consulta [backends](../../backends.md#choosing-the-ai-per-spawn)). Devuelve 409 cuando `parent_thread_id` es una [sesión de objetivos](../goals.md#dedicar-tiempo-a-tus-objetivos), que no inicia ningún otro trabajo |
+| POST | `/api/spawn` | Crear un hilo de Discord e iniciar una sesión de Claude Code sin bloquear. Pasa `auto_start: false` para aplazar el agente hasta la primera respuesta del usuario, que le llega [con la publicación inicial como contexto](features.md#creación-programática-de-sesiones), `user_id` para añadir al solicitante al hilo o `ai` (`{backend, model, effort, connection}`) para fijar la IA del hilo en todos sus turnos (consulta [backends](../../backends.md#choosing-the-ai-per-spawn)). Devuelve 409 cuando `parent_thread_id` es una [sesión de objetivos](../goals.md#dedicar-tiempo-a-tus-objetivos), que no inicia ningún otro trabajo |
 | POST | `/api/ingest` | Crear una sesión externa autenticada (extensión del navegador / webhook) con adjuntos en base64. Devuelve `result_id` si está configurada la recuperación de resultados |
 | GET | `/api/ingest/{result_id}` | Consultar periódicamente la respuesta final de la sesión creada (`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | Leer el resumen acumulado y `marker` de un hilo largo de ingesta mediante `key` (requiere token de ingesta) para que el cliente exporte solo las diferencias |

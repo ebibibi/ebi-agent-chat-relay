@@ -180,10 +180,10 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**Démarrage différé (`auto_start=false`)** — Créez un fil et publiez un message initial sans lancer Claude immédiatement. Il démarre seulement à la première réponse d’un utilisateur et reçoit automatiquement le message initial comme contexte. Un message dépassant la limite de Discord est publié en plusieurs parties, toutes récupérées comme contexte. La lecture va jusqu’à la première réponse humaine pour ne jamais couper une phrase.
+**Démarrage différé (`auto_start=false`)** — Ouvrez une conversation et publiez un message initial sans lancer l’agent. L’agent démarre lorsqu’un utilisateur répond. Sur Discord, dans la Console et sur Teams, il reçoit d’abord la réponse, puis le message initial, signalé comme contexte et non comme instructions. Jusqu’à 80 000 caractères du message initial sont inclus ; au-delà, il est coupé et l’agent en est informé. Sur Discord, un message initial dépassant la limite par message est publié en plusieurs messages, et jusqu’à 40 messages précédant la première réponse humaine sont relus. Voir [Teams](../../teams.md) pour la façon dont le relais y conserve la publication.
 
 ```bash
-# Post a notification; Claude starts when the user replies
+# Post a notification; the agent starts when the user replies
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
@@ -193,7 +193,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
   }'
 ```
 
-Ce mécanisme convient aux notifications (bilans quotidiens, alertes CI) où vous souhaitez afficher l’information immédiatement et laisser l’utilisateur décider de solliciter Claude.
+Ce mécanisme convient aux notifications (bilans quotidiens, alertes CI) où vous souhaitez afficher l’information immédiatement et laisser l’utilisateur décider de solliciter l’agent.
 
 **Ajouter le demandeur au fil (`user_id`)** — Un fil créé par le bot n’a initialement aucun observateur et reste dans la liste du salon jusqu’à ce que quelqu’un le cherche. Passez un `user_id` Discord pour que ccdb ajoute l’utilisateur comme membre avant la publication initiale. Le fil apparaît ainsi parmi ceux qu’il a rejoints, dès la première ligne.
 
@@ -559,6 +559,19 @@ Par défaut, chaque moteur CLI s’exécute sur l’hôte sous le compte du rela
 | `ssh` (préversion) | CLI sur une autre machine avec diffusion des flux d’entrée et de sortie standard |
 
 L’opérateur définit le choix par défaut et une liste autorisée dans l’environnement (`CCDB_EXECUTION_MODE`, `CCDB_EXECUTION_ALLOWED_MODES`). Avec `/sandbox`, l’utilisateur choisit un mode pour un fil **uniquement dans cette liste**. Un échec des vérifications préalables (`bwrap` absent, image manquante, hôte inaccessible) interrompt le tour avec une phrase d’explication sans lancer de processus. L’avis de fin indique l’environnement utilisé. Voir [docs/execution-environments.md](../../execution-environments.md) et ADR-0008.
+
+### Conversations anonymisées — Gardez les noms sur votre ordinateur
+
+Travaillez sur les documents d’un client avec Claude Code pendant qu’un relais sur votre ordinateur remplace les noms qu’il trouve dans tout ce qui est envoyé au modèle, y compris les fichiers lus par l’agent, la sortie des commandes et les arguments des outils. Les vrais noms sont rétablis dans la réponse. Cette fonction est désactivée par défaut.
+
+```bash
+ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
+ccdb anonymize status    # can it run here, and if not, why
+```
+
+Réglez ensuite un contexte ou un projet sur **On** dans la Console, ou saisissez `/anonymize on` dans une conversation (Discord, Teams ou la Console). `/anonymize` seul affiche l’état et sa raison. Si l’anonymisation ne peut pas fonctionner, rien n’est envoyé.
+
+La détection peut manquer des noms : ajoutez ceux que vous connaissez au [dictionnaire](../../anonymization.md#give-it-a-dictionary). Ces conversations nécessitent le moteur `claude` et l’environnement d’exécution `host`, et n’acceptent ni images, ni fichiers PDF, ni recherche web, ni serveurs MCP. Guide : [docs/anonymize-contexts.md](../../anonymize-contexts.md) · limites : [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

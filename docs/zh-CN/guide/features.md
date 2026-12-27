@@ -181,10 +181,10 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**延迟启动 (`auto_start=false`)** — 创建线程并发布一条种子消息，但不立即启动 Claude。只有当用户回复时 Claude 才启动，并自动接收种子消息作为上下文。若种子消息超过 Discord 单条消息上限，系统会分成多条发布，并全部恢复为上下文。读取范围到首条人工回复为止，不会在句子中间截断。
+**延迟启动 (`auto_start=false`)** — 打开一个对话并发布种子消息，但不启动代理。用户回复时代理才会启动。在 Discord、Console 和 Teams 上，代理都会先收到回复，然后收到种子消息，后者会标明是背景信息而非指令。种子消息最多包含 80,000 个字符；超出部分会被截断，并告知代理。在 Discord 上，超过单条消息上限的种子消息会分成多条发布，并最多读回首条人工回复之前的 40 条消息。中继在 Teams 上如何保留该帖子，见 [Teams](../../teams.md)。
 
 ```bash
-# Post a notification; Claude starts when the user replies
+# Post a notification; the agent starts when the user replies
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
@@ -194,7 +194,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
   }'
 ```
 
-这适用于通知型工作流（如每日简报、CI 告警），你希望预先展示信息，让用户决定是否与 Claude 互动。
+这适用于通知型工作流（如每日简报、CI 告警），你希望预先展示信息，让用户决定是否与代理互动。
 
 **将请求者加入线程（`user_id`）** — 机器人创建的线程起初无人关注，只在频道列表等人查找。传入 Discord `user_id`，ccdb 会在首条消息前将用户加入线程，使其出现在已加入列表，从第一行就能看见。
 
@@ -558,6 +558,19 @@ config_dir = "/home/me/.claude-work"
 | `ssh`（预览） | 在另一台机器运行 CLI，流式传输标准输入输出 |
 
 运维方在环境中设置默认值和白名单（`CCDB_EXECUTION_MODE`、`CCDB_EXECUTION_ALLOWED_MODES`）。`/sandbox` 让用户为单个线程**仅从白名单**选择模式。预检失败（没有 `bwrap`、镜像缺失、主机不可达）会以一句话说明本轮失败，不启动进程。完成通知显示本轮使用的环境。见 [docs/execution-environments.md](../../execution-environments.md) 和 ADR-0008。
+
+### 匿名化对话 — 让名称留在你的电脑上
+
+用 Claude Code 处理客户资料时，你电脑上的中继会替换它在发往模型的所有内容中找到的名称，包括代理读取的文件、命令输出和工具参数。答复中会还原真实名称。默认关闭。
+
+```bash
+ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
+ccdb anonymize status    # can it run here, and if not, why
+```
+
+然后在 Console 中将某个上下文或项目设为 **On**，或在单个对话中输入 `/anonymize on`（Discord、Teams 或 Console）。只输入 `/anonymize` 会显示状态和原因。无法运行时，不会发送任何内容。
+
+检测可能漏掉名称，因此请把你知道的名称加入[词典](../../anonymization.md#give-it-a-dictionary)。这些对话需要 `claude` 后端和 `host` 执行环境，且不能使用图片、PDF 文件、网页搜索或 MCP 服务器。指南：[docs/anonymize-contexts.md](../../anonymize-contexts.md) · 局限：[docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1)。
 
 ---
 

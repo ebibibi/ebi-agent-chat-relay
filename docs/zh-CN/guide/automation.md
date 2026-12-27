@@ -144,6 +144,10 @@ curl -X POST http://localhost:8080/api/tasks \
 - `PATCH /api/tasks/{id}` 设置或更改指定值，`null` 清除。出于同样原因，仍指定模型时不能清除后端。
 - `/effort` **不会**固定。取值来自任务最终使用的后端设置，因此调整 effort 仍会影响已固定的任务。
 
+### 将任务匿名化
+
+注册任务时发送 `"anonymize": true`，其对话就会被[匿名化](../../anonymize-contexts.md)。该值必须是布尔值，其他值一律返回 `400`。如果上下文或默认设置已开启匿名化，省略该字段并不会将其关闭。`PATCH` 不会更改它：请删除任务后重新注册。只有 `claude` 后端可以匿名运行；在其他后端上，运行会被拒绝。
+
 ## 自动升级
 
 在新版本发布时自动升级 Bot：
@@ -206,11 +210,11 @@ uv sync --extra api
 | POST | `/api/schedule` | 安排一条通知 |
 | GET | `/api/scheduled` | 列出待处理通知 |
 | DELETE | `/api/scheduled/{id}` | 取消一条通知 |
-| POST | `/api/tasks` | 注册一个定时 Claude Code 任务 |
+| POST | `/api/tasks` | 注册一个定时 Claude Code 任务；`anonymize: true` 会[将其对话匿名化](#将任务匿名化) |
 | GET | `/api/tasks` | 列出已注册任务 |
 | DELETE | `/api/tasks/{id}` | 删除一个任务 |
 | PATCH | `/api/tasks/{id}` | 更新一个任务（启用/禁用，更改计划） |
-| POST | `/api/spawn` | 创建 Discord 新线程并启动 Claude Code 会话（非阻塞）。传 `auto_start: false` 可推迟到用户首次回复，`user_id` 将请求者加入线程，`ai`（`{backend, model, effort, connection}`）为该线程全部轮次指定 AI（见[后端](../../backends.md#choosing-the-ai-per-spawn)）。当 `parent_thread_id` 是不启动其他工作的[目标会话](../goals.md#花时间审视自己的目标)时返回 409 |
+| POST | `/api/spawn` | 创建 Discord 新线程并启动 Claude Code 会话（非阻塞）。传 `auto_start: false` 可将代理推迟到用户首次回复时启动，该回复会[附带开场帖子作为背景](features.md#程序化会话创建)送达代理；`user_id` 将请求者加入线程，`ai`（`{backend, model, effort, connection}`）为该线程全部轮次指定 AI（见[后端](../../backends.md#choosing-the-ai-per-spawn)）。当 `parent_thread_id` 是不启动其他工作的[目标会话](../goals.md#花时间审视自己的目标)时返回 409 |
 | POST | `/api/ingest` | 认证的外部派生（浏览器扩展 / webhook），支持 base64 附件；配置结果检索时返回 `result_id` |
 | GET | `/api/ingest/{result_id}` | 轮询派生会话的最终回复（`status`/`result`/`error`/`thread_id`） |
 | GET | `/api/ingest/summary` | 读取长摄取线程的滚动摘要和 `marker`，按 `key` 查询（需摄取令牌），客户端只需导出差异 |

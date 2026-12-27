@@ -153,6 +153,10 @@ curl -X POST http://localhost:8080/api/tasks \
 - `PATCH /api/tasks/{id}` で固定を設定・変更でき、`null` で解除できます。モデルを固定したままバックエンドだけを解除する操作も、同じ理由で拒否されます。
 - `/effort` は固定**されません**。タスクが最終的に実行されるバックエンドの設定から解決されるため、effort の変更は固定されたタスクにも反映されます。
 
+### タスクを匿名化する
+
+タスクの登録時に `"anonymize": true` を送ると、その会話は[匿名化](../../anonymize-contexts.md)されます。値は真偽値でなければならず、それ以外は `400` になります。省略しても、コンテキストまたはデフォルトの設定でオンになっている匿名化がオフになることはありません。`PATCH` では変更できないため、タスクを削除して登録し直してください。匿名化して実行できるのは `claude` バックエンドだけで、ほかのバックエンドでは実行を拒否します。
+
 ## 自動アップグレード
 
 新しいリリースが公開されたときに Bot を自動アップグレード:
@@ -215,11 +219,11 @@ uv sync --extra api
 | POST | `/api/schedule` | 通知のスケジュール |
 | GET | `/api/scheduled` | 保留中の通知一覧 |
 | DELETE | `/api/scheduled/{id}` | スケジュール済み通知のキャンセル |
-| POST | `/api/tasks` | 定期的な Claude Code タスクを登録 |
+| POST | `/api/tasks` | 定期的な Claude Code タスクを登録。`anonymize: true` で[その会話を匿名化](#タスクを匿名化する) |
 | GET | `/api/tasks` | 登録済みタスクの一覧 |
 | DELETE | `/api/tasks/{id}` | タスクの削除 |
 | PATCH | `/api/tasks/{id}` | タスクの更新（有効/無効、スケジュール変更、バックエンド/モデルの固定） |
-| POST | `/api/spawn` | 新しい Discord スレッドを作成し Claude Code セッションを起動（非ブロッキング）。`auto_start: false` を指定するとユーザーの最初の返信まで Claude の起動を延期でき、`user_id` を指定するとリクエスト元をスレッドに追加できる。`ai`（`{backend, model, effort, connection}`）でスレッドの全ターンに使う AI を固定できる（[バックエンド](../../backends.md#choosing-the-ai-per-spawn)を参照）。`parent_thread_id` が[目標と向き合う会話](../goals.md#目標とじっくり向き合う)なら、ほかの作業を始めない会話なので 409 を返す |
+| POST | `/api/spawn` | 新しい Discord スレッドを作成し Claude Code セッションを起動（非ブロッキング）。`auto_start: false` を指定するとユーザーの最初の返信までエージェントの起動を延期でき（返信は[最初の投稿を背景情報として添えて](features.md#プログラム的なセッション作成)届く）、`user_id` を指定するとリクエスト元をスレッドに追加できる。`ai`（`{backend, model, effort, connection}`）でスレッドの全ターンに使う AI を固定できる（[バックエンド](../../backends.md#choosing-the-ai-per-spawn)を参照）。`parent_thread_id` が[目標と向き合う会話](../goals.md#目標とじっくり向き合う)なら、ほかの作業を始めない会話なので 409 を返す |
 | POST | `/api/ingest` | 認証済み外部スポーン（ブラウザ拡張機能 / webhook）。base64 添付ファイル対応。結果取得が設定されている場合 `result_id` を返す |
 | GET | `/api/ingest/{result_id}` | スポーンされたセッションの最終返信をポーリング（`status`/`result`/`error`/`thread_id`） |
 | GET | `/api/ingest/summary` | 長時間続くインジェストスレッドの継続サマリー + `marker` を `key` で読み取り（ingest-token 認証）。クライアントは差分だけをエクスポートできる |

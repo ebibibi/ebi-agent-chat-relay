@@ -180,10 +180,10 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**시작 보류(`auto_start=false`)** — Claude를 즉시 시작하지 않고 스레드를 만들고 초기 메시지를 게시합니다. 사용자가 답할 때만 Claude가 시작되어 초기 메시지를 자동으로 컨텍스트로 받습니다. Discord 메시지 길이 한도를 넘으면 여러 메시지로 게시하며 첫 사람 답변까지 전부 복원하므로 문장 중간에서 잘리지 않습니다.
+**시작 보류(`auto_start=false`)** — 에이전트를 시작하지 않고 대화를 열어 초기 메시지를 게시합니다. 에이전트는 사용자가 답할 때 시작됩니다. Discord, Console, Teams 모두에서 에이전트는 답장을 먼저 받고, 이어서 지시가 아닌 배경 정보로 표시된 초기 메시지를 받습니다. 초기 메시지는 최대 80,000자까지 포함되며, 더 길면 잘리고 그 사실이 에이전트에게 전달됩니다. Discord에서는 메시지당 길이 한도를 넘는 초기 메시지를 여러 메시지로 나누어 게시하고, 첫 사람 답장 이전의 메시지를 최대 40개까지 다시 읽습니다. Teams에서 릴레이가 게시물을 보관하는 방식은 [Teams](../../teams.md)를 참조하세요.
 
 ```bash
-# Post a notification; Claude starts when the user replies
+# Post a notification; the agent starts when the user replies
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
@@ -193,7 +193,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
   }'
 ```
 
-이것은 정보를 먼저 표시하고 사용자가 Claude에 참여할지 결정하게 하려는 알림 스타일 워크플로우(예: 일일 브리핑, CI 경보)에 유용합니다.
+이것은 정보를 먼저 표시하고 사용자가 에이전트를 부를지 결정하게 하려는 알림 스타일 워크플로우(예: 일일 브리핑, CI 경보)에 유용합니다.
 
 **요청자를 스레드에 추가(`user_id`)** — 봇이 만든 스레드는 지켜보는 사람이 없어 누군가 찾기 전까지 채널 목록에 머뭅니다. Discord `user_id`를 전달하면 ccdb가 초기 메시지 게시 전에 사용자를 구성원으로 추가하므로 참여 목록에 나타나 첫 줄부터 볼 수 있습니다.
 
@@ -557,6 +557,19 @@ config_dir = "/home/me/.claude-work"
 | `ssh`(미리 보기) | 다른 컴퓨터에서 CLI를 실행해 stdin/stdout 스트리밍 |
 
 운영자가 환경(`CCDB_EXECUTION_MODE`, `CCDB_EXECUTION_ALLOWED_MODES`)에 기본값과 허용 목록을 설정합니다. `/sandbox`로 사용자는 **그 목록에서만** 스레드 하나의 모드를 고릅니다. 사전 검사 실패(`bwrap` 없음, 이미지 누락, 호스트 연결 불가) 시 한 문장으로 턴 실패를 알리고 프로세스를 시작하지 않습니다. 완료 알림에는 턴을 처리한 환경이 표시됩니다. [docs/execution-environments.md](../../execution-environments.md) 및 ADR-0008 참조.
+
+### 익명화된 대화 — 이름을 내 컴퓨터에만 두기
+
+Claude Code로 고객 문서를 다루는 동안 내 컴퓨터의 릴레이가 모델로 가는 모든 내용에서 찾은 이름을 바꿉니다. 에이전트가 읽는 파일, 명령 출력, 도구 인수도 포함됩니다. 답변에서는 실제 이름으로 되돌립니다. 기본적으로 꺼져 있습니다.
+
+```bash
+ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
+ccdb anonymize status    # can it run here, and if not, why
+```
+
+그런 다음 Console에서 컨텍스트나 프로젝트를 **On**으로 설정하거나 대화 하나에서 `/anonymize on`을 입력하세요(Discord, Teams 또는 Console). `/anonymize`만 입력하면 상태와 이유를 보여 줍니다. 실행할 수 없으면 아무것도 보내지 않습니다.
+
+탐지가 이름을 놓칠 수 있으므로 알고 있는 이름은 [사전](../../anonymization.md#give-it-a-dictionary)에 추가하세요. 이런 대화에는 `claude` 백엔드와 `host` 실행 환경이 필요하며 이미지, PDF 파일, 웹 검색, MCP 서버를 사용할 수 없습니다. 가이드: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · 한계: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 
