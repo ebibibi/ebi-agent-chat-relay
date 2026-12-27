@@ -36,11 +36,13 @@ class FakeRelay:
 
     def __init__(self) -> None:
         self.working = True
+        self.folders: list[str | None] = []
         self.launches: list[tuple[str, str | None, str | None]] = []
 
     async def anonymization_availability(
-        self, *, backend: str, execution_mode: str | None = None
+        self, *, backend: str, execution_mode: str | None = None, cwd: str | None = None
     ) -> SimpleNamespace:
+        self.folders.append(cwd)
         if self.working and backend == "claude":
             return SimpleNamespace(available=True, code="ok", reason=None, fix=None)
         code = "dependency_missing" if backend == "claude" else "unsupported_backend"

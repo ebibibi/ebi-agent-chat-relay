@@ -96,7 +96,10 @@ async def anonymize_command(ctx: CommandContext, args: str) -> CommandReply:
         lines.append("From the next turn on, the whole conversation is sent as it is.")
     settings = ctx.service("backend_settings")
     if decision.on and settings is not None:
-        relay = await anonymize_link.availability(await settings.current_backend(ctx.thread_key))
+        relay = await anonymize_link.availability(
+            await settings.current_backend(ctx.thread_key),
+            folder=await policy.folder(ctx.thread_key),
+        )
         if not relay.ok:
             lines.append(f"⚠️ {relay.message()}")
     return CommandReply("\n".join(lines))

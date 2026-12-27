@@ -203,7 +203,7 @@ test('a refusal inside a conversation is worded in the language of the page', {t
   const {page, s} = await openConsole(t, {width:390, height:844});
   s.posted = [REFUSED, REFUSED.replace('models_missing', 'something_new')];
   await page.locator('.row').first().click();
-  const known = page.getByText('実名を見つけるモデルが入っていません。モデルをダウンロードしてください。');
+  const known = page.getByText('実名を見つけるモデルが入っていません。サーバーで ccdb anonymize install を実行してください。');
   await known.waitFor();
   assert.equal(await known.count(), 1);
   assert.equal(await page.getByText('Not started:').count(), 1);

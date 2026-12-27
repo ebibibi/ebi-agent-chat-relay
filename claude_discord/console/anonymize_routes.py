@@ -18,6 +18,7 @@ Authentication, the CSRF header and the rate limit are applied by the Console mi
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
@@ -32,6 +33,8 @@ from .workspace import WorkspaceError
 
 if TYPE_CHECKING:
     from .server import ConsoleServer
+
+logger = logging.getLogger(__name__)
 
 PATH = "/anonymize"
 CHANGED_BY_PERSON = "person"
@@ -77,10 +80,23 @@ class AnonymizeRoutes:
         thread = anonymize_policy.thread_of(item_id) if item_id else None
         return str(await settings.current_backend(thread))
 
+    async def relay(
+        self, item_id: str | None = None, chosen: str | None = None
+    ) -> anonymize_link.Availability:
+        """Whether the conversation, or a new one, can run anonymized where it runs."""
+        policy = anonymize_policy.current()
+        thread = anonymize_policy.thread_of(item_id) if item_id else None
+        folder = await policy.folder(thread) if policy is not None else None
+        if folder is None:
+            components = getattr(self._server.api, "components", None)
+            default = getattr(getattr(components, "backend_factory", None), "working_dir", None)
+            folder = default if isinstance(default, str) else None
+        return await anonymize_link.availability(await self.backend(item_id, chosen), folder=folder)
+
     async def _answer(
         self, decision: Decision, item_id: str | None = None, chosen: str | None = None
     ) -> web.Response:
-        relay = await anonymize_link.availability(await self.backend(item_id, chosen))
+        relay = await self.relay(item_id, chosen)
         return web.json_response({**decision.as_dict(), "relay": relay.as_dict()})
 
     async def read(self, request: web.Request) -> web.Response:
@@ -95,7 +111,7 @@ class AnonymizeRoutes:
                 "unplaced": state.unplaced,
                 "scopes": state.scopes,
                 "threads": [str(i) for i in sorted(await policy.protected_threads())],
-                "relay": (await anonymize_link.availability(await self.backend())).as_dict(),
+                "relay": (await self.relay()).as_dict(),
             }
         )
 
@@ -147,10 +163,11 @@ class AnonymizeRoutes:
         policy = anonymize_policy.current()
         if policy is None or not (await policy.for_item(item_id)).on:
             return None
-        relay = await anonymize_link.availability(await self.backend(item_id, chosen))
+        relay = await self.relay(item_id, chosen)
         if relay.ok:
             return None
         # The code lets the page say it in the person's language.
+        logger.warning("anonymize: %r not started: %s", item_id, relay.reason)
         return _error(relay.message(), 409, anonymize=relay.as_dict())
 
     async def adopter(self, item_id: str) -> Callable[[int], Awaitable[None]] | None:

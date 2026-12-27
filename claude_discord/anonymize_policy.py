@@ -423,6 +423,10 @@ class AnonymizePolicy:
         )
         return (row[0], row[1]) if row else (None, None)
 
+    async def folder(self, thread_id: int | None) -> str | None:
+        """Where a conversation runs; None before its first turn is stored."""
+        return (await self._session(thread_id))[1]
+
     async def _session_owners(self, session_id: str) -> list[str]:
         """The conversations that hold *session_id* (a fork or resume starts from one)."""
         try:

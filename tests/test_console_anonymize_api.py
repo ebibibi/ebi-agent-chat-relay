@@ -9,7 +9,7 @@ import pytest
 
 from claude_discord import anonymize_policy
 from claude_discord.commands import CONSOLE, CommandContext, default_registry
-from tests.anonymize_helpers import make_policy
+from tests.anonymize_helpers import add_session, make_policy
 from tests.anonymize_helpers import no_relay as no_relay
 from tests.anonymize_helpers import relay as relay
 from tests.console_sessions import AUTH, WRITE, backend_settings, settle
@@ -168,3 +168,13 @@ async def test_the_command_shows_and_changes_the_value(on_env, relay) -> None:
     assert not (await registry.run(spec, ctx, "maybe")).ok
     anonymize_policy.configure(None)
     assert not (await registry.run(spec, ctx, "")).ok
+
+
+async def test_the_check_looks_at_the_folder_the_conversation_runs_in(on_env, relay) -> None:
+    on_env.console.api.components.backend_factory = SimpleNamespace(working_dir="/w/default")
+    await send(on_env, "GET", "/anonymize/preview", headers=AUTH)
+    assert relay.folders == ["/w/default"]
+    await add_session(on_env.console.work_repo._db_path, 7, "s-7", "/w/acme")
+    await send(on_env, "GET", "/anonymize/items/t7", headers=AUTH)
+    await send(on_env, "POST", "/anonymize/items/t7", {"value": "on"})
+    assert relay.folders[1:] == ["/w/acme", "/w/acme"]

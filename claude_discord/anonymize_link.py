@@ -76,13 +76,18 @@ _MISSING = Availability(
 )
 
 
-async def availability(backend: str, execution_mode: str | None = None) -> Availability:
-    """Whether a conversation on *backend* can run anonymized right now."""
+async def availability(
+    backend: str, execution_mode: str | None = None, *, folder: str | None = None
+) -> Availability:
+    """Whether a conversation on *backend* can run anonymized right now.
+
+    *folder* is where it runs: settings kept in a project can stand in the way too.
+    """
     check = getattr(privacy, "anonymization_availability", None)
     if check is None:
         return _MISSING
     try:
-        found = await check(backend=backend, execution_mode=execution_mode)
+        found = await check(backend=backend, execution_mode=execution_mode, cwd=folder)
     except Exception as exc:
         logger.exception("anonymize: the availability check failed")
         return Availability(False, CHECK_FAILED, f"The check failed ({type(exc).__name__}).")

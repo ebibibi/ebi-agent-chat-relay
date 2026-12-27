@@ -770,10 +770,11 @@ async def _anonymize_turn(config: RunConfig) -> anonymize_policy.Decision | None
     policy = anonymize_policy.current()
     if policy is None:
         return anonymize_policy.Decision(False, anonymize_policy.SOURCE_DEFAULT)
+    folder = getattr(config.runner, "working_dir", None)
     try:
         decision = await policy.start_turn(
             config.surface.thread_key,
-            working_dir=getattr(config.runner, "working_dir", None),
+            working_dir=folder,
             session_id=config.session_id,
         )
     except Exception as exc:
@@ -790,7 +791,9 @@ async def _anonymize_turn(config: RunConfig) -> anonymize_policy.Decision | None
     if decision.on:
         mode = getattr(config.runner, "execution_mode", None)
         found = await anonymize_link.availability(
-            _backend_name_from_runner(config.runner) or "", mode if isinstance(mode, str) else None
+            _backend_name_from_runner(config.runner) or "",
+            mode if isinstance(mode, str) else None,
+            folder=folder,
         )
         if not found.ok:
             await _refuse_turn(config, found.message())
