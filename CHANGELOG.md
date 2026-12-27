@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-21
+Last updated: 2026-12-27
 
 All notable changes to this project will be documented in this file.
 
@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [6.1.0] - 2026-12-27
+
+The main addition is anonymized conversations. See the [release notes](docs/releases/v6.1.0.md) for
+limits, upgrade and rollback. This version also collects the changes of the 6.0.x releases.
 
 ### Added
 
