@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The close button of an open conversation points right** in the Console while the conversation
+  sits beside the list, so it reads as "close this pane". Full screen on a phone it is still **←**
+  (back). Contributed by @hanaseleb (#2562, #2561).
+- A review card with nothing attached can be answered inside its own thread. It used to show only
+  **Open the thread to check**, which reopened the thread already on screen, so a tap did nothing.
+  Contributed by @hanaseleb (#2563, #2566).
+
 ## [6.1.0] - 2026-12-27
 
 The main addition is anonymized conversations. See the [release notes](docs/releases/v6.1.0.md) for

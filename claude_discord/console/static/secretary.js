@@ -550,7 +550,8 @@ window.ConsoleSecretary = (() => {
       return h("li", { class: "sec-card sent", "data-item-id": card.id, "data-request-id": String(card.request_id) }, head, ...body,
         h("div", { class: "sec-sent", text: `✅ ${s.sent}: ${sent.get(card.request_id)}` }));
     }
-    if (nothingToSee(card)) {
+    // Inside its own thread the button would reopen what is already open: answer here instead.
+    if (nothingToSee(card) && card.id !== state.open) {
       return h("li", { class: "sec-card no-material", "data-item-id": card.id, "data-request-id": String(card.request_id) }, head, ...body,
         h("div", { class: "sec-note", text: S().in_thread }),
         h("div", { class: "sec-buttons" }, h("button", { type: "button", class: "btn primary",
