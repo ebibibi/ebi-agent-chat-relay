@@ -245,7 +245,7 @@ class TestInspectorParsing:
         assert suspects[0].value == "Fabrikam"
 
     def test_non_json_reply_yields_nothing(self):
-        assert _parse_suspects("I could not find anything, sorry!") == ()
+        assert _parse_suspects("I could not find anything, sorry!") is None
 
     def test_empty_suspect_values_are_dropped(self):
         assert _parse_suspects('{"suspects": [{"value": "  "}]}') == ()
