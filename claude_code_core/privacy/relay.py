@@ -34,7 +34,8 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["AnonymizingRelay", "RelayStats"]
 
-_FORWARDED_PATHS = frozenset({"/v1/messages", "/v1/messages/count_tokens"})
+_MESSAGES = "/v1/messages"
+_FORWARDED_PATHS = (_MESSAGES, "/v1/messages/count_tokens")
 _HOP_HEADERS = frozenset(
     {
         "connection",
@@ -139,7 +140,8 @@ class AnonymizingRelay:
         if not secrets.compare_digest(path[: len(prefix)].encode(), prefix.encode()):
             return web.Response(status=404)
         path = path[len(prefix) :]
-        if request.method != "POST" or path not in _FORWARDED_PATHS:
+        target = next((known for known in _FORWARDED_PATHS if known == path), None)
+        if request.method != "POST" or target is None:
             # Start-up probes and discovery. The CLI works without an answer.
             return web.Response(status=404)
         try:
@@ -153,7 +155,7 @@ class AnonymizingRelay:
             logger.error("Anonymization failed: %s", type(exc).__name__)
             return self._refuse(f"it could not be anonymized ({type(exc).__name__})")
         try:
-            return await self._forward(request, path, body)
+            return await self._forward(request, target, body)
         except (ClientError, TimeoutError) as exc:
             logger.warning("Model endpoint unreachable: %s", type(exc).__name__)
             return _error_response(502, "api_error", f"Model endpoint: {type(exc).__name__}")
@@ -204,9 +206,11 @@ class AnonymizingRelay:
         assert self._client is not None
         headers = [(k, v) for k, v in request.headers.items() if k.lower() not in _HOP_HEADERS]
         headers.append(("Accept-Encoding", "identity"))
+        # Built from what is known here only: neither the request's path nor an
+        # unknown query parameter goes out, since nothing has inspected them.
         url = self.upstream.rstrip("/") + path
-        if request.query_string:
-            url += f"?{request.query_string}"
+        if request.query.get("beta") == "true":
+            url += "?beta=true"
         async with self._client.post(
             url, data=body, headers=headers, allow_redirects=False
         ) as answer:
@@ -214,7 +218,7 @@ class AnonymizingRelay:
             is_stream = answer.content_type == "text/event-stream"
             if not is_stream:
                 content = await answer.read()
-                if answer.status == 200 and path == "/v1/messages":
+                if answer.status == 200 and path == _MESSAGES:
                     message = restore_message(json.loads(content), self.conversation)
                     content = json.dumps(message, ensure_ascii=False).encode()
                     self.conversation.save()

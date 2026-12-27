@@ -116,7 +116,8 @@ def editing_model(body: dict[str, Any]) -> list[dict[str, Any]]:
         return [{"type": "text", "text": "ok"}]  # a side request, such as a title
     results = tool_results(body)
     prompts = "\n".join(t for m in body["messages"] for t in text_blocks(m["content"]))
-    path = re.search(r"(/\S+/notes\.md)", prompts)[1]
+    end = prompts.index("/notes.md") + len("/notes.md")
+    path = prompts[prompts.rindex("です。", 0, end) + len("です。") : end]
 
     def call(name: str, **given: str) -> list[dict[str, Any]]:
         return [{"type": "tool_use", "id": f"toolu_{len(results)}", "name": name, "input": given}]

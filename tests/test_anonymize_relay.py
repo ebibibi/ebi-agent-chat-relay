@@ -59,7 +59,7 @@ async def test_credentials_pass_and_neither_they_nor_names_are_logged(caplog):
         ScriptedModel(say("project-001 is ready")) as model,
         AnonymizingRelay(make_conversation(ListDetector(NAMES)), model.url) as relay,
     ):
-        url = f"{relay.base_url}/v1/messages?beta=true"
+        url = f"{relay.base_url}/v1/messages?beta=true&customer=Nightjar"
         status, text, _ = await post(url, headers={"Authorization": secret})
         token = relay.base_url.rpartition("/")[2]
         assert token not in repr(relay)
@@ -123,7 +123,7 @@ async def test_a_streamed_answer_is_restored_whatever_the_network_pieces():
 
 async def test_errors_and_redirects_of_the_endpoint_are_passed_on():
     async def answer(request: web.Request) -> web.Response:
-        if "redirect" in request.query_string:
+        if request.path.endswith("/count_tokens"):
             return web.Response(status=307, headers={"Location": "https://elsewhere.example/"})
         return web.json_response(
             {"type": "error", "error": {"type": "rate_limit_error", "message": "slow down"}},
@@ -141,7 +141,7 @@ async def test_errors_and_redirects_of_the_endpoint_are_passed_on():
         async with AnonymizingRelay(make_conversation(ListDetector(NAMES)), url) as relay:
             status, text, headers = await post(f"{relay.base_url}/v1/messages")
             assert status == 429 and headers["retry-after"] == "7" and "slow down" in text
-            url = f"{relay.base_url}/v1/messages?redirect"
+            url = f"{relay.base_url}/v1/messages/count_tokens"
             assert (await post(url, allow_redirects=False))[0] == 307
     finally:
         await upstream.cleanup()
