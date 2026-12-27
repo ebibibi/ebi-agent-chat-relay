@@ -61,7 +61,9 @@ what is wrong and what to do, and keeps your text. It never falls back to a dire
 
 Titles, triage, working out the context, inbox sorting, checking finished threads, decision clean-up,
 goal advice and quick questions follow the same setting. A call that cannot be anonymized is not
-made: the conversation keeps its old title, for example. While the mode is in use, the thread
+made: the conversation keeps its old title, for example. The same happens when checking the text
+takes longer than the call may last, which is likely right after the detector is installed; what was
+checked is remembered, so a later call gets through. Calls to Codex are not made. While the mode is in use, the thread
 finder answers with the plain search. An anonymized Codex conversation cannot be compacted.
 
 ## Limits
