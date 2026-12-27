@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A review card with nothing attached can be answered inside its own thread. It used to show only
   **Open the thread to check**, which reopened the thread already on screen, so a tap did nothing.
   Contributed by @hanaseleb (#2563, #2566).
+- `ccdb anonymize install` prepares its Python environment before it downloads about 3 GB of models,
+  so a missing system package (`python3-venv` on Debian and Ubuntu) shows at once. Running it again
+  after installing the package now repairs the half-made environment. The guide lists the package.
+  Contributed by @ivan-magda (#2623, #2617).
 
 ## [6.1.0] - 2026-12-27
 
