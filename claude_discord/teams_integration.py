@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import sqlite3
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -23,6 +24,8 @@ from .cogs.run_config import RunConfig
 from .commands import TEAMS, CommandContext, CommandRegistry, default_registry
 from .conversation_reach import ResumeSession
 from .cross_backend_handoff import ConversationHistoryReader
+from .database.pending_opening_repo import PendingOpeningRepository
+from .opening_material import MAX_OPENING_CHARS, with_opening
 from .session_turns import SessionTurns
 from .utils.tasks import drain_tasks
 
@@ -205,11 +208,13 @@ class TeamsSessionHost(SessionTurns):
         allowed_user_ids: frozenset[str] | None = None,
         operator_restricted: bool = False,
         labels: Any = None,
+        openings: PendingOpeningRepository | None = None,
     ) -> None:
         self._app_id = app_id
         # Where this host keeps the name and outcome marker of a conversation
         # Teams gives no title (ConversationLabelRepository); None keeps none.
         self._labels = labels
+        self._openings = openings
         # The shared command registry (#1845): a message that names one of its
         # commands is answered here instead of going to the agent.
         self._commands = commands if commands is not None else default_registry()
@@ -278,6 +283,14 @@ class TeamsSessionHost(SessionTurns):
 
     async def _run_turn(self, thread_key: int, surface: ConversationSurface, prompt: str) -> None:
         turn = await self._prepare_turn(thread_key, prompt)
+        # Check inside the turn lock, after any previous reply has started its session.
+        if turn.session_id is None and self._openings is not None:
+            try:
+                opening = await self._openings.get(thread_key)
+            except sqlite3.Error:
+                logger.warning("Could not read the first post of Teams conversation %d", thread_key)
+            else:
+                turn.prompt = with_opening(turn.prompt, opening)
         await self._run_prepared(surface, turn, origin="teams")
 
     # -- turns that no person typed (#1846) ------------------------------------
@@ -348,10 +361,19 @@ class TeamsSessionHost(SessionTurns):
         name = mark_spawned_thread_name(title, parent_thread_id=parent_thread_id)
         surface = await self._frontend.create_surface(parent_id=parent_id, title=name)
         key = int(surface.thread_key)
-        if self._labels is not None:
-            await self._labels.set(key, name)
-        await self._pin_child_ai(key, ai, parent_thread_id)
-        await surface.send_text(prompt)
+        # A reply can arrive as soon as Teams displays the post. Let it run only
+        # after the post is saved, and never save a post that failed to send.
+        async with self._lock(key):
+            if self._labels is not None:
+                await self._labels.set(key, name)
+            await self._pin_child_ai(key, ai, parent_thread_id)
+            await surface.send_text(prompt)
+            if not auto_start and self._openings is not None:
+                post = prompt
+                if len(post) > MAX_OPENING_CHARS:
+                    cut = "\n[Opening post truncated]"
+                    post = post[: MAX_OPENING_CHARS - len(cut)] + cut
+                await self._openings.save(key, post)
         if attachments:
             await surface.deliver_files(
                 [OutboundFile(display_name=n, blob=data) for n, data in attachments]
@@ -637,6 +659,9 @@ async def build_teams_runtime(
         frontend = TeamsFrontend(
             connector,
             components.frontend_threads,
+            create_conversation=lambda parent_id, title, service_url: connector.create_conversation(
+                service_url, parent_id, title
+            ),
             default_service_url=config.service_url or None,
         )
         host = TeamsSessionHost(
@@ -656,6 +681,7 @@ async def build_teams_runtime(
             allowed_user_ids=parse_teams_user_ids(env.get("CCDB_TEAMS_ALLOWED_USER_IDS", "")),
             operator_restricted=operator_restricted,
             labels=ConversationLabelRepository(components.frontend_threads.db_path),
+            openings=PendingOpeningRepository(components.frontend_threads.db_path),
         )
         queue = StorageQueue(queue_url, aiohttp_request(session))
         puller = ActivityPuller(queue, host.handle, on_service_url=frontend.remember)

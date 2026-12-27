@@ -27,6 +27,7 @@
 - **⚙️ Agendamentos integrados.** Abra **Automation** para executar a [verificação de consistência das metas](../routines.md) uma vez ou todos os dias. Ela não faz chamadas a modelos. Os operadores podem registrar tarefas confiáveis; você pode executá-las, pausá-las, revisar o histórico e tentar de novo. [Guia](guide/automation.md#agendamentos-integrados-no-console).
 - **📣 Destinos sociais por rede.** Escolha um idioma ou dois na mesma publicação e adicione suas próprias instruções para cada rede. [Guia](guide/features.md#publicar-em-redes-sociais-pela-captura-rápida).
 - **ℹ️ About this Console** mostra a versão em execução, as notas de lançamento, o guia e o formulário de issues.
+  Nele, **⏱ Load times** mostra quanto tempo o console leva para abrir e quais rotas da API estão lentas. [Guia](../console.md#how-long-the-console-takes).
 
 Está atualizando a partir da 5.x? Leia as [etapas de atualização e reversão](../releases/v6.0.0.md#upgrade-from-5x).
 
@@ -63,6 +64,8 @@ Executar vários agentes é fácil. O difícil é acompanhar todos eles. A prime
 - **[Páginas do quadro](../console-pages.md#board-pages-development-preview)** — ative **🧪 Development preview → 🧩 Board pages** para ver números, árvores, texto e links que agentes ou scripts publicam como JSON via `PUT /api/pages/{slug}/board`.
 - **[Layout Kanban](../console.md#kanban-layout-development-preview)** — ative **🧪 Development preview → Kanban** para ver uma lista de trabalho em colunas por status, seção, projeto ou objetivo, e concluir ou adiar trabalhos direto no cartão.
 - **[Cabeçalho compacto para celular](../console.md#compact-phone-header-development-preview)** — ative **🧪 Development preview → 📱 Compact phone header** para dar à lista mais espaço na tela do celular.
+- **[Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — ative **🧪 Development preview → Ask AI** e pressione **Alt+Q** para fazer uma pergunta curta sem iniciar uma thread.
+- **[Diagramas do draw.io](../drawio.md)** — conecte um editor draw.io hospedado por você para editar arquivos `.drawio` no console e pedir alterações à IA da thread (prévia de desenvolvimento).
 
 <img src="../images/readme/console-mobile.png" alt="O console no celular" width="260" align="right">
 

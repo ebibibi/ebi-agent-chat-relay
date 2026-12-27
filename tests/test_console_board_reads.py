@@ -353,6 +353,45 @@ async def test_a_slow_page_does_not_hold_up_the_board(console, monkeypatch) -> N
     release.set()
 
 
+async def test_a_poll_gets_the_last_placements_without_waiting(console, monkeypatch) -> None:
+    monkeypatch.setattr("claude_discord.console.server.MENU_PATIENCE_SECONDS", 5)
+    release, count = asyncio.Event(), 0
+    release.set()
+
+    async def menu(pages, language="en", *, slots=True) -> list[dict]:
+        nonlocal count
+        count += 1
+        mine = count
+        await release.wait()
+        return [{"slug": "goals", "pull": True, "run": mine}]
+
+    monkeypatch.setattr(console.providers, "menu", menu)
+
+    async def run() -> int:
+        return (await asyncio.wait_for(console._page_list(), 1))[0]["run"]
+
+    assert await run() == 1, "nothing is known yet, so the first board waits"
+    release.clear()
+    assert await run() == 1
+    assert await run() == 1
+    await asyncio.sleep(0)
+    assert count == 2, "polls share the run they started"
+    release.set()
+    await asyncio.sleep(0.01)
+    assert await run() == 2, "the next poll has what the background run found"
+    # Somebody changed something: the board that follows has it.
+    console._menu_runs.clear()
+    assert await run() == count
+
+
+async def test_a_run_begun_before_a_change_does_not_replace_the_placements(console) -> None:
+    old = asyncio.create_task(asyncio.sleep(0, [{"slug": "old"}]))
+    await old
+    console._menus["en"] = [{"slug": "new"}]
+    console._keep_menu("en", old)
+    assert console._menus["en"] == [{"slug": "new"}]
+
+
 async def test_an_unchanged_board_is_not_rebuilt(console) -> None:
     with _connect(console) as db:
         _talk(db, 1, active=1)

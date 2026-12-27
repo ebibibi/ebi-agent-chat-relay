@@ -30,8 +30,11 @@ Three things made opening the page worse than polling it:
 3. **The two scopes stay separate.** The polled board reads the recent items only. Deriving it
    from the whole board was tried: it computes once instead of twice, but every poll then pays
    for the whole history, and it was slower than reading the recent rows alone.
-4. **The board never waits long for a page that computes itself.** After
-   `MENU_PATIENCE_SECONDS` it goes out with the placements of the last run.
+4. **A poll does not wait for a page that computes itself.** It goes out with the placements of
+   the last run and starts the next one. Only after a change made in the Console, or before the
+   first run has finished, does it wait, at most `MENU_PATIENCE_SECONDS`. The first version
+   waited on every poll. The placements expire every ten seconds, so nearly every poll paid for
+   it: 336 of 568 ms (#2579).
 5. **Heavy, rarely changing parts have their own signature.** A client that sends
    `pages=<pages_sig>` gets the pages without the placements it holds.
 6. **The home view loads recent items first.** A board that lists threads asks for the finished

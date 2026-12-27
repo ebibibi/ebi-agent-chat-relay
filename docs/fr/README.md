@@ -27,6 +27,7 @@
 - **⚙️ Planifications intégrées.** Ouvrez **Automation** pour lancer la [vérification de cohérence des objectifs](../routines.md) une fois ou chaque jour. Elle n’appelle aucun modèle. Les opérateurs peuvent enregistrer des tâches de confiance, que vous pouvez lancer, suspendre, relancer et dont vous pouvez consulter l’historique. [Guide](guide/automation.md#planifications-intégrées-dans-la-console).
 - **📣 Destinations sociales par réseau.** Choisissez une langue, ou deux dans une même publication, et ajoutez vos propres consignes pour chaque réseau. [Guide](guide/features.md#publier-sur-les-réseaux-sociaux-depuis-la-saisie-rapide).
 - **ℹ️ About this Console** affiche la version en cours d’exécution, les notes de version, le guide et le formulaire de ticket.
+  **⏱ Load times**, dans ce panneau, indique le temps d’ouverture de la console et les routes d’API lentes. [Guide](../console.md#how-long-the-console-takes).
 
 Vous passez d’une version 5.x ? Lisez les [étapes de mise à niveau et de retour arrière](../releases/v6.0.0.md#upgrade-from-5x).
 
@@ -63,6 +64,8 @@ Lancer plusieurs agents est facile. Suivre leur travail l’est moins. La consol
 - **[Pages du tableau](../console-pages.md#board-pages-development-preview)** — Activez **🧪 Development preview → 🧩 Board pages** pour voir les chiffres, arborescences, textes et liens que publient les agents ou scripts en JSON via `PUT /api/pages/{slug}/board`.
 - **[Disposition Kanban](../console.md#kanban-layout-development-preview)** — Activez **🧪 Development preview → Kanban** pour afficher une liste de travail en colonnes par statut, section, projet ou objectif, et terminer ou reporter un travail depuis sa carte.
 - **[En-tête compact pour téléphone](../console.md#compact-phone-header-development-preview)** — Activez **🧪 Development preview → 📱 Compact phone header** pour donner à la liste plus de place sur l’écran du téléphone.
+- **[Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — Activez **🧪 Development preview → Ask AI**, puis appuyez sur **Alt+Q** pour poser une question courte sans démarrer de fil.
+- **[Diagrammes draw.io](../drawio.md)** — Connectez un éditeur draw.io que vous hébergez pour modifier des fichiers `.drawio` dans la console et demander des changements à l’IA du fil (aperçu de développement).
 
 <img src="../images/readme/console-mobile.png" alt="La console sur téléphone" width="260" align="right">
 

@@ -17,7 +17,7 @@ async function setup(t,{viewport={width:1280,height:800}}={}){
   writes:[],boards:0,onWrite:null,onBoard:null};
  await routeConsole(page,async(route,{request,pathname:name})=>{
   const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
-  if(request.method()!=='GET'&&!name.endsWith('/secretary/events')){
+  if(request.method()!=='GET'&&!name.endsWith('/secretary/events')&&!name.endsWith('/timing')){
    world.writes.push(`${request.method()} ${name}`);
    const answer=await world.onWrite?.(request);
    return json(answer?.body||{},answer?.status||200);

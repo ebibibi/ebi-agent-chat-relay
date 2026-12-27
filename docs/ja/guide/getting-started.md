@@ -419,6 +419,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_CONSOLE_TOKEN` | ローカルクライアント用の Bearer トークン（32 文字以上）。これ単独で使うのはプライベートなネットワーク（tailnet、SSH トンネル、ループバック）に限る | (optional) |
 | `CCDB_CONSOLE_PASSKEYS` | `0` でパスキーによるサインインを無効化する（その場合は Access かトークンが必須） | `1` |
 | `CCDB_CONSOLE_ORIGIN` | コンソールを利用できるオリジン（カンマ区切り。例: `https://console.example.com`）。プロキシが `Host` を書き換える場合に設定する | (リクエストから取得) |
+| `CONSOLE_DRAWIO_ORIGIN` | [Console で draw.io の図を編集する](../../drawio.md)ための、自分でホストする信頼できる draw.io エディターのオリジン（開発プレビュー）。`https://`、または `localhost` / `127.0.0.1` に限り `http://` | (optional) |
 | `CCDB_CONSOLE_SESSION_DAYS` | コンソールのサインインの有効日数 | `30` |
 | `CCDB_CONSOLE_ENROLL` | `1` にすると、パスキーが登録済みでも起動時に新しい使い捨てセットアップコードをログに書き出す（パスキーをすべて失ったときの復旧用） | (optional) |
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` にすると、Google・Entra ID などでサインインした画面からも「🔑 パスキー → デバイスを追加」で新しい端末を招待できる（削除はパスキーでサインインした画面だけ）。Intune 未参加などで ID プロバイダーに入れない端末向け | (optional) |

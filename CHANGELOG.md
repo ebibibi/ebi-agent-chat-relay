@@ -70,11 +70,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **⚡ The Console opens and refreshes faster with a long history.** The board computes again only
   the items that changed, the home view shows recent items before it asks for the finished ones,
   the goal placements are sent only when they changed, and a slow page no longer holds up the
-  board (#2531).
+  board (#2531). A refresh no longer waits for new goal placements, nor the AI usage strip for its
+  probes: the last ones are shown while new ones are fetched (#2579).
 - **The Goals screen and the Secretary home open faster** on a large board. Goals, the goal tree and
   its check are computed again only when the board items, the notes or the date they are made from
   change, and requests that overlap share one run (#2533). Where each thread is placed is kept the
   same way, and listing the notes for links takes a fraction of the time (#2555).
+  Thanks to @ivan-magda, who independently proposed the same approach first (#2549).
 - **🔄 Update** and **🔍 Check** on the goal tree ask at most five questions in their decision card.
   The others become dated 🧑 tasks in the notes of their projects, at most two per day, so they
   come up with the daily work instead of all at once (#2457).
@@ -95,6 +97,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A review card with nothing attached can be answered inside its own thread. It used to show only
   **Open the thread to check**, which reopened the thread already on screen, so a tap did nothing.
   Contributed by @hanaseleb (#2563, #2566).
+- **Searching past conversations no longer stalls the Console.** Transcripts are read in a process
+  of their own, newest first and three searches at a time. With a dozen searches at once on a large
+  history, the slowest list refresh went from 15.7 to 0.4 seconds (#2586).
 - **A press always answers at once** in the Console: a ring where it landed, a line naming the
   button while its request is open, and a failure that stays readable. Pin, priority and similar
   changes show immediately and are put back if refused. A list refresh that arrived between press
@@ -133,6 +138,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The AI line above the reply box, the **Manager / this thread AI** button and the folded **🤖 Auto**
   summary always show the same backend, model and effort. Changing one used to leave the others on
   the old setting until the conversation was reopened. Contributed by @hanaseleb (#2489, #2488).
+- Replying in a Console conversation opened with `auto_start: false` gives the agent what was
+  posted there, as it does in a Discord thread. It used to get the reply alone. Both now label
+  the post as background, apart from your own message (#2388).
+- The first reply to a Teams conversation opened with `auto_start: false` also reaches the agent with
+  the post it answers. The relay keeps that post until the first session is saved, so a failed
+  start can retry. Opening a new Teams conversation from `/api/spawn` or a scheduled task now
+  works in the standard runtime. Contributed by @ivan-magda (#2543, #2389).
 
 ## [6.0.0] - 2026-12-21
 

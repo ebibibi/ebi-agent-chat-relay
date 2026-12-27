@@ -649,7 +649,8 @@ whole strip, sign-in chips included, behind the list header's **📊** icon inst
 
 - **Claude**: the windows the CLI reports after every turn. A window whose reset time has passed
   reads as reset until the next turn refreshes it.
-- **Codex**: read through the read-only `codex app-server` probe, cached for two minutes. Shown
+- **Codex**: read through the read-only `codex app-server` probe, cached for two minutes. After
+  that the last answer, if at most 30 minutes old, is shown while a new one is fetched. Shown
   when `CCDB_CODEX_COMMAND` is set. Available rate-limit reset credits are shown too.
 - **Antigravity**: weekly subscription usage read from `agy usage --json`, cached like Codex.
   Shown when the CLI is signed in on the host (`~/.gemini/antigravity-cli/antigravity-oauth-token`).
@@ -1127,7 +1128,9 @@ The scheduler, waits and the control-plane API keep running. `/api/spawn` and
 ignored. Ingest still requires its dedicated bearer token. Spawned children inherit
 the saved child AI preferences, and their parent link is stored before the first
 turn starts. Attachments and seed messages remain in the conversation even with
-`auto_start=false`. Native history is available through
+`auto_start=false`. The first reply to such a conversation starts the agent with the
+reply and, marked as background, what was posted before it (up to 80,000 characters);
+later replies go alone. Native history is available through
 `GET /api/threads/{thread_id}/messages`, and relays use the native session host.
 Pending Console turns resume after restart without waiting for a Discord ready event.
 This includes turns cut off by a clean shutdown or a crash; see
@@ -1185,7 +1188,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | POST | `/console/api/passkeys/invite` | A single-use code for adding another device |
 | DELETE | `/console/api/passkeys/{id}` | Remove a passkey and its sessions |
 | POST | `/console/api/board/share/{thread}` | A signed-in user grants one local thread [one-time access](#test-menu-navigation-with-local-data) to selected fields from the whole board for five minutes. View filters do not limit the rows. Add `?done=all` to include older finished items. |
-| GET | `/console/api/board?done=all&since=<sig>&delta=1&pages=<pages_sig>` | Items sorted for triage, plus slot usage, the Focus `guide` and the [secretary](#secretary-mode) summary. Finished items untouched for 7 days are left out unless `done=all` (`done_scope` says which); the response carries a content signature `sig`, and when `since` equals it only `{unchanged: true, sig, generated_at, pages, pages_sig}` is returned. With `delta=1` and a `since` the server still remembers, `items` is replaced by `delta: {changed: [{after, item}], removed: [id]}`: take the changed and removed items out of the list you hold, then put each changed one back after the item `after` names (`null`: first). Otherwise the full list comes. `pages` is there because a page that computes itself (Goals) moves its `board_version` on a clock, which does not count as new content. With `pages=<pages_sig>` from the last answer, and nothing in `pages` changed, each page that has `targets` and `placements` comes without them and marked `kept: true`: keep the ones you hold for that `slug`. The board is rebuilt only when the database, a running or queued turn, or a Workspace file changed, and at least every 30 seconds, and then only the items whose inputs changed are computed again ([ADR-0053](adr/0053-compute-only-what-changed-on-the-console-board.md)). Pages that compute themselves get half a second; after that the board comes with their last placements (none right after a start), and a later poll brings the new ones |
+| GET | `/console/api/board?done=all&since=<sig>&delta=1&pages=<pages_sig>` | Items sorted for triage, plus slot usage, the Focus `guide` and the [secretary](#secretary-mode) summary. Finished items untouched for 7 days are left out unless `done=all` (`done_scope` says which); the response carries a content signature `sig`, and when `since` equals it only `{unchanged: true, sig, generated_at, pages, pages_sig}` is returned. With `delta=1` and a `since` the server still remembers, `items` is replaced by `delta: {changed: [{after, item}], removed: [id]}`: take the changed and removed items out of the list you hold, then put each changed one back after the item `after` names (`null`: first). Otherwise the full list comes. `pages` is there because a page that computes itself (Goals) moves its `board_version` on a clock, which does not count as new content. With `pages=<pages_sig>` from the last answer, and nothing in `pages` changed, each page that has `targets` and `placements` comes without them and marked `kept: true`: keep the ones you hold for that `slug`. The board is rebuilt only when the database, a running or queued turn, or a Workspace file changed, and at least every 30 seconds, and then only the items whose inputs changed are computed again ([ADR-0053](adr/0053-compute-only-what-changed-on-the-console-board.md)). A poll comes with the last placements of the pages that compute themselves and starts their next run, which a later poll brings. After a change made in the Console, or right after a start, the board waits for that run, at most half a second |
 | GET | `/console/api/usage` | Per backend (or pool profile): `available`, `unavailable_until`, and `windows[]` of `{type, utilization, resets_at, status, reset}` |
 | GET | `/console/api/cli-login` | Per CLI: `logged_in` (`null` when unknown), `method`, and the sign-in in progress (`flow`: `state`, `url`, `user_code`, `needs_code`, `message`, `expires_at`) — never a credential |
 | POST | `/console/api/cli-login/{backend}` | `{action: "start" \| "cancel"}` or `{action: "code", code}` (Claude's pasted code) for `claude` / `codex`; 409 when the attempt cannot take it |
@@ -1581,6 +1584,8 @@ cache (up to 50 threads), so opening it survives the next refresh. Unrelated CLI
 are not exposed. Discord messages without a local Claude transcript, such as unrecorded chat
 or another backend's Discord history, are not covered; Console-owned conversations are covered
 regardless of backend. Results are capped at 50; use a more specific phrase for broad searches.
+Transcripts are searched in a process of their own, newest first and three searches at a time
+([ADR-0054](adr/0054-search-transcripts-in-a-process-of-their-own.md)).
 A timed-out transcript scan shows a partial-results notice. `GET /console/api/search?q=…`
 is authenticated and accepts a literal query of 1–500 characters.
 

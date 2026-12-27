@@ -404,6 +404,10 @@ Para ver uma lista de trabalho em colunas por status, seção, projeto ou objeti
 
 Para dar à lista mais espaço na tela do celular, ative **🧪 Development preview → 📱 Compact phone header**. O uso de IA, a pesquisa de mensagens e o filtro viram ícones em uma única linha do cabeçalho, e a caixa de captura rápida mostra apenas uma linha até ser tocada. O recurso vem desativado por padrão, e as telas largas não mudam. Veja [Cabeçalho compacto para celular](../../console.md#compact-phone-header-development-preview).
 
+Para fazer uma pergunta curta sem iniciar uma thread, ative **🧪 Development preview → Ask AI** e pressione **Alt+Q** ou o botão **Ask AI**. Claude, Codex, pi ou agy responde em uma janela pequena. Nada é armazenado, a menos que você escolha **Continue in a thread**. O recurso vem desativado por padrão. Veja [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
+
+Para editar arquivos `.drawio` no Console, defina `CONSOLE_DRAWIO_ORIGIN` com um editor draw.io hospedado por você e ative **🧪 Development preview → draw.io diagrams**. Ao salvar, o Console verifica se ninguém mais alterou o arquivo, e você pode pedir à IA da thread que altere uma única forma ou o diagrama inteiro. O recurso vem desativado por padrão. Veja [Editar diagramas do draw.io no Console](../../drawio.md).
+
 Para limpar as threads paradas e as candidatas a conclusão sem abrir cada uma, pressione **🤖 Let the AI check and complete**. A IA lê como cada thread terminou, conclui as que não têm nada pendente e lista o que falta nas demais, com o próximo passo. Trabalhos em execução ou em espera e decisões em aberto mantêm a thread aberta, e **Reopen** desfaz uma conclusão. Veja [Deixar a IA verificar e concluir](../../console.md#letting-the-ai-check-and-complete).
 
 #### Metas: confira se o trabalho diário serve ao que importa
@@ -428,9 +432,11 @@ Abra **⚙️ Social destinations** no menu ou a engrenagem ao lado de **Post to
 
 ![About this Console: versão 6.0.0 e links](../../images/guide/en/about.png)
 
+Se o Console parecer lento, escolha **⏱ Load times** ali. Ele mostra quanto tempo o Console levou para abrir nos últimos 7 dias e quais rotas da API são as mais lentas no servidor. As medições ficam no seu relay e contêm apenas números e nomes de listas fixas, como padrões de rotas, nunca títulos, IDs ou conteúdo. Veja [Quanto tempo o Console leva](../../console.md#how-long-the-console-takes).
+
 #### Ler uma nota sem sair do Console
 
-Com um Workspace configurado, `#note/<vault path>` ou **📝 Find a note** abre qualquer nota do cofre, renderizada com seus links. **Ask AI** inicia uma conversa sobre ela. Com o plugin Ebi Workspace, cada tarefa em **🗂️ From Ebi Workspace** no Focus tem um botão **📝 Note** que abre a nota de origem com a linha da tarefa marcada.
+Com um Workspace configurado, `#note/<vault path>` ou **📝 Find a note** abre qualquer nota do cofre, renderizada com seus links. **Ask AI** abre uma conversa ao lado dela: a nota é exibida novamente conforme a IA a atualiza, com as partes alteradas marcadas, e você pode editá-la manualmente a qualquer momento. As tarefas de metas na página inicial do Secretary abrem a nota dessa forma. Com o plugin Ebi Workspace, cada tarefa em **🗂️ From Ebi Workspace** no Focus tem um botão **📝 Note** que abre a nota de origem com a linha da tarefa marcada.
 
 ![O visualizador de notas mostrando uma nota de metas](../../images/guide/en/note-viewer.png)
 

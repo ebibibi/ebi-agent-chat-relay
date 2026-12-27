@@ -27,6 +27,7 @@
 - **⚙️ 内置定时任务。** 打开 **Automation**，运行一次或每天运行[目标一致性检查](../routines.md)。它不调用任何模型。运维人员可以注册受信任的任务；你可以运行、暂停、查看历史并重试。[指南](guide/automation.md#console-中的内置定时任务)。
 - **📣 按平台设置社交发布目标。** 为每个平台选择一种语言或在一条帖子中使用两种语言，并添加你自己的指示。[指南](guide/features.md#通过快速记录发布到社交网络)。
 - **ℹ️ About this Console** 显示正在运行的版本、发布说明、指南和问题反馈表单。
+  其中的 **⏱ Load times** 显示打开控制台需要多长时间，以及哪些 API 路由较慢。[指南](../console.md#how-long-the-console-takes)。
 
 从 5.x 升级？请阅读[升级和回滚步骤](../releases/v6.0.0.md#upgrade-from-5x)。
 
@@ -63,6 +64,8 @@
 - **[看板页面](../console-pages.md#board-pages-development-preview)** — 打开 **🧪 Development preview → 🧩 Board pages**，查看代理或脚本通过 `PUT /api/pages/{slug}/board` 以 JSON 发布的数字、树状图、文本与链接。
 - **[Kanban 布局](../console.md#kanban-layout-development-preview)** — 打开 **🧪 Development preview → Kanban**，按状态、分区、项目或目标分列查看工作列表，并直接在卡片上完成工作或设置稍后提醒。
 - **[手机紧凑页眉](../console.md#compact-phone-header-development-preview)** — 打开 **🧪 Development preview → 📱 Compact phone header**，让列表在手机屏幕上占用更多空间。
+- **[Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — 打开 **🧪 Development preview → Ask AI**，然后按 **Alt+Q**，无需新建线程即可提出简短问题。
+- **[draw.io 图表](../drawio.md)** — 连接你自行托管的 draw.io 编辑器，即可在控制台中编辑 `.drawio` 文件，并让线程中的 AI 进行修改（开发预览）。
 
 <img src="../images/readme/console-mobile.png" alt="手机上的控制台" width="260" align="right">
 

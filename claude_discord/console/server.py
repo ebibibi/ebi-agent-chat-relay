@@ -23,6 +23,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
@@ -247,7 +248,7 @@ MUTATION_RATE_PER_MINUTE = 60
 #: code within its 15 minutes is hopeless.
 AUTH_RATE_PER_MINUTE = 120
 MAX_BODY_BYTES = 64 * 1024
-#: How long the board waits for pages that compute themselves (see ``_menu``).
+#: How long the board waits for pages that compute themselves after a change (see ``_menu``).
 MENU_PATIENCE_SECONDS = 0.5
 IDENTITY = web.RequestKey("console_identity", str)
 
@@ -1478,17 +1479,21 @@ class ConsoleServer:
     async def _menu(self, pages: list[dict[str, Any]], language: str) -> list[dict[str, Any]]:
         """*pages* plus the ones that compute themselves, which must not hold up the board.
 
-        Placing every item under a goal reads the whole notes folder. When that takes longer
-        than :data:`MENU_PATIENCE_SECONDS`, the board goes out with the last placements (none
-        right after a start) and a later poll brings the new ones.
+        Placing every item under a goal reads the whole notes folder, so a poll gets the
+        placements of the last run at once and starts the next run for the poll after it.
+        Only when somebody just changed something, or nothing is known yet, does the board
+        wait, and then no longer than :data:`MENU_PATIENCE_SECONDS`.
         """
         run = self._menu_runs.get(language)
+        changed = run is None  # every request that writes drops the runs begun before it
         if run is None or run.done():
             run = asyncio.create_task(self.providers.menu(pages, language))
             self._menu_runs[language] = run
-        await asyncio.wait({run}, timeout=MENU_PATIENCE_SECONDS)
+            run.add_done_callback(partial(self._keep_menu, language))
+        if changed or language not in self._menus:
+            await asyncio.wait({run}, timeout=MENU_PATIENCE_SECONDS)
         if run.done():
-            menu = self._menus[language] = run.result()
+            menu = run.result()
         else:
             menu = self._menus.get(language)
             if menu is None:
@@ -1496,6 +1501,15 @@ class ConsoleServer:
         # An installed slug owns its namespace, also over a pushed page of that name.
         own = [p for p in pages if p["slug"] not in self.providers.providers]
         return own + [p for p in menu if p.get("pull")]
+
+    def _keep_menu(self, language: str, run: asyncio.Task[list[dict[str, Any]]]) -> None:
+        """Remember what *run* found, unless a change since then made it out of date."""
+        if run.cancelled():
+            return
+        if (error := run.exception()) is not None:
+            logger.error("console: could not compute the pages", exc_info=error)
+        elif self._menu_runs.get(language) is run:
+            self._menus[language] = run.result()
 
     async def _warm(self) -> None:
         """Compute the first board after a start before anybody asks for it."""

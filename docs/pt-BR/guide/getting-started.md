@@ -417,6 +417,7 @@ Veja [Recuperação de tempo de execução e limites de plano de controle](../..
 | `CCDB_CONSOLE_TOKEN` | token Bearer (32+ caracteres) para clientes locais; por conta própria, use apenas em uma rede privada (tailnet, túnel SSH, loopback) | (opcional) |
 | `CCDB_CONSOLE_PASSKEYS` | `0` desativa o login por chave de acesso (nesse caso, o Access ou um token é obrigatório) | `1` |
 | `CCDB_CONSOLE_ORIGIN` | Origens permitidas para o console, separadas por vírgulas (por exemplo, `https://console.example.com`). Quando um proxy reescreve `Host` | (da solicitação) |
+| `CONSOLE_DRAWIO_ORIGIN` | Origem de um editor draw.io confiável hospedado por você, para [diagramas do draw.io no Console](../../drawio.md) (prévia de desenvolvimento). `https://`, ou `http://` somente em `localhost` / `127.0.0.1` | (opcional) |
 | `CCDB_CONSOLE_SESSION_DAYS` | Quanto tempo dura um login de console, em dias | `30` |
 | `CCDB_CONSOLE_ENROLL` | `1` registra no log um novo código de configuração de chave de acesso de uso único ao iniciar, mesmo se já houver chaves cadastradas (recuperação após perder todas as chaves) | (opcional) |
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` permite que uma sessão do Google ou do Entra ID convide um novo dispositivo com chave de acesso em **🔑 Passkeys → Add a device** (a remoção ainda exige uma sessão com chave de acesso). Para dispositivos que o provedor de identidade não admitirá, por exemplo, não inscritos no Intune | (opcional) |

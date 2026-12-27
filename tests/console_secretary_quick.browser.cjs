@@ -45,7 +45,7 @@ async function open(t, {board = () => ({items, secretary}), onDone = () => {}, f
   const calls = [];
   const snapshot = structuredClone(goals);
   await routeConsole(page, async (route, {request: req, pathname: p}) => {
-    if (req.method() !== 'GET') calls.push({method: req.method(), path: p, body: req.postDataJSON()});
+    if (req.method() !== 'GET' && !p.endsWith('/timing')) calls.push({method: req.method(), path: p, body: req.postDataJSON()});
     let data = {};
     if (p.endsWith('/board')) data = {slots: {}, places: [], views: [], ...board()};
     else if (p.endsWith('/items/t1/messages')) data = {messages: [

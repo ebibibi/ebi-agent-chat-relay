@@ -39,36 +39,51 @@ logger = logging.getLogger(__name__)
 CODEX_CACHE_SECONDS = 120.0
 #: A failed probe is retried sooner, but not on every poll.
 CODEX_FAIL_CACHE_SECONDS = 60.0
+#: An expired answer is still shown while the next one is fetched, up to this age.
+STALE_SECONDS = 1800.0
 
 CodexFetcher = Callable[[str], Awaitable[dict | None]]
 AntigravityFetcher = Callable[[str], Awaitable[dict | None]]
 
 
 class _ProbeCache:
-    """One cached answer per probe, so a poll never spawns or calls out."""
+    """One cached answer per probe, so a poll never spawns or calls out.
+
+    A probe takes seconds. When the answer expires it is handed out once more while a new one
+    is fetched in the background; only without a usable one does the caller wait.
+    """
 
     def __init__(self, name: str, fetch: Callable[[], Awaitable[dict | None]]) -> None:
         self._name = name
         self._fetch = fetch
         self._cache: tuple[float, dict | None] | None = None
-        self._lock = asyncio.Lock()
+        self._running: asyncio.Task[dict | None] | None = None
 
     async def get(self) -> dict | None:
-        async with self._lock:
-            mono = time.monotonic()
-            if self._cache is not None:
-                fetched_at, data = self._cache
-                ttl = CODEX_CACHE_SECONDS if data is not None else CODEX_FAIL_CACHE_SECONDS
-                if mono - fetched_at < ttl:
-                    return data
-            try:
-                data = await self._fetch()
-            except Exception:
-                logger.warning("console: %s usage probe failed", self._name, exc_info=True)
-                data = None
-            data = data if isinstance(data, dict) else None
-            self._cache = (mono, data)
+        usable = False
+        data: dict | None = None
+        if self._cache is not None:
+            fetched_at, data = self._cache
+            age = time.monotonic() - fetched_at
+            if age < (CODEX_CACHE_SECONDS if data is not None else CODEX_FAIL_CACHE_SECONDS):
+                return data
+            usable = data is not None and age < STALE_SECONDS
+        if self._running is None or self._running.done():
+            self._running = asyncio.create_task(self._refresh())
+        if usable:
             return data
+        # Shielded: a caller that goes away must not cancel the probe for the others.
+        return await asyncio.shield(self._running)
+
+    async def _refresh(self) -> dict | None:
+        try:
+            data = await self._fetch()
+        except Exception:
+            logger.warning("console: %s usage probe failed", self._name, exc_info=True)
+            data = None
+        data = data if isinstance(data, dict) else None
+        self._cache = (time.monotonic(), data)
+        return data
 
 
 def _window(info: RateLimitInfo, now: float) -> dict[str, Any]:

@@ -403,6 +403,10 @@ Para ver una lista de trabajo en columnas por estado, sección, proyecto u objet
 
 Para que la lista ocupe más espacio en la pantalla del móvil, activa **🧪 Development preview → 📱 Compact phone header**. El uso de IA, la búsqueda de mensajes y el filtro pasan a ser iconos en una sola fila de la cabecera, y el cuadro de captura rápida muestra una sola línea hasta que lo tocas. Está desactivado de forma predeterminada y las pantallas anchas no cambian. Consulta [Cabecera compacta para móvil](../../console.md#compact-phone-header-development-preview).
 
+Para hacer una pregunta breve sin iniciar un hilo, activa **🧪 Development preview → Ask AI** y pulsa **Alt+Q** o el botón **Ask AI**. Claude, Codex, pi o agy responde en una ventana pequeña. No se guarda nada a menos que elijas **Continue in a thread**. Está desactivado de forma predeterminada. Consulta [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
+
+Para editar archivos `.drawio` en la Console, configura `CONSOLE_DRAWIO_ORIGIN` con un editor de draw.io alojado por ti y activa **🧪 Development preview → draw.io diagrams**. Al guardar se comprueba que nadie más haya cambiado el archivo, y puedes pedir a la IA del hilo que cambie una sola forma o todo el diagrama. Está desactivado de forma predeterminada. Consulta [Editar diagramas de draw.io en la Console](../../drawio.md).
+
 Para despejar los hilos detenidos y los candidatos a finalización sin abrirlos uno a uno, pulsa **🤖 Let the AI check and complete**. La IA lee cómo terminó cada hilo, completa los que no tienen nada pendiente y enumera lo que falta en los demás, con el siguiente paso. El trabajo en ejecución o en espera y las decisiones abiertas mantienen abierto un hilo, y **Reopen** deshace una finalización. Consulta [Dejar que la IA compruebe y complete](../../console.md#letting-the-ai-check-and-complete).
 
 #### Objetivos: comprueba que el trabajo diario sirve a lo importante
@@ -427,9 +431,11 @@ Abre **⚙️ Social destinations** en el menú o el engranaje junto a **Post to
 
 ![About this Console: versión 6.0.0 y enlaces](../../images/guide/en/about.png)
 
+Si la Console te parece lenta, elige ahí **⏱ Load times**. Muestra cuánto tardó en abrirse la Console durante los últimos 7 días y qué rutas de la API son las más lentas en el servidor. Las mediciones se quedan en tu relay y solo contienen números y nombres de listas fijas, como patrones de rutas; nunca títulos, identificadores ni contenido. Consulta [Cuánto tarda la Console](../../console.md#how-long-the-console-takes).
+
 #### Leer una nota sin salir de la Console
 
-Con un Workspace configurado, `#note/<vault path>` o **📝 Find a note** abre cualquier nota de la bóveda, renderizada con sus enlaces. **Ask AI** inicia una conversación sobre ella. Con el plugin Ebi Workspace, cada tarea bajo **🗂️ From Ebi Workspace** en Focus tiene un botón **📝 Note** que abre la nota de origen con la línea de la tarea marcada.
+Con un Workspace configurado, `#note/<vault path>` o **📝 Find a note** abre cualquier nota de la bóveda, renderizada con sus enlaces. **Ask AI** abre una conversación junto a ella: la nota se vuelve a mostrar a medida que la IA la actualiza, con las partes modificadas marcadas, y puedes editarla a mano en cualquier momento. Las tareas de objetivos del inicio de Secretary abren su nota de esta forma. Con el plugin Ebi Workspace, cada tarea bajo **🗂️ From Ebi Workspace** en Focus tiene un botón **📝 Note** que abre la nota de origen con la línea de la tarea marcada.
 
 ![El visor de notas mostrando una nota de objetivos](../../images/guide/en/note-viewer.png)
 
