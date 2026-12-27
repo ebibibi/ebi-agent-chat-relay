@@ -53,6 +53,10 @@ class Detector(Protocol):
         """Names found in each text. Raises :class:`DetectorError` when it cannot tell."""
         ...
 
+    async def readings(self, names: Sequence[str]) -> list[str]:
+        """How each Japanese name is read, in katakana; ``""`` where unknown."""
+        ...
+
     async def close(self) -> None:
         """Give back what it holds."""
         ...
@@ -115,23 +119,33 @@ class WorkerDetector:
         found: list[list[Finding]] = []
         for start in range(0, len(texts), BATCH_SIZE):
             batch = list(texts[start : start + BATCH_SIZE])
-            async with self._turn:
-                self._cancel_idle_stop()
-                try:
-                    found.extend(await self._ask(batch))
-                except BaseException:
-                    # Also on cancellation: the reply still in the pipe would
-                    # otherwise answer the next conversation's question.
-                    await self._stop()
-                    raise
-                self._schedule_idle_stop()
+            reply = await self._take_turn("texts", batch)
+            found += [[Finding(str(value), str(kind)) for value, kind in names] for names in reply]
         return found
 
-    async def _ask(self, batch: list[str]) -> list[list[Finding]]:
+    async def readings(self, names: Sequence[str]) -> list[str]:
+        if not names:
+            return []
+        return [str(reading) for reading in await self._take_turn("names", list(names))]
+
+    async def _take_turn(self, question: str, batch: list[str]) -> list:
+        async with self._turn:
+            self._cancel_idle_stop()
+            try:
+                reply = await self._ask(question, batch)
+            except BaseException:
+                # Also on cancellation: the reply still in the pipe would
+                # otherwise answer the next conversation's question.
+                await self._stop()
+                raise
+            self._schedule_idle_stop()
+            return reply
+
+    async def _ask(self, question: str, batch: list[str]) -> list:
         process = await self._ensure_started()
         assert process.stdin is not None
         self._next_id += 1
-        request = json.dumps({"id": self._next_id, "texts": batch}) + "\n"
+        request = json.dumps({"id": self._next_id, question: batch}) + "\n"
         try:
             process.stdin.write(request.encode())
             await process.stdin.drain()
@@ -143,7 +157,7 @@ class WorkerDetector:
             raise DetectorError(f"the detector failed ({reply.get('error', 'unexpected reply')})")
         if len(found) != len(batch):
             raise DetectorError("the detector skipped a text")
-        return [[Finding(str(value), str(kind)) for value, kind in names] for names in found]
+        return found
 
     async def _ensure_started(self) -> asyncio.subprocess.Process:
         if self._process is not None and self._process.returncode is None:
@@ -234,6 +248,9 @@ class ReviewingDetector:
                 raise DetectorError("the second-stage model could not inspect the text")
             names.extend(Finding(s.value, normalize_category(s.kind)) for s in review.suspects)
         return found
+
+    async def readings(self, names: Sequence[str]) -> list[str]:
+        return await self._first.readings(names)
 
     async def close(self) -> None:
         await self._first.close()

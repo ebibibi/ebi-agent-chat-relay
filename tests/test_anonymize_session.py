@@ -124,7 +124,7 @@ def editing_model(body: dict[str, Any]) -> list[dict[str, Any]]:
 
     if not results:
         return call("Read", file_path=path)
-    person = re.search(r"担当: (\S+)", results[0])[1]
+    person = re.search(r"担当: (.+)", results[0])[1]
     host = re.search(r"(host-\d+)", results[0])[1]
     if len(results) == 1:
         command = f'grep -c "{person}" "{path}"; echo "seen \\"{host}\\""'

@@ -15,12 +15,15 @@ import json
 import re
 import threading
 from collections import OrderedDict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from urllib.parse import quote
 
+from .japanese import TITLES
 from .mapping import MappingStore
+from .public_terms import is_public
 from .rules import AnonymizationRules, Category
+from .spelling import account_key, is_japanese, reduced
 from .terms import ALIAS_PATTERN, Term, known_shapes, unique
 
 __all__ = ["NameTable"]
@@ -72,6 +75,17 @@ def _whole(match: re.Match[str]) -> str:
     return text[start:end]
 
 
+_JAPANESE_NAME = re.compile(r"[ぁ-んァ-ヶー一-龥々]{2,8}")
+_GIVEN_NAME_AFTER = rf"[ \u3000]([ぁ-ん一-龥々]{{2,4}}?)(?={TITLES})"
+
+
+def _is_given_name(value: str) -> bool:
+    """Not an ordinary word, and not so short that it is part of many."""
+    if re.fullmatch(r"[ぁ-ん]{1,2}", value) or not re.fullmatch(r"[ぁ-ん一-龥々]+", value):
+        return False
+    return not is_public(value) and not re.match(TITLES, value)
+
+
 def _is_word(character: str) -> bool:
     return character.isascii() and character.isalnum()
 
@@ -95,6 +109,7 @@ class NameTable:
         self._known: dict[str, str] = {}
         self._categories: dict[str, str] = {}
         self._spellings: dict[str, tuple[str, list[str]]] = {}
+        self._readings: dict[str, str] = {}
         self._take_over()
         self._patterns: OrderedDict[tuple[str, ...], re.Pattern[str]] = OrderedDict()
 
@@ -135,11 +150,63 @@ class NameTable:
                 return 0
             with self._store.batch():
                 self._take_over()
-                for term in new:
+                # Addresses last: they are written with the alias of their account.
+                for term in sorted(new, key=lambda t: t.category == Category.EMAIL):
                     if term.value not in self._known:
-                        alias = self._store.alias_for(term.category, term.value)
-                        self._remember(term.value, alias, term.category)
+                        self._remember(term.value, self._mint(term), term.category)
             return self.version - before
+
+    def unread(self, terms: Iterable[Term]) -> list[str]:
+        """Japanese names, among ``terms`` and those known, whose reading is not known."""
+        with self._lock:
+            people = [o for o, c in self._categories.items() if c == Category.PERSON]
+        people += [t.value for t in terms if t.category == Category.PERSON]
+        return [p for p in dict.fromkeys(people) if is_japanese(p) and p not in self._readings]
+
+    def learn_readings(self, readings: Mapping[str, str]) -> None:
+        with self._lock:
+            self._readings.update({n: reduced(n) or reduced(r) for n, r in readings.items()})
+
+    def _related(self, value: str) -> str | None:
+        """The alias of the one login or name that ``value`` is another spelling of.
+
+        With more than one candidate there is no relation: neither two Japanese
+        names that are read alike nor ``a-sato`` and ``k-sato`` are made one.
+        """
+        people = [o for o, c in self._categories.items() if c == Category.PERSON and o != value]
+        if is_japanese(value):
+            key, initial = self._readings.get(value, ""), ""
+            if any(self._readings.get(p) == key for p in people):
+                return None
+        else:
+            key, initial = account_key(value) or ("", "")
+        if not key:
+            return None
+        logins = [(p, k) for p in people if (k := account_key(p)) and k[0] == key]
+        fitting = [p for p, k in logins if not initial or k[1] in ("", initial)]
+        if not logins:
+            fitting = [p for p in people if self._readings.get(p) == key]
+        bases = {self._known[p].partition("-alt")[0] for p in fitting}
+        return bases.pop() if len(bases) == 1 else None
+
+    def _mint(self, term: Term) -> str:
+        if term.category == Category.PERSON and (base := self._related(term.value)):
+            number = 2
+            while self._store.original_for(f"{base}-alt{number}") is not None:
+                number += 1
+            return self._store.alias_for(term.category, term.value, f"{base}-alt{number}")
+        if term.category != Category.EMAIL:
+            return self._store.alias_for(term.category, term.value)
+        # ``person-004@example.invalid`` is the address of the account ``person-004``,
+        # never one that happens to have the same number as somebody else.
+        account = self._known.get(term.value.partition("@")[0])
+        if account is None or not account.startswith("person-"):
+            account = self._store.reserve(Category.PERSON)
+        return self._store.alias_for(term.category, term.value, f"{account}@example.invalid")
+
+    def learn_fixed(self, texts: Sequence[str]) -> int:
+        """Learn what the rules and fixed shapes find, which needs no detector."""
+        return sum(self.learn([*self._ruled(text), *known_shapes(text)]) for text in texts)
 
     def scan(self, texts: Sequence[str]) -> int:
         """Learn what the rules, fixed shapes and known names find in ``texts``.
@@ -147,8 +214,8 @@ class NameTable:
         Other spellings are looked for last, once every text has had its say.
         """
         before = self.version
-        for text in texts:
-            self.learn([*self._ruled(text), *known_shapes(text)])
+        self.learn_fixed(texts)
+        self._learn_given_names(texts)
         for text in texts:
             self._learn_variants(text)
         return self.version - before
@@ -164,6 +231,23 @@ class NameTable:
         # Otherwise it would come back as whatever name holds that alias.
         found += [Term(m.group(0), Category.TERM) for m in ALIAS_PATTERN.finditer(text)]
         return found
+
+    def _learn_given_names(self, texts: Sequence[str]) -> int:
+        """The given name that follows a known family name.
+
+        Then every full name is written with two aliases, and the family name is
+        the same one wherever it stands.
+        """
+        people = {o for o, c in self._categories.items() if c == Category.PERSON}
+        people = {o for o in people if _JAPANESE_NAME.fullmatch(o)}
+        found: list[str] = []
+        for full in people:
+            cuts = range(2, len(full) - 1)
+            found += [full[cut:] for cut in cuts if full[:cut] in people]
+        for text in texts:
+            for family in (p for p in people if p in text):
+                found += re.findall(re.escape(family) + _GIVEN_NAME_AFTER, text)
+        return self.learn(Term(g, Category.PERSON) for g in found if _is_given_name(g))
 
     def _learn_variants(self, text: str) -> int:
         """Other spellings of known names: another case, digits attached, encoded."""
@@ -184,7 +268,26 @@ class NameTable:
         present = self._present(text, version)
         if not present:
             return text
-        return self._pattern(present).sub(lambda m: self._known.get(m.group(0), m.group(0)), text)
+        return self._pattern(present).sub(lambda m: self._written(m.group(0), present), text)
+
+    def _written(self, name: str, present: tuple[str, ...]) -> str:
+        """The alias of ``name``; of a full name, one alias for each half.
+
+        ``Haruto Nishikigi`` next to ``Nishikigi`` then shares an alias with it, as
+        two people of one family do in the original. Nobody is merged by a guess.
+        """
+        alias = self._known.get(name, name)
+        if self._categories.get(name) not in (Category.PERSON, Category.ORG):
+            return alias
+        halves = tuple(
+            p for p in present if p != name and p in name and self._categories[p] == Category.PERSON
+        )
+        if not halves:
+            return alias
+        pattern = self._pattern(halves)
+        if re.sub(r"[\s・]", "", pattern.sub("", name)):
+            return alias  # something of the name would stay readable
+        return pattern.sub(lambda m: self._known[m.group(0)], name)
 
     def leftovers(self, text: str, version: int) -> int:
         """How many names learned after ``version`` occur in ``text``."""

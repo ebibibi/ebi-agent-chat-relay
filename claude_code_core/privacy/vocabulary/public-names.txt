@@ -19,7 +19,7 @@ environment error errors eslint est etl eu event events example examples excel e
 export express extension external f1 f3 fable facebook factory false faq fastapi feature feb
 february federation fedora figma file files filter firebase firefox fix flask fleetview flow flutter
 folder foo for form format forms fortigate fortinet foundry framework french fri friday from
-frontend ftp function functions ga4 gateway gcc gce gcp gemini general german gif git github gitlab
+frontend ftp full function functions ga4 gateway gcc gce gcp gemini general german gif git github gitlab
 global gmail gmt gnu go golang google gpo gpt gpu gradle grafana graph graphql grep group groups
 guest gui guid guide haiku handover hash hdd head hello helm help heroku home hook hooks host hosted
 hostname html http https hub human humans hybrid hyper hyper-v iam ibm id ide identity ids image
@@ -32,7 +32,7 @@ lifecycle line lines link linkedin linux list lite llama llm load local localhos
 logic login logs loop lts m365 mac machine macos mail main mam manage managed management manager
 manifest map mar march mariadb markdown market master may mcp md5 mdm member members memory menu
 meraki merge mermaid mesh message messages meta method mfa microsoft migration minor minors mistral
-ml mobile mode model models modern module mon monday mongodb monitor monitoring mozilla msal mssql
+ml mobile modify mode model models modern module mon monday mongodb monitor monitoring mozilla msal mssql
 mvc mvp my mysql name namespace nas nat native nats nda net netflix netlify network new news next
 nginx nic nit nits nlp node node.js nodejs none noreply note notebook notes notification notion nov
 november npm npu npx nsg nuget null number nvidia oauth object obsidian oct october octopus of

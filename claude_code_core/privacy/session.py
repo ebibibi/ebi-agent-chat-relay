@@ -194,7 +194,8 @@ def _refinement_revision() -> str:
     A chunk remembered as clean was clean by those rules, not by later ones.
     """
     here = Path(__file__).parent
-    sources = [here / "terms.py", here / "public_terms.py", here / "detector_worker.py"]
+    sources = [here / "terms.py", here / "public_terms.py", here / "japanese.py"]
+    sources.append(here / "detector_worker.py")
     sources += sorted((here / "vocabulary").glob("*.txt"))
     return hashlib.sha256(b"\0".join(p.read_bytes() for p in sources)).hexdigest()[:12]
 
@@ -385,6 +386,19 @@ async def anonymized_launch(
         shutil.rmtree(folder, ignore_errors=True)
 
 
+#: Tells the model how to read the aliases. Written without a number, because text
+#: that looks like an alias is given one itself.
+ALIAS_NOTE = (
+    "Names in this conversation are replaced by aliases before you see them: person-N, org-N, "
+    "host-N, project-N, term-N, example-N.invalid, person-N@example.invalid. Use them exactly as "
+    "written. The user sees the real names, so do not write about the aliases. "
+    "Two person aliases next to each other are a family name and a given name. "
+    "person-N-altM is another spelling of the same family name as person-N, for example in a "
+    "login or a mail address (person-N-altM@example.invalid). A reader of the real names would "
+    "see that they match, so treat such a login or address as belonging to that person, and say "
+    "so in a few words when only the matching name supports it. When several people share the "
+    "name, ask which one is meant."
+)
 _CLI_SETTINGS = {"disableClaudeAiConnectors": True, "enableArtifact": False}
 
 
@@ -424,6 +438,7 @@ def _anonymized_argv(argv: Sequence[str], settings: Path) -> tuple[str, ...]:
                 f"Anonymization is on and cannot be combined with {flag}."
             )
     blocked = list(BLOCKED_TOOLS)
+    notes: list[str] = []
     rest: list[str] = []
     skip = False
     for i, arg in enumerate(argv[:end]):
@@ -431,6 +446,9 @@ def _anonymized_argv(argv: Sequence[str], settings: Path) -> tuple[str, ...]:
             skip = False
         elif arg in ("--disallowedTools", "--disallowed-tools"):
             blocked += argv[i + 1].split(",")
+            skip = True
+        elif arg == "--append-system-prompt":
+            notes.append(argv[i + 1])  # the CLI reads only the last one
             skip = True
         else:
             rest.append(arg)
@@ -442,6 +460,8 @@ def _anonymized_argv(argv: Sequence[str], settings: Path) -> tuple[str, ...]:
         "--disallowedTools",
         ",".join(dict.fromkeys(blocked)),
         "--strict-mcp-config",
+        "--append-system-prompt",
+        "\n\n".join([*notes, ALIAS_NOTE]),
     ]
     return (*rest[:first], *added, *rest[first:], *argv[end:])
 

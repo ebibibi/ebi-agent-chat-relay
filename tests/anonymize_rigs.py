@@ -24,6 +24,7 @@ class ListDetector:
     def __init__(self, names: dict[str, str]) -> None:
         self.names = names
         self.read: list[str] = []
+        self.read_as: dict[str, str] = {}
         self.broken = False
 
     async def detect(self, texts: Sequence[str]) -> list[list[Finding]]:
@@ -32,6 +33,9 @@ class ListDetector:
             raise DetectorError("the detector stopped")
         self.read += texts
         return [[Finding(n, c) for n, c in self.names.items() if n in t] for t in texts]
+
+    async def readings(self, names: Sequence[str]) -> list[str]:
+        return [self.read_as.get(name, "") for name in names]
 
     async def close(self) -> None:
         pass

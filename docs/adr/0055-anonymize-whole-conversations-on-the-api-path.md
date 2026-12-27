@@ -38,6 +38,17 @@ finds, because only a table can be undone.
 8. **Backends that are not covered refuse.** The switch is on every runner, so setting it on the
    wrong one stops the turn instead of being ignored.
 
+9. **An entry is a name, not the phrase it was reported in.** Detectors report `諸星さんのメールアドレス`.
+   As an entry that hides who is asked about, and leaves the name readable in the next sentence.
+   Only titles, particles and listed ordinary words are cut off, and nothing is cut where a
+   particle could be a syllable of the name.
+10. **Relations a reader sees are kept, others are not invented.** A full name is written as two
+   aliases. A login and a Japanese name with the same reading share a number (`-altN`) if there is
+   exactly one candidate. The reading comes from the dictionary the Japanese model needs anyway.
+11. **Japanese lines are read a second time, each alone.** What the model finds in a line depends on
+   the lines and line numbers around it, so a name was hidden in one request and sent in another.
+   This takes about a fifth more time.
+
 ## Alternatives
 
 - **Replace names in the files first and work on a copy.** Commands and paths then no longer match
@@ -51,6 +62,9 @@ finds, because only a table can be undone.
   results on 21 of 32 pieces. Batches gave the same results at the same speed.
 - **Codex now.** Its endpoint can be replaced with a ChatGPT login (codex-cli 0.180.0), but its
   request format, program-text tool calls and metadata headers need a codec of their own.
+
+- **One alias for a person** in all spellings. It would merge people who share a family name, and an
+  alias has to give back the exact text it replaced.
 
 ## Consequences
 

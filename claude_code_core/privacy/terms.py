@@ -12,10 +12,11 @@ import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
+from .japanese import TITLES, names_in, ordinary_words_with, without_title
 from .public_terms import is_public
 from .rules import BUILTIN_PATTERNS, Category
 
-__all__ = ["ALIAS_PATTERN", "Term", "known_shapes", "refine"]
+__all__ = ["ALIAS_PATTERN", "Term", "known_shapes", "refine", "refine_all", "unique"]
 
 MIN_CHARS = 2
 MIN_ASCII_CHARS = 3
@@ -23,7 +24,8 @@ MAX_CHARS = 60
 
 #: Everything the mapping table can hand out, as it appears in text.
 ALIAS_PATTERN = re.compile(
-    r"person-\d{3,}@example\.invalid"
+    r"person-\d{3,}(?:-alt\d+)?@example\.invalid"
+    r"|person-\d{3,}-alt\d+"
     r"|example-\d{3,}\.invalid"
     # Not ``host-203`` when an address alias follows ``host-``.
     r"|(?:org|person|host|project|term|ipv4)-(?!(?:203\.0\.113|198\.51\.100|192\.0\.2)\.\d)\d{3,}"
@@ -60,11 +62,16 @@ _COMPANY_FORM = re.compile(
     r",?\s*(?:Inc|Ltd|LLC|Corp|Corporation|Co|K\.?K|GmbH|PLC)\.?)$",
     re.IGNORECASE,
 )
-_HONORIFIC = re.compile(r"\s*(?:さん|さま|様|氏|君|くん|先生|部長|課長|係長|主任|社長)$")
-_HONORIFIC_AFTER = r"\s?(?:さん|さま|様|氏|君|くん|先生|部長|課長|係長|主任|社長)"
-_FILE_NAME = re.compile(
-    r"\.(?:py|js|ts|tsx|jsx|md|json|jsonl|ya?ml|toml|txt|csv|sh|ps1|html?|css|sql|log|lock|cfg|ini"
-    r"|png|jpe?g|svg|pdf|docx|xlsx|pptx|vsdx|zip|gz)$",
+_TITLE_AFTER = r"\s?" + TITLES
+_EXTENSION = (
+    r"\.(?:py|js|ts|tsx|jsx|md|jsonl?|ya?ml|toml|txt|csv|sh|ps1|html?|css|sql|log|lock|cfg|ini"
+    r"|png|jpe?g|svg|pdf|docx|xlsx|pptx|vsdx|zip|gz)(?![A-Za-z0-9])"
+)
+_FILE_NAME = re.compile(_EXTENSION + "$", re.IGNORECASE)
+# A list of names, or columns: ``env, app.json``, ``k-takase  152``. Not ``Contoso, Inc.``
+_LIST = re.compile(
+    r"\s{2,}|,\s+(?!(?:Inc|Ltd|LLC|Corp|Corporation|Co|K\.?K|GmbH|PLC)\b)"
+    rf"|(?<=[^\x00-\x7f])\s+(?=[\w.-]+{_EXTENSION})|(?<=[A-Za-z0-9])\s+(?=[\w.-]+{_EXTENSION})",
     re.IGNORECASE,
 )
 _NOT_A_NAME = re.compile(
@@ -125,14 +132,104 @@ def refine(value: str, category: str, context: str) -> Iterator[Term]:
     address. Yields nothing for a public name.
     """
     category = _category(category)
-    parts = [p for column in _BETWEEN_COLUMNS.split(value) for p in _BREAKS.split(column)]
-    for part in parts:
-        whole = _whole_words(part.strip().strip(".,:()（）、。・@#"), context)
-        for form in _forms(_without_sentence(whole), category):
+    for part in _parts(value, context):
+        for form in _forms(_without_sentence(part), _category_by_form(part, category)):
             if _acceptable(form) and form.value in context:
                 yield form
             elif form.category == Category.PERSON and len(form.value) == 1:
                 yield from _single_character_name(form.value, context)
+
+
+def refine_all(found: Iterable[tuple[str, str]], context: str) -> list[Term]:
+    """The terms for everything reported in ``context``, each once.
+
+    Categories are compared here, and cut-off pieces dropped: a detector reports
+    ``ふじ`` next to ``ふじい``.
+    """
+    reports = list(found)
+    machines = {value for value, category in reports if category == Category.HOST}
+    terms: list[Term] = []
+    for value, category in reports:
+        if value in machines and re.search(r"\d", value):
+            category = Category.HOST
+        terms += refine(value, category, context)
+    terms = [
+        Term(term.value, Category.PERSON)
+        if term.category == Category.ORG and _is_called_like_a_person(term.value, context)
+        else term
+        for term in unique(terms)
+    ]
+    values = [term.value for term in terms]
+    return [term for term in terms if not _is_fragment(term.value, values, context)]
+
+
+def _is_called_like_a_person(value: str, context: str) -> bool:
+    """``冬木`` in ``冬木さん``. A longer name with a title is often a company."""
+    title = re.escape(value) + r"(?:さん|氏|くん|[部課係]長|主任)"
+    return bool(re.fullmatch(r"[ぁ-ん一-龥々]{2,3}", value) and re.search(title, context))
+
+
+def _is_fragment(value: str, others: list[str], context: str) -> bool:
+    """Whether ``value`` occurs only as a piece cut from longer Japanese words."""
+    if value.isascii():
+        return False
+    around = [o for o in others if len(o) > len(value) and value in o and not re.search(r"\s", o)]
+    around = [o for o in around if not (o.startswith(value) and _is_complete(value, o))]
+    around += [word for word in ordinary_words_with(value) if word in context]
+    rest = context
+    for other in sorted(around, key=len, reverse=True):
+        rest = rest.replace(other, "\0")
+    return bool(around) and value not in rest
+
+
+def _is_complete(value: str, longer: str) -> bool:
+    """Whether a family name could end where ``value`` does in ``longer``."""
+    same_word = r"[ぁ-ん]{2}|[ァ-ヶー]{2}"
+    joint = longer[len(value) - 1 : len(value) + 1]
+    return len(longer) - len(value) > 1 or not re.fullmatch(same_word, joint)
+
+
+def _parts(value: str, context: str) -> Iterator[str]:
+    """The names in a reported span, without what surrounds them."""
+    edges = ".,:()（）、。・@#"
+    for column in _BETWEEN_COLUMNS.split(value):
+        for piece in _BREAKS.split(column):
+            for item in _LIST.split(piece):
+                whole = _whole_words(item.strip().strip(edges), context)
+                if not whole.isascii():
+                    # A Japanese file name often begins with the customer's name.
+                    whole = _FILE_NAME.sub("", whole)
+                    if f"「{whole}」" in context:
+                        yield whole  # quoted as it is, so nothing around it was included
+                        continue
+                    yield from (name.strip(edges) for name in names_in(whole))
+                elif _is_row(whole):
+                    yield from whole.split()
+                else:
+                    yield whole
+
+
+def _is_row(value: str) -> bool:
+    """``k-takase hkfs01 sales$``: machine or share names next to each other."""
+    words = value.split()
+    return len(words) > 1 and any(w.endswith("$") or _HOST_NAME.fullmatch(w) for w in words)
+
+
+def _category_by_form(value: str, category: str) -> str:
+    """What ``value`` looks like, where that says more than the detector's label."""
+    if re.fullmatch(BUILTIN_PATTERNS[Category.IPV4], value):
+        return Category.IPV4
+    if re.fullmatch(BUILTIN_PATTERNS[Category.EMAIL], value):
+        return Category.EMAIL
+    if _HOST_NAME.fullmatch(value):
+        return Category.HOST
+    if value.endswith("$"):
+        return Category.TERM  # a hidden share
+    if category == Category.EMAIL:
+        return Category.PERSON  # part of an address
+    if category == Category.DOMAIN and not value.isascii():
+        return Category.TERM
+    return category
 
 
 def _whole_words(value: str, context: str) -> str:
@@ -157,7 +254,7 @@ def _without_sentence(value: str) -> str:
     if match:
         return match.group(1)
     match = re.fullmatch(r"(.+[A-Za-z0-9一-龥ァ-ヶー])[はがをにでもとの]", value)
-    if match and len(match.group(1)) > 2:
+    if match and len(match.group(1)) > 1:
         return match.group(1)
     if len(value) > _LONGEST_JAPANESE_NAME and _CLAUSE.search(value):
         return ""
@@ -167,20 +264,30 @@ def _without_sentence(value: str) -> str:
 def _forms(value: str, category: str) -> Iterator[Term]:
     if not value:
         return
-    yield Term(value, category)
     if category == Category.EMAIL or re.fullmatch(BUILTIN_PATTERNS[Category.EMAIL], value):
+        yield Term(value, Category.EMAIL)
         local, _, domain = value.partition("@")
         yield Term(local, Category.PERSON)
         yield from _domain_forms(domain)
         return
-    if category in (Category.DOMAIN, Category.HOST) and "." in value:
-        yield from _domain_forms(value)
-    bare = _HONORIFIC.sub("", _COMPANY_FORM.sub("", value)).strip()
-    if bare != value:
-        yield Term(bare, category)
+    # The legal form and the title stay readable, so that a company or person is
+    # the same alias with and without them.
+    bare = _bare(value)
+    whole = Term(value, category)
+    bare = bare if _acceptable(Term(bare, category)) or not _acceptable(whole) else value
+    yield Term(bare, category)
+    if category in (Category.DOMAIN, Category.HOST) and "." in bare:
+        yield from _domain_forms(bare)
     if category == Category.PERSON and re.search(r"\s", bare):
         for half in bare.split():
             yield Term(half.strip(".,"), category)
+
+
+def _bare(value: str) -> str:
+    """``株式会社鳴瀬水産 様`` is ``鳴瀬水産``."""
+    while (shorter := without_title(_COMPANY_FORM.sub("", value)).strip()) != value:
+        value = shorter
+    return value
 
 
 def _domain_forms(domain: str) -> Iterator[Term]:
@@ -217,7 +324,7 @@ def _single_character_name(value: str, context: str) -> Iterator[Term]:
     """
     if value.isascii():
         return
-    for match in re.finditer(re.escape(value) + _HONORIFIC_AFTER, context):
+    for match in re.finditer(re.escape(value) + _TITLE_AFTER, context):
         yield Term(match.group(0), Category.PERSON)
 
 
@@ -228,6 +335,13 @@ _EMAIL = re.compile(BUILTIN_PATTERNS[Category.EMAIL])
 # Loopback, masks, the cloud metadata address and public resolvers.
 _LOCAL_ADDRESS = re.compile(
     r"127\.|255\.|(?:0\.0\.0\.0|169\.254\.169\.254|1\.1\.1\.1|8\.8\.[48]\.[48])$"
+)
+# hkfs01, tk-web-02, SalesDC1201: a role and a number after a prefix.
+_HOST_NAME = re.compile(
+    r"(?<![A-Za-z0-9_.-])([a-z][a-z0-9-]{0,24}?(?:srv|svr|sv|dc|fs|web|db|sql|jump|vm|fw|sw|nas|vpn"
+    r"|ap|app|bastion|gw|rt|mail|node|pc|nb|wks|hv|esx|esxi|ad|dns|ns|print|file|batch|bk"
+    r"|prod|stg|dev)-?\d{2,4})(?![A-Za-z0-9_-])",
+    re.I,
 )
 _SHAPES: tuple[tuple[re.Pattern[str], str], ...] = (
     # A tenant, an internal zone, and the resource names in cloud endpoints.
@@ -245,16 +359,15 @@ _SHAPES: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         Category.HOST,
     ),
-    # hkfs01, tk-web-02, SalesDC1201: a role and a number after a prefix.
+    (_HOST_NAME, Category.HOST),
     (
         re.compile(
-            r"(?<![\w.-])([a-z][a-z0-9-]{0,24}?(?:srv|svr|sv|dc|fs|web|db|sql|jump|vm|fw|sw|nas|vpn"
-            r"|ap|app|bastion|gw|rt|mail|node|pc|nb|wks|hv|esx|esxi|ad|dns|ns|print|file|batch|bk"
-            r"|prod|stg|dev)-?\d{2,4})(?![\w-])",
-            re.I,
+            r"(?:基盤|システム|プロジェクト|案件|製品|サービス|コード|コードネーム|通称)名?"
+            r"\s?[はがの、:：]?\s?「([^「」\n]{2,20})」"
         ),
-        Category.HOST,
+        Category.PROJECT,
     ),
+    (re.compile(r"(?:会社|社|店|屋号)名?\s?[はがの、:：]?\s?「([^「」\n]{2,20})」"), Category.ORG),
     # \\server\share, C:\Users\name and /home/name
     (re.compile(r"(?<![\\\w])\\\\{1,3}([A-Za-z0-9][\w.-]{1,62})\\"), Category.HOST),
     (re.compile(r"[\\/](?:Users|home)[\\/]{1,2}([A-Za-z0-9][\w.-]{1,40})"), Category.PERSON),

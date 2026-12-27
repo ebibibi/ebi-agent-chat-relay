@@ -26,7 +26,7 @@ from .chunks import chunks
 from .detector import Detector
 from .mapping import write_private
 from .names import NameTable
-from .terms import Term, refine
+from .terms import Term, refine_all
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +134,8 @@ class Conversation:
         """
         fresh = [t for t in dict.fromkeys(texts) if t.strip() and not self._is_sent(t)]
         async with self._lock:
+            # The dictionary and fixed shapes first: they know what kind a name is.
+            self.names.learn_fixed(fresh)
             read = await self._detect(fresh)
             self.names.scan(fresh)
         return read
@@ -160,13 +162,19 @@ class Conversation:
         clean: list[str] = []
         named: list[str] = []
         for (digest, chunk), findings in zip(batch, found, strict=True):
-            terms: list[Term] = [
-                term for f in findings for term in refine(f.value, f.category, chunk)
-            ]
+            terms = refine_all(((f.value, f.category) for f in findings), chunk)
+            await self._read_names(terms)
             self.names.learn(terms)
             (named if terms else clean).append(digest)
         self._clean.add(clean)
         self._inspected.add(named)
+
+    async def _read_names(self, terms: Sequence[Term]) -> None:
+        """Find out how new names are read, so a login of the same name is recognised."""
+        unread = self.names.unread(terms)
+        if unread:
+            readings = await self.detector.readings(unread)
+            self.names.learn_readings(dict(zip(unread, readings, strict=True)))
 
     def render(self, text: str) -> str:
         """``text`` as it is sent: as last time, or with every name known now."""

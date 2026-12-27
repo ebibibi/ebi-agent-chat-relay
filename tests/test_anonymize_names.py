@@ -44,9 +44,11 @@ def test_public_names_and_plain_values_are_left_alone(value):
     assert hidden(value, "org", f"see {value} here") == []
 
 
-def test_a_company_is_hidden_with_and_without_its_legal_form():
+def test_a_company_has_one_alias_with_and_without_its_legal_form():
     text = "霜月建設株式会社の件。霜月建設は来週です。"
-    assert hidden("霜月建設株式会社", "org", text) == ["霜月建設株式会社", "霜月建設"]
+    names = table()
+    names.learn(refine("霜月建設株式会社", "org", text))
+    assert names.render(text) == "org-001株式会社の件。org-001は来週です。"
 
 
 def test_each_half_of_a_full_name_is_hidden():

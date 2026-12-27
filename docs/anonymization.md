@@ -252,11 +252,44 @@ runner = create_backend(backend="claude", anonymize=True, anonymize_namespace="c
 `anonymize_namespace` selects the alias table. Use one per customer: names and aliases of one
 never appear in the other. Without it, every conversation has a table of its own.
 
+## What the model can still tell
+
+An alias stands for the name alone. Titles, particles, legal forms, file extensions and the ordinary
+words around a name stay readable, and the same name has the same alias in every sentence:
+
+| Written | Sent |
+|---|---|
+| `諸星 あかり` / `諸星さん` / `諸星あかり` | `person-003 person-004` / `person-003さん` / `person-003person-004` |
+| `a.morohoshi@sakuraba-logi.example` | `person-003-alt2@example.invalid` |
+| `桜庭ロジ向けの報告書 report.md` | `org-002向けの報告書 report.md` |
+| `sbrfile03` | `host-001` |
+
+- **A full name is two aliases**, for the family and the given name. People of one family share the
+  first and differ in the second, as they do in the original.
+- **`-altN` is the same family name in another spelling**: a login, a mail address or Latin letters
+  next to Japanese. A reader would see that `morohoshi` is 諸星; the alias says no more than that. The
+  model is told so, and to ask when several people have the name.
+- **Nobody is merged by a guess.** `a-sato` and `k-sato` get two numbers. So do 斎藤 and 斉藤, which are
+  read alike. When it is not clear whose name a login has, there is no `-alt`.
+
+Limits:
+
+- With only one 佐藤 known, a login `k-sato` is shown as the same family name even if it belongs to a
+  佐藤 nobody has mentioned. The initial is not visible to the model.
+- The relation is found when a name first gets its alias. A login that a conversation has already
+  sent keeps the alias it had. Unusual readings, logins without a separator (`ksato`) and logins from
+  a given name are not related at all.
+- A family name of one character is hidden together with its title (`林さん`), because the character
+  alone is part of many words. It is not related to the full name.
+- Short forms of a company (`桜庭ロジ`, `桜庭ロジスティクス`) are different organizations to the model.
+- A name made of a particle and an ordinary word, such as a shop called `まちの電話`, may be hidden
+  only in part (`org-001の電話`). Put such names into the dictionary.
+
 ## Give it a dictionary
 
 The detector does not find every name. On 28 fictional documents (logs, code, mail, tickets) it
-and the fixed patterns hid 76 of 79 names. It missed a company, a hotel and a project code name
-that are ordinary words. Write the names you know into a rules file, in the
+and the fixed patterns hid 77 of 79 names. It missed a company and a project code name that are
+ordinary words. Write the names you know into a rules file, in the
 [format above](#turning-it-on):
 
 - `~/.ccdb/anonymize/namespaces/<name>-<digest>/rules.json` for one namespace. The folder appears
@@ -267,7 +300,7 @@ that are ordinary words. Write the names you know into a rules file, in the
 What the rules name is always replaced, even a word the detector would leave alone.
 
 Also found by form, without the detector: mail and IPv4 addresses, `*.onmicrosoft.com` and
-SharePoint tenants, Azure resource endpoints, internal zones such as `.local`, UNC servers, the
+SharePoint tenants, Azure resource endpoints, names in `「」` after words such as 基盤 or システム, internal zones such as `.local`, UNC servers, the
 user in a home path, host names made of a role and a number (`tk-web-02`), Japanese phone numbers.
 
 ### A second opinion
@@ -299,7 +332,9 @@ stopped, and the message says that names may have been sent.
 - **Text already sent.** A name that is found only later stays as it was in what this conversation
   already sent: it has left, and changing it would break the provider's prompt cache and the
   model's signed reasoning. New text and new conversations use the full table. The audit entry
-  counts these as `leftovers`.
+  counts these as `leftovers`. The number is not a number of leaked names: ordinary words the
+  detector reported by mistake are in the table too and are counted. It does mean that a real name
+  can have been among them.
 - **What the agent does itself.** A command such as `curl`, `git push` or `gh` talks to the network
   with real names. The relay sees requests to the model, not other traffic.
 - **The meaning.** Names are replaced, the sentences are not. A rare incident or a role that only
@@ -340,7 +375,7 @@ Measured on a 16-thread x86-64 computer without a GPU, 8 threads for the detecto
 | Memory while in use | 2.3 to 3 GB for the detector, once for all conversations. Given back after 15 idle minutes |
 | First conversation ever | 1.5 to 2.5 minutes, most of it reading Claude Code's own instructions |
 | Start of a later conversation | about 8 seconds to a complete short answer; about 15 seconds more when the detector has to start |
-| New text | about 0.6 seconds per 700 characters |
+| New text | about 0.7 seconds per 700 characters |
 | Four conversations starting together | 18 to 39 seconds each |
 
 What was read once is remembered as a keyed digest, without its text, and is not read again. An

@@ -17,7 +17,7 @@ from claude_code_core.privacy.detector import (
     WorkerCommand,
     WorkerDetector,
 )
-from claude_code_core.privacy.detector_worker import as_written, pieces
+from claude_code_core.privacy.detector_worker import as_written, japanese_lines, pieces
 from claude_code_core.privacy.inspector import LocalLlmInspector
 from tests.anonymize_rigs import ListDetector
 
@@ -184,3 +184,11 @@ async def test_a_second_stage_with_the_openai_api_adds_what_the_first_missed():
 async def test_a_second_stage_that_cannot_answer_stops_the_detection(reply):
     with pytest.raises(DetectorError):
         await review(reply)
+
+
+def test_a_japanese_line_is_read_alone_whatever_number_stands_before_it():
+    line = "出席: ふじいさん、当社 羽村"
+    for text in (f"# memo\n{line}\n", f"1\t# memo\n2\t{line}", f"  12→{line}\n13→end"):
+        assert japanese_lines(text) == [line]
+    # The whole text has been read already.
+    assert japanese_lines(line) == []

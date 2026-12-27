@@ -3,7 +3,9 @@
 Started by :mod:`.detector` as a plain script, so it may import nothing from this
 package. One JSON object per line: ``{"id", "texts"}`` in, ``{"id", "found"}``
 out, where ``found[i]`` lists ``[value, category]`` pairs that occur in
-``texts[i]``. It reports and never rewrites, and writes no text anywhere else.
+``texts[i]``. ``{"id", "names"}`` asks how Japanese names are read; ``found[i]``
+is then the reading in katakana, or ``""``. It reports and never rewrites, and
+writes no text anywhere else.
 
 A text that does not fit a model is split here rather than cut by the model: the
 Japanese model silently ignores everything after 512 tokens.
@@ -49,6 +51,21 @@ def pieces(text: str, fits: Callable[[str], bool]) -> Iterator[str]:
     middle = len(text) // 2
     yield from pieces(text[: middle + SPLIT_OVERLAP // 2], fits)
     yield from pieces(text[middle - SPLIT_OVERLAP // 2 :], fits)
+
+
+_LINE_NUMBER = re.compile(r"^\s*\d+[\t:→]\s*")
+_JAPANESE = re.compile(r"[ぁ-んァ-ヶ一-龥]")
+
+
+def japanese_lines(text: str) -> list[str]:
+    """The lines of ``text`` to read once more, each on its own.
+
+    What the Japanese model finds in a line depends on the lines around it and on
+    line numbers, as in the output of a file reader. Alone, a line is always read
+    the same way, so a name is not found in one request and sent in the next.
+    """
+    lines = (_LINE_NUMBER.sub("", line).strip() for line in text.split("\n"))
+    return [line for line in dict.fromkeys(lines) if line != text and _JAPANESE.search(line)]
 
 
 def as_written(word: str, text: str) -> str | None:
@@ -112,11 +129,26 @@ def load(general_dir: str, japanese_dir: str, threads: int) -> Callable[[list[st
                 for piece in pieces(text, fits):
                     names.update(dict.fromkeys(general_names(piece)))
                     names.update(dict.fromkeys(japanese_names(piece)))
+                for line in japanese_lines(text):
+                    for piece in pieces(line, fits):
+                        names.update(dict.fromkeys(japanese_names(piece)))
                 found.append(list(names))
         return found
 
     detect(["準備 ready"])
     return detect
+
+
+def reader() -> Callable[[str], str]:
+    import fugashi  # pyright: ignore[reportMissingImports]
+
+    tagger = fugashi.Tagger()
+
+    def reading(name: str) -> str:
+        kana = [str(getattr(word.feature, "kana", None) or "*") for word in tagger(name)]
+        return "" if "*" in kana else "".join(kana)
+
+    return reading
 
 
 def main(argv: list[str]) -> int:
@@ -130,6 +162,7 @@ def main(argv: list[str]) -> int:
 
     try:
         detect = load(argv[0], argv[1], int(argv[2]))
+        reading = reader()
     except Exception as exc:  # noqa: BLE001 - reported to the parent, which refuses to send
         answer({"error": f"{type(exc).__name__} while loading the detection models"})
         return 1
@@ -137,7 +170,11 @@ def main(argv: list[str]) -> int:
     for line in sys.stdin:
         request = json.loads(line)
         try:
-            answer({"id": request["id"], "found": detect(request["texts"])})
+            if "names" in request:
+                found: list = [reading(name) for name in request["names"]]
+            else:
+                found = detect(request["texts"])
+            answer({"id": request["id"], "found": found})
         except Exception as exc:  # noqa: BLE001 - only the type: a message may quote the text
             answer({"id": request["id"], "error": type(exc).__name__})
     return 0

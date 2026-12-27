@@ -150,8 +150,21 @@ class MappingStore:
     def __len__(self) -> int:
         return len(self._by_alias)
 
-    def alias_for(self, category: str, value: str) -> str:
-        """Return the stable alias for ``value``, minting one on first sight."""
+    def reserve(self, category: str) -> str:
+        """An alias of ``category`` that no value will get. Call it inside a batch."""
+        with self._lock:
+            index = self._counters.get(category, 0) + 1
+            while _alias_for_index(category, index).casefold() in self._by_alias:
+                index += 1
+            self._counters[category] = index
+            self._dirty = True
+            return _alias_for_index(category, index)
+
+    def alias_for(self, category: str, value: str, preferred: str | None = None) -> str:
+        """Return the stable alias for ``value``, minting one on first sight.
+
+        ``preferred`` is used for a new one if it is free.
+        """
         key = self._key(category, value)
         with self._lock:
             existing = self._by_key.get(key)
@@ -159,9 +172,11 @@ class MappingStore:
                 return existing.alias
             if not self._batching:
                 with self.batch():
-                    return self.alias_for(category, value)
+                    return self.alias_for(category, value, preferred)
             index = self._counters.get(category, 0) + 1
             alias = _alias_for_index(category, index)
+            if preferred is not None and preferred.casefold() not in self._by_alias:
+                index, alias = index - 1, preferred
             # Defensive: never hand out an alias that already maps elsewhere.
             while alias.casefold() in self._by_alias:
                 index += 1

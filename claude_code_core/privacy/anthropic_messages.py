@@ -287,6 +287,7 @@ def _tail_pattern() -> str:
     dot = r"\."
     shapes = [
         _partial(*"person-", *digits, *"@example", dot, *"invalid"),
+        _partial(*"person-", *digits, *"-alt", r"\d+", *"@example", dot, *"invalid"),
         _partial(*"example-", *digits, dot, *"invalid"),
         *(_partial(*f"{word}-", *digits) for word in ("org", "host", "project", "term", "ipv4")),
         *(
