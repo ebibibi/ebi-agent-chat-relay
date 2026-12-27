@@ -14,6 +14,17 @@
 
 <sub>本 README 中的截图使用虚构示例数据。可运行 [`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs) 重新生成。</sub>
 
+## [6.1](../releases/v6.1.0.md) 新功能
+
+**你想用最好的模型处理客户的资料，但客户的名称不能离开你的电脑。** 为一个上下文开启一次 🛡️ 匿名化即可。此后在其中进行的每个 Claude Code 对话，都会先在你的电脑上替换名称，再把内容发送给模型，并在答复中还原。
+
+![已开启匿名化的对话：标题栏显示状态和原因，Console 中显示真实名称](../images/guide/en/anonymize-conversation.png)
+
+- **不只是你输入的消息。** 代理读取的文件、命令输出和工具参数也包括在内。你的文件、命令和 Console 中仍是真实名称。
+- **在你的 CPU 上运行。** 不需要 GPU，也不需要其他服务。用 `ccdb anonymize install` 安装一次检测器即可（约 3 GB）。
+- **每个上下文可选 On、Off 或 Inherit。** 发送前就能看到状态和原因。如果无法运行，则不会发送任何内容。[指南](../anonymize-contexts.md)。
+- **了解局限。** 检测可能漏掉名称，因此请把你知道的名称加入词典。这些对话中不能使用图片、PDF 文件、网页搜索、MCP 服务器和其他后端；对 Codex 的支持计划在 6.2 中推出。[它不能保护什么](../anonymization.md#what-it-does-not-protect-1)。
+
 ## [6.0](../releases/v6.0.0.md) 新功能
 
 **你今天完成了二十个线程。其中有多少让你离重要的事更近了？** 有了代理，做很多事变得很容易，其中也包括不会通向你在意之处的工作。用 [Goals](goals.md) 写下你希望在六个月后、几年后或一生中实现的状态，并检查每天的工作是否在朝它前进。单个任务不需要目标。
@@ -214,7 +225,7 @@ uv run ccdb start
 
 [![Star History Chart](https://api.star-history.com/svg?repos=ebibibi/ebi-agent-chat-relay&type=Date)](https://star-history.com/#ebibibi/ebi-agent-chat-relay&Date)
 
-*项目曾名 Claude Code Discord Bridge，后改为 Claude & Codex Discord Bridge，详见 [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)。兼容标识仍为 `claude-code-discord-bridge` 包名和 `ccdb` 命令。发布记录：[v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md)。*
+*项目曾名 Claude Code Discord Bridge，后改为 Claude & Codex Discord Bridge，详见 [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)。兼容标识仍为 `claude-code-discord-bridge` 包名和 `ccdb` 命令。发布记录：[v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md)。*
 
 > **免责声明：** 本项目与 Anthropic 或 OpenAI 无隶属或官方关联，也未获其认可。“Claude”和“Claude Code”是 Anthropic, PBC 的商标，“OpenAI”、“Codex”和“ChatGPT”是 OpenAI 的商标。本项目是对接 Claude Code CLI 和 OpenAI Codex CLI 的独立开源工具。
 

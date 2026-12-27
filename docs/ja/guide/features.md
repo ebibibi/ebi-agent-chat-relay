@@ -190,10 +190,10 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**遅延起動 (`auto_start=false`)** — スレッドを作成してシードメッセージを投稿するが、Claude をすぐには起動しない。ユーザーが返信したときに初めて Claude が起動し、シードメッセージのコンテキストを自動的に受け取ります。シードが Discord の 1 メッセージあたりの上限を超える場合は複数のメッセージに分割して投稿されますが、そのすべてがコンテキストとして復元されます——シードは最初の人間の返信までを読み取るため、文章の途中で切り捨てられることはありません。
+**遅延起動 (`auto_start=false`)** — 会話を開いてシードメッセージを投稿しますが、エージェントは起動しません。エージェントはユーザーが返信したときに起動します。Discord・Console・Teams のいずれでも、まず返信を受け取り、その後に、指示ではなく背景情報だと明示されたシードメッセージを受け取ります。シードは最大 80,000 文字まで含まれます。それより長い場合は途中で切られ、そのことがエージェントに伝えられます。Discord では、1 メッセージあたりの上限を超えるシードは複数のメッセージに分割して投稿され、最初の人間の返信より前のメッセージを最大 40 件まで読み戻します。Teams でリレーが投稿を保持する仕組みは [Teams](../../teams.md) を参照してください。
 
 ```bash
-# Post a notification; Claude starts when the user replies
+# Post a notification; the agent starts when the user replies
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
@@ -203,7 +203,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
   }'
 ```
 
-デイリーブリーフィングや CI アラートなど、情報を先に表示してユーザーが Claude に問いかけるかどうかを判断するワークフローに便利です。
+デイリーブリーフィングや CI アラートなど、情報を先に表示してユーザーがエージェントに問いかけるかどうかを判断するワークフローに便利です。
 
 **リクエスト元をスレッドに追加する（`user_id`）** — スポーンされたスレッドは Bot が作成するため、誰も見ていない状態で生まれます。チャンネル一覧の中に埋もれ、探しに行かないと気づけません。Discord の `user_id` を渡すと、ccdb はシードメッセージを投稿する**前に**そのユーザーをスレッドメンバーとして追加します。スレッドは参加済み一覧に現れ、ユーザーは最初の 1 行目からやり取りを追えます。
 
@@ -585,6 +585,19 @@ allowlist を設定します。利用者は `/sandbox` で、**その allowlist 
 接続できないなど）は、1 文の説明とともにターンを失敗させ、プロセスを起動しません。
 完了通知には、そのターンを処理した実行環境が表示されます。
 [docs/execution-environments.md](../../execution-environments.md) と ADR-0008 を参照してください。
+
+### 匿名化した会話 — 名前を手元のコンピューターから出さない
+
+顧客の資料を Claude Code で扱う間、手元のコンピューターで動くリレーが、モデルへ送られるすべての内容から見つけた名前を置き換えます。エージェントが読むファイル、コマンドの出力、ツールの引数も対象です。答えでは実名に戻ります。デフォルトではオフです。
+
+```bash
+ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
+ccdb anonymize status    # can it run here, and if not, why
+```
+
+その後、Console でコンテキストまたはプロジェクトを **オン** にするか、1 つの会話で `/anonymize on` と入力します（Discord・Teams・Console）。`/anonymize` だけを入力すると、状態と理由を表示します。動かせないときは何も送りません。
+
+検出は名前を見落とすことがあるため、知っている名前は[辞書](../../anonymization.md#give-it-a-dictionary)に追加してください。この会話には `claude` バックエンドと `host` 実行環境が必要で、画像、PDF ファイル、Web 検索、MCP サーバーは使えません。ガイド: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · 制限: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1)。
 
 ---
 

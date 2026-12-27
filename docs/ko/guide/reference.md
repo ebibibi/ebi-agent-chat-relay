@@ -134,6 +134,7 @@
 - **pi 백엔드**(선택 사항) — `/backend pi`는 Anthropic, OpenAI, Google, GitHub Copilot과 OpenAI 호환 로컬 서버를 한 에이전트로 통합하는 [pi](https://github.com/earendil-works/pi) CLI를 실행합니다. pi는 비대화 모드에서 샌드박스와 승인 루프가 없으므로 배포 환경에 `CCDB_PI_ALLOW_UNSANDBOXED=1`를 설정할 때까지 턴을 거부합니다(스레드별 설정은 Discord 사용자가 스스로 허용할 수 있어 금지). `CCDB_PI_APPROVE_PROJECT=1`가 아니면 프로젝트 로컬 `.pi/` 설정, 스킬과 확장도 거부합니다. [docs/pi-backend.md](../../pi-backend.md) 참조
 - **`/ask` — 명시적 에스컬레이션**(선택 사항) — 익명화한 독립적인 질문 하나를 프로젝트 맥락, 파일, 도구 없이 강력한 외부 모델에 보내고 답변에서 실제 이름을 복원합니다. CLI가 도구를 추가할 때마다 다시 써야 하는 거부 목록 대신 빈 *허용* 목록(`--tools ""`)을 쓰고 실행 전마다 격리를 검증합니다. 먼저 로컬 판정기가 치환으로 질문 주제 자체가 가려졌는지 확인해 그렇다면 전송을 보류합니다(“`org-002`의 장단점”은 완벽히 익명화됐지만 답할 수 없음, `force: true`으로 재정의). [docs/escalation.md](../../escalation.md) 참조
 - **익명화 게이트웨이**(선택 사항) — 프롬프트가 Claude나 Codex에 도달하기 전에 조직 식별 용어를 일관된 별칭으로 바꾸고 답에서 복원합니다. 로컬 모델이 치환 누락을 검사해 발견하면 기본으로 전송을 차단합니다. `CCDB_ANONYMIZE_POLICY=adopt`는 대신 보고된 용어의 별칭을 매핑 테이블에 만들어 전송하므로 새 고객 이름 때문에 사람이 규칙 파일을 수정할 때까지 명령이 멈추지 않습니다. 규칙 파일 작성 전까지 꺼져 있습니다. [docs/anonymization.md](../../anonymization.md) 참조
+- **익명화된 대화**(선택 사항) — 로컬 릴레이가 파일, 명령 출력, 도구 인수를 포함해 Claude Code가 보내는 모든 내용의 이름을 바꾸고 답변에서 복원합니다. `ccdb anonymize install` 후 CPU에서 이름을 찾으며, 보호할 수 없는 것은 거부합니다. Console에서 컨텍스트나 프로젝트별로 켜거나 `/anonymize on`으로 대화 하나에만 켤 수 있습니다. [docs/anonymize-contexts.md](../../anonymize-contexts.md) 및 [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation) 참조
 
 ---
 

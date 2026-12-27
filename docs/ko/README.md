@@ -14,6 +14,17 @@
 
 <sub>이 README의 모든 스크린샷은 가상 예시 데이터를 사용합니다. [`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs)로 다시 생성할 수 있습니다.</sub>
 
+## [6.1](../releases/v6.1.0.md)의 새로운 기능
+
+**고객 문서에 가장 좋은 모델을 쓰고 싶지만 고객 이름이 내 컴퓨터 밖으로 나가서는 안 됩니다.** 컨텍스트의 🛡️ 익명화를 한 번만 켜세요. 그곳의 모든 Claude Code 대화에서 모델로 무엇이든 보내기 전에 내 컴퓨터에서 이름을 바꾸고, 답변에서는 원래 이름으로 되돌립니다.
+
+![익명화가 켜진 대화: 헤더에 상태와 이유가 표시되고 Console에는 실제 이름이 보임](../images/guide/en/anonymize-conversation.png)
+
+- **입력한 메시지만이 아닙니다.** 에이전트가 읽는 파일, 명령 출력, 도구 인수도 대상입니다. 내 파일과 명령, Console에는 실제 이름이 그대로 유지됩니다.
+- **내 CPU에서 실행됩니다.** GPU도 다른 서비스도 필요 없습니다. `ccdb anonymize install`로 탐지기를 한 번만 설치하세요(약 3GB).
+- **컨텍스트마다 On, Off 또는 Inherit.** 보내기 전에 상태와 이유를 볼 수 있습니다. 실행할 수 없으면 아무것도 보내지 않습니다. [가이드](../anonymize-contexts.md).
+- **한계를 알고 쓰세요.** 탐지가 이름을 놓칠 수 있으므로 알고 있는 이름은 사전에 추가하세요. 이런 대화에서는 이미지, PDF 파일, 웹 검색, MCP 서버와 다른 백엔드를 사용할 수 없습니다. Codex 지원은 6.2에서 계획하고 있습니다. [보호하지 못하는 것](../anonymization.md#what-it-does-not-protect-1).
+
 ## [6.0](../releases/v6.0.0.md)의 새로운 기능
 
 **오늘 스레드를 스무 개 끝냈습니다. 그중 몇 개가 중요한 일에 다가가게 했나요?** 에이전트를 쓰면 많은 일을 쉽게 끝낼 수 있지만 그중에는 원하는 곳으로 이어지지 않는 일도 있습니다. 6개월 후, 몇 년 후 또는 인생에서 이루고 싶은 것은 [목표](goals.md)에 적고 매일의 작업이 그쪽으로 나아가는지 확인하세요. 작업 하나에는 목표가 필요 없습니다.
@@ -214,7 +225,7 @@ Discord 기반 인제스트 실행은 `ccdb-answer.md`를 정식 답변 첨부 �
 
 [![Star History Chart](https://api.star-history.com/svg?repos=ebibibi/ebi-agent-chat-relay&type=Date)](https://star-history.com/#ebibibi/ebi-agent-chat-relay&Date)
 
-*이전 이름은 Claude Code Discord Bridge, 이후 Claude & Codex Discord Bridge였습니다. [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)을 참조하세요. 기존 식별자는 모두 계속 작동합니다. 패키지는 `claude-code-discord-bridge`, 명령은 `ccdb`입니다. 릴리스 노트는 [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md)에 있습니다.*
+*이전 이름은 Claude Code Discord Bridge, 이후 Claude & Codex Discord Bridge였습니다. [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)을 참조하세요. 기존 식별자는 모두 계속 작동합니다. 패키지는 `claude-code-discord-bridge`, 명령은 `ccdb`입니다. 릴리스 노트는 [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md)에 있습니다.*
 
 > **면책 조항:** 이 프로젝트는 Anthropic 또는 OpenAI와 제휴하거나 공식적으로 연결되어 있지 않으며 양사의 보증을 받지 않습니다. “Claude”와 “Claude Code”는 Anthropic, PBC의 상표이며 “OpenAI”, “Codex”, “ChatGPT”는 OpenAI의 상표입니다. 이 도구는 Claude Code CLI와 OpenAI Codex CLI에 연결되는 독립 오픈 소스 도구입니다.
 

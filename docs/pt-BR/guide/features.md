@@ -181,10 +181,10 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**Início adiado (`auto_start=false`)** — Crie uma thread e poste uma mensagem inicial sem iniciar o Claude imediatamente. Claude começa somente quando um usuário responde e recebe a mensagem inicial como contexto automaticamente. Uma semente mais longa que o limite por mensagem do Discord é postada como várias mensagens, e todas elas são recuperadas como contexto. — A semente é lida até a primeira resposta humana, por isso nunca é truncada no meio da frase.
+**Início adiado (`auto_start=false`)** — Abra uma conversa e poste uma mensagem inicial sem iniciar o agente. O agente começa quando um usuário responde. No Discord, no Console e no Teams, ele recebe primeiro a resposta e depois a mensagem inicial, marcada como contexto, e não como instruções. São incluídos até 80.000 caracteres da mensagem inicial; se ela for mais longa, será cortada, e o agente será avisado disso. No Discord, uma mensagem inicial maior que o limite por mensagem é postada em várias mensagens, e até 40 mensagens anteriores à primeira resposta humana são lidas de volta. Veja em [Teams](../../teams.md) como o relay guarda a postagem nesse caso.
 
 ```bash
-# Post a notification; Claude starts when the user replies
+# Post a notification; the agent starts when the user replies
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
@@ -194,7 +194,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
   }'
 ```
 
-Isso é útil para fluxos de trabalho no estilo de notificação (por exemplo, briefings diários, alertas de CI) onde você quer exibir informações de antemão e deixar o usuário decidir se quer engajar o Claude.
+Isso é útil para fluxos de trabalho no estilo de notificação (por exemplo, briefings diários, alertas de CI) onde você quer exibir informações de antemão e deixar o usuário decidir se quer acionar o agente.
 
 **Adição do solicitante à thread (`user_id`)** — Como o bot cria a thread, ninguém a acompanha de início. Ela fica na lista do canal até que alguém a procure. Passe um `user_id` do Discord para que o ccdb inclua esse usuário antes de publicar a mensagem inicial. Assim, a thread aparece na lista de threads de que ele participa desde a primeira linha.
 
@@ -558,6 +558,19 @@ Por padrão, cada backend CLI é executado no host como o próprio usuário do r
 | `ssh` (preview) | Executa o CLI em outra máquina, streaming stdin / stdout |
 
 O operador define o padrão e uma lista de permissões no ambiente (`CCDB_EXECUTION_MODE`, `CCDB_EXECUTION_ALLOWED_MODES`); `/sandbox` permite que um usuário escolha um modo para uma thread **apenas a partir dessa lista**. Falhas de pré-voo (sem `bwrap`, imagem ausente, host inacessível) falham a vez com uma frase e não iniciam nenhum processo, e o aviso de conclusão mostra qual ambiente serviu a vez. Ver [docs/execution-environments.md](../../execution-environments.md) e ADR-0008.
+
+### Conversas anonimizadas — Mantenha os nomes no seu computador
+
+Trabalhe nos documentos de um cliente com o Claude Code enquanto um relay no seu computador substitui os nomes que encontra em tudo o que vai para o modelo, incluindo os arquivos que o agente lê, a saída dos comandos e os argumentos das ferramentas. Os nomes reais são restaurados na resposta. Vem desativado por padrão.
+
+```bash
+ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
+ccdb anonymize status    # can it run here, and if not, why
+```
+
+Depois, defina um contexto ou projeto como **On** no Console ou digite `/anonymize on` em uma conversa (Discord, Teams ou Console). `/anonymize` sozinho mostra o estado e o motivo. Quando não é possível executar a anonimização, nada é enviado.
+
+A detecção pode deixar passar nomes, então adicione os que você conhece ao [dicionário](../../anonymization.md#give-it-a-dictionary). Essas conversas exigem o backend `claude` e o ambiente de execução `host`, e não têm imagens, arquivos PDF, busca na web nem servidores MCP. Guia: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · limites: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

@@ -144,6 +144,10 @@ curl -X POST http://localhost:8080/api/tasks \
 - `PATCH /api/tasks/{id}`로 고정을 설정하거나 변경하고 `null`로 해제합니다. 같은 이유로 모델이 고정된 상태에서는 백엔드 해제가 거부됩니다.
 - `/effort`는 고정되지 **않습니다**. 최종 실행 백엔드의 설정을 따르므로 고정된 작업에도 추론 강도 변경이 적용됩니다.
 
+### 작업 익명화
+
+작업을 등록할 때 `"anonymize": true`를 보내면 해당 대화가 [익명화](../../anonymize-contexts.md)됩니다. 값은 불리언이어야 하며 그 밖의 값은 `400`입니다. 생략해도 컨텍스트나 기본값이 켜 둔 익명화가 꺼지지는 않습니다. `PATCH`로는 바뀌지 않으므로 작업을 삭제하고 다시 등록하세요. `claude` 백엔드만 익명화해 실행할 수 있으며 다른 백엔드에서는 실행이 거부됩니다.
+
 ## 자동 업그레이드
 
 새 릴리스가 게시되면 봇을 자동으로 업그레이드합니다:
@@ -206,11 +210,11 @@ uv sync --extra api
 | POST | `/api/schedule` | 알림 예약 |
 | GET | `/api/scheduled` | 대기 중인 알림 목록 |
 | DELETE | `/api/scheduled/{id}` | 알림 취소 |
-| POST | `/api/tasks` | 예약된 Claude Code 작업 등록 |
+| POST | `/api/tasks` | 예약된 Claude Code 작업 등록. `anonymize: true`는 [해당 대화를 익명화](#작업-익명화)합니다 |
 | GET | `/api/tasks` | 등록된 작업 목록 |
 | DELETE | `/api/tasks/{id}` | 작업 삭제 |
 | PATCH | `/api/tasks/{id}` | 작업 업데이트(활성화/비활성화, 일정 변경, 백엔드/모델 고정) |
-| POST | `/api/spawn` | 새 Discord 스레드를 만들고 Claude Code 세션을 비차단 방식으로 시작합니다. `auto_start: false`로 첫 사용자 답장까지 Claude를 보류하고 `user_id`로 요청자를 스레드에 추가하거나 `ai`(`{backend, model, effort, connection}`)으로 모든 턴의 AI를 고정합니다([백엔드](../../backends.md#choosing-the-ai-per-spawn) 참조). `parent_thread_id`가 다른 작업을 시작하지 않는 [목표 세션](../goals.md#목표와-차분히-마주하기)이면 409를 반환합니다. |
+| POST | `/api/spawn` | 새 Discord 스레드를 만들고 Claude Code 세션을 비차단 방식으로 시작합니다. `auto_start: false`로 첫 사용자 답장까지 에이전트를 보류하고(답장은 [첫 게시물을 배경 정보로 덧붙여](features.md#프로그래밍-방식-세션-생성) 전달됨) `user_id`로 요청자를 스레드에 추가하거나 `ai`(`{backend, model, effort, connection}`)으로 모든 턴의 AI를 고정합니다([백엔드](../../backends.md#choosing-the-ai-per-spawn) 참조). `parent_thread_id`가 다른 작업을 시작하지 않는 [목표 세션](../goals.md#목표와-차분히-마주하기)이면 409를 반환합니다. |
 | POST | `/api/ingest` | base64 첨부 파일이 있는 인증된 외부 스폰(브라우저 확장 / webhook); 결과 조회가 구성된 경우 `result_id` 반환 |
 | GET | `/api/ingest/{result_id}` | 스폰된 세션의 최종 답변 폴링(`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | 긴 인제스트 스레드의 누적 요약과 `marker`을 `key`로 조회해 클라이언트가 차이만 내보내도록 합니다(인제스트 토큰 필요). |

@@ -14,6 +14,17 @@
 
 <sub>Todas las capturas de este README usan datos ficticios de ejemplo. Puedes regenerarlas con [`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs).</sub>
 
+## Novedades de la [6.1](../releases/v6.1.0.md)
+
+**Quieres usar el mejor modelo con los documentos de un cliente, pero su nombre no debe salir de tu ordenador.** Activa una sola vez la 🛡️ anonimización en un contexto. En todas sus conversaciones de Claude Code, los nombres se sustituyen en tu ordenador antes de enviar nada al modelo y se restauran en la respuesta.
+
+![Una conversación con la anonimización activada: la cabecera lo indica y explica el motivo, y la Console muestra los nombres reales](../images/guide/en/anonymize-conversation.png)
+
+- **Más que el mensaje.** También se cubren los archivos que lee el agente, la salida de los comandos y los argumentos de las herramientas. Tus archivos, tus comandos y la Console conservan los nombres reales.
+- **En tu CPU.** Sin GPU ni ningún otro servicio. Instala el detector una sola vez con `ccdb anonymize install` (unos 3 GB).
+- **On, Off o Inherit en cada contexto.** Ves el estado y el motivo antes de enviar. Si no puede funcionar, no se envía nada. [Guía](../anonymize-contexts.md).
+- **Conoce los límites.** La detección puede pasar por alto algún nombre, así que añade al diccionario los que conozcas. En estas conversaciones no están disponibles las imágenes, los archivos PDF, la búsqueda web, los servidores MCP ni los demás backends. La compatibilidad con Codex está prevista para la 6.2. [Qué no protege](../anonymization.md#what-it-does-not-protect-1).
+
 ## Novedades de la [6.0](../releases/v6.0.0.md)
 
 **Hoy has terminado veinte hilos. ¿Cuántos te han acercado a lo que importa?** Con agentes es fácil hacer mucho, incluido trabajo que no lleva a ningún sitio que te importe. Usa [Objetivos](goals.md) para lo que quieres que sea realidad dentro de seis meses, en unos años o en tu vida, y comprueba si tus días avanzan hacia ello. Una tarea concreta no necesita un objetivo.
@@ -214,7 +225,7 @@ Si el relay te ahorra tiempo, una estrella ayuda a que otros lo encuentren.
 
 [![Gráfico del historial de estrellas](https://api.star-history.com/svg?repos=ebibibi/ebi-agent-chat-relay&type=Date)](https://star-history.com/#ebibibi/ebi-agent-chat-relay&Date)
 
-*Antes Claude Code Discord Bridge y después Claude & Codex Discord Bridge. Consulta [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md). Todos los identificadores existentes siguen funcionando. El paquete es `claude-code-discord-bridge` y el comando es `ccdb`. Notas de versión: [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md).*
+*Antes Claude Code Discord Bridge y después Claude & Codex Discord Bridge. Consulta [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md). Todos los identificadores existentes siguen funcionando. El paquete es `claude-code-discord-bridge` y el comando es `ccdb`. Notas de versión: [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md).*
 
 > **Aviso:** Este proyecto es independiente y carece de afiliación, respaldo o vínculo oficial con Anthropic u OpenAI. «Claude» y «Claude Code» son marcas de Anthropic, PBC. «OpenAI», «Codex» y «ChatGPT» son marcas de OpenAI. Esta herramienta independiente de código abierto interactúa con las CLI de Claude Code y OpenAI Codex.
 

@@ -39,7 +39,7 @@
   [ガイド](../anonymize-contexts.md)。
 - **限界を知って使ってください。** 名前を見落とすことがあるので、知っている名前は辞書に入れてください。
   匿名モードの会話では、画像、PDF、Web検索、MCPサーバー、ほかのバックエンドは使えません。Codex への対応は 6.2 の予定です。
-  [守れないもの](../anonymization.md#what-it-does-not-protect)。
+  [守れないもの](../anonymization.md#what-it-does-not-protect-1)。
 
 ## [6.0](../releases/v6.0.0.md) の新機能
 
