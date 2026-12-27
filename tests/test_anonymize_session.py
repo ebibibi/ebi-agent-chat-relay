@@ -452,3 +452,19 @@ def test_the_persons_endpoint_counts_only_when_the_cli_reads_it(tmp_path, source
     argv += ["--", "--setting-sources"]
     env = cli_settings.effective_environment({"CLAUDE_CONFIG_DIR": str(tmp_path)}, argv)
     assert ("ANTHROPIC_BASE_URL" in env) is used
+
+
+async def test_the_same_namespace_is_the_same_table_for_every_conversation_and_after_a_restart():
+    options = {"backend": "claude", "argv": ["claude"], "env": {"HOME": "/"}, "cwd": "/"}
+    seen = []
+    for conversation in ("parent", "child", "after a restart", None):
+        if conversation == "after a restart":
+            session._tables.clear()
+            session._conversations.clear()
+        async with anonymized_launch(
+            **options, namespace="Customer A", conversation=conversation
+        ) as launch:
+            await launch.relay.conversation.inspect(["Thornbury and Nightjar"])
+            seen.append(launch.relay.conversation.render("Nightjar of Thornbury"))
+            assert launch.restore(seen[0]) == "Nightjar of Thornbury"
+    assert len(set(seen)) == 1

@@ -95,8 +95,7 @@ class NameTable:
         self._known: dict[str, str] = {}
         self._categories: dict[str, str] = {}
         self._spellings: dict[str, tuple[str, list[str]]] = {}
-        for entry in self._store.entries():
-            self._remember(entry.original, entry.alias, entry.category)
+        self._take_over()
         self._patterns: OrderedDict[tuple[str, ...], re.Pattern[str]] = OrderedDict()
 
     @property
@@ -107,6 +106,17 @@ class NameTable:
     def use_rules(self, rules: AnonymizationRules) -> None:
         """Follow an edited rules file. What was sent before stays as it was."""
         self._rules = rules
+
+    def refresh(self) -> None:
+        """Take over names another process has learned for this namespace."""
+        with self._lock:
+            self._store.refresh()
+            self._take_over()
+
+    def _take_over(self) -> None:
+        # Entries are only appended, so what is new follows what is known.
+        for entry in self._store.entries()[self.version :]:
+            self._remember(entry.original, entry.alias, entry.category)
 
     def _remember(self, original: str, alias: str, category: str) -> None:
         self._entries.append((original, alias))
@@ -120,9 +130,13 @@ class NameTable:
         """Give every new term an alias. Returns how many were new."""
         with self._lock:
             before = self.version
+            new = [t for t in unique(terms) if t.value and t.value not in self._known]
+            if not new:
+                return 0
             with self._store.batch():
-                for term in unique(terms):
-                    if term.value and term.value not in self._known:
+                self._take_over()
+                for term in new:
+                    if term.value not in self._known:
                         alias = self._store.alias_for(term.category, term.value)
                         self._remember(term.value, alias, term.category)
             return self.version - before

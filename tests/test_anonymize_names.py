@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import random
 import stat
+import subprocess
+import sys
 
 import pytest
 
@@ -222,3 +224,58 @@ def test_what_surrounds_a_name_does_not_hide_it_from_the_table(span):
     names = table()
     names.learn(refine(span, "person", f"x {span} y"))
     assert "takase" not in names.render(f"x {span} y")
+
+
+LEARNER = """
+import sys
+from pathlib import Path
+from claude_code_core.privacy.names import NameTable
+from claude_code_core.privacy.rules import AnonymizationRules
+from claude_code_core.privacy.terms import Term
+names = NameTable(AnonymizationRules.from_dict({"builtins": []}), Path(sys.argv[1]))
+print("ready", flush=True)
+sys.stdin.readline()
+own = [f"{sys.argv[2]}name{i}x" for i in range(25)]
+for value in own:
+    names.learn([Term("Nightjar", "org"), Term(value, "org")])
+print(names.render("Nightjar " + " ".join(own)))
+"""
+
+
+def test_processes_that_share_a_namespace_share_one_table(tmp_path):
+    path = tmp_path / "names.json"
+    running = [
+        subprocess.Popen(
+            [sys.executable, "-c", LEARNER, str(path), who],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        for who in "abc"
+    ]
+    for process in running:
+        assert process.stdout.readline() == "ready\n"
+    for process in running:
+        process.stdin.write("go\n")
+        process.stdin.flush()
+    names = table(path=path)
+    aliases = []
+    for who, process in zip("abc", running, strict=True):
+        sent, _ = process.communicate(timeout=30)
+        assert process.returncode == 0
+        names.refresh()
+        assert names.restore(sent).split() == ["Nightjar", *(f"{who}name{i}x" for i in range(25))]
+        aliases += sent.split()
+    assert names.version == len(set(aliases)) == 76
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_a_table_that_was_open_learns_what_another_one_added(tmp_path):
+    path = tmp_path / "names.json"
+    first, second = table(path=path), table(path=path)
+    first.learn([Term("Nightjar", "project")])
+    second.learn([Term("Thornbury", "project"), Term("Nightjar", "project")])
+    first.refresh()
+    text = "Nightjar Thornbury"
+    assert first.version == second.version == 2
+    assert first.render(text) == second.render(text) == "project-001 project-002"

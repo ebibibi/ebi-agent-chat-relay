@@ -276,6 +276,7 @@ def _open_conversation(
         _tables[folder] = names
     else:
         names.use_rules(_load_rules(config, folder))
+        names.refresh()
     path = (
         folder / "conversations" / f"{digest('conversation', conversation)}.json"
         if (conversation is not None)

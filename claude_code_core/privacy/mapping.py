@@ -15,6 +15,7 @@ import contextlib
 import json
 import logging
 import os
+import sys
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -53,6 +54,42 @@ def write_private(path: Path, text: str) -> None:
         handle.write(text)
 
 
+def _signature(path: Path) -> tuple[int, int, int] | None:
+    """Differs after every write, since a write puts a new file in place."""
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    return stat.st_ino, stat.st_mtime_ns, stat.st_size
+
+
+@contextlib.contextmanager
+def _file_lock(path: Path | None) -> Iterator[None]:
+    """Keep other processes from writing ``path``. The system frees it after a crash."""
+    if path is None:
+        yield
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path.with_name(path.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(descriptor, msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                os.lseek(descriptor, 0, os.SEEK_SET)
+                msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            yield
+    finally:
+        os.close(descriptor)
+
+
 def _alias_for_index(category: str, index: int) -> str:
     """Render the alias for the ``index``-th (1-based) value in ``category``."""
     if category == Category.IPV4:
@@ -79,9 +116,9 @@ class _Entry:
 class MappingStore:
     """Bidirectional, persistent alias table.
 
-    Not process-safe across multiple bots writing the same file; it is
-    thread-safe within one process, which is what ccdb needs (one bot, many
-    concurrent sessions).
+    Safe for several threads and several processes on one file. An alias is minted
+    only while holding a lock on the file and after reading what others added, so
+    entries are only ever appended and every process sees them in the same order.
     """
 
     def __init__(self, path: str | Path | None = None, *, case_sensitive: bool = False) -> None:
@@ -97,6 +134,7 @@ class MappingStore:
         self._by_alias: dict[str, _Entry] = {}  # casefolded alias -> entry
         self._counters: dict[str, int] = {}
         self._dirty = False
+        self._seen_file: tuple[int, int, int] | None = None
         if self._path is not None:
             self._load()
 
@@ -119,6 +157,9 @@ class MappingStore:
             existing = self._by_key.get(key)
             if existing is not None:
                 return existing.alias
+            if not self._batching:
+                with self.batch():
+                    return self.alias_for(category, value)
             index = self._counters.get(category, 0) + 1
             alias = _alias_for_index(category, index)
             # Defensive: never hand out an alias that already maps elsewhere.
@@ -130,20 +171,25 @@ class MappingStore:
             self._by_key[key] = entry
             self._by_alias[alias.casefold()] = entry
             self._dirty = True
-            if not self._batching:
-                self.flush()
             return alias
 
     @contextlib.contextmanager
     def batch(self) -> Iterator[None]:
-        """Write the file once for everything minted inside the block."""
-        with self._lock:
+        """Hold the file, read what is new in it, and write once at the end."""
+        with self._lock, _file_lock(self._path):
+            self.refresh()
             self._batching = True
             try:
                 yield
             finally:
                 self._batching = False
                 self.flush()
+
+    def refresh(self) -> None:
+        """Take over entries another process has added."""
+        with self._lock:
+            if self._path is not None and _signature(self._path) != self._seen_file:
+                self._load()
 
     def entries(self) -> list[_Entry]:
         """Every entry, in the order it was minted."""
@@ -172,7 +218,9 @@ class MappingStore:
 
     def _load(self) -> None:
         assert self._path is not None
-        if not self._path.exists():
+        # Before reading: a file replaced meanwhile is then read again next time.
+        signature = _signature(self._path)
+        if signature is None:
             return
         try:
             data = json.loads(self._path.read_text(encoding="utf-8"))
@@ -191,6 +239,7 @@ class MappingStore:
             self._by_alias[entry.alias.casefold()] = entry
         for category, count in (data.get("counters") or {}).items():
             self._counters[str(category)] = int(count)
+        self._seen_file = signature
 
     def flush(self) -> None:
         """Write the table to disk atomically. No-op for in-memory stores."""
@@ -208,4 +257,5 @@ class MappingStore:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         write_private(tmp, json.dumps(payload, ensure_ascii=False, indent=2))
         os.replace(tmp, self._path)
+        self._seen_file = _signature(self._path)
         self._dirty = False
