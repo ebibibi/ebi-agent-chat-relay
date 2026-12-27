@@ -26,12 +26,18 @@ browser remembers the copy. Download the original separately if needed.
 
 From a thread, choose a shape by label and ID or the entire diagram and send
 an instruction. The chosen shape stays selected after a save or an update. If it is
-gone, the target becomes the whole diagram and the header says so. This is a normal thread reply. The agent needs write access to
+gone, the target becomes the whole diagram and the header says so. Ctrl/Cmd+Enter sends and Enter
+adds a line. This is a normal thread reply. The agent needs write access to
 the same file. The viewer polls every 2.5 seconds and animates matching SVG
 cell IDs on the exported page. Unmatched shapes fade in or out. Grouped shapes,
 edge routing and changes to the export crop can make motion approximate.
 Reduced motion skips the transition. If someone else saved while you were
 editing, local edits stay in the editor. Copy your changes before reopening.
+
+Sending opens the thread to the right of the diagram (over it on a screen 900 px wide or
+narrower), so you can read the answer and reply without closing the editor. **Thread** in the
+header folds it away and back. It is the Console's own thread pane, and it returns to its place
+when you close the diagram. A popped-out thread window shows only its own thread there.
 
 ## Shape libraries shown on first open
 

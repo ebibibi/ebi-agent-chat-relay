@@ -161,12 +161,80 @@ window.ConsoleDrawio = (() => {
     const stage = h("div", { class: "dio-stage" }, frame);
     const whole = () => h("option", { value: "", text: tr("図全体", "Diagram") });
     const select = h("select", { "aria-label": tr("対象", "Target") }, whole());
-    const input = h("input", { placeholder: tr("AI に変更を依頼", "Ask AI for a change"), required: true });
+    // Like every Console text box: Enter is a newline, Ctrl/Cmd+Enter sends.
+    const input = h("textarea", { rows: 1, placeholder: tr("AI に変更を依頼", "Ask AI for a change"), required: true,
+      onkeydown: e => { if (isSendKey(e)) { e.preventDefault(); form.requestSubmit(); } } });
     const submit = h("button", { class: "btn", text: tr("送信", "Send") });
     const form = h("form", { onsubmit: comment }, select, input, submit);
+    // The thread beside the diagram is the Console's own detail pane, borrowed
+    // while the dialog is open so replies, live status and polling keep working.
+    // A popped-out window only ever holds its own thread, so another one's diagram gets no panel.
+    const elsewhere = window.ConsoleSolo.active() && window.ConsoleSolo.id() !== item;
+    const pane = item && !elsewhere ? document.getElementById("detail") : null;
+    const home = pane && [pane.parentNode, pane.nextSibling];
+    let previous;
+    const side = h("aside", { class: "dio-side", hidden: true, "aria-label": tr("スレッド", "Thread") });
+    const toggle = pane && h("button", { class: "btn", type: "button", "aria-expanded": "false",
+      text: tr("スレッド", "Thread"), onclick: () => showThread(side.hidden) });
+    // Moving an element resets its scrolling: go back to the message that was at the top.
+    function movePane(move) {
+      const top = () => document.getElementById("msgs")?.getBoundingClientRect().top;
+      const at = top();
+      const reading = at === undefined ? null
+        : [...document.getElementById("msgs").children].find(n => n.getBoundingClientRect().bottom > at);
+      const offset = reading && reading.getBoundingClientRect().top - at;
+      move();
+      if (reading) document.getElementById("msgs").scrollTop += reading.getBoundingClientRect().top - top() - offset;
+    }
+    function showThread(on) {
+      if (!pane) return;
+      // Opened from elsewhere (notes, a family file): show this thread, put the old one back on close.
+      if (on && state.open !== item) { previous ??= [state.open]; openItem(item); }
+      if (on && pane.parentNode !== side) movePane(() => side.append(pane));
+      side.hidden = !on;
+      toggle.setAttribute("aria-expanded", String(on));
+      const msgs = on && document.getElementById("msgs");
+      if (msgs) msgs.scrollTop = msgs.scrollHeight;
+    }
+    // A modal dialog hides what the borrowed pane puts on <body> (toasts, menus,
+    // previews). Lift those into the dialog and hand them back on close.
+    // After the pane's own menus had their turn, Escape stops here instead of closing the thread.
+    side.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !e.target.matches("input, textarea, select")) e.stopPropagation();
+    });
+    const lifted = new Set();
+    const OVERLAY = "[role=dialog], [role=menu], .help, .lightbox";
+    function raise(n) { lifted.add(n); dialog.append(n); }
+    const lift = new MutationObserver(records => {
+      for (const r of records) for (const n of r.addedNodes) {
+        if (n.nodeType !== 1 || n.parentNode !== document.body || n.matches("dialog, iframe, script, [popover]")) continue;
+        raise(n);
+      }
+    });
+    // Some panels (the note viewer) are built once and only hidden, so no node is added when
+    // they show again. The ones already on screen stay below until a link asks for them.
+    const waiters = hidden => [...document.body.children].filter(n =>
+      n.matches(OVERLAY) && !n.matches("dialog") && n.hidden === hidden);
+    function onHash() {
+      if (/^#note\//.test(location.hash) && !/\.drawio$/i.test(location.hash)) waiters(false).forEach(raise);
+    }
+    // Escape belongs to what has the focus: in the thread or a panel above the diagram it must
+    // not close the diagram, and on the diagram it must not also close the thread (app.js).
+    function onEscape(e) {
+      if (e.key !== "Escape" || e.isComposing) return;
+      const other = e.target.closest?.("dialog");
+      if (other && other !== dialog) return;
+      const above = [...lifted].some(n => n.parentNode === dialog && !n.hidden && n.matches(OVERLAY));
+      if (above) { e.preventDefault(); return; }
+      if (side.contains(e.target)) { e.preventDefault(); return; }
+      if (!e.target.matches("input, textarea, select")) e.stopPropagation();
+    }
     const dialog = h("dialog", { class: "dio-dialog", "aria-label": "draw.io" },
-      h("header", {}, info, h("button", { class: "btn", text: tr("閉じる", "Close"), onclick: close })),
-      stage, item ? form : h("span", { text: tr("AI への依頼はスレッドから図を開いてください", "Open from a thread to comment") }));
+      h("header", {}, info, toggle, h("button", { class: "btn", text: tr("閉じる", "Close"), onclick: close })),
+      h("div", { class: "dio-body" },
+        h("div", { class: "dio-main" }, stage,
+          item ? form : h("span", { text: tr("AI への依頼はスレッドから図を開いてください", "Open from a thread to comment") })),
+        side));
     function refresh() {
       document.querySelectorAll(".dio-tile").forEach(btn => {
         if (btn.dataset.diagram === path) btn.dispatchEvent(new Event("diagram-change"));
@@ -198,6 +266,8 @@ window.ConsoleDrawio = (() => {
         await api("/items/" + encodeURIComponent(item) + "/reply", { method: "POST", body: { text } });
         input.value = "";
         info.textContent = tr("依頼を送信しました", "Request sent");
+        showThread(true);
+        setTimeout(() => state.open === item && loadMessages(item), 1500);
       } catch (err) { info.textContent = err.message; }
       finally { submit.disabled = false; }
     }
@@ -260,13 +330,24 @@ window.ConsoleDrawio = (() => {
       clearInterval(timer);
       window.removeEventListener("beforeunload", beforeUnload);
       disconnect();
+      lift.disconnect();
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("keydown", onEscape, true);
+      side.hidden = false; // a folded pane has no position to read
+      if (pane?.parentNode === side) movePane(() => home[0].insertBefore(pane, home[1]));
       dialog.close();
+      for (const n of lifted) if (n.parentNode === dialog) document.body.append(n);
+      if (previous) { if (previous[0]) openItem(previous[0]); else closeItem(); }
       dialog.remove();
       onClose();
     }
     dialog.oncancel = e => { e.preventDefault(); close(); };
     document.body.append(dialog);
     dialog.showModal();
+    waiters(true).forEach(raise);
+    lift.observe(document.body, { childList: true });
+    window.addEventListener("hashchange", onHash);
+    window.addEventListener("keydown", onEscape, true);
     refresh();
   }
   return { open, tile, attachment, enabled };

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The thread beside draw.io**: sending a change request from the draw.io editor opens its thread
+  on the right (over the whole width on a phone), and a **Thread** button folds it away and back.
+  It is the Console's own thread pane, so you can read the AI's answer and reply without closing
+  the diagram. The request box now sends with Ctrl/Cmd+Enter; Enter is a newline.
+  Contributed by @hanaseleb (#2578, #2613).
+
 ### Fixed
 
 - **The close button of an open conversation points right** in the Console while the conversation
