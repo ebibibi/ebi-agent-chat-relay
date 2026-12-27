@@ -6,6 +6,7 @@ import hashlib
 import re
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -66,6 +67,30 @@ def test_the_weights_come_last_so_a_half_download_is_not_a_model():
     for model in (GENERAL_MODEL, JAPANESE_MODEL):
         assert model.files[-1][0] == "model.safetensors"
         assert re.fullmatch(r"[0-9a-f]{40}", model.revision)
+
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_missing_ensurepip_stops_before_downloads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, partial: bool
+) -> None:
+    monkeypatch.setenv("CCDB_ANONYMIZE_STATE_DIR", str(tmp_path))
+    monkeypatch.delenv("CCDB_ANONYMIZE_MODELS_DIR", raising=False)
+    monkeypatch.delenv("CCDB_ANONYMIZE_DETECTOR_PYTHON", raising=False)
+    monkeypatch.setattr(detector_setup.shutil, "disk_usage", lambda _: Mock(free=10**10))
+    python = SessionConfig.from_env().detector_python
+    if partial:
+        # A failed venv can leave the interpreter behind without pip.
+        python.parent.mkdir(parents=True)
+        python.touch()
+
+    def fail_venv(argv: list[str], what: str) -> None:
+        assert argv == [sys.executable, "-I", "-m", "venv", str(python.parent.parent)]
+        raise detector_setup.SetupError(f"Could not {what}: ensurepip is not available")
+
+    monkeypatch.setattr(detector_setup, "_run", fail_venv)
+    monkeypatch.setattr(detector_setup, "_download", lambda *_: pytest.fail("download started"))
+    with pytest.raises(detector_setup.SetupError, match="ensurepip"):
+        detector_setup.install(lambda _: None)
 
 
 def test_an_interpreter_chosen_by_the_operator_is_left_alone(monkeypatch):

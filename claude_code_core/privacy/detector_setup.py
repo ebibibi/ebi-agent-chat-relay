@@ -50,9 +50,9 @@ def install(say: Say = print) -> None:
     config.models_dir.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(config.models_dir).free < _NEEDED_BYTES:
         raise SetupError(f"Less than 5 GB are free at {config.models_dir}.")
+    _install_packages(config, say)
     for model in (GENERAL_MODEL, JAPANESE_MODEL):
         _fetch_model(model, config.models_dir / model.folder, say)
-    _install_packages(config, say)
     say("Checking that the detector finds a name…")
     asyncio.run(_try_out(config))
     say("Ready. Anonymization can now be turned on for a conversation.")
@@ -63,7 +63,9 @@ def _install_packages(config: SessionConfig, say: Say) -> None:
         say(f"Using the interpreter {config.detector_python}; its packages are left alone.")
         return
     folder = config.detector_python.parent.parent
-    if not config.detector_python.exists():
+    # A failed ensurepip step leaves Python in place. Retry venv in that case.
+    pip_script = config.detector_python.with_name("pip.exe" if os.name == "nt" else "pip")
+    if not config.detector_python.exists() or not pip_script.is_file():
         say(f"Creating {folder}")
         _run([sys.executable, "-I", "-m", "venv", str(folder)], "create a virtual environment")
     say("Installing the detector's packages…")
