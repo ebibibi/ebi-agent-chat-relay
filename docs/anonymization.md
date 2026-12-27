@@ -234,6 +234,12 @@ replacement can be undone exactly.
 
 ## Setting it up
 
+The default installer needs Python's `venv` and `ensurepip` modules. On Debian or Ubuntu,
+install the `venv` package matching the Python version that runs `ccdb`. For example, with
+Python 3.12, run `sudo apt install python3.12-venv`. If environment creation failed, rerun
+`ccdb anonymize install` after installing the package. The installer prepares the environment
+before downloading any models.
+
 ```bash
 ccdb anonymize install   # packages and models, about 3 GB; asks for nothing else
 ccdb anonymize status    # can it run here, and if not, why
