@@ -21,7 +21,7 @@ import logging
 import unicodedata
 from dataclasses import dataclass
 
-from .local_llm import TRANSPORT_ERRORS, chat_json, extract_json_object
+from .local_llm import OLLAMA, TRANSPORT_ERRORS, chat_json, extract_json_object
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +81,7 @@ class InspectionResult:
 
 
 class LocalLlmInspector:
-    """Calls a local Ollama-compatible model to find replacement misses."""
+    """Asks a model the operator runs to find replacement misses."""
 
     def __init__(
         self,
@@ -90,11 +90,15 @@ class LocalLlmInspector:
         model: str = "qwen3:4b",
         timeout_seconds: float = 30.0,
         max_chars: int = 12000,
+        api: str = OLLAMA,
+        api_key: str | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout_seconds = timeout_seconds
         self.max_chars = max_chars
+        self.api = api
+        self._api_key = api_key
 
     async def inspect(self, text: str) -> InspectionResult:
         """Inspect all of ``text``; never raises — failures come back as ``available=False``.
@@ -117,6 +121,8 @@ class LocalLlmInspector:
                     user=piece,
                     timeout_seconds=self.timeout_seconds,
                     max_chars=self.max_chars,
+                    api=self.api,
+                    api_key=self._api_key,
                 )
             except TRANSPORT_ERRORS as exc:
                 logger.warning("Local inspector unreachable at %s: %s", self.base_url, exc)

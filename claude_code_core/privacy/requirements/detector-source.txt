@@ -1,0 +1,3 @@
+# Published as source only. Built with the pinned setuptools, without fetching more.
+unidic-lite==1.0.8 \
+    --hash=sha256:db9d4572d9fdd4d00a97949d4b0741ec480ee05a7e7e2e32f547500dae27b245

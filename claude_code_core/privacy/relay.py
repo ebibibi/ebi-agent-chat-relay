@@ -1,0 +1,266 @@
+"""The local relay between an agent CLI and its model endpoint.
+
+One relay serves one launch of the CLI. It listens on the loopback interface
+only, under a path nobody can guess, and forwards the two endpoints inference
+needs. Everything it cannot anonymize it answers itself, with an error the CLI
+does not retry: there is no code path that forwards a body it did not rewrite.
+
+It logs counts. Never headers, never text.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import secrets
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from .anthropic_messages import (
+    RequestRefusedError,
+    RequestRewriter,
+    StreamRestorer,
+    restore_message,
+)
+from .conversation import Conversation
+from .detector import DetectorError
+
+if TYPE_CHECKING:
+    from aiohttp import ClientSession, web
+
+logger = logging.getLogger(__name__)
+
+__all__ = ["AnonymizingRelay", "RelayStats"]
+
+_FORWARDED_PATHS = frozenset({"/v1/messages", "/v1/messages/count_tokens"})
+_HOP_HEADERS = frozenset(
+    {
+        "connection",
+        "content-encoding",
+        "content-length",
+        "host",
+        "keep-alive",
+        "proxy-authorization",
+        "te",
+        "trailer",
+        "transfer-encoding",
+        "upgrade",
+        "accept-encoding",
+    }
+)
+_MAX_BODY_BYTES = 64 * 1024 * 1024
+_CONNECT_SECONDS = 30
+_READ_SECONDS = 600
+
+
+@dataclass
+class RelayStats:
+    """What happened during one launch, as numbers."""
+
+    requests: int = 0
+    refused: int = 0
+    chunks_inspected: int = 0
+    names_learned: int = 0
+    withheld: int = 0
+    dropped_thinking: int = 0
+    leftovers: int = 0
+
+
+class _StoppedError(Exception):
+    """The request may not be sent. The message is shown to the person."""
+
+
+@dataclass
+class AnonymizingRelay:
+    """``async with`` one of these around the CLI process."""
+
+    conversation: Conversation
+    upstream: str
+    on_request: Callable[[RelayStats], None] = lambda _stats: None
+    stats: RelayStats = field(default_factory=RelayStats)
+    #: Why the relay stopped a request, for the caller to show.
+    failure: str | None = None
+    _token: str = field(default_factory=lambda: secrets.token_urlsafe(24), repr=False)
+    _port: int = 0
+    _runner: Any = None
+    _client: ClientSession | None = None
+
+    @property
+    def base_url(self) -> str:
+        return f"http://127.0.0.1:{self._port}/{self._token}"
+
+    # ------------------------------------------------------------ lifetime
+
+    async def __aenter__(self) -> AnonymizingRelay:
+        from aiohttp import ClientSession, ClientTimeout, web
+
+        app = web.Application(client_max_size=_MAX_BODY_BYTES)
+        app.router.add_route("*", "/{path:.*}", self._handle)
+        self._client = ClientSession(
+            timeout=ClientTimeout(
+                total=None, sock_connect=_CONNECT_SECONDS, sock_read=_READ_SECONDS
+            ),
+            trust_env=True,
+            auto_decompress=False,
+        )
+        self._runner = web.AppRunner(
+            app, access_log=None, handler_cancellation=True, shutdown_timeout=1.0
+        )
+        await self._runner.setup()
+        site = web.TCPSite(self._runner, "127.0.0.1", 0)
+        await site.start()
+        self._port = self._runner.addresses[0][1]
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        await self.close()
+
+    async def close(self) -> None:
+        runner, self._runner = self._runner, None
+        if runner is not None:
+            await runner.cleanup()
+        client, self._client = self._client, None
+        if client is not None:
+            await client.close()
+
+    @property
+    def running(self) -> bool:
+        return self._runner is not None and bool(self._runner.sites)
+
+    # ------------------------------------------------------------ requests
+
+    async def _handle(self, request: web.Request) -> web.StreamResponse:
+        from aiohttp import ClientError, web
+
+        prefix = f"/{self._token}"
+        path = request.path
+        if not secrets.compare_digest(path[: len(prefix)].encode(), prefix.encode()):
+            return web.Response(status=404)
+        path = path[len(prefix) :]
+        if request.method != "POST" or path not in _FORWARDED_PATHS:
+            # Start-up probes and discovery. The CLI works without an answer.
+            return web.Response(status=404)
+        try:
+            body = await self._anonymized(request)
+        except _StoppedError as exc:
+            return self._refuse(str(exc))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - whatever broke, the text must not leave
+            # The type only: the message could quote the text.
+            logger.error("Anonymization failed: %s", type(exc).__name__)
+            return self._refuse(f"it could not be anonymized ({type(exc).__name__})")
+        try:
+            return await self._forward(request, path, body)
+        except (ClientError, TimeoutError) as exc:
+            logger.warning("Model endpoint unreachable: %s", type(exc).__name__)
+            return _error_response(502, "api_error", f"Model endpoint: {type(exc).__name__}")
+
+    async def _anonymized(self, request: web.Request) -> bytes:
+        if request.headers.get("content-encoding", "identity") != "identity":
+            raise _StoppedError("its body is compressed in a way the relay does not read")
+        try:
+            body = json.loads(await request.read())
+        except ValueError as exc:
+            raise _StoppedError("its body is not JSON") from exc
+        if not isinstance(body, dict):
+            raise _StoppedError("its body has an unknown shape")
+        rewriter = RequestRewriter(self.conversation)
+        names = self.conversation.names
+        known = names.version
+        try:
+            texts = rewriter.texts(body)
+            chunks = await self.conversation.inspect(texts)
+            sent = await asyncio.to_thread(rewriter.rewrite, body)
+        except RequestRefusedError as exc:
+            raise _StoppedError(str(exc)) from exc
+        except DetectorError as exc:
+            raise _StoppedError(str(exc)) from exc
+        self.conversation.save()
+        self.stats.requests += 1
+        self.stats.chunks_inspected += chunks
+        self.stats.names_learned += names.version - known
+        self.stats.withheld = max(self.stats.withheld, rewriter.withheld)
+        self.stats.dropped_thinking = max(self.stats.dropped_thinking, rewriter.dropped_thinking)
+        if names.version != known:
+            self.stats.leftovers = await asyncio.to_thread(self._leftovers, texts)
+        self.on_request(self.stats)
+        return json.dumps(sent, ensure_ascii=False).encode("utf-8", "surrogatepass")
+
+    def _leftovers(self, texts: list[str]) -> int:
+        return sum(self.conversation.leftovers(text) for text in dict.fromkeys(texts))
+
+    def _refuse(self, reason: str) -> web.Response:
+        self.stats.refused += 1
+        self.failure = f"Anonymization stopped a request before sending: {reason}."
+        # 400 is final for the CLI; a 5xx would be retried for minutes.
+        return _error_response(400, "invalid_request_error", self.failure)
+
+    async def _forward(self, request: web.Request, path: str, body: bytes) -> web.StreamResponse:
+        from aiohttp import web
+
+        assert self._client is not None
+        headers = [(k, v) for k, v in request.headers.items() if k.lower() not in _HOP_HEADERS]
+        headers.append(("Accept-Encoding", "identity"))
+        url = self.upstream.rstrip("/") + path
+        if request.query_string:
+            url += f"?{request.query_string}"
+        async with self._client.post(
+            url, data=body, headers=headers, allow_redirects=False
+        ) as answer:
+            passed = [(k, v) for k, v in answer.headers.items() if k.lower() not in _HOP_HEADERS]
+            is_stream = answer.content_type == "text/event-stream"
+            if not is_stream:
+                content = await answer.read()
+                if answer.status == 200 and path == "/v1/messages":
+                    message = restore_message(json.loads(content), self.conversation)
+                    content = json.dumps(message, ensure_ascii=False).encode()
+                    self.conversation.save()
+                # Errors go back as they came: the CLI recovers by their wording.
+                return web.Response(status=answer.status, body=content, headers=passed)
+            response = web.StreamResponse(status=answer.status, headers=passed)
+            await response.prepare(request)
+            restorer = StreamRestorer(self.conversation)
+            async for frame in _frames(answer.content.iter_any()):
+                await response.write(_restored_frame(frame, restorer))
+            self.conversation.save()
+            await response.write_eof()
+            return response
+
+
+def _error_response(status: int, kind: str, message: str) -> web.Response:
+    from aiohttp import web
+
+    return web.json_response(
+        {"type": "error", "error": {"type": kind, "message": message}},
+        status=status,
+        headers={"x-should-retry": "false"} if status == 400 else None,
+    )
+
+
+async def _frames(pieces: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
+    """Server-sent events, each with its closing blank line."""
+    buffer = b""
+    async for piece in pieces:
+        buffer = (buffer + piece).replace(b"\r\n", b"\n")
+        while (end := buffer.find(b"\n\n")) != -1:
+            yield buffer[: end + 2]
+            buffer = buffer[end + 2 :]
+    if buffer.strip():
+        yield buffer
+
+
+def _restored_frame(frame: bytes, restorer: StreamRestorer) -> bytes:
+    data = b"\n".join(line[5:].lstrip() for line in frame.split(b"\n") if line.startswith(b"data:"))
+    if not data:
+        return frame
+    event = json.loads(data)
+    passed = restorer.feed(event)
+    if len(passed) == 1 and passed[0] is event:
+        return frame
+    return b"".join(
+        f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n".encode()
+        for e in passed
+    )

@@ -1,0 +1,215 @@
+"""The alias table of one namespace, and how text is written with it.
+
+A namespace is one customer, or whatever the caller chose to keep apart. Its
+table only grows: entry *n* means the same thing forever, so "the table as it
+was with *n* entries" is a complete description of how a text was rendered. That
+number is what a conversation remembers about a text it already sent.
+
+Unlike the message gateway, this table tells ``Nightjar`` from ``nightjar``:
+what comes back is written into files and run as commands.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+from collections import OrderedDict
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+from urllib.parse import quote
+
+from .mapping import MappingStore
+from .rules import AnonymizationRules, Category
+from .terms import ALIAS_PATTERN, Term, known_shapes, unique
+
+__all__ = ["NameTable"]
+
+#: ASCII terms this long are replaced inside longer words too (``NightjarClient``).
+#: Shorter ones only between word boundaries: ``ana`` must not match ``banana``.
+_INNER_MATCH_CHARS = 6
+_CACHED_PATTERNS = 256
+
+
+def _pattern_for(value: str, *, digits: str) -> str:
+    body = re.escape(value)
+    if value.isascii() and len(value) < _INNER_MATCH_CHARS:
+        left = r"(?<![A-Za-z0-9])" if value[0].isalnum() else ""
+        right = r"(?![A-Za-z0-9])" if value[-1].isalnum() else r"(?!\d)"
+        return f"{left}{body}{right}"
+    return body + digits
+
+
+def _exactly(value: str) -> str:
+    """Matches the entry itself; with more digits attached it is another entry."""
+    return _pattern_for(value, digits=r"(?!\d)")
+
+
+def _with_digits(value: str) -> str:
+    """Matches the entry and any digits attached to it.
+
+    ``Nightjar2`` becomes an entry of its own: an alias directly followed by a
+    digit could not be told from a different alias on the way back.
+    """
+    return _pattern_for(value, digits=r"\d*")
+
+
+def _whole(match: re.Match[str]) -> str:
+    """What a rule matched, extended until rendering will find it at that place.
+
+    A rule may match a short term inside a word (``QZX`` in ``QZXServer``), where
+    :func:`_exactly` does not look. The whole word is the entry then.
+    """
+    text, start, end = match.string, match.start(), match.end()
+    if re.compile(_exactly(match.group(0))).match(text, start):
+        return match.group(0)
+    while start > 0 and _is_word(text[start]) and _is_word(text[start - 1]):
+        start -= 1
+    while end < len(text) and (
+        text[end].isdigit() or (_is_word(text[end - 1]) and _is_word(text[end]))
+    ):
+        end += 1
+    return text[start:end]
+
+
+def _is_word(character: str) -> bool:
+    return character.isascii() and character.isalnum()
+
+
+def _encodings(value: str) -> list[str]:
+    """How a non-ASCII name looks inside escaped JSON and inside a URL."""
+    if value.isascii():
+        return []
+    escaped = json.dumps(value)[1:-1]
+    return [escaped, escaped.upper().replace("\\U", "\\u"), quote(value), quote(value).lower()]
+
+
+class NameTable:
+    """Finds, replaces and restores the names of one namespace."""
+
+    def __init__(self, rules: AnonymizationRules, path: Path | None = None) -> None:
+        self._rules = rules
+        self._store = MappingStore(path, case_sensitive=True)
+        self._lock = threading.RLock()
+        self._entries: list[tuple[str, str]] = []  # (original, alias), in minting order
+        self._known: dict[str, str] = {}
+        self._categories: dict[str, str] = {}
+        self._spellings: dict[str, tuple[str, list[str]]] = {}
+        for entry in self._store.entries():
+            self._remember(entry.original, entry.alias, entry.category)
+        self._patterns: OrderedDict[tuple[str, ...], re.Pattern[str]] = OrderedDict()
+
+    @property
+    def version(self) -> int:
+        """How many entries the table has."""
+        return len(self._entries)
+
+    def use_rules(self, rules: AnonymizationRules) -> None:
+        """Follow an edited rules file. What was sent before stays as it was."""
+        self._rules = rules
+
+    def _remember(self, original: str, alias: str, category: str) -> None:
+        self._entries.append((original, alias))
+        self._known[original] = alias
+        self._categories[original] = category
+        self._spellings[original] = (original.casefold(), _encodings(original))
+
+    # -------------------------------------------------------------- learning
+
+    def learn(self, terms: Iterable[Term]) -> int:
+        """Give every new term an alias. Returns how many were new."""
+        with self._lock:
+            before = self.version
+            with self._store.batch():
+                for term in unique(terms):
+                    if term.value and term.value not in self._known:
+                        alias = self._store.alias_for(term.category, term.value)
+                        self._remember(term.value, alias, term.category)
+            return self.version - before
+
+    def scan(self, texts: Sequence[str]) -> int:
+        """Learn what the rules, fixed shapes and known names find in ``texts``.
+
+        Other spellings are looked for last, once every text has had its say.
+        """
+        before = self.version
+        for text in texts:
+            self.learn([*self._ruled(text), *known_shapes(text)])
+        for text in texts:
+            self._learn_variants(text)
+        return self.version - before
+
+    def _ruled(self, text: str) -> list[Term]:
+        found = [
+            Term(_whole(match), matcher.category)
+            for matcher in self._rules.matchers
+            for match in matcher.pattern.finditer(text)
+            if match.group(0).strip()
+        ]
+        # Text that already looks like one of our aliases gets one itself.
+        # Otherwise it would come back as whatever name holds that alias.
+        found += [Term(m.group(0), Category.TERM) for m in ALIAS_PATTERN.finditer(text)]
+        return found
+
+    def _learn_variants(self, text: str) -> int:
+        """Other spellings of known names: another case, digits attached, encoded."""
+        folded = text.casefold()
+        variants: list[Term] = []
+        for original, (lowered, encodings) in list(self._spellings.items()):
+            category = self._categories[original]
+            if lowered in folded:
+                pattern = re.compile(_with_digits(original), re.IGNORECASE)
+                variants += [Term(m.group(0), category) for m in pattern.finditer(text)]
+            variants += [Term(v, category) for v in encodings if v in text]
+        return self.learn(variants)
+
+    # ------------------------------------------------------------- rendering
+
+    def render(self, text: str, version: int | None = None) -> str:
+        """``text`` with every name of the first ``version`` entries replaced."""
+        present = self._present(text, version)
+        if not present:
+            return text
+        return self._pattern(present).sub(lambda m: self._known.get(m.group(0), m.group(0)), text)
+
+    def leftovers(self, text: str, version: int) -> int:
+        """How many names learned after ``version`` occur in ``text``."""
+        rendered = self.render(text, version)
+        present = self._present(rendered, None)
+        return len(set(self._pattern(present).findall(rendered))) if present else 0
+
+    def _present(self, text: str, version: int | None) -> tuple[str, ...]:
+        with self._lock:
+            entries = self._entries[: self.version if version is None else version]
+        # A substring test per name is far cheaper than one pattern of all names.
+        # Longest first: alternation takes the first branch that matches.
+        return tuple(sorted((o for o, _ in entries if o in text), key=lambda o: (-len(o), o)))
+
+    def _pattern(self, present: tuple[str, ...]) -> re.Pattern[str]:
+        with self._lock:
+            pattern = self._patterns.get(present)
+            if pattern is None:
+                pattern = re.compile("|".join(map(_exactly, present)))
+                self._patterns[present] = pattern
+                if len(self._patterns) > _CACHED_PATTERNS:
+                    self._patterns.popitem(last=False)
+            else:
+                self._patterns.move_to_end(present)
+            return pattern
+
+    # ------------------------------------------------------------- restoring
+
+    def restore(self, text: str) -> str:
+        """Put the real names back. Aliases this table never issued stay as they are."""
+        return ALIAS_PATTERN.sub(lambda m: self._store.original_for(m.group(0)) or m.group(0), text)
+
+    def restore_in_json(self, fragment: str) -> str:
+        """Like :meth:`restore`, for text that is inside a JSON string literal."""
+
+        def replacement(match: re.Match[str]) -> str:
+            original = self._store.original_for(match.group(0))
+            if original is None:
+                return match.group(0)
+            return json.dumps(original, ensure_ascii=False)[1:-1]
+
+        return ALIAS_PATTERN.sub(replacement, fragment)

@@ -20,6 +20,7 @@ from .cli_process import _UNSET, SinglePromptProcess
 from .codex_transcript import codex_message_from_line
 from .connections import Connection, codex_args
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
+from .privacy import anonymization_refusal
 from .types import (
     ImageData,
     InjectedMessage,
@@ -357,6 +358,9 @@ class CodexRunner(SinglePromptProcess):
         session_id: str | None = None,
     ) -> AsyncGenerator[StreamEvent, None]:
         """Run Codex CLI and yield stream events."""
+        if refused := anonymization_refusal(self, self._execution_backend):
+            yield refused
+            return
         self._unconsumed_app_messages = []
         if self._use_app_server():
             from .codex_app_server import AppServerSession

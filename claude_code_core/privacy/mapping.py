@@ -11,10 +11,12 @@ two sessions weeks apart talk about the same server.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
 import threading
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,7 +24,7 @@ from .rules import Category
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["MappingStore"]
+__all__ = ["MappingStore", "write_private"]
 
 # Alias templates. Values keep the *shape* of what they replace so the external
 # model still sees "a hostname" / "an address" and can reason structurally.
@@ -41,6 +43,14 @@ _FALLBACK_TEMPLATE = "{category}-{n:03d}"
 # parseable as an address by whatever it suggests running.
 _IPV4_BLOCKS = ("203.0.113.{n}", "198.51.100.{n}", "192.0.2.{n}")
 _IPV4_PER_BLOCK = 254
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write a file only its owner can read, from its first byte on."""
+    path.unlink(missing_ok=True)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(text)
 
 
 def _alias_for_index(category: str, index: int) -> str:
@@ -74,8 +84,14 @@ class MappingStore:
     concurrent sessions).
     """
 
-    def __init__(self, path: str | Path | None = None) -> None:
+    def __init__(self, path: str | Path | None = None, *, case_sensitive: bool = False) -> None:
+        """``case_sensitive`` gives ``Contoso`` and ``contoso`` an alias each.
+
+        Needed where the restored text is executed or written to a file.
+        """
         self._path = Path(path) if path is not None else None
+        self._case_sensitive = case_sensitive
+        self._batching = False
         self._lock = threading.RLock()
         self._by_key: dict[str, _Entry] = {}  # "category\x00casefolded" -> entry
         self._by_alias: dict[str, _Entry] = {}  # casefolded alias -> entry
@@ -83,6 +99,9 @@ class MappingStore:
         self._dirty = False
         if self._path is not None:
             self._load()
+
+    def _key(self, category: str, value: str) -> str:
+        return f"{category}\x00{value if self._case_sensitive else value.casefold()}"
 
     # ---------------------------------------------------------------- lookup
 
@@ -95,7 +114,7 @@ class MappingStore:
 
     def alias_for(self, category: str, value: str) -> str:
         """Return the stable alias for ``value``, minting one on first sight."""
-        key = f"{category}\x00{value.casefold()}"
+        key = self._key(category, value)
         with self._lock:
             existing = self._by_key.get(key)
             if existing is not None:
@@ -111,8 +130,25 @@ class MappingStore:
             self._by_key[key] = entry
             self._by_alias[alias.casefold()] = entry
             self._dirty = True
-            self.flush()
+            if not self._batching:
+                self.flush()
             return alias
+
+    @contextlib.contextmanager
+    def batch(self) -> Iterator[None]:
+        """Write the file once for everything minted inside the block."""
+        with self._lock:
+            self._batching = True
+            try:
+                yield
+            finally:
+                self._batching = False
+                self.flush()
+
+    def entries(self) -> list[_Entry]:
+        """Every entry, in the order it was minted."""
+        with self._lock:
+            return list(self._by_alias.values())
 
     def original_for(self, alias: str) -> str | None:
         """Reverse lookup. Case-insensitive: models rewrite case freely."""
@@ -151,7 +187,7 @@ class MappingStore:
                 original=str(raw["original"]),
                 category=str(raw.get("category", Category.TERM)),
             )
-            self._by_key[f"{entry.category}\x00{entry.original.casefold()}"] = entry
+            self._by_key[self._key(entry.category, entry.original)] = entry
             self._by_alias[entry.alias.casefold()] = entry
         for category, count in (data.get("counters") or {}).items():
             self._counters[str(category)] = int(count)
@@ -170,10 +206,6 @@ class MappingStore:
         }
         tmp = self._path.with_suffix(self._path.suffix + ".tmp")
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_private(tmp, json.dumps(payload, ensure_ascii=False, indent=2))
         os.replace(tmp, self._path)
-        try:
-            self._path.chmod(0o600)
-        except OSError:  # pragma: no cover - platform dependent
-            logger.debug("Could not tighten permissions on %s", self._path)
         self._dirty = False

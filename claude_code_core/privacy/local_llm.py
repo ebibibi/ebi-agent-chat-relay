@@ -26,7 +26,10 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["chat_json", "extract_json_object", "TRANSPORT_ERRORS"]
+__all__ = ["OLLAMA", "OPENAI", "chat_json", "extract_json_object", "TRANSPORT_ERRORS"]
+
+OLLAMA = "ollama"
+OPENAI = "openai"
 
 # The errors a caller is expected to translate into "unavailable" rather than
 # let propagate. Named once so the inspector and the judge agree on the set.
@@ -35,6 +38,12 @@ TRANSPORT_ERRORS = (urllib.error.URLError, OSError, TimeoutError)
 # Room for a 12,000-character text at one token per character (Japanese is close
 # to that), the instructions and the reply. The runtime's own default is smaller.
 CONTEXT_TOKENS = 16384
+
+# The OpenAI API has no way to ask for the window. Instructions and text of this
+# length fit in 4096 tokens, the smallest default in use.
+UNKNOWN_WINDOW_CHARS = 4000
+# Fewer tokens than this means part of the prompt is missing (usual: 3 to 4.5).
+_MAX_BYTES_PER_TOKEN = 8
 
 
 async def chat_json(
@@ -45,12 +54,27 @@ async def chat_json(
     user: str,
     timeout_seconds: float,
     max_chars: int = 12000,
+    api: str = OLLAMA,
+    api_key: str | None = None,
 ) -> str:
-    """Ask a local Ollama-compatible model one question; return raw content.
+    """Ask a model the operator runs one question; return raw content.
+
+    ``api`` is ``"ollama"`` (the default) or ``"openai"`` for any server with the
+    OpenAI chat completions endpoint, whose ``base_url`` includes ``/v1``.
 
     Raises on transport failure — the caller decides what an unreachable model
     means, and the two callers here deliberately decide differently.
     """
+    if api == OPENAI:
+        return await asyncio.to_thread(
+            _request_openai,
+            base_url=base_url.rstrip("/"),
+            model=model,
+            system=system,
+            user=user[:max_chars],
+            timeout_seconds=timeout_seconds,
+            api_key=api_key,
+        )
     return await asyncio.to_thread(
         _request,
         base_url=base_url.rstrip("/"),
@@ -61,11 +85,16 @@ async def chat_json(
     )
 
 
-def _post(url: str, payload: dict[str, Any], timeout_seconds: float) -> dict[str, Any]:
+def _post(
+    url: str, payload: dict[str, Any], timeout_seconds: float, api_key: str | None = None
+) -> dict[str, Any]:
     request = urllib.request.Request(  # noqa: S310 - operator-configured local URL
         url,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            **({"Authorization": f"Bearer {api_key}"} if api_key else {}),
+        },
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310
@@ -107,6 +136,38 @@ def _request(*, base_url: str, model: str, system: str, user: str, timeout_secon
     if not fitted:
         raise ValueError(f"the text may not have fitted in {model}'s context window")
     return str(parsed.get("message", {}).get("content", ""))
+
+
+def _request_openai(
+    *,
+    base_url: str,
+    model: str,
+    system: str,
+    user: str,
+    timeout_seconds: float,
+    api_key: str | None,
+) -> str:
+    size = len((system + user).encode())
+    if len(system) + len(user) > UNKNOWN_WINDOW_CHARS:
+        raise ValueError("the text is too long for a server that does not tell its context window")
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+    }
+    parsed = _post(f"{base_url}/chat/completions", payload, timeout_seconds, api_key)
+    choice = (parsed.get("choices") or [{}])[0]
+    # Some servers drop what does not fit instead of answering with an error.
+    read = (parsed.get("usage") or {}).get("prompt_tokens")
+    if not isinstance(read, int) or read * _MAX_BYTES_PER_TOKEN < size:
+        raise ValueError(f"{model} may not have read the whole text")
+    if choice.get("finish_reason") != "stop":
+        raise ValueError(f"the reply of {model} is not complete")
+    return str(choice.get("message", {}).get("content") or "")
 
 
 def extract_json_object(raw: str) -> dict[str, Any] | None:
