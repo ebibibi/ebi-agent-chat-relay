@@ -18,6 +18,7 @@ claude_code_core/          # Shared core library (backend-agnostic)
   thread_search.py         # /search orchestration — summary + body merge, dedupe by thread
   transcript_search.py     # grep/scan of ~/.claude/projects transcripts + snippet extraction;
                            # find_transcript() locates one session's file without knowing its cwd
+  transcript_scan.py       # The scan itself, run as a process of its own (ADR-0054)
   lounge_repo.py           # AI Lounge message CRUD
   rewind.py                # Session rewind helpers
 claude_discord/
@@ -103,7 +104,7 @@ examples/
 
 ### 設計思想
 
-- **CLI スポーン、API ではない** — `claude -p --output-format stream-json` を呼び出し、Claude Code の全機能（CLAUDE.md、スキル、ツール、メモリ）を利用。Claude Pro/Max サブスクリプションで動作 — API キー不要、トークン課金なし
+- **CLI スポーン、API ではない** — `claude -p --output-format stream-json` を呼び出し、Claude Code の全機能（CLAUDE.md、スキル、ツール、メモリ）を再実装せずに利用。Claude Pro/Max サブスクリプションで動作 — API キー不要、トークン課金なし
 - **並行処理ファースト** — 複数の同時セッションが例外ではなく期待値。すべてのセッションに worktree 指示を注入し、レジストリと AI Lounge が残りを処理
 - **Discord を接着剤として** — Discord が UI、スレッディング、リアクション、Webhook、永続的な通知を提供。カスタムフロントエンド不要
 - **フレームワーク、アプリケーションではない** — パッケージとしてインストールし、既存の Bot に Cog を追加し、コードで設定

@@ -16,6 +16,7 @@ claude_code_core/          # Shared core library (backend-agnostic)
   thread_search.py         # /search orchestration — summary + body merge, dedupe by thread
   transcript_search.py     # grep/scan of ~/.claude/projects transcripts + snippet extraction;
                            # find_transcript() locates one session's file without knowing its cwd
+  transcript_scan.py       # The scan itself, run as a process of its own (ADR-0054)
   lounge_repo.py           # AI Lounge message CRUD
   rewind.py                # Session rewind helpers
 claude_discord/
@@ -120,7 +121,7 @@ Plus de 1 690 tests couvrent l’analyseur, le découpage, le dépôt de donnée
 
 ## Réalisation du projet
 
-**[Claude Code](https://docs.anthropic.com/en/docs/claude-code) développe ce projet** en tant qu’agent de développement d’Anthropic sous la direction de [@ebibibi](https://github.com/ebibibi). L’auteur humain définit les besoins, examine les pull requests et approuve chaque modification. Claude Code se charge de la réalisation.
+**[Claude Code](https://docs.anthropic.com/en/docs/claude-code) développe ce projet** en tant qu’agent de développement IA d’Anthropic sous la direction de [@ebibibi](https://github.com/ebibibi). L’auteur humain définit les besoins, examine les pull requests et approuve chaque modification. Claude Code se charge de la réalisation.
 
 En pratique, cela signifie que
 

@@ -16,6 +16,7 @@ claude_code_core/          # Shared core library (backend-agnostic)
   thread_search.py         # /search orchestration — summary + body merge, dedupe by thread
   transcript_search.py     # grep/scan of ~/.claude/projects transcripts + snippet extraction;
                            # find_transcript() locates one session's file without knowing its cwd
+  transcript_scan.py       # The scan itself, run as a process of its own (ADR-0054)
   lounge_repo.py           # AI Lounge message CRUD
   rewind.py                # Session rewind helpers
 claude_discord/
