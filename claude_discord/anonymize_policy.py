@@ -47,6 +47,9 @@ from .database.settings_repo import SettingsRepository
 
 logger = logging.getLogger(__name__)
 
+#: The title a refused turn is posted under. Nothing ran, so it is no answer of the agent.
+REFUSAL_TITLE = "Anonymization"
+
 SOURCE_PERSON = "person"
 SOURCE_SCOPE = "scope"
 SOURCE_GUESS = "guess"

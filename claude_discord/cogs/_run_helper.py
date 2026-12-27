@@ -841,7 +841,7 @@ async def _refuse_turn(config: RunConfig, reason: str) -> None:
     logger.warning("Turn refused in %d: %s", config.surface.thread_key, reason)
     with contextlib.suppress(Exception):
         await config.surface.send_notice(
-            Notice(level=NoticeLevel.ERROR, title="Anonymization", body=reason)
+            Notice(level=NoticeLevel.ERROR, title=anonymize_policy.REFUSAL_TITLE, body=reason)
         )
     if config.status:
         with contextlib.suppress(Exception):
