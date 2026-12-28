@@ -132,10 +132,16 @@ def _check(
             "Install the package with its [api] or [console] extra.",
         )
     config = SessionConfig.from_env()
-    if not config.detector_python.exists():
+    if not config.detector_python.is_file():
         return _unavailable(
             "detector_not_installed",
             "The detector that finds names is not installed.",
+            "Run: ccdb anonymize install",
+        )
+    if not config.detector_packages_present():
+        return _unavailable(
+            "detector_not_installed",
+            "The detector installation is incomplete.",
             "Run: ccdb anonymize install",
         )
     for folder in (config.general_model, config.japanese_model):
