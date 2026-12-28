@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator
 from contextlib import (
     AbstractAsyncContextManager,
@@ -479,12 +480,21 @@ def workspace_guess() -> GuessDirectory:
     """Which entry a working directory belongs to, from the optional Ebi Workspace."""
     from .console.workspace import Workspace
 
+    # A Workspace keeps what it has read of the notes. A new one per call parsed all of them
+    # each time, and calls that overlap must not do that side by side: Python runs one at a time.
+    kept = Workspace(None)
+    one_at_a_time = threading.Lock()
+
     def look(directory: str) -> str | None:
-        workspace = Workspace.discover()
-        if workspace.root is None:
-            return None
-        item = {"id": "?", "working_dir": str(Path(directory))}
-        return workspace.bind_items([item])[0].get("workspace_path")
+        nonlocal kept
+        found = Workspace.discover()
+        with one_at_a_time:
+            if found.root != kept.root:
+                kept = found
+            if kept.root is None:
+                return None
+            item = {"id": "?", "working_dir": str(Path(directory))}
+            return kept.bind_items([item])[0].get("workspace_path")
 
     async def guess(directory: str) -> str | None:
         return await asyncio.to_thread(look, directory)
