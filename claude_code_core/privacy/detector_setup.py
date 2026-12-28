@@ -59,7 +59,7 @@ def install(say: Say = print) -> None:
 
 
 def _install_packages(config: SessionConfig, say: Say) -> None:
-    if os.environ.get("CCDB_ANONYMIZE_DETECTOR_PYTHON"):
+    if not config.managed_detector:
         say(f"Using the interpreter {config.detector_python}; its packages are left alone.")
         return
     folder = config.detector_python.parent.parent

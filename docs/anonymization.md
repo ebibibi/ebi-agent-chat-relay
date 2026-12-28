@@ -245,6 +245,11 @@ ccdb anonymize install   # packages and models, about 3 GB; asks for nothing els
 ccdb anonymize status    # can it run here, and if not, why
 ```
 
+If `status` or the Console reports an incomplete detector installation, rerun
+`ccdb anonymize install`. The check looks for key packages and the Japanese dictionary in
+the managed environment without loading the models. If you set `CCDB_ANONYMIZE_DETECTOR_PYTHON`,
+you are responsible for the packages in that interpreter.
+
 The detector is optional. It gets an interpreter of its own under `~/.ccdb/anonymize/detector`,
 and every package and model file is checked against a pinned digest. After the installation it runs
 offline. Without it, a conversation with anonymization on is refused and says what is missing.

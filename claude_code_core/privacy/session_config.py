@@ -84,16 +84,19 @@ class SessionConfig:
     reviewer_model: str | None
     reviewer_api: str
     reviewer_key: str | None = field(repr=False)
+    managed_detector: bool = False
 
     @classmethod
     def from_env(cls) -> SessionConfig:
         state = Path(_env("CCDB_ANONYMIZE_STATE_DIR") or DEFAULT_DIR / "anonymize")
+        override = _env("CCDB_ANONYMIZE_DETECTOR_PYTHON")
         venv = state / "detector" / "venv"
         python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         return cls(
             state_dir=state,
             rules_path=PrivacyConfig.from_env().rules_path,
-            detector_python=Path(_env("CCDB_ANONYMIZE_DETECTOR_PYTHON") or python),
+            detector_python=Path(override or python),
+            managed_detector=override is None,
             models_dir=Path(_env("CCDB_ANONYMIZE_MODELS_DIR") or state / "detector" / "models"),
             threads=max(1, int(_number("CCDB_ANONYMIZE_THREADS", _default_threads()))),
             idle_seconds=_number("CCDB_ANONYMIZE_DETECTOR_IDLE", DEFAULT_IDLE_SECONDS),
@@ -101,6 +104,19 @@ class SessionConfig:
             reviewer_model=_env("CCDB_ANONYMIZE_REVIEWER_MODEL"),
             reviewer_api=(_env("CCDB_ANONYMIZE_REVIEWER_API") or OLLAMA).lower(),
             reviewer_key=_env("CCDB_ANONYMIZE_REVIEWER_KEY"),
+        )
+
+    def detector_packages_present(self) -> bool:
+        """Check both installation stages without starting Python or loading models."""
+        if not self.managed_detector:
+            return True  # The operator controls where this interpreter finds its packages.
+        venv = self.detector_python.parent.parent
+        sites = [venv / "Lib/site-packages", *venv.glob("lib/python*/site-packages")]
+        packages = ("torch", "transformers", "gliner2", "fugashi")
+        return any(
+            (site / "unidic_lite/dicdir/sys.dic").is_file()
+            and all((site / name / "__init__.py").is_file() for name in packages)
+            for site in sites
         )
 
     @property
