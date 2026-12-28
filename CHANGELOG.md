@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The capture row on a phone**: the 🛡️ anonymize button under the capture box is now an icon
+  (its name stays in the tooltip and for screen readers), and the options beside the buttons
+  never get narrower than their widest label. On a 390 px phone the 📎 button used to cover
+  "Pin"; buttons that do not fit now move to the next row instead. 📎, 🌙 and 🛡️ are one size
+  now; 📎 used to be the largest. Contributed by @hanaseleb (#2629, #2630).
 - **The close button of an open conversation points right** in the Console while the conversation
   sits beside the list, so it reads as "close this pane". Full screen on a phone it is still **←**
   (back). Contributed by @hanaseleb (#2562, #2561).

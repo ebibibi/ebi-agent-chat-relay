@@ -6,7 +6,6 @@
 .anon-warn { color:var(--err); overflow-wrap:anywhere; }
 .anon-capture .anon-warn { flex-basis:100%; }
 .anon-small[hidden] { display:none; }
-.anon-small { font-size:12px; }
 .anon-head { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .anon-head.on { border-color:var(--ai); }
 .anon-head.bad { border-color:var(--err); }
