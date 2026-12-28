@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Console no longer slows down while several conversations run.** Deciding whether a
   conversation is anonymized read every Workspace note again each time; it now reuses what was
   read until a note changes (#2634).
+- **The Console stays quick when many conversations are related.** Deciding whether one is anonymized
+  looked at its relatives again for every path that leads to them, thousands of times when several
+  conversations share a session; each is now looked at once (#2648).
 - **The capture row on a phone**: the 🛡️ anonymize button under the capture box is now an icon
   (its name stays in the tooltip and for screen readers), and the options beside the buttons
   never get narrower than their widest label. On a 390 px phone the 📎 button used to cover
