@@ -435,7 +435,7 @@ Si la Console te parece lenta, elige ahí **⏱ Load times**. Muestra cuánto ta
 
 #### Leer una nota sin salir de la Console
 
-Con un Workspace configurado, `#note/<vault path>` o **📝 Find a note** abre cualquier nota de la bóveda, renderizada con sus enlaces. **Ask AI** abre una conversación junto a ella: la nota se vuelve a mostrar a medida que la IA la actualiza, con las partes modificadas marcadas, y puedes editarla a mano en cualquier momento. Las tareas de objetivos del inicio de Secretary abren su nota de esta forma. Con el plugin Ebi Workspace, cada tarea bajo **🗂️ From Ebi Workspace** en Focus tiene un botón **📝 Note** que abre la nota de origen con la línea de la tarea marcada.
+Con un Workspace configurado, `#note/<vault path>` o **📝 Find a note** abre cualquier nota de la bóveda, renderizada con sus enlaces. **Ask AI** abre una conversación junto a ella: la nota se vuelve a mostrar a medida que la IA la actualiza, con las partes modificadas marcadas, y puedes editarla a mano en cualquier momento. Las tareas de objetivos del inicio de Secretary abren su nota de esta forma. Con el plugin Ebi Workspace, cada tarea bajo **🗂️ From Ebi Workspace** en Focus tiene un botón **📝 Note** que abre la nota de origen con la línea de la tarea marcada, y **🤖 Tell the AI** admite una línea sobre qué debe hacerse con la tarea («no me corresponde, quítala de mi lista»), con archivos si hace falta: la IA actualiza las notas o te responde con una pregunta, y su respuesta aparece encima de la lista.
 
 ![El visor de notas mostrando una nota de objetivos](../../images/guide/en/note-viewer.png)
 

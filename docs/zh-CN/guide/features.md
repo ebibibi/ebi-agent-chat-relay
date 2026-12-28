@@ -436,7 +436,7 @@ Console 服务器会记住你选择的发布平台，以及每个平台的语言
 
 #### 不离开 Console 即可阅读笔记
 
-配置 Workspace 后，`#note/<vault path>` 或 **📝 Find a note** 可打开笔记库中的任意笔记，并渲染其中的链接。**Ask AI** 会在笔记旁打开对话：AI 更新笔记时，笔记会重新渲染并标出更改的部分，你也可以随时手动编辑。Secretary 主页上的目标任务也以这种方式打开笔记。使用 Ebi Workspace 插件时，Focus 中 **🗂️ From Ebi Workspace** 下的每个任务都有 **📝 Note** 按钮，可打开源笔记，并标记该任务所在的行。
+配置 Workspace 后，`#note/<vault path>` 或 **📝 Find a note** 可打开笔记库中的任意笔记，并渲染其中的链接。**Ask AI** 会在笔记旁打开对话：AI 更新笔记时，笔记会重新渲染并标出更改的部分，你也可以随时手动编辑。Secretary 主页上的目标任务也以这种方式打开笔记。使用 Ebi Workspace 插件时，Focus 中 **🗂️ From Ebi Workspace** 下的每个任务都有 **📝 Note** 按钮，可打开源笔记，并标记该任务所在的行；还有 **🤖 Tell the AI**，可用一句话说明该任务应如何处理（例如“这不是我的工作，把它从我的列表中去掉”），需要时可附上文件：AI 会更新笔记或反过来向你提问，其回答显示在列表上方。
 
 ![显示目标笔记的笔记查看器](../../images/guide/en/note-viewer.png)
 
