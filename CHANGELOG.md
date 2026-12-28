@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Tell the AI what to do with a Workspace task, from its row**: each task under **From Ebi
+  Workspace** in Focus has **🤖 Tell the AI**. Write a line such as "this is not my job, take it off
+  my list", attach files if needed, and the AI updates the notes or asks back. You stay in the list,
+  where its progress and answer show (#2652).
 - **The thread beside draw.io**: sending a change request from the draw.io editor opens its thread
   on the right (over the whole width on a phone), and a **Thread** button folds it away and back.
   It is the Console's own thread pane, so you can read the AI's answer and reply without closing
