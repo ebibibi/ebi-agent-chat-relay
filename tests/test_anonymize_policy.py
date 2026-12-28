@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 import pytest
 
@@ -19,8 +20,10 @@ from claude_discord.anonymize_policy import (
     hidden_from,
     own_call,
     undecided,
+    workspace_guess,
 )
 from claude_discord.console.work_repo import WorkItemRepository
+from claude_discord.console.workspace import Workspace
 from claude_discord.database.lineage_repo import ThreadLineageRepository
 from tests.anonymize_helpers import add_session
 from tests.anonymize_helpers import policy as policy
@@ -315,3 +318,53 @@ async def test_a_title_asked_for_before_the_first_turn_knows_the_folder(policy) 
         assert (await own_call()).on
     async with deciding_for_thread(1, "/w/home"):
         assert not (await own_call()).on
+
+
+def _note(root: Path, project: str, folder: Path) -> Path:
+    entry = root / "02_Contexts" / "work" / project
+    entry.mkdir(parents=True, exist_ok=True)
+    (entry / "status.md").write_text("# Status\n")
+    overview = entry / "overview.md"
+    overview.write_text(f"# Overview\n\n- repository: `{folder}`\n")
+    return overview
+
+
+async def test_guessing_an_entry_reads_the_notes_once(tmp_path, monkeypatch) -> None:
+    """Reading every note on every turn and Console poll used up a whole CPU core (#2634)."""
+    notes, code, other = tmp_path / "notes", tmp_path / "code", tmp_path / "other"
+    code.mkdir()
+    other.mkdir()
+    _note(notes, "one", code)
+    overview = _note(notes, "two", tmp_path / "missing")
+    monkeypatch.setenv("EBI_WORKSPACE_NOTES_FOLDER", str(notes))
+    parsed: list[str] = []
+    real = Workspace.entry
+    monkeypatch.setattr(
+        Workspace, "entry", lambda self, path: parsed.append(path) or real(self, path)
+    )
+    guess = workspace_guess()
+
+    assert await asyncio.gather(*(guess(str(code)) for _ in range(8))) == ["work/one"] * 8
+    first = len(parsed)
+    assert await guess(str(code)) == "work/one"
+    assert len(parsed) == first
+    # One pass over the notes, not one per call: each entry and its overview.
+    assert first == 4
+
+    # An edited note counts at once.
+    assert await guess(str(other)) is None
+    overview.write_text(f"# Overview\n\n- repository: `{other}`\n")
+    assert await guess(str(other)) == "work/two"
+
+
+async def test_a_workspace_set_up_or_moved_later_is_used(tmp_path, monkeypatch) -> None:
+    code = tmp_path / "code"
+    code.mkdir()
+    monkeypatch.setenv("EBI_WORKSPACE_NOTES_FOLDER", str(tmp_path / "a"))
+    guess = workspace_guess()
+    assert await guess(str(code)) is None
+    _note(tmp_path / "a", "first", code)
+    assert await guess(str(code)) == "work/first"
+    _note(tmp_path / "b", "second", code)
+    monkeypatch.setenv("EBI_WORKSPACE_NOTES_FOLDER", str(tmp_path / "b"))
+    assert await guess(str(code)) == "work/second"
