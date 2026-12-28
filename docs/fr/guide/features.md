@@ -435,7 +435,7 @@ Si la Console vous semble lente, choisissez-y **⏱ Load times**. Cette vue indi
 
 #### Lire une note sans quitter la Console
 
-Avec un Workspace configuré, `#note/<vault path>` ou **📝 Find a note** ouvre n’importe quelle note du coffre, affichée avec ses liens. **Ask AI** ouvre une conversation à côté d’elle : la note est réaffichée à mesure que l’IA la met à jour, avec les parties modifiées marquées, et vous pouvez la modifier à la main à tout moment. Les tâches d’objectifs de l’accueil de Secretary ouvrent leur note de cette façon. Avec l’extension Ebi Workspace, chaque tâche sous **🗂️ From Ebi Workspace** dans Focus dispose d’un bouton **📝 Note** qui ouvre la note source avec la ligne de la tâche marquée.
+Avec un Workspace configuré, `#note/<vault path>` ou **📝 Find a note** ouvre n’importe quelle note du coffre, affichée avec ses liens. **Ask AI** ouvre une conversation à côté d’elle : la note est réaffichée à mesure que l’IA la met à jour, avec les parties modifiées marquées, et vous pouvez la modifier à la main à tout moment. Les tâches d’objectifs de l’accueil de Secretary ouvrent leur note de cette façon. Avec l’extension Ebi Workspace, chaque tâche sous **🗂️ From Ebi Workspace** dans Focus dispose d’un bouton **📝 Note** qui ouvre la note source avec la ligne de la tâche marquée, et **🤖 Tell the AI** permet d’indiquer en une ligne ce que la tâche doit devenir (« ce n’est pas à moi de le faire, retire-la de ma liste »), avec des fichiers si nécessaire : l’IA met à jour les notes ou vous pose une question en retour, et sa réponse s’affiche au-dessus de la liste.
 
 ![La visionneuse de notes affichant une note des objectifs](../../images/guide/en/note-viewer.png)
 

@@ -435,7 +435,7 @@ Console이 느리게 느껴지면 그곳에서 **⏱ Load times**를 선택하�
 
 #### Console을 떠나지 않고 노트 읽기
 
-Workspace를 설정하면 `#note/<vault path>` 또는 **📝 Find a note**로 보관함의 노트를 링크까지 렌더링해 열 수 있습니다. **Ask AI**는 노트 옆에 대화를 엽니다. AI가 노트를 업데이트하면 바뀐 부분을 표시해 노트를 다시 그리며, 언제든지 직접 편집할 수도 있습니다. Secretary 홈의 목표 작업도 이 방식으로 노트를 엽니다. Ebi Workspace 플러그인을 쓰면 Focus의 **🗂️ From Ebi Workspace** 아래 각 작업에 **📝 Note** 버튼이 생겨 작업이 있는 줄을 표시한 상태로 원본 노트를 엽니다.
+Workspace를 설정하면 `#note/<vault path>` 또는 **📝 Find a note**로 보관함의 노트를 링크까지 렌더링해 열 수 있습니다. **Ask AI**는 노트 옆에 대화를 엽니다. AI가 노트를 업데이트하면 바뀐 부분을 표시해 노트를 다시 그리며, 언제든지 직접 편집할 수도 있습니다. Secretary 홈의 목표 작업도 이 방식으로 노트를 엽니다. Ebi Workspace 플러그인을 쓰면 Focus의 **🗂️ From Ebi Workspace** 아래 각 작업에 **📝 Note** 버튼이 생겨 작업이 있는 줄을 표시한 상태로 원본 노트를 엽니다. **🤖 Tell the AI**에는 그 작업을 어떻게 처리할지 한 줄로 적을 수 있고(“내 일이 아니니 내 목록에서 빼 줘”), 필요하면 파일도 첨부할 수 있습니다. AI는 노트를 업데이트하거나 되물으며, 그 답변은 목록 위에 표시됩니다.
 
 ![목표 노트를 표시한 노트 뷰어](../../images/guide/en/note-viewer.png)
 
