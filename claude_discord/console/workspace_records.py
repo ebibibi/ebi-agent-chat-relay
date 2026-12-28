@@ -96,10 +96,14 @@ def _tool_calls(line: str) -> Iterator[tuple[str, str]]:
 
 
 _FILES = "|".join(re.escape(f) for f in RECORD_FILES)
+# A folder name on a command line. It ends where its own command ends (``;``, ``|``, ``&&``)
+# and never runs into the next path: ``git add 02_Contexts/A/B; cat 02_Contexts/A/B/log.md``
+# names A/B twice, not one folder that only its parent A would match.
+_NAME = r"((?:(?!02_Contexts/|&&)[^\n\"'`$;|])+?)"
 # ".../02_Contexts/<folder>/log.md", whatever comes before (absolute, ~, or relative).
-_DIRECT = re.compile(rf"02_Contexts/([^\n\"'`$]+?)/({_FILES})(?![\w.-])")
+_DIRECT = re.compile(rf"02_Contexts/{_NAME}/({_FILES})(?![\w.-])")
 # D=".../02_Contexts/<folder>" ... >> "$D/log.md": a folder in a variable, then the file.
-_FOLDER = re.compile(r"02_Contexts/([^\n\"'`$]+?)/?[\"'`\n]")
+_FOLDER = re.compile(rf"02_Contexts/{_NAME}/?\s*(?:[\"'`\n;|]|&&)")
 _VIA_VARIABLE = re.compile(rf"\$\{{?\w+\}}?/({_FILES})(?![\w.-])")
 
 

@@ -72,6 +72,29 @@ def codex_line(name: str, arguments: object) -> str:
             f"printf 'x' >> {VAULT}/Work/Site/log.md 2>/dev/null",
             [("Work/Site", "log.md")],
         ),
+        # Several commands on one line: a folder ends where its own command ends.
+        (
+            "Bash",
+            f"echo x > /tmp/a; git add {VAULT}/Work/Site; sed -n 3p {VAULT}/Work/Site/log.md",
+            [("Work/Site", "log.md")],
+        ),
+        (
+            "Bash",
+            f"git add {VAULT}/Work/Site && echo x >> {VAULT}/Work/Site/log.md",
+            [("Work/Site", "log.md")],
+        ),
+        (
+            "Bash",
+            f"cp {VAULT}/Work/Site/a.txt {VAULT}/Work/Site/log.md",
+            [("Work/Site", "log.md")],
+        ),
+        ("Bash", f"echo x > /tmp/a; ls {VAULT}/Work/Site && cat other/log.md", []),
+        (
+            "Bash",
+            f'D={VAULT}/Work/Site; printf "- done" >> "$D/log.md"',
+            [("Work/Site", "log.md")],
+        ),
+        ("Edit", f"{VAULT}/R&D/Site/log.md", [("R&D/Site", "log.md")]),
     ],
 )
 def test_record_writes_need_a_write_and_a_record_file(name, text, expected):
