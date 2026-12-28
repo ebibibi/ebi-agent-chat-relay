@@ -35,7 +35,7 @@ from contextlib import (
     contextmanager,
 )
 from contextvars import ContextVar
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -72,7 +72,8 @@ UNPLACED_MODES = (UNPLACED_PROTECT, UNPLACED_DEFAULT)
 
 #: Workspace bindings that were decided rather than guessed (``work_repo.WORKSPACE_SOURCES``).
 _DECIDED = ("pinned", "recorded")
-_MAX_ANCESTORS = 20
+#: How far a decision follows parents and shared sessions; only stops a runaway recursion.
+_MAX_DEPTH = 200
 
 
 class AnonymizeError(ValueError):
@@ -115,6 +116,27 @@ class _State:
     unplaced: str
     scopes: dict[str, bool]
     items: dict[str, ItemValue]
+
+
+@dataclass
+class _Search:
+    """What one decision has found out so far about the conversations its text can come from.
+
+    Many paths can lead to the same conversation (each one holding a session leads to all the
+    others), so its answer is kept and not worked out again for every path.
+
+    An "Off" found while a conversation further up was still open may be incomplete, and is
+    kept all the same: an On that reaches one of the open conversations ends the whole search
+    with On, so nothing reads the incomplete answer afterwards.
+    """
+
+    #: None while the conversation is still being decided; that is where a circle ends.
+    answers: dict[str, Decision | None] = field(default_factory=dict)
+    guesses: dict[str, str | None] = field(default_factory=dict)
+
+    @property
+    def depth(self) -> int:
+        return sum(answer is None for answer in self.answers.values())
 
 
 #: Guess the entry of a working directory; None when it says nothing.
@@ -244,32 +266,62 @@ class AnonymizePolicy:
     ) -> Decision:
         """The effective value of a conversation or capture; nothing is stored."""
         return await self._decide(
-            item_id, placement=placement, working_dir=working_dir, session_id=session_id
+            item_id,
+            _Search(),
+            placement=placement,
+            working_dir=working_dir,
+            session_id=session_id,
         )
 
     async def for_thread(self, thread_id: int, **known: Any) -> Decision:
         return await self.for_item(item_key(thread_id), **known)
 
+    async def _related(self, item_id: str, search: _Search) -> Decision | None:
+        """The value of a conversation this one's text can come from; None inside a circle."""
+        if item_id in search.answers:
+            return search.answers[item_id]
+        if search.depth >= _MAX_DEPTH:
+            logger.warning("anonymize: stopped looking for related conversations at %s", item_id)
+            return None
+        return await self._decide(item_id, search)
+
     async def _decide(
         self,
         item_id: str,
+        search: _Search,
         *,
         placement: Placement | None = None,
         working_dir: str | None = None,
         session_id: str | None = None,
-        seen: frozenset[str] = frozenset(),
+    ) -> Decision:
+        search.answers[item_id] = None
+        answer = await self._work_out(item_id, search, placement, working_dir, session_id)
+        search.answers[item_id] = answer
+        return answer
+
+    async def _work_out(
+        self,
+        item_id: str,
+        search: _Search,
+        placement: Placement | None,
+        working_dir: str | None,
+        session_id: str | None,
     ) -> Decision:
         state = await self.state()
         settled = state.items.get(item_id)
         if settled is not None:
+            namespace = settled.namespace
+            # Nobody asks for the table of a related conversation that is off, and looking for it
+            # would leave answers in *search* without an On ending it (see _Search).
+            if not namespace and (settled.on or len(search.answers) == 1):
+                namespace = await self._first_namespace(item_id, working_dir, session_id, search)
             return Decision(
                 settled.on,
                 settled.source,
                 settled.path,
                 settled.late,
                 firm=True,
-                namespace=settled.namespace
-                or await self._first_namespace(item_id, working_dir, session_id, seen),
+                namespace=namespace,
             )
         thread_id = thread_of(item_id)
         stored_session, stored_dir = await self._session(thread_id)
@@ -279,24 +331,23 @@ class AnonymizePolicy:
             if ran is not None:
                 return Decision(True, SOURCE_SESSION, namespace=ran[0] or item_id)
             for owner in await self._session_owners(candidate):
-                if owner not in seen and owner != item_id and len(seen) < _MAX_ANCESTORS:
-                    held = await self._decide(owner, seen=seen | {item_id})
-                    if held.on:
-                        return Decision(True, SOURCE_SESSION, namespace=held.namespace)
+                held = await self._related(owner, search)
+                if held is not None and held.on:
+                    return Decision(True, SOURCE_SESSION, namespace=held.namespace)
         row_placement, parents = await self._row(item_id, thread_id)
         parent_off: Decision | None = None
-        if len(seen) < _MAX_ANCESTORS:
-            for parent in parents:
-                if parent in seen or parent == item_id:
-                    continue
-                above = await self._decide(parent, seen=seen | {item_id})
-                if above.on and (above.firm or above.source != SOURCE_UNPLACED):
-                    return Decision(
-                        True, SOURCE_PARENT, above.path, late, namespace=above.namespace
-                    )
-                if above.firm and not above.on:
-                    parent_off = above
-        placement = await self._guessed(placement or row_placement, working_dir or stored_dir)
+        for parent in parents:
+            above = await self._related(parent, search)
+            if above is None:
+                continue
+            if above.on and (above.firm or above.source != SOURCE_UNPLACED):
+                return Decision(True, SOURCE_PARENT, above.path, late, namespace=above.namespace)
+            if above.firm and not above.on:
+                parent_off = above
+        placement = placement or row_placement
+        if state.default or any(state.scopes.values()):
+            # A guess can only turn the mode on, so it is not needed while nothing is on.
+            placement = await self._guessed(placement, working_dir or stored_dir, search)
         found = self._placed(state, placement)
         if parent_off is not None and found.source == SOURCE_UNPLACED:
             # Its text comes from a conversation known not to be protected.
@@ -309,11 +360,15 @@ class AnonymizePolicy:
             return found
         return replace(found, late=late, namespace=placement.path or item_id)
 
-    async def _guessed(self, placement: Placement, folder: str | None) -> Placement:
+    async def _guessed(
+        self, placement: Placement, folder: str | None, search: _Search
+    ) -> Placement:
         """*placement*, or a guess from the working directory when nothing is known."""
         if placement.path or placement.decided or not folder or self._guess is None:
             return placement
-        guess = await self._guess(folder)
+        if folder not in search.guesses:
+            search.guesses[folder] = await self._guess(folder)
+        guess = search.guesses[folder]
         return Placement(guess, "heuristic" if guess else None)
 
     async def _first_namespace(
@@ -321,7 +376,7 @@ class AnonymizePolicy:
         item_id: str,
         working_dir: str | None,
         session_id: str | None,
-        seen: frozenset[str],
+        search: _Search,
     ) -> str:
         """The alias table of a conversation that has none yet.
 
@@ -338,12 +393,11 @@ class AnonymizePolicy:
             if ran is not None and ran[0]:
                 return ran[0]
         placement, parents = await self._row(item_id, thread_id)
-        for parent in parents if len(seen) < _MAX_ANCESTORS else ():
-            if parent not in seen and parent != item_id:
-                above = await self._decide(parent, seen=seen | {item_id})
-                if above.on and above.namespace:
-                    return above.namespace
-        placement = await self._guessed(placement, working_dir or stored_dir)
+        for parent in parents:
+            above = await self._related(parent, search)
+            if above is not None and above.on and above.namespace:
+                return above.namespace
+        placement = await self._guessed(placement, working_dir or stored_dir, search)
         return placement.path or item_id
 
     async def start_turn(
@@ -351,7 +405,7 @@ class AnonymizePolicy:
     ) -> Decision:
         """Decide for a turn that is about to run, and keep On for the rest of the conversation."""
         item_id = item_key(thread_id)
-        decision = await self._decide(item_id, working_dir=working_dir, session_id=session_id)
+        decision = await self.for_item(item_id, working_dir=working_dir, session_id=session_id)
         if decision.on:
             if item_id not in (await self.state()).items:
                 await self._store(

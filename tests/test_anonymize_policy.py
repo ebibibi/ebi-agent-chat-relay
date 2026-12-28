@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from claude_discord.anonymize_policy import (
     AnonymizePolicy,
     OwnCall,
     Placement,
+    _State,
     deciding,
     deciding_for,
     deciding_for_thread,
@@ -24,6 +26,7 @@ from claude_discord.anonymize_policy import (
 )
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.console.workspace import Workspace
+from claude_discord.database.anonymize_repo import ItemValue
 from claude_discord.database.lineage_repo import ThreadLineageRepository
 from tests.anonymize_helpers import add_session
 from tests.anonymize_helpers import policy as policy
@@ -200,6 +203,88 @@ async def test_a_resumed_or_forked_session_stays_on(policy, tmp_path) -> None:
     await policy.choose("t4", True, "me")
     await add_session(db, 5, "s4")
     assert facts(await policy.for_thread(5)) == (True, "session", None)
+
+
+async def test_a_large_family_is_looked_at_once(policy, tmp_path, monkeypatch) -> None:
+    """Each fork led to all the others again: eight of them took thousands of decisions."""
+    db = str(tmp_path / "s.db")
+    for thread in range(1, 10):
+        await add_session(db, thread, "shared")
+    read: list[int | None] = []
+    session = policy._session
+
+    async def counted(thread_id):
+        read.append(thread_id)
+        return await session(thread_id)
+
+    monkeypatch.setattr(policy, "_session", counted)
+    assert not (await policy.for_thread(1)).on
+    assert sorted(read) == list(range(1, 10))
+    # The far end of the family is still seen.
+    await ThreadLineageRepository(db).record(9, 20, "AB")
+    await policy.choose("t20", True, "me")
+    assert (await policy.for_thread(1)).on
+
+
+async def test_a_folder_is_guessed_only_when_it_can_matter(policy, tmp_path, monkeypatch) -> None:
+    db = str(tmp_path / "s.db")
+    lineage = ThreadLineageRepository(db)
+    for thread in (2, 3, 4):
+        await lineage.record(thread, thread - 1, "AB")
+        await add_session(db, thread, f"s{thread}", "/w/home")
+    asked: list[str] = []
+
+    async def guess(folder: str) -> str | None:
+        asked.append(folder)
+        return "Home"
+
+    monkeypatch.setattr(policy, "_guess", guess)
+    assert not (await policy.for_thread(4)).on
+    assert asked == []
+    await policy.set_scope("Acme", True, "me")
+    assert not (await policy.for_thread(4)).on
+    assert asked == ["/w/home"]
+
+
+@pytest.mark.parametrize("seed", range(4))
+async def test_no_protected_relative_is_missed(policy, monkeypatch, seed) -> None:
+    """Random families with circles: whoever can reach a protected conversation is On.
+
+    Only a person's Off stands in between, because it was decided for that conversation.
+    """
+    rng = random.Random(seed)
+    for _ in range(150):
+        threads = range(1, rng.randint(3, 8))
+        sessions = {t: rng.choice(["a", "b", None]) for t in threads}
+        parents = {t: rng.sample(list(threads), rng.randint(0, 2)) for t in threads}
+        chosen = {t: rng.random() < 0.5 for t in threads if rng.random() < 0.3}
+        items = {f"t{t}": ItemValue(on, "person") for t, on in chosen.items()}
+
+        async def session(thread_id, sessions=sessions):
+            return sessions[thread_id], None
+
+        async def owners(session_id, sessions=sessions):
+            return [f"t{t}" for t, held in sessions.items() if held == session_id]
+
+        async def row(_item_id, thread_id, parents=parents):
+            return Placement(), [f"t{p}" for p in parents[thread_id]]
+
+        monkeypatch.setattr(policy, "_state", _State(False, "protect", {}, items))
+        monkeypatch.setattr(policy, "_session", session)
+        monkeypatch.setattr(policy, "_session_owners", owners)
+        monkeypatch.setattr(policy, "_row", row)
+        for start in threads:
+            waiting, met = [start], {start}
+            while waiting:
+                at = waiting.pop()
+                if at in chosen:
+                    continue
+                forks = [t for t in threads if sessions[at] and sessions[t] == sessions[at]]
+                near = set(forks + parents[at]) - met
+                met |= near
+                waiting.extend(near)
+            expected = any(chosen.get(t, False) for t in met)
+            assert (await policy.for_thread(start)).on == expected
 
 
 # -- the alias table ------------------------------------------------------------------
