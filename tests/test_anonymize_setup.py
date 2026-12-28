@@ -111,3 +111,35 @@ def test_status_says_what_to_do(tmp_path, monkeypatch):
     said: list[str] = []
     assert detector_setup.status(said.append) is False
     assert "ccdb anonymize install" in said[0]
+
+
+@pytest.mark.parametrize("layout", ["lib/python3.12/site-packages", "Lib/site-packages"])
+def test_status_requires_managed_detector_packages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, layout: str
+) -> None:
+    monkeypatch.setenv("CCDB_ANONYMIZE_STATE_DIR", str(tmp_path))
+    monkeypatch.delenv("CCDB_ANONYMIZE_MODELS_DIR", raising=False)
+    monkeypatch.delenv("CCDB_ANONYMIZE_DETECTOR_PYTHON", raising=False)
+    config = SessionConfig.from_env()
+    config.detector_python.parent.mkdir(parents=True)
+    config.detector_python.touch()
+    for folder in (config.general_model, config.japanese_model):
+        folder.mkdir(parents=True)
+        (folder / "model.safetensors").touch()
+
+    # A failed venv can leave Python alongside previously downloaded models.
+    said: list[str] = []
+    assert not detector_setup.status(said.append)
+    assert "incomplete" in said[0]
+    assert "ccdb anonymize install" in said[0]
+
+    packages = config.detector_python.parent.parent / layout
+    for name in ("torch", "transformers", "gliner2", "fugashi"):
+        (packages / name).mkdir(parents=True)
+        (packages / name / "__init__.py").touch()
+    # The dictionary is installed separately, after the wheels.
+    assert not detector_setup.status(said.append)
+    dictionary = packages / "unidic_lite" / "dicdir" / "sys.dic"
+    dictionary.parent.mkdir(parents=True)
+    dictionary.touch()
+    assert detector_setup.status(said.append)

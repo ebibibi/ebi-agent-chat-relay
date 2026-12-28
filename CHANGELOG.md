@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so a missing system package (`python3-venv` on Debian and Ubuntu) shows at once. Running it again
   after installing the package now repairs the half-made environment. The guide lists the package.
   Contributed by @ivan-magda (#2623, #2617).
+- `ccdb anonymize status` and the Console no longer call a half-finished detector installation
+  ready. They say that it is incomplete and to run `ccdb anonymize install` again.
+  Contributed by @ivan-magda (#2638, #2624).
 
 ## [6.1.0] - 2026-12-27
 
