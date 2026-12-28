@@ -448,7 +448,7 @@ If the Console feels slow, choose **⏱ Load times** there. It shows how long op
 
 #### Read a note without leaving the Console
 
-With a Workspace configured, `#note/<vault path>` or **📝 Find a note** opens any note in the vault, rendered with its links. **Ask AI** opens a conversation beside it: the note is redrawn as the AI updates it, with the changed parts marked, and you can edit it by hand at any time. Goal tasks on the Secretary home open their note this way. With the Ebi Workspace plugin, each task under **🗂️ From Ebi Workspace** in Focus has a **📝 Note** button that opens the source note with the task's line marked.
+With a Workspace configured, `#note/<vault path>` or **📝 Find a note** opens any note in the vault, rendered with its links. **Ask AI** opens a conversation beside it: the note is redrawn as the AI updates it, with the changed parts marked, and you can edit it by hand at any time. Goal tasks on the Secretary home open their note this way. With the Ebi Workspace plugin, each task under **🗂️ From Ebi Workspace** in Focus has a **📝 Note** button that opens the source note with the task's line marked, and **🤖 Tell the AI** takes a line about what should become of the task ("not my job, take it off my list"), with files if needed: the AI updates the notes or asks back, and its answer shows above the list.
 
 ![The note viewer showing a goals note](../images/guide/en/note-viewer.png)
 

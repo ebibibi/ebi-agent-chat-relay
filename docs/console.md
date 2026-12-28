@@ -1944,6 +1944,17 @@ from the daily note appears as a folded card, and waiting-for entries whose foll
 not come are listed beside the waiting threads. Plain `- item` bullets under a project's next
 actions count as open tasks, as they do for goodmorning; checking one off writes `- [x] item`.
 
+**Tell the AI what should become of a task.** Every one of these rows (ranked, stalled, waiting-for)
+has **🤖 Tell the AI**: a box for a line such as "this is not my job, take it off my tasks", with
+files pasted, dropped or picked. `Ctrl+Enter` / ⌘Enter sends. It starts a thread pinned to the
+project or context through `POST /console/api/workspace/note/ask` with `"task": true`. Beside the
+`[NOTE CONTEXT]` brief the agent then gets a `[TASK CONTEXT]` one: carry the instruction out in the
+notes, do not mark a task done that the person merely does not own, and answer or ask back when the
+words are a question or could lose information. You stay in the list. **🤖 Told the AI** above it
+shows what you said, whether the agent is working or waiting for you, its answer, and a button to the
+conversation, also after the task has left the list. It keeps the last eight for the browser tab. When
+the agent finishes, the list is read again past the cache (`GET /console/api/workspace/plan?fresh=1`).
+
 Console does not copy the plugin's scoring. It runs the installed plugin's
 `scripts/workspace_scanner.py` in a separate isolated Python process (`python -I`) at most once
 a minute and after every Console write. The plugin is found through
@@ -2146,7 +2157,8 @@ Authenticated API routes:
 - `POST /console/api/workspace/handoff` — read the task evidence for a batch of item IDs (`ids`). Before manual completion, the Console shows linked rows, owners, the earliest open deadline and related goals. A Workspace conversation asks the agent to include `<!-- ccdb:ITEM_ID -->` on new or explicitly handed-off task lines. The preview also recognizes a unique task launched from its original note text. Unverified means no matching evidence was found or the preview was unavailable. It does not mean there is no work left. Go back to correct omissions. Automated completion does not show this dialog.
 - `POST /console/api/workspace/run` — start the current open task (`path`, `revision`, `line`).
 - `POST /console/api/workspace/note/ask` — ask the AI about a vault note (`path`, `revision`,
-  `text`; `item`: continue a thread the note started; `about`: the line it is about; `files`).
+  `text`; `item`: continue a thread the note started; `about`: the line it is about; `files`;
+  `task`: `true` when said about a task in the Focus list).
 - `GET /console/api/workspace/note/threads?path=…` — the note's revision and the threads it started.
 
 Mutations use the same authentication and CSRF checks as other Console actions. Workspace

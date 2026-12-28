@@ -25,6 +25,7 @@ from aiohttp import web
 from claude_code_core import sqlite_pool
 
 from .http_helpers import error_response as _error
+from .task_tell import task_brief, task_name
 from .thread_start import capture_fields, started_item_id
 from .uploads import with_attachments
 from .vault import VaultError
@@ -150,9 +151,9 @@ def _title(path: str, text: str) -> str:
     return f"📝 {name}: {first}"[:100]
 
 
-def _goal_title(name: str, text: str) -> str:
+def _named_title(icon: str, name: str, text: str) -> str:
     first = text.strip().splitlines()[0] if text.strip() else ""
-    return f"🧭 {name}: {first}"[:100]
+    return f"{icon} {name}: {first}"[:100]
 
 
 class NoteAskRoutes:
@@ -176,7 +177,8 @@ class NoteAskRoutes:
         Body: ``path``, ``text``, ``revision`` (the one the person was looking at),
         optional ``item`` — a thread this note already started —, ``about`` — the line the
         note was opened for — and ``files``: upload URLs (pasted screenshots and the like)
-        handed to the agent by local path.
+        handed to the agent by local path. ``task``: said about a task in the Focus list,
+        not from the open note (:mod:`task_tell`).
         """
         from .server import IDENTITY, _listed
 
@@ -208,6 +210,7 @@ class NoteAskRoutes:
         about = " ".join(about.split())[:MAX_ABOUT_CHARS] if isinstance(about, str) else None
         brief = note_brief(str(self.server.vault.root), path, seen, note["revision"], about)
         title = None
+        icon = "🧭"
         if body.get("goal_tree") is True:
             # Asked from the goal tree: the server reads the folder or pillar it is about.
             from .goal_tree_ask import context
@@ -222,6 +225,9 @@ class NoteAskRoutes:
             if extra is not None:
                 brief = f"{brief}\n\n{extra[0]}"
                 title = extra[1]
+        elif body.get("task") is True:
+            brief = f"{brief}\n\n{task_brief(bool(about))}"
+            title, icon = task_name(path), "🤖"
         who = request[IDENTITY]
         item_id = body.get("item")
         if item_id is not None:
@@ -232,7 +238,9 @@ class NoteAskRoutes:
             if response.status < 300:
                 return web.json_response({"item": {"id": item_id}}, status=response.status)
             return response
-        return await self._start(path, message, brief, who, title=title, heading_text=text)
+        return await self._start(
+            path, message, brief, who, title=title, icon=icon, heading_text=text
+        )
 
     async def _start(
         self,
@@ -242,6 +250,7 @@ class NoteAskRoutes:
         who: str,
         *,
         title: str | None = None,
+        icon: str = "🧭",
         heading_text: str | None = None,
     ) -> web.Response:
         workspace = self.server.workspace
@@ -250,7 +259,7 @@ class NoteAskRoutes:
             entry = await asyncio.to_thread(entry_for, workspace, path)
         # The title names what was asked, not the attachment list under it.
         words = (text if heading_text is None else heading_text) or "📎"
-        heading = _title(path, words) if title is None else _goal_title(title, words)
+        heading = _title(path, words) if title is None else _named_title(icon, title, words)
         fields = capture_fields(heading, text, entry, REASON)
         try:
             item = await self.server.work_repo.create_capture(fields)

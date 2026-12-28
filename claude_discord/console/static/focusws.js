@@ -71,10 +71,11 @@ window.ConsoleFocusWorkspace = (() => {
     if (loading || Date.now() - loadedAt < REFRESH_MS) return;
     load();
   }
-  async function load() {
+  // *fresh*: an agent just wrote the notes, so the server must not answer from its cache.
+  async function load(fresh = false) {
     loading = true;
     try {
-      plan = await api("/workspace/plan");
+      plan = await api(`/workspace/plan${fresh ? "?fresh=1" : ""}`);
     } catch {
       plan = null;
     } finally {
@@ -189,15 +190,22 @@ window.ConsoleFocusWorkspace = (() => {
   }
 
   // Single actions live in the context's single-actions.md, everything else in status.md.
+  const fileOf = (item) => item.kind === "single" ? "single-actions.md" : "status.md";
   function noteButton(item) {
-    const file = item.kind === "single" ? "single-actions.md" : "status.md";
+    const file = fileOf(item);
     const line = item.line ?? item.due_line ?? null;
     return h("button", { type: "button", class: "btn", title: L().note_hint, text: L().note,
       onclick: () => window.ConsoleNotes.open(`02_Contexts/${item.path}/${file}`, line) });
   }
 
-  function itemNode(item) {
+  // What "Tell the AI" (tasktell.js) needs to know about a row. A stalled project can be in two
+  // cards at once: *where* keeps their boxes apart.
+  const tellAbout = (item, where, text = item.text) => ({ where, path: item.path, file: fileOf(item), text,
+    raw: item.raw, revision: item.revision, label: text ? plain(text) : item.path });
+
+  function itemNode(item, where) {
     const l = L();
+    const task = tellAbout(item, where);
     const usable = item.line !== null && item.line !== undefined && Boolean(item.revision);
     const over = item.days !== null && item.days !== undefined && item.days < 0;
     const stale = item.stale_days !== null && item.stale_days !== undefined;
@@ -224,9 +232,11 @@ window.ConsoleFocusWorkspace = (() => {
       item.status ? h("div", { class: "dim ws-focus-status", text: `📍 ${plain(item.status)}` }) : null,
       h("div", { class: "ws-focus-actions", title: usable || followUp ? "" : l.no_line },
         ...actions,
+        window.ConsoleTaskTell.button(task),
         noteButton(item),
         h("button", { type: "button", class: "btn ghost", title: l.open_hint, "aria-label": l.open_hint,
-          text: l.open, onclick: () => window.ConsoleWorkspace.open(item.path) })));
+          text: l.open, onclick: () => window.ConsoleWorkspace.open(item.path) })),
+      window.ConsoleTaskTell.form(task));
   }
 
   // Plan lines come in three shapes, each naming its Workspace entry with a wiki link:
@@ -325,7 +335,7 @@ window.ConsoleFocusWorkspace = (() => {
     return h("li", { class: "ws-focus" },
       h("div", { class: "group ws-focus-head" }, h("span", { text: l.title }),
         plan.total > plan.items.length ? h("span", { class: "dim", text: ` · ${l.total(plan.items.length, plan.total)}` }) : null),
-      h("ul", { class: "ws-focus-list" }, ...plan.items.map(itemNode)),
+      h("ul", { class: "ws-focus-list" }, ...plan.items.map((i) => itemNode(i, "top"))),
       plan.lapsed ? h("div", { class: "dim ws-focus-lapsed", text: l.lapsed(plan.lapsed, plan.lapsed_days) }) : null);
   }
 
@@ -334,14 +344,14 @@ window.ConsoleFocusWorkspace = (() => {
   function stalledCard() {
     if (!plan || !plan.available || !plan.stalled || !plan.stalled.length) return null;
     const l = L();
-    const head = plan.stalled.slice(0, STALLED_SHOWN).map(itemNode);
+    const head = plan.stalled.slice(0, STALLED_SHOWN).map((i) => itemNode(i, "stalled"));
     const rest = plan.stalled.slice(STALLED_SHOWN);
     return h("li", { class: "ws-focus ws-focus-stalled" },
       h("div", { class: "group ws-focus-head", text: l.stalled(plan.stalled_total || plan.stalled.length) }),
       h("ul", { class: "ws-focus-list" }, ...head),
       rest.length ? h("details", { class: "ws-focus-stalled-more" },
         h("summary", { class: "dim", text: l.stalled_more(rest.length) }),
-        h("ul", { class: "ws-focus-list" }, ...rest.map(itemNode))) : null);
+        h("ul", { class: "ws-focus-list" }, ...rest.map((i) => itemNode(i, "stalled")))) : null);
   }
 
   // Waiting-for entries whose follow-up date has not come; the due ones are already ranked above.
@@ -352,15 +362,19 @@ window.ConsoleFocusWorkspace = (() => {
     const l = L();
     return h("li", { class: "ws-focus ws-focus-waiting" },
       h("div", { class: "group ws-focus-head", text: l.waiting }),
-      h("ul", { class: "ws-focus-list" }, ...waiting.map((w) => h("li", { class: "ws-focus-item" },
-        h("div", { class: "ws-focus-text", text: plain(w.who ? `${w.who} / ${w.what}` : w.what) }),
+      h("ul", { class: "ws-focus-list" }, ...waiting.map((w) => [w, tellAbout(w, "waiting", w.who ? `${w.who} / ${w.what}` : w.what)]).map(([w, task]) => h("li", { class: "ws-focus-item" },
+        h("div", { class: "ws-focus-text", text: task.label }),
         h("div", { class: "ws-focus-meta" },
           h("button", { type: "button", class: "linkish dim ws-focus-path", title: l.open_hint,
             onclick: () => window.ConsoleWorkspace.open(w.path), text: w.path }),
           w.since ? h("span", { class: "tag", text: l.since(w.since) }) : null,
           w.due ? h("span", { class: "tag", text: l.nudge(w.due) }) : null),
-        h("div", { class: "ws-focus-actions" }, noteButton(w))))));
+        h("div", { class: "ws-focus-actions" }, window.ConsoleTaskTell.button(task), noteButton(w)),
+        window.ConsoleTaskTell.form(task)))));
   }
 
-  return { planCard, tasksCard, stalledCard, waitingCard, load };
+  // What the person told the AI about tasks, also when nothing is left to rank.
+  const toldCard = () => window.ConsoleTaskTell.card();
+
+  return { planCard, toldCard, tasksCard, stalledCard, waitingCard, load };
 })();

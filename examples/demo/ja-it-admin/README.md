@@ -101,6 +101,10 @@ remaining rows and find the sign-in guide. Compare the AI drafting action with
 the preparation offered for an owner decision and a pending reply. Change the
 guide's date and check that Ebi Workspace shows the same date on the original row.
 
+With the Ebi Workspace plugin installed, open 🎯 今やること and press 🤖 AIに伝える on a
+task. Write これは私の仕事ではないので外して and send it. With a runner connected, the AI
+updates the notes and its answer appears under 🤖 AIに伝えたこと above the list.
+
 ## Kanban preview
 
 Turn on カンバン表示 in 開発プレビュー. Open 更新順 and choose カンバン.

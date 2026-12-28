@@ -30,7 +30,12 @@ class WorkspaceRoutes:
         return web.json_response(await asyncio.to_thread(self.server.workspace.snapshot))
 
     async def plan(self, request: web.Request) -> web.Response:
-        """Workspace next actions ranked by the plugin's goodmorning scoring (Focus view)."""
+        """Workspace next actions ranked by the plugin's goodmorning scoring (Focus view).
+
+        ``fresh=1``: an agent has just written the notes, so the cached ranking is dropped.
+        """
+        if request.query.get("fresh") == "1":
+            self.server.workspace_plan.invalidate()
         return web.json_response(await asyncio.to_thread(self.server.workspace_plan.read))
 
     async def context(self, request: web.Request) -> web.Response:

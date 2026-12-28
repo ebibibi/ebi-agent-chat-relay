@@ -270,3 +270,46 @@ async def test_long_words_with_images_keep_the_words_whole_in_a_file(
     await settle(env.host)
     prompt = env.runs[-1].prompt
     assert "message.txt" in prompt and f"]({url})" in prompt
+
+
+async def test_a_task_is_told_from_the_list_with_its_own_brief(env, notes, tmp_path, monkeypatch):
+    _setup(env, notes, tmp_path, monkeypatch)
+    body = {
+        "path": "02_Contexts/Work/Client/Website/status.md",
+        "text": "Not my job, take it off my list",
+        "about": "Submit the report",
+        "task": True,
+    }
+    started = await env.client.post(ASK, headers=WRITE, json=body)
+    assert started.status == 201
+    item = (await started.json())["item"]
+    # Every project has a status.md, so the thread is named after the project.
+    assert item["title"] == "🤖 Website: Not my job, take it off my list"
+    assert item["workspace_path"] == "Work/Client/Website"
+    await settle(env.host)
+    prompt = env.runs[-1].prompt
+    assert "[NOTE CONTEXT]" in prompt and '"Submit the report"' in prompt
+    assert "[TASK CONTEXT]" in prompt and "They read the quoted task in" in prompt
+    assert "Do not mark it done" in prompt
+
+    # A stalled project may have no task at all: the project is what the words are about.
+    del body["about"]
+    assert (await env.client.post(ASK, headers=WRITE, json=body)).status == 201
+    await settle(env.host)
+    assert "They read this project, which has no next action, in" in env.runs[-1].prompt
+
+    # Asked from the note itself, or with anything but true, nothing is added.
+    assert (await env.client.post(ASK, headers=WRITE, json={**body, "task": "yes"})).status == 201
+    await settle(env.host)
+    assert "[TASK CONTEXT]" not in env.runs[-1].prompt
+
+
+async def test_a_fresh_plan_is_not_answered_from_the_cache(env, notes, tmp_path, monkeypatch):
+    _setup(env, notes, tmp_path, monkeypatch)
+    dropped: list[bool] = []
+    monkeypatch.setattr(env.console.workspace_plan, "invalidate", lambda: dropped.append(True))
+    plan = "/console/api/workspace/plan"
+    assert (await env.client.get(plan, headers=AUTH)).status == 200
+    assert dropped == []
+    assert (await env.client.get(plan, headers=AUTH, params={"fresh": "1"})).status == 200
+    assert dropped == [True]
