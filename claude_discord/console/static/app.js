@@ -798,7 +798,6 @@ function renderNav() {
     window.ConsolePush ? window.ConsolePush.nav() : null,
     $("list-updates"),
     $("single-key").closest("label"),
-    $("key-help-label").parentElement,
     window.ConsoleSwitches.nav(),
     window.ConsoleDevPreview ? window.ConsoleDevPreview.nav() : null,
     $("social-settings"),
