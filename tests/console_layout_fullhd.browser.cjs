@@ -94,12 +94,14 @@ test('the menu folds away, is remembered, and ☰ brings it back', async (t) => 
   assert.deepEqual(errors, []);
 });
 
-test('phone: no fold button, ☰ still opens the drawer', async (t) => {
+test('phone: ☰ still opens the drawer, the fold button closes it without folding', async (t) => {
   const { page, errors } = await open(t, { width: 390, height: 844 },
     { isMobile: true, hasTouch: true, storage: { navCollapsed: '1' } });
-  assert.equal(await page.locator('.nav-fold').isVisible(), false);
   await page.evaluate(() => closeItem?.());
   await page.locator('#nav-toggle').click();
   assert.ok(await page.locator('#nav').evaluate(n => n.classList.contains('open')));
+  await page.locator('#nav .nav-fold').click();
+  assert.equal(await page.locator('#nav').evaluate(n => n.classList.contains('open')), false);
+  assert.equal(await page.evaluate(() => localStorage.getItem('navCollapsed')), '1');
   assert.deepEqual(errors, []);
 });
