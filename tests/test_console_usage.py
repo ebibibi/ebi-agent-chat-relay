@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 from claude_code_core.types import RateLimitInfo
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import ConsoleServer
-from claude_discord.console.usage import UsageReader, backend_entry
+from claude_discord.console.usage import (
+    CODEX_CACHE_SECONDS,
+    STALE_SECONDS,
+    UsageReader,
+    _ProbeCache,
+    backend_entry,
+)
 from claude_discord.console.work_repo import WorkItemRepository
 from tests.console_http import console_http
 
@@ -84,6 +91,31 @@ async def test_the_codex_probe_is_cached_between_polls() -> None:
     await reader.read()
     await reader.read()
     assert fetch.await_count == 1
+
+
+async def test_an_expired_probe_answer_is_shown_while_the_next_is_fetched(monkeypatch) -> None:
+    mono = 1000.0
+    monkeypatch.setattr("claude_discord.console.usage.time.monotonic", lambda: mono)
+    release, answers = asyncio.Event(), iter(["first", "second", "third"])
+    release.set()
+
+    async def fetch() -> dict:
+        await release.wait()
+        return {"answer": next(answers)}
+
+    probe = _ProbeCache("Codex", fetch)
+    assert await probe.get() == {"answer": "first"}
+    release.clear()
+    mono += CODEX_CACHE_SECONDS + 1
+    assert await probe.get() == {"answer": "first"}
+    assert await probe.get() == {"answer": "first"}
+    assert probe._running is not None
+    release.set()
+    await probe._running
+    assert await probe.get() == {"answer": "second"}
+    # Hours later the old numbers mislead, so the caller waits for new ones.
+    mono += STALE_SECONDS + 1
+    assert await probe.get() == {"answer": "third"}
 
 
 async def test_a_failed_codex_probe_is_shown_not_raised() -> None:

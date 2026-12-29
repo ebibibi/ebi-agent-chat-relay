@@ -77,7 +77,7 @@ the longer window expired. When the wait ended, every operation behind it was
 lost. A `push` event has no duration guess: it exists only after the merge and
 starts the consumers immediately.
 
-User-attributed merges would normally also repeat CI and CodeQL on `main`,
-doubling load on the single-capacity self-hosted pool. Those expensive checks
-now run on pull requests and schedules only. The lightweight post-merge control
-plane runs on `ubuntu-latest`.
+User-attributed merges would normally also repeat CI and CodeQL on `main`, right
+after the pull request passed them. Those expensive checks now run on pull
+requests and schedules only. Every job, including the lightweight post-merge
+control plane, runs on a GitHub-hosted runner.

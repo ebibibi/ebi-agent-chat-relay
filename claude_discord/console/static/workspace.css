@@ -58,6 +58,14 @@
 .ws-focus-plan details { padding:8px 14px; }
 .ws-focus-plan summary { cursor:pointer; font-weight:600; }
 .ws-focus-plan-body { margin-top:6px; font-size:13px; overflow-wrap:anywhere; }
+.ws-tell { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+.ws-tell.dropping .ws-tell-text { border-color:var(--accent); }
+.ws-tell-text { width:100%; box-sizing:border-box; min-height:4.5em; max-height:35vh; resize:vertical; padding:8px; font:inherit; font-size:15px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; }
+.ws-tell-actions { display:flex; gap:6px; justify-content:flex-end; align-items:center; }
+.ws-told-task { font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ws-told-state { font-size:12px; margin-top:4px; }
+.ws-told-state.asked { color:var(--me); }
+.ws-told-answer { margin-top:4px; padding:6px 10px; border-left:3px solid var(--line); white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; }
 .linkish { background:none; border:0; padding:0; color:inherit; cursor:pointer; text-decoration:underline dotted; font:inherit; }
 
 /* Workspace binding badge and picker (wsbind.js) */

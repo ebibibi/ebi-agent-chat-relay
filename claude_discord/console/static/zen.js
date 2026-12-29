@@ -6,7 +6,11 @@
 // or skipping moves straight to the next thread, so no list is ever picked from. A thread
 // that starts needing you while the queue runs — a new question, an agent that came back
 // after a reply — joins its end; an emptied queue says so and keeps watching.
-// Loaded before app.js, which calls bar() from renderDetail(), paint() from render(),
+// "goals": a goal session (#2517), a conversation about the goals themselves. It goes further
+// than "one": the thread's own controls are hidden as well and other threads make no sound.
+// The mode follows from the thread's tag, not from the tap that opened it, so a reload or
+// another device shows the same quiet screen. Leaving it holds until another thread is opened.
+// Loaded before app.js, which calls follow() at the start of render(), bar() from renderDetail(), paint() from render(),
 // onBoard() from refresh(), sent() after a reply, onClose() from closeItem() and escape() for Esc.
 "use strict";
 
@@ -14,7 +18,9 @@ window.ConsoleZen = (() => {
   // A thread handled in this run comes back only once the conversation moved on after it,
   // and not merely because our own reply landed a moment later.
   const SETTLE_MS = 15_000;
-  let mode = null; // null | "one" | "queue"
+  const SESSION = "goal-session";
+  let mode = null; // null | "one" | "queue" | "goals"
+  let left = null; // the goal session whose quiet screen was left while it stays open
   let order = []; // item ids in the order they joined the queue
   const handled = new Map(); // id -> ms when it was sent, finished or skipped
   let total = 0;
@@ -28,6 +34,8 @@ window.ConsoleZen = (() => {
     zen: "🎯 集中", zen_hint: "このスレッドだけを表示する（z）",
     start: (n) => `🔁 連続で片付ける（${n}）`, start_hint: "今やることを1件ずつ全画面で出し、送信したら次へ進みます",
     none: "いま片付けられるものはありません",
+    goals: "🧭 目標とじっくり向き合う", goals_note: "ここでは、ほかの作業を始めません",
+    goals_back: "通常の画面", goals_done: "✅ この時間を終える", goals_done_hint: "この会話を完了にして、目標の画面へ戻る",
   } : {
     one: "🎯 Focus mode", queue: "🔁 Work through", exit: "✕ Exit", exit_hint: "Back to the full console (Esc)",
     skip: "⏭ Skip", skip_hint: "Leave this for later and go to the next one (n)", position: (i, n) => `${i} / ${n}`,
@@ -36,6 +44,8 @@ window.ConsoleZen = (() => {
     zen: "🎯 Focus", zen_hint: "Show only this thread (z)",
     start: (n) => `🔁 Work through (${n})`, start_hint: "Show what needs you one thread at a time; sending moves to the next",
     none: "Nothing to work through right now",
+    goals: "🧭 Time with your goals", goals_note: "No other work starts here",
+    goals_back: "Full console", goals_done: "✅ End this session", goals_done_hint: "Mark this conversation done and go back to Goals",
   };
 
   const F = () => window.ConsoleFocus;
@@ -55,6 +65,7 @@ window.ConsoleZen = (() => {
   function apply() {
     document.body.classList.toggle("zen", mode !== null);
     document.body.classList.toggle("zen-queue", mode === "queue");
+    document.body.classList.toggle("zen-goals", mode === "goals");
     renderEmpty();
   }
 
@@ -65,7 +76,21 @@ window.ConsoleZen = (() => {
     render();
   }
 
+  const isSession = (i) => Boolean(i) && i.bucket !== "done" && (i.tags || []).includes(SESSION);
+
+  // Before each render: an open goal session gets its quiet screen, anything else loses it.
+  function follow() {
+    if (window.ConsoleSolo?.active()) return;
+    if (left !== state.open) left = null;
+    const item = state.byId.get(state.open);
+    if (state.open && !item) return; // just opened: not on the board yet
+    const session = isSession(item);
+    if (mode === "goals" && !session) { mode = null; apply(); }
+    else if (!mode && session && !left) { mode = "goals"; $("nav").classList.remove("open"); apply(); }
+  }
+
   function exit() {
+    if (mode === "goals") left = state.open;
     mode = null;
     order = [];
     handled.clear();
@@ -120,7 +145,7 @@ window.ConsoleZen = (() => {
   // closeItem(): leaving a thread in a queue (finish, the ← button) moves on to the next
   // one; leaving it in single-thread focus ends the mode. True when the queue took over.
   function onClose(id) {
-    if (mode === "one") { mode = null; apply(); return false; }
+    if (mode === "one" || mode === "goals") { mode = null; apply(); return false; }
     if (mode !== "queue") return false;
     done(id);
     advance();
@@ -146,7 +171,11 @@ window.ConsoleZen = (() => {
   function toggle() {
     if (window.ConsoleSolo?.active()) return;
     if (mode) { exit(); return; }
-    if (state.open) enter("one");
+    if (state.open) enterFor(state.byId.get(state.open));
+  }
+  function enterFor(item) {
+    left = null;
+    enter(isSession(item) ? "goals" : "one");
   }
 
   // The strip at the top of the detail pane while a mode is on (re-inserted after each rebuild).
@@ -154,6 +183,20 @@ window.ConsoleZen = (() => {
     const old = pane.querySelector(":scope > .zen-bar");
     if (!mode) { if (old) old.remove(); return; }
     const t = L();
+    if (mode === "goals") {
+      const item = state.byId.get(state.open);
+      const node = h("div", { class: "zen-bar", role: "toolbar" },
+        h("span", { class: "zen-title", text: t.goals }), h("span", { class: "dim zen-goals-note", text: t.goals_note }),
+        h("span", { class: "zen-gap" }),
+        // A running answer is waited for, not cut off.
+        item && !item.running && !item.queued ? h("button", { type: "button", class: "btn zen-done", title: t.goals_done_hint,
+          // No TODO hand-over to check: this conversation started none.
+          onclick: () => window.ConsoleFinish.finish(item.id, { reviewed: true }), text: t.goals_done }) : null,
+        h("button", { type: "button", class: "btn zen-exit", title: t.exit_hint, "aria-label": t.goals_back, onclick: exit },
+          "✕", h("span", { class: "zen-exit-label", text: ` ${t.goals_back}` })));
+      if (old) old.replaceWith(node); else pane.prepend(node);
+      return;
+    }
     const parts = [h("span", { class: "zen-title", text: mode === "queue" ? t.queue : t.one })];
     if (mode === "queue") {
       // Where we are: the open thread counts as the one in hand, not as one left.
@@ -193,7 +236,7 @@ window.ConsoleZen = (() => {
     if (mode || window.ConsoleSolo?.active()) return null;
     return h("button", { type: "button", class: "btn d-zen", title: L().zen_hint, onclick: () => {
       if (state.open !== item.id) openItem(item.id);
-      enter("one");
+      enterFor(item);
     }, text: L().zen });
   }
 
@@ -205,5 +248,5 @@ window.ConsoleZen = (() => {
   }
 
   const active = () => mode;
-  return { active, start, skip, sent, onClose, onBoard, escape, toggle, bar, button, startButton, paint: renderEmpty };
+  return { active, follow, start, skip, sent, onClose, onBoard, escape, toggle, bar, button, startButton, paint: renderEmpty };
 })();

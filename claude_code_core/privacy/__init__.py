@@ -25,10 +25,21 @@ from .gateway import GuardOutcome, PrivacyGateway, get_gateway, reset_gateway_ca
 from .inspector import InspectionResult, LocalLlmInspector, Suspect
 from .mapping import MappingStore
 from .rules import AnonymizationRules, Category, Matcher, RulesError
+from .session import (
+    AnonymizationAvailability,
+    AnonymizationRefusedError,
+    AnonymizedLaunch,
+    anonymization_availability,
+    anonymization_refusal,
+    anonymized_launch,
+)
 
 __all__ = [
+    "AnonymizationAvailability",
+    "AnonymizationRefusedError",
     "AnonymizationResult",
     "AnonymizationRules",
+    "AnonymizedLaunch",
     "Anonymizer",
     "AnonymizingBackend",
     "AnswerabilityJudge",
@@ -47,6 +58,9 @@ __all__ = [
     "Replacement",
     "RulesError",
     "Suspect",
+    "anonymization_availability",
+    "anonymization_refusal",
+    "anonymized_launch",
     "get_gateway",
     "get_judge",
     "reset_gateway_cache",

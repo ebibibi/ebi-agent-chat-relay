@@ -4,7 +4,8 @@
   session working directory when that still exists, so ``gh pr checks 12``
   resolves the repository the session is working in. 201 when created, 200 with
   the live wait when the same thread already waits on the same argv, 400 / 429.
-- ``GET /api/waits[?thread_id=N]``: active waits.
+- ``GET /api/waits[?thread_id=N][&status=undeliverable]``: active waits, or the
+  finished ones whose result never reached a conversation (``delivery_error`` says why).
 - ``DELETE /api/waits/{id}[?thread_id=N]``: cancel; with ``thread_id`` only if
   that thread owns it. 200 / 404.
 """
@@ -17,7 +18,7 @@ from typing import TYPE_CHECKING
 
 from aiohttp import web
 
-from ..database.wait_repo import WaitLimitError
+from ..database.wait_repo import STATUS_ACTIVE, STATUS_UNDELIVERABLE, WaitLimitError
 from ..waits import WaitSpecError, contained_cwd, parse_wait_spec
 from .request_data import read_json
 
@@ -71,7 +72,15 @@ async def handle_list_waits(request: web.Request, repo: WaitRepository) -> web.R
     thread_id, err = _optional_thread_id(request)
     if err is not None:
         return err
-    waits = await repo.list_active(thread_id=thread_id)
+    status = request.query.get("status") or STATUS_ACTIVE
+    if status == STATUS_ACTIVE:
+        waits = await repo.list_active(thread_id=thread_id)
+    elif status == STATUS_UNDELIVERABLE:
+        waits = await repo.list_undeliverable(thread_id=thread_id)
+    else:
+        return web.json_response(
+            {"error": f"status must be {STATUS_ACTIVE} or {STATUS_UNDELIVERABLE}"}, status=400
+        )
     return web.json_response({"waits": [w.to_dict() for w in waits]})
 
 

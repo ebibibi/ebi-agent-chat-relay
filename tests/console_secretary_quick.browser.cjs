@@ -31,7 +31,7 @@ const secretary = {
 const longText = ['First line of the report.', 'Second line.', 'Third.', 'Fourth.', 'Fifth.', 'Sixth line is cut.'].join('\n');
 const goals = {goals: [{id: 'g12345678', title: 'Ship the AD check', state: 'active', tasks: {open: 5, list: [
   {path: 'P/ad', line: 9, text: '🧑 Approve', role: 'owner', window: 'overdue', revision: 'r1', name: 'ad'},
-  {path: 'P/ad', line: 10, text: '⏳ Reply', role: 'waiting', window: 'week', revision: 'r1', name: 'ad'},
+  {path: 'P/ad', file: 'status.md', line: 10, text: '⏳ Reply <!-- ccdb:t77 -->', role: 'waiting', window: 'week', revision: 'r1', name: 'ad'},
   {path: 'P/ad', line: 11, text: '🤖 Outline', role: 'ai', window: 'today', revision: 'r1', name: 'ad'},
   {path: 'P/ad', line: 12, text: 'Write the sales page', revision: 'r1', thread: null, name: 'ad'},
   {path: 'P/ad', line: 13, text: 'Already running', revision: 'r1', thread: 't9', name: 'ad'}]}}]};
@@ -45,7 +45,7 @@ async function open(t, {board = () => ({items, secretary}), onDone = () => {}, f
   const calls = [];
   const snapshot = structuredClone(goals);
   await routeConsole(page, async (route, {request: req, pathname: p}) => {
-    if (req.method() !== 'GET') calls.push({method: req.method(), path: p, body: req.postDataJSON()});
+    if (req.method() !== 'GET' && !p.endsWith('/timing')) calls.push({method: req.method(), path: p, body: req.postDataJSON()});
     let data = {};
     if (p.endsWith('/board')) data = {slots: {}, places: [], views: [], ...board()};
     else if (p.endsWith('/items/t1/messages')) data = {messages: [
@@ -101,8 +101,14 @@ test('candidates, waits, stops and goal tasks are one-tap cards', {timeout: 3000
   await page.locator('.sec-idle .sq-card.sent').waitFor();
   assert.deepEqual(calls.find((c) => c.path.endsWith('/items/t3/reply')).body, {text: '続けてください。'});
 
-  // ⏸ Later: the item is snoozed until tomorrow 9:00 through the item PATCH.
-  await stops.nth(1).getByRole('button', {name: '⏸ 後回し'}).click();
+  // ⏬ Later: only the order changes; the card stays usable, not marked as handled.
+  await stops.nth(2).getByRole('button', {name: '⏬ 後回し'}).click();
+  await page.getByText('一覧の最後に回しました').waitFor();
+  assert.deepEqual(calls.find((c) => c.method === 'PATCH' && c.path.endsWith('/items/t5')).body, {later: true});
+  assert.equal(await page.locator('.sec-idle .sq-card.sent').count(), 1);
+
+  // ⏸ Hold: the item is snoozed until tomorrow 9:00 through the item PATCH.
+  await stops.nth(1).getByRole('button', {name: '⏸ 明日まで保留'}).click();
   await page.waitForFunction(() => document.querySelectorAll('.sec-idle .sq-card.sent').length === 2);
   const snooze = calls.find((c) => c.method === 'PATCH' && c.path.endsWith('/items/t4'));
   const until = new Date(snooze.body.snoozed_until);
@@ -207,4 +213,23 @@ test('going back from handoff review leaves the candidate actionable', async t =
   await page.waitForFunction(() => document.querySelector('.sec-candidates .sq-complete:enabled'));
   assert.equal(await candidate.locator('.sq-complete:enabled').count(), 1);
   assert.ok(!calls.some(c => c.path.endsWith('/done')));
+});
+
+test('a goal task that is already done can be completed or corrected in its note', {timeout: 30000}, async (t) => {
+  const {page, calls, errors} = await open(t);
+  const card = page.locator('.sec-goals-week .sq-card');
+  await card.waitFor();
+  assert.doesNotMatch(await card.innerText(), /ccdb/);
+  // Waiting or the AI's move: the person can close every task.
+  for (const block of ['overdue', 'week', 'today', 'later'])
+    assert.equal(await page.locator(`.sec-goals-${block} .sq-task-done`).count(), 1, block);
+  await card.getByRole('button', {name: '✓ 完了にする'}).click();
+  for (let n = 0; n < 50 && !calls.some((c) => c.path.endsWith('/workspace/tasks')); n += 1) await page.waitForTimeout(50);
+  const done = calls.find((c) => c.path.endsWith('/workspace/tasks'));
+  assert.deepEqual([done.method, done.body], ['PATCH', {path: 'P/ad', line: 10, revision: 'r1', done: true}]);
+
+  await card.locator('.sq-note').click();
+  await page.waitForFunction(() => location.hash === '#note/02_Contexts/P/ad/status.md');
+  await page.locator('#note-viewer').waitFor();
+  assert.deepEqual(errors, []);
 });

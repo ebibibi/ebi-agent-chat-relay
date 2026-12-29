@@ -10,6 +10,8 @@ import os
 import re
 import secrets
 import time
+from collections.abc import Hashable
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -17,11 +19,13 @@ from typing import Any
 from aiohttp import web
 
 from ..database.board_actions import ConflictError, effects_for, values_for
-from ..database.board_schema import BoardError, check_board, declaration
+from ..database.board_schema import BoardError, CheckedBoard, check_board, declaration
 from ..database.pages_repo import PageRepository
 from .board_preview import BOARDS
+from .board_slots import BoardSlots
+from .goal_inputs import Kept
 from .http_helpers import error_response as _error
-from .unchanged import signed_response
+from .unchanged import signature, signed_response
 from .vault import VaultConflictError
 
 log = logging.getLogger(__name__)
@@ -45,6 +49,18 @@ class Context:
 
     async def workspace(self):
         return await asyncio.to_thread(self.server.workspace.snapshot)
+
+    async def entries(self) -> dict[str, dict[str, Any]]:
+        """The Workspace entries by path, as the goals screen just read them. They are shared
+        with other requests: read them only."""
+        inputs = self.runtime.routes.goals.inputs
+        _, entries = await asyncio.to_thread(inputs.seen)
+        return {e["path"]: e for e in entries if e.get("path")}
+
+    async def open_tasks(self, goals: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
+        """The open tasks of each of *goals*, those of its next milestone first. Read them only."""
+        inputs = self.runtime.routes.goals.inputs
+        return await asyncio.to_thread(inputs.open_tasks, goals, today)
 
     async def note(self, path: str):
         return await asyncio.to_thread(self.server.vault.note, path)
@@ -105,6 +121,9 @@ class Runtime:
         self.providers: dict[str, Any] = {}
         self.pending: dict[str, Any] = {}
         self.counts: dict[str, int] = {}
+        #: The last board of each GET, checked and signed: most polls build the same one.
+        self.checked: dict[Hashable, Kept[tuple[CheckedBoard, str]]] = {}
+        self.shown: dict[str, Kept[dict[str, Any]]] = {}
         self.menu_slots: dict[str, dict[str, tuple[int, dict[str, Any]]]] = {}
         from .goals_board import Goals
 
@@ -170,7 +189,18 @@ class Runtime:
             log.error("Board %s placements failed", slug)
             return None
 
-    async def menu(self, pages, language: str = "en"):
+    def public(self, slug: str, language: str, slots: BoardSlots | None) -> dict[str, Any]:
+        """What the menu shows of *slots*. The built-in board answers the same dicts while
+        nothing moved, so they are turned into JSON's shape once."""
+        if slots is None:
+            return {}
+        if slug != self.builtin:
+            return slots.public()
+        kept = self.shown.setdefault(language, Kept())
+        return kept.get((slots.nodes, slots.placements), slots.public)
+
+    async def menu(self, pages, language: str = "en", *, slots: bool = True):
+        """The menu entries; without *slots* only what is known without reading a goal."""
         preview = len(self.providers) > 1 and await self.optional_boards()
         # An installed slug owns its namespace even if a push snapshot exists.
         pages = [p for p in pages if p["slug"] not in self.providers]
@@ -189,10 +219,11 @@ class Runtime:
                 # Cache only public menu data. Placement writes always read a fresh token.
                 version = int(time.monotonic() // 10)
                 cache = self.menu_slots.setdefault(slug, {})
-                if language not in cache or cache[language][0] != version:
-                    slots = await self.slots(slug, language)
-                    cache[language] = (version, slots.public() if slots else {})
-                page.update(cache[language][1])
+                if slots and (language not in cache or cache[language][0] != version):
+                    found = await self.slots(slug, language)
+                    cache[language] = (version, self.public(slug, language, found))
+                if language in cache:
+                    page.update(cache[language][1])
                 page["open_count"] = self.counts.get(slug, 0)
             except Exception:
                 log.error("Invalid slots for %s", slug)
@@ -207,6 +238,30 @@ class Runtime:
             return await self.server._page_routes.board(request)
         return await self.handle(request, request[IDENTITY])
 
+    def check(self, slug: str, key: Hashable, raw: Any) -> tuple[CheckedBoard, str | None]:
+        """*raw* as a checked board and its signature, kept while it is the same board."""
+        if slug != self.builtin:
+            # An installed provider may hand out one dict and change it in place.
+            return check_board(raw), None
+
+        def compute() -> tuple[CheckedBoard, str]:
+            board = check_board(raw)
+            return board, signature({"board": board.body})
+
+        return self.checked.setdefault(key, Kept()).get(raw, compute)
+
+    async def attention(self, request):
+        """The goals that need the person now, for the Secretary home (ADR-0051). Its actions
+        are the Goals board's own and run through that board's action route."""
+        ctx = Context(self, self.builtin, "", "ja" if request.query.get("lang") == "ja" else "en")
+        try:
+            raw = await self.providers[self.builtin].attention(ctx)
+            board, sig = self.check(self.builtin, ("attention", ctx.language), raw)
+        except Exception:
+            log.exception("Goal attention unreadable")
+            return _error("Could not read the goals", 500)
+        return signed_response({"board": board.body}, since=request.query.get("since"), sig=sig)
+
     async def handle(self, request, actor):
         slug = request.match_info["slug"]
         if not await self.available(slug):
@@ -215,9 +270,11 @@ class Runtime:
         ctx = Context(self, slug, actor, "ja" if request.query.get("lang") == "ja" else "en")
         try:
             if request.method == "GET":
-                board = check_board(await provider.board(ctx))
+                board, sig = self.check(slug, ctx.language, await provider.board(ctx))
                 self.counts[slug] = board.count
-                return signed_response({"board": board.body}, since=request.query.get("since"))
+                return signed_response(
+                    {"board": board.body}, since=request.query.get("since"), sig=sig
+                )
             ctx.data["validating"] = True
             body = await request.json()
             if not isinstance(body, dict) or set(body) - {"id", "token", "values", "scope"}:

@@ -246,6 +246,64 @@ class TestRun:
         assert "code 2" in (events[-1].error or "")
         assert "boom" in (events[-1].error or "")
 
+    async def test_denial_carries_agys_stderr_warning(self) -> None:
+        """agy 1.6 drops ``--mode auto`` to auto-deny without a sandbox, saying so on stderr."""
+        result = {
+            "event": "result",
+            "result": {
+                "conversation_id": CONVERSATION,
+                "status": "SUCCESS",
+                "response": "",
+                "denied_actions": [{"action": "command", "display_name": "Bash"}],
+            },
+        }
+        stderr = (
+            b"warning: --mode auto is not available: AppArmor restricts unprivileged user "
+            b"namespaces; continuing in the default mode.\n"
+            b"agy: no output produced\n"
+        )
+        process = StreamingProcess(
+            stdout_lines=[json.dumps(result).encode() + b"\n"], stderr=stderr
+        )
+        events = await _collect(AntigravityRunner(permission_mode="auto"), process)
+        error = events[-1].error or ""
+        assert error.startswith("warning: --mode auto is not available")
+        assert "agy denied Bash" in error
+        assert "no output produced" not in error
+
+    async def test_warning_survives_a_child_that_keeps_stderr_open(self, tmp_path: Path) -> None:
+        """Something agy started can outlive it with stderr open, so EOF may never come."""
+        result = {
+            "event": "result",
+            "result": {
+                "status": "SUCCESS",
+                "response": "",
+                "denied_actions": [{"action": "command", "display_name": "Bash"}],
+            },
+        }
+        agy = tmp_path / "agy"
+        agy.write_text(
+            "#!/bin/sh\ncat >/dev/null\n"
+            "echo 'warning: --mode auto is not available' >&2\n"
+            f"sleep 5 >/dev/null &\necho '{json.dumps(result)}'\n"
+        )
+        agy.chmod(0o755)
+        module = "claude_code_core.antigravity_runner"
+        with (
+            patch(f"{module}.STDERR_WARNING_SECONDS", 0.5),
+            patch(f"{module}.PROCESS_EXIT_TIMEOUT_SECONDS", 0.5),
+        ):
+            runner = AntigravityRunner(command=str(agy))
+            events = [event async for event in runner.run("do a thing", None)]
+        [terminal] = [event for event in events if event.is_complete]
+        assert (terminal.error or "").startswith("warning: --mode auto is not available\n")
+
+    async def test_success_does_not_wait_on_stderr(self) -> None:
+        lines = [(line + "\n").encode() for line in _lines("agy_turn_resumed.jsonl")]
+        process = StreamingProcess(stdout_lines=lines, stderr=b"warning: unrelated\n")
+        events = await _collect(AntigravityRunner(), process)
+        assert events[-1].error is None
+
 
 class TestFactory:
     def test_create_backend_builds_the_runner(self) -> None:

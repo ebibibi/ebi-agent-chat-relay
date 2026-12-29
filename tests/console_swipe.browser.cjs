@@ -11,7 +11,10 @@ test('mobile swipes go back, finish or pin a row, and open or close the menu',as
  const writes=[];
  await page.route('http://console.test/**',async route=>{
   const name=new URL(route.request().url()).pathname;
-  if(!['GET','HEAD'].includes(route.request().method()))writes.push(`${route.request().method()} ${name} ${route.request().postData()||''}`);
+  const method=route.request().method();
+  if(!['GET','HEAD'].includes(method)&&!(method==='POST'&&name==='/console/api/timing')){
+   writes.push(`${method} ${name} ${route.request().postData()||''}`);
+  }
   const asset = staticAsset(name);
   if (asset) return route.fulfill(asset);
   const data=name.endsWith('/board')?{items,slots:{},places:[]}:name.endsWith('/messages')?{messages}:/\/(commands|children|defaults)$/.test(name)?{backend:'claude',model:'opus',effort:'high',backends:['claude'],models:[],efforts:['high'],skills:[]}:{};

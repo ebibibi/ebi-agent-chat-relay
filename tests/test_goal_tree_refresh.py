@@ -43,7 +43,7 @@ def test_the_scope_lists_folders_oldest_record_first_with_their_threads():
     # Newest thread first; archived threads and the refresh itself left out.
     assert [t["id"] for t in old["threads"]] == ["b", "a"]
     assert old["threads"][1]["thread_id"] == "111"
-    assert report["folder_count"] == 3 and not report["truncated"]
+    assert report["folder_count"] == 3
 
 
 def test_a_pillar_scope_carries_its_rolled_up_milestone_and_an_unknown_node_fails():
@@ -60,21 +60,41 @@ def test_a_pillar_scope_carries_its_rolled_up_milestone_and_an_unknown_node_fail
         gr.scope(tree, {}, [], node="f:nope")
 
 
-def test_the_brief_names_the_sources_the_limits_and_fits_the_command_line():
+def test_the_brief_names_the_sources_and_the_limits():
     folders = [folder(f"Work/P{n:03}") for n in range(200)]
-    meta = {f["path"]: {"updated": "2026-01-01"} for f in folders}
-    report = gr.scope(tree_of(folders), meta, [])
-    assert report["folder_count"] == 200 and len(report["folders"]) == gr.MAX_FOLDERS
-    data = fit(report, limit=4000)
-    assert len(data.encode()) <= 4000 and json.loads(data)["truncated"] is True
-    assert len(json.loads(fit(report))["paths"]) == 200
-    text = gr.brief(report, "/vault", "02_Contexts/goals.md", data)
+    report = gr.scope(tree_of(folders), {}, [])
+    text = gr.brief(report, "/vault", "02_Contexts/goals.md", fit(report))
     assert "single-actions.md" in text and "active Workspace" in text
     assert text.startswith("[GOAL TREE REFRESH]")
     assert "the whole goal tree" in text and "02_Contexts/goals.md" in text
     for must in ("## マイルストーン", "✅", "最終更新", "/api/threads/", "ONE decision"):
         assert must in text
-    assert "No commits or pushes" in text and "list truncated" in text
+    assert "No commits or pushes" in text and "200 folder(s)" in text
+
+
+def test_every_folder_is_named_and_detail_is_what_gives_way():
+    names = [f"Work/P{n:03}" for n in range(200)]
+    items = [
+        item(f"i{n}", names[n], title="A long thread title " * 5, thread_id=str(n))
+        for n in range(200)
+    ]
+    report = gr.scope(tree_of([folder(p) for p in names], items), {}, items)
+    seen = []
+    for limit in (500_000, 60_000, 30_000, 6_000):
+        text = fit(report, limit=limit)
+        data = json.loads(text)
+        assert len(text.encode()) <= limit and "missing" not in data
+        listed = [f if isinstance(f, str) else f["path"] for f in data["folders"]]
+        assert listed == names
+        seen.append(data["detail"])
+        assert "THE LIST IS CUT" not in gr.brief(report, "/vault", None, text)
+    assert seen == ["full", "threads", "folders", "paths"]
+    # Not even the paths fit: the brief says how many are missing and where to look.
+    text = fit(report, limit=1_000)
+    data = json.loads(text)
+    assert len(text.encode()) <= 1_000 and data["missing"] == 200 - len(data["folders"]) > 0
+    brief = gr.brief(report, "/vault", None, text)
+    assert f"{data['missing']} more folder(s)" in brief and "status.md or an AGENTS.md" in brief
 
 
 def test_a_scope_of_several_folders_is_managed_and_one_folder_is_not():
@@ -108,6 +128,22 @@ def test_the_managed_brief_delegates_one_project_at_a_time_and_reviews_the_pilla
     # The parent reviews the pillar and combines every judgement call into one card.
     assert "review each pillar" in text and "missing" in text and "no longer needed" in text
     assert "ONE decision request" in text and "covers" in text
+
+
+def test_every_goal_brief_asks_a_few_questions_now_and_schedules_the_rest():
+    one = gr.scope(tree_of([folder("Work/Only")]), {}, [], node="f:Work/Only")
+    many = gr.scope(tree_of([folder("Work/A"), folder("Work/B")]), {}, [])
+    checked = {"node": None, "title": None, "total": 0, "truncated": False}
+    briefs = [
+        gr.brief(one, "/vault", None, fit(one)),
+        gr.brief(many, "/vault", None, fit(many)),
+        gr.gc.brief(checked, "/vault", "[]"),
+    ]
+    assert "MANAGER" in briefs[1] and "MANAGER" not in briefs[0]
+    for text in briefs:
+        assert f"At most {gr.gc.MAX_QUESTIONS} questions go into ONE decision request" in text
+        assert "- [ ] 🧑 <question>" in text and "📅YYYY-MM-DD" in text
+        assert "already asks" in text and "how many you scheduled" in text
 
 
 def test_the_managed_brief_reads_full_child_reports_and_applies_the_answer():

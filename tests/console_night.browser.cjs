@@ -28,7 +28,7 @@ runBrowser(async browser => {
       }
       return route.fulfill({contentType:'application/json', body:JSON.stringify({shift})});
     }
-    if (route.request().method() === 'POST') posts++;
+    if (route.request().method() === 'POST' && path !== '/console/api/timing') posts++;
     if (path === '/console/api/night') return route.fulfill({contentType:'application/json',body:JSON.stringify({template:TEMPLATE, settings})});
     return route.fulfill({contentType:'application/json',body:JSON.stringify(path.endsWith('/board')?{items:[],slots:{},places:[]}:{})});
   }, 'text/javascript');
