@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A thread keeps its project when one shell line holds several commands**: a line such as
   `git add 02_Contexts/A/B; sed -n 3p 02_Contexts/A/B/log.md` was read as one long folder name, so
   the thread was filed under the parent context `A` instead of the project `A/B`.
+- **Check connection** on the Ebi Workspace page connects a Workspace you set up after the Console
+  started, without a restart. When it cannot connect, it says why and which setting to fix. It
+  used to do nothing until the next restart (#2368).
 - **The Console no longer slows down while several conversations run.** Deciding whether a
   conversation is anonymized read every Workspace note again each time; it now reuses what was
   read until a note changes (#2634).
