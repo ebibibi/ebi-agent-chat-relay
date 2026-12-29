@@ -41,12 +41,12 @@ window.ConsoleStatusFilter = (() => {
     }
     const shown = ORDER.filter((s) => counts.has(s) || on.has(s));
     if (shown.length < 2 && !on.size) return null;
-    const chip = (active, label, title, onclick) => h("button", { type: "button", class: "chip" + (active ? " on" : ""),
-      "aria-pressed": active ? "true" : "false", title, onclick, text: label });
+    const chip = (active, label, title, onclick, name) => h("button", { type: "button", class: "chip" + (active ? " on" : ""),
+      "aria-pressed": active ? "true" : "false", title, onclick, text: label, "aria-label": name });
     return h("li", { class: "place-bar status-bar" }, h("span", { class: "dim", text: T.status_filter }),
       chip(!on.size, T.status_all, T.status_all, () => save(new Set())),
       ...shown.map((s) => chip(on.has(s), `${STATUS_ICON[s] || "·"} ${T.st[s]} ${counts.get(s) || 0}`,
-        T.st[s], () => toggle(s))));
+        T.st[s], () => toggle(s), `${T.st[s]} ${counts.get(s) || 0}`)));
   }
 
   return { ORDER, apply, bar, active: () => on.size > 0, only: (status) => on.size === 1 && on.has(status) };

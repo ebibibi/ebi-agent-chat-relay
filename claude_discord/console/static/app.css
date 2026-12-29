@@ -69,6 +69,7 @@ button { cursor: pointer; }
 .nav { background: var(--panel); border-right: 1px solid var(--line); padding: 12px 8px; overflow-y: auto; }
 .nav .brand { font-weight: 700; padding: 4px 10px 12px; letter-spacing: .02em; }
 /* At the bottom of the menu since ADR-0036: chosen once, rarely changed. */
+.shortcut-setting { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; }
 .language-picker { display: flex; flex-direction: column; gap: 6px; padding: 12px 10px; margin-top: 12px;
   border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); }
 .language-picker select { width: 100%; min-height: 32px; }
@@ -203,6 +204,14 @@ button.slash-now:hover { border-color: var(--accent); }
 .toast.clickable { cursor: pointer; border-color: var(--me); }
 .row .st { font-size: 15px; line-height: 20px; text-align: center; }
 .row .main { min-width: 0; }
+.row-heading { display: flex; align-items: start; }
+.row-heading .title, button.tw { padding: 0; border: 0; background: none; }
+.row-heading .title { flex: 1; text-align: start; }
+button.tw { flex: none; }
+@media (max-width: 900px) {
+  .nav:not(.open) { visibility: hidden; }
+}
+
 .row .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .meta { color: var(--dim); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px; }
 .row .side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 12px; color: var(--dim); white-space: nowrap; }
