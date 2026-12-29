@@ -12,9 +12,9 @@ after a Claude environment overlay. Provider API credentials remain available;
 the local control-plane secret is injected explicitly. This limits accidental
 credential exposure through environment dumps; it is not a filesystem sandbox.
 
-Three more relay-owned secrets are stripped: the console's sign-in secret
-(`CCDB_CONSOLE_OIDC_CLIENT_SECRET`), the write URL some deployments keep
-beside the Teams queue (`CCDB_TEAMS_QUEUE_URL_ADD`) and the key of the optional
+These relay-owned secrets are stripped too: the Console's sign-in secrets
+(`CCDB_CONSOLE_TOKEN` and `CCDB_CONSOLE_OIDC_CLIENT_SECRET`), the write URL some
+deployments keep beside the Teams queue (`CCDB_TEAMS_QUEUE_URL_ADD`) and the key of the optional
 second anonymization model (`CCDB_ANONYMIZE_REVIEWER_KEY`). Credentials an agent uses
 for its own work (cloud CLIs, provider keys) are still inherited; moving them
 behind a proxy is tracked in #1370.
