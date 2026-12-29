@@ -339,3 +339,26 @@ async def test_spacing_survives_a_reload(tmp_path: Path) -> None:
     rendered = resumed.render(text)
     assert rendered == f"{alias}、{spaced}、{alias}-alt3"
     assert resumed.names.restore(rendered) == text
+
+
+@pytest.mark.parametrize("sent_before", [False, True])
+async def test_a_family_name_on_its_own_is_still_recognised_in_both_spellings(
+    sent_before: bool,
+) -> None:
+    names = ["諸星あかり", "諸星 あかり", "諸星 健太"]
+    text = "諸星あかり、諸星 あかり、諸星 健太、諸星さん"
+    earlier = names[:2] if sent_before else []
+    conversation = make_conversation(ListDetector(dict.fromkeys(names, "person")))
+    out = []
+    for message in [*earlier, text]:
+        await conversation.inspect([message])
+        out.append(conversation.render(message))
+    compact, spaced, other, alone = out[-1].split("、")
+    family, given = spaced.split(" ")
+    assert compact == family + given
+    assert other.split(" ")[0] == family
+    assert alone == family + "さん"
+    assert conversation.names.restore(out[-1]) == text
+    # What was sent before is still written the way it was sent, with one number.
+    assert all(re.fullmatch(r"person-001(-alt2)?", alias) for alias in out[:-1])
+    assert [conversation.render(name) for name in earlier] == out[:-1]

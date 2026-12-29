@@ -50,6 +50,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ccdb anonymize status` and the Console no longer call a half-finished detector installation
   ready. They say that it is incomplete and to run `ccdb anonymize install` again.
   Contributed by @ivan-magda (#2638, #2624).
+- **Anonymization keeps a Japanese name's number when only its spacing changes**: `諸星 あかり` after
+  `諸星あかり` is now written `person-001-alt2` instead of getting new numbers, and the spaced form is
+  hidden even if the detector misses it. Names with a family or given name of one character
+  (`林 太郎`) still get separate numbers. Contributed by @ivan-magda (#2658, #2616).
 
 ## [6.1.0] - 2026-12-27
 

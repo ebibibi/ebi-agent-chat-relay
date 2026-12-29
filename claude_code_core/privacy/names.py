@@ -309,19 +309,33 @@ class NameTable:
         present = self._present(text, version)
         if not present:
             return text
-        return self._pattern(present).sub(
-            lambda m: self._written(m.group(0), present, version), text
-        )
+        whole = self._written_whole(text, present, version)
+        return self._pattern(present).sub(lambda m: self._written(m.group(0), present, whole), text)
 
-    def _written(self, name: str, present: tuple[str, ...], version: int | None) -> str:
+    def _written_whole(
+        self, text: str, present: tuple[str, ...], version: int | None
+    ) -> frozenset[str]:
+        """The full names in ``text`` that keep the one alias shared by their spellings.
+
+        Not where a half also stands outside them, as in ``諸星あかりと諸星さん``: two
+        aliases then show that the family name is the same.
+        """
+        last = self.version if version is None else version
+        linked = tuple(p for p in present if p in self._unsplit and self._unsplit[p] <= last)
+        if not linked:
+            return frozenset()
+        rest = self._pattern(linked).sub("\0", text)
+        alone = [p for p in present if p in rest and self._categories[p] == Category.PERSON]
+        return frozenset(name for name in linked if not any(half in name for half in alone))
+
+    def _written(self, name: str, present: tuple[str, ...], whole: frozenset[str]) -> str:
         """The alias of ``name``; of a full name, one alias for each half.
 
         ``Haruto Nishikigi`` next to ``Nishikigi`` then shares an alias with it, as
         two people of one family do in the original. Nobody is merged by a guess.
         """
         alias = self._known.get(name, name)
-        linked = self._unsplit.get(name)
-        if linked is not None and (version is None or version >= linked):
+        if name in whole:
             return alias
         if self._categories.get(name) not in (Category.PERSON, Category.ORG):
             return alias
