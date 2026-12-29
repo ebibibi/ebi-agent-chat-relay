@@ -19,7 +19,7 @@ No necesitas ser colaborador ni pedir permiso para corregir un error, añadir un
 | 2. Rama | Bifurca y crea una rama desde `main` (nombres más abajo) | Tú |
 | 3. Pull request | Ábrela hacia `main` con `Closes #<issue>` en la descripción. La plantilla enumera las comprobaciones | Tú |
 | 4. Aprobación de CI | Los flujos de bifurcaciones esperan aprobación de un responsable (el repositorio la exige a todo colaborador externo). Es una medida de seguridad independiente de la valoración del cambio. Si pasan varios días, comenta en la PR | Responsable del mantenimiento |
-| 5. CI | `test (3.12)` y `test (3.13)` con `ruff check`, `ruff format --check`, `pyright` y `pytest` con cobertura de ramas de al menos el 75%. También CodeQL (`Analyze`) y `require-linked-issue`. Todo debe pasar. `console-accessibility` comprueba la Console con Chromium (consulta [Comprobación de accesibilidad de la Console](#comprobación-de-accesibilidad-de-la-console)) | Automático |
+| 5. CI | `test (3.12)` y `test (3.13)` con `ruff check`, `ruff format --check`, `pyright` y `pytest` con cobertura de ramas de al menos el 75%. También CodeQL (`Analyze`), `require-linked-issue` y `console-browser`, que solo pasa cuando pasan todas las [pruebas de la Console en navegador](#pruebas-de-la-console-en-navegador) y la [comprobación de accesibilidad de la Console](#comprobación-de-accesibilidad-de-la-console). Todo debe pasar | Automático |
 | 6. Revisión | Un responsable revisa toda PR externa. Solo las del propietario se aprueban automáticamente por diseño. Es normal recibir preguntas o solicitudes de cambios | Responsable del mantenimiento |
 | 7. Fusión | Fusión en un solo commit en `main` | Responsable del mantenimiento |
 | 8. Publicación | Si hay una PR de incremento abierta, las fusiones que cumplen los requisitos se publican juntas en un parche automático (consulta [Versionado](#versionado)). Nunca subas tú la versión | Automático |
@@ -47,7 +47,7 @@ main (always releasable)
    ```
 4. **Realiza tus cambios** — Escribe código y añade pruebas
 5. **Sube** tu rama y **abre una PR** hacia `main` con `Closes #<issue>` en la descripción
-6. **Se ejecuta la CI** tras la aprobación de un responsable. Pruebas, lint y tipos en Python 3.12/3.13, además del análisis de seguridad de CodeQL
+6. **Se ejecuta la CI** tras la aprobación de un responsable. Pruebas, lint y tipos en Python 3.12/3.13, además de las pruebas de la Console en navegador y el análisis de seguridad de CodeQL
 7. Una vez superada la CI y revisada la PR, se **fusiona en main como un solo commit**
 
 ### Nombres de ramas

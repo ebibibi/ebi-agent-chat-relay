@@ -19,7 +19,7 @@ Pour corriger un bogue, ajouter un test, rectifier la documentation ou proposer 
 | 2. Branche | Créez un fork, puis une branche depuis `main` (noms ci-dessous) | Vous |
 | 3. Pull request | Ouvrez-la vers `main` avec `Closes #<issue>` dans la description. Le modèle énumère les contrôles | Vous |
 | 4. Autorisation de la CI | Les workflows issus de forks attendent l’accord d’un responsable pour chaque contributeur externe. Cette précaution de sécurité ne préjuge pas de votre travail. Au-delà de quelques jours, laissez un commentaire sur la pull request | Responsable |
-| 5. CI | Sur `test (3.12)` et `test (3.13)`, exécution de `ruff check`, `ruff format --check`, `pyright` et `pytest` avec au moins 75 % de couverture des branches. S’ajoutent CodeQL (`Analyze`) et `require-linked-issue`. Tout doit réussir. `console-accessibility` vérifie la Console avec Chromium (voir [Vérification de l’accessibilité de la Console](#vérification-de-laccessibilité-de-la-console)) | Automatique |
+| 5. CI | Sur `test (3.12)` et `test (3.13)`, exécution de `ruff check`, `ruff format --check`, `pyright` et `pytest` avec au moins 75 % de couverture des branches. S’ajoutent CodeQL (`Analyze`), `require-linked-issue` et `console-browser`, qui ne réussit que si tous les [tests de la Console dans le navigateur](#tests-de-la-console-dans-le-navigateur) et la [vérification de l’accessibilité de la Console](#vérification-de-laccessibilité-de-la-console) réussissent. Tout doit réussir | Automatique |
 | 6. Revue | Un responsable examine chaque pull request externe. L’approbation automatique est volontairement réservée aux PR du propriétaire. Attendez-vous à des questions ou demandes de modification | Responsable |
 | 7. Fusion | Fusion en un seul commit dans `main` | Responsable |
 | 8. Publication | Quand une PR d’incrément est ouverte, les fusions admissibles sont publiées ensemble dans une même version corrective automatique (voir [Gestion des versions](#versioning)). Vous ne modifiez jamais la version | Automatique |
@@ -47,7 +47,7 @@ main (always releasable)
    ```
 4. **Apportez vos changements** en écrivant le code et les tests.
 5. **Poussez** votre branche et **ouvrez une PR** vers `main` avec `Closes #<issue>` dans la description.
-6. **La CI démarre** après accord d’un responsable. Tests, analyse statique et vérification des types sur Python 3.12 et 3.13, plus analyse de sécurité CodeQL.
+6. **La CI démarre** après accord d’un responsable. Tests, analyse statique et vérification des types sur Python 3.12 et 3.13, plus tests de la Console dans le navigateur et analyse de sécurité CodeQL.
 7. Après réussite de la CI et revue, la PR est **fusionnée dans main en un seul commit**.
 
 ### Noms de branches

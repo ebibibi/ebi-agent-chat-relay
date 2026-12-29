@@ -19,7 +19,7 @@
 | 2. 브랜치 | 포크 후 `main`에서 분기합니다(이름은 아래 참조). | 기여자 |
 | 3. 풀 리퀘스트 | `main` 대상으로 열고 설명에 `Closes #<issue>`을 넣습니다. 템플릿에 검사 목록이 있습니다. | 기여자 |
 | 4. CI 승인 | 포크에서 시작한 워크플로는 관리자 승인을 기다립니다(모든 외부 기여자에게 필요). 변경에 대한 판단이 아닌 안전 절차입니다. 며칠 이상 기다렸다면 풀 리퀘스트에 댓글을 남기세요. | 관리자 |
-| 5. CI | `test (3.12)` 및 `test (3.13)`에서 `ruff check`, `ruff format --check`, `pyright`, `pytest`(분기 커버리지 75% 이상)를 실행합니다. CodeQL(`Analyze`)과 `require-linked-issue`도 모두 통과해야 합니다. `console-accessibility`는 Chromium으로 Console을 검사합니다([Console 접근성 검사](#console-접근성-검사) 참조). | 자동 |
+| 5. CI | `test (3.12)` 및 `test (3.13)`에서 `ruff check`, `ruff format --check`, `pyright`, `pytest`(분기 커버리지 75% 이상)를 실행합니다. CodeQL(`Analyze`), `require-linked-issue`, `console-browser`도 실행합니다. `console-browser`는 모든 [Console 브라우저 테스트](#console-브라우저-테스트)와 [Console 접근성 검사](#console-접근성-검사)가 통과해야만 통과합니다. 모든 검사를 통과해야 합니다. | 자동 |
 | 6. 검토 | 관리자가 모든 외부 풀 리퀘스트를 검토합니다. 소유자 PR만 자동 승인되도록 설계했습니다. 질문이나 변경 요청이 있을 수 있습니다. | 관리자 |
 | 7. 병합 | `main`에 스쿼시 병합합니다. | 관리자 |
 | 8. 출시 | 버전 변경 PR이 열려 있으면 대상 병합을 한 번의 자동 패치 출시에 포함합니다([버전 관리](#버전-관리) 참조). 직접 버전을 올리지 않습니다. | 자동 |
@@ -47,7 +47,7 @@ main (always releasable)
    ```
 4. **변경을 적용**합니다. 코드를 작성하고 테스트를 추가합니다.
 5. 브랜치를 **푸시**하고 설명에 `Closes #<issue>`을 넣어 `main` 대상 **PR을 엽니다**.
-6. 관리자가 실행을 승인하면 **CI가 실행**됩니다. Python 3.12/3.13 테스트, 린트, 타입 검사 및 CodeQL 보안 분석을 수행합니다.
+6. 관리자가 실행을 승인하면 **CI가 실행**됩니다. Python 3.12/3.13 테스트, 린트, 타입 검사와 Console 브라우저 테스트, CodeQL 보안 분석을 수행합니다.
 7. CI 통과와 PR 검토 후 **main에 스쿼시 병합**됩니다.
 
 ### 브랜치 이름 규칙

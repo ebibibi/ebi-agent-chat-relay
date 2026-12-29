@@ -19,7 +19,7 @@
 | 2. 分支 | Fork 后从 `main` 建分支（命名见下文） | 你 |
 | 3. 拉取请求 | 向 `main` 提交，描述中写 `Closes #<issue>`。模板列出了检查项 | 你 |
 | 4. 批准 CI | Fork 的工作流须等维护者批准（所有外部贡献者均需批准）。这是安全措施，与改动评价无关。若等待超过几天请在 PR 留言 | 维护者 |
-| 5. CI | `test (3.12)` 和 `test (3.13)` 上运行 `ruff check`、`ruff format --check`、`pyright` 和 `pytest`，分支覆盖率至少 75%。另有 CodeQL（`Analyze`）和 `require-linked-issue`。必须全部通过。`console-accessibility` 使用 Chromium 检查 Console（见 [Console 无障碍检查](#console-无障碍检查)） | 自动 |
+| 5. CI | `test (3.12)` 和 `test (3.13)` 上运行 `ruff check`、`ruff format --check`、`pyright` 和 `pytest`，分支覆盖率至少 75%。另有 CodeQL（`Analyze`）、`require-linked-issue` 和 `console-browser`；只有所有 [Console 浏览器测试](#console-浏览器测试)和 [Console 无障碍检查](#console-无障碍检查)都通过时，`console-browser` 才会通过。必须全部通过 | 自动 |
 | 6. 审查 | 每个外部 PR 都由维护者审查。仅所有者的 PR 自动批准，这是有意设计。可能会有问题或修改请求 | 维护者 |
 | 7. 合并 | 压缩合并到 `main` | 维护者 |
 | 8. 发布 | 有升版 PR 处于打开状态时，符合条件的合并会一起自动发布为一个补丁版本（见[版本管理](#版本管理)）。无需自行升版 | 自动 |
@@ -47,7 +47,7 @@ main (always releasable)
    ```
 4. **进行改动**，编写代码并添加测试
 5. **推送**分支并向 `main` **提交 PR**，描述中写 `Closes #<issue>`
-6. 维护者批准后 **CI 运行**，在 Python 3.12/3.13 进行测试、静态检查和类型检查，另有 CodeQL 安全扫描
+6. 维护者批准后 **CI 运行**，在 Python 3.12/3.13 进行测试、静态检查和类型检查，另有 Console 浏览器测试和 CodeQL 安全扫描
 7. CI 通过且 PR 经审查后，**压缩合并到 main**
 
 ### 分支命名
