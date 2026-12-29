@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import re
+from pathlib import Path
 
 import pytest
 
@@ -295,3 +296,46 @@ async def test_names_of_systems_are_found_by_the_words_before_them():
 async def test_a_piece_of_an_ordinary_word_is_not_a_name():
     _, (out,) = await sent("情シスに連絡", reported={"シス": "org"})
     assert out == "情シスに連絡"
+
+
+@pytest.mark.parametrize("separate", [False, True])
+@pytest.mark.parametrize("detected", [False, True])
+async def test_spacing_keeps_one_alias_number_for_an_unsplit_name(
+    separate: bool, detected: bool
+) -> None:
+    compact = "諸星あかり"
+    forms = [compact, "諸星 あかり", "諸星　あかり"]
+    reported = {name: "person" for name in (forms if detected else [compact])}
+    texts = forms if separate else ["、".join(forms)]
+    _, out = await sent(*texts, reported=reported)
+    rendered = "、".join(out).split("、")
+    assert re.fullmatch(r"person-\d+", rendered[0])
+    for alias in rendered[1:]:
+        assert re.fullmatch(rf"{rendered[0]}-alt\d+", alias)
+
+
+@pytest.mark.parametrize("space", [" ", "　"])
+async def test_spacing_preserves_known_family_and_given_aliases(space: str) -> None:
+    spaced = f"諸星{space}あかり"
+    _, (first, second, third) = await sent(
+        spaced, "諸星あかり", "諸星さん", reported={spaced: "person", "諸星あかり": "person"}
+    )
+    family, given = first.split(space)
+    assert second == family + given
+    assert third == family + "さん"
+
+
+async def test_spacing_survives_a_reload(tmp_path: Path) -> None:
+    detector = ListDetector({"諸星あかり": "person", "諸星 あかり": "person"})
+    conversation = make_conversation(detector, tmp_path)
+    await conversation.inspect(["諸星あかり"])
+    alias = conversation.render("諸星あかり")
+    await conversation.inspect(["諸星 あかり"])
+    spaced = conversation.render("諸星 あかり")
+
+    resumed = make_conversation(detector, tmp_path)
+    text = "諸星あかり、諸星 あかり、諸星　あかり"
+    await resumed.inspect([text])
+    rendered = resumed.render(text)
+    assert rendered == f"{alias}、{spaced}、{alias}-alt3"
+    assert resumed.names.restore(rendered) == text
