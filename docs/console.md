@@ -812,8 +812,11 @@ CCDB_CONSOLE_PORT=8100
 # CCDB_CONSOLE_HOST=127.0.0.1           # default; keep it on loopback behind a tunnel
 ```
 
-Install the extra (`pip install "claude-code-discord-bridge[console]"` or
-`uv add "claude-code-discord-bridge[console]"`) and restart ccdb.
+Install the extra and restart ccdb. In a clone, run `uv sync --extra console`. In your own project, run:
+
+```bash
+uv add "claude-code-discord-bridge[console] @ git+https://github.com/ebibibi/ebi-agent-chat-relay.git"
+```
 
 ### Sign in with a passkey (default)
 
@@ -1173,6 +1176,11 @@ was written in the Console meanwhile stays stored (and reappears if Discord is
 switched off again) but is not posted to the Discord thread.
 Startup refuses a configuration without Discord that nobody could reach (no Console
 ports and no Teams). Authentication and loopback binding remain unchanged.
+
+If the Console page does not open, check the log for `Ebi AI Console NOT started`. When another
+process already uses the Console port, that line names the port and the relay keeps running without
+the Console: stop the other process or set `CCDB_CONSOLE_PORT` to a free port, then restart ccdb.
+When the control-plane port (`API_PORT`) is taken, ccdb exits with the same kind of message.
 
 ## API
 
@@ -1886,11 +1894,17 @@ API: `POST /console/api/goals/tree/check` and `POST /console/api/goals/tree/refr
 
 When Ebi Workspace has been explicitly configured and contains `02_Contexts`, Console shows
 an **Ebi Workspace** navigation entry and a context/project picker. No guessed default vault
-or installed plugin cache enables this integration. Detection order:
+or installed plugin cache enables this integration. Console looks for the folder when it
+starts. If you set up the Workspace later, open **Ebi Workspace** and choose **Check
+connection**: it connects without a restart, or tells you what to fix. To switch a connected
+Console to another folder, restart it. Detection order:
 
 1. `EBI_WORKSPACE_NOTES_FOLDER` or `CLAUDE_WORKSPACE_NOTES_FOLDER` environment variable.
 2. `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder` (absolute path in the file).
 3. Those same variables in `~/.claude/settings.local.json` under `env`.
+
+**Check connection** reads the two files again. A variable in the first step comes from the
+environment Console was started with, so changing it still needs a restart.
 
 The Workspace view reads project `status.md` next actions and context `single-actions.md`,
 including nested contexts. Add, rename or check a task to update its original Markdown;
@@ -1967,9 +1981,10 @@ Console does not copy the plugin's scoring. It runs the installed plugin's
 a minute and after every Console write. The plugin is found through
 `EBI_WORKSPACE_PLUGIN_DIR` or Claude Code's `~/.claude/plugins/installed_plugins.json`;
 without it this part of Focus is simply absent (`GET /console/api/workspace/plan` answers
-`{"available": false, "reason": "plugin"}`). The stable plugin (2.3.x) has no follow-ups,
-waiting-for or lapsed deadlines, so with it Focus shows the ranking and stalled projects
-only; the plugin's 2.4 scanner adds the rest.
+`{"available": false, "reason": "plugin"}`). Follow-ups, waiting-for and lapsed deadlines
+need plugin 2.4 or later; with an older plugin Focus shows the ranking and stalled projects
+only. Console looks for the plugin when it starts and when **Check connection** connects a
+Workspace. If you install the plugin after that, restart Console.
 
 **Where a thread belongs is worked out, not asked for.** Choosing a context is not a step
 the human has to take: a new thread starts unresolved, the Console binds it in the background,
@@ -2158,6 +2173,10 @@ Console itself still has no build step and no runtime dependency.
 Authenticated API routes:
 
 - `GET /console/api/workspace` — availability and contexts/projects/tasks with revisions.
+- `POST /console/api/workspace/connect` — look for the Workspace again if none is connected. Answers
+  `{"connected": true}`, or `{"connected": false, "reason": …}` with `source` (where the folder is
+  set) and `folder` when known. `reason` is `not_configured`, `unreadable`, `not_absolute`,
+  `missing_folder` or `not_a_workspace` (no `02_Contexts`).
 - `GET /console/api/workspace/document?path=…&name=…` — a supported Workspace document.
 - `POST /console/api/workspace/tasks` — add a task (`path`, `revision`, `text`).
 - `PATCH /console/api/workspace/tasks` — edit a task (`path`, `revision`, `line`, `text`/`done`).
@@ -2190,8 +2209,9 @@ turns; the agent instruction covers that case.
 
 When no Workspace is configured, Console offers a dismissible introduction with an official
 purchase link. The menu entry remains available after dismissal. Configured installations
-show their tasks instead. The introduction makes no external requests until the user opens
-the sales link; it does not install or buy anything automatically.
+show their tasks instead. If you already have Ebi Workspace, set it up on the machine running
+Console and choose **Check connection** in the introduction. The introduction makes no external
+requests until the user opens the sales link; it does not install or buy anything automatically.
 
 ### Thread links
 

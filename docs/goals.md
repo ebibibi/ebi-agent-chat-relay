@@ -87,7 +87,7 @@ To check for open work after marking goals achieved, run the
 
 Existing Console goals stay in their own section. Connecting a note never copies or merges them. The remaining sections describe note-backed goals.
 
-Set up Ebi Workspace and enter the vault path to your [goals note](console.md#goals). **＋ Add goal** writes to that note. To filter by area, group goal numbers near the top of the note.
+Set up Ebi Workspace. If Console was already running, open **Ebi Workspace** and choose **Check connection**. Then enter the vault path to your [goals note](console.md#goals). **＋ Add goal** writes to that note. To filter by area, group goal numbers near the top of the note.
 Each `###` heading is one goal. **Done when**, **Due**, **Metric** and **Projects** lines are read by label.
 
 ![A goals note: each heading is a goal with Done when, Due, Metric and Projects lines](images/guide/en/note-viewer.png)

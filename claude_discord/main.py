@@ -23,6 +23,7 @@ from .bot import ClaudeDiscordBot
 from .cog_loader import load_custom_cogs
 from .deployment import DataLayout
 from .ext.entra_auth import EntraTokenVerifier
+from .listening import PortInUseError
 from .setup import parse_channel_ids, setup_bridge
 from .teams_integration import FrontendRouter, build_teams_runtime, parse_frontends
 from .utils.logger import setup_logging
@@ -274,7 +275,11 @@ async def main() -> None:
         try:
             # Start API server if configured
             if api_server is not None:
-                await api_server.start()
+                try:
+                    await api_server.start()
+                except PortInUseError as exc:
+                    # Expected when ccdb already runs: the message is enough, not a traceback.
+                    raise SystemExit(f"❌  {exc.strerror}") from exc
 
             if "teams" in enabled_frontends:
                 if (
