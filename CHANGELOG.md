@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Ask AI is no longer repeated in an open thread's header** (development preview): the
   thread already has its own reply box, so the second button only took room beside the title.
-  **Ask AI** stays in the list header and on **Alt+Q**.
+  **Ask AI** stays in the list header and on **Alt+Q**. Contributed by @hanaseleb (#2668, #2671).
 
 ### Fixed
 
