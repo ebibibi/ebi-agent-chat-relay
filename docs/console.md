@@ -160,8 +160,7 @@ The preview is off by default and applies to the whole deployment.
 
 ### Ask AI: a short question without a thread (development preview)
 
-Turn on **🧪 Development preview → Ask AI** to get an **Ask AI** button in the header and on an
-open thread. **Alt+Q** opens the same window anywhere in the Console.
+Turn on **🧪 Development preview → Ask AI** to get an **Ask AI** button in the header. **Alt+Q** opens the same window anywhere in the Console.
 
 - Ask a short question and get one answer. Follow-ups carry the last four exchanges. Nothing is
   stored: closing the window forgets it.
