@@ -54,8 +54,11 @@ button { cursor: pointer; }
 .nav button.nav-fold:hover, .nav button.nav-fold:focus-visible { color: var(--text); border-color: var(--line); background: none; }
 /* On a phone it closes the drawer (navfold.js): ✕ with a full-size tap target. */
 @media (max-width: 900px) {
-  .nav button.nav-fold { min-width: 44px; min-height: 44px; margin: -10px 0; font-size: 0; }
-  .nav button.nav-fold::before { content: "✕"; font-size: 18px; }
+  .nav button.nav-fold { position: relative; min-width: 44px; min-height: 44px; margin: -10px 0; padding: 0; font-size: 0; }
+  /* Two strokes instead of a ✕ glyph, whose ink sits off-centre in most fonts. */
+  .nav button.nav-fold::before, .nav button.nav-fold::after { content: ""; position: absolute; top: 50%; left: 50%;
+    width: 18px; height: 2px; border-radius: 1px; background: currentColor; transform: translate(-50%, -50%) rotate(45deg); }
+  .nav button.nav-fold::after { transform: translate(-50%, -50%) rotate(-45deg); }
 }
 /* Short desktop windows (FullHD minus browser chrome and below): the idle "select several"
    hint costs a row of the list; it comes back as soon as something is selected. */
