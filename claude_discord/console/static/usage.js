@@ -145,7 +145,7 @@
       const toggle = el("button", "u-toggle", open ? "▴" : `+${hidden} ▾`);
       toggle.type = "button";
       toggle.title = open ? L.less : L.more;
-      toggle.setAttribute("aria-label", toggle.title);
+      toggle.setAttribute("aria-label", open ? toggle.title : `+${hidden} ${toggle.title}`);
       toggle.setAttribute("aria-expanded", String(open));
       toggle.onclick = () => { open = !open; render(); };
       const shown = open ? blocks : blocks.filter((_, i) => backends[i].backend === def || alert[i]);

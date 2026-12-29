@@ -62,7 +62,7 @@ window.ConsoleTidy = (() => {
     clearTimeout(timer);
     if (running()) timer = setTimeout(poll, POLL_MS);
     paint();
-    if (was && !running()) refresh();
+    if (was && !running()) backgroundRefresh();
     else if (running()) window.ConsoleBulk?.toolbar();
   }
   async function poll() {

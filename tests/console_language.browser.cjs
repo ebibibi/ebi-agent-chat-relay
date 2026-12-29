@@ -24,14 +24,14 @@ for (const width of [1440,390]) test(`language switch preserves work at width ${
  assert.equal(await page.evaluate(()=>window.ConsolePaste.ready('t100').length),1);
  assert.equal(await page.locator('#detail .paste-tray').isVisible(),true);
  assert.match(await page.locator('#reply').getAttribute('placeholder'),/返信/);
- assert.match(await page.locator('.nav-auth').innerText(),/パスキー/);
+ assert.match(await page.locator('.nav-auth').textContent(),/パスキー/);
  await page.locator('#d-head button[aria-label=close]').click();
  await page.locator('#search-messages').click();
  await page.getByRole('button',{name:'閉じる',exact:true}).click();
  await app.row('t100').click();
  if(width===390)await page.locator('.detail-nav-toggle').click();
  await page.locator('#language-select').selectOption('en');
- assert.match(await page.locator('.nav-auth').innerText(),/Passkeys/);
+ assert.match(await page.locator('.nav-auth').textContent(),/Passkeys/);
  assert.equal(new URL(page.url()).searchParams.get('lang'),'en');
  await page.reload();
  assert.equal(await page.locator('html').getAttribute('lang'),'en');

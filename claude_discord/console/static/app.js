@@ -17,6 +17,7 @@ const I18N = {
     bp_model_other: "other model, Enter", bp_default: "Default", bp_title_thread: "Backend for this conversation",
     bp_title_default: "Default for new conversations", bp_note_thread: "Applies from the next turn of this conversation.",
     bp_note_default: "New conversations start with this; a conversation's own choice wins.", pause: "Pause", stop: "Stop", resume: "Resume", first: "First", later: "Later",
+    single_key: "Single-key shortcuts",
     paused: "paused", pause_hint: "Stop this turn now and mark the thread paused; Resume carries on",
     stop_hint: "Stop this turn now", resume_hint: "Ask the agent to carry on from where it was paused",
     first_hint: "Start this one before the others waiting", later_hint: "Let the others waiting go first",
@@ -75,6 +76,7 @@ const I18N = {
     bp_model_other: "ほかのモデル名（Enter）", bp_default: "既定", bp_title_thread: "この会話のバックエンド",
     bp_title_default: "新しい会話の既定", bp_note_thread: "この会話の次のターンから切り替わります。",
     bp_note_default: "新しく始める会話はこの設定で動きます。会話ごとに選んだものが優先されます。", pause: "一時停止", stop: "停止", resume: "再開", first: "先に", later: "後回し",
+    single_key: "1文字のショートカット",
     paused: "一時停止中", pause_hint: "いまのターンを止めて一時停止の印を付けます。「再開」で続きから",
     stop_hint: "いまのターンを止めます", resume_hint: "止めたところから続けるようエージェントに頼みます",
     first_hint: "待っているほかのスレッドより先に始めます", later_hint: "待っているほかのスレッドを先にします",
@@ -783,6 +785,11 @@ function renderList() {
   document.querySelector(".list-pane").classList.toggle("board-view", window.ConsoleBoards.active());
   window.ConsoleBoards.paint();
   const list = $("list");
+  // A checkbox, disclosure or title can cause its own row to be rebuilt. Keep keyboard
+  // focus on that occurrence of the thread, even when the order changes.
+  const active = document.activeElement;
+  const focusedRow = active.closest("#list .row");
+  const control = focusedRow && [".bulk-check", "button.tw", "button.title"].find(s => active.matches(s));
   const left = list.querySelector(".kanban-track")?.scrollLeft || 0;
   const top = list.scrollTop;
   const edge = list.getBoundingClientRect().top;
@@ -796,7 +803,7 @@ function renderList() {
   let group = null;
   for (const row of rows) {
     if (row.group !== undefined) { group = null; nodes.push(h("li", { class: row.cls || "group", text: row.group })); continue; }
-    if (row.node) { group = null; nodes.push(row.node); continue; }
+    if (row.node) { group = null; nodes.push(row.node.matches("li") ? row.node : h("li", {}, row.node)); continue; }
     const occurrence = occurrences.get(row.item.id) || 0;
     const node = rowNode({...row, rowKey: `${row.item.id}:${occurrence}`});
     if (row.treeCls) node.classList.add(...row.treeCls.split(" "));
@@ -814,6 +821,11 @@ function renderList() {
     } else { group = null; nodes.push(node); }
   }
   window.ConsoleSecretary.replaceContent(list, ...nodes);
+  if (control) {
+    const match = [...list.querySelectorAll(".row")].find(row =>
+      row.dataset.itemId === focusedRow.dataset.itemId && row.dataset.occurrence === focusedRow.dataset.occurrence);
+    match?.querySelector(control)?.focus({ preventScroll: true });
+  }
   if (left) list.querySelector(".kanban-track")?.scrollTo(left, 0);
   window.ConsoleBulk?.toolbar();
   const empty = $("empty");
@@ -894,27 +906,30 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
         onclick: (event) => { event.stopPropagation(); movePin(pinId, target, placement, event.currentTarget); },
       }, symbol))));
   const twisty = children
-    ? h("span", { class: "tw", onclick: (e) => { e.stopPropagation(); toggleCollapse(item.id); },
+    ? h("button", { class: "tw", type: "button", "aria-expanded": String(!state.collapsed.has(item.id)),
+        "aria-label": item.title || item.thread_name || item.id, onclick: (e) => { e.stopPropagation(); toggleCollapse(item.id); },
         text: state.collapsed.has(item.id) ? "▸" : "▾" })
     : (depth ? h("span", { class: "tw", text: "" }) : null);
   return h("li", {
     class: "row" + (family ? (depth ? " family-child" : " family-root") : "") + (window.ConsoleBulk?.has(item.id) ? " bulk-selected" : "") + (state.selected === item.id ? " sel" : "") + (item.bucket === "done" ? " done" : "") +
       (isUnread(item) ? " fresh" : "") + (isPinned(item) ? " pinned" : "") +
       (item.started_by ? ` by-${item.started_by}` : ""),
-    role: "option", "data-item-id": item.id, "aria-selected": state.selected === item.id ? "true" : "false",
+    "data-item-id": item.id, "aria-current": state.selected === item.id ? "true" : null,
     onclick: (event) => {
       if (window.ConsoleBulk?.click(event, item.id, rowKey)) return;
       // Open the row that was clicked; a child's detail links back to its parent.
       openItem(item.id);
+      if (event.detail === 0) $("msgs")?.focus({ preventScroll: true });
     },
   },
     h("span", {class:"row-select"}, window.ConsoleBulk?.checkbox(item,rowKey),
-      h("span", { class: "st", title: T.st[item.status], text: STATUS_ICON[item.status] || "·" })),
+      h("span", { class: "st", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], text: STATUS_ICON[item.status] || "·" })),
     h("div", { class: "main", style: depth ? { paddingLeft: `${family ? Math.min(depth - 1, 2) * 10 + 12 : depth * 18}px` } : null },
-      h("div", { class: "title" }, twisty,
-        family ? window.ConsoleFamily.roleTag(depth) : null,
-        state.selected === item.id ? h("span", {class:"selection-label",text: document.documentElement.lang === "ja" ? "▶ 選択中" : "▶ Selected"}) : null,
-        item.title || item.thread_name || item.id),
+      h("div", { class: "row-heading" }, twisty,
+        h("button", { class: "title", type: "button" },
+          family ? window.ConsoleFamily.roleTag(depth) : null,
+          state.selected === item.id ? h("span", {class:"selection-label",text: document.documentElement.lang === "ja" ? "▶ 選択中" : "▶ Selected"}) : null,
+          item.title || item.thread_name || item.id)),
       h("div", { class: "meta" }, ...meta),
       state.view === "focus" ? window.ConsoleFocus.note(item) : null,
       ...window.ConsoleBoards.chips(item),
@@ -969,7 +984,7 @@ function renderDetail() {
 
 function buildDetail(pane, item, key) {
   pane.dataset.item = key;
-  const msgs = h("div", { class: "msgs", id: "msgs", onscroll: updateJump });
+  const msgs = h("div", { class: "msgs", id: "msgs", tabindex: "0", onscroll: updateJump });
   const jump = h("button", { class: "jump", id: "jump", type: "button", hidden: true,
     onclick: () => { msgs.scrollTop = msgs.scrollHeight; updateJump(); } });
   const main = [
@@ -1024,9 +1039,9 @@ function headParts(item) {
     onchange: (e) => patch(item.id, { title: e.target.value || null }) });
   const parts = [
     window.ConsoleSolo.active() ? null : h("button", { class: "icon-btn d-close", "aria-label": "close", onclick: closeItem }),
-    h("span", { class: "d-status", title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
+    h("span", { class: "d-status", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
     title,
-    h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: () => $("nav").classList.toggle("open"), text: "☰" }),
+    h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: toggleMenu, text: "☰" }),
     window.ConsoleQuickAsk.button(),
     window.ConsoleLinks.button(item),
     window.ConsoleZen.button(item),
@@ -1449,7 +1464,9 @@ function closeItem() {
   if (window.ConsoleSolo.active()) return; // a popped-out window has nothing to go back to
   // Working through a queue, leaving a thread means "next one" (zen.js).
   if (window.ConsoleZen.onClose(state.open)) return;
+  const returnFocus = $("detail").contains(document.activeElement);
   markSeen(state.open); state.open = null; render();
+  if (returnFocus) $("list").querySelector(".row.sel button.title")?.focus();
 }
 // The change shows at once; a refusal puts it back (localchange.js).
 async function patch(id, changes, said = T.saved) {
@@ -1691,9 +1708,11 @@ function move(delta) {
   let i = rows.findIndex((r) => r.item.id === state.selected);
   i = i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + delta));
   if (chronologicalView() && i >= recentLimit) recentLimit = i + RECENT_BATCH;
+  const fromTitle = document.activeElement.matches("#list button.title");
   state.selected = rows[i].item.id;
   if (state.open) openItem(state.selected);
   else { renderList(); revealSelection(); }
+  if (fromTitle) $("list").querySelector(".row.sel button.title")?.focus();
 }
 function showLogin() {
   window.ConsoleTiming?.skip();
@@ -1721,6 +1740,7 @@ function setLanguage(language) {
   const url = new URL(location.href);
   url.searchParams.set("lang", LANG);
   history.replaceState(null, "", url);
+  $("single-key-label").textContent = T.single_key;
   $("filter").placeholder = T.filter;
   $("capture-start-label").textContent = T.autostart;
   syncCapture();
@@ -1733,7 +1753,21 @@ function setLanguage(language) {
   window.dispatchEvent(new Event("console-language-change"));
   refresh();
 }
+function singleKeyDisabled(event) {
+  return event.key.length === 1 && !$("single-key").checked;
+}
+function toggleMenu(event) {
+  const open = $("nav").classList.toggle("open");
+  if (open && event.detail === 0) {
+    [...$("nav").querySelectorAll("button:enabled")].find(button => button.getClientRects().length)?.focus();
+  }
+}
 function wire() {
+  $("single-key").checked = localStorage.getItem("singleKey") !== "off";
+  $("single-key").onchange = (event) => {
+    state.pendingG = false;
+    localStorage.setItem("singleKey", event.target.checked ? "on" : "off");
+  };
   window.ConsoleQuickAsk.wire();
   $("social-settings").onclick = $("social-edit").onclick = window.ConsoleSocial.edit;
   $("capture-social").onchange = async e => {
@@ -1744,6 +1778,7 @@ function wire() {
   window.ConsoleSocial.migrate();
   $("language-select").value = LANG;
   $("language-select").addEventListener("change", e => setLanguage(e.target.value));
+  $("single-key-label").textContent = T.single_key;
   $("filter").placeholder = T.filter;
   window.ConsoleSearch?.wire();
   window.ConsoleFinder?.wire();
@@ -1780,9 +1815,9 @@ function wire() {
   $("capture-input").addEventListener("keydown", (e) => {
     if (isSendKey(e)) { e.preventDefault(); submitCapture(); }
   });
-  $("nav-toggle").addEventListener("click", () => {
+  $("nav-toggle").addEventListener("click", (event) => {
     if (window.ConsoleNavFold?.header()) return;
-    $("nav").classList.toggle("open");
+    toggleMenu(event);
   });
   $("help").addEventListener("click", () => { if ($("help").dataset.mode !== "login") showHelp(false); });
 
@@ -1794,11 +1829,17 @@ function wire() {
     const typing = e.target.matches("input, textarea, select, [contenteditable]")
       || e.composedPath().some((n) => n.isContentEditable);
     if (e.key === "Escape") {
+      if ($("nav").classList.contains("open") && $("help").hidden) {
+        $("nav").classList.remove("open");
+        (document.querySelector(".detail-nav-toggle") || $("nav-toggle")).focus();
+        return;
+      }
       if (typing) { e.target.blur(); return; }
       if (!$("help").hidden) showHelp(false); else if (!window.ConsoleZen.escape()) closeItem();
       return;
     }
-    if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.id === "msgs" && ["ArrowDown", "ArrowUp"].includes(e.key)) return;
+    if (typing || e.ctrlKey || e.metaKey || e.altKey || singleKeyDisabled(e)) return;
     // A popped-out window has no list to move through: only "reply" and "help" apply.
     if (window.ConsoleSolo.active() && !["r", "?"].includes(e.key)) return;
     // Enter on a button or link presses it; it is not "open the selected row".
