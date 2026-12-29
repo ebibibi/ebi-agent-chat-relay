@@ -63,3 +63,30 @@ test('pausing holds late list changes, keeps messages live and resumes with a fr
   await title.waitFor();
   assert.ok(await notice.isHidden());
 });
+
+test('a turn that ends while the list is paused shows its answer and leaves the list alone', async t => {
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
+  const page = await browser.newPage({ locale: 'en-US' });
+  page.setDefaultTimeout(6000);  // Shorter than the board's own poll (8 s): waiting for it fails.
+  let running = true;
+  await routeConsole(page, async (route, {pathname}) => {
+    let data = {};
+    if (pathname.endsWith('/board')) {
+      data = {sig:String(running), items:[{id:'t1', thread_id:'1', title:running ? 'Before' : 'After',
+        status:running ? 'running' : 'waiting', running, bucket:'me', priority:2}]};
+    } else if (pathname.endsWith('/live')) data = {running, live:running ? {can_stop:true, activities:[]} : null};
+    else if (pathname.endsWith('/messages')) {
+      data = {messages:[{id:'1', content:running ? 'Working on it' : 'Finished answer', is_bot:true}]};
+    }
+    await route.fulfill({json:data});
+  });
+  await page.goto('http://console.test/#recent');
+  const title = page.locator('#list .title').first();
+  await title.click();
+  await page.locator('.live-stop').waitFor();
+  await page.locator('#list-updates').click();
+  running = false;
+  await page.locator('#msgs', {hasText:'Finished answer'}).waitFor();
+  assert.match(await title.innerText(), /Before/);
+  await page.locator('#list-notice', {hasText:'Updates waiting'}).waitFor();
+});
