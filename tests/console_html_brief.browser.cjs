@@ -1,7 +1,8 @@
 // The reply-side 📄 opens a panel with one row of buttons per blank that lists its options
 // (［A／B］ or [A / B]); Insert fills the box with the picks, the thread's project in place of
 // {{project}}, the first blank left selected, and sends nothing. A template without such blanks
-// goes in straight away. It fits beside 🌙 and Send; on a phone 📄 is hidden.
+// goes in straight away. It fits beside 🌙 and Send; on a phone 📎 🌙 📄 and Send form one 2×2 block
+// right of the box, except on short screens (landscape phones), which keep the single row without 📄.
 // NODE_PATH=<playwright node_modules> node --test tests/console_html_brief.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,9 +11,9 @@ const {routeConsole} = require('./console_static.cjs');
 const TEMPLATE = 'Brief for {{project}}\n\nScope: [everything / one topic]\nReader：［自分用／チーム］\n' +
   'Save to: [project {{project}} / here]\nNote: [what to add]\nKeep [src/app] as is.\n';
 
-async function openThread(t, {width, project = null, template = TEMPLATE}) {
+async function openThread(t, {width, height = 844, locale = 'ja-JP', project = null, template = TEMPLATE}) {
   const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
-  const page = await browser.newPage({viewport: {width, height: 844}, locale: 'ja-JP'});
+  const page = await browser.newPage({viewport: {width, height}, locale});
   const seen = {posts: 0, fetched: 0};
   const item = {id: 'c1', thread_id: '1', title: 'Thread', status: 'idle', running: false, bucket: 'idle', priority: 2,
     workspace_path: project};
@@ -116,15 +117,43 @@ test('a replaced template without choices goes in at once; its own choices get b
   assert.equal(await other.box.inputValue(), '形式：スライド風\n\n締め：なし\n');
 });
 
-test('on a phone 📄 is hidden, the reply box keeps its width and the panel still fits', {timeout: 30000}, async (t) => {
-  const {page, box, button, pop} = await openThread(t, {width: 390});
-  assert.equal(await button.isVisible(), false, '📄 is not shown on a phone');
-  const width = async () => box.evaluate((el) => el.getBoundingClientRect().width);
-  const shown = await width();
-  await page.addStyleTag({content: '.reply-side .html-brief { display: inline-flex !important; }'});
-  assert.ok(shown > await width(), 'hiding 📄 gives the reply box its width back');
-  await button.click();
-  await pop.waitFor();
-  await inside(pop, 390);
-  for (const seg of await pop.locator('.seg').all()) await inside(seg, 390);
+const rect = (page, sel) => page.locator(sel).first().evaluate((el) => el.getBoundingClientRect().toJSON());
+const CONTROLS = ['.reply-side .attach', '.reply-side .night', '.reply-side .html-brief', '.reply-send'];
+
+for (const width of [390, 360]) {
+  test(`on a ${width}px phone 📎 🌙 📄 and Send form a 2×2 block right of the reply box`, {timeout: 30000}, async (t) => {
+    const {page, button, pop} = await openThread(t, {width});
+    assert.equal(await button.isVisible(), true, '📄 is shown on a phone');
+    const reply = await rect(page, '#reply');
+    assert.ok(reply.width >= 220, `the reply box is wider than in the old layout (${reply.width}px)`);
+    const parts = await Promise.all(CONTROLS.map((sel) => rect(page, sel)));
+    for (const r of parts) assert.ok(r.left >= reply.right, 'every control is right of the reply box');
+    assert.equal(new Set(parts.map((r) => Math.round(r.top))).size, 2, 'the four controls take two rows');
+    await button.click();
+    await pop.waitFor();
+    await inside(pop, width);
+    for (const seg of await pop.locator('.seg').all()) await inside(seg, width);
+  });
+}
+
+for (const locale of ['ja-JP', 'en-US']) {
+  test(`while a reply is sending (${locale}) Send keeps its size and the bar does not move`, {timeout: 30000}, async (t) => {
+    const {page} = await openThread(t, {width: 390, locale});
+    const send = await rect(page, '.reply-send');
+    const bar = await rect(page, '.reply');
+    await page.evaluate(() => setReplyBusy(document.querySelector('#reply'), true));
+    const busy = await page.locator('.reply-send').evaluate((el) => ({...el.getBoundingClientRect().toJSON(),
+      overflow: el.scrollWidth > el.clientWidth, name: el.textContent}));
+    assert.deepEqual([busy.width, busy.height], [send.width, send.height], 'Send keeps its size');
+    assert.equal(busy.overflow, false, 'the label fits inside the button');
+    assert.match(busy.name, /…$/, 'the accessible name still says it is sending');
+    assert.equal((await rect(page, '.reply')).height, bar.height, 'the reply bar keeps its height');
+  });
+}
+
+test('a short landscape phone keeps the single row without 📄', {timeout: 30000}, async (t) => {
+  const {page, button} = await openThread(t, {width: 568, height: 320});
+  assert.equal(await button.isVisible(), false, '📄 stays hidden on a short screen');
+  const tops = await Promise.all(['.reply-side .attach', '.reply-side .night', '.reply-send'].map((sel) => rect(page, sel)));
+  assert.equal(new Set(tops.map((r) => Math.round(r.bottom))).size, 1, 'the controls share one row');
 });
