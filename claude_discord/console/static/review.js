@@ -66,7 +66,7 @@ window.ConsoleReview = (() => {
     if (!decks.length) return null;
     return h("div", { class: "nav-reviews" },
       h("div", { class: "sep" }),
-      h("div", { class: "dim nav-heading", text: L().heading }),
+      h("div", { class: "dim nav-heading", iconText: L().heading }),
       ...decks.map((d) => h("button", { type: "button", class: "nav-review", onclick: () => open(d.id) },
         h("span", { text: d.title }), h("span", { class: "count hot", text: String(d.count) }))));
   }

@@ -184,13 +184,13 @@ window.ConsoleBackend = (() => {
     if (!parentDefaults) return null;
     let s = parentDefaults;
     const btn = h("button", { class: "nav-parent-mode" + (s.enabled ? " on" : ""), type: "button", title: t.navTitle,
-      text: t.nav(s.enabled, s.max_children) });
+      iconText: t.nav(s.enabled, s.max_children) });
     const save = async (body) => {
       try {
         const next = validParentDefaults(await api("/defaults/parent-mode", { method: "POST", body }));
         if (!next) throw new Error(t.saved + ": invalid response");
         s = parentDefaults = next;
-        btn.textContent = t.nav(s.enabled, s.max_children);
+        btn.replaceChildren(consoleIcon(t.nav(s.enabled, s.max_children)));
         btn.classList.toggle("on", s.enabled);
         toast(`✅ ${t.saved}`);
       } catch (err) { toast(err.message); }
@@ -237,7 +237,7 @@ window.ConsoleBackend = (() => {
   }
 
   function childNav() {
-    const btn = h("button", {class: "nav-child-ai", type: "button", text: `🤖 ${teamText().global}`,
+    const btn = h("button", {class: "nav-child-ai", type: "button", iconText: `🤖 ${teamText().global}`,
       onclick: e => {e.stopPropagation(); open(childScope(null), btn);} });
     return btn;
   }
@@ -269,7 +269,7 @@ window.ConsoleBackend = (() => {
     if (!defaults) return null;
     const btn = h("button", { class: "nav-backend", type: "button", title: T.bp_title_default,
       onclick: (e) => { e.stopPropagation(); open(defaultScope, btn); } },
-      h("span", { text: `🤖 ${T.bp_default}: ${summary(defaults)}` }));
+      h("span", { iconText: `🤖 ${T.bp_default}: ${summary(defaults)}` }));
     return btn;
   }
 

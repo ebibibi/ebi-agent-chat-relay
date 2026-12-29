@@ -74,7 +74,10 @@ window.ConsoleDevPreview = (() => {
   // The compact phone header lives in CSS (mobile.css) under this class; usage.js redraws on the event.
   // The Ask AI buttons (quickask.css) show only under theirs.
   function applyClasses() {
-    document.documentElement.classList.toggle("preview-fluent", Boolean(status.fluent?.enabled));
+    const fluent = Boolean(status.fluent?.enabled);
+    const changed = document.documentElement.classList.contains("preview-fluent") !== fluent;
+    document.documentElement.classList.toggle("preview-fluent", fluent);
+    if (changed) render();
     document.documentElement.classList.toggle("preview-quickask", Boolean(status.quickask?.enabled));
     document.documentElement.classList.toggle("phone-compact", Boolean(status.compact?.enabled));
     window.dispatchEvent(new Event("console-phone-compact-change"));
@@ -103,7 +106,7 @@ window.ConsoleDevPreview = (() => {
     if (!known().length) { load(); return null; }
     return h("div", { class: "nav-devpreview" },
       h("button", { type: "button", class: "nav-page nav-devpreview-btn", onclick: show },
-        h("span", { text: S().heading }),
+        h("span", { iconText: S().heading }),
         h("span", { class: "dp-badge", text: known().some((f) => status[f.key].enabled) ? S().on : S().badge })));
   }
 

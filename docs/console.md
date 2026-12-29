@@ -162,7 +162,8 @@ the variable the switch does not appear. See [Edit draw.io diagrams in the Conso
 ### Fluent 2 appearance (development preview)
 
 Turn on **Development preview → Fluent 2 appearance** to try a dark neutral palette,
-Fluent corner radii and outlined badges. A bar marks the selected row, an underline marks
+Fluent corner radii and outlined badges. Built-in menu and status symbols use bundled
+Fluent System Icons. Emoji in thread titles and messages stay as written. A bar marks the selected row, an underline marks
 active filters and italics indicate AI guesses. The layout stays the same. The switch is
 off by default. The setting applies to everyone on the server and takes effect without a reload.
 

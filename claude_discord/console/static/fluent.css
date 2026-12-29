@@ -113,3 +113,10 @@
   color: var(--text); background: linear-gradient(var(--accent), var(--accent)) bottom / 100% var(--indicator) no-repeat;
 }
 .preview-fluent :focus-visible { outline: var(--focus) !important; }
+
+/* Keep the advance at one em even when the Regular strokes need more weight. */
+.preview-fluent .fluent-icon {
+  width: 1em; height: 1em; vertical-align: -.15em; fill: currentColor;
+  stroke: currentColor; stroke-width: .9px; paint-order: stroke;
+  transform: scale(1.15); pointer-events: none;
+}

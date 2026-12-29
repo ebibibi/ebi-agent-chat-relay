@@ -83,7 +83,7 @@ window.ConsoleSituation = (() => {
 
   const openLink = (item, icon) => h("button", { type: "button", class: "linkish sit-thread",
     "aria-label": `${T.st[item.status] || item.status} ${title(item)}`,
-    onclick: () => openItem(item.id) }, `${icon || STATUS_ICON[item.status] || "·"} ${title(item)}`);
+    onclick: () => openItem(item.id) }, consoleIcon(icon || STATUS_ICON[item.status] || "·", " " + title(item)));
   const threadRow = (item, detail, icon) => h("li", { class: "sit-row" }, openLink(item, icon),
     detail ? h("div", { class: "dim sit-detail", text: detail }) : null);
   const replyButton = (item) => h("button", { type: "button", class: "btn sit-answer", title: L().replyHint,
