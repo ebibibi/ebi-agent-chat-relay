@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Fluent 2 appearance** is an optional Console preview with a neutral palette, consistent corners and clearer selection. Contributed by @hanaseleb (#2701).
+
 - **Tell the AI what to do with a Workspace task, from its row**: each task under **From Ebi
   Workspace** in Focus has **🤖 Tell the AI**. Write a line such as "this is not my job, take it off
   my list", attach files if needed, and the AI updates the notes or asks back. You stay in the list,
