@@ -20,6 +20,8 @@ const I18N = {
     single_key: "Single-key shortcuts",
     paused: "paused", pause_hint: "Stop this turn now and mark the thread paused; Resume carries on",
     stop_hint: "Stop this turn now", resume_hint: "Ask the agent to carry on from where it was paused",
+    freeze_list: "Pause list updates", thaw_list: "Resume list updates",
+    list_paused: "List updates paused", list_pending: "List updates paused. Updates waiting.",
     first_hint: "Start this one before the others waiting", later_hint: "Let the others waiting go first",
     paused_toast: "Paused", stopping: "Stopping…", resumed_toast: "Resumed",
     stop_transcript_not_saved: "The stop was accepted, but its transcript note was not saved. Check the bot log.",
@@ -79,6 +81,8 @@ const I18N = {
     single_key: "1文字のショートカット",
     paused: "一時停止中", pause_hint: "いまのターンを止めて一時停止の印を付けます。「再開」で続きから",
     stop_hint: "いまのターンを止めます", resume_hint: "止めたところから続けるようエージェントに頼みます",
+    freeze_list: "一覧の自動更新を停止", thaw_list: "一覧の自動更新を再開",
+    list_paused: "一覧の自動更新を停止中", list_pending: "一覧の自動更新を停止中。未反映の更新があります。",
     first_hint: "待っているほかのスレッドより先に始めます", later_hint: "待っているほかのスレッドを先にします",
     paused_toast: "一時停止しました", stopping: "停止中…", resumed_toast: "再開しました",
     stop_transcript_not_saved: "停止は受け付けられましたが、履歴メモを保存できませんでした。ボットログを確認してください。",
@@ -302,12 +306,28 @@ function syncBoardScope() {
   state.scopeQueued = true;
   setTimeout(() => { state.scopeQueued = false; refresh(); }, 0);
 }
+// This tab only. Keep checking the board signature until a change is waiting.
+// Never advance the signature for rows we have not shown.
+let listPaused = false, listPending = false;
+function syncListUpdates() {
+  $("list-updates").textContent = listPaused ? T.thaw_list : T.freeze_list;
+  const notice = $("list-notice");
+  notice.hidden = !listPaused;
+  notice.textContent = listPaused ? (listPending ? T.list_pending : T.list_paused) : "";
+}
+async function backgroundRefresh() {
+  if (!listPaused) return refresh(true);
+  await Promise.all([
+    state.byId.get(state.open)?.thread_id && loadMessages(state.open),
+    !listPending && refresh(true),
+  ]);
+}
 // The timer's refresh. Polling on while a slow server has not answered only adds work to it.
 let pollStarted = 0;
 async function pollBoard() {
   if (pollStarted && Date.now() - pollStarted < POLL_GIVE_UP_MS) return;
   const mine = pollStarted = Date.now();
-  try { await refresh(); } finally { if (pollStarted === mine) pollStarted = 0; }
+  try { await backgroundRefresh(); } finally { if (pollStarted === mine) pollStarted = 0; }
 }
 let boardAsked = 0, boardShown = 0;
 // The signature is kept with the pages it describes: an answer that is dropped for another
@@ -317,7 +337,7 @@ function holdPages(data) {
   window.ConsoleBoards.onBoard(data.pages || []);
 }
 
-async function refresh() {
+async function refresh(background = false) {
   let boardResponseReceived = false;
   const mine = ++boardAsked;
   const openWhenAsked = state.open;
@@ -331,11 +351,19 @@ async function refresh() {
     const data = await api(boardPath(allDone));
     // Requests overlap: an answer older than the list on screen would undo it.
     if (mine < boardShown) return;
+    if (background === true && listPaused) {
+      if (!data?.unchanged && (data?.delta || Array.isArray(data?.items)) &&
+          (!data.sig || data.sig !== state.boardSig)) {
+        listPending = true;
+        syncListUpdates();
+      }
+      return;
+    }
     boardShown = mine;
     if (data?.pages) data.pages = window.ConsoleBoards.withKept(data.pages, heldPages);
     if (data?.delta) {
       data.items = window.ConsoleBoardDelta.merge(base, data.delta);
-      if (!data.items) { state.boardSig = ""; return refresh(); }
+      if (!data.items) { state.boardSig = ""; return refresh(background); }
     }
     if (!data || (!data.unchanged && !Array.isArray(data.items))) {
       const err = new Error("The board response is missing its items list");
@@ -359,9 +387,11 @@ async function refresh() {
     // The open item was left out as old and finished: fetch everything once before closing it.
     if (data.done_scope === "recent" && state.open && !data.items.some((i) => i.id === state.open)) {
       state.fetchAllFor = state.open;
-      return refresh();
+      return refresh(background);
     }
     // Set with the list it describes: a late "unchanged" must not put an older one back.
+    $("list-updates").disabled = false;
+    if (listPending) { listPending = false; syncListUpdates(); }
     state.boardSig = data.sig || null;
     state.serverCount = data.items.length;
     state.renderedAt = Date.now();
@@ -1736,6 +1766,7 @@ function setLanguage(language) {
   T = I18N[LANG];
   localStorage.setItem("lang", LANG);
   document.documentElement.lang = LANG;
+  syncListUpdates();
   const url = new URL(location.href);
   url.searchParams.set("lang", LANG);
   history.replaceState(null, "", url);
@@ -1773,6 +1804,13 @@ function wire() {
     if (!e.target.checked) return;
     await window.ConsoleSocial.load();
     if (e.target.checked && !window.ConsoleSocial.targets().length) window.ConsoleSocial.edit();
+  };
+  syncListUpdates();
+  $("list-updates").onclick = () => {
+    listPaused = !listPaused;
+    listPending = false;
+    syncListUpdates();
+    if (!listPaused) { state.boardSig = ""; refresh(); }
   };
   window.ConsoleSocial.migrate();
   $("language-select").value = LANG;
@@ -1876,7 +1914,10 @@ function wire() {
   document.addEventListener("visibilitychange", () => {
     clearInterval(timer);
     // Coming back always redraws, so the item on screen is marked read again.
-    if (!document.hidden) { state.boardSig = ""; refresh(); }
+    if (!document.hidden) {
+      if (!listPaused) state.boardSig = "";
+      backgroundRefresh();
+    }
     timer = setInterval(pollBoard, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
   });
 }
@@ -1884,7 +1925,10 @@ function wire() {
 // Unsent replies of every item, not only the open one, survive a sign-in reload (net.js).
 window.ConsoleNet.keep("reply-drafts", () => (Object.keys(state.drafts).length ? state.drafts : null),
   (saved) => { for (const [k, v] of Object.entries(saved || {})) if (typeof v === "string" && !state.drafts[k]) state.drafts[k] = v; });
-window.addEventListener("console:reconnected", () => { state.boardSig = ""; refresh(); });
+window.addEventListener("console:reconnected", () => {
+  if (!listPaused) state.boardSig = "";
+  backgroundRefresh();
+});
 readHash();
 wire();
 window.ConsoleLinks.wire();
