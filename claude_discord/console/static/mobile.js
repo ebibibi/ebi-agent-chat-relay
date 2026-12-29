@@ -89,6 +89,12 @@ window.ConsoleMobile = (() => {
   window.visualViewport?.addEventListener('resize', viewport);
   window.visualViewport?.addEventListener('scroll', viewport);
   document.addEventListener('focusin', viewport);
+  // Pressing a card's own button keeps the focus in its field: a blur would bring the rows hidden
+  // for typing back and move the button from under the finger before the click lands.
+  document.addEventListener('mousedown', e => {
+    const card = document.activeElement?.closest?.('.sec-card');
+    if (narrow.matches && card?.contains(e.target.closest?.('button'))) e.preventDefault();
+  });
   document.addEventListener('focusout', () => setTimeout(viewport, 0));
   document.addEventListener('keydown', e => {
     if (narrow.matches && state.drawerOpen && e.key==='Escape') {

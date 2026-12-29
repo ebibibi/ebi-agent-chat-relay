@@ -16,7 +16,7 @@ const inSight = (field) => field.evaluate((n) => {
 
 test('a card field in the conversation stays visible with the keyboard up', async (t) => {
   const browser = await launchBrowser(t);
-  const {page, errors, card: childCard, secretary} = await openDecisionPanel(browser);
+  const {page, errors, sent, card: childCard, secretary} = await openDecisionPanel(browser);
   // As in the report: the parent's own card, under its family list and above its composer.
   secretary.decide.push({...childCard, request_id: 31, id: 'p', thread_id: 'p', item_title: 'サイト公開をまとめる', parent_id: null});
   // A touch screen: mobile.js counts a focused field under a coarse pointer as the keyboard.
@@ -42,5 +42,14 @@ test('a card field in the conversation stays visible with the keyboard up', asyn
   await field.evaluate((n) => n.blur());
   await page.locator('#reply').focus();
   assert.equal(await page.locator('form.reply').isVisible(), true, 'composer back when it is the one typed in');
+  // The card's own send still lands: pressing it must not move it away from under the finger.
+  await field.fill('別の答えです');
+  await page.waitForTimeout(100);
+  const send = card.locator('.sec-form button[type=submit]');
+  const box = await send.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.locator('#chat-cards .sec-card.sent').waitFor({timeout: 3000});
+  assert.equal(sent.at(-1)?.body.request_id, 31, 'the answer reached the card it was written in');
+  assert.match(sent.at(-1).body.text, /別の答えです/);
   assert.deepEqual(errors, []);
 });
