@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Console language is switched at the top of the menu.** A **JA | EN** toggle beside the name
   shows the current language and replaces the selector at the bottom, which was out of sight on a
   phone. Contributed by @hanaseleb (#2711, #2708).
+- **The reply buttons on a phone sit together on the right**: 📎 🌙 📄 and **Send** form a 2×2 block
+  beside the text box, and 📄 is now available there. The box is wider (210 to 258 px on a 390 px
+  phone), and **Send** keeps its size while sending. A phone in landscape keeps the single row.
+  Contributed by @hanaseleb (#2688, #2669).
 - **Ask AI is no longer repeated in an open thread's header** (development preview): the
   thread already has its own reply box, so the second button only took room beside the title.
   **Ask AI** stays in the list header and on **Alt+Q**. Contributed by @hanaseleb (#2668, #2671).
