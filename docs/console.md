@@ -115,13 +115,14 @@ AI details (below) are folded or open.
 
 ### Pause list updates
 
-Choose **Pause list updates** at the top of the menu to keep incoming changes from
-reordering the list. A notice above the list tells you when changes are waiting.
+Open **Settings** at the bottom of the menu and choose **List updates: on** to keep incoming
+changes from reordering the list. It then reads **List updates: paused**, and the Settings entry
+shows ⏸ while it is folded. A notice above the list tells you when changes are waiting.
 
 - The open conversation still receives messages.
 - This tab's chimes and desktop notifications for new work wait until the list refreshes.
 - Your own edits and changes of view can refresh the list. It stays paused afterwards.
-- **Resume list updates** fetches the current list immediately.
+- Choosing it again fetches the current list immediately.
 - Pausing is off by default, affects only this tab and ends on reload.
 
 ### Kanban layout (development preview)

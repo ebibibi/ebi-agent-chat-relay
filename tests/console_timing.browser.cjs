@@ -108,6 +108,7 @@ for (const [lang, width] of [['ja', 390], ['ja', 1280], ['en', 390]]) {
       await page.locator('.nav-about').waitFor({state: 'attached'});
       await page.locator('#nav-toggle').click();
     }
+    await page.locator('#nav-settings-toggle').click();
     await page.locator('.nav-about').click();
     await page.locator('.about-timing').click();
     const dialog = page.locator('.timing-dialog');

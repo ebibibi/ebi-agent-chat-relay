@@ -32,6 +32,7 @@ runBrowser(async browser => {
     await page.reload();
     await page.waitForFunction(() => document.querySelector('.nav-switch'));
     if (viewport.width < 640) await page.locator('#nav-toggle').click();
+    await page.locator('#nav-settings-toggle').click();
     await page.locator('.nav-switch').click();
     await page.locator('.switch-row').first().waitFor();
     assert.equal(await page.locator('.switch-group-title').textContent(), hostile);

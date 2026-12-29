@@ -41,6 +41,7 @@ for (const width of [1440, 390]) test(`parent mode per thread and default at wid
   await page.waitForFunction(() => document.querySelector('.team-parent').classList.contains('on'));
   assert.equal(store.mode, 'on');
   if (width === 390) { await page.locator('.mobile-tools-close').click(); await page.locator('.detail-nav-toggle').click(); }
+  await page.locator('#nav-settings-toggle').click();
   const nav = page.locator('.nav-parent-mode');
   assert.match(await nav.innerText(), /Parent mode default: off \(max 5 children\)/);
   await nav.click();

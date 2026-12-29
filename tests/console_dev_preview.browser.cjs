@@ -43,6 +43,7 @@ test('The panel lists board pages and not Goals, which stays open to everyone', 
   const browser = await launchBrowser(t);
   const {page, posts, asked} = await open(browser, {width: 1440, height: 1000});
   await page.getByText('Goals content').waitFor();
+  await page.locator('#nav-settings-toggle').click();
   const entry = page.locator('.nav-devpreview-btn');
   await entry.waitFor();
   assert.match(await entry.innerText(), /🧪 開発プレビュー/);
