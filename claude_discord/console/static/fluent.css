@@ -1,3 +1,12 @@
+/* BIZ UDPGothic is bundled (OFL, THIRD_PARTY_LICENSES.md) so every device shows the same type.
+   A browser fetches a @font-face file only when text uses it, so with the switch off nothing loads. */
+@font-face { font-family: "BIZ UDPGothic"; src: url("BIZUDPGothic-Regular.woff2") format("woff2");
+  font-weight: 400; font-display: swap; }
+@font-face { font-family: "BIZ UDPGothic"; src: url("BIZUDPGothic-Bold.woff2") format("woff2");
+  font-weight: 700; font-display: swap; }
+:root.preview-fluent, :root.preview-fluent body {
+  font-family: "BIZ UDPGothic", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
 /* Fluent 2 dark surfaces. Foregrounds are lightened for 7:1 on raised surfaces. */
 :root.preview-fluent {
   --nav: #141414;

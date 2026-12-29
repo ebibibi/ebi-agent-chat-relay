@@ -237,7 +237,7 @@ async function page(browser, viewport, lang = 'en', opts = {}) {
     if (pathname.startsWith('/static/')) {
       const file = pathname.split('/').pop();
       const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript'
-        : file.endsWith('.svg') ? 'image/svg+xml' : 'application/json';
+        : file.endsWith('.woff2') ? 'font/woff2' : file.endsWith('.svg') ? 'image/svg+xml' : 'application/json';
       return route.fulfill({ contentType: type, body: fs.readFileSync(root + file) });
     }
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify(answer(pathname)) });

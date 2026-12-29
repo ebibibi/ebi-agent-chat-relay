@@ -122,3 +122,23 @@ test('Fluent toggles in place and restores the original control styles', async t
   assert.equal(await close.evaluate(el => getComputedStyle(el).borderRadius), radius);
   assert.deepEqual(posts, [{enabled: true}, {enabled: false}]);
 });
+
+test('Fluent requests both BIZ weights locally only after opt-in', async t => {
+  const browser = await launchBrowser(t);
+  const {page} = await open(browser, {width: 1440, height: 1000}, {fluent: true});
+  const fonts = () => page.evaluate(async () => {
+    await document.fonts.ready;
+    return performance.getEntriesByType('resource').map(r => r.name).filter(s => s.endsWith('.woff2')).sort();
+  });
+  await page.locator('.nav-devpreview-btn').click();
+  await page.locator('#dp-fluent').waitFor();
+  assert.deepEqual(await fonts(), []);
+  await page.locator('#dp-fluent').click();
+  await page.waitForSelector('html.preview-fluent');
+  assert.deepEqual(await fonts(), [
+    'http://console.test/static/BIZUDPGothic-Bold.woff2',
+    'http://console.test/static/BIZUDPGothic-Regular.woff2',
+  ]);
+  assert.ok(await page.evaluate(() => [...document.fonts].filter(f => f.family.includes('BIZ')).length === 2 &&
+    document.fonts.check('400 14px "BIZ UDPGothic"') && document.fonts.check('700 14px "BIZ UDPGothic"')));
+});

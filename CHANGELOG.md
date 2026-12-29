@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **BIZ UDPGothic** is bundled for the Fluent 2 preview so Japanese text uses the same font across devices. Contributed by @hanaseleb (#2703).
+
 - **Fluent 2 appearance** is an optional Console preview with a neutral palette, consistent corners and clearer selection. Contributed by @hanaseleb (#2701).
 
 - **Pause list updates**, at the top of the Console's menu, keeps the list from reordering while you

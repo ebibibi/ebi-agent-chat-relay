@@ -118,6 +118,16 @@ async def test_the_manifest_is_requested_with_cookies(client) -> None:
     assert (await client.get(href[1])).status == 200
 
 
+async def test_the_bundled_ui_font_is_served_as_woff2(client) -> None:
+    # The Fluent preview names BIZ UDPGothic in fluent.css; every device gets it from here.
+    css = await (await client.get("/static/fluent.css")).text()
+    for name in ("BIZUDPGothic-Regular.woff2", "BIZUDPGothic-Bold.woff2"):
+        assert name in css
+        response = await client.get(f"/static/{name}")
+        assert response.status == 200
+        assert response.headers["Content-Type"] == "font/woff2"
+
+
 async def test_static_files_cannot_escape_the_directory(client) -> None:
     assert (await client.get("/static/..%2Fserver.py")).status == 404
     assert (await client.get("/static/server.py")).status == 404

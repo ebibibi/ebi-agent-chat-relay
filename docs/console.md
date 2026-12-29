@@ -166,6 +166,10 @@ Fluent corner radii and outlined badges. A bar marks the selected row, an underl
 active filters and italics indicate AI guesses. The layout stays the same. The switch is
 off by default. The setting applies to everyone on the server and takes effect without a reload.
 
+The preview uses locally bundled BIZ UDPGothic Regular and Bold (SIL OFL 1.1).
+The two files add about 4.4 MB to the package. Browsers request the fonts from this
+Console only while the preview is enabled, with system fonts as a fallback.
+
 ### Compact phone header (development preview)
 
 Turn on **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone
