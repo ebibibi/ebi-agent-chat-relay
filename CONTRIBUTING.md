@@ -95,6 +95,20 @@ A single test that runs longer than 5 minutes is treated as stuck. pytest prints
 at, and what it is waiting for, then ends the run. Look for `Timeout (0:05:00)!` in the CI log;
 the test is the last one named above it.
 
+### Console browser tests
+
+CI runs every `tests/*.browser.cjs` file, and a failure blocks the merge (`console-browser`). With
+the packages from the next section installed, run one file or all of them:
+
+```bash
+node --test tests/console_phone_squeeze.browser.cjs
+node --test tests/*.browser.cjs
+```
+
+`console_phone_squeeze` opens every view on a small phone with more content than fits. When you add
+a row above a list, give it `flex-shrink: 0`: a row that scrolls sideways has no minimum height, and
+a long list squeezes it away.
+
 ### Console accessibility check
 
 If you change the Console's markup, styles, keyboard handling or list updates, run the
