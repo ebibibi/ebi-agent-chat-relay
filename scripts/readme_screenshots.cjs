@@ -11,7 +11,6 @@ const path = require('node:path');
 const { parseScreenshotOptions } = require('./readme_screenshot_options.cjs');
 
 const root = path.resolve(__dirname, '../claude_discord/console/static') + '/';
-const { language, out } = parseScreenshotOptions(process.argv.slice(2), __dirname, process.cwd());
 const NOW = Date.parse('2026-10-16T09:30:00Z');
 const ago = (min) => new Date(NOW - min * 60e3).toISOString().replace(/\.\d+Z$/, 'Z');
 
@@ -216,7 +215,7 @@ function answer(pathname) {
 }
 
 // A fixture that misses a field the console reads shows up as "undefined" on screen (#1646).
-async function shoot(p, file) {
+async function shoot(p, file, out) {
   const leaked = await p.evaluate(() => document.body.innerText.match(/.{0,40}\bundefined\b.{0,20}/g));
   if (leaked) throw new Error(`${file}: the page shows "undefined" (a fixture misses a field): ${leaked.join(' | ')}`);
   await p.screenshot({ path: path.join(out, file) });
@@ -248,17 +247,14 @@ async function page(browser, viewport, lang = 'en', opts = {}) {
   return p;
 }
 
-(async () => {
+// Use the same navigation and fixtures for browser checks and README images.
+async function visitScreens(browser, language, visit, shots = ['focus', 'family', 'mobile']) {
   localizeSamples(language);
-  fs.mkdirSync(out, { recursive: true });
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox'] });
-  const shots = (process.env.SHOTS || 'focus,family,mobile').split(',');
-
   if (shots.includes('focus')) {
     const p = await page(browser, { width: 1440, height: 900 }, language);
     await p.evaluate(() => { setView('focus'); return openItem('t106'); });
     await p.waitForTimeout(800);
-    await shoot(p, 'console-focus.png');
+    await visit(p, 'console-focus.png');
     await p.close();
   }
   if (shots.includes('family')) {
@@ -269,16 +265,25 @@ async function page(browser, viewport, lang = 'en', opts = {}) {
     if (await familyHeading.getAttribute('aria-expanded') === 'false') await familyHeading.click();
     await p.locator('.family-tasks:not([hidden]) .family-report').first().waitFor({ state: 'visible' });
     await p.waitForTimeout(800);
-    await shoot(p, 'console-family.png');
+    await visit(p, 'console-family.png');
     await p.close();
   }
   if (shots.includes('mobile')) {
     const p = await page(browser, { width: 390, height: 844 }, language, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await p.evaluate(() => setView('focus'));
     await p.waitForTimeout(800);
-    await shoot(p, 'console-mobile.png');
+    await visit(p, 'console-mobile.png');
     await p.close();
   }
+}
+
+module.exports = { visitScreens };
+
+if (require.main === module) (async () => {
+  const { language, out } = parseScreenshotOptions(process.argv.slice(2), __dirname, process.cwd());
+  fs.mkdirSync(out, { recursive: true });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CONSOLE_TEST_CHROMIUM, args: ['--no-sandbox'] });
+  await visitScreens(browser, language, (p, file) => shoot(p, file, out), process.env.SHOTS?.split(','));
   await browser.close();
   console.log('screenshots written to', out);
 })().catch((e) => { console.error(e); process.exit(1); });

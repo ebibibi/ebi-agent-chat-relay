@@ -78,7 +78,7 @@ test('phone: the filter opens from its icon, with "show done" beside it',async t
  await toggle.tap();
  assert.equal(await shown(page,'#filter'),false,'the icon closes it again');
  assert.equal(await page.locator('#filter').inputValue(),'作業 1','closing keeps the filter');
- assert.equal(await toggle.evaluate(e=>getComputedStyle(e).color),'rgb(122, 162, 255)','the icon shows that a filter is on');
+ assert.equal(await toggle.evaluate(e=>getComputedStyle(e).color),'rgb(169, 201, 255)','the icon shows that a filter is on');
 });
 
 test('phone: AI usage is an icon that opens the strip, marked when a backend is used up',async t=>{
@@ -143,10 +143,10 @@ test('phone: a chosen status chip lights the closed filter icon',async t=>{
  const page=await open(t,390);
  const toggle=page.locator('#filter-toggle');
  const color=()=>toggle.evaluate(e=>getComputedStyle(e).color);
- assert.notEqual(await color(),'rgb(122, 162, 255)');
+ assert.notEqual(await color(),'rgb(169, 201, 255)');
  await toggle.tap();
  await page.locator('.status-bar .chip').nth(1).tap();
  await toggle.tap();
  assert.equal(await shown(page,'.status-bar'),false);
- assert.equal(await color(),'rgb(122, 162, 255)','the icon shows that a chip narrows the list');
+ assert.equal(await color(),'rgb(169, 201, 255)','the icon shows that a chip narrows the list');
 });

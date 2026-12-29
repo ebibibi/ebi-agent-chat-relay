@@ -16,16 +16,16 @@
 .note-body pre { background:var(--panel); padding:10px; border-radius:6px; overflow:auto; }
 .note-body code { background:var(--panel); padding:0 4px; border-radius:4px; }
 .note-body pre code { padding:0; background:none; }
-.note-body blockquote { margin:.6em 0; padding:.2em 1em; border-left:3px solid var(--line); opacity:.9; }
+.note-body blockquote { margin:.6em 0; padding:.2em 1em; border-left:3px solid var(--line); color: var(--dim); }
 .note-body img.note-img { max-width:100%; border-radius:6px; }
 .note-body li > input[type=checkbox] { margin-right:4px; }
 .note-body a { color:var(--accent); }
 .note-body a.wikilink { text-decoration:none; border-bottom:1px dotted currentColor; }
-.note-body a.wikilink.unresolved { opacity:.6; border-bottom-style:dashed; }
+.note-body a.wikilink.unresolved { color: var(--dim); border-bottom-style:dashed; }
 .note-props { font-size:12px; margin-bottom:10px; }
-.note-props summary { cursor:pointer; opacity:.75; }
+.note-props summary { cursor:pointer; color: var(--dim); }
 .note-props table { display:table; }
-.note-props th { text-align:left; opacity:.75; font-weight:600; }
+.note-props th { text-align:left; color: var(--dim); font-weight:600; }
 .callout { border-left:4px solid var(--accent); background:var(--panel); border-radius:6px; padding:.5em 1em; opacity:1; }
 .callout-title { display:block; font-weight:700; margin-bottom:.2em; text-transform:capitalize; }
 .callout-warning, .callout-caution, .callout-attention { border-left-color:#f59e0b; }
@@ -35,7 +35,7 @@
 .note-embed { border:1px solid var(--line); border-radius:8px; padding:6px 14px; margin:.6em 0; }
 .note-embed-title { display:block; font-size:12px; margin-bottom:4px; }
 .note-backlinks { margin-top:2.5em; padding-top:.6em; border-top:1px solid var(--line); font-size:13px; }
-.note-backlinks h3 { font-size:13px; opacity:.8; }
+.note-backlinks h3 { font-size:13px; color: var(--dim); }
 /* Asking the AI about the open note (noteask.js) */
 .note-ask { display:flex; flex-direction:column; gap:8px; margin-bottom:12px; }
 .note-ask:empty { display:none; }
@@ -89,7 +89,7 @@
 .nsearch-item.on { background:var(--raise); border-left:3px solid var(--accent); }
 .nsearch-name { font-weight:600; overflow-wrap:anywhere; }
 .nsearch-path { font-size:11px; overflow-wrap:anywhere; }
-.nsearch-snippet { font-size:12px; opacity:.85; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nsearch-snippet { font-size:12px; color: var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .nsearch-empty { padding:10px; }
 .note-ref { color:var(--accent); text-decoration:none; border-bottom:1px dotted currentColor; cursor:pointer; overflow-wrap:anywhere; }
 

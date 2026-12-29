@@ -32,15 +32,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Console bearer token no longer reaches the agents.** A relay with `CCDB_CONSOLE_TOKEN` set
   passed it on in the environment of every CLI it started, so an agent could act in the Console as
   a signed-in person. It is now removed like the relay's other credentials.
+- **Console text, control borders and keyboard focus rings are easier to see** on the dark
+  background: text now has a contrast of at least 7:1 and control borders at least 3:1 in the
+  checked screens. CI checks this in a browser. Contributed by @hanaseleb (#2678, #2675).
 - **A thread keeps its project when one shell line holds several commands**: a line such as
   `git add 02_Contexts/A/B; sed -n 3p 02_Contexts/A/B/log.md` was read as one long folder name, so
   the thread was filed under the parent context `A` instead of the project `A/B`.
+- **Check connection** on the Ebi Workspace page connects a Workspace you set up after the Console
+  started, without a restart. When it cannot connect, it says why and which setting to fix. It
+  used to do nothing until the next restart (#2368).
 - **The Console no longer slows down while several conversations run.** Deciding whether a
   conversation is anonymized read every Workspace note again each time; it now reuses what was
   read until a note changes (#2634).
 - **The Console stays quick when many conversations are related.** Deciding whether one is anonymized
   looked at its relatives again for every path that leads to them, thousands of times when several
   conversations share a session; each is now looked at once (#2648).
+- `ccdb start` without a `.env` file now also shows how to start only the Console
+  (`ccdb start --mode console`), which needs no `.env`. A missing `--env` file is reported as a
+  wrong path (#2369).
 - **The capture row on a phone**: the 🛡️ anonymize button under the capture box is now an icon
   (its name stays in the tooltip and for screen readers), and the options beside the buttons
   never get narrower than their widest label. On a 390 px phone the 📎 button used to cover
@@ -52,6 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A review card with nothing attached can be answered inside its own thread. It used to show only
   **Open the thread to check**, which reopened the thread already on screen, so a tap did nothing.
   Contributed by @hanaseleb (#2563, #2566).
+- When a port is already in use, `ccdb start` names the port, what needs it and the setting that
+  changes it, instead of ending in a traceback (#2370).
 - `ccdb anonymize install` prepares its Python environment before it downloads about 3 GB of models,
   so a missing system package (`python3-venv` on Debian and Ubuntu) shows at once. Running it again
   after installing the package now repairs the half-made environment. The guide lists the package.

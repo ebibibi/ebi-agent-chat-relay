@@ -48,7 +48,7 @@ test('mobile swipes go back, finish or pin a row, and open or close the menu',as
  // Mid-drag the row follows the finger over a coloured band that says what letting go will do.
  await touch('touchStart',40);await touch('touchMove',60);await touch('touchMove',120);
  let b=await band();
- assert.equal(b.kind,'finish');assert.equal(b.label,'"✓ Finish"');assert.equal(b.bg,'rgb(94, 196, 161)');
+ assert.equal(b.kind,'finish');assert.equal(b.label,'"✓ Finish"');assert.equal(b.bg,'rgb(137, 231, 197)');
  assert.equal(b.x,80);assert.equal(b.top,b.rowTop);assert.equal(b.opacity,'0.55');
  // A poll re-renders the list mid-drag; the new row picks the drag up on the next move.
  await page.evaluate(()=>renderList());
@@ -63,7 +63,7 @@ test('mobile swipes go back, finish or pin a row, and open or close the menu',as
  assert.equal(await page.evaluate(()=>state.open),null);
  await touch('touchStart',300);await touch('touchMove',280);await touch('touchMove',200);
  await touch('touchMove',100);await page.waitForTimeout(200);
- b=await band();assert.equal(b.kind,'pin');assert.equal(b.label,'"📌 Pin"');assert.equal(b.bg,'rgb(255, 180, 84)');
+ b=await band();assert.equal(b.kind,'pin');assert.equal(b.label,'"📌 Pin"');assert.equal(b.bg,'rgb(255, 206, 138)');
  if(process.env.CONSOLE_SCREENSHOT_DIR)await page.screenshot({path:`${process.env.CONSOLE_SCREENSHOT_DIR}/swipe-pin.png`});
  await touch('touchCancel');await page.waitForTimeout(300);
  assert.deepEqual(writes,[]);
