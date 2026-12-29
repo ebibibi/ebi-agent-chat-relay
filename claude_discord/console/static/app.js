@@ -773,12 +773,12 @@ function renderNav() {
     window.ConsoleViews.nav(),
     window.ConsoleViews.tagNav(),
     window.ConsoleReview.nav(),
-    window.ConsoleSlots.nav(),
     window.ConsoleSlots.restartBanner(),
     window.ConsoleWorkspace.nav(),
     window.ConsoleNoteSearch.nav(),
     // What is set once and rarely touched folds under one "Settings" entry.
     settingsGroup([
+    window.ConsoleSlots.nav(),
     $("list-updates"),
     window.ConsoleBackend.nav(),
     window.ConsoleBackend.childNav(),
@@ -800,6 +800,8 @@ function renderNav() {
     window.ConsoleSwitches.nav(),
     window.ConsoleDevPreview ? window.ConsoleDevPreview.nav() : null,
     $("social-settings"),
+    $("single-key").closest("label"),
+    $("key-help-label").parentElement,
     window.ConsoleAbout ? window.ConsoleAbout.nav() : null,
     ]),
   ].filter(Boolean));

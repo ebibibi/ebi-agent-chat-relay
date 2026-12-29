@@ -669,7 +669,7 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 .timing-dialog .auto-table th { position: static; }
 .timing-dialog code { display: block; min-width: 150px; overflow-wrap: anywhere; }
 .nav .nav-about { color: var(--dim); }
-.nav .nav-settings-caret::before { content: "▸"; color: var(--dim); }
+.nav .nav-settings-caret::before { content: "▸"; color: var(--text); font-size: 20px; line-height: 1; }
 .nav .nav-settings-toggle[aria-expanded="true"] .nav-settings-caret::before { content: "▾"; }
 .nav .nav-settings-body { padding-left: 8px; }
 
