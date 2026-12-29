@@ -217,6 +217,12 @@ chosen for you: "Auto" means "as currently set", and the summary names what that
   page with a few elements hidden (ADR-0037).
 - `/backend`, `/model`, `/effort` and `/compact` in the reply box work whether it is open or not.
 
+Choose **Pause list updates** at the top of the menu to keep incoming changes from
+reordering the list. A notice above the list tells you when changes are waiting.
+The open conversation still receives messages. Board notifications can be delayed.
+Your own edits and changes of view can refresh the list. Choose **Resume list updates**
+to fetch the current list immediately. Pausing affects only this tab and ends on reload.
+
 ## Post to social networks
 
 Open **Social destinations** in the sidebar or use the gear beside **Post to social networks**

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Pause list updates**, at the top of the Console's menu, keeps the list from reordering while you
+  read it. A notice says when changes are waiting, and the open conversation still receives messages.
+  It is off by default and applies to one tab until it is reloaded.
+  Contributed by @hanaseleb (#2681, #2659).
 - **Tell the AI what to do with a Workspace task, from its row**: each task under **From Ebi
   Workspace** in Focus has **🤖 Tell the AI**. Write a line such as "this is not my job, take it off
   my list", attach files if needed, and the AI updates the notes or asks back. You stay in the list,
