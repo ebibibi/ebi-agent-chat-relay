@@ -95,6 +95,12 @@
   border: var(--stroke) solid var(--line); background: var(--panel);
 }
 .preview-fluent .family-task.current { border-width: var(--stroke); border-left-width: var(--indicator); }
+/* A straight bar distinguishes my messages even without colour. */
+.preview-fluent .msg.human {
+  background: transparent; border-color: transparent; border-left: 4px solid var(--me);
+  border-radius: 0 !important;
+}
+.preview-fluent .msg.human .who { color: var(--me); }
 .preview-fluent :is(.tag, .tag.started-auto, .pri, .selection-label, .dp-badge, .family-role, .thread-group .family-root .family-role) {
   background: transparent; outline: var(--stroke) solid currentColor; outline-offset: calc(-1 * var(--stroke));
   border-color: transparent;
@@ -113,3 +119,9 @@
   color: var(--text); background: linear-gradient(var(--accent), var(--accent)) bottom / 100% var(--indicator) no-repeat;
 }
 .preview-fluent :focus-visible { outline: var(--focus) !important; }
+
+@media (max-width: 700px) {
+  .preview-fluent .ws-pane-summary { align-items: center; }
+  /* Keep the native disclosure marker in the 44px target from mobile.css. */
+  .preview-fluent .tnotes-summary { min-height: 0; padding-block: calc((44px - 1.5em) / 2); }
+}
