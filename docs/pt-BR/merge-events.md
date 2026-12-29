@@ -1,6 +1,6 @@
 # Quais merges disparam eventos de workflow
 
-O comportamento do GitHub One decide a forma da maior parte da automação de CI deste repositório:
+Um único comportamento do GitHub define a forma da maior parte da automação de CI deste repositório:
 
 > Um merge atribuído ao `GITHUB_TOKEN` não dispara eventos `push` nem `pull_request`.
 > Um merge atribuído a um usuário real dispara esses eventos.
@@ -51,4 +51,4 @@ Quando um merge posterior aciona um incremento de patch, o workflow procura um P
 
 Um job de consulta periódica precisa estimar quanto tempo as verificações obrigatórias ficarão na fila. O job antigo esperava 15 minutos e depois passou a esperar 40. Mesmo assim, o merge do PR #749 só ocorreu cerca de um minuto após o prazo maior. Quando a espera terminava, todas as operações subsequentes se perdiam. Um evento `push` dispensa essa estimativa. Só ocorre após o merge e aciona os consumidores imediatamente.
 
-Merges atribuídos a usuários normalmente também repetiriam a CI e o CodeQL em `main`, dobrando a carga do pool auto-hospedado que só executa um job por vez. Essas verificações caras agora rodam apenas em pull requests e nos horários agendados. O controle leve das operações pós-merge roda em `ubuntu-latest`.
+Merges atribuídos a usuários normalmente também repetiriam a CI e o CodeQL em `main`, logo depois de o pull request ter passado por eles. Essas verificações caras agora rodam apenas em pull requests e nos horários agendados. Todos os jobs, incluindo o controle leve das operações pós-merge, rodam em um runner hospedado pelo GitHub.

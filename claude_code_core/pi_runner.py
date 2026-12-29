@@ -32,6 +32,7 @@ from typing import Any
 from .claude_plugins import plugin_skill_dirs
 from .cli_process import _UNSET, SinglePromptProcess, TurnUsage
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
+from .privacy import anonymization_refusal
 from .types import (
     TOOL_CATEGORIES,
     ImageData,
@@ -279,6 +280,9 @@ class PiRunner(SinglePromptProcess):
         session_id: str | None = None,
     ) -> AsyncGenerator[StreamEvent, None]:
         """Run the pi CLI for one turn and yield stream events."""
+        if refused := anonymization_refusal(self, "pi"):
+            yield refused
+            return
         if not _unsandboxed_execution_allowed():
             yield StreamEvent(
                 raw={},

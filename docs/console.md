@@ -22,6 +22,8 @@ See [ADR-0010](adr/0010-add-an-api-first-console-on-its-own-listener.md) and, fo
 repository, release notes, guide and issue form. It also introduces the optional Ebi Workspace
 plugin and the author. The version is shown only after sign-in.
 
+**⏱ Load times** in that dialog shows [how long opening the Console takes](#how-long-the-console-takes).
+
 ## On a phone
 
 The conversation keeps its composer at the bottom while earlier messages scroll independently.
@@ -62,11 +64,11 @@ Desktop controls retain their existing layout.
 | **Focus** (default) | What you can do now, across every list. Importance (priority first, P0 above P1 whatever else is true; then how close the deadline is; then whose move it is) and readiness are separate axes: only work you can act on right now ranks under "Do this first" and "Then"; anything waiting for a time, a person or a job goes under "⏳ Waiting", soonest first, and moves up once the time it named has come. Each row shows the next step and why it ranks there. Work bound to a place or device (📍 home, office, work PC) is tagged; pick where you are in the bar above the list — one place or several, matched with OR — and work bound to none of them moves to "📍 Somewhere else". Set an item's place with the 📍 button in its header (pick one, Anywhere, or type a new one); add, rename and delete places under "⚙ Manage places" — a rename or delete reaches every item. Below the ranking, every other unfinished item is listed exactly once, so nothing open goes missing: "📂 Other open items" (threads not ranked because it is not your move, or the triage is stale — review/action/waiting first, then the most recent), "🤖 Agents working", "🏁 Completion candidates" (folded behind a count) and "🔍 Hidden by filters" (items the time chip, a status chip, a saved view or the search kept out — folded, one tap shows them). Each header shows its count and opens or folds on a tap; the choice is remembered. A child whose family is already on screen is reached through that family's card instead of being listed again. Only finished (Done) items are left out. Reachable with `g f` |
 | **🧭 Goals** | Check whether daily work serves your long-term goals, and plan with AI. An optional [Workspace](#optional-ebi-workspace) note adds due dates, milestones and project tasks. See [Goals](#goals). Reachable with `g o` |
 | **Inbox** | The ball is on you: ❓ waiting for an answer, 👀 something to review, 📋 a task only you can do, ⚠️ a failed turn |
-| **Done?** | 🏁 Completion candidates: the agent believes the work is finished. Only you close an item — confirm it with Done (`e`) and it moves to Done; until then it stays listed and is never hidden by "✅ Done hidden". **🃏 Confirm one by one** goes [through them in a row](#confirming-completion-candidates-one-by-one). Reachable with `g c` |
+| **Done?** | 🏁 Completion candidates: the agent believes the work is finished. Confirm it with Done (`e`), or [let the AI check](#letting-the-ai-check-and-complete) the list and complete what is finished; until then it stays listed and is never hidden by "✅ Done hidden". **🃏 Confirm one by one** goes [through them in a row](#confirming-completion-candidates-one-by-one). Reachable with `g c` |
 | **Running / waiting** | Turns in progress, turns queued for a slot and threads waiting to resume automatically after a [registered wait](waits.md) |
 | **To do** | Work you wrote down that no agent has yet |
-| **Idle** | The agent stopped without saying whose move it is |
-| **Tree** | Everything open, grouped by project, children under their parent |
+| **Idle** | The agent stopped without saying whose move it is. [**🤖 Let the AI check and complete**](#letting-the-ai-check-and-complete) reads the listed threads and completes the finished ones |
+| **Tree** | Everything open, grouped by project (or Workspace folder when none is typed in), children under their parent |
 | **Recent** | Every item, finished ones included, newest activity first, grouped by day. Rows in Running / waiting show their specific status without a second list label |
 | **Snoozed / Done** | Hidden until the snooze ends / finished — by you: an agent's marker never moves an item here |
 
@@ -76,7 +78,7 @@ clears them. Each chip counts what the current list holds, and the choice is rem
 
 Typing **/** in the reply box lists the commands of the shared registry (`claude_discord/commands`,
 the same list Teams answers and Discord's slash commands mirror): `/backend`, `/model`,
-`/effort`, `/connection`, `/sandbox`, `/stop`, `/clear`, `/rewind` (then `/rewind N`), `/goal`,
+`/effort`, `/connection`, `/anonymize`, `/sandbox`, `/stop`, `/clear`, `/rewind` (then `/rewind N`), `/goal`,
 `/ask`, `/attention`, `/engine-status`, `/sessions`, `/usage`, `/tools`, `/worktrees`, `/queue`,
 `/ollama` (a `pull` reports in the conversation when it ends), `/fork`, `/resume`, `/resume-info`,
 `/sync-sessions`, `/sync-settings` and `/help`, then the current
@@ -107,18 +109,81 @@ AI details (below) are folded or open.
 ### Kanban layout (development preview)
 
 Turn on **🧪 Development preview → Kanban** to add a **List / Kanban** switch above the work
-lists. Kanban shows the current view as columns, grouped by **Status**, **Project** or **Goal**.
+lists. Kanban shows the current view as columns, grouped by **Status**, **Section**,
+**Project** or **Goal**.
 The view, the filter and the status chips still apply, and a card opens the same conversation.
 
 - Status columns follow the order and counts of the chips. Project and goal columns sort by name,
   with unassigned work last. A card linked to two goals appears in both columns.
+- Section columns are the sidebar's work lists (Inbox, Done?, Running / waiting, To do, Idle) side by
+  side, whichever of them is open. Done, Snoozed, Recent and saved views keep their own cards.
+- **✅ Done** and **💤 Tomorrow** (until 9:00) are on the card. Done also finishes the children and says
+  how many; it is not offered while a child is running. A card whose own thread is running, finished
+  work and standing conversations show neither button.
+- **Select all** on a column selects its cards for **Complete selected**; press it again to clear them.
+- A card with no project typed in goes under its Workspace folder. A card with no goal chosen goes
+  under the goal the Goals page puts it in. Choosing **no goal** keeps it out of every goal, and work
+  finished more than a week ago shows a goal only if one was chosen.
 - The AI Lounge and Notifications stay above the columns.
+- On a desktop, scroll sideways at the bottom of the list pane, even halfway down a long column.
+  On a phone, swipe between columns.
 - Dragging or swiping a card changes nothing. Reorder pins in List.
 - Secretary, Goals and board pages keep their own layouts.
 
 The preview is off by default and applies to the whole deployment. Each browser remembers its own
 layout and grouping. Turning the preview off restores List. See
 [ADR-0050](adr/0050-kanban-work-list.md).
+
+### draw.io diagrams (development preview)
+
+With `CONSOLE_DRAWIO_ORIGIN` set to a draw.io editor you host, **🧪 Development preview →
+draw.io diagrams** opens delivered `.drawio` files and vault diagrams in that editor, saves them
+after a revision check and sends change requests to the thread. It is off by default, and without
+the variable the switch does not appear. See [Edit draw.io diagrams in the Console](drawio.md).
+
+### Compact phone header (development preview)
+
+Turn on **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone
+screen. At 390 × 844 the list then starts at 118px instead of about 440px. Wide screens are
+unchanged.
+
+- AI usage, message search and the filter become icons on one header row. **📊** opens the usage
+  strip with every backend and **▴** closes it. The 📊 icon turns red with a dot while a backend
+  is at its limit or a CLI needs signing in, and yellow while one is only nearly used up.
+- The filter icon opens the filter, **show done**, **save as view** and the chip bars above the
+  list (List / Kanban, context and status). Closing keeps every choice, and the icon stays lit while
+  the text filter or a status or context chip narrows the list.
+- The capture box shows one line until it is tapped. Its options, Send and the Workspace picker
+  come back then and stay while there is text, an attachment or a chosen Workspace.
+
+The preview is off by default and applies to the whole deployment.
+
+### Ask AI: a short question without a thread (development preview)
+
+Turn on **🧪 Development preview → Ask AI** to get an **Ask AI** button in the header.
+**Alt+Q** opens the same window anywhere in the Console.
+
+- Ask a short question and get one answer. Follow-ups carry the last four exchanges. Nothing is
+  stored: closing the window forgets it.
+- While it answers, the window shows the question, the AI asked, a moving bar (still with reduced
+  motion) and the seconds waited. The next question can be typed meanwhile; the box gets the focus
+  back with the answer. A failure says so in place and puts the question back to resend.
+- The button at the top of the window opens the usual [backend, model and effort
+  picker](#backend-model-and-effort). Claude, Codex, pi and agy can answer; `local` and `agui`
+  cannot. The browser remembers the choice, and the relay checks it on every question.
+- Each backend answers in one call with no session. Claude and agy may search the web and nothing
+  else (agy runs with its allow rules emptied and commands, files, MCP and URL execution denied);
+  pi runs with `--no-tools`. Codex runs in its read-only sandbox: it changes nothing, but it can read
+  files on the relay's machine to answer. A backend with an account pool uses the first
+  login with headroom, without pinning it.
+- **Continue in a thread** writes the exchange down as a new item and starts it with the chosen
+  AI pinned to that conversation. An exchange over 4,000 characters keeps its newest part and says
+  that some was omitted.
+- Two questions run at a time, and each gets 90 seconds. Closing the window does not stop a question
+  already asked.
+
+Off, the button and the shortcut are gone and `/console/api/quick-ask` answers 404. The preview is
+off by default and applies to the whole deployment.
 
 ### AI details: folded behind one "🤖 Auto" line
 
@@ -158,8 +223,13 @@ in the capture box. Check the networks you want, then set each one up:
 - **✏️ Instructions**: anything the list does not cover, in your own words (up to 200
   characters), such as "a divider between the languages" or "English: key points only".
 
-Choose **Save** to remember these settings in this browser. Choices saved by earlier versions
-keep working.
+Choose **Save** to remember these settings on the server. Every device that opens this Console
+starts from the last saved choices, and everyone who signs in to it shares them. Choices an
+earlier version kept in a browser move to the server the first time that browser opens the
+Console, unless choices are already saved there. If the server cannot store them, that browser keeps its own copy, says
+so, and tries again the next time it loads them. The settings use
+`GET/POST /console/api/defaults/social` (`{"networks": [{"name", "on", "language", "note"}]}`)
+behind the usual sign-in, CSRF header and rate limit.
 
 Attachments stay unchanged. The agent needs posting access to each network
 through its existing integrations.
@@ -174,7 +244,7 @@ through its existing integrations.
 
 With **AI starts right away** off, the saved task still carries that authorization.
 Starting it later asks the agent to publish using the destinations, languages and instructions you confirmed,
-even if you have since changed your browser settings. Check the thread for each network’s result.
+even if you have since changed your settings. Check the thread for each network’s result.
 The posting checkbox clears after a successful submission.
 
 ## Focus modes: one thread, or one after another
@@ -197,6 +267,10 @@ Two modes hide everything but the conversation — the navigation, the list and 
   that arrives on its own. Esc or ✕ Exit leaves the queue and keeps the current thread open.
 
 Both modes are a view of the same board; they change nothing on the server.
+
+A [goal session](goals.md#take-time-with-your-goals) opens in a quieter screen of its own. It also
+hides the thread's controls and keeps other threads from chiming in that window. Esc or
+**✕ Full console** leaves it, and `z` brings it back.
 
 ## Pop out: one thread in its own window
 
@@ -301,19 +375,29 @@ Deadline: before the deletion on 11/17
   screen, never summarised); the first three of each kind show, the rest one click away:
   - **🏁 Finished? Confirm** — completion candidates, newest first: **✓ Complete** (the
     detail pane's finish, with the usual ✅ writeback) or **Keep going** with an optional note.
-    The header also offers [**🃏 Confirm one by one**](#confirming-completion-candidates-one-by-one).
+    The header also offers [**🃏 Confirm one by one**](#confirming-completion-candidates-one-by-one)
+    and [**🤖 Let the AI check and complete**](#letting-the-ai-check-and-complete).
   - **📭 Waiting without a request** — threads that wait on you (❓/👀/📋/⚠️) but whose agent
     wrote no request.
   - **⏸ Stopped** — top-level threads whose agent ended its turn without a marker, from the
     last 14 days, most recent first (a child's stop is its parent's to handle).
+    [**🤖 Let the AI check and complete**](#letting-the-ai-check-and-complete) in the header covers every
+    idle thread, not only these cards.
 
-  The last two offer **▶ Continue** (replies "続けてください。"), **✓ Complete**, **⏸ Later**
-  (snoozes the item until 9:00 tomorrow; a snoozed item leaves these cards) and
-  **✏️ Other instruction**.
+  The last two offer **▶ Continue** (replies "続けてください。"), **✓ Complete**, **⏬ Later**
+  (moves the card to the end of its list until something new happens in the thread),
+  **⏸ Hold until tomorrow** (snoozes the item until 9:00 tomorrow; a snoozed item leaves these
+  cards) and **✏️ Other instruction**.
+  - **🧭 Goals that need you now** — up to three goals that stopped, passed a date or miss
+    something, each with its reason, one step to take and **Later**. Found by rules, without AI.
+    It is the first section of [Goals](goals.md#see-what-needs-you-now)
+    ([ADR-0051](adr/0051-let-goals-say-what-needs-the-person.md)).
   - **🎯 Goal tasks** groups active goals' tasks by due date. Overdue work, today,
     the next seven days and later or undated work each have a separate list.
-    Open an owner's preparation thread or mark the owner's work complete. For
-    a pending reply, the agent is asked to check status and draft a reminder.
+    Open an owner's preparation thread. For a pending reply, the agent is asked to
+    check status and draft a reminder. When a task's facts have moved on, **📝 Open the
+    note** shows its note with the task's line marked and the AI beside it: correct the
+    text yourself or say what happened. **✓ Complete** closes any of these tasks.
 - **🤖 Agents at work** (one line each, no progress text) and **✅ Finished today** (a
   candidate with its own card above is not listed again). With **✅ Done hidden**, only
   candidates awaiting confirmation appear in **Finished today**. If none remain to list,
@@ -334,7 +418,8 @@ belongs, options as strings), repairs what `decision_repair.py` repairs, fills w
 from what is there, cuts what is long and drops invalid optional fields. Every change comes back
 in `warnings`, and the reason codes are written to the relay log as `decision request coerced`
 (thread ID, never the text). Broken JSON is salvaged; a bare ❓/👀/📋 on a thread with no open
-card gets a free-answer card built from the thread's name and the agent's last message.
+card gets a free-answer card built from the thread's name and the agent's last message, except a
+bare ❓ on a thread with an active wait, which is skipped: the wait resumes the thread.
 
 **Card types.** `choice` (one tap, up to three buttons; a button may ask for a value first:
 `"input": "date"`), `multi` (check several of up to eight, then send) and `input` (one value —
@@ -547,19 +632,25 @@ restart there is nothing to press — exactly as nothing is waiting any more.
 ## Backend usage strip
 
 A strip across the top of every screen shows how much each backend has left: per rate-limit
-window (5-hour, weekly, …) a bar, the percentage used and the time until it resets. Colours turn
-amber at 70% and red at 90%. A backend that is at its limit shows **⛔ back HH:MM** with the time
-remaining. On a phone the strip folds to the default backend (the one new conversations start
-with): a **+N ▾** button on the same row shows the others, **▴** folds them again. A wide screen
-always shows every backend; the thread view's AI details line does not fold the strip (#1938).
-Sign-in chips
-stay visible while folded, and so does any other backend that is nearly used up (a window at
-90% or more) or at its limit: it stays out with a ⚠ and a red outline until it recovers, and the
+window (5-hour, weekly, …) a bar, the percentage used and the time until it resets. A backend
+that is nearly used up (a window at 80% or more) turns yellow with a ⚠️; red is kept for a backend
+that cannot take work now (a window at 100%, or refused until a set time). A backend that is at its
+limit shows **⛔ back HH:MM** with the time remaining.
+
+On a phone the strip folds to the default backend (the one new conversations start with): a
+**+N ▾** button on the same row shows the others, **▴** folds them again. A wide screen always shows
+every backend; the thread view's AI details line does not fold the strip (#1938). Sign-in chips stay
+visible while folded, and so does any other backend that is nearly used up (a window at
+80% or more) or at its limit: it stays out, outlined in yellow or red, until it recovers, and the
 **+N** counts only the backends still folded away. Every page load starts folded.
+
+With the [compact phone header](#compact-phone-header-development-preview) on, a phone hides the
+whole strip, sign-in chips included, behind the list header's **📊** icon instead.
 
 - **Claude**: the windows the CLI reports after every turn. A window whose reset time has passed
   reads as reset until the next turn refreshes it.
-- **Codex**: read through the read-only `codex app-server` probe, cached for two minutes. Shown
+- **Codex**: read through the read-only `codex app-server` probe, cached for two minutes. After
+  that the last answer, if at most 30 minutes old, is shown while a new one is fetched. Shown
   when `CCDB_CODEX_COMMAND` is set. Available rate-limit reset credits are shown too.
 - **Antigravity**: weekly subscription usage read from `agy usage --json`, cached like Codex.
   Shown when the CLI is signed in on the host (`~/.gemini/antigravity-cli/antigravity-oauth-token`).
@@ -591,9 +682,10 @@ profiles have their own homes and are not covered. `CCDB_CONSOLE_CLI_LOGIN=0` tu
 ### Backend, model and effort
 
 The "🤖 backend · model · effort" line above the reply box opens a picker for that conversation:
-backend (Claude, Codex, local, AG-UI, pi), the models of the chosen backend (or a typed one) and
-effort levels. Each choice applies from the next turn; picking a backend redraws its own models and
-levels. The nav's "🤖 Default: …" opens the same picker for the setting new conversations start
+backend (Claude, Codex, local, AG-UI, pi, Antigravity), the models of the chosen backend (or a
+typed one) and effort levels. The line, the manager / this thread AI button and the folded summary
+always show the same setting, whether a picker or a slash command changed it. Each choice applies
+from the next turn; picking a backend redraws its own models and levels. The nav's "🤖 Default: …" opens the same picker for the setting new conversations start
 with (`GET /console/api/defaults`, `POST /console/api/defaults` with
 `{name: backend|model|effort|connection, arg}`), validated like `/backend`, `/model` and `/effort`. A conversation's own choice wins over
 the default.
@@ -910,6 +1002,24 @@ other customers. `CCDB_FRONT_DOOR` makes the Console verify the proxy's signed a
 (Cloudflare Access, Google Cloud IAP or any JWKS-signed JWT) on every request before anything else,
 in addition to the sign-in above. See [front-door.md](front-door.md).
 
+### Every press answers at once
+
+A press shows its reaction locally, before anything reaches the server (`static/press.js`):
+
+- a ring appears where the press landed;
+- while a request the press started is open, a line at the top names the button. It says so when
+  the answer takes more than 6 seconds. A failure names what did not go through and why, and stays
+  for 15 seconds or until dismissed;
+- title, priority, due date, project, tags, snooze, readiness, place and pin show the new value at
+  once and return to the server's value if it is refused (`static/localchange.js`).
+
+A browser fires no click when the pressed button was replaced before the release. Answers to GET
+requests therefore wait until the press is over (5 seconds at most), so a poll can no longer
+swallow a click. Module code gets the request line and the held answers by using `api()`; pass
+`quiet: true` for a write the person did not ask for, and call `ConsolePress.released()` before a
+timer redraws buttons. Showing a changed field at once is not part of `api()`: change an item's
+fields through `patch()` in `static/app.js` to get that and the return to the server's value.
+
 ### Behind an authenticating reverse proxy: expired sign-ins recover by themselves
 
 An identity-aware reverse proxy in front of the Console (Cloudflare Access, Entra application
@@ -1021,9 +1131,13 @@ The scheduler, waits and the control-plane API keep running. `/api/spawn` and
 ignored. Ingest still requires its dedicated bearer token. Spawned children inherit
 the saved child AI preferences, and their parent link is stored before the first
 turn starts. Attachments and seed messages remain in the conversation even with
-`auto_start=false`. Native history is available through
+`auto_start=false`. The first reply to such a conversation starts the agent with the
+reply and, marked as background, what was posted before it (up to 80,000 characters);
+later replies go alone. Native history is available through
 `GET /api/threads/{thread_id}/messages`, and relays use the native session host.
 Pending Console turns resume after restart without waiting for a Discord ready event.
+This includes turns cut off by a clean shutdown or a crash; see
+[Turns cut off by a crash](runtime-reliability.md#turns-cut-off-by-a-crash) for the limits.
 
 Merges still reach the deployment: an auto-upgrade from a git checkout checks
 `origin/main` itself every `CCDB_UPGRADE_POLL_SECONDS` (default 300) and reports in a
@@ -1077,18 +1191,23 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | POST | `/console/api/passkeys/invite` | A single-use code for adding another device |
 | DELETE | `/console/api/passkeys/{id}` | Remove a passkey and its sessions |
 | POST | `/console/api/board/share/{thread}` | A signed-in user grants one local thread [one-time access](#test-menu-navigation-with-local-data) to selected fields from the whole board for five minutes. View filters do not limit the rows. Add `?done=all` to include older finished items. |
-| GET | `/console/api/board?done=all&since=<sig>&delta=1` | Items sorted for triage, plus slot usage, the Focus `guide` and the [secretary](#secretary-mode) summary. Finished items untouched for 7 days are left out unless `done=all` (`done_scope` says which); the response carries a content signature `sig`, and when `since` equals it only `{unchanged: true, sig, generated_at, pages}` is returned. With `delta=1` and a `since` the server still remembers, `items` is replaced by `delta: {changed: [{after, item}], removed: [id]}`: take the changed and removed items out of the list you hold, then put each changed one back after the item `after` names (`null`: first). Otherwise the full list comes. `pages` is there because a page that computes itself (Goals) moves its `board_version` on a clock, which does not count as new content. The board is rebuilt only when the database, a running or queued turn, or a Workspace file changed, and at least every 30 seconds |
+| GET | `/console/api/board?done=all&since=<sig>&delta=1&pages=<pages_sig>` | Items sorted for triage, plus slot usage, the Focus `guide` and the [secretary](#secretary-mode) summary. Finished items untouched for 7 days are left out unless `done=all` (`done_scope` says which); the response carries a content signature `sig`, and when `since` equals it only `{unchanged: true, sig, generated_at, pages, pages_sig}` is returned. With `delta=1` and a `since` the server still remembers, `items` is replaced by `delta: {changed: [{after, item}], removed: [id]}`: take the changed and removed items out of the list you hold, then put each changed one back after the item `after` names (`null`: first). Otherwise the full list comes. `pages` is there because a page that computes itself (Goals) moves its `board_version` on a clock, which does not count as new content. With `pages=<pages_sig>` from the last answer, and nothing in `pages` changed, each page that has `targets` and `placements` comes without them and marked `kept: true`: keep the ones you hold for that `slug`. The board is rebuilt only when the database, a running or queued turn, or a Workspace file changed, and at least every 30 seconds, and then only the items whose inputs changed are computed again ([ADR-0053](adr/0053-compute-only-what-changed-on-the-console-board.md)). A poll comes with the last placements of the pages that compute themselves and starts their next run, which a later poll brings. After a change made in the Console, or right after a start, the board waits for that run, at most half a second |
 | GET | `/console/api/usage` | Per backend (or pool profile): `available`, `unavailable_until`, and `windows[]` of `{type, utilization, resets_at, status, reset}` |
 | GET | `/console/api/cli-login` | Per CLI: `logged_in` (`null` when unknown), `method`, and the sign-in in progress (`flow`: `state`, `url`, `user_code`, `needs_code`, `message`, `expires_at`) — never a credential |
 | POST | `/console/api/cli-login/{backend}` | `{action: "start" \| "cancel"}` or `{action: "code", code}` (Claude's pasted code) for `claude` / `codex`; 409 when the attempt cannot take it |
 | GET | `/console/api/items/{id}/messages?limit=50` | The conversation's recent messages (max 100), each with `kind`, `embeds` and `attachments` |
-| POST | `/console/api/items` | Write down work: `{title, note?, priority?, due_at?, parent_id?, project?, start?}`. With `start: true` it is handed to an agent in the same request; if that fails the item is kept and the response carries `start_error` |
-| PATCH | `/console/api/items/{id}` | Change `title`, `note`, `priority` (0–3), `due_at`, `snoozed_until`, `project`, `parent_id`, `state`, `readiness` (`now`, `waiting`, `null` = the AI's guess) |
+| POST | `/console/api/items` | Write down work: `{title, note?, priority?, due_at?, parent_id?, project?, start?, ai?, anonymize?}`. `anonymize` (`true` or `false`) is the person's own choice for this conversation; leave it out to follow [its context](anonymize-contexts.md). With `start: true` it is handed to an agent in the same request, on `ai` (`{backend, model?, effort?}`) when given; if that fails the item is kept and the response carries `start_error` |
+| PATCH | `/console/api/items/{id}` | Change `title`, `note`, `priority` (0–3), `due_at`, `snoozed_until`, `project`, `parent_id`, `state`, `readiness` (`now`, `waiting`, `null` = the AI's guess), `later` (`true` moves its [secretary](#secretary-mode) card to the end of its list until new activity, `false` puts it back) |
+| POST | `/console/api/items/{id}/decisions/{request_id}/later` | Move a decision card to the end of its list — see [Later and Hold](#putting-a-decision-off-later-and-hold) |
+| POST | `/console/api/items/{id}/decisions/{request_id}/defer` | `{deferred: true \| false}` — put a decision card on hold, or restore it |
 | POST | `/console/api/items/{id}/reply` | `{text}` — continues the session, queued behind a running turn |
 | POST | `/console/api/items/{id}/done` | Mark done (also sets the ✅ marker on the thread) |
 | POST | `/console/api/items/{id}/reopen` | Clear the done/someday verdict |
 | POST | `/console/api/secretary/events` | `{kind: "open" \| "answer", item_id, mode?: "classic" \| "secretary", waited_seconds?}` — a [secretary-mode](#secretary-mode) trial record (204) |
+| GET | `/console/api/timing` | [Load times](#how-long-the-console-takes): `page_loads` (percentiles, `daily`, `recent`), `api.routes` and `event_loop`, in milliseconds |
+| POST | `/console/api/timing` | The browser's record of one page load (204) |
 | GET | `/console/api/secretary/stats?days=7` | Per local day: `opened_threads`, `by_mode`, `card_answers`, `answer_wait_seconds_median` |
+| GET / POST | `/console/api/defaults/social` | The saved [social destinations](#post-to-social-networks); `{networks}` replaces them, `null` means never saved |
 | GET / POST | `/console/api/views` | The saved views (also in every board as `views`); save one with `{name, query}` — see [Saved views](#saved-views-and-the-filter-language) |
 | PATCH / DELETE | `/console/api/views/{id}` | Change (`name`, `query`, `position`) or delete a saved view |
 | POST | `/console/api/pages/{slug}` | Define a [page](console-pages.md) (also in every board as `pages`) |
@@ -1097,12 +1216,22 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/pages/{slug}/board` | What a [board page](console-pages.md#board-pages-development-preview) shows (`?since=<sig>`); 404 while the preview is off |
 | GET / POST | `/console/api/preview/boards` | Whether board pages are shown; `{"enabled": true}` turns them on |
 | GET / POST | `/console/api/preview/kanban` | Whether the Kanban layout is offered; `{"enabled": true}` turns it on |
+| GET / PATCH | `/console/api/anonymize` | [Anonymization](anonymize-contexts.md): `default`, `unplaced`, `scopes`, the `threads` that are on and `relay` (whether it can run; `code`, `reason`, `fix`). `PATCH` takes `{"path", "value": "on"\|"off"\|"inherit"}`, `{"default": bool}` or `{"unplaced": "protect"\|"default"}` |
+| GET | `/console/api/anonymize/preview?path=<entry>` | What a conversation started now would be: `on`, `source`, `path`, `late`, `relay` |
+| GET / POST | `/console/api/anonymize/items/{id}` | The same for one item; `{"value": "on"\|"off"}` is the person's own choice |
+| GET / POST | `/console/api/preview/quick-ask` | Whether [Ask AI](#ask-ai-a-short-question-without-a-thread-development-preview) is offered; `{"enabled": true}` turns it on |
+| GET / POST | `/console/api/preview/drawio` | Whether [draw.io diagrams](drawio.md) are offered; `{"enabled": true}` turns them on. Exists only with a valid `CONSOLE_DRAWIO_ORIGIN` |
+| GET / POST | `/console/api/drawio` | Read a diagram with `?path=` (`since=<revision>` returns only the revision when unchanged), or save `{path, xml, revision}`; 409 when the file changed since that revision, 404 while the preview is off |
+| POST | `/console/api/quick-ask` | One answer to `{question, ai?, history?}` (`ai`: `{backend, model?, effort?}`, `history`: up to 4 `{question, answer}`); 404 while the preview is off |
+| GET | `/console/api/quick-ask/ai` | What the picker offers for `?backend=`; 404 while the preview is off |
+| GET / POST | `/console/api/preview/compact-phone` | Whether the [compact phone header](#compact-phone-header-development-preview) is used; `{"enabled": true}` turns it on |
 | PATCH | `/console/api/pages/{slug}/items/{key}` | A person moves an item to `open`, `done` or `skipped`, optionally with the `result_url` of the post |
 | GET | `/console/api/pages/{slug}/files/{token}/{name}` | A file uploaded to a page, inline (`?download=1` to save) |
 | GET | `/console/api/switches` | Every [switch group](console-switches.md) with each switch's effective value |
 | PATCH | `/console/api/switches/{slug}/{id}` | A person turns a switch on or off: `{value}`; the sign-in is recorded as `changed_by` |
 | GET | `/console/api/reviews/{deck_id}` | A [review deck](review-decks.md) (open decks come with every board as `reviews`) |
 | POST | `/console/api/reviews/{deck_id}/submit` | A person sends the deck's answers; they reach the thread as a reply |
+| POST | `/console/api/reviews/{deck_id}/withdraw` | A person drops an open deck without answering; the thread is not told (409 when it is no longer open) |
 | GET | `/console/api/reviews/files/{token}/{name}` | An image uploaded for a review card, inline |
 | GET / POST / PATCH / DELETE | `/console/api/places` | The managed list of places with open-item counts; add `{name}`, rename `{from, name}` (every item follows), delete `{name}` (items become doable anywhere) |
 | GET | `/console/api/items/{id}/live` | A console conversation's running turn: status, tool activity, the answer so far, whether it can be stopped |
@@ -1126,6 +1255,9 @@ session database (`console_conversations`, `console_messages`).
 - The agent marks the outcome with the usual `/api/threads/$DISCORD_THREAD_ID/candidate` (and
   `waiting`, `review`, `action`); the board shows it like a thread's marker. A candidate is only
   a proposal: the item reaches Done when you mark it done.
+- You can press Done while a turn is still finishing. If that turn ends successfully, the item
+  stays in Done even though the turn's last messages arrive after your click. It leaves Done if
+  the turn fails or ends needing you (❓, 👀, 📋), or if a later turn adds messages.
 - When the agent asks a question (AskUserQuestion), the question appears in the conversation and
   the item moves to the Inbox. Answer it with a reply.
 - While a turn runs, the detail view shows it live: the tool calls, the answer as it is written,
@@ -1137,6 +1269,30 @@ session database (`console_conversations`, `console_messages`).
 
 Threads that live in a chat platform still appear and can be replied to as before. Timestamps are ISO
 8601 and are stored in UTC.
+
+## How long the Console takes
+
+**ℹ️ About this Console → ⏱ Load times** shows the median, 90th percentile and maximum of the last
+7 days: until the page arrived, the scripts were ready, the first list answer came and the first
+screen was up, with one line per day. Below are the slowest API routes since the server started.
+`GET /console/api/timing` returns the same numbers as JSON, with the latest 20 openings and the
+slowest API calls of each.
+
+- **In the browser**, `static/timing.js` sends one record per page load, about 10 seconds after the
+  first screen came up. A page closed before that is reported too, without the missing times. A page
+  that first asks for a sign-in is not. Times count from the start of the navigation.
+- **On the server**, every API answer carries `Server-Timing: app;desc="GET /board";dur=…,
+  loop;dur=…`, which the browser's developer tools show. `app` includes compressing the answer and
+  ends when its headers are sent. `loop` is the longest time the event loop was blocked meanwhile,
+  by this request or by anything else in the process. An answer over 1 second is logged as a
+  warning, at most once a minute per route.
+- **What is recorded:** numbers, the route pattern (`GET /items/{item_id}/messages`), the name of a
+  built-in view and how the page was opened (`navigate`, `reload` or `back_forward`). No titles, ids,
+  addresses, query strings or content; a name that is not on the list becomes `other`.
+- **Where:** the last 500 page loads are in `console_page_loads.jsonl` beside the session database (a
+  row inside it would make the Console rebuild its board). It never holds more than 1,000 lines and
+  can be deleted while the relay is stopped. The server keeps the last 200 answers per route in
+  memory only, so they start again with it. Refused requests (4xx) are not counted.
 
 ## Limits of this version
 
@@ -1331,6 +1487,38 @@ above it. Nothing is summarised.
 - A thread that starts working again leaves the queue. An undone completion is open again but no
   longer marked 🏁, so it moves to **Idle** when you close the screen.
 
+### Letting the AI check and complete
+
+**🤖 Let the AI check and complete** is on the **Idle** list, on the stopped threads of the
+Secretary home, and beside **🏁 Complete all candidates** and **🃏 Confirm one by one**. After you
+confirm, an AI reads how each of those threads ended:
+
+| Result | What happens |
+|---|---|
+| ✅ Completed | Nothing was left. The thread is done, with a note why; **Reopen** takes one or all of them back |
+| 👀 Something may be left | It stays open. The result says what is left and the next step, with **Let the agent continue** and **Complete** |
+| ❔ Could not tell | It stays open |
+| ⏳ Cannot be completed yet | It stays open, and the reason is shown |
+
+- The AI's answer alone never completes a thread. A running turn, a registered wait, an open
+  decision or review, an unfinished child, note changes not yet in the notes folder, a customer
+  reply draft and a pin each keep it open. So does anything that happened while it was being read.
+- [Goal sessions](goals.md#take-time-with-your-goals) are skipped: a pause in one is not its end.
+- Children are read before their parent, so a finished family goes in one run.
+- Progress shows on the button and in the dialog. Closing the dialog does not stop the run;
+  **Stop here** does. A restart ends a run early; what it found so far stays available.
+- Completing this way does not check off a [Workspace](#optional-ebi-workspace) task. It keeps the
+  same record as other [automatic closes](auto-close.md), under the tag `auto-closed:tidy`.
+- Your press is the approval, so it works whatever `CCDB_AUTO_CLOSE` says.
+
+Each thread is one model call on the backend chosen with `/backend`; threads that cannot be
+completed anyway are not sent. The button is hidden when neither the Claude nor the Codex CLI is
+installed. On Claude the model is `CCDB_CONSOLE_TIDY_MODEL` (default `sonnet`); on Codex it is the
+triage model. `CCDB_CONSOLE_TRIAGE=0` turns off automatic triage, not this button.
+
+API: `POST /console/api/tidy` with `{"ids": ["t123"], "lang": "en"}` starts a run (409 while one is
+going), `GET` returns `{available, run}` and `DELETE` stops it.
+
 ## Saved views and the filter language
 
 Use `status:auto_resume` to find **⏳ Waiting to resume automatically** threads.
@@ -1374,7 +1562,7 @@ tags existed (it is derived from the start of the first prompt). Rows show tags 
 
 The sidebar automatically lists the tags of open items under **＃ Tags**, below Pages and saved
 views, with their open item count. Tags the Console writes for its own bookkeeping
-(`auto-closed`, `auto-closed:<reason>`, `goal:<id>`) are left out of the menu, as is a tag whose
+(`auto-closed`, `auto-closed:<reason>`, `goal:<id>`, `goal-session`) are left out of the menu, as is a tag whose
 items are all finished; the filter box still selects on them. A tag an integration sets is shown
 by name instead of its key (`teams-exporter` reads "Teams reply drafts", `video-idea` reads
 "🎬 Video ideas", see [Video ideas](#video-ideas)). Clicking a tag opens matching items across lists, using the same filtering and
@@ -1402,6 +1590,8 @@ cache (up to 50 threads), so opening it survives the next refresh. Unrelated CLI
 are not exposed. Discord messages without a local Claude transcript, such as unrecorded chat
 or another backend's Discord history, are not covered; Console-owned conversations are covered
 regardless of backend. Results are capped at 50; use a more specific phrase for broad searches.
+Transcripts are searched in a process of their own, newest first and three searches at a time
+([ADR-0054](adr/0054-search-transcripts-in-a-process-of-their-own.md)).
 A timed-out transcript scan shows a partial-results notice. `GET /console/api/search?q=…`
 is authenticated and accepts a literal query of 1–500 characters.
 
@@ -1496,7 +1686,7 @@ capture is kept in its note even when its title is shortened.
 The **🧭 Goals** view helps you check whether your daily work with agents serves what matters to
 you over months, years or a lifetime. It puts those outcomes on screen in your own words, and
 under each one the threads that work toward it. In **Console goals**, choose **＋ Add goal**,
-write the title and outcome and save it to the shared Console database. **Plan with AI**
+write the title and outcome, add a due date if you like and save it to the shared Console database. **Plan with AI**
 asks before starting a conversation. Review its results before marking the goal achieved.
 You can also connect an [Ebi Workspace](#optional-ebi-workspace) goals note. The two
 stores stay separate. See the [standalone guide](goals.md#start-with-console-alone).
@@ -1519,7 +1709,8 @@ that moved only that way are shown apart as **🤖 AI only**. When attention met
 thread is counted as before and the screen says so.
 
 - The summary shows the share of threads linked to goals over 7 and 30 days.
-  A warning highlights recent unplaced activity.
+  A warning highlights recent unplaced activity. [Goal sessions](goals.md#take-time-with-your-goals)
+  count neither for nor against these figures.
 - The flat list shows the active count, optional limit and due dates. Goals with a
   current focus come first. Cards show progress and the first metric, when available.
 - **This week** picks up to two active goals by impending dates (within seven days), then recorded focus, then past dates. A next milestone named “7 consecutive days” counts back from its deadline inclusively, assuming work has yet to start. The overview keeps note order.
@@ -1579,7 +1770,9 @@ how many active goals the view warns above). Each `###` heading in its goals sec
 
 **Projects and progress.** A goal's projects are the Workspace projects on its projects line, plus
 any link in its section to a project's `status.md` or `overview.md`. Each shows a bar for its
-`## マイルストーン` table (✅ rows over all rows) and the next milestone with its date.
+`## マイルストーン` (or `## Milestones`) table (✅ rows over all rows) and the next milestone with
+its date. Columns are recognized by their header (`マイルストーン | 目標日 | 状態`, or
+`Milestone | Date | Status`) in any order; a checklist in that section counts too.
 
 **Which thread goes where.** Strongest first:
 
@@ -1624,7 +1817,9 @@ brief: the goal's title, state and due date, done-when and why, the goals note a
 an excerpt of the goal's section, the linked projects' `overview.md` / `status.md` with milestone
 progress, and what the parent conversation is doing. Like the Workspace brief it is filed under
 activity, not the conversation, and moving the thread to another goal (or to "No goal") changes it
-from the next turn. Threads that live in Discord or Teams do not get it.
+from the next turn. Threads that live in Discord or Teams do not get it. A
+[goal session](goals.md#take-time-with-your-goals) gets a short reminder of its own rules instead of
+both briefs.
 
 **Thread placement.** Use the header picker to select a goal, choose **No goal**
 to override inherited placement, or choose **Automatic** to remove the override.
@@ -1638,6 +1833,8 @@ Pins are unchanged: they order what you touch today; goals say what it is for.
 
 API: `GET /console/api/goals`, `POST /console/api/goals` (`revision` and `op`: `add`, `update`,
 `move`, `state`, `link`, `unlink`), `PUT /console/api/goals/config` (`note`, `limit`).
+`GET /console/api/goals/attention?lang=en|ja` answers the goals that need the person as a board
+with the Goals board's own actions.
 
 <a id="goal-tree-preview"></a>
 
@@ -1658,15 +1855,24 @@ also has its own Check and Update actions. Updating an individual scope asks for
   notes, and rewrites what the tree reads — the `## マイルストーン` table (a row counts as done
   only with ✅), the next actions, `最終更新:` and the current position — from evidence only, with
   one log.md entry per changed folder. It reviews context tasks in `single-actions.md` and
-  project summaries too. When the detailed list is too large, the agent gets folder paths
-  first and reports any gaps in coverage or delivery. It writes only the notes; anything that needs a decision comes as
-  one decision card. A scope with one folder is one agent. A scope with more than one — usually a
+  project summaries too. There is no fixed limit on the number of
+  folders: when the list is too long for the brief, thread titles go first, then the threads, then
+  everything but the folder paths. If the paths do not fit either, the brief says how many folders
+  are missing and how to find them. The agent is told to report any omission. It writes only the notes; anything that needs a decision comes as
+  one decision card with at most five questions. The other questions become dated 🧑 tasks in
+  the notes of their projects, at most two per day, so they come up with the day's work
+  (🔍 Check asks the same way). A scope with one folder is one agent. A scope with more than one — usually a
   pillar or the whole tree, and a context with even one project, because the context's own folder
   counts — starts as a manager in 👪 parent mode: it hands each project (or two
   or three related ones, at most 8 children) to a child thread that checks it one at a time —
   notes, then the repositories it names, threads and daily notes, never trusting the update date
   alone — and reports how it fits the goal; the manager then reviews each pillar against its
   done-when (missing or no-longer-needed projects, a realistic due date) and asks one card.
+
+A check or update of a context or folder is filed under it. One of a pillar or the whole tree
+belongs to no Workspace folder, because it writes the records of many projects. Threads that an
+earlier version filed under one of those projects are released when the Console starts, with the
+child threads that copied the place. A folder a person chose stays.
 
 API: `POST /console/api/goals/tree/check` and `POST /console/api/goals/tree/refresh`
 (`{"node": <id> | null, "title"}`); `GET /console/api/goals/tree` answers the open ones as
@@ -1688,6 +1894,8 @@ Console stores only the association (`workspace_path`), never a second task list
 preserve unrelated sections, check a content revision to refuse stale edits, replace files
 atomically, and record the change in the project's/context's log plus a link in the daily note.
 Archived, someday, hidden and symlinked directories are excluded.
+
+Each context and project can also be set to [anonymize its conversations](anonymize-contexts.md).
 
 **Run with AI** starts a Console conversation associated with the task's context/project.
 Starting work does not mark the task complete. The agent receives the paths of the applicable
@@ -1739,6 +1947,17 @@ from the daily note appears as a folded card, and waiting-for entries whose foll
 not come are listed beside the waiting threads. Plain `- item` bullets under a project's next
 actions count as open tasks, as they do for goodmorning; checking one off writes `- [x] item`.
 
+**Tell the AI what should become of a task.** Every one of these rows (ranked, stalled, waiting-for)
+has **🤖 Tell the AI**: a box for a line such as "this is not my job, take it off my tasks", with
+files pasted, dropped or picked. `Ctrl+Enter` / ⌘Enter sends. It starts a thread pinned to the
+project or context through `POST /console/api/workspace/note/ask` with `"task": true`. Beside the
+`[NOTE CONTEXT]` brief the agent then gets a `[TASK CONTEXT]` one: carry the instruction out in the
+notes, do not mark a task done that the person merely does not own, and answer or ask back when the
+words are a question or could lose information. You stay in the list. **🤖 Told the AI** above it
+shows what you said, whether the agent is working or waiting for you, its answer, and a button to the
+conversation, also after the task has left the list. It keeps the last eight for the browser tab. When
+the agent finishes, the list is read again past the cache (`GET /console/api/workspace/plan?fresh=1`).
+
 Console does not copy the plugin's scoring. It runs the installed plugin's
 `scripts/workspace_scanner.py` in a separate isolated Python process (`python -I`) at most once
 a minute and after every Console write. The plugin is found through
@@ -1771,6 +1990,9 @@ home): once a minute the Console reads only what sessions used in the last 14 da
 since the last pass, and binds a thread to the entry whose `log.md`, `status.md`, `overview.md`
 or `single-actions.md` it last wrote — with a write tool, or a shell command that names the
 file with a write such as `>>`, `tee` or `sed -i`. Reading a record does not count.
+A session whose writes are spread over five or more entries, with less than half of them in any
+one, works across projects: its records bind it to none, and an earlier `recorded` binding is
+removed, along with the copies its child threads took from it.
 
 `inferred` costs no extra model call: when the background triage looks at a thread that no
 person decided and whose session recorded nothing, its prompt also lists the Workspace
@@ -1850,8 +2072,10 @@ note opens as "not found".
 Markdown source beside a live preview (tabs on a phone). Each pane scrolls on its own and the other
 follows it: preview blocks carry `data-line`, their first source line, and positions between two
 blocks are interpolated; `Ctrl+S` / ⌘S or **💾 Save** writes it with `PUT /console/api/workspace/note`
-(`path`, `revision`, `text`, optional `log`). The write is atomic and moves `最終更新:` and a
-front-matter `updated:` to today. If an agent or Obsidian changed the file since the edit began,
+(`path`, `revision`, `text`, optional `log`). The write is atomic and moves the current
+`最終更新:` line and a front-matter `updated:` to today. A note may keep one `最終更新:` line per past
+update: only the one with the latest date moves (the first of them when several share it), and the
+older lines keep their dates. If an agent or Obsidian changed the file since the edit began,
 the server answers 409 with the note as it is now and the viewer shows a line diff: load the
 version on disk, overwrite on purpose, or go back to editing. **Also record in the work log** adds a
 line to the enclosing Workspace entry's `log.md` and the daily note. Leaving with unsaved changes
@@ -1873,36 +2097,43 @@ Obsidian reads it) and `![[name.png]]` by the server's link resolution, both ser
 `/workspace/file`; the reading view resolves `![alt](path)` the same way. Syntax colours are a dark
 palette on the Console's variables — CodeMirror's default style is made for a white page.
 
-**Asking the AI about a note.** **🤖 Ask AI** in the viewer opens a request box over the note
-(multi-line; `Ctrl+Enter` / ⌘Enter or **Send**; Escape inside it does not close the viewer). The
-person writes what happened or how the note should change, and `POST /console/api/workspace/note/ask`
-(`path`, `revision` — the one on screen —, `text` up to 4,000 characters) starts a new thread:
+**Talking to the AI about a note.** **🤖 Ask AI** in the viewer opens a conversation beside the
+note: the note on the left, the messages on the right (below the note on a window up to 900 px wide).
+The person writes what happened or how the note should change (`Ctrl+Enter` / ⌘Enter or **Send**;
+files can be pasted, dropped or picked), and `POST /console/api/workspace/note/ask` (`path`,
+`revision` — the one on screen —, `text`, optional `about` and `files`) starts a new thread:
 
 - the person's words are the thread's first message (titled `📝 <note>: <first line>`);
 - beside them, never as their words, the agent gets a `[NOTE CONTEXT]` brief: the vault-relative
   path and file of the note, the revision the person was looking at (and the current one if it has
-  changed since), and the instruction to bring this note up to date, to touch other notes only when
-  the request needs it, and to read the note again right before writing because someone may be
-  editing it;
+  changed since), the line the note was opened for (`about`, quoted), and the instruction to bring
+  this note up to date, to touch other notes only when the request needs it, and to read the note
+  again right before writing because someone may be editing it;
+- the agent is asked to write note edits to the notes folder itself, as the Console's own save does,
+  instead of a separate worktree, and to leave committing to the folder's own saving. An edit
+  delivered through a queue would show up a minute or more later;
 - the thread is pinned to the closest Workspace entry holding the note (project, then context) with
   `workspace_source: "pinned"`, `workspace_reason: "note"`, so it also gets the usual
   `[EBI WORKSPACE CONTEXT]`. A note outside every entry starts an unbound thread.
 
-Which threads a note started is kept in the `note_threads` table (work-item database, created on
-first use). The viewer lists them above the note — running first, at most five — with **↗ Open**
-(`#focus/<id>`) and **Ask more**, which sends a follow-up into that thread (`item` in the same
-request; only a thread this note started is accepted) instead of starting a new one. The box's
-**Send to** menu offers the same choice.
+The pane then shows that thread: its messages, what the agent is doing now, and whether it waits for
+an answer. The next message continues it (`item` in the same request; only a thread this note started
+is accepted). The menu at the top picks another thread of the note or **New conversation**, and
+**↗ Open** (`#focus/<id>`) goes to the full thread, which is also where decision cards and message
+buttons are answered. Which threads a note started is kept in the `note_threads` table (work-item
+database, created on first use). With the pane closed, the viewer lists them above the note —
+running first, at most five — with **↗ Open** and **Continue**.
 
 While the note is open, the viewer polls `GET /console/api/workspace/note/threads?path=…`
-(`revision`, `threads`) every 5 seconds while one of its threads runs or for two minutes after a
-request, every 30 seconds otherwise, and not while the tab is hidden. When the revision changes —
-the agent wrote the note — the viewer reloads it in place, keeping the scroll position. While the
-person is editing, or has typed into the request box, it only says the note changed (a banner with
-**Reload**, or a toast over the editor); saving over it then shows the usual 409 diff.
+(`revision`, `threads`) every 2.5 seconds while one of its threads runs or for two minutes after a
+message, every 30 seconds otherwise, and not while the tab is hidden. When the revision changes —
+whoever wrote the note — the viewer redraws it in place, keeping the scroll position and whatever is
+being typed in the pane. The updated parts are marked in green, and **✨ Show the updated parts**
+goes through them. While the person is editing the note by hand it is not redrawn: the pane says so,
+with **Reload** (a toast if the pane is closed), and saving over it shows the usual 409 diff.
 
-Asking with unsaved edits is refused with "save first": the agent reads the file, so it must see
-what is on screen. An editor without changes is closed and the request box opens.
+Sending with unsaved edits is refused with "save first": the agent reads the file, so it must see
+what is on screen. An editor without changes is closed when the message is sent.
 
 **Notes a thread changed.** Under a conversation, **📝 Notes this thread changed** (folded, read
 when opened) lists the vault notes its session wrote — found in the session transcript like the
@@ -1910,6 +2141,10 @@ when opened) lists the vault notes its session wrote — found in the session tr
 the vault's last recorded revision before the thread started to the file on disk now (so it also
 includes other edits made meanwhile, which the panel says). New notes show in full; excluded,
 hidden and unchanged notes are left out. `GET /console/api/items/{id}/notes`.
+When a [delivery queue](workspace-delivery.md) brings notes into the folder, a note whose update has
+not arrived is marked **⏳ waiting** or **⚠️ needs a look** and shows the change that is on its way.
+An unsaved edit to the same file can hold an update back for hours. The Console reads the queue and
+never moves anything in it. A folder without a queue shows no marks.
 
 The renderer is markdown-it (HTML in notes disabled) with small Obsidian plugins, sanitised by
 DOMPurify into a DOM fragment. Both are vendored single files (`vendor-*.min.js`, licenses in
@@ -1925,7 +2160,8 @@ Authenticated API routes:
 - `POST /console/api/workspace/handoff` — read the task evidence for a batch of item IDs (`ids`). Before manual completion, the Console shows linked rows, owners, the earliest open deadline and related goals. A Workspace conversation asks the agent to include `<!-- ccdb:ITEM_ID -->` on new or explicitly handed-off task lines. The preview also recognizes a unique task launched from its original note text. Unverified means no matching evidence was found or the preview was unavailable. It does not mean there is no work left. Go back to correct omissions. Automated completion does not show this dialog.
 - `POST /console/api/workspace/run` — start the current open task (`path`, `revision`, `line`).
 - `POST /console/api/workspace/note/ask` — ask the AI about a vault note (`path`, `revision`,
-  `text`; `item`: continue a thread the note started).
+  `text`; `item`: continue a thread the note started; `about`: the line it is about; `files`;
+  `task`: `true` when said about a task in the Focus list).
 - `GET /console/api/workspace/note/threads?path=…` — the note's revision and the threads it started.
 
 Mutations use the same authentication and CSRF checks as other Console actions. Workspace
@@ -1985,20 +2221,31 @@ The prompt version changes once to re-evaluate older guesses; no tasks are compl
 as part of this change, and pin choices are preserved.
 
 
-### Putting a decision off until later
+### Putting a decision off: Later and Hold
 
-**Later** (後回し) on a decision card moves only that request out of Decide now / To review
-into the secretary home's folded **Later** section. It stays unanswered; no reply is sent and
-the conversation is not finished or snoozed as a whole. Open Later and press **Restore** (戻す)
-to return it to its original decision/review list. Deferral has no automatic expiry and is
-stored on the server, so it survives reloads and is shared across devices.
+A decision card has two buttons for "not now":
 
-Other requests in the same thread stay active. A thread whose open requests are all deferred
+- **Later** (後回し) only changes the order. The card moves to the end of its own list (Decide
+  now or To review) and still counts as waiting on you. Cards put off this way stand in the
+  order you pressed the button, after every other card, whatever their deadline; pressing it
+  again sends a card behind the others once more. With more than three cards the end of the
+  list is behind **Show n more**.
+- **Hold** (保留) takes only that request out of the list and into the secretary home's
+  **On hold** section at the bottom. It stays unanswered; no reply is sent and the conversation
+  is not finished or snoozed as a whole. Press **Restore** (戻す) there to return it to its
+  normal place. A hold has no automatic expiry. Cards put off before the two buttons were
+  separated are on hold.
+
+Both are stored on the server, so they survive reloads and are shared across devices.
+
+Other requests in the same thread stay active. A thread whose open requests are all on hold
 is not recommended as the next move or listed as waiting without an explanation. Restore
 reactivates its request; the normal readiness and eligibility checks still apply. A newly
-submitted request is active even if it replaces a deferred request with the same key.
+submitted request is active and in its normal place even if it replaces one with the same key
+that was on hold or put off.
 
+`POST /console/api/items/{item_id}/decisions/{request_id}/later` moves a card to the end.
 `POST /console/api/items/{item_id}/decisions/{request_id}/defer` accepts
-`{"deferred": true}` or `{"deferred": false}` and returns `{"changed": n}`. The same Console
-authentication, CSRF protection, visible-thread scope and exact request ID checks apply as for
-Dismiss. History and the request's open state are preserved.
+`{"deferred": true}` (hold) or `{"deferred": false}` (restore). Both return `{"changed": n}`.
+The same Console authentication, CSRF protection, visible-thread scope and exact request ID
+checks apply as for Dismiss. History and the request's open state are preserved.

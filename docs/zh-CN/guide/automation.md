@@ -144,6 +144,10 @@ curl -X POST http://localhost:8080/api/tasks \
 - `PATCH /api/tasks/{id}` 设置或更改指定值，`null` 清除。出于同样原因，仍指定模型时不能清除后端。
 - `/effort` **不会**固定。取值来自任务最终使用的后端设置，因此调整 effort 仍会影响已固定的任务。
 
+### 将任务匿名化
+
+注册任务时发送 `"anonymize": true`，其对话就会被[匿名化](../../anonymize-contexts.md)。该值必须是布尔值，其他值一律返回 `400`。如果上下文或默认设置已开启匿名化，省略该字段并不会将其关闭。`PATCH` 不会更改它：请删除任务后重新注册。只有 `claude` 后端可以匿名运行；在其他后端上，运行会被拒绝。
+
 ## 自动升级
 
 在新版本发布时自动升级 Bot：
@@ -187,7 +191,7 @@ class MyCog(commands.Cog):
 
 会话标记完全为选择启用——它只在 `setup_bridge()` 已初始化会话数据库（默认）时激活。启用时，会话以 `--resume` 连续性恢复，因此 Claude Code 能从它离开的确切对话点接续。
 
-> **覆盖范围：** `AutoUpgradeCog` 覆盖升级触发的重启。对于*所有其他*关闭（`systemctl stop`、`bot.close()`、SIGTERM），`ClaudeChatCog.cog_unload()` 提供了第二道自动安全网。
+> **覆盖范围：** `AutoUpgradeCog` 覆盖升级触发的重启。对于*所有其他*关闭（`systemctl stop`、`bot.close()`、SIGTERM），`ClaudeChatCog.save_running_turns()` 提供了第二道自动安全网，对 Discord 线程和 Console 对话同样有效。因崩溃而中断的回合会另行恢复；参见[运行时可靠性](../../runtime-reliability.md#turns-cut-off-by-a-crash)。
 
 ## REST API
 
@@ -206,11 +210,11 @@ uv sync --extra api
 | POST | `/api/schedule` | 安排一条通知 |
 | GET | `/api/scheduled` | 列出待处理通知 |
 | DELETE | `/api/scheduled/{id}` | 取消一条通知 |
-| POST | `/api/tasks` | 注册一个定时 Claude Code 任务 |
+| POST | `/api/tasks` | 注册一个定时 Claude Code 任务；`anonymize: true` 会[将其对话匿名化](#将任务匿名化) |
 | GET | `/api/tasks` | 列出已注册任务 |
 | DELETE | `/api/tasks/{id}` | 删除一个任务 |
 | PATCH | `/api/tasks/{id}` | 更新一个任务（启用/禁用，更改计划） |
-| POST | `/api/spawn` | 创建 Discord 新线程并启动 Claude Code 会话（非阻塞）。传 `auto_start: false` 可推迟到用户首次回复，`user_id` 将请求者加入线程，`ai`（`{backend, model, effort, connection}`）为该线程全部轮次指定 AI（见[后端](../../backends.md#choosing-the-ai-per-spawn)） |
+| POST | `/api/spawn` | 创建 Discord 新线程并启动 Claude Code 会话（非阻塞）。传 `auto_start: false` 可将代理推迟到用户首次回复时启动，该回复会[附带开场帖子作为背景](features.md#程序化会话创建)送达代理；`user_id` 将请求者加入线程，`ai`（`{backend, model, effort, connection}`）为该线程全部轮次指定 AI（见[后端](../../backends.md#choosing-the-ai-per-spawn)）。当 `parent_thread_id` 是不启动其他工作的[目标会话](../goals.md#花时间审视自己的目标)时返回 409 |
 | POST | `/api/ingest` | 认证的外部派生（浏览器扩展 / webhook），支持 base64 附件；配置结果检索时返回 `result_id` |
 | GET | `/api/ingest/{result_id}` | 轮询派生会话的最终回复（`status`/`result`/`error`/`thread_id`） |
 | GET | `/api/ingest/summary` | 读取长摄取线程的滚动摘要和 `marker`，按 `key` 查询（需摄取令牌），客户端只需导出差异 |
@@ -238,7 +242,7 @@ uv sync --extra api
 | DELETE | `/api/claims` | 释放一个占用（`resource`、`thread_id`、可选 `force=true`） |
 | POST | `/api/threads/{thread}/board-snapshot` | [与此线程共享的 Console 列表](../../console.md#test-menu-navigation-with-local-data)可通过环回接口获取一次。除所需的 API 身份验证信息外，还要在 `X-Board-Key` 请求头中发送该线程的 `CCDB_BOARD_KEY`。请求来自非本机或密钥无效时返回 403，快照不存在、已过期或已取用时返回 404。 |
 | POST | `/api/waits` | CI 运行时结束本轮：注册探针（`thread_id`、`argv`、`pending_exit_codes` 和/或 `done_values`，可选 `interval_seconds`、`timeout_seconds`、`label`、`note`、`cwd`），完成、超时或连续失败 5 次时恢复线程。创建成功 201，同一探针已在等待 200，超限 429，等待功能关闭 503。见 [docs/waits.md](../../waits.md) |
-| GET | `/api/waits` | 活跃等待项及上次探测结果（可选 `thread_id`） |
+| GET | `/api/waits` | 活跃等待项及上次探测结果（可选 `thread_id`）。`status=undeliverable` 改为列出已结束但结果未能送达任何对话的等待项，原因见 `delivery_error`；除 `active` 外的其他 `status` 返回 400。见[无法送达的等待项](../../waits.md#undeliverable-waits) |
 | DELETE | `/api/waits/{id}` | 取消等待（提供 `thread_id`，仅限所属线程） |
 | POST | `/api/threads/{thread_id}/message` | 将一条消息从一个会话转发到另一个（`text`、`from_thread`、`mode`、`hop`） |
 | POST | `/api/threads/{thread_id}/candidate` | 提议关闭线程，标为完成候选（标题前加 `🏁`，幂等）。只有人能标为完成 |

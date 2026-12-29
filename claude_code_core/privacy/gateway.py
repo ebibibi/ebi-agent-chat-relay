@@ -14,7 +14,7 @@ from typing import Any
 
 from .audit import AuditLog
 from .config import InspectionPolicy, PrivacyConfig
-from .engine import AnonymizationResult, Anonymizer, is_adoptable
+from .engine import MAX_ADOPT_TERMS, AnonymizationResult, Anonymizer, is_adoptable
 from .inspector import InspectionResult, LocalLlmInspector, Suspect
 from .mapping import MappingStore
 from .rules import AnonymizationRules, normalize_category
@@ -133,7 +133,8 @@ class PrivacyGateway:
         remaining: list[Suspect] = []
         for suspect in inspection.suspects:
             value = (suspect.value or "").strip()
-            if is_adoptable(value):
+            # The engine adopts a bounded number at a time; the rest keep blocking.
+            if is_adoptable(value) and len(terms) < MAX_ADOPT_TERMS:
                 # Normalized here as well as in the engine: resolving the
                 # alias below with the raw category would mint a second
                 # entry and surface an alias that was never substituted.

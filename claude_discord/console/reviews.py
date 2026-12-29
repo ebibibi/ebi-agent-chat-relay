@@ -53,6 +53,7 @@ class ReviewRoutes:
         router.add_get(f"{prefix}/reviews/files/{{token}}/{{name}}", self.file)
         router.add_get(f"{prefix}/reviews/{{deck_id}}", self.read)
         router.add_post(f"{prefix}/reviews/{{deck_id}}/submit", self.submit)
+        router.add_post(f"{prefix}/reviews/{{deck_id}}/withdraw", self.withdraw)
 
     def _repo(self) -> ReviewDeckRepository | None:
         repo = getattr(self.server.api, "review_repo", None)
@@ -109,6 +110,19 @@ class ReviewRoutes:
             return delivered
         logger.info("console: review deck %s answered for thread %s", deck.id, deck.thread_id)
         return web.json_response({"status": "delivered", "result": result}, status=202)
+
+    async def withdraw(self, request: web.Request) -> web.Response:
+        """The person drops an open deck without answering it; nothing goes to the thread."""
+        repo = self._repo()
+        if repo is None:
+            return _error("review decks are not available", 404)
+        deck = await repo.get(request.match_info["deck_id"])
+        if deck is None:
+            return _error("unknown review deck", 404)
+        if not await repo.withdraw(deck.thread_id, deck.id):
+            return _error("this deck was answered or withdrawn meanwhile", 409)
+        logger.info("console: review deck %s withdrawn by the person", deck.id)
+        return web.json_response({"withdrawn": True})
 
     async def file(self, request: web.Request) -> web.StreamResponse:
         repo = self._repo()

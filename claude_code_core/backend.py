@@ -26,6 +26,8 @@ class SessionBackend(Protocol):
     timeout_seconds: int
     dangerously_skip_permissions: bool
     allowed_tools: list[str] | None
+    anonymize: bool
+    anonymize_namespace: str | None
 
     def run(
         self,
@@ -50,6 +52,8 @@ def create_backend(
     *,
     backend: str = "claude",
     model: str | None = None,
+    anonymize: bool = False,
+    anonymize_namespace: str | None = None,
     **kwargs: object,
 ) -> SessionBackend:
     """Create a backend runner by name.
@@ -59,6 +63,10 @@ def create_backend(
         model: Model identifier (e.g. "sonnet", "o4-mini"). ``None`` lets the
             backend pick its own default — Codex omits ``--model`` and defers
             to its CLI config.
+        anonymize: Run the whole session through the anonymizing relay. A
+            backend that cannot refuses every turn instead of starting.
+        anonymize_namespace: Which set of names the session uses (one per
+            customer, for example). ``None`` keeps the conversation to itself.
         **kwargs: Forwarded to the runner constructor.
     """
     if backend == "claude":
@@ -88,6 +96,8 @@ def create_backend(
     else:
         raise ValueError(f"Unknown backend: {backend!r}")
 
+    runner.anonymize = anonymize
+    runner.anonymize_namespace = anonymize_namespace
     return _apply_privacy_gateway(runner, backend=backend, thread_id=kwargs.get("thread_id"))
 
 

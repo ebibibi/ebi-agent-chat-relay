@@ -22,6 +22,7 @@ from discord.ext import commands, tasks
 
 from claude_code_core.frontend import ConversationSurface, Notice, NoticeLevel
 
+from .. import anonymize_policy
 from ..backend_settings import session_is_resumable
 from ..cross_backend_handoff import ConversationHistoryReader, carry_history_across_backends
 from ..frontend import DiscordFrontend
@@ -243,6 +244,10 @@ class SchedulerCog(commands.Cog):
                 surface = await self._open_new_conversation(task)
                 if surface is None:
                     return
+
+            policy = anonymize_policy.current()
+            if policy is not None and await policy.task_on(task["name"]):
+                await policy.protect(surface.thread_key, anonymize_policy.SOURCE_TASK)
 
             cloned = await build_headless_runner(
                 self.runner,

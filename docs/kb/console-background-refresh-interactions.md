@@ -4,7 +4,7 @@ title: Console background refresh interrupts scrolling and Stop feedback
 symptom: The thread list jumps to the selected row; Stop appears unresponsive or loses pending feedback.
 status: solved
 date: 2026-10-14
-updated: 2026-10-15
+updated: 2026-12-25
 component: [console-client]
 tags: [scroll, polling, stop]
 scope: context
@@ -64,8 +64,20 @@ node --test tests/console_scroll.browser.cjs tests/console_stop.browser.cjs
 
 The tests load the actual static client with intercepted API fixtures; they do not stop a real agent. They cover desktop/mobile wheel scrolling, repeated polling, insertions/removals, keyboard navigation, draft/focus retention, and delayed/failing Stop requests from all three entry points. Allow one CSS pixel when checking visibility because Chromium rounds scroll positions.
 
+### Clicks lost to a refresh
+
+The list, the detail header and the cards were rebuilt by any poll that answered between
+pointerdown and pointerup. The pressed node was gone, so the browser fired no click and nothing
+happened. Guarding single places (the menu, Finish) left the others open. `press.js` now holds the
+answers of GET requests while a pointer is down, in the shared request path (`net.js`, `api()`).
+
+```sh
+node --test tests/console_press.browser.cjs
+```
+
 ## Related
 
 - [Issue #1023](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1023)
 - [Issue #1024](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1024)
+- [Issue #2441](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2441)
 - [Issue #1045](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1045)

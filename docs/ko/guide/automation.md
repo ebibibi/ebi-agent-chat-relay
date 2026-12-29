@@ -144,6 +144,10 @@ curl -X POST http://localhost:8080/api/tasks \
 - `PATCH /api/tasks/{id}`로 고정을 설정하거나 변경하고 `null`로 해제합니다. 같은 이유로 모델이 고정된 상태에서는 백엔드 해제가 거부됩니다.
 - `/effort`는 고정되지 **않습니다**. 최종 실행 백엔드의 설정을 따르므로 고정된 작업에도 추론 강도 변경이 적용됩니다.
 
+### 작업 익명화
+
+작업을 등록할 때 `"anonymize": true`를 보내면 해당 대화가 [익명화](../../anonymize-contexts.md)됩니다. 값은 불리언이어야 하며 그 밖의 값은 `400`입니다. 생략해도 컨텍스트나 기본값이 켜 둔 익명화가 꺼지지는 않습니다. `PATCH`로는 바뀌지 않으므로 작업을 삭제하고 다시 등록하세요. `claude` 백엔드만 익명화해 실행할 수 있으며 다른 백엔드에서는 실행이 거부됩니다.
+
 ## 자동 업그레이드
 
 새 릴리스가 게시되면 봇을 자동으로 업그레이드합니다:
@@ -187,7 +191,7 @@ class MyCog(commands.Cog):
 
 세션 마킹은 완전히 옵트인입니다 — `setup_bridge()`가 세션 데이터베이스를 초기화한 경우(기본값)에만 활성화됩니다. 활성화되면, 세션은 `--resume` 연속성으로 재개되므로 Claude Code가 중단된 지점에서 정확히 대화를 이어갈 수 있습니다.
 
-> **커버리지:** `AutoUpgradeCog`는 업그레이드로 트리거된 재시작을 커버합니다. *그 외 모든* 종료(`systemctl stop`, `bot.close()`, SIGTERM)의 경우, `ClaudeChatCog.cog_unload()`가 두 번째 자동 안전망을 제공합니다.
+> **커버리지:** `AutoUpgradeCog`는 업그레이드로 트리거된 재시작을 커버합니다. *그 외 모든* 종료(`systemctl stop`, `bot.close()`, SIGTERM)의 경우, `ClaudeChatCog.save_running_turns()`가 Discord 스레드와 Console 대화 모두에 두 번째 자동 안전망을 제공합니다. 크래시로 끊긴 턴은 별도로 복구됩니다. [런타임 안정성](../../runtime-reliability.md#turns-cut-off-by-a-crash)을 참고하세요.
 
 ## REST API
 
@@ -206,11 +210,11 @@ uv sync --extra api
 | POST | `/api/schedule` | 알림 예약 |
 | GET | `/api/scheduled` | 대기 중인 알림 목록 |
 | DELETE | `/api/scheduled/{id}` | 알림 취소 |
-| POST | `/api/tasks` | 예약된 Claude Code 작업 등록 |
+| POST | `/api/tasks` | 예약된 Claude Code 작업 등록. `anonymize: true`는 [해당 대화를 익명화](#작업-익명화)합니다 |
 | GET | `/api/tasks` | 등록된 작업 목록 |
 | DELETE | `/api/tasks/{id}` | 작업 삭제 |
 | PATCH | `/api/tasks/{id}` | 작업 업데이트(활성화/비활성화, 일정 변경, 백엔드/모델 고정) |
-| POST | `/api/spawn` | 새 Discord 스레드를 만들고 Claude Code 세션을 비차단 방식으로 시작합니다. `auto_start: false`로 첫 사용자 답장까지 Claude를 보류하고 `user_id`로 요청자를 스레드에 추가하거나 `ai`(`{backend, model, effort, connection}`)으로 모든 턴의 AI를 고정합니다([백엔드](../../backends.md#choosing-the-ai-per-spawn) 참조). |
+| POST | `/api/spawn` | 새 Discord 스레드를 만들고 Claude Code 세션을 비차단 방식으로 시작합니다. `auto_start: false`로 첫 사용자 답장까지 에이전트를 보류하고(답장은 [첫 게시물을 배경 정보로 덧붙여](features.md#프로그래밍-방식-세션-생성) 전달됨) `user_id`로 요청자를 스레드에 추가하거나 `ai`(`{backend, model, effort, connection}`)으로 모든 턴의 AI를 고정합니다([백엔드](../../backends.md#choosing-the-ai-per-spawn) 참조). `parent_thread_id`가 다른 작업을 시작하지 않는 [목표 세션](../goals.md#목표와-차분히-마주하기)이면 409를 반환합니다. |
 | POST | `/api/ingest` | base64 첨부 파일이 있는 인증된 외부 스폰(브라우저 확장 / webhook); 결과 조회가 구성된 경우 `result_id` 반환 |
 | GET | `/api/ingest/{result_id}` | 스폰된 세션의 최종 답변 폴링(`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | 긴 인제스트 스레드의 누적 요약과 `marker`을 `key`로 조회해 클라이언트가 차이만 내보내도록 합니다(인제스트 토큰 필요). |
@@ -238,7 +242,7 @@ uv sync --extra api
 | DELETE | `/api/claims` | 클레임 해제(`resource`, `thread_id`, 선택적 `force=true`) |
 | POST | `/api/threads/{thread}/board-snapshot` | [이 스레드에 공유된 Console 목록](../../console.md#test-menu-navigation-with-local-data)을 루프백을 통해 한 번만 가져옵니다. 필요한 API 인증 정보와 함께 스레드의 `CCDB_BOARD_KEY`를 `X-Board-Key` 헤더에 담아 보냅니다. 로컬이 아닌 요청이거나 키가 유효하지 않으면 403을, 스냅샷이 없거나 만료되었거나 이미 사용된 경우 404를 반환합니다. |
 | POST | `/api/waits` | CI 실행 중 턴 종료. 검사 명령(`thread_id`, `argv`, `pending_exit_codes` 및/또는 `done_values`, 선택 사항 `interval_seconds`, `timeout_seconds`, `label`, `note`, `cwd`)을 등록하고 완료 판정, 시간 초과 또는 5회 연속 실패 시 스레드를 재개합니다. 생성 201, 같은 검사 대기 중 200, 한도 초과 429, 대기 꺼짐 503. [docs/waits.md](../../waits.md) 참조 |
-| GET | `/api/waits` | 활성 대기와 마지막 검사 결과(`thread_id` 선택 사항) |
+| GET | `/api/waits` | 활성 대기와 마지막 검사 결과(`thread_id` 선택 사항). `status=undeliverable`는 대신 끝났지만 결과가 어떤 대화에도 전달되지 못한 대기를 `delivery_error`의 사유와 함께 표시합니다. `active` 이외의 다른 `status`는 400. [전달되지 못한 대기](../../waits.md#undeliverable-waits) 참조 |
 | DELETE | `/api/waits/{id}` | 대기 취소(`thread_id` 지정 시 해당 스레드 소유인 경우만 가능) |
 | POST | `/api/threads/{thread_id}/message` | 한 세션에서 다른 세션으로 메시지 릴레이(`text`, `from_thread`, `mode`, `hop`) |
 | POST | `/api/threads/{thread_id}/candidate` | 스레드 종료를 제안해 완료 후보로 표시합니다(제목 앞에 `🏁` 추가, 멱등). 사람만 완료로 표시합니다. |

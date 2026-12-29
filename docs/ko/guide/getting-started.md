@@ -417,11 +417,13 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_CONSOLE_TOKEN` | 로컬 클라이언트용 Bearer 토큰(32자 이상). 단독 사용은 사설망(tailnet, SSH 터널, 루프백)에서만 허용 | (선택 사항) |
 | `CCDB_CONSOLE_PASSKEYS` | `0`로 패스키 로그인 끄기(이때 Access 또는 토큰 필요) | `1` |
 | `CCDB_CONSOLE_ORIGIN` | 콘솔 사용을 허용할 출처를 쉼표로 구분(예: `https://console.example.com`). 프록시가 `Host`를 다시 쓸 때 설정 | (요청에서 결정) |
+| `CONSOLE_DRAWIO_ORIGIN` | [Console에서 draw.io 다이어그램을 편집](../../drawio.md)할 때 사용할, 직접 호스팅하는 신뢰할 수 있는 draw.io 편집기의 출처(개발 미리보기). `https://`를 사용하며, `http://`는 `localhost` / `127.0.0.1`에서만 허용 | (선택 사항) |
 | `CCDB_CONSOLE_SESSION_DAYS` | 콘솔 로그인 유지 기간(일) | `30` |
 | `CCDB_CONSOLE_ENROLL` | `1`로 설정하면 패스키가 있어도 시작 시 새 일회용 패스키 설정 코드를 기록합니다(모든 패스키 분실 시 복구). | (선택 사항) |
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1`로 설정하면 Google / Entra ID 세션이 **🔑 Passkeys → Add a device**에서 새 패스키 기기를 초대할 수 있습니다(제거는 패스키 세션 전용). Intune 미등록 등 ID 공급자가 받아들이지 않는 기기용 | (선택 사항) |
 | `CCDB_CONSOLE_TRIAGE` | `0`로 콘솔의 [자동 분류](../../console.md#automatic-triage) 끄기(빠른 모델이 우선순위, 기한, 다음 단계와 장소 추정) | `1` |
 | `CCDB_CONSOLE_TRIAGE_MODEL` | Claude 백엔드 분류 모델(`claude --model`) | `haiku` |
+| `CCDB_CONSOLE_TIDY_MODEL` | Claude 백엔드에서 [**Let the AI check and complete**](../../console.md#letting-the-ai-check-and-complete)를 위해 스레드를 읽는 모델 | `sonnet` |
 | `CCDB_CONSOLE_TRIAGE_CODEX_MODEL` | Codex 백엔드 분류 모델(`codex exec -m`) | (Codex 카탈로그 최저가) |
 | `EBI_WORKSPACE_NOTES_FOLDER` | 선택적 [콘솔 Workspace 연동](../../console.md#optional-ebi-workspace)에 사용할 노트 폴더 절대 경로. `02_Contexts`를 포함해야 합니다. `CLAUDE_WORKSPACE_NOTES_FOLDER`도 허용합니다. 미설정 시 `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder`를 확인하고 이어서 `~/.claude/settings.local.json`의 `env` 아래 같은 변수를 확인합니다. 기본 볼트를 추측하지 않습니다. | (선택 사항) |
 

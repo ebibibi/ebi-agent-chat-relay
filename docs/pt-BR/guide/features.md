@@ -181,10 +181,10 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**Início adiado (`auto_start=false`)** — Crie uma thread e poste uma mensagem inicial sem iniciar o Claude imediatamente. Claude começa somente quando um usuário responde e recebe a mensagem inicial como contexto automaticamente. Uma semente mais longa que o limite por mensagem do Discord é postada como várias mensagens, e todas elas são recuperadas como contexto. — A semente é lida até a primeira resposta humana, por isso nunca é truncada no meio da frase.
+**Início adiado (`auto_start=false`)** — Abra uma conversa e poste uma mensagem inicial sem iniciar o agente. O agente começa quando um usuário responde. No Discord, no Console e no Teams, ele recebe primeiro a resposta e depois a mensagem inicial, marcada como contexto, e não como instruções. São incluídos até 80.000 caracteres da mensagem inicial; se ela for mais longa, será cortada, e o agente será avisado disso. No Discord, uma mensagem inicial maior que o limite por mensagem é postada em várias mensagens, e até 40 mensagens anteriores à primeira resposta humana são lidas de volta. Veja em [Teams](../../teams.md) como o relay guarda a postagem nesse caso.
 
 ```bash
-# Post a notification; Claude starts when the user replies
+# Post a notification; the agent starts when the user replies
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
@@ -194,7 +194,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
   }'
 ```
 
-Isso é útil para fluxos de trabalho no estilo de notificação (por exemplo, briefings diários, alertas de CI) onde você quer exibir informações de antemão e deixar o usuário decidir se quer engajar o Claude.
+Isso é útil para fluxos de trabalho no estilo de notificação (por exemplo, briefings diários, alertas de CI) onde você quer exibir informações de antemão e deixar o usuário decidir se quer acionar o agente.
 
 **Adição do solicitante à thread (`user_id`)** — Como o bot cria a thread, ninguém a acompanha de início. Ela fica na lista do canal até que alguém a procure. Passe um `user_id` do Discord para que o ccdb inclua esse usuário antes de publicar a mensagem inicial. Assim, a thread aparece na lista de threads de que ele participa desde a primeira linha.
 
@@ -233,7 +233,7 @@ O link também é gravado, então uma sessão gerenciando um fan-out pode lê-lo
 
 **Receber notícias de uma thread filha (`notify_parent`)** — inclua `"notify_parent": true` na criação para receber relatórios automáticos da filha. Sempre que ela se marca como `candidate`, `done`, `waiting`, `review` ou `action`, o relay enfileira um relatório curto na thread pai (título, estado e onde ler o resultado). Com entrega `queue`, uma thread pai ociosa inicia um turno e uma ocupada lê o relatório após o turno atual. Assim, pode verificar o resultado, enviar novas tarefas e apresentar um relatório único sem que a pessoa precise repassar cada resposta manualmente. Só se segue um vínculo registrado pelo relay na criação. Marcações sem mudança ou que repetem o estado em até 10 minutos não geram novo relatório. Cada filha envia no máximo `CCDB_NOTIFY_PARENT_MAX_PER_CHILD` relatórios (padrão 10) para evitar ativações mútuas sem fim. Cada relatório passa pelo mesmo controle de `/api/threads/{id}/message`. Desativado por padrão. `CCDB_NOTIFY_PARENT_DEFAULT=1` habilita a opção em toda criação que identifica uma thread pai sem especificar `false`.
 
-**Modo pai (multi-agente por padrão)** — uma thread em modo pai atua automaticamente como coordenadora. Divide trabalhos grandes em threads filhas (criadas com seu `parent_thread_id`), executa sozinha tarefas pequenas (consultas, edições em um arquivo, trabalhos de poucos minutos), acompanha progresso, CI e falhas de cada filha e apresenta um único relatório na própria thread. A pessoa só conversa com a thread pai. Altere a opção por conversa no Console (“👪 Parent mode”: ativado, desativado ou seguir o padrão) e defina o padrão da implantação e o limite no menu (“👪 Parent mode default”). O prompt ganha uma seção “Parent mode”. Novas threads usam `notify_parent: true` por padrão (`false` explícito prevalece). `/api/spawn` recusa a solicitação com `429` se a thread pai já tiver `max_children` filhas pendentes (contam como concluídas as candidatas à conclusão, as finalizadas e as encerradas manualmente). As filhas nunca herdam o padrão — continuam como executoras e recebem instruções para não criar outras threads. A árvore só ultrapassa um nível se alguém ativar o modo pai explicitamente em uma filha. Desativado até o operador habilitá-lo. `CCDB_PARENT_MODE_DEFAULT=1` define o padrão inicial e `CCDB_PARENT_MODE_MAX_CHILDREN` (padrão 5, de 1 a 50) define o limite inicial. Valores salvos no Console prevalecem sobre ambos. API: Console `GET/POST /console/api/defaults/parent-mode` (`{"enabled", "max_children"}`) e `GET/POST /console/api/items/{id}/parent-mode` (`{"mode": "on"|"off"|"default"}`).
+**Modo pai (multi-agente por padrão)** — uma thread em modo pai atua automaticamente como coordenadora. Divide trabalhos grandes em threads filhas (criadas com seu `parent_thread_id`), executa sozinha tarefas pequenas (consultas, edições em um arquivo, trabalhos de poucos minutos), acompanha progresso, CI e falhas de cada filha e apresenta um único relatório na própria thread. A pessoa só conversa com a thread pai. Altere a opção por conversa no Console (“👪 Parent mode”: ativado, desativado ou seguir o padrão) e defina o padrão da implantação e o limite no menu (“👪 Parent mode default”). O prompt ganha uma seção “Parent mode”. Novas threads usam `notify_parent: true` por padrão (`false` explícito prevalece). `/api/spawn` recusa a solicitação com `429` se a thread pai já tiver `max_children` filhas pendentes (contam como concluídas as candidatas à conclusão, as finalizadas e as encerradas manualmente). As filhas nunca herdam o padrão — continuam como executoras e recebem instruções para não criar outras threads. A árvore só ultrapassa um nível se alguém ativar o modo pai explicitamente em uma filha. Desativado até o operador habilitá-lo. `CCDB_PARENT_MODE_DEFAULT=1` define o padrão inicial e `CCDB_PARENT_MODE_MAX_CHILDREN` (padrão 5, de 1 a 50) define o limite inicial. Valores salvos no Console prevalecem sobre ambos. Uma [sessão de metas](../goals.md#dedicar-tempo-às-suas-metas) ignora o modo pai, e `/api/spawn` responde `409` quando uma delas é indicada como pai. API: Console `GET/POST /console/api/defaults/parent-mode` (`{"enabled", "max_children"}`) e `GET/POST /console/api/items/{id}/parent-mode` (`{"mode": "on"|"off"|"default"}`).
 
 **Um cartão para a mesma pergunta em uma família** — quando várias filhas fazem a mesma pergunta, a thread pai pode reuni-las em um cartão. Ele lista os cartões abertos da família (`GET /api/threads/{id}/decisions?family=1`), envia seu próprio cartão e cobre o deles com `POST /api/threads/{id}/decisions/{key}/covers` `{"request_ids": [...]}`. Somente cartões de threads gerados (diretamente ou mais para baixo) podem ser cobertos; qualquer outra coisa recusa toda a chamada. Os cartões agrupados são fechados (`close_reason` `bundled:<card id>`) e saem de todos os painéis. Quando a pessoa responde ao cartão da thread pai no Console ou pela secretaria, cada filha recebe a mesma resposta identificada como proveniente de um cartão conjunto. Um pai que reescreve seu cartão sob a mesma chave mantém o que cobre. O modo de pai diz ao agente quando fazer isso.
 
@@ -248,7 +248,7 @@ ln -s "$PWD/skills/relay-thread-manager" ~/.codex/skills/relay-thread-manager   
 
 Em seguida, peça a uma thread para "dividir isso em três threads de trabalhadores e relatar".
 
-Quando o trabalho de uma thread parece terminado, o agente diz ao usuário que a thread pode ser fechado e chama `POST /api/threads/{thread_id}/candidate` (o `/done` mais antigo faz o mesmo), que prefixa o título com **🏁** — candidato a conclusão. Trata-se de uma proposta. Só uma pessoa encerra o trabalho (✅, Done no console), para que uma avaliação incorreta do agente nunca faça uma solicitação pendente desaparecer da lista. Uma nova resposta humana remove o marcador automaticamente. `CCDB_CANDIDATE_THREAD_MARKER` muda `🏁` (vazio desabilita o marcador e a instrução); `CCDB_DONE_THREAD_MARKER` muda o `✅` do ser humano.
+Quando o trabalho de uma thread parece terminado, o agente diz ao usuário que a thread pode ser fechado e chama `POST /api/threads/{thread_id}/candidate` (o `/done` mais antigo faz o mesmo), que prefixa o título com **🏁** — candidato a conclusão. Trata-se de uma proposta. Por padrão, uma thread só é encerrada quando uma pessoa a conclui (✅, Done no console) ou pede ao Console que [a IA verifique e conclua](../../console.md#letting-the-ai-check-and-complete) as terminadas, para que o marcador sozinho nunca faça uma solicitação pendente desaparecer da lista. Uma nova resposta humana remove o marcador automaticamente. `CCDB_CANDIDATE_THREAD_MARKER` muda `🏁` (vazio desabilita o marcador e a instrução); `CCDB_DONE_THREAD_MARKER` muda o `✅` do ser humano.
 
 Opcionalmente, uma candidata com evidências (entregas, verificação, escopo) pode ser encerrada automaticamente quando ccdb confirmar que não restam esperas, decisões pendentes ou threads filhas inacabadas — nunca pelo simples passar do tempo nem em casos de envio, publicação ou pagamento. Se o Workspace usa Git, a [verificação do Vault](../../vault-guard.md) também pode manter uma candidata em aberto. Se um turno deixar notas novas sem salvar ou sem entregar, o mesmo agente recebe uma única continuação automática para terminar de salvá-las. A conversa não mostra alertas do Git, e a candidata permanece aberta até as notas serem integradas. A conclusão automática vem desativada por padrão. Consulte [Auto-compleção baseada em evidências](../../auto-complete.md).
 
@@ -400,9 +400,19 @@ Por padrão (`CCDB_ATTENTION_ENABLED=false` para de gravar); cada número é rot
 
 Uma tela de triagem baseada em API com serviço autenticado próprio. A visualização padrão **Focus** responde à pergunta "o que eu faço agora?": um modelo rápido (o mais barato do backend escolhido com `/backend`, em uma única chamada sem ferramentas) lê cada thread aberta com nova atividade e preenche o que ninguém define à mão — prioridade, prazo mencionado na conversa, próximo passo, se é possível agir agora ou preciso aguardar e se há restrição de local ou dispositivo (📍 casa, escritório, computador de trabalho). As tarefas que você pode executar agora e neste local aparecem primeiro; um valor que uma pessoa define sempre ganha e é fixado (`CCDB_CONSOLE_TRIAGE=0` desliga a triagem). A mesma chamada diz se uma conversa faria um vídeo para o seu próprio canal; um sim adiciona a tag `video-idea` (**🎬 Ideias para vídeos** sob # Tags) com um título de trabalho e pontos de discussão, mostrados em cada linha quando você abre a tag, material confidencial excluído e a tag nunca mais adicionada quando você a remove ([detalhes](../../console.md#video-ideas)). As threads também são agrupadas de acordo com quem deve agir. As visualizações incluem **Inbox** (❓ / 👀 / 📋 / ⚠️, é sua vez), **Running / waiting** (em execução, na fila ou aguardando a retomada automática), **To do**, **Idle**, **Tree** por projeto ou thread principal, **Snoozed** e **Done**. A visualização **Recent** ordena todos os itens, inclusive os concluídos, pela última atividade — com prioridades P0–P3, prazos e adiamento. Cada thread mostra a ocupação da janela de contexto após o último turno (🧠 45%, âmbar a partir de 70%, vermelho a partir de 90%) para que você perceba quando a compactação estiver próxima. Responder, marcar feito, ou anotar novo trabalho — A captura rápida é entregue a um agente imediatamente por padrão (uma caixa de seleção, lembrada por navegador, mantém como uma nota simples) — e é executado em uma conversa que o console possui (sem thread de bate-papo), no mesmo corredor de sessão, com sua transcrição no banco de dados de sessão e respostas retomando a mesma sessão. O status é derivado do que o ccdb já sabe (marcadores de resultados, turnos em execução, fila de slots, linhagem de criação de sessões), então os agentes não fazem nada de novo; apenas prioridade / atraso / sono / projeto / pai vivem em uma nova mesa `work_items`. As threads são exibidas em Markdown. O botão “⚙ Activity” revela a atividade do relay (chamadas de ferramentas, linhas de status, prompts automáticos). As colunas são redimensionáveis. Novas tarefas para você emitem um som e podem gerar uma notificação na área de trabalho. Imagens e arquivos de texto (Markdown, HTML isolado que mantém seu CSS sem executar scripts nem buscar recursos, CSV, JSON, logs, código) abrem na própria tela sem precisar baixar. Cole, arraste ou selecione qualquer arquivo para uma resposta ou uma nova tarefa. A caixa de resposta completa comandos de barra e skills (com um `/compact` real para conversas do Codex). O menu mostra sessões em execução / limite. Use − / + para alterar o limite imediatamente, inclusive após reiniciar. Cada thread oferece controles de um clique ⏸ Pause, ■ Stop e ▶ Resume ou, enquanto aguarda uma vaga, ⏫ First / ⏬ Later. Um selecionador acima da caixa de resposta muda o backend, modelo e esforço de uma conversa a partir de sua próxima vez, e o mesmo selecionador na nav define o padrão com o qual novas conversas começam. Teclado-driven no desktop, instalável à tela inicial de um telefone.
 
+Para ver uma lista de trabalho em colunas por status, seção, projeto ou objetivo, ative **🧪 Development preview → Kanban**. As colunas por seção mostram as listas de trabalho da barra lateral lado a lado. Marque um trabalho como concluído ou adie-o até as 9:00 de amanhã direto no cartão, ou selecione uma coluna inteira para concluir tudo de uma vez. O recurso vem desativado por padrão, e arrastar um cartão não altera nada. Veja [Layout Kanban](../../console.md#kanban-layout-development-preview).
+
+Para dar à lista mais espaço na tela do celular, ative **🧪 Development preview → 📱 Compact phone header**. O uso de IA, a pesquisa de mensagens e o filtro viram ícones em uma única linha do cabeçalho, e a caixa de captura rápida mostra apenas uma linha até ser tocada. O recurso vem desativado por padrão, e as telas largas não mudam. Veja [Cabeçalho compacto para celular](../../console.md#compact-phone-header-development-preview).
+
+Para fazer uma pergunta curta sem iniciar uma thread, ative **🧪 Development preview → Ask AI** e pressione **Alt+Q** ou o botão **Ask AI**. Claude, Codex, pi ou agy responde em uma janela pequena. Nada é armazenado, a menos que você escolha **Continue in a thread**. O recurso vem desativado por padrão. Veja [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
+
+Para editar arquivos `.drawio` no Console, defina `CONSOLE_DRAWIO_ORIGIN` com um editor draw.io hospedado por você e ative **🧪 Development preview → draw.io diagrams**. Ao salvar, o Console verifica se ninguém mais alterou o arquivo, e você pode pedir à IA da thread que altere uma única forma ou o diagrama inteiro. O recurso vem desativado por padrão. Veja [Editar diagramas do draw.io no Console](../../drawio.md).
+
+Para limpar as threads paradas e as candidatas a conclusão sem abrir cada uma, pressione **🤖 Let the AI check and complete**. A IA lê como cada thread terminou, conclui as que não têm nada pendente e lista o que falta nas demais, com o próximo passo. Trabalhos em execução ou em espera e decisões em aberto mantêm a thread aberta, e **Reopen** desfaz uma conclusão. Veja [Deixar a IA verificar e concluir](../../console.md#letting-the-ai-check-and-complete).
+
 #### Metas: confira se o trabalho diário serve ao que importa
 
-**🧭 Goals** permite conferir se o trabalho diário serve ao que você quer ao longo de meses ou anos. Só com o Console, você salva metas, planeja com a IA e vincula conversas; uma nota de metas opcional acrescenta a árvore de metas e as revisões pela IA. Veja [Metas](../goals.md).
+**🧭 Goals** permite conferir se o trabalho diário serve ao que você quer ao longo de meses ou anos. Só com o Console, você salva metas, planeja com a IA e vincula conversas; uma nota de metas opcional acrescenta a árvore de metas e as revisões pela IA. Para repensar as próprias metas, escolha **🧭 Take time with your goals**: uma [conversa tranquila](../goals.md#dedicar-tempo-às-suas-metas) com a instrução de não iniciar nenhum outro trabalho. Veja [Metas](../goals.md).
 
 ![Metas do Console com Talk to AI e Plan with AI](../../images/guide/en/goals-console.png)
 
@@ -411,7 +421,7 @@ Em **⚙️ Automation → Built-in schedules**, execute a **Goal consistency ch
 #### Publicar em redes sociais pela captura rápida
 
 A captura rápida também permite [publicar nas redes sociais](../../console.md#post-to-social-networks).
-O navegador memoriza os destinos e, para cada um, os idiomas (um, ou dois na mesma publicação, na ordem que você escolher) e suas próprias instruções. Ao enviar a solicitação, você autoriza cada publicação separadamente.
+O servidor do Console memoriza os destinos e, para cada um, os idiomas (um, ou dois na mesma publicação, na ordem que você escolher) e suas próprias instruções. Todos os dispositivos partem das últimas escolhas salvas, e todas as pessoas que entram neste Console as compartilham. Ao enviar a solicitação, você autoriza cada publicação separadamente.
 Abra **⚙️ Social destinations** no menu ou a engrenagem ao lado de **Post to social networks**. ✏️ adiciona uma instrução para uma rede.
 
 ![Social destinations: o LinkedIn publica em inglês e depois em japonês, com uma instrução própria](../../images/guide/en/social-destinations.png)
@@ -422,9 +432,11 @@ Abra **⚙️ Social destinations** no menu ou a engrenagem ao lado de **Post to
 
 ![About this Console: versão 6.0.0 e links](../../images/guide/en/about.png)
 
+Se o Console parecer lento, escolha **⏱ Load times** ali. Ele mostra quanto tempo o Console levou para abrir nos últimos 7 dias e quais rotas da API são as mais lentas no servidor. As medições ficam no seu relay e contêm apenas números e nomes de listas fixas, como padrões de rotas, nunca títulos, IDs ou conteúdo. Veja [Quanto tempo o Console leva](../../console.md#how-long-the-console-takes).
+
 #### Ler uma nota sem sair do Console
 
-Com um Workspace configurado, `#note/<vault path>` ou **📝 Find a note** abre qualquer nota do cofre, renderizada com seus links. **Ask AI** inicia uma conversa sobre ela. Com o plugin Ebi Workspace, cada tarefa em **🗂️ From Ebi Workspace** no Focus tem um botão **📝 Note** que abre a nota de origem com a linha da tarefa marcada.
+Com um Workspace configurado, `#note/<vault path>` ou **📝 Find a note** abre qualquer nota do cofre, renderizada com seus links. **Ask AI** abre uma conversa ao lado dela: a nota é exibida novamente conforme a IA a atualiza, com as partes alteradas marcadas, e você pode editá-la manualmente a qualquer momento. As tarefas de metas na página inicial do Secretary abrem a nota dessa forma. Com o plugin Ebi Workspace, cada tarefa em **🗂️ From Ebi Workspace** no Focus tem um botão **📝 Note** que abre a nota de origem com a linha da tarefa marcada, e **🤖 Tell the AI** recebe uma linha sobre o que deve ser feito com a tarefa ("não é trabalho meu, tire da minha lista"), com arquivos se necessário: a IA atualiza as notas ou responde com uma pergunta, e a resposta dela aparece acima da lista.
 
 ![O visualizador de notas mostrando uma nota de metas](../../images/guide/en/note-viewer.png)
 
@@ -448,11 +460,14 @@ O console **sempre exige autenticação**. Por padrão, você entra com uma **ch
 
 ### Retomada na inicialização
 
-Se o bot reiniciar no meio de uma sessão, as sessões Claude interrompidas são automaticamente retomadas quando o bot volta a ficar online. As sessões são marcadas para retomada de três formas:
+Se o bot reiniciar no meio de uma sessão, as sessões interrompidas em threads do Discord e conversas do Console são automaticamente retomadas quando o bot volta a ficar online. As sessões são marcadas para retomada de quatro formas:
 
 - **Automático (reinício por atualização)** — `AutoUpgradeCog` captura um snapshot de todas as sessões ativas logo antes de um reinício por atualização de pacote e as marca automaticamente.
-- **Automático (qualquer desligamento)** — `ClaudeChatCog.cog_unload()` marca todas as sessões em execução sempre que o bot é desligado por qualquer mecanismo (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automático (desligamento limpo)** — `ClaudeChatCog.save_running_turns()` marca todas as sessões em execução sempre que o bot é desligado de forma limpa (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automático (falha)** — cada turno em execução também fica registrado enquanto roda, então um turno interrompido por SIGKILL ou por falta de memória é retomado na próxima inicialização. Após duas retomadas automáticas seguidas que também terminem em falha, ou uma indisponibilidade de mais de 5 minutos, a conversa é avisada de que parou em vez de ser retomada, e uma resposta a continua. Veja [Confiabilidade em execução](../../runtime-reliability.md#turns-cut-off-by-a-crash).
 - **Manual** — Qualquer sessão pode chamar `POST /api/mark-resume` diretamente.
+
+Um turno retomado pode repetir algo que o interrompido já fez, como uma publicação ou uma chamada a outro serviço. O prompt de retomada pede que o agente primeiro relate em que ponto as coisas estão.
 
 ### Troca de backend — Claude / Codex / local / AG-UI / pi sob demanda
 
@@ -543,6 +558,19 @@ Por padrão, cada backend CLI é executado no host como o próprio usuário do r
 | `ssh` (preview) | Executa o CLI em outra máquina, streaming stdin / stdout |
 
 O operador define o padrão e uma lista de permissões no ambiente (`CCDB_EXECUTION_MODE`, `CCDB_EXECUTION_ALLOWED_MODES`); `/sandbox` permite que um usuário escolha um modo para uma thread **apenas a partir dessa lista**. Falhas de pré-voo (sem `bwrap`, imagem ausente, host inacessível) falham a vez com uma frase e não iniciam nenhum processo, e o aviso de conclusão mostra qual ambiente serviu a vez. Ver [docs/execution-environments.md](../../execution-environments.md) e ADR-0008.
+
+### Conversas anonimizadas — Mantenha os nomes no seu computador
+
+Trabalhe nos documentos de um cliente com o Claude Code enquanto um relay no seu computador substitui os nomes que encontra em tudo o que vai para o modelo, incluindo os arquivos que o agente lê, a saída dos comandos e os argumentos das ferramentas. Os nomes reais são restaurados na resposta. Vem desativado por padrão.
+
+```bash
+ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
+ccdb anonymize status    # can it run here, and if not, why
+```
+
+Depois, defina um contexto ou projeto como **On** no Console ou digite `/anonymize on` em uma conversa (Discord, Teams ou Console). `/anonymize` sozinho mostra o estado e o motivo. Quando não é possível executar a anonimização, nada é enviado.
+
+A detecção pode deixar passar nomes, então adicione os que você conhece ao [dicionário](../../anonymization.md#give-it-a-dictionary). Essas conversas exigem o backend `claude` e o ambiente de execução `host`, e não têm imagens, arquivos PDF, busca na web nem servidores MCP. Guia: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · limites: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

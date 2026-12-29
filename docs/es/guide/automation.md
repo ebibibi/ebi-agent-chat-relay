@@ -144,6 +144,10 @@ curl -X POST http://localhost:8080/api/tasks \
 - `PATCH /api/tasks/{id}` establece o cambia la asignación y `null` la elimina. Por el mismo motivo, se rechaza quitar el backend si aún hay un modelo fijo.
 - `/effort` **no** queda fijo. Se obtiene de los ajustes del backend donde termine la tarea, así que los cambios de esfuerzo también se aplican a tareas con asignación fija.
 
+### Anonimizar una tarea
+
+Envía `"anonymize": true` al registrar una tarea y sus conversaciones se [anonimizarán](../../anonymize-contexts.md). Debe ser un booleano; cualquier otro valor devuelve `400`. Omitirlo no desactiva la anonimización cuando un contexto o el valor predeterminado la activan. `PATCH` no lo cambia: elimina la tarea y vuelve a registrarla. Solo el backend `claude` puede ejecutarse con anonimización; en cualquier otro se rechaza la ejecución.
+
 ## Actualización automática
 
 Actualiza automáticamente el bot al publicarse una nueva versión.
@@ -187,7 +191,7 @@ class MyCog(commands.Cog):
 
 El marcado de sesiones es totalmente opcional. Solo se activa si `setup_bridge()` ha inicializado la base de datos de sesiones (opción predeterminada). Cuando está activo, las sesiones se reanudan con continuidad mediante `--resume` para que Claude Code pueda retomar la conversación exactamente donde la dejó.
 
-> **Cobertura** — `AutoUpgradeCog` cubre reinicios por actualización. Para *todos los demás* apagados (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.cog_unload()` ofrece una segunda protección automática.
+> **Cobertura** — `AutoUpgradeCog` cubre reinicios por actualización. Para *todos los demás* apagados (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.save_running_turns()` ofrece una segunda protección automática, tanto para los hilos de Discord como para las conversaciones de la Console. Los turnos cortados por una caída se recuperan por separado; consulta [Fiabilidad en ejecución](../../runtime-reliability.md#turns-cut-off-by-a-crash).
 
 ## API REST
 
@@ -206,11 +210,11 @@ uv sync --extra api
 | POST | `/api/schedule` | Programar una notificación |
 | GET | `/api/scheduled` | Enumerar las notificaciones pendientes |
 | DELETE | `/api/scheduled/{id}` | Cancelar una notificación |
-| POST | `/api/tasks` | Registrar una tarea programada de Claude Code |
+| POST | `/api/tasks` | Registrar una tarea programada de Claude Code; `anonymize: true` [anonimiza sus conversaciones](#anonimizar-una-tarea) |
 | GET | `/api/tasks` | Enumerar las tareas registradas |
 | DELETE | `/api/tasks/{id}` | Eliminar una tarea |
 | PATCH | `/api/tasks/{id}` | Actualizar una tarea (activar/desactivar, cambiar horario, fijar backend/modelo) |
-| POST | `/api/spawn` | Crear un hilo de Discord e iniciar una sesión de Claude Code sin bloquear. Pasa `auto_start: false` para aplazar Claude hasta la primera respuesta del usuario, `user_id` para añadir al solicitante al hilo o `ai` (`{backend, model, effort, connection}`) para fijar la IA del hilo en todos sus turnos (consulta [backends](../../backends.md#choosing-the-ai-per-spawn)) |
+| POST | `/api/spawn` | Crear un hilo de Discord e iniciar una sesión de Claude Code sin bloquear. Pasa `auto_start: false` para aplazar el agente hasta la primera respuesta del usuario, que le llega [con la publicación inicial como contexto](features.md#creación-programática-de-sesiones), `user_id` para añadir al solicitante al hilo o `ai` (`{backend, model, effort, connection}`) para fijar la IA del hilo en todos sus turnos (consulta [backends](../../backends.md#choosing-the-ai-per-spawn)). Devuelve 409 cuando `parent_thread_id` es una [sesión de objetivos](../goals.md#dedicar-tiempo-a-tus-objetivos), que no inicia ningún otro trabajo |
 | POST | `/api/ingest` | Crear una sesión externa autenticada (extensión del navegador / webhook) con adjuntos en base64. Devuelve `result_id` si está configurada la recuperación de resultados |
 | GET | `/api/ingest/{result_id}` | Consultar periódicamente la respuesta final de la sesión creada (`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | Leer el resumen acumulado y `marker` de un hilo largo de ingesta mediante `key` (requiere token de ingesta) para que el cliente exporte solo las diferencias |
@@ -238,7 +242,7 @@ uv sync --extra api
 | DELETE | `/api/claims` | Liberar una reserva (`resource`, `thread_id`, `force=true` opcional) |
 | POST | `/api/threads/{thread}/board-snapshot` | Obtén una sola vez por la interfaz de bucle local la [lista de Console compartida con este hilo](../../console.md#test-menu-navigation-with-local-data). Además de la autenticación que requiera la API, envía la clave `CCDB_BOARD_KEY` del hilo en la cabecera `X-Board-Key`. Devuelve 403 si la solicitud no es local o la clave no es válida y 404 si la instantánea no existe, ha caducado o ya se ha utilizado. |
 | POST | `/api/waits` | Terminar el turno mientras se ejecuta la CI. Registra una comprobación (`thread_id`, `argv`, `pending_exit_codes` y/o `done_values`, opcionales `interval_seconds`, `timeout_seconds`, `label`, `note`, `cwd`). El hilo se reanuda al indicarse la finalización, agotarse el tiempo o fallar 5 veces seguidas. 201 creada, 200 si ya se espera la misma comprobación, 429 si se supera el límite, 503 si las esperas están desactivadas. Consulta [docs/waits.md](../../waits.md) |
-| GET | `/api/waits` | Esperas activas con el último resultado de su comprobación (`thread_id` opcional) |
+| GET | `/api/waits` | Esperas activas con el último resultado de su comprobación (`thread_id` opcional). `status=undeliverable` muestra en su lugar las esperas terminadas cuyo resultado no llegó a ninguna conversación, con el motivo en `delivery_error`; 400 para cualquier otro `status` salvo `active`. Consulta [Esperas no entregadas](../../waits.md#undeliverable-waits) |
 | DELETE | `/api/waits/{id}` | Cancelar una espera (con `thread_id`, solo si pertenece a ese hilo) |
 | POST | `/api/threads/{thread_id}/message` | Transmitir un mensaje de una sesión a otra (`text`, `from_thread`, `mode`, `hop`) |
 | POST | `/api/threads/{thread_id}/candidate` | Proponer cerrar un hilo como candidato a finalización (antepone `🏁` al título, idempotente). Solo una persona lo marca como terminado |

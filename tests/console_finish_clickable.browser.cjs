@@ -91,7 +91,7 @@ test('handoff inserts an English closeout draft without finishing or sending',as
  assert.equal(draft.split('Please').length,2);
  for(const phrase of ['Obsidian','CI','untracked','worktrees','Never force','automatic resumption','completion candidate'])
   assert.ok(draft.includes(phrase),phrase);
- assert.ok(posts.every(p=>p.endsWith('/workspace/handoff')),posts.join(','));
+ assert.ok(posts.every(p=>p==='/console/api/timing'||p.endsWith('/workspace/handoff')),posts.join(','));
 });
 
 test('choosing a child leaves the parent draft untouched',async t=>{

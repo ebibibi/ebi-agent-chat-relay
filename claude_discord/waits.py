@@ -67,6 +67,27 @@ MAX_DONE_VALUES = 8
 MAX_DONE_VALUE_CHARS = 100
 #: Failed attempts to resume a thread before the wait is given up.
 MAX_DELIVERY_FAILURES = 5
+
+# Why a finished wait could not wake its conversation. Stored and logged, so the
+# codes say nothing about the conversation, the probe or an error's text.
+#: Headless, and no frontend has attached its session host yet (startup, or it failed to start).
+DELIVERY_NO_SESSION_HOST = "no_session_host"
+#: Session hosts are up and none of them has the conversation: removed, or not adopted yet.
+DELIVERY_NOT_FOUND = "conversation_not_found"
+#: The Discord chat Cog is not loaded.
+DELIVERY_CHAT_UNAVAILABLE = "chat_unavailable"
+#: The deliverer reported a failure without saying which.
+DELIVERY_UNREACHABLE = "unreachable"
+
+
+class DeliveryError(Exception):
+    """A conversation could not be reached this time; *reason* says why, safe to log."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 MAX_LABEL_CHARS = 200
 MAX_NOTE_CHARS = 1000
 #: Tail of the probe output kept for the resume prompt and ``GET /api/waits``.

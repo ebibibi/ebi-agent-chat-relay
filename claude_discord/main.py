@@ -14,6 +14,7 @@ import signal
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from dotenv import find_dotenv, load_dotenv
 
@@ -124,6 +125,21 @@ async def _resume_headless_sessions(bot: ClaudeDiscordBot) -> None:
     cog = bot.get_cog("ClaudeChatCog")
     if cog is not None:
         await cog.on_ready()  # type: ignore[attr-defined]
+
+
+async def _save_running_turns(bot: ClaudeDiscordBot) -> None:
+    """Mark running turns for resume before anything is torn down.
+
+    A service manager signals the agents' processes together with this one, so by
+    the time the cogs unload their turns may already have ended.
+    """
+    cog: Any = bot.get_cog("ClaudeChatCog")
+    if cog is None:
+        return
+    try:
+        await cog.save_running_turns()
+    except Exception:
+        logger.warning("Could not save running turns before shutdown", exc_info=True)
 
 
 async def _run_headless(stop: asyncio.Event) -> None:
@@ -286,6 +302,7 @@ async def main() -> None:
                 if not stop.is_set():
                     await _resume_headless_sessions(bot)
                 await _run_headless(stop)
+                await _save_running_turns(bot)
             else:
                 if handles_signals:
                     loop = asyncio.get_running_loop()

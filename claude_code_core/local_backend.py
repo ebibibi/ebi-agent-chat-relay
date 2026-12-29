@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
 from .codex_runner import CodexRunner
+from .execution import carry_execution_mode
 from .ollama_client import (
     DEFAULT_PULL_TIMEOUT_SECONDS as DEFAULT_OLLAMA_PULL_TIMEOUT_SECONDS,
 )
@@ -291,8 +292,7 @@ class LocalCodexRunner(CodexRunner):
             effort=cloned.effort,
             local_config=self.local_config,
         )
-        local.execution_mode = cloned.execution_mode
-        return local
+        return carry_execution_mode(cloned, local)
 
     def describe_api(self) -> str:
         return f"Local model ({self.local_config.endpoint_host})"

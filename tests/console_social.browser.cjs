@@ -8,7 +8,13 @@ runBrowser(async browser => {
     const errors = [], bodies = [], confirmed = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('dialog', d => {confirmed.push(d.message()); return d.accept();});
+    let shared = null, saves = 0;
+    const settings = async route => {
+      if (route.request().method() === 'POST') { shared = route.request().postDataJSON().networks; saves += 1; }
+      return route.fulfill({contentType:'application/json',body:JSON.stringify({networks:shared})});
+    };
     await routeConsole(page, async (route, {pathname}) => {
+      if (pathname === '/console/api/defaults/social') return settings(route);
       if (pathname === '/console/api/items' && route.request().method() === 'POST') {
         bodies.push(route.request().postDataJSON());
         return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({item:{id:'c1',title:'t',bucket:'todo'}})});
@@ -51,6 +57,22 @@ runBrowser(async browser => {
     const row = 'LinkedIn: 英語 → 日本語（この順で1つの投稿にまとめる）／指示: 英語と日本語の間に区切り線を入れる';
     assert.ok(confirmed[0].includes(row),'cancel kept the saved choice and the confirmation shows it');
     assert.ok(bodies[0].note.includes(row));
+    assert.equal(saves,2,'the earlier choices moved to the server, then the edit was saved');
+    // Another device: a fresh browser context with empty storage.
+    const other = await browser.newPage({viewport:{width,height:844},locale:'ja-JP'});
+    other.on('pageerror', e => errors.push(e.message));
+    await routeConsole(other, (route, {pathname}) => pathname === '/console/api/defaults/social' ? settings(route)
+      : route.fulfill({contentType:'application/json',body:JSON.stringify(pathname.endsWith('/board')?{items:[],slots:{},places:[]}:{})}), 'text/javascript');
+    await other.goto('http://console.test/?lang=ja#focus');
+    let asked;
+    other.on('dialog', d => {asked = d.message(); return d.dismiss();});
+    await other.locator('#capture-input').fill('別の端末から');
+    await other.locator('#capture-social').check();
+    await other.locator('#capture-send').click();
+    await other.waitForFunction(() => !document.querySelector('#capture-input').readOnly);
+    assert.ok(asked?.includes(row),'the other device posts with the same choices, with nothing to set up');
+    assert.equal(await other.locator('.social-dialog').count(),0);
+    await other.close();
     assert.deepEqual(errors,[]);
     await page.close();
   }

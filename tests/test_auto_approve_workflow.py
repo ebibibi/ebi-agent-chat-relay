@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -21,13 +22,27 @@ def _step_block(workflow: str, step: str) -> str:
     return workflow[start:next_step] if next_step != -1 else workflow[start:]
 
 
-def test_owner_auto_merge_does_not_use_the_self_hosted_ci_pool() -> None:
-    """The owner merge control-plane job must leave the only CI runner free."""
+def test_every_job_runs_on_a_github_hosted_runner() -> None:
+    """Anyone can open a pull request here, so no job may run on our own machines."""
+    workflows = sorted((REPO_ROOT / ".github/workflows").glob("*.y*ml"))
+    assert workflows
+
+    elsewhere = [
+        f"{path.name}: {line.strip()}"
+        for path in workflows
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip().startswith("runs-on:")
+        and not re.match(r"runs-on: ubuntu-(latest|\d\d\.\d\d)(\s+#.*)?$", line.strip())
+    ]
+
+    assert elsewhere == []
+
+
+def test_owner_auto_merge_runs_on_a_github_hosted_runner() -> None:
+    """The owner merge control-plane job must not wait for a machine of ours."""
     workflow = (REPO_ROOT / ".github/workflows/auto-approve.yml").read_text(encoding="utf-8")
     owner_job = _job_block(workflow, "auto-approve-and-merge", "auto-merge-dependabot")
 
-    # Asserted against the runs-on lines rather than the whole block: comments
-    # may legitimately describe the self-hosted pool without running there.
     runs_on = [
         line.strip() for line in owner_job.splitlines() if line.strip().startswith("runs-on:")
     ]
@@ -110,7 +125,7 @@ def test_unresolved_pr_reference_triggers_only_the_idempotent_upgrade_path() -> 
 
 
 def test_expensive_checks_do_not_repeat_after_a_checked_pr_merges() -> None:
-    """User-attributed merges must not double the single-capacity runner load."""
+    """User-attributed merges must not repeat checks the pull request passed."""
     for filename in ("ci.yml", "codeql.yml"):
         workflow = (REPO_ROOT / f".github/workflows/{filename}").read_text(encoding="utf-8")
         trigger = workflow[: workflow.index("jobs:")]

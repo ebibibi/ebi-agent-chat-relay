@@ -18,6 +18,24 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 <sub>Every screenshot in this README uses fictional sample data. Regenerate them with
 [`scripts/readme_screenshots.cjs`](scripts/readme_screenshots.cjs).</sub>
 
+## New in [6.1](docs/releases/v6.1.0.md)
+
+**You want the best model on a customer's documents. The customer's name must not leave your
+computer.** Turn on 🛡️ anonymization for a context once. In every Claude Code conversation there,
+names are replaced on your computer before anything goes to the model, and put back in the answer.
+
+![A conversation with anonymization on: the header says so and why, and the Console shows the real names](docs/images/guide/en/anonymize-conversation.png)
+
+- **More than the message.** Files the agent reads, command output and tool arguments are covered
+  too. Your files, commands and the Console keep the real names.
+- **On your CPU.** No GPU and no other service. Install the detector once with
+  `ccdb anonymize install` (about 3 GB).
+- **On, Off or Inherit per context.** You see the state and the reason before you send. If it
+  cannot run, nothing is sent. [Guide](docs/anonymize-contexts.md).
+- **Know the limits.** Detection can miss names, so add the ones you know to the dictionary. Images,
+  PDF files, web search, MCP servers and other backends are off in these conversations; Codex is
+  planned for 6.2. [What it does not protect](docs/anonymization.md#what-it-does-not-protect-1).
+
 ## New in [6.0](docs/releases/v6.0.0.md)
 
 **You finished twenty threads today. How many moved you toward what matters?** Agents make it easy
@@ -30,6 +48,12 @@ in your life, and check whether your days move toward it. A single task needs no
 - **🧭 Goals without plugins.** Save goals and what done looks like, then choose **Plan with AI**
   or **💬 Talk to AI**. Conversations started from a goal stay linked to it. No plugin or
   external scheduler is needed. [Start with the Console alone](docs/goals.md#start-with-console-alone).
+- **See which goals need you now.** Goals and the Secretary home show up to three goals that
+  stopped, passed a date or miss something, each with the reason and one next step. Fixed rules
+  find them without AI. [How it works](docs/goals.md#see-what-needs-you-now).
+- **🧭 Take time with your goals.** Rethink the goals themselves with AI on a quiet screen. It asks
+  one question at a time and is told to start no other work.
+  [How it works](docs/goals.md#take-time-with-your-goals).
 - **See where your attention went.** Connect a goals note, such as one from the optional
   [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort conversations under your goals,
   see the 7- and 30-day shares and spot goals that got none. **Review goals with AI** proposes
@@ -41,6 +65,8 @@ in your life, and check whether your days move toward it. A single task needs no
 - **📣 Social destinations per network.** Choose one language or two in one post and add your own
   instructions for each network. [Guide](docs/guide/features.md#post-to-social-networks-from-quick-capture).
 - **ℹ️ About this Console** shows the running version, release notes, the guide and the issue form.
+  **⏱ Load times** in it shows how long opening the Console takes and which API routes are slow.
+  [Guide](docs/console.md#how-long-the-console-takes).
 
 Upgrading from 5.x? Read the [upgrade and rollback steps](docs/releases/v6.0.0.md#upgrade-from-5x).
 
@@ -70,7 +96,7 @@ question first: **"what do I do now?"**
   it unchecked to save a to-do.
   Choose **Social destinations** in the sidebar or with the gear next to **Post to social networks**.
   For each network, choose one language or two in one post (such as **English → Japanese**),
-  and add your own instructions with ✏️. This browser saves the settings.
+  and add your own instructions with ✏️. The Console remembers the settings on every device.
   Check the box for one request and confirm the original text, attachment count,
   destinations, languages and instructions. When work starts, the agent uses its
   existing integrations to publish. Check the thread for results.
@@ -117,12 +143,22 @@ question first: **"what do I do now?"**
 - **Search, share, finish in bulk** — search inside conversations, copy thread links, and complete
   several threads at once (a parent completes its children too), or go through what agents
   believe is finished [one by one](docs/console.md#confirming-completion-candidates-one-by-one),
-  full screen, with a key or a swipe.
+  full screen, with a key or a swipe. Or
+  [let the AI check](docs/console.md#letting-the-ai-check-and-complete) stopped threads and
+  candidates: it completes the ones with nothing left and says what is left in the others.
 - **[Board pages](docs/console-pages.md#board-pages-development-preview)** — turn on
   **🧪 Development preview → 🧩 Board pages** to see numbers, trees, text and links
   that agents or scripts publish as JSON via `PUT /api/pages/{slug}/board`.
 - **[Kanban layout](docs/console.md#kanban-layout-development-preview)** — turn on
-  **🧪 Development preview → Kanban** to view a work list as columns by status, project or goal.
+  **🧪 Development preview → Kanban** to view a work list as columns by status, section, project or goal,
+  and finish or snooze work from its card.
+- **[Compact phone header](docs/console.md#compact-phone-header-development-preview)** — turn on
+  **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone screen.
+- **[Ask AI](docs/console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — turn on
+  **🧪 Development preview → Ask AI**, then press **Alt+Q** to ask a short question without starting a
+  thread.
+- **[draw.io diagrams](docs/drawio.md)** — connect a draw.io editor you host to edit `.drawio` files in
+  the Console and ask the thread's AI for changes (development preview).
 
 <img src="docs/images/readme/console-mobile.png" alt="The console on a phone" width="260" align="right">
 
@@ -336,7 +372,7 @@ If the relay saves you time, a star helps other people find it.
 *Formerly Claude Code Discord Bridge, then Claude & Codex Discord Bridge — see
 [ADR-0001](docs/adr/0001-adopt-ebi-agent-chat-relay.md). Every existing identifier still works:
 the package is `claude-code-discord-bridge` and the command is `ccdb`.
-Release notes: [v6.0.0](docs/releases/v6.0.0.md) · [v5.1.0](docs/releases/v5.1.0.md) · [v5.0.0](docs/releases/v5.0.0.md) ·
+Release notes: [v6.1.0](docs/releases/v6.1.0.md) · [v6.0.0](docs/releases/v6.0.0.md) · [v5.1.0](docs/releases/v5.1.0.md) · [v5.0.0](docs/releases/v5.0.0.md) ·
 [v4.0.0](docs/releases/v4.0.0.md) · [CHANGELOG](CHANGELOG.md).*
 
 > **Disclaimer:** This project is not affiliated with, endorsed by, or officially connected to Anthropic or OpenAI. "Claude" and "Claude Code" are trademarks of Anthropic, PBC; "OpenAI", "Codex", and "ChatGPT" are trademarks of OpenAI. This is an independent open-source tool that interfaces with the Claude Code CLI and the OpenAI Codex CLI.
