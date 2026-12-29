@@ -1,6 +1,6 @@
 # Third-party code vendored into the Console web client
 
-The JavaScript libraries below are loaded only when a vault note is opened (notes.js). Unmodified upstream builds, source-map comments removed.
+Loaded only when a vault note is opened (notes.js). Unmodified upstream builds, source-map comments removed.
 
 ## markdown-it 15.0.2 — vendor-markdown-it.min.js
 
