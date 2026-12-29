@@ -32,6 +32,7 @@
 <div id="app" class="app">
   <nav id="nav" class="nav" aria-label="Views">
     <div class="brand">Ebi AI Console</div>
+    <button type="button" class="btn" id="list-updates" aria-controls="list" disabled></button>
     <div id="nav-views"></div>
     <button type="button" class="btn" id="social-settings"></button>
     <label class="shortcut-setting">
@@ -73,6 +74,7 @@
       </div>
     </form>
     <span id="capture-status" class="capture-status" role="status" aria-live="polite"></span>
+    <div id="list-notice" role="status" hidden></div>
     <div id="bulk-bar" class="bulk-bar"></div>
     <div id="page-board" class="page-board" hidden></div>
     <ul id="list" class="list" aria-labelledby="view-title"></ul>

@@ -59,6 +59,12 @@ Desktop controls retain their existing layout.
 
 ## Views
 
+Choose **Pause list updates** at the top of the menu to keep incoming changes from
+reordering the list. A notice above the list tells you when changes are waiting.
+The open conversation still receives messages. Board notifications can be delayed.
+Your own edits and changes of view can refresh the list. Choose **Resume list updates**
+to fetch the current list immediately. Pausing affects only this tab and ends on reload.
+
 Use Tab to reach a thread title, its bulk selection checkbox or its other actions separately.
 Enter opens the focused title. On desktop, focus a column divider and press Left or Right
 to change the width. Up and Down resize the reply box when its top edge has focus.
