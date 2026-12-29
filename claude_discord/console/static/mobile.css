@@ -52,7 +52,8 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .keyboard-open .family-context p { font-size: 11px; }
   .keyboard-open .reply { padding-bottom: 4px; }
   .nav { top: var(--mobile-top, 0px); bottom: auto; height: var(--mobile-height, 100dvh); }
-  .nav button, .language-picker select { min-height: 44px; }
+  .nav button { min-height: 44px; }
+  .nav .lang-toggle button { min-height: 36px; min-width: 44px; font-size: 14px; }
   .backend-picker { max-height: calc(var(--mobile-height, 100dvh) - 24px); overflow-y: auto; }
   .backend-picker .chip { min-height: 40px; }
   .backend-picker .bp-custom { min-height: 44px; font-size: 16px; }

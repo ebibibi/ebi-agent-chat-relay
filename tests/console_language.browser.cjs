@@ -15,7 +15,7 @@ for (const width of [1440,390]) test(`language switch preserves work at width ${
  await page.locator('#detail input[type=file]').setInputFiles({name:'report.txt',mimeType:'text/plain',buffer:Buffer.from('notes')});
  await page.waitForFunction(()=>window.ConsolePaste.ready('t100')?.length===1);
  if(width===390)await page.locator('.detail-nav-toggle').click();
- await page.locator('#language-select').selectOption('ja');
+ await page.locator('#lang-toggle [data-lang=ja]').click();
  assert.equal(await page.locator('html').getAttribute('lang'),'ja');
  assert.equal(await page.evaluate(()=>window.noReload),true);
  assert.equal(await page.locator('#reply').inputValue(),'Keep my reply');
@@ -30,11 +30,11 @@ for (const width of [1440,390]) test(`language switch preserves work at width ${
  await page.getByRole('button',{name:'閉じる',exact:true}).click();
  await app.row('t100').click();
  if(width===390)await page.locator('.detail-nav-toggle').click();
- await page.locator('#language-select').selectOption('en');
+ await page.locator('#lang-toggle [data-lang=en]').click();
  assert.match(await page.locator('.nav-auth').innerText(),/Passkeys/);
  assert.equal(new URL(page.url()).searchParams.get('lang'),'en');
  await page.reload();
  assert.equal(await page.locator('html').getAttribute('lang'),'en');
- assert.equal(await page.locator('#language-select').inputValue(),'en');
+ assert.equal(await page.locator('#lang-toggle [data-lang=en]').getAttribute('aria-pressed'),'true');
  assert.equal(await page.evaluate(()=>localStorage.getItem('lang')),'en');
 });
