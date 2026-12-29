@@ -418,11 +418,13 @@ for idle deadlines, attachment retries, credentials and startup rollback.
 | `CCDB_CONSOLE_TOKEN` | Bearer token (32+ characters) for local clients; on its own, use only on a private network (tailnet, SSH tunnel, loopback) | (optional) |
 | `CCDB_CONSOLE_PASSKEYS` | `0` turns passkey sign-in off (then Access or a token is required) | `1` |
 | `CCDB_CONSOLE_ORIGIN` | Comma-separated origins the console may be used from (e.g. `https://console.example.com`). Set it when a proxy rewrites `Host` | (from the request) |
+| `CONSOLE_DRAWIO_ORIGIN` | Origin of a trusted draw.io editor you host, for [draw.io diagrams in the Console](../drawio.md) (development preview). `https://`, or `http://` on `localhost` / `127.0.0.1` only | (optional) |
 | `CCDB_CONSOLE_SESSION_DAYS` | How long a console sign-in lasts, in days | `30` |
 | `CCDB_CONSOLE_ENROLL` | `1` logs a new single-use passkey setup code on start, even when passkeys exist (recovery after losing every passkey) | (optional) |
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` lets a Google / Entra ID session invite a new passkey device under **🔑 Passkeys → Add a device** (removing stays with a passkey session). For devices the identity provider will not admit, e.g. not enrolled in Intune | (optional) |
 | `CCDB_CONSOLE_TRIAGE` | `0` turns off the console's [automatic triage](../console.md#automatic-triage) (priority, due date, next step and place guessed by a fast model) | `1` |
 | `CCDB_CONSOLE_TRIAGE_MODEL` | Model for triage on the Claude backend (`claude --model`) | `haiku` |
+| `CCDB_CONSOLE_TIDY_MODEL` | Model that reads threads for [**Let the AI check and complete**](../console.md#letting-the-ai-check-and-complete) on the Claude backend | `sonnet` |
 | `CCDB_CONSOLE_TRIAGE_CODEX_MODEL` | Model for triage on the Codex backend (`codex exec -m`) | (cheapest in Codex's catalog) |
 | `EBI_WORKSPACE_NOTES_FOLDER` | Absolute notes-folder path for optional [Console Workspace integration](../console.md#optional-ebi-workspace); must contain `02_Contexts`. Also accepts `CLAUDE_WORKSPACE_NOTES_FOLDER`. When unset, checks `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder`, then the same variables under `env` in `~/.claude/settings.local.json`. No guessed default vault | (optional) |
 

@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-21
+Last updated: 2026-12-27
 
 All notable changes to this project will be documented in this file.
 
@@ -11,6 +11,102 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Tell the AI what to do with a Workspace task, from its row**: each task under **From Ebi
+  Workspace** in Focus has **🤖 Tell the AI**. Write a line such as "this is not my job, take it off
+  my list", attach files if needed, and the AI updates the notes or asks back. You stay in the list,
+  where its progress and answer show (#2652).
+- **The thread beside draw.io**: sending a change request from the draw.io editor opens its thread
+  on the right (over the whole width on a phone), and a **Thread** button folds it away and back.
+  It is the Console's own thread pane, so you can read the AI's answer and reply without closing
+  the diagram. The request box now sends with Ctrl/Cmd+Enter; Enter is a newline.
+  Contributed by @hanaseleb (#2578, #2613).
+
+### Changed
+
+- **Ask AI is no longer repeated in an open thread's header** (development preview): the
+  thread already has its own reply box, so the second button only took room beside the title.
+  **Ask AI** stays in the list header and on **Alt+Q**. Contributed by @hanaseleb (#2668, #2671).
+
+### Fixed
+
+- **A thread keeps its project when one shell line holds several commands**: a line such as
+  `git add 02_Contexts/A/B; sed -n 3p 02_Contexts/A/B/log.md` was read as one long folder name, so
+  the thread was filed under the parent context `A` instead of the project `A/B`.
+- **The Console no longer slows down while several conversations run.** Deciding whether a
+  conversation is anonymized read every Workspace note again each time; it now reuses what was
+  read until a note changes (#2634).
+- **The Console stays quick when many conversations are related.** Deciding whether one is anonymized
+  looked at its relatives again for every path that leads to them, thousands of times when several
+  conversations share a session; each is now looked at once (#2648).
+- **The capture row on a phone**: the 🛡️ anonymize button under the capture box is now an icon
+  (its name stays in the tooltip and for screen readers), and the options beside the buttons
+  never get narrower than their widest label. On a 390 px phone the 📎 button used to cover
+  "Pin"; buttons that do not fit now move to the next row instead. 📎, 🌙 and 🛡️ are one size
+  now; 📎 used to be the largest. Contributed by @hanaseleb (#2629, #2630).
+- **The close button of an open conversation points right** in the Console while the conversation
+  sits beside the list, so it reads as "close this pane". Full screen on a phone it is still **←**
+  (back). Contributed by @hanaseleb (#2562, #2561).
+- A review card with nothing attached can be answered inside its own thread. It used to show only
+  **Open the thread to check**, which reopened the thread already on screen, so a tap did nothing.
+  Contributed by @hanaseleb (#2563, #2566).
+- `ccdb anonymize install` prepares its Python environment before it downloads about 3 GB of models,
+  so a missing system package (`python3-venv` on Debian and Ubuntu) shows at once. Running it again
+  after installing the package now repairs the half-made environment. The guide lists the package.
+  Contributed by @ivan-magda (#2623, #2617).
+- `ccdb anonymize status` and the Console no longer call a half-finished detector installation
+  ready. They say that it is incomplete and to run `ccdb anonymize install` again.
+  Contributed by @ivan-magda (#2638, #2624).
+- **Anonymization keeps a Japanese name's number when only its spacing changes**: `諸星 あかり` after
+  `諸星あかり` is now written `person-001-alt2` instead of getting new numbers, and the spaced form is
+  hidden even if the detector misses it. Names with a family or given name of one character
+  (`林 太郎`) still get separate numbers. Contributed by @ivan-magda (#2658, #2616).
+- **Anonymization hides the whole name in `林　太郎`**: with a full-width space, a family or given name
+  of one character stayed readable next to the alias. It is now hidden, also when the detector
+  reports words around the name. Contributed by @ivan-magda (#2667, #2662).
+
+## [6.1.0] - 2026-12-27
+
+The main addition is anonymized conversations. See the [release notes](docs/releases/v6.1.0.md) for
+limits, upgrade and rollback. This version also collects the changes of the 6.0.x releases.
+
+### Added
+
+- **Anonymize a whole Claude Code conversation** (optional, off by default): a relay on your computer
+  replaces names in everything that goes to the model, including files, command output and tool
+  arguments, and puts them back in the answer. A CPU-only detector finds the names; install it with
+  `ccdb anonymize install`. When it cannot protect a conversation it refuses to run it. Limits and
+  setup: [docs/anonymization.md](docs/anonymization.md) (#2592).
+- **🛡️ Anonymize by context**: turn anonymization on for a context or project once, and every
+  conversation started there is anonymized. The capture box says on or off, and why, before you
+  send; each conversation shows the same and can be switched, also with `/anonymize`. A conversation
+  keeps it when it moves, its children, forks and resumed sessions get it too, and the relay's own
+  model calls (titles, triage and more) follow it. If it cannot run, nothing is sent. Off by default
+  ([guide](docs/anonymize-contexts.md), #2593).
+- **📝 Open the note** on the Secretary's goal tasks shows the task's note with the AI beside it.
+  Write what happened ("this is already submitted") and the note is redrawn within seconds of the
+  AI's edit, with the updated parts marked, or edit it yourself. **✓ Complete** is now on every goal
+  task, also those waiting for someone else. **🤖 Ask AI** in the note viewer opens the same
+  conversation instead of a one-off request box (#2528).
+- **⏱ Load times** under **ℹ️ About this Console** shows how long opening the Console takes, day by
+  day, and which API routes are slow. Every Console API answer carries a `Server-Timing` header and
+  slow ones are logged with the time the event loop was blocked. Only numbers and route patterns are
+  recorded, never titles, ids or content (#2532).
+- **🧭 Take time with your goals** on the Goals screen opens a quiet conversation about the goals
+  themselves. Only that conversation is on screen. The AI asks one question at a time, changes only
+  the goals note and only wording you agreed to, and sets everything else aside instead of starting
+  it. The relay refuses child threads from it (#2517).
+- **🤖 Let the AI check and complete** on stopped threads and completion candidates: an AI reads how
+  each thread ended, completes the ones with nothing left and lists what is left in the others,
+  with the next step. Running, waiting or undecided work always stays open, and **Reopen** takes
+  one or all of the completed threads back (#2515).
+- **🧭 Goals that need you now** leads the Goals screen and appears on the Secretary home: up to
+  three goals that stopped, passed a date, finished their work or miss something, each with the
+  reason and one step to take. It works by fixed rules without AI, with or without a goals note.
+  **Later** puts a goal off until its facts change. Goals kept by the Console alone get an
+  optional due date and follow their conversations (#2449).
+- **Note updates still on their way** are visible: **📝 Notes this thread changed** marks a note as
+  waiting or stopped for a look and shows the change, and Goals says how many updates have not
+  reached the notes and since when. Folders without a delivery queue look the same (#2450).
 - **🃏 Confirm one by one** beside **Complete all candidates**: go through completion candidates
   full screen, one at a time. Each shows your last request and the end of the agent's answer, with
   a hint when it still asks something, linked TODOs still open and the children that finish with
@@ -19,17 +115,104 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A **Kanban** layout for the work lists, under **🧪 Development preview** and off by default.
   Columns follow status, project or goal; a card opens the same conversation and moving it changes
   nothing. Contributed by @hanaseleb (#2338, #2339).
+- **Ask AI**, under **🧪 Development preview** and off by default: a window (header button,
+  **Alt+Q**) for a short question to Claude, Codex, pi or agy, picked with the usual AI picker.
+  It shows the AI asked and the seconds waited until the answer arrives, and the next question can
+  be typed meanwhile. Nothing is stored; **Continue in a thread** starts a conversation with that
+  AI. Contributed by @hanaseleb (#2512, #2511).
+- A **compact phone header**, under **🧪 Development preview** and off by default. AI usage, search
+  and the filter become icons on one row and the capture box shows one line until tapped, so at
+  390×844 the list starts at 118px instead of about 440px. The 📊 icon turns red while a backend is
+  at its limit or a CLI needs signing in, and yellow while one is nearly used up.
+  Contributed by @hanaseleb (#2397, #2398).
+- In the Kanban preview, **✅ Done** and **💤 Tomorrow** on the card, **Section** columns that put the
+  sidebar's work lists side by side, and **Select all** on a column. A long due date no longer
+  squeezes the title. Contributed by @hanaseleb (#2453, #2466).
+- **draw.io diagrams**, under **🧪 Development preview**, off by default and only with
+  `CONSOLE_DRAWIO_ORIGIN` set to an editor you host. Open a delivered or vault `.drawio` file, save
+  it after a revision check, ask the thread's AI to change one shape and watch the update move.
+  Contributed by @hanaseleb (#2508, #2505).
+- **Hold** on decision cards and on stopped-thread cards, for taking a card out of the list. A
+  decision stays under **⏸ On hold** until you restore it; a stopped thread returns at 9:00
+  tomorrow. Cards you had already put off are under **On hold** (#2407).
+
+### Changed
+
+- **⚡ The Console opens and refreshes faster with a long history.** The board computes again only
+  the items that changed, the home view shows recent items before it asks for the finished ones,
+  the goal placements are sent only when they changed, and a slow page no longer holds up the
+  board (#2531). A refresh no longer waits for new goal placements, nor the AI usage strip for its
+  probes: the last ones are shown while new ones are fetched (#2579).
+- **The Goals screen and the Secretary home open faster** on a large board. Goals, the goal tree and
+  its check are computed again only when the board items, the notes or the date they are made from
+  change, and requests that overlap share one run (#2533). Where each thread is placed is kept the
+  same way, and listing the notes for links takes a fraction of the time (#2555).
+  Thanks to @ivan-magda, who independently proposed the same approach first (#2549).
+- **🔄 Update** and **🔍 Check** on the goal tree ask at most five questions in their decision card.
+  The others become dated 🧑 tasks in the notes of their projects, at most two per day, so they
+  come up with the daily work instead of all at once (#2457).
+- **Social destinations** are kept by the server instead of one browser, so the networks,
+  languages and instructions you saved last are ready on every device. Choices already saved in a
+  browser carry over (#2414).
+- In the **AI usage strip**, red now means only that a backend cannot take work: a window at 100%, or
+  refused until a set time. One that is nearly used up (80% or more) is yellow with a ⚠️ and still
+  usable. Contributed by @hanaseleb (#2502, #2501).
+- **Later** on a secretary card now only moves it to the end of its list. It used to take the card
+  out of the list, where it was easily forgotten (#2407).
 
 ### Fixed
 
+- The anonymization inspector reads all of a long message, not only its first 12,000 characters, and
+  a reply it cannot use counts as "not inspected" instead of "nothing found". With the default
+  policy such a message is not sent (#2585).
+- **Searching past conversations no longer stalls the Console.** Transcripts are read in a process
+  of their own, newest first and three searches at a time. With a dozen searches at once on a large
+  history, the slowest list refresh went from 15.7 to 0.4 seconds (#2586).
+- **A press always answers at once** in the Console: a ring where it landed, a line naming the
+  button while its request is open, and a failure that stays readable. Pin, priority and similar
+  changes show immediately and are put back if refused. A list refresh that arrived between press
+  and release used to swallow the click; it now waits until the press is over (#2441).
+- A thread that only waits for CI or another job no longer puts an empty question card in front of
+  you. A question the agent really asks still becomes a card (#2427).
+- Marking a thread done also closes its unanswered [review decks](docs/review-decks.md), which used
+  to stay in the menu for good. A deck you do not want to answer has a **Withdraw** button; nothing
+  is sent to the agent. A thread with an open deck is no longer completed automatically.
+  Contributed by @hanaseleb (#2493, #2496).
+- A Console conversation whose turn was cut off by a restart, a crash or running out of memory
+  continues by itself when the relay is back, as Discord threads already did. After three crashes in
+  a row, or a long outage, it says it stopped instead (#2386).
+- When a turn keeps crashing the bot, the message that it was not restarted counts every crash: 3
+  with the default limit. It used to leave out the last one and say 2.
+  Contributed by @pranavborude575 (#2492, #2433).
 - Goals is no longer listed under **🧪 Development preview**. It has been a released feature, on
   for everyone, since 6.0. Switch its layout on the Goals page (#2342).
+- **Antigravity (agy) says why it denied a tool.** When agy cannot honour the permission mode
+  (agy 1.6 drops `--mode auto` to auto-deny where AppArmor blocks its sandbox), its `warning:` line
+  from stderr now leads the denial notice and the relay log, instead of only advice to skip
+  permissions. Contributed by @hanaseleb (#2494, #2497).
 - **↗ Open** in the note viewer, and any link to a conversation or board inside a note, closes the
   note and shows what was opened. It used to open behind the note (#2332).
 - **📝 Note** under "From Ebi Workspace" opens the note from its beginning instead of scrolling to
   the task list. The task's line stays marked and **✏️ Edit** still starts there (#2332).
 - A decision card that arrives while you are at the end of a conversation stays in view with its
   buttons. On a wide screen the opening side panel used to push it below the fold (#2299).
+- In the Kanban preview on a desktop, the horizontal scrollbar stays at the bottom of the visible
+  list. It used to sit below the last card of the tallest column. Contributed by @hanaseleb
+  (#2354, #2352).
+- The Kanban's **Project** and **Goal** columns no longer put almost every card under "No project"
+  / "No goal". A card without a typed project goes under its Workspace project, the tree view
+  groups the same way, and an untagged card follows the Goals page's placement.
+  Contributed by @hanaseleb (#2413, #2425).
+- The AI line above the reply box, the **Manager / this thread AI** button and the folded **🤖 Auto**
+  summary always show the same backend, model and effort. Changing one used to leave the others on
+  the old setting until the conversation was reopened. Contributed by @hanaseleb (#2489, #2488).
+- Replying in a Console conversation opened with `auto_start: false` gives the agent what was
+  posted there, as it does in a Discord thread. It used to get the reply alone. Both now label
+  the post as background, apart from your own message (#2388).
+- The first reply to a Teams conversation opened with `auto_start: false` also reaches the agent with
+  the post it answers. The relay keeps that post until the first session is saved, so a failed
+  start can retry. Opening a new Teams conversation from `/api/spawn` or a scheduled task now
+  works in the standard runtime. Contributed by @ivan-magda (#2543, #2389).
 
 ## [6.0.0] - 2026-12-21
 
@@ -431,8 +614,9 @@ About 140 changes since v5.2.0. The detailed entries follow below; this is the s
   process means it died mid-turn (SIGKILL, the OOM killer) without the clean shutdown that writes
   `pending_resumes`. On the first `on_ready` such a turn is queued as a `crash_recovery` resume,
   quoting the message it was handling, through the same startup loop and 5-minute window as a
-  clean restart. A turn silent for longer than that window, or one that already crashed the bot
-  twice in a row, is not run again: the thread is told instead. See `docs/runtime-reliability.md`.
+  clean restart. A turn silent for longer than that window, or one that crashed the bot three
+  times in a row (after two automatic resumes by default), is not run again: the thread is told
+  instead. See `docs/runtime-reliability.md`.
 
 - Console **canvas mode** (#1358, ADR-0025): a third display mode in which one resident
   secretary agent lays out the whole screen. Widgets on the left (`decision`, `diff`, `table`,

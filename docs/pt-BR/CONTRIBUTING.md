@@ -47,7 +47,7 @@ main (always releasable)
    ```
 4. **Faça suas mudanças** — escrever código, adicionar testes
 5. **Envie** sua branch e **abra um PR** para `main`, com `Closes #<issue>` na descrição
-6. **A CI é executada** após a aprovação de um mantenedor — testes, lint e verificação de tipos em Python 3.12./3.13, além de verificação de segurança CodeQL
+6. **A CI é executada** após a aprovação de um mantenedor — testes, lint e verificação de tipos em Python 3.12/3.13, além de verificação de segurança CodeQL
 7. Após a aprovação da CI e a revisão do PR, ele é **integrado à main por squash**
 
 ### Nomes das branches
@@ -81,6 +81,8 @@ uv run pytest tests/ -v --cov=claude_discord
 
 Todos os testes devem passar antes de enviar um PR.
 
+Um único teste que leve mais de 5 minutos é considerado travado. O pytest mostra a linha em que ele está e o que está aguardando e, em seguida, encerra a execução. Procure `Timeout (0:05:00)!` no log da CI; o teste é o último mencionado acima dessa linha.
+
 ## Testes com um bot em execução (modo de desenvolvimento em worktree)
 
 Os testes unitários não cobrem tudo o que uma superfície Discord faz. Se você executa um bot deste repositório, pode apontá-lo para uma worktree para carregar sua branch no lugar da árvore principal — sem reinstalar nem ajustar instalações editáveis:
@@ -94,24 +96,24 @@ make dev-off   # remove the marker and restart back onto the main tree
 make drift     # is the bot running the newest code on origin/main?
 ```
 
-`make dev-on` escreve o caminho da árvore de trabalho para `~/.ccdb-dev-worktree`; o gancho de importação que `scripts/pre-start.sh` instala lê esse marcador e redireciona as importações `claude_discord` / `claude_code_core` para a árvore de trabalho. `dev-on` / `dev-off` reiniciar uma unidade systemd chamado `discord-bot` — Ajuste o Makefile se a sua implantação for diferente.
+`make dev-on` escreve o caminho da árvore de trabalho para `~/.ccdb-dev-worktree`; o gancho de importação que `scripts/pre-start.sh` instala lê esse marcador e redireciona as importações `claude_discord` / `claude_code_core` para a árvore de trabalho. `dev-on` / `dev-off` reiniciam uma unidade systemd chamada `discord-bot` — ajuste o Makefile se a sua implantação for diferente.
 
-**O modo de desenvolvimento não expira.** Esquecer um `make dev-on` mantém uma branch secundária em produção indefinidamente. Cada PR integrado *parece* entrar em produção sem que isso aconteça. `make drift` (`scripts/check-deploy-drift.sh`) mostra a worktree e a branch, informa se o commit é ancestral de `origin/main`, conta quantos commits integrados ficaram fora da execução e indica há quanto tempo o modo de desenvolvimento está ativo. Compara-se contra o ref remoto em vez de um `main` local, que pode ser obsoleto. `pre-start.sh` imprime o mesmo relatório em cada bota.
+**O modo de desenvolvimento não expira.** Esquecer um `make dev-on` mantém uma branch secundária em produção indefinidamente. Cada PR integrado *parece* entrar em produção sem que isso aconteça. `make drift` (`scripts/check-deploy-drift.sh`) mostra a worktree e a branch, informa se o commit é ancestral de `origin/main`, conta quantos commits integrados ficaram fora da execução e indica há quanto tempo o modo de desenvolvimento está ativo. Compara-se contra o ref remoto em vez de um `main` local, que pode ser obsoleto. `pre-start.sh` imprime o mesmo relatório a cada inicialização.
 
 **A árvore principal também pode ficar desatualizada.** Verificar apenas a worktree de desenvolvimento e retornar `OK` nos demais casos deixaria passar todos os outros problemas. Só `pre-start.sh` atualiza a cópia local. Assim, um bot que não reiniciou continua executando o código integrado antes da inicialização — E isso é silencioso exatamente da mesma maneira: a árvore diz `main` e cada `git pull` continua tendo sucesso. Por isso, `make drift` também compara o *processo em execução* com `origin/main`. Um pull sem reinicialização não muda nada. A medida relevante é quais commits entraram após o início do bot, calculada com base em `ActiveEnterTimestamp` do serviço. O relatório mostra há quanto tempo o commit **mais antigo** desse grupo aguarda implantação, o que mede a espera real em vez da idade do commit mais recente. Como as reinicializações são agrupadas de propósito — nenhuma sessão em andamento sobrevive a uma reinicialização — o relatório aparece desde o primeiro dia, mas a verificação só falha após `CCDB_STALE_DAYS` (padrão `3`). Se a máquina não tiver systemd ou se a unidade não puder ser lida, a verificação informará isso em vez de passar silenciosamente. O `CCDB_SERVICE` substitui o nome da unidade (padrão `discord-bot`).
 
-**Só contam commits cuja aplicação depende de reiniciar.** Reiniciar encerra todas as sessões em andamento, portanto o alerta deve ter uma boa justificativa — caso contrário, o operador recusa e a verificação fica vermelha por dias até ninguém mais ler o aviso. Um commit que só altera `docs/`, `tests/`, `examples/`, `.github/`, `LICENSE` ou um `*.md` na raiz não afeta o comportamento do bot. O mesmo vale para atualizações do Dependabot que alteram apenas `uv.lock` e classificam todas as dependências atualizadas como `dependency-type: direct:development`. Ambos ficam de fora. A idade exibida é a do commit mais antigo que *realmente* exige reinicialização. Tudo o resto conta, incluindo um commit cuja lista de arquivos não pode ser lida: inclassificável tem que significar "contagens", nunca "assumir que é inofensivo".
+**Só contam commits cuja aplicação depende de reiniciar.** Reiniciar encerra todas as sessões em andamento, portanto o alerta deve ter uma boa justificativa — caso contrário, o operador recusa e a verificação fica vermelha por dias até ninguém mais ler o aviso. Um commit que só altera `docs/`, `tests/`, `examples/`, `.github/`, `LICENSE` ou um `*.md` na raiz não afeta o comportamento do bot. O mesmo vale para atualizações do Dependabot que alteram apenas `uv.lock` e classificam todas as dependências atualizadas como `dependency-type: direct:development`. Ambos ficam de fora. A idade exibida é a do commit mais antigo que *realmente* exige reinicialização. Tudo o resto conta, incluindo um commit cuja lista de arquivos não pode ser lida: o que não pode ser classificado tem que significar "conta", nunca "presumir que é inofensivo".
 
 Códigos de saída: `0` código mais recente em execução ou modo de desenvolvimento em código já integrado. `1` divergência — modo de desenvolvimento com código não integrado ou commits integrados sem implantação além do prazo. `2` modo de desenvolvimento configurado, mas inutilizável, com marcador inválido (o hook volta silenciosamente à árvore principal).
 
-Antes de voltar, verifique `.env`: um valor que apenas o seu ramo entende cai de volta para um padrão na árvore principal, que muda o comportamento sem errar.
+Antes de voltar, verifique `.env`: um valor que apenas o seu ramo entende cai de volta para um padrão na árvore principal, o que muda o comportamento sem gerar erro.
 
 ## Estilo de código
 
 - **Formatador**: `ruff format`
 - **Linter**: `ruff check`
 - **Anotações de tipo**: Necessário em todas as assinaturas de função
-- **Python**3.12+ (use `from __future__ import annotations` para sintaxe moderna)
+- **Python**: 3.12+ (use `from __future__ import annotations` para sintaxe moderna)
 
 ```bash
 uv run ruff check claude_discord/
@@ -120,7 +122,7 @@ uv run ruff format claude_discord/
 
 ## Criação de threads no Discord
 
-Cada chamada `create_thread()` deve passar pela janela de auto-arquivamento compartilhada:
+Cada chamada `create_thread()` deve informar o prazo compartilhado de arquivamento automático:
 
 ```python
 from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
@@ -137,7 +139,7 @@ O Discord fixa o prazo ao criar a thread e usa um prazo curto por padrão. Uma t
 
 Este repositório é público, e `examples/ebibot/` é a configuração de uma instância real — que o torna o lugar onde os detalhes pessoais vazam. Ao escrever uma docstring explicando *por que* um Cog existe, é natural mencionar a pessoa cujo fluxo de trabalho ele atende.
 
-`tests/test_no_personal_identifiers.py` digitaliza `claude_discord/`, `claude_code_core/`, `claude_teams/` e `examples/`, e falha quando o código-fonte enviado nomeia uma pessoa real. O controle é deliberadamente estreito — nomes, não temas. Uma regra ampla de “não japonês”, ou uma lista de ferramentas que alguém pode usar, produz falsos positivos que são suprimidos, e um guarda suprimido não é um guarda.
+`tests/test_no_personal_identifiers.py` verifica `claude_discord/`, `claude_code_core/`, `claude_teams/` e `examples/`, e falha quando o código-fonte enviado nomeia uma pessoa real. O controle é deliberadamente estreito — nomes, não temas. Uma regra ampla de “nada de japonês”, ou uma lista de ferramentas que alguém pode usar, produz falsos positivos que são suprimidos, e uma proteção suprimida não é uma proteção.
 
 Quando um recurso realmente precisa de convenções de uma pessoa, aponte para eles de fora do repositório, em vez de incorporá-los. `ThreadCompletionCog` é o exemplo de referência. O Cog mantém a parte genérica (processamento em lote, resolução da sessão e transcrição, manifesto) e lê as instruções específicas da instância no arquivo indicado por `THREAD_COMPLETION_PROMPT_FILE`. Se não puder ler o arquivo, usa um prompt genérico e prossegue com a tarefa.
 
@@ -147,7 +149,7 @@ Quando um recurso realmente precisa de convenções de uma pessoa, aponte para e
 - `claude_discord/claude/` — Reexportações do `claude_code_core` para compatibilidade com versões anteriores
 - `claude_discord/cogs/` — Discord.py Cogs (chat, comando de habilidade, gatilho de webhook, auto-upgrade)
 - `claude_discord/database/` — Persistência de sessão e notificação SQLite
-- `claude_discord/discord_ui/` — Componentes de interface do usuário Discord (status, chunker, incorpora)
+- `claude_discord/discord_ui/` — Componentes de interface do usuário Discord (status, chunker, embeds)
 - `claude_discord/console/` — API autenticada do Console, armazenamento de conversas, pesquisa de mensagens e integração opcional do Workspace; `static/` contém o cliente web. Veja o [Guia console](../console.md)
 - `claude_discord/ext/` — Extensões opcionais (servidor REST API — requer aiohttp)
 - `tests/` — suíte de teste pytest

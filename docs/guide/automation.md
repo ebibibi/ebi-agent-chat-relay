@@ -161,6 +161,14 @@ curl -X POST http://localhost:8080/api/tasks \
 - `/effort` is **not** pinned. It resolves from the settings of whichever backend the
   task ends up on, so an effort change still reaches pinned tasks.
 
+### Anonymizing a task
+
+Send `"anonymize": true` when you register a task, and its conversations are
+[anonymized](../anonymize-contexts.md). It must be a boolean; anything else is a `400`.
+Leaving it out does not turn anonymization off where a context or the default turns it on.
+`PATCH` does not change it: delete the task and register it again. Only the `claude` backend
+can run anonymized; on any other one the run is refused.
+
 ## Auto-Upgrade
 
 Automatically upgrade the bot when a new release is published:
@@ -204,7 +212,7 @@ class MyCog(commands.Cog):
 
 Session marking is fully opt-in — it only activates when `setup_bridge()` has initialized the session database (the default). When enabled, sessions resume with `--resume` continuity so Claude Code can pick up the exact conversation where it left off.
 
-> **Coverage:** `AutoUpgradeCog` covers upgrade-triggered restarts. For *all other* shutdowns (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.cog_unload()` provides a second automatic safety net.
+> **Coverage:** `AutoUpgradeCog` covers upgrade-triggered restarts. For *all other* shutdowns (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.save_running_turns()` provides a second automatic safety net, for Discord threads and Console conversations alike. Turns cut off by a crash are recovered separately; see [Runtime reliability](../runtime-reliability.md#turns-cut-off-by-a-crash).
 
 ## REST API
 
@@ -223,11 +231,11 @@ uv sync --extra api
 | POST | `/api/schedule` | Schedule a notification |
 | GET | `/api/scheduled` | List pending notifications |
 | DELETE | `/api/scheduled/{id}` | Cancel a notification |
-| POST | `/api/tasks` | Register a scheduled Claude Code task |
+| POST | `/api/tasks` | Register a scheduled Claude Code task; `anonymize: true` [anonymizes its conversations](#anonymizing-a-task) |
 | GET | `/api/tasks` | List registered tasks |
 | DELETE | `/api/tasks/{id}` | Remove a task |
 | PATCH | `/api/tasks/{id}` | Update a task (enable/disable, change schedule, pin backend/model) |
-| POST | `/api/spawn` | Create a new Discord thread and start a Claude Code session (non-blocking); pass `auto_start: false` to defer Claude until the first user reply, `user_id` to add the requester to the thread, or `ai` (`{backend, model, effort, connection}`) to pin the thread's AI for all its turns (see [backends](../backends.md#choosing-the-ai-per-spawn)) |
+| POST | `/api/spawn` | Create a new Discord thread and start a Claude Code session (non-blocking); pass `auto_start: false` to defer the agent until the first user reply, which reaches it [with the opening post as background](features.md#programmatic-session-creation), `user_id` to add the requester to the thread, or `ai` (`{backend, model, effort, connection}`) to pin the thread's AI for all its turns (see [backends](../backends.md#choosing-the-ai-per-spawn)). 409 when `parent_thread_id` is a [goal session](../goals.md#take-time-with-your-goals), which starts no other work |
 | POST | `/api/ingest` | Authenticated external spawn (browser extension / webhook) with base64 attachments; returns a `result_id` when result retrieval is configured |
 | GET | `/api/ingest/{result_id}` | Poll the spawned session's final reply (`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | Read the running summary + `marker` for a long ingest thread by `key` (ingest-token gated) so the client can export only the diff |
@@ -255,7 +263,7 @@ uv sync --extra api
 | DELETE | `/api/claims` | Release a claim (`resource`, `thread_id`, optional `force=true`) |
 | POST | `/api/threads/{thread}/board-snapshot` | Retrieve a [Console list shared with this thread](../console.md#test-menu-navigation-with-local-data) once over loopback. Send the thread’s `CCDB_BOARD_KEY` in `X-Board-Key` alongside any required API authentication. Returns 403 for a nonlocal request or invalid key and 404 for a missing, expired or consumed snapshot. |
 | POST | `/api/waits` | End the turn while CI runs: register a probe (`thread_id`, `argv`, `pending_exit_codes` and/or `done_values`, optional `interval_seconds`, `timeout_seconds`, `label`, `note`, `cwd`); the thread is resumed when it says done, times out, or fails 5 times in a row. 201 created, 200 when the same probe is already waiting, 429 over the limit, 503 when waits are off. See [docs/waits.md](../waits.md) |
-| GET | `/api/waits` | Active waits with their last probe result (optional `thread_id`) |
+| GET | `/api/waits` | Active waits with their last probe result (optional `thread_id`). `status=undeliverable` lists finished waits whose result never reached a conversation instead, with the reason in `delivery_error`; 400 for any other `status` except `active`. See [Undeliverable waits](../waits.md#undeliverable-waits) |
 | DELETE | `/api/waits/{id}` | Cancel a wait (with `thread_id`, only if that thread owns it) |
 | POST | `/api/threads/{thread_id}/message` | Relay a message from one session to another (`text`, `from_thread`, `mode`, `hop`) |
 | POST | `/api/threads/{thread_id}/candidate` | Propose closing a thread: a completion candidate (prefixes the title with `🏁`; idempotent). Only a human marks it done |

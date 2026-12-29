@@ -10,6 +10,7 @@ pass user prompts as arguments without shell injection risk.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -18,7 +19,7 @@ import shutil
 import signal
 import sys
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterator
 from pathlib import Path
 
 from .account_pool import AccountBinding
@@ -28,6 +29,8 @@ from .child_env import add_turn_context, cli_environment
 from .connections import Connection, apply_claude_env
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
 from .parser import parse_line
+from .privacy import AnonymizationRefusedError, AnonymizedLaunch, anonymized_launch
+from .privacy.session import anonymized_event, refusal
 from .types import ImageData, InjectedMessage, MessageType, StreamEvent
 
 # Re-export for backward compatibility
@@ -108,6 +111,7 @@ def resolve_cli_argv(command: str) -> list[str] | None:
 # How long the reader waits, after a RESULT, for the CLI to read a message that
 # was delivered into the turn. Measured: it starts the next turn within ~1s.
 _ACK_AFTER_RESULT_SECONDS = 60
+_RELAY_CHECK_SECONDS = 0.5
 
 
 class ClaudeRunner:
@@ -117,6 +121,10 @@ class ClaudeRunner:
     # default; ``execution_served`` records which one ran the last spawn.
     execution_mode: str | None = None
     execution_served: str | None = None
+    #: Anonymize the whole session (:mod:`.privacy.session`). A backend that cannot
+    #: refuses the turn. The namespace keeps one customer's names apart from another's.
+    anonymize: bool = False
+    anonymize_namespace: str | None = None
 
     def __init__(
         self,
@@ -188,7 +196,69 @@ class ClaudeRunner:
         args = self._build_args(prompt, session_id)
         env = self._build_env()
         cwd = self.working_dir or os.getcwd()
+        spawn = self._run_anonymized if self.anonymize else self._spawn
+        # Closed here, not by the garbage collector: a caller that stops reading
+        # expects the CLI to be gone when aclose() returns.
+        async with contextlib.aclosing(spawn(prompt, args, env, cwd)) as events:
+            async for event in events:
+                yield event
 
+    async def _run_anonymized(
+        self, prompt: str, args: list[str], env: dict[str, str], cwd: str
+    ) -> AsyncGenerator[StreamEvent, None]:
+        """Run the CLI behind the anonymizing relay, or say why it did not start."""
+        if self.images:
+            yield refusal("Anonymization is on, and an image cannot be anonymized. Remove it.")
+            return
+        try:
+            async with (
+                anonymized_launch(
+                    backend="claude",
+                    argv=args,
+                    env=env,
+                    cwd=cwd,
+                    namespace=self.anonymize_namespace,
+                    conversation=None if self.thread_id is None else str(self.thread_id),
+                    execution_mode=self.execution_mode,
+                ) as launch,
+                self._stop_with(launch),
+                contextlib.aclosing(
+                    self._spawn(prompt, list(launch.argv), launch.env, cwd)
+                ) as events,
+            ):
+                ended = False
+                async for event in events:
+                    event = anonymized_event(event, launch)
+                    ended = event.is_complete and not event.turn_continues
+                    if launch.bypassed:
+                        await self.kill()
+                    yield event
+                # A CLI that was stopped says nothing more, so say why.
+                if not ended and launch.problem:
+                    yield refusal(launch.problem)
+        except AnonymizationRefusedError as exc:
+            yield refusal(str(exc))
+
+    @contextlib.asynccontextmanager
+    async def _stop_with(self, launch: AnonymizedLaunch) -> AsyncIterator[None]:
+        """End the CLI when its relay is gone; it would retry for minutes."""
+
+        async def watch() -> None:
+            while launch.relay.running:
+                await asyncio.sleep(_RELAY_CHECK_SECONDS)
+            await self.kill()
+
+        watcher = asyncio.create_task(watch())
+        try:
+            yield
+        finally:
+            watcher.cancel()
+            await asyncio.gather(watcher, return_exceptions=True)
+
+    async def _spawn(
+        self, prompt: str, args: list[str], env: dict[str, str], cwd: str
+    ) -> AsyncGenerator[StreamEvent, None]:
+        """Start the CLI, deliver the prompt and yield its events."""
         logger.info(
             "Starting Claude CLI: %s (cwd=%s, pid will follow)",
             " ".join(args[:6]) + " ...",

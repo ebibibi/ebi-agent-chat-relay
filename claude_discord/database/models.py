@@ -138,6 +138,19 @@ CREATE TABLE IF NOT EXISTS conversation_labels (
     updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- A deferred Teams spawn has no transcript to read back on the first reply.
+CREATE TABLE IF NOT EXISTS pending_openings (
+    thread_key INTEGER PRIMARY KEY,
+    post TEXT NOT NULL
+);
+
+-- Consume the post in the same transaction that records the first session.
+-- A failed launch can retry, and even a restart followed by /clear cannot replay it.
+CREATE TRIGGER IF NOT EXISTS consume_pending_opening AFTER INSERT ON sessions
+BEGIN
+    DELETE FROM pending_openings WHERE thread_key = NEW.thread_id;
+END;
+
 -- Which thread spawned which. Written at spawn time (before any session row
 -- exists, so an auto_start=false thread is not an orphan) and read back to
 -- answer "what did I start?" without parsing thread titles.
@@ -179,7 +192,8 @@ CREATE TABLE IF NOT EXISTS decision_requests (
     created_at TEXT NOT NULL,
     closed_at TEXT,
     close_reason TEXT,
-    deferred_at TEXT
+    deferred_at TEXT,
+    later_at TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_decision_requests_open ON decision_requests(closed_at, thread_id);
@@ -208,7 +222,8 @@ CREATE TABLE IF NOT EXISTS pending_waits (
     last_exit_code INTEGER,
     last_output TEXT,
     last_error TEXT,
-    finished_at REAL
+    finished_at REAL,
+    delivery_error TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_pending_waits_status ON pending_waits(status, next_check_at);
@@ -322,6 +337,10 @@ _MIGRATIONS = [
     "ALTER TABLE thread_lineage ADD COLUMN notified_outcome TEXT",
     "ALTER TABLE thread_lineage ADD COLUMN notified_at REAL",
     "ALTER TABLE thread_lineage ADD COLUMN notified_count INTEGER NOT NULL DEFAULT 0",
+    # why a finished wait could not wake its conversation (#2308)
+    "ALTER TABLE pending_waits ADD COLUMN delivery_error TEXT",
+    # "Later" moves a decision card to the end of its list (#2407)
+    "ALTER TABLE decision_requests ADD COLUMN later_at TEXT",
 ]
 
 

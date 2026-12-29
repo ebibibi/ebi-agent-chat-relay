@@ -139,13 +139,13 @@ Mark this thread as a completion candidate only after all steps are complete.`;
     return {completed,errors,workspace};
   }
   let finishing = false;
-  async function finish(id) {
+  async function finish(id, options = {}) {
     if (finishing) return false;
     finishing = true;
     renderDetail();
     try {
       const name = state.byId.get(id)?.title || state.byId.get(id)?.thread_name || id;
-      const result = await completeMany(targets([id]));
+      const result = await completeMany(targets([id]), undefined, options);
       if (result.cancelled) return false;
       if (result.completed.includes(id) && state.open === id) closeItem();
       await refresh();
@@ -197,17 +197,20 @@ Mark this thread as a completion candidate only after all steps are complete.`;
     return cached.node;
   }
 
+  // Says how many threads Done would finish, so children never go along unannounced.
+  const label = (count) => count > 1
+    ? (document.documentElement.lang === "ja" ? `親子${count}件を完了` : `Complete family (${count})`) : T.finish;
+
   function render(item, count) {
     if (item.bucket === "done") {
       return h("button", { class: "btn d-finish", type: "button", title: T.reopen_hint,
         onclick: () => reopen(item.id), text: `↩ ${T.reopen}` });
     }
-    const label = count > 1 ? (document.documentElement.lang === "ja" ? `親子${count}件を完了` : `Complete family (${count})`) : T.finish;
     return h("button", { class: "btn d-finish", type: "button",
       title: T.finish_hint, "aria-live": "polite", disabled: finishing,
       onclick: () => finish(item.id),
-      text: finishing ? T.loading : `✅ ${label}` });
+      text: finishing ? T.loading : `✅ ${label(count)}` });
   }
 
-  return { button, finish, reopen, targets, completeMany, undoToast };
+  return { button, label, finish, reopen, targets, completeMany, undoToast };
 })();

@@ -455,3 +455,17 @@ async def test_sweep_preserves_pending_vault(db_path: str):
         verdict = await closer.close(THREAD, Closure(kind=KIND_SWEEP, reason="over"))
     assert not verdict.close and verdict.reasons == ("vault_unmerged",)
     assert not console.completed
+
+
+async def test_a_review_the_person_started_closes_with_automation_off(db_path: str) -> None:
+    """The Console's "let the AI check and complete" (#2515) leaves the same way back."""
+    console = await _console(db_path)
+    with patch.dict(os.environ, {"CCDB_AUTO_CLOSE": "off"}):
+        closer = AutoCloser(_fake_api(console), policy=AutoClosePolicy.for_tidy, settle_seconds=0)
+        verdict = await closer.close(THREAD, Closure(kind="tidy", reason="answered"))
+        refused = await closer.close(THREAD, SWEEP)
+    assert verdict.close and not refused.close
+    assert console.completed == [(thread_item_id(THREAD), False)]
+    item = await console.work_repo.get(thread_item_id(THREAD))
+    assert item is not None and set(item.tags) == {AUTO_CLOSED_TAG, "auto-closed:tidy"}
+    assert "answered" in item.note

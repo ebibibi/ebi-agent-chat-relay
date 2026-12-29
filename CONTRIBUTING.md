@@ -91,6 +91,10 @@ uv run pytest tests/ -v --cov=claude_discord
 
 All tests must pass before submitting a PR.
 
+A single test that runs longer than 5 minutes is treated as stuck. pytest prints the line it is
+at, and what it is waiting for, then ends the run. Look for `Timeout (0:05:00)!` in the CI log;
+the test is the last one named above it.
+
 ## Testing Against a Live Bot (dev worktree mode)
 
 Unit tests do not cover everything a Discord surface does. If you run a bot from this

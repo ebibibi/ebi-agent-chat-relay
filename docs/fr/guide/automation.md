@@ -144,6 +144,10 @@ curl -X POST http://localhost:8080/api/tasks \
 - `PATCH /api/tasks/{id}` définit ou modifie l’association et `null` la supprime. Pour la même raison, supprimer le moteur en gardant un modèle fixé est refusé.
 - `/effort` **reste variable** et dépend des paramètres du moteur retenu. Les changements d’effort s’appliquent donc aussi aux tâches associées à un moteur précis.
 
+### Anonymiser une tâche
+
+Envoyez `"anonymize": true` lors de l’enregistrement d’une tâche pour que ses conversations soient [anonymisées](../../anonymize-contexts.md). La valeur doit être un booléen ; toute autre valeur renvoie `400`. L’omettre ne désactive pas l’anonymisation lorsqu’un contexte ou le réglage par défaut l’active. `PATCH` ne la modifie pas : supprimez la tâche et enregistrez-la de nouveau. Seul le moteur `claude` peut s’exécuter avec anonymisation ; avec tout autre moteur, l’exécution est refusée.
+
 ## Mise à niveau automatique
 
 Configurez le bot pour qu’il se mette à niveau automatiquement dès la publication d’une version.
@@ -187,7 +191,7 @@ class MyCog(commands.Cog):
 
 Le marquage des sessions est facultatif et exige que `setup_bridge()` ait initialisé la base des sessions (comportement par défaut). Une fois activé, il assure la continuité via `--resume` pour que Claude Code reprenne la conversation exactement où elle s’est interrompue.
 
-> **Couverture.** `AutoUpgradeCog` couvre les redémarrages dus aux mises à niveau. Pour *tous les autres* arrêts (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.cog_unload()` offre une seconde protection automatique.
+> **Couverture.** `AutoUpgradeCog` couvre les redémarrages dus aux mises à niveau. Pour *tous les autres* arrêts (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.save_running_turns()` offre une seconde protection automatique, pour les fils Discord comme pour les conversations de la Console. Les tours coupés par un plantage sont récupérés séparément. Voir [Fiabilité à l’exécution](../../runtime-reliability.md#turns-cut-off-by-a-crash).
 
 ## API REST
 
@@ -206,11 +210,11 @@ uv sync --extra api
 | POST | `/api/schedule` | Planifier une notification |
 | GET | `/api/scheduled` | Lister les notifications en attente |
 | DELETE | `/api/scheduled/{id}` | Annuler une notification |
-| POST | `/api/tasks` | Enregistrer une tâche Claude Code planifiée |
+| POST | `/api/tasks` | Enregistrer une tâche Claude Code planifiée ; `anonymize: true` [anonymise ses conversations](#anonymiser-une-tâche) |
 | GET | `/api/tasks` | Lister les tâches enregistrées |
 | DELETE | `/api/tasks/{id}` | Supprimer une tâche |
 | PATCH | `/api/tasks/{id}` | Modifier une tâche (activation, désactivation, calendrier, moteur et modèle imposés) |
-| POST | `/api/spawn` | Créer un fil Discord et démarrer une session Claude Code sans bloquer. Utiliser `auto_start: false` pour attendre la première réponse de l’utilisateur avant de lancer Claude, `user_id` pour ajouter le demandeur au fil ou `ai` (`{backend, model, effort, connection}`) pour fixer l’IA pour tous les tours du fil (voir [moteurs](../../backends.md#choosing-the-ai-per-spawn)) |
+| POST | `/api/spawn` | Créer un fil Discord et démarrer une session Claude Code sans bloquer. Utiliser `auto_start: false` pour attendre, avant de lancer l’agent, la première réponse de l’utilisateur, qui lui parvient [avec la publication initiale comme contexte](features.md#création-programmatique-de-sessions), `user_id` pour ajouter le demandeur au fil ou `ai` (`{backend, model, effort, connection}`) pour fixer l’IA pour tous les tours du fil (voir [moteurs](../../backends.md#choosing-the-ai-per-spawn)). Renvoie 409 lorsque `parent_thread_id` est une [session sur les objectifs](../goals.md#prendre-le-temps-de-réfléchir-à-vos-objectifs), qui ne lance aucun autre travail |
 | POST | `/api/ingest` | Lancement externe authentifié (extension de navigateur ou webhook) avec pièces jointes en base64. Renvoie un `result_id` si la récupération du résultat est configurée |
 | GET | `/api/ingest/{result_id}` | Interroger périodiquement la réponse finale de la session lancée (`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | Lire le résumé évolutif et `marker` d’un long fil d’ingestion via `key` (jeton d’ingestion requis) pour que le client exporte seulement les différences |
@@ -238,7 +242,7 @@ uv sync --extra api
 | DELETE | `/api/claims` | Libérer une réservation (`resource`, `thread_id` et éventuellement `force=true`) |
 | POST | `/api/threads/{thread}/board-snapshot` | Récupérez une seule fois, via l’interface de bouclage, la [liste de la Console partagée avec ce fil](../../console.md#test-menu-navigation-with-local-data). En plus des informations d’authentification requises par l’API, envoyez la valeur de `CCDB_BOARD_KEY` du fil dans l’en-tête `X-Board-Key`. Renvoie 403 si la requête n’est pas locale ou si la clé est invalide et 404 si l’instantané est absent, a expiré ou a déjà été utilisé. |
 | POST | `/api/waits` | Terminer le tour pendant la CI en enregistrant une commande de vérification (`thread_id`, `argv`, `pending_exit_codes` et/ou `done_values`, en option `interval_seconds`, `timeout_seconds`, `label`, `note`, `cwd`). Reprise du fil à la fin, à l’expiration ou après cinq échecs consécutifs. 201 création, 200 vérification identique déjà en attente, 429 limite dépassée, 503 attentes désactivées. Voir [docs/waits.md](../../waits.md) |
-| GET | `/api/waits` | Attentes actives avec dernier résultat de vérification (`thread_id` facultatif) |
+| GET | `/api/waits` | Attentes actives avec dernier résultat de vérification (`thread_id` facultatif). `status=undeliverable` liste à la place les attentes terminées dont le résultat n’est parvenu à aucune conversation, avec la raison dans `delivery_error` ; 400 pour tout autre `status` sauf `active`. Voir [Attentes non remises](../../waits.md#undeliverable-waits) |
 | DELETE | `/api/waits/{id}` | Annuler une attente (avec `thread_id`, uniquement si elle appartient au fil) |
 | POST | `/api/threads/{thread_id}/message` | Relayer un message entre sessions (`text`, `from_thread`, `mode`, `hop`) |
 | POST | `/api/threads/{thread_id}/candidate` | Proposer la clôture du fil en préfixant son titre par `🏁` (idempotent). Seul un humain le déclare terminé |

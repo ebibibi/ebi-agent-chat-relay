@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import itertools
 import re
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -277,6 +278,22 @@ def test_finish_without_a_task_leaves_the_task_file_alone(notes):
     assert any("Work/Client/Website/log.md" in note.read_text("utf-8") for note in daily)
 
 
+def test_checking_off_a_task_keeps_the_dates_of_older_last_updated_lines(notes):
+    status = notes / "02_Contexts/Work/Client/Website/status.md"
+    status.write_text(
+        "---\nupdated: 2020-02-02\n---\n# Website\n"
+        "最終更新: 2020-02-02（second）\n最終更新: 2020-01-01（first）\n"
+        "## 次のアクション\n- [ ] Ship it\n",
+        encoding="utf-8",
+    )
+    workspace = Workspace(notes)
+    workspace.finish("Work/Client/Website", ["Ship it"], "Ship it", done=True)
+    today = datetime.now().astimezone().date().isoformat()
+    text = status.read_text("utf-8")
+    assert "- [x] Ship it" in text and f"updated: {today}\n" in text
+    assert f"最終更新: {today}（second）\n最終更新: 2020-01-01（first）\n" in text
+
+
 def test_finish_ignores_ambiguous_tasks(notes):
     actions = notes / "02_Contexts/Work/Client/single-actions.md"
     actions.write_text("# Tasks\n- [ ] Call back\n- [ ] Call back\n", encoding="utf-8")
@@ -547,7 +564,7 @@ def test_snapshot_cache_expires_even_without_a_visible_change(notes, monkeypatch
     original = workspace.entry
     monkeypatch.setattr(workspace, "entry", lambda path: calls.append(path) or original(path))
     monkeypatch.setattr(module, "ENTRY_CACHE_SECONDS", 0.0)
-    clock = iter([1e9, 2e9, 3e9, 4e9, 5e9, 6e9])
+    clock = itertools.count(1e9, 1e9)
     monkeypatch.setattr(module.time, "monotonic", lambda: next(clock))
     workspace.snapshot()
     assert sorted(calls) == ["Work/Client", "Work/Client/Website"]
@@ -581,3 +598,34 @@ def test_repository_binding_is_reused_until_the_overview_changes(notes, tmp_path
     overview.write_text(f"# Website\n- リポジトリ: `{other}`\n")
     assert workspace.bind_items(item)[0]["workspace_path"] == "Work/Client/Website"
     assert reads == ["Work/Client/Website"]
+
+
+def test_state_is_the_snapshot_and_its_records_and_follows_the_folders(tmp_path) -> None:
+    contexts = tmp_path / "notes" / "02_Contexts"
+
+    def project(path: str) -> Path:
+        folder = contexts / path
+        folder.mkdir(parents=True)
+        (folder / "status.md").write_text("## Next actions\n- [ ] one\n", "utf-8")
+        return folder
+
+    first = project("work/site")
+    (contexts / "work" / "AGENTS.md").write_text("# Work\n", "utf-8")
+    project("work/_archive/old")
+    (contexts / "work" / "linked").symlink_to(first, target_is_directory=True)
+    ws = Workspace(tmp_path / "notes")
+
+    def paths() -> list[str]:
+        entries, records = ws.state()
+        assert entries == ws.snapshot()["entries"] == Workspace(ws.root).snapshot()["entries"]
+        assert records == ws.records(entries)
+        return [e["path"] for e in entries]
+
+    assert paths() == paths() == ["work", "work/site"]
+    second = project("work/app")
+    assert paths() == ["work", "work/app", "work/site"]
+    (second / "status.md").unlink()
+    (first / "log.md").write_text("## today\n", "utf-8")
+    assert paths() == ["work", "work/site"]
+    first.rename(contexts / "moved")
+    assert paths() == ["moved", "work"]

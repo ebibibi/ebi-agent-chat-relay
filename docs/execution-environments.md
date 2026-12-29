@@ -51,6 +51,9 @@ do not apply to it.
   deployment that allows only `host`, nobody can choose a different mode, so the field is left out
   and existing deployments look exactly as before.
 
+[Anonymized conversations](anonymize-contexts.md) run only in `host`, and not with
+`CCDB_AGENT_USER`. In any other environment their turn is refused before anything is sent.
+
 ```text
 /sandbox                 # show the default, this thread's mode, and the allowed modes
 /sandbox mode:bwrap      # this thread only, from the next turn (refused if not allowed)

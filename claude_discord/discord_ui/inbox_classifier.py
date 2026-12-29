@@ -18,6 +18,7 @@ import asyncio
 import logging
 from typing import Literal
 
+from .. import anonymize_link
 from ..teams_exporter import is_reply_draft_request
 
 logger = logging.getLogger(__name__)
@@ -73,12 +74,22 @@ async def classify(
     prompt = _PROMPT_TEMPLATE.format(text=last_text[:2000], request_text=request_text[:4000])
 
     try:
+        async with anonymize_link.launching("claude", [claude_command, "-p", prompt]) as launch:
+            return await _one_word(launch)
+    except anonymize_link.AnonymizeUnavailableError as exc:
+        logger.info("inbox message not classified: %s", exc)
+        return "waiting"
+
+
+async def _one_word(launch: anonymize_link.Launch) -> ClassifyResult:
+    """Start *launch* and read its one-word verdict; "waiting" on any failure."""
+    try:
         proc = await asyncio.create_subprocess_exec(
-            claude_command,
-            "-p",
-            prompt,
+            *launch.argv,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            env=launch.env,
+            cwd=launch.cwd,
         )
         try:
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=_TIMEOUT_SECONDS)
