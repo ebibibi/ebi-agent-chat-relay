@@ -167,3 +167,16 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .list .row { padding-block: 4px; row-gap: 2px; }
   .list .group { padding-block: 4px 2px; }
 }
+
+/* The 44px floor above enlarges boxes whose content was laid out for a smaller box: centre it,
+   and drop side padding so a wide emoji (iOS) fits instead of spilling out of 📎 / 🌙. */
+@media (max-width: 700px) {
+  .detail .d-ctx, :is(.capture, .reply) :is(.attach, .night) {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    white-space: nowrap;
+  }
+  .detail .d-ctx { align-self: center; }
+  .reply :is(.attach, .night), .capture :is(.attach-wrap .btn.attach, .btn.night) { padding: 0; }
+  .social-row label { display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+  .social-row label input { flex: none; }
+}
