@@ -314,6 +314,48 @@ async def test_spacing_keeps_one_alias_number_for_an_unsplit_name(
         assert re.fullmatch(rf"{rendered[0]}-alt\d+", alias)
 
 
+async def test_full_width_name_with_surrounding_punctuation() -> None:
+    text = "（林　太郎）"
+    _, (out,) = await sent(text, reported={text: "person"})
+    assert re.fullmatch(r"（person-\d+）", out)
+
+
+@pytest.mark.parametrize("name", ["林　太郎", "佐藤　翔", "林　翔"])
+async def test_full_width_space_keeps_a_single_character_in_the_name(name: str) -> None:
+    _, (out,) = await sent(f"{name}です。林の中", reported={name: "person"})
+    assert re.fullmatch(r"person-\d+です。林の中", out)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("担当者は林　太郎", r"担当者はperson-\d+"),
+        ("担当：林　太郎", r"担当：person-\d+"),
+        ("担当　林　太郎", r"担当　person-\d+"),
+        ("林　太郎のメールアドレス", r"person-\d+のメールアドレス"),
+        ("「林　太郎」", r"「person-\d+」"),
+        ("林　太郎　様", r"person-\d+　様"),
+        ("林　太郎、佐藤　翔", r"person-\d+、person-\d+"),
+        ("山﨑　翔", r"person-\d+"),
+        ("𠮷田　翔", r"person-\d+"),
+    ],
+)
+async def test_full_width_name_is_hidden_when_more_than_the_name_is_reported(
+    text: str, expected: str
+) -> None:
+    names, (out,) = await sent(text, reported={text: "person"})
+    assert re.fullmatch(expected, out)
+    assert names.restore(out) == text
+
+
+@pytest.mark.parametrize(
+    ("row", "category"),
+    [("諸星　羽村　桜庭", "person"), ("桜庭　羽村", "org"), ("諸星　　羽村", "person")],
+)
+def test_full_width_column_separators_still_split_entries(row: str, category: str) -> None:
+    assert [term.value for term in refine(row, category, row)] == row.split()
+
+
 @pytest.mark.parametrize("space", [" ", "　"])
 async def test_spacing_preserves_known_family_and_given_aliases(space: str) -> None:
     spaced = f"諸星{space}あかり"
