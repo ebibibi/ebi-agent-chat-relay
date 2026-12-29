@@ -38,11 +38,13 @@ test('row controls, navigation shortcuts and conversation focus work independent
   assert.equal(await page.evaluate(() => document.activeElement.id), 'msgs');
   await page.keyboard.press('Escape');
   assert.ok(await title.evaluate(n => n === document.activeElement));
+  await page.locator('#nav-settings-toggle').click(); // the shortcut setting lives under Settings
   await page.locator('#single-key').uncheck();
   await title.focus();
   await page.keyboard.press('/');
   assert.ok(await title.evaluate(n => n === document.activeElement));
   await page.locator('#single-key').check();
+  await page.locator('#nav-settings-toggle').click();
   await title.focus();
   await page.keyboard.press('/');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'filter');
