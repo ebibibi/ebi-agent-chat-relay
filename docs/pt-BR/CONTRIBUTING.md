@@ -83,6 +83,19 @@ Todos os testes devem passar antes de enviar um PR.
 
 Um único teste que leve mais de 5 minutos é considerado travado. O pytest mostra a linha em que ele está e o que está aguardando e, em seguida, encerra a execução. Procure `Timeout (0:05:00)!` no log da CI; o teste é o último mencionado acima dessa linha.
 
+### Testes do Console em navegador
+
+A CI executa todos os arquivos `tests/*.browser.cjs`, e uma falha bloqueia o merge (`console-browser`). Com os pacotes da próxima seção instalados, execute um arquivo ou todos:
+
+```bash
+node --test tests/console_phone_squeeze.browser.cjs
+tests/run_browser_tests.sh
+```
+
+Um arquivo que falha é executado mais uma vez, isoladamente. Se falhar duas vezes, a verificação falha; se falhar uma única vez, um aviso aparece no pull request.
+
+`console_phone_squeeze` abre todas as visualizações em um celular pequeno com mais conteúdo do que cabe na tela. Ao adicionar uma linha acima de uma lista, defina `flex-shrink: 0` nela: uma linha com rolagem horizontal não tem altura mínima, e uma lista longa a comprime até ela desaparecer.
+
 ### Verificação de acessibilidade do Console
 
 Se você alterar a marcação, os estilos, o tratamento do teclado ou as atualizações de listas do Console, execute a verificação em navegador que a CI executa como `console-accessibility`. A CI usa Node 22:
