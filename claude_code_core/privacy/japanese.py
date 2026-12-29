@@ -14,7 +14,14 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-__all__ = ["TITLES", "is_ordinary", "names_in", "ordinary_words_with", "without_title"]
+__all__ = [
+    "BEFORE_KNOWN_NAME",
+    "TITLES",
+    "is_ordinary",
+    "names_in",
+    "ordinary_words_with",
+    "without_title",
+]
 
 _WORDS = (
     (Path(__file__).with_name("vocabulary") / "japanese-words.txt")
@@ -40,6 +47,9 @@ _BETWEEN = rf"(?:{_TWO}|{_ONE}|\s)*"
 # - before a name, one particle: ``担当者ははやみ`` keeps ``はやみ``, and ``とは`` could be
 #   ``と`` and a name in ``は``;
 _BEFORE_NAME = rf"(?:(?:から|まで|より|[とへで])の|から|まで|より|{_ONE})"
+# - with the entire name already known, we can also recognise 決裁 (approval).
+#   Adding it to _WORDS would cut it even from an unfamiliar name.
+BEFORE_KNOWN_NAME = rf"(?:{_WORD}|決裁)({_ONE})"
 # - after a name in hiragana, only those that hardly end one: ``やまと報告書`` is kept.
 _AFTER_NAME = rf"(?:(?<![ぁ-ん])(?:{_TWO}|{_ONE})|[のはを、,・:：])"
 _FOR = r"(?:向け|宛て|宛|側)"
