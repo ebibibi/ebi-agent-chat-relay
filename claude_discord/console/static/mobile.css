@@ -109,14 +109,14 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .reply textarea { --three-lines: calc(3em + 18px); }
 }
 
-/* Phones: the reply box is the main thing; 📄 (html_brief.js) stays on wider screens only,
-   so the box keeps its width beside 📎, 🌙 and Send. */
+/* Narrow lists and the HTML instructions panel. The reply layout is defined below. */
 @media (max-width: 700px) {
   /* The side column (priority, due, move buttons) goes under the text: beside it, it took
      ~40% of a phone's width and squeezed the title and notes into a tall, narrow column. */
   .list .row { grid-template-columns: 44px minmax(0, 1fr); }
   .list .row .side { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center;
     justify-content: flex-start; gap: 6px 10px; }
+  /* The tall-phone grid below brings this control back up to 639px wide. */
   .reply-side .html-brief { display: none; }
   .html-brief-pop { right: 8px; left: 8px; width: auto; }
   .html-brief-pop .seg { min-height: 44px; }
@@ -179,4 +179,17 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .reply :is(.attach, .night), .capture :is(.attach-wrap .btn.attach, .btn.night) { padding: 0; }
   .social-row label { display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
   .social-row label input { flex: none; }
+}
+
+/* Phones, reply bar: on a tall screen 📎 🌙 / 📄 Send form one 2×2 block right of the box, so every
+   reply control sits under the thumb and the box is wider than with 📎 on the left (#2669). A short
+   screen (a phone in landscape) keeps the single row: two rows would take 28 px from the conversation. */
+@media (max-width: 639px) and (min-height: 501px) {
+  .reply-side { display: grid; grid-template-columns: 48px 56px; gap: 6px; align-self: flex-end; flex: none; }
+  .reply-side .attach-wrap { order: 0; }
+  .reply-side .btn { padding-inline: 4px; white-space: nowrap; }
+  .reply-side .html-brief { display: inline-flex; align-items: center; justify-content: center; }
+  /* "Sending…" needs ~73 px: Send keeps its 56 px and shows an ellipsis, its text stays the name. */
+  .reply-send[aria-busy="true"] { font-size: 0; }
+  .reply-send[aria-busy="true"]::after { content: "…"; font-size: 16px; }
 }

@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Phone reply bar: 📎 🌙 📄 and Send in one block on the right**: on a phone held upright the four
+  reply controls form a 2×2 block right of the text box, 📄 included; the box gets wider (206 → 258 px
+  at 390 px). Send keeps its size while sending. A phone in landscape keeps the single row (#2669).
+  Contributed by @hanaseleb.
+
 - **Ask AI is no longer repeated in an open thread's header** (development preview): the
   thread already has its own reply box, so the second button only took room beside the title.
   **Ask AI** stays in the list header and on **Alt+Q**. Contributed by @hanaseleb (#2668, #2671).
