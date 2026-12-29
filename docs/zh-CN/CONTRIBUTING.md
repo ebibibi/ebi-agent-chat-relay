@@ -19,7 +19,7 @@
 | 2. 分支 | Fork 后从 `main` 建分支（命名见下文） | 你 |
 | 3. 拉取请求 | 向 `main` 提交，描述中写 `Closes #<issue>`。模板列出了检查项 | 你 |
 | 4. 批准 CI | Fork 的工作流须等维护者批准（所有外部贡献者均需批准）。这是安全措施，与改动评价无关。若等待超过几天请在 PR 留言 | 维护者 |
-| 5. CI | `test (3.12)` 和 `test (3.13)` 上运行 `ruff check`、`ruff format --check`、`pyright` 和 `pytest`，分支覆盖率至少 75%。另有 CodeQL（`Analyze`）和 `require-linked-issue`。必须全部通过 | 自动 |
+| 5. CI | `test (3.12)` 和 `test (3.13)` 上运行 `ruff check`、`ruff format --check`、`pyright` 和 `pytest`，分支覆盖率至少 75%。另有 CodeQL（`Analyze`）和 `require-linked-issue`。必须全部通过。`console-accessibility` 使用 Chromium 检查 Console（见 [Console 无障碍检查](#console-无障碍检查)） | 自动 |
 | 6. 审查 | 每个外部 PR 都由维护者审查。仅所有者的 PR 自动批准，这是有意设计。可能会有问题或修改请求 | 维护者 |
 | 7. 合并 | 压缩合并到 `main` | 维护者 |
 | 8. 发布 | 有升版 PR 处于打开状态时，符合条件的合并会一起自动发布为一个补丁版本（见[版本管理](#版本管理)）。无需自行升版 | 自动 |
@@ -79,6 +79,18 @@ uv run pytest tests/ -v --cov=claude_discord
 提交 PR 前必须通过所有测试。
 
 单个测试运行超过 5 分钟即视为卡住。pytest 会打印它停在哪一行、正在等待什么，然后结束整个测试运行。请在 CI 日志中查找 `Timeout (0:05:00)!`，其上方最后一个列出名称的测试就是卡住的测试。
+
+### Console 无障碍检查
+
+如果你修改了 Console 的标记、样式、键盘操作或列表更新，请运行 CI 中名为 `console-accessibility` 的浏览器检查。CI 使用 Node 22：
+
+```bash
+npm install --no-save --ignore-scripts playwright@1.63.0 axe-core@4.14.1
+./node_modules/.bin/playwright install --with-deps chromium
+node --test tests/console_accessibility.browser.cjs
+```
+
+它使用示例数据，以英语和日语打开 README 截图中的界面（Focus、线程树和手机布局）。如果文字对比度过低、违反 `tests/console_a11y/` 中列出的 axe-core 结构和标签规则，或控件小于 24px（在宽度不超过 700px 的屏幕上为 44px），检查就会失败。键盘焦点、手机控件和[暂停列表更新](../console.md#pause-list-updates)由单独的测试覆盖。它不测量控件边框或焦点环的对比度，请目视检查。要添加检查，请将 `.cjs` 文件放入 `tests/console_a11y/`，它会被自动加载。`node_modules/` 不在 `.gitignore` 中，请勿将其纳入提交。
 
 ## 使用真实机器人测试（开发工作树模式）
 

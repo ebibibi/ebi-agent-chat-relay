@@ -175,6 +175,8 @@ printf 'CCDB_FRONTENDS=console\nAPI_PORT=8099\nCCDB_CONSOLE_PORT=8100\n' > .env
 uv run ccdb start
 ```
 
+에이전트는 기본적으로 이 체크아웃에서 시작하므로 이 프로젝트의 개발자 지침도 읽습니다. 자신의 폴더에서 작업하게 하려면 폴더를 만들고 `.env`에 `CCDB_WORKING_DIR=/path/to/folder`를 추가하세요.
+
 <http://localhost:8100>을 열고 로그에 출력된 일회용 설정 코드를 입력하고 패스키를 등록한 다음 첫 작업을 적으세요. Discord도 쓰려면 `uv run ccdb setup`를 실행하세요. 마법사가 채널을 나열하고 `.env`를 작성해 줍니다. 전체 절차는 **[시작하기](guide/getting-started.md)**에 있습니다.
 
 ---

@@ -19,7 +19,7 @@ No necesitas ser colaborador ni pedir permiso para corregir un error, añadir un
 | 2. Rama | Bifurca y crea una rama desde `main` (nombres más abajo) | Tú |
 | 3. Pull request | Ábrela hacia `main` con `Closes #<issue>` en la descripción. La plantilla enumera las comprobaciones | Tú |
 | 4. Aprobación de CI | Los flujos de bifurcaciones esperan aprobación de un responsable (el repositorio la exige a todo colaborador externo). Es una medida de seguridad independiente de la valoración del cambio. Si pasan varios días, comenta en la PR | Responsable del mantenimiento |
-| 5. CI | `test (3.12)` y `test (3.13)` con `ruff check`, `ruff format --check`, `pyright` y `pytest` con cobertura de ramas de al menos el 75%. También CodeQL (`Analyze`) y `require-linked-issue`. Todo debe pasar | Automático |
+| 5. CI | `test (3.12)` y `test (3.13)` con `ruff check`, `ruff format --check`, `pyright` y `pytest` con cobertura de ramas de al menos el 75%. También CodeQL (`Analyze`) y `require-linked-issue`. Todo debe pasar. `console-accessibility` comprueba la Console con Chromium (consulta [Comprobación de accesibilidad de la Console](#comprobación-de-accesibilidad-de-la-console)) | Automático |
 | 6. Revisión | Un responsable revisa toda PR externa. Solo las del propietario se aprueban automáticamente por diseño. Es normal recibir preguntas o solicitudes de cambios | Responsable del mantenimiento |
 | 7. Fusión | Fusión en un solo commit en `main` | Responsable del mantenimiento |
 | 8. Publicación | Si hay una PR de incremento abierta, las fusiones que cumplen los requisitos se publican juntas en un parche automático (consulta [Versionado](#versionado)). Nunca subas tú la versión | Automático |
@@ -82,6 +82,18 @@ uv run pytest tests/ -v --cov=claude_discord
 Todas las pruebas deben pasar antes de presentar una PR.
 
 Si una sola prueba tarda más de 5 minutos, se considera bloqueada. pytest imprime la línea en la que está y qué está esperando, y después termina la ejecución. Busca `Timeout (0:05:00)!` en el registro de la CI. La prueba es la última que se nombra por encima de esa línea.
+
+### Comprobación de accesibilidad de la Console
+
+Si cambias el marcado, los estilos, el manejo del teclado o las actualizaciones de listas de la Console, ejecuta la comprobación en navegador que la CI ejecuta como `console-accessibility`. La CI usa Node 22:
+
+```bash
+npm install --no-save --ignore-scripts playwright@1.63.0 axe-core@4.14.1
+./node_modules/.bin/playwright install --with-deps chromium
+node --test tests/console_accessibility.browser.cjs
+```
+
+Abre las pantallas de las capturas del README (Focus, el árbol de hilos y el diseño para móvil) con datos de ejemplo en inglés y japonés. Falla si el contraste del texto es bajo, si se incumplen las reglas de estructura y etiquetas de axe-core enumeradas en `tests/console_a11y/` o si hay controles de menos de 24px (44px en pantallas de 700px de ancho o menos). Otras pruebas cubren el foco del teclado, los controles en móvil y la [pausa de las actualizaciones de la lista](../console.md#pause-list-updates). No mide el contraste de los bordes de los controles ni de los anillos de foco, así que compruébalos a simple vista. Para añadir una comprobación, coloca un archivo `.cjs` en `tests/console_a11y/`; se detecta automáticamente. `node_modules/` no está en `.gitignore`; no lo incluyas en tu commit.
 
 ## Pruebas con un bot activo (modo de desarrollo con árbol de trabajo)
 

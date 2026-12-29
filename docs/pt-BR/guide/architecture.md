@@ -24,6 +24,7 @@ claude_code_core/          # Shared core library (backend-agnostic)
 claude_discord/
   main.py                  # Standalone entry point (setup_bridge + custom cog loader)
   cli.py                   # CLI entry point (ccdb setup/start/anonymize commands)
+  listening.py             # Opens a listening port; names the port and the setting when it is taken
   setup.py                 # setup_bridge() — one-call Cog wiring
   cog_loader.py            # Dynamic custom Cog loader (CUSTOM_COGS_DIR)
   bot.py                   # Discord Bot class

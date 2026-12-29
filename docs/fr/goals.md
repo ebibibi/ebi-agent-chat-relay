@@ -87,7 +87,7 @@ Pour vérifier s’il reste du travail en cours après avoir marqué des objecti
 
 Les objectifs existants de la Console restent dans leur propre section. Connecter une note ne les copie ni ne les fusionne jamais. Les sections suivantes décrivent les objectifs stockés dans une note.
 
-Configurez Ebi Workspace et indiquez le chemin de la [note des objectifs](../console.md#goals) dans le coffre. **＋ Add goal** écrit dans cette note. Pour filtrer par domaine, regroupez les numéros des objectifs au début de la note.
+Configurez Ebi Workspace. Si la Console était déjà en cours d’exécution, ouvrez **Ebi Workspace** et choisissez **Check connection**. Indiquez ensuite le chemin de la [note des objectifs](../console.md#goals) dans le coffre. **＋ Add goal** écrit dans cette note. Pour filtrer par domaine, regroupez les numéros des objectifs au début de la note.
 Chaque titre `###` correspond à un objectif. Les lignes **Done when**, **Due**, **Metric** et **Projects** sont lues d’après leur libellé.
 
 ![Une note des objectifs : chaque titre est un objectif avec les lignes Done when, Due, Metric et Projects](../images/guide/en/note-viewer.png)
