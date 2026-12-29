@@ -605,6 +605,8 @@ the same 50 MB file limit; a failed upload keeps the text in the input box for r
 
 ### Previewing files
 
+For an interactive review, enable [Development preview → HTML comments](html-comments.md) and choose **Comments** beside an agent's HTML file. This runs scripts in a separate sandbox.
+
 Files an agent delivers and files attached in chat threads open in place with 👁 Preview
 instead of downloading, when they are text: Markdown is rendered (by the console's DOM-building
 renderer, never as HTML), HTML is rendered in an iframe with an empty `sandbox` (no scripts,

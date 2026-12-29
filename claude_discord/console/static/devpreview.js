@@ -11,6 +11,7 @@ window.ConsoleDevPreview = (() => {
   // One row each, in this order. A server that does not know a feature answers nothing usable for
   // it, and its row is left out. `after` shows the change without a reload.
   const FEATURES = [
+    { key: "html_comments", path: "/preview/html-comments", id: "dp-html-comments", after: () => location.reload() },
     { key: "drawio", path: "/preview/drawio", id: "dp-drawio", after: () => location.reload() },
     { key: "kanban", path: "/preview/kanban", id: "dp-kanban", after: () => renderList() },
     // Board pages come and go with the page list, which travels with the board.
@@ -20,6 +21,7 @@ window.ConsoleDevPreview = (() => {
   ];
   const STRINGS = {
     en: {
+      html_comments: { label: "HTML comments", desc: "Select text or pick an element.", writes: "Comments go to the thread’s AI. The document runs scripts." },
       quickask: { label: "Ask AI", desc: "Ask a short question without starting a thread (Alt+Q).", writes: "Nothing is saved until you continue in a thread." },
       drawio: { label: "draw.io diagrams", desc: "Edit diagrams and ask AI for changes.", writes: "Saves overwrite the current file after checking its revision." },
       heading: "🧪 Development preview", badge: "In development", close: "Close", on: "On", off: "Off",
@@ -37,6 +39,7 @@ window.ConsoleDevPreview = (() => {
       saved: (name, v) => `${name}: ${v ? "on" : "off"}`,
     },
     ja: {
+      html_comments: { label: "HTMLコメント", desc: "テキストや要素を選んでコメント", writes: "コメントはスレッドのAIに届きます。文書内のスクリプトが実行されます。" },
       quickask: { label: "AIに質問", desc: "スレッドを作らずに短く質問します（Alt+Q）。", writes: "「スレッドで続ける」まで何も保存しません。" },
       drawio: { label: "draw.io の図", desc: "図を編集し、スレッドの AI に変更を依頼できます。", writes: "保存時に版を照合し、元のファイルを更新します。" },
       heading: "🧪 開発プレビュー", badge: "開発中", close: "閉じる", on: "オン", off: "オフ",

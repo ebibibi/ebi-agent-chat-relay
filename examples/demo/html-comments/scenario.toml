@@ -1,0 +1,10 @@
+name = "Review a weekly report"
+timezone = "UTC"
+places = ["Office"]
+
+[[items]]
+title = "Review the weekly support chart"
+note = """Deliver support.html as a single HTML attachment with the heading 'Weekly support', the sentence 'Tickets fell by 25%.' and a bar chart comparing 80 tickets last week with 60 this week. Draw the chart using inline JavaScript on a canvas with id="tickets". Use no external resources. Leave the bars unlabeled for review."""
+priority = 0
+due = "+0@17:00"
+place = "Office"

@@ -63,7 +63,7 @@ from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
 from .board import DONE_KEEP_DAYS, BuiltItems, SessionInfo, ThreadSnapshot, build_board, trim_done
 from .board_delta import BoardVersions, Digests, ItemDigests, digest_signature
-from .board_preview import BOARDS, COMPACT_PHONE, KANBAN, PreviewRoutes
+from .board_preview import BOARDS, COMPACT_PHONE, HTML_COMMENTS, KANBAN, PreviewRoutes
 from .cli_login import CliLogin, login_commands
 from .cli_login_routes import CliLoginRoutes
 from .codex_compact import CompactError, compact_codex_session
@@ -94,6 +94,7 @@ from .goal_tree_api import GoalTreeRoutes
 from .goals_api import GoalRoutes
 from .guide import build_guide
 from .html_brief import html_brief_template
+from .html_comments import HtmlCommentRoutes
 from .http_helpers import error_response as _error
 from .http_helpers import json_object
 from .logsafe import q as _q
@@ -599,6 +600,10 @@ class ConsoleServer:
         quick_preview = PreviewRoutes(QUICK_ASK, self._settings_repo, lambda req: req[IDENTITY])
         r.add_get(f"{API_PREFIX}/preview/quick-ask", quick_preview.read)
         r.add_post(f"{API_PREFIX}/preview/quick-ask", quick_preview.change)
+        html_preview = PreviewRoutes(HTML_COMMENTS, self._settings_repo, lambda req: req[IDENTITY])
+        r.add_get(f"{API_PREFIX}/preview/html-comments", html_preview.read)
+        r.add_post(f"{API_PREFIX}/preview/html-comments", html_preview.change)
+        HtmlCommentRoutes(self, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         r.add_post(f"{API_PREFIX}/workspace/note/ask", note_ask.ask)
         r.add_get(f"{API_PREFIX}/workspace/note/threads", note_ask.threads)
         r.add_get(f"{API_PREFIX}/workspace/file", workspace_routes.file)

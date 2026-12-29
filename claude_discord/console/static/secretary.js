@@ -330,7 +330,8 @@ window.ConsoleSecretary = (() => {
         P.kind(f.name) ? h("button", { class: "btn", type: "button", text: `👁 ${P.label}`,
           "aria-label": `${P.label} ${f.name}`,
           onclick: () => P.open(f.name, () => P.fetchBlob(f.url),
-            () => window.open(f.url, "_blank", "noopener,noreferrer"), { url: f.url, attachments }) }) : null)),
+            () => window.open(f.url, "_blank", "noopener,noreferrer"), { url: f.url, attachments }) }) : null,
+        window.ConsoleHtmlComments?.attachment(f.url, f.name) || null)),
       ...shown.map((f) => {
         const text = previews.get(f.url);
         const body = text === undefined ? h("div", { class: "dim", text: s.loading })

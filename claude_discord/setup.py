@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from .database.claims_repo import ClaimRepository
     from .database.decision_repo import DecisionRequestRepository
     from .database.frontend_thread_repo import FrontendThreadRepository
+    from .database.html_comment_repo import HtmlCommentRepository
     from .database.ingest_repo import IngestResultRepository
     from .database.lineage_repo import ThreadLineageRepository
     from .database.lounge_repo import LoungeRepository
@@ -104,6 +105,7 @@ class BridgeComponents:
     #: the Console's ``/`` list, the Teams text commands and the generated
     #: Discord commands all read this one registry.
     command_registry: CommandRegistry | None = None
+    html_comment_repo: HtmlCommentRepository | None = None
 
     def apply_to_api_server(self, api_server: ApiServer) -> None:
         """Wire all optional repos to an ApiServer instance.
@@ -134,6 +136,8 @@ class BridgeComponents:
             api_server.switch_repo = self.switch_repo
         if self.review_repo is not None:
             api_server.review_repo = self.review_repo
+        if self.html_comment_repo is not None:
+            api_server.html_comment_repo = self.html_comment_repo
         if self.notice_repo is not None:
             api_server.notice_repo = self.notice_repo
         if self.resume_repo is not None:
@@ -682,6 +686,7 @@ async def setup_bridge(
         page_repo=stores.pages,
         switch_repo=stores.switches,
         review_repo=stores.reviews,
+        html_comment_repo=stores.html_comments,
         notice_repo=stores.notices,
         resume_repo=resume_repo,
         ingest_repo=ingest_repo,

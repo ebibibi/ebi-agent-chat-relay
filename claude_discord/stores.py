@@ -24,6 +24,7 @@ from .database.ask_repo import PendingAskRepository
 from .database.claims_repo import ClaimRepository
 from .database.decision_repo import DecisionRequestRepository
 from .database.frontend_thread_repo import FrontendThreadRepository
+from .database.html_comment_repo import HtmlCommentRepository
 from .database.ingest_repo import IngestResultRepository
 from .database.lineage_repo import ThreadLineageRepository
 from .database.lounge_repo import LoungeRepository
@@ -75,6 +76,7 @@ class SessionStores:
     switches: SwitchRepository | None = None
     #: Notices with a kind: the fyi digest queue and incident threads (``/api/notify``).
     notices: NoticeRepository | None = None
+    html_comments: HtmlCommentRepository | None = None
 
 
 async def build_session_stores(session_db_path: str) -> SessionStores:
@@ -103,6 +105,8 @@ async def build_session_stores(session_db_path: str) -> SessionStores:
     pages.start_merging_duplicate_files()
     reviews = ReviewDeckRepository(session_db_path)
     await reviews.init_db()
+    html_comments = HtmlCommentRepository(session_db_path)
+    await html_comments.init_db()
     switches = SwitchRepository(session_db_path)
     await switches.init_db()
     notices = NoticeRepository(session_db_path)
@@ -134,6 +138,7 @@ async def build_session_stores(session_db_path: str) -> SessionStores:
         waits=WaitRepository(session_db_path),
         pages=pages,
         reviews=reviews,
+        html_comments=html_comments,
         switches=switches,
         notices=notices,
     )

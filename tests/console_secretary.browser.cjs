@@ -46,7 +46,7 @@ const secretary = {
   done_today: [{id:'t6', title:'Closed report', candidate:false, since:ago(30)}, {id: 't4', title: 'Weekly digest', since: ago(60), candidate: true}], calm: false,
 };
 
-async function open(t, storage = {}, hash = '#secretary', home = secretary) {
+async function open(t, storage = {}, hash = '#secretary', home = secretary, {htmlComments = false} = {}) {
   const browser = await launchBrowser(t);
   const page = await browser.newPage({viewport: {width: 1280, height: 900}, locale: 'ja-JP'});
   page.setDefaultTimeout(5000);
@@ -64,6 +64,7 @@ async function open(t, storage = {}, hash = '#secretary', home = secretary) {
     else if (p.endsWith('/workspace')) data = {available: false, entries: []};
     else if (p.endsWith('/secretary/events')) return route.fulfill({status: 204, body: ''});
     else if (p.endsWith('/reply')) data = {status: 'delivered'};
+    else if (htmlComments && p.endsWith('/preview/html-comments')) data = {enabled: true, store: true};
     return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
   });
   await page.addInitScript((s) => { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); }, storage);
@@ -469,5 +470,19 @@ test('the controls repeat under the unfolded detail and share what was typed', {
   await below.getByRole('button', {name: 'A Merge'}).click();
   await page.locator('.sec-card.sent').waitFor();
   assert.deepEqual(replyOf(posted).body.choice, {options: [0], value: '', comment: 'after reading: tag 5.3.1'});
+  assert.deepEqual(errors, []);
+});
+
+test('a card offers HTML comments on a delivered HTML file when the preview is on', {timeout: 30000}, async (t) => {
+  const url = '/console/api/files/42/0123456789abcdef0123456789abcdef/report.html';
+  const upload = '/console/api/files/0/0123456789abcdef0123456789abcdef/pasted.html';
+  const home = {...secretary, decide: [card(21, 't1', 'review', 'Look at the report', [
+    {label: 'OK', effect: 'Go on', recommended: true}],
+    {files: [{name: 'report.html', url}, {name: 'pasted.html', url: upload}]})]};
+  const {page, errors} = await open(t, {}, '#secretary', home, {htmlComments: true});
+  const rows = page.locator('.sec-decide .sec-attachment');
+  await rows.first().locator('button', {hasText: '💬'}).waitFor();
+  assert.equal(await rows.nth(0).locator('button', {hasText: '💬'}).count(), 1);
+  assert.equal(await rows.nth(1).locator('button', {hasText: '💬'}).count(), 0);
   assert.deepEqual(errors, []);
 });
