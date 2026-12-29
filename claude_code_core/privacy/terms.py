@@ -132,7 +132,7 @@ def refine(value: str, category: str, context: str) -> Iterator[Term]:
     address. Yields nothing for a public name.
     """
     category = _category(category)
-    for part in _parts(value, context):
+    for part in _parts(value, context, category):
         for form in _forms(_without_sentence(part), _category_by_form(part, category)):
             if _acceptable(form) and form.value in context:
                 yield form
@@ -189,9 +189,21 @@ def _is_complete(value: str, longer: str) -> bool:
     return len(longer) - len(value) > 1 or not re.fullmatch(same_word, joint)
 
 
-def _parts(value: str, context: str) -> Iterator[str]:
+def _parts(value: str, context: str, category: str) -> Iterator[str]:
     """The names in a reported span, without what surrounds them."""
     edges = ".,:()（）、。・@#"
+    # A full-width space normally separates columns. Keep a reported Japanese
+    # name together when splitting would discard a one-character half.
+    if category == Category.PERSON and "　" in value:
+        name = value.strip().strip(edges)
+        halves = without_title(name).split("　")
+        if (
+            len(halves) == 2
+            and any(len(half) == 1 for half in halves)
+            and all(re.fullmatch(r"[ぁ-んァ-ヶー一-龥々]{1,8}", half) for half in halves)
+        ):
+            yield from names_in(name)
+            return
     for column in _BETWEEN_COLUMNS.split(value):
         for piece in _BREAKS.split(column):
             for item in _LIST.split(piece):

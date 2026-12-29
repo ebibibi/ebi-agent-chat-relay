@@ -282,6 +282,9 @@ words around a name stay readable, and the same name has the same alias in every
   `person-001-alt2` and `person-001-alt3`. The suffix restores the original spacing. In a text where
   the family or given name also stands on its own (`諸星さん`), the full name is written with two
   aliases instead, so that the shared name stays visible.
+- When the detector reports a Japanese full name with a one-character family or given name,
+  one alias hides both parts. Restoring the alias preserves the space, whether half-width
+  (`林 太郎`) or full-width (`林　太郎`).
 - **`-altN` also links spellings of a family name**: a login, a mail address or Latin letters
   next to Japanese. A reader would see that `morohoshi` is 諸星; the alias says no more than that. The
   model is told so, and to ask when several people have the name.
