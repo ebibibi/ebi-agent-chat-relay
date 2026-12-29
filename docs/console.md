@@ -1891,6 +1891,9 @@ Console to another folder, restart it. Detection order:
 2. `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder` (absolute path in the file).
 3. Those same variables in `~/.claude/settings.local.json` under `env`.
 
+**Check connection** reads the two files again. A variable in the first step comes from the
+environment Console was started with, so changing it still needs a restart.
+
 The Workspace view reads project `status.md` next actions and context `single-actions.md`,
 including nested contexts. Add, rename or check a task to update its original Markdown;
 Console stores only the association (`workspace_path`), never a second task list. Updates
@@ -1968,7 +1971,8 @@ a minute and after every Console write. The plugin is found through
 without it this part of Focus is simply absent (`GET /console/api/workspace/plan` answers
 `{"available": false, "reason": "plugin"}`). Follow-ups, waiting-for and lapsed deadlines
 need plugin 2.4 or later; with an older plugin Focus shows the ranking and stalled projects
-only.
+only. Console looks for the plugin when it starts and when **Check connection** connects a
+Workspace. If you install the plugin after that, restart Console.
 
 **Where a thread belongs is worked out, not asked for.** Choosing a context is not a step
 the human has to take: a new thread starts unresolved, the Console binds it in the background,
@@ -2157,6 +2161,10 @@ Console itself still has no build step and no runtime dependency.
 Authenticated API routes:
 
 - `GET /console/api/workspace` — availability and contexts/projects/tasks with revisions.
+- `POST /console/api/workspace/connect` — look for the Workspace again if none is connected. Answers
+  `{"connected": true}`, or `{"connected": false, "reason": …}` with `source` (where the folder is
+  set) and `folder` when known. `reason` is `not_configured`, `unreadable`, `not_absolute`,
+  `missing_folder` or `not_a_workspace` (no `02_Contexts`).
 - `GET /console/api/workspace/document?path=…&name=…` — a supported Workspace document.
 - `POST /console/api/workspace/tasks` — add a task (`path`, `revision`, `text`).
 - `PATCH /console/api/workspace/tasks` — edit a task (`path`, `revision`, `line`, `text`/`done`).
@@ -2189,8 +2197,9 @@ turns; the agent instruction covers that case.
 
 When no Workspace is configured, Console offers a dismissible introduction with an official
 purchase link. The menu entry remains available after dismissal. Configured installations
-show their tasks instead. The introduction makes no external requests until the user opens
-the sales link; it does not install or buy anything automatically.
+show their tasks instead. If you already have Ebi Workspace, set it up on the machine running
+Console and choose **Check connection** in the introduction. The introduction makes no external
+requests until the user opens the sales link; it does not install or buy anything automatically.
 
 ### Thread links
 
