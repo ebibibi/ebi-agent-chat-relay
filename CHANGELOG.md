@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Console stays quick when many conversations are related.** Deciding whether one is anonymized
   looked at its relatives again for every path that leads to them, thousands of times when several
   conversations share a session; each is now looked at once (#2648).
+- **Buttons, checkboxes and fields in the Console are easier to hit**: at least 24 px on a computer
+  and 44 px on a phone. Mostly the space around them grew, so list rows are a little taller.
+  Contributed by @hanaseleb (#2680, #2677).
 - `ccdb start` without a `.env` file now also shows how to start only the Console
   (`ccdb start --mode console`), which needs no `.env`. A missing `--env` file is reported as a
   wrong path (#2369).
