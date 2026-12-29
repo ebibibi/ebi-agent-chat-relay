@@ -19,7 +19,7 @@ Para corrigir um bug, adicionar um teste, corrigir a documentação ou traduzir,
 | 2. Branch | Faça um fork e crie uma branch a partir de `main` (nomes abaixo) | Você |
 | 3. Pull request | Abra-o contra `main` com `Closes #<issue>` na descrição. O modelo lista as verificações | Você |
 | 4. Aprovação da CI | As execuções de workflows de forks aguardam aprovação de um mantenedor (o repositório exige aprovação para todos os colaboradores externos). É uma medida de segurança, sem relação com o mérito da mudança. Se a espera passar de alguns dias, comente no pull request | Mantenedor |
-| 5. CI | `test (3.12)` e `test (3.13)`: `ruff check`, `ruff format --check`, `pyright` e `pytest` com cobertura de branches de pelo menos 75%. Também CodeQL (`Analyze`) e `require-linked-issue`. Todos devem passar. `console-accessibility` verifica o Console com o Chromium (veja [Verificação de acessibilidade do Console](#verificação-de-acessibilidade-do-console)) | Automático |
+| 5. CI | `test (3.12)` e `test (3.13)`: `ruff check`, `ruff format --check`, `pyright` e `pytest` com cobertura de branches de pelo menos 75%. Também CodeQL (`Analyze`), `require-linked-issue` e `console-browser`, que só passa quando todos os [testes do Console em navegador](#testes-do-console-em-navegador) e a [verificação de acessibilidade do Console](#verificação-de-acessibilidade-do-console) passam. Todos devem passar | Automático |
 | 6. Revisão | Um mantenedor revisa cada pull request externo. Só os pull requests do proprietário recebem aprovação automática. Essa distinção é intencional. Espere perguntas ou pedidos de alteração | Mantenedor |
 | 7. Merge | Merge com squash em `main` | Mantenedor |
 | 8. Lançamento | Quando há um PR de atualização aberto, os merges elegíveis são agrupados em um único lançamento automático de patch (veja [Versionamento](#versionamento)). Você nunca incrementa a versão | Automático |
@@ -47,7 +47,7 @@ main (always releasable)
    ```
 4. **Faça suas mudanças** — escrever código, adicionar testes
 5. **Envie** sua branch e **abra um PR** para `main`, com `Closes #<issue>` na descrição
-6. **A CI é executada** após a aprovação de um mantenedor — testes, lint e verificação de tipos em Python 3.12/3.13, além de verificação de segurança CodeQL
+6. **A CI é executada** após a aprovação de um mantenedor — testes, lint e verificação de tipos em Python 3.12/3.13, além dos testes do Console em navegador e da verificação de segurança CodeQL
 7. Após a aprovação da CI e a revisão do PR, ele é **integrado à main por squash**
 
 ### Nomes das branches

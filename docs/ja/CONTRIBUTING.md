@@ -24,7 +24,7 @@
 | 2. ブランチ | Fork して `main` からブランチを作ります（命名規則は後述） | あなた |
 | 3. PR | `main` 宛てに PR を開き、説明に `Closes #<issue>` を書きます。チェック項目はテンプレートにあります | あなた |
 | 4. CI の実行承認 | 安全のため、外部からの Fork では毎回承認が必要です。変更内容の評価とは別の手続きです。数日以上待っている場合は PR にコメントしてください | メンテナー |
-| 5. CI | `test (3.12)` と `test (3.13)` で `ruff check`、`ruff format --check`、`pyright`、`pytest`（ブランチカバレッジ 75% 以上）を実行します。CodeQL（`Analyze`）と `require-linked-issue` を含む全チェックの通過が必要です。`console-accessibility` は Chromium で Console を検査します（[Console のアクセシビリティ検査](#console-のアクセシビリティ検査)を参照） | 自動 |
+| 5. CI | `test (3.12)` と `test (3.13)` で `ruff check`、`ruff format --check`、`pyright`、`pytest`（ブランチカバレッジ 75% 以上）を実行します。ほかに CodeQL（`Analyze`）、`require-linked-issue`、`console-browser` があります。`console-browser` は、すべての [Console のブラウザテスト](#console-のブラウザテスト)と [Console のアクセシビリティ検査](#console-のアクセシビリティ検査)が通ったときだけ成功します。全チェックの通過が必要です | 自動 |
 | 6. レビュー | オーナーの PR は自動承認されますが、外部の PR はすべてメンテナーがレビューします。質問や修正依頼が届くことがあります | メンテナー |
 | 7. マージ | `main` に squash merge します | メンテナー |
 | 8. リリース | バンプ PR が開いている間は、対象のマージを 1 回の自動パッチリリースにまとめます（[バージョニング](#バージョニング)参照）。手動でバージョンを上げる必要はありません | 自動 |
@@ -52,7 +52,7 @@ main (always releasable)
    ```
 4. **変更を加える** — コードを書き、テストを追加
 5. ブランチを **Push** し、説明に `Closes #<issue>` を書いて `main` 宛てに **PR を開く**
-6. メンテナーが承認すると **CI が実行**され、Python 3.12/3.13 でテスト、lint、型チェックと CodeQL セキュリティスキャンが行われます
+6. メンテナーが承認すると **CI が実行**され、Python 3.12/3.13 でテスト、lint、型チェックが行われるほか、Console のブラウザテストと CodeQL セキュリティスキャンも行われます
 7. CI とレビューを通過すると **main に squash merge** されます
 
 ### ブランチ命名
