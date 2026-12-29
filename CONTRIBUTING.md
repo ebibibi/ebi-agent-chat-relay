@@ -102,8 +102,11 @@ the packages from the next section installed, run one file or all of them:
 
 ```bash
 node --test tests/console_phone_squeeze.browser.cjs
-node --test tests/*.browser.cjs
+tests/run_browser_tests.sh
 ```
+
+A file that fails is run once more on its own. Failing twice fails the check; failing once shows a
+warning on the pull request.
 
 `console_phone_squeeze` opens every view on a small phone with more content than fits. When you add
 a row above a list, give it `flex-shrink: 0`: a row that scrolls sideways has no minimum height, and

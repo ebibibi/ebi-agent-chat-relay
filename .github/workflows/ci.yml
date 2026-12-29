@@ -29,7 +29,7 @@ jobs:
       - run: node --test tests/console_accessibility.browser.cjs
 
   console-browser-tests:
-    # Every other Console browser test, split by file so a pull request does not wait for them.
+    # Every Console browser test, split by file so a pull request does not wait for them.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -48,11 +48,9 @@ jobs:
       - run: npm install --no-save --ignore-scripts playwright@1.63.0 axe-core@4.14.1
       - run: ./node_modules/.bin/playwright install --with-deps chromium
       - name: Run this share of the browser tests
-        run: |
-          mapfile -t files < <(find tests -maxdepth 1 -name '*.browser.cjs' ! -name console_accessibility.browser.cjs | sort)
-          node --test --test-shard="$SHARD/3" "${files[@]}"
+        run: tests/run_browser_tests.sh "$SHARE/3"
         env:
-          SHARD: ${{ matrix.shard }}
+          SHARE: ${{ matrix.shard }}
 
   console-browser:
     # The one name the branch rule requires, so the shares above can change without touching it.
