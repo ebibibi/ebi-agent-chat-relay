@@ -28,7 +28,12 @@ window.ConsoleMobile = (() => {
     lastShape = shape;
     requestAnimationFrame(() => {
       if (!messages?.isConnected) return;
-      if (bottom) messages.scrollTop = messages.scrollHeight;
+      // A card's field being typed in stays in sight once the keyboard has taken its half.
+      const field = document.activeElement, scroller = field?.closest?.('#msgs, .d-side-core') && field.closest('#msgs, #d-side');
+      if (scroller && keyboard) {
+        const r = field.getBoundingClientRect(), s = scroller.getBoundingClientRect();
+        if (r.top < s.top || r.bottom > s.bottom) scroller.scrollTop += r.top - s.top - 8;
+      } else if (bottom) messages.scrollTop = messages.scrollHeight;
       else restoreAnchor(messages, anchor, top);
     });
   }
