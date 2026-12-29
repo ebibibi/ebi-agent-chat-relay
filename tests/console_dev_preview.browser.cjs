@@ -13,7 +13,7 @@ async function open(browser, viewport, {boards = true, store = true, fluent = fa
   const posts = [];
   const asked = [];
   let on = false;
-  let appearance = false;
+  let appearance = fluent === 'on';
   const json = (route, data) => route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
   await routeConsole(page, async (route, {pathname: p}) => {
     asked.push(p);
@@ -125,8 +125,8 @@ test('Fluent toggles in place and restores the original control styles', async t
 
 test('Fluent keeps the main action filled, link buttons plain and the phone menu backdrop', async t => {
   const browser = await launchBrowser(t);
-  const {page} = await open(browser, {width: 390, height: 844}, {fluent: true});
-  await page.evaluate(() => document.documentElement.classList.add('preview-fluent'));
+  const {page} = await open(browser, {width: 390, height: 844}, {fluent: 'on'});
+  await page.waitForSelector('html.preview-fluent');
   const style = (selector, name) => page.locator(selector).first().evaluate((el, n) => getComputedStyle(el)[n], name);
   assert.equal(await style('#capture-send', 'backgroundColor'), 'rgb(14, 81, 142)');
   assert.equal(await page.evaluate(() => {
