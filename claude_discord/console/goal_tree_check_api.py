@@ -29,6 +29,7 @@ from aiohttp import web
 from claude_code_core import sqlite_pool
 
 from . import goal_tree_check as gc
+from .goal_inputs import Kept
 from .goal_tasks import goal_tag
 from .http_helpers import error_response as _error
 from .thread_start import capture_fields, started_item_id
@@ -131,9 +132,13 @@ def fit_rows(data: dict[str, Any], key: str, limit: int) -> str:
 
 
 def goal_fields(report: dict[str, Any], title: str, note: str, reason: str) -> dict[str, Any]:
-    """Folder threads are pinned, pillar threads carry the goal tag."""
+    """Folder threads are pinned to it. A thread for a pillar (which carries the goal tag)
+    or the whole tree is pinned to no folder: it writes the records of many projects, and
+    the last one it touched must not become its own."""
     path = report.get("path") or None
     fields = capture_fields(title, note, path, reason)
+    if path is None:
+        fields |= {"workspace_source": "pinned", "workspace_reason": reason}
     if path is None and report.get("pillar"):
         fields["tags"] = goal_tag(report["pillar"])
     return fields
@@ -146,12 +151,32 @@ class GoalTreeCheckRoutes:
         self._checks: GoalChecks | None = None
         self.cycle_lock = asyncio.Lock()
         self._locks: dict[str, asyncio.Lock] = {}
+        self._found: Kept[dict[str, Any]] = Kept()
 
     @property
     def checks(self) -> GoalChecks:
         if self._checks is None:
             self._checks = GoalChecks(self.server.work_repo._db_path)
         return self._checks
+
+    async def release_bindings(self) -> int:
+        """Free the checks and refreshes of a pillar or the whole tree from a project they
+        were filed under by what they wrote. A folder a person chose for them stays."""
+        released = 0
+        lineage: dict[int, int] | None = None
+        for scope, item_id in await self.checks.all():
+            if scope.removeprefix(REFRESH).startswith("f:"):
+                continue
+            item = await self.server.work_repo.get(item_id)
+            if item is None or item.workspace_path is None or item.workspace_source == "pinned":
+                continue
+            if lineage is None:
+                lineage = await self.server._lineage()
+            await self.server.work_repo.unbind_workspace(item_id, inherited_by=lineage, pinned=True)
+            released += 1
+        if released:
+            logger.info("console: %d goal reviews released from a project", released)
+        return released
 
     async def open_threads(self, board: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         """scope → the open check or refresh thread; empty when the table cannot be read."""
@@ -179,9 +204,16 @@ class GoalTreeCheckRoutes:
         exclude: set[str],
         *,
         cycle: bool = False,
+        human_at: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        tree, entries, meta, bound = self.tree.compose_for_check(items)
-        report = gc.find(tree, entries, meta, bound, node=node, exclude=exclude)
+        # *human_at* changes no finding: with it, the tree the screen just drew is used again.
+        tree, entries, meta, bound = self.tree.compose_for_check(items, human_at)
+        report = dict(
+            self._found.get(
+                (tree, entries, meta, bound, node, exclude),
+                lambda: gc.find(tree, entries, meta, bound, node=node, exclude=exclude),
+            )
+        )
         if node is not None:
             current = tree["nodes"][node]
             if cycle:
@@ -228,11 +260,22 @@ class GoalTreeCheckRoutes:
                 return "pending"
         return "success"
 
+    async def whole(self, board: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """The mismatches of the whole tree for the board items; None when it is unreadable."""
+        exclude = await self.excluded_items()
+        human_at = await self.tree._human_at()
+        try:
+            return await asyncio.to_thread(self._report, board, None, exclude, human_at=human_at)
+        except (WorkspaceError, OSError, UnicodeError):
+            logger.exception("console: goal tree check unreadable")
+            return None
+
     async def _gather(self, node: str | None) -> tuple[dict[str, Any], dict[str, Any]]:
         board = await self.server._board_items()
         running = await self.running(board)
         exclude = await self.excluded_items()
-        report = await asyncio.to_thread(self._report, board, node, exclude)
+        human_at = await self.tree._human_at()
+        report = await asyncio.to_thread(self._report, board, node, exclude, human_at=human_at)
         return report, running
 
     @staticmethod

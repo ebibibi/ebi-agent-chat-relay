@@ -9,7 +9,7 @@ a chat message.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from claude_code_core.backend import create_backend
 
@@ -116,7 +116,7 @@ class BackendFactory:
         """Construct a fresh SessionBackend for the given backend/model."""
         chosen_model = model or self.default_model_for(backend)
         command = self.command_for(backend)
-        kwargs: dict[str, object] = {
+        kwargs: dict[str, Any] = {
             "command": command,
             "permission_mode": self.permission_mode,
             "working_dir": self.working_dir,

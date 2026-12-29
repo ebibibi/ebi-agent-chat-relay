@@ -99,6 +99,9 @@ def setup():
   If a choice has no row, pass `jump="unlinked"` (or another existing node ID)
   to Placement. The chip opens that row and the picker still writes the choice.
   The optional async writer receives item, node, token and actor. Recheck the token there.
+  A poll gets the last finished placements at once and starts the next run, which a later poll
+  brings. After a change made in the Console, or before the first run has finished, the board
+  waits for that run, at most half a second.
   Keep private briefs out of the public menu. Placements and ticks have no browser identity.
 - Optional `tick(ctx)` runs on the Workspace record pass with Board pages enabled. Check consent
   and scope each time. Persist reservations before starting work and avoid overlapping runs.

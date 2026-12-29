@@ -20,6 +20,7 @@ def _entry(path: str, tasks: list[tuple[int, str, bool]], kind: str = "project")
         "path": path,
         "name": path.rsplit("/", 1)[-1],
         "kind": kind,
+        "file": "status.md" if kind == "project" else "single-actions.md",
         "revision": f"rev-{path}",
         "tasks": [{"line": n, "text": t, "done": d} for n, t, d in tasks],
     }
@@ -50,6 +51,7 @@ def test_open_tasks_come_deadline_first_then_in_the_goals_order():
     fix, call, copy, _ = out["list"]
     assert fix["overdue"] is True and fix["due"] == "2026-12-01"
     assert call["overdue"] is False and call["revision"] == "rev-W"
+    assert call["file"] == "single-actions.md"
     # The conversation already working on a task is one tap away.
     assert copy["thread"] == "t9" and fix["thread"] is None
     # New tasks go to what the goal links itself, not to what a context brought in.

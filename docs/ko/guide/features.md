@@ -180,10 +180,10 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**시작 보류(`auto_start=false`)** — Claude를 즉시 시작하지 않고 스레드를 만들고 초기 메시지를 게시합니다. 사용자가 답할 때만 Claude가 시작되어 초기 메시지를 자동으로 컨텍스트로 받습니다. Discord 메시지 길이 한도를 넘으면 여러 메시지로 게시하며 첫 사람 답변까지 전부 복원하므로 문장 중간에서 잘리지 않습니다.
+**시작 보류(`auto_start=false`)** — 에이전트를 시작하지 않고 대화를 열어 초기 메시지를 게시합니다. 에이전트는 사용자가 답할 때 시작됩니다. Discord, Console, Teams 모두에서 에이전트는 답장을 먼저 받고, 이어서 지시가 아닌 배경 정보로 표시된 초기 메시지를 받습니다. 초기 메시지는 최대 80,000자까지 포함되며, 더 길면 잘리고 그 사실이 에이전트에게 전달됩니다. Discord에서는 메시지당 길이 한도를 넘는 초기 메시지를 여러 메시지로 나누어 게시하고, 첫 사람 답장 이전의 메시지를 최대 40개까지 다시 읽습니다. Teams에서 릴레이가 게시물을 보관하는 방식은 [Teams](../../teams.md)를 참조하세요.
 
 ```bash
-# Post a notification; Claude starts when the user replies
+# Post a notification; the agent starts when the user replies
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
@@ -193,7 +193,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
   }'
 ```
 
-이것은 정보를 먼저 표시하고 사용자가 Claude에 참여할지 결정하게 하려는 알림 스타일 워크플로우(예: 일일 브리핑, CI 경보)에 유용합니다.
+이것은 정보를 먼저 표시하고 사용자가 에이전트를 부를지 결정하게 하려는 알림 스타일 워크플로우(예: 일일 브리핑, CI 경보)에 유용합니다.
 
 **요청자를 스레드에 추가(`user_id`)** — 봇이 만든 스레드는 지켜보는 사람이 없어 누군가 찾기 전까지 채널 목록에 머뭅니다. Discord `user_id`를 전달하면 ccdb가 초기 메시지 게시 전에 사용자를 구성원으로 추가하므로 참여 목록에 나타나 첫 줄부터 볼 수 있습니다.
 
@@ -232,7 +232,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 
 **하위 보고 받기(`notify_parent`)** — 생성 시 `"notify_parent": true`를 추가하면 하위가 스스로 보고합니다. `candidate`, `done`, `waiting`, `review` 또는 `action`로 표시할 때마다 릴레이가 상위 스레드에 짧은 보고 하나(제목, 상태, 결과 위치)를 대기시킵니다. `queue` 전달로 유휴 상위는 턴을 시작하고 바쁜 상위는 현재 턴 후 읽습니다. 사람이 일일이 전달하지 않아도 상위가 결과를 확인하고 후속 작업을 보내 하나의 종합 보고를 제공합니다. 생성 시 릴레이가 기록한 연결만 따릅니다. 변경이 없거나 10분 이내 같은 상태가 반복되면 다시 보고하지 않습니다. 서로 무한히 깨우지 않도록 하위별 최대 `CCDB_NOTIFY_PARENT_MAX_PER_CHILD`회(기본 10회)이며 모든 보고에 `/api/threads/{id}/message`와 같은 릴레이 보호 규칙이 적용됩니다. 요청해야 켜집니다. `CCDB_NOTIFY_PARENT_DEFAULT=1`은 상위를 지정하고 `false`를 명시하지 않은 모든 생성에 적용됩니다.
 
-**상위 모드(기본 다중 에이전트)** — 이 모드의 스레드는 별도 지시 없이 관리자 역할을 합니다. 큰 일은 자신의 `parent_thread_id`로 생성한 하위 스레드에 나누고 작은 일(조회, 파일 하나 수정, 몇 분 걸리는 작업)은 직접 합니다. 각 하위의 진행, CI와 실패를 추적해 해당 스레드에서 사람에게 한 번 보고합니다. 사람은 상위하고만 대화합니다. 콘솔에서 대화별로 “👪 Parent mode”(켜기 / 끄기 / 기본값 따르기)를 바꾸고 탐색 메뉴의 “👪 Parent mode default”에서 배포 기본값과 상한을 설정합니다. 스레드 프롬프트에 “Parent mode” 절이 추가되고 여기서 생성할 때 `notify_parent: true`가 기본이 됩니다(명시한 `false` 우선). 상위에 이미 미완료 하위가 `max_children`개 있으면 `/api/spawn`가 `429`로 거부합니다(후보, 완료 또는 사람이 닫은 하위는 완료로 계산). 하위는 기본값을 따르지 않고 작업자로 남으며 자체 하위 생성을 금지하는 지시를 받으므로 명시적으로 하위에서 켜지 않으면 한 단계로 유지됩니다. 운영자가 켜기 전에는 꺼져 있습니다. `CCDB_PARENT_MODE_DEFAULT=1`은 초기 기본값, `CCDB_PARENT_MODE_MAX_CHILDREN`(기본 5, 1~50)은 초기 상한을 설정하며 콘솔에 저장한 값이 둘보다 우선합니다. 콘솔 API는 `GET/POST /console/api/defaults/parent-mode`(`{"enabled", "max_children"}`) 및 `GET/POST /console/api/items/{id}/parent-mode`(`{"mode": "on"|"off"|"default"}`)입니다.
+**상위 모드(기본 다중 에이전트)** — 이 모드의 스레드는 별도 지시 없이 관리자 역할을 합니다. 큰 일은 자신의 `parent_thread_id`로 생성한 하위 스레드에 나누고 작은 일(조회, 파일 하나 수정, 몇 분 걸리는 작업)은 직접 합니다. 각 하위의 진행, CI와 실패를 추적해 해당 스레드에서 사람에게 한 번 보고합니다. 사람은 상위하고만 대화합니다. 콘솔에서 대화별로 “👪 Parent mode”(켜기 / 끄기 / 기본값 따르기)를 바꾸고 탐색 메뉴의 “👪 Parent mode default”에서 배포 기본값과 상한을 설정합니다. 스레드 프롬프트에 “Parent mode” 절이 추가되고 여기서 생성할 때 `notify_parent: true`가 기본이 됩니다(명시한 `false` 우선). 상위에 이미 미완료 하위가 `max_children`개 있으면 `/api/spawn`가 `429`로 거부합니다(후보, 완료 또는 사람이 닫은 하위는 완료로 계산). 하위는 기본값을 따르지 않고 작업자로 남으며 자체 하위 생성을 금지하는 지시를 받으므로 명시적으로 하위에서 켜지 않으면 한 단계로 유지됩니다. 운영자가 켜기 전에는 꺼져 있습니다. `CCDB_PARENT_MODE_DEFAULT=1`은 초기 기본값, `CCDB_PARENT_MODE_MAX_CHILDREN`(기본 5, 1~50)은 초기 상한을 설정하며 콘솔에 저장한 값이 둘보다 우선합니다. [목표 세션](../goals.md#목표와-차분히-마주하기)은 상위 모드를 무시하며, 이를 상위로 지정하면 `/api/spawn`이 `409`로 응답합니다. 콘솔 API는 `GET/POST /console/api/defaults/parent-mode`(`{"enabled", "max_children"}`) 및 `GET/POST /console/api/items/{id}/parent-mode`(`{"mode": "on"|"off"|"default"}`)입니다.
 
 **계통 전체의 동일한 질문을 카드 하나로** — 여러 하위가 사람에게 같은 질문을 하면 상위가 카드 하나로 답을 받을 수 있습니다. 계통의 열린 카드를 조회하고(`GET /api/threads/{id}/decisions?family=1`) 자체 카드를 보내 `POST /api/threads/{id}/decisions/{key}/covers` `{"request_ids": [...]}`로 하위 카드를 포함합니다. 직접 또는 간접 생성한 스레드의 카드만 포함할 수 있고 그 외에는 전체 호출이 거부됩니다. 포함된 카드는 닫히고(`close_reason` `bundled:<card id>`) 모든 패널에서 사라집니다. 사람이 콘솔이나 비서를 통해 상위 카드에 답하면 통합 카드에서 받은 답임을 표시해 같은 답을 각 하위에 전달합니다. 상위가 같은 키로 카드를 다시 작성해도 포함 관계는 유지됩니다. 상위 모드에서는 언제 이렇게 할지 에이전트에 알려 줍니다.
 
@@ -247,7 +247,7 @@ ln -s "$PWD/skills/relay-thread-manager" ~/.codex/skills/relay-thread-manager   
 
 그런 다음 스레드에 “이 일을 세 작업 스레드에 나눠 맡기고 결과를 보고해 줘”라고 요청하세요.
 
-작업이 끝난 것으로 보이면 에이전트가 사용자에게 스레드를 닫을 수 있다고 알리고 `POST /api/threads/{thread_id}/candidate`를 호출합니다(기존 `/done`도 동일). 제목 앞에 **🏁**가 붙어 완료 후보가 됩니다. 이는 제안이며 사람만 작업을 닫으므로(✅, 콘솔의 Done) 에이전트의 추측으로 미완료 요청이 목록에서 사라지지 않습니다. 사람이 새로 답하면 표시가 자동 제거됩니다. `CCDB_CANDIDATE_THREAD_MARKER`로 `🏁`을 바꾸고(빈 값이면 표시와 지침 비활성화) `CCDB_DONE_THREAD_MARKER`로 사람이 쓰는 `✅`를 바꿉니다.
+작업이 끝난 것으로 보이면 에이전트가 사용자에게 스레드를 닫을 수 있다고 알리고 `POST /api/threads/{thread_id}/candidate`를 호출합니다(기존 `/done`도 동일). 제목 앞에 **🏁**가 붙어 완료 후보가 됩니다. 이는 확정이 아니라 제안입니다. 기본적으로 스레드는 사람이 완료하거나(✅, 콘솔의 Done) 끝난 스레드를 [AI가 확인하고 완료](../../console.md#letting-the-ai-check-and-complete)하도록 콘솔에 요청할 때만 닫히므로, 표시만으로 미완료 요청이 목록에서 사라지지 않습니다. 사람이 새로 답하면 표시가 자동 제거됩니다. `CCDB_CANDIDATE_THREAD_MARKER`로 `🏁`을 바꾸고(빈 값이면 표시와 지침 비활성화) `CCDB_DONE_THREAD_MARKER`로 사람이 쓰는 `✅`를 바꿉니다.
 
 선택적으로 근거(결과물, 검증, 범위)가 있는 후보는 ccdb가 대기, 결정 요청, 미완료 하위 스레드가 남지 않았음을 확인하면 스스로 닫을 수 있습니다. 시간 경과만으로 닫지 않으며 전송, 게시, 결제에는 적용하지 않습니다. Git으로 관리하는 Workspace에서는 [Vault 검사](../../vault-guard.md)로 인해 후보가 열린 상태로 남을 수도 있습니다. 턴에서 새로 작성한 노트가 저장되지 않았거나 전달되지 않은 채 남으면 같은 에이전트가 저장을 마치도록 자동으로 한 번만 이어서 실행합니다. 대화에는 Git 경고를 표시하지 않으며, 노트가 통합될 때까지 후보는 열린 상태로 남습니다. 자동 완료는 기본적으로 꺼져 있습니다. [근거 기반 자동 완료](../../auto-complete.md) 참조.
 
@@ -399,9 +399,19 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 인증된 전용 리스너에서 작동하는 API 우선 분류 화면입니다. 기본 **Focus** 보기는 “지금 무엇을 해야 하지?”에 답합니다. 빠른 모델(`/backend`로 선택한 백엔드의 최저가 모델, 도구 없이 한 번 호출)이 새 활동이 있는 열린 스레드를 읽고 수동 지정되지 않은 우선순위, 대화에 나온 기한, 다음 단계, 지금 가능한지 기다려야 하는지, 장소나 기기 제약(📍 집, 사무실, 업무 PC)을 채웁니다. 지금 여기서 할 수 있는 작업만 최상위에 오르고 사람이 지정한 값은 항상 우선해 고정됩니다(`CCDB_CONSOLE_TRIAGE=0`로 분류 끄기). 같은 호출에서 자신의 채널용 영상 소재가 될지도 판단합니다. 해당되면 가제와 이야기할 요점을 담은 `video-idea` 태그(＃ Tags 아래 **🎬 Video ideas**)를 추가하며 태그를 열면 각 행 아래에 표시됩니다. 기밀 자료는 제외하고 제거한 태그는 다시 붙이지 않습니다([자세히](../../console.md#video-ideas)). 누구 차례인지에 따라 **Inbox**(❓ / 👀 / 📋 / ⚠️: 사용자 차례), **Running / waiting** (실행 중, 대기열에서 대기 중 또는 자동 재개 대기 중), **To do**, **Idle**, 프로젝트/상위별 **Tree**, **Snoozed**, **Done**으로도 정렬합니다. **Recent**에서는 완료 항목까지 모두 마지막 활동순으로 봅니다. P0~P3 우선순위, 기한과 미루기를 지원하고 각 스레드의 마지막 턴 후 컨텍스트 창 사용률(🧠 45%, 70%부터 황색, 90%부터 빨간색)을 표시해 압축이 임박했음을 미리 알 수 있습니다. 답장하거나 완료로 표시하거나 새 작업을 적으세요. 빠른 등록은 기본으로 즉시 에이전트에 전달합니다(브라우저별로 기억하는 체크박스로 일반 메모로 유지 가능). 채팅 스레드 없이 콘솔이 소유한 대화에서 동일한 세션 러너로 실행하고 대화록을 세션 DB에 보관하며 답장하면 같은 세션을 재개합니다. 상태는 ccdb가 이미 아는 결과 표시, 실행 턴, 슬롯 대기열과 생성 계통에서 도출하므로 에이전트에 추가 작업이 없습니다. 우선순위, 기한, 미루기, 프로젝트, 상위만 새 `work_items` 테이블에 둡니다. 스레드는 Markdown으로 표시하고 릴레이 활동(도구 호출, 상태 줄, 자동 프롬프트)은 “⚙ Activity” 버튼 뒤에 둡니다. 열 너비를 조절할 수 있고 사용자에게 새 일이 오면 알림음과 선택적 데스크톱 알림을 제공합니다. 이미지와 텍스트 파일(Markdown, 자체 CSS는 유지하지만 스크립트 실행이나 외부 가져오기가 없는 샌드박스 HTML, CSV, JSON, 로그, 코드)을 다운로드 없이 바로 미리 봅니다. 어떤 파일이든 답장이나 새 작업에 붙여넣거나 끌어놓거나 선택할 수 있고 답변란은 슬래시 명령과 스킬을 자동 완성합니다(Codex 대화에서는 실제 `/compact` 사용). 탐색 메뉴에 실행 수 / 한도가 보이며 − / +로 동시 세션 한도를 즉시 조절합니다(재시작 후 유지). 스레드마다 한 번 클릭으로 ⏸ Pause, ■ Stop, ▶ Resume를 사용하거나 슬롯 대기 중 ⏫ First / ⏬ Later로 순서를 바꿉니다. 답변란 위 선택기는 다음 턴부터 대화의 백엔드, 모델과 추론 강도를 바꾸고 탐색 메뉴의 같은 선택기는 새 대화의 기본값을 설정합니다. 데스크톱에서는 키보드로 조작하고 휴대폰에서는 홈 화면에 설치할 수 있습니다.
 
+작업 목록을 상태, 섹션, 프로젝트 또는 목표별 열로 보려면 **🧪 Development preview → Kanban**을 켜세요. 섹션별 열은 사이드바의 작업 목록을 나란히 보여 줍니다. 카드에서 작업을 완료로 표시하거나 내일 9:00까지 미룰 수 있으며, 열 전체를 선택해 한꺼번에 완료할 수도 있습니다. 기본값은 꺼짐이며 카드를 드래그해도 아무것도 바뀌지 않습니다. [칸반 레이아웃](../../console.md#kanban-layout-development-preview)을 참조하세요.
+
+휴대폰 화면에서 목록을 더 넓게 보려면 **🧪 Development preview → 📱 Compact phone header**를 켜세요. AI 사용량, 메시지 검색, 필터가 헤더 한 줄의 아이콘으로 바뀌고, 빠른 등록 입력창은 탭하기 전까지 한 줄로 표시됩니다. 기본값은 꺼짐이며 넓은 화면은 달라지지 않습니다. [휴대폰용 컴팩트 헤더](../../console.md#compact-phone-header-development-preview)를 참조하세요.
+
+스레드를 시작하지 않고 짧은 질문을 하려면 **🧪 Development preview → Ask AI**를 켠 다음 **Alt+Q** 또는 **Ask AI** 버튼을 누르세요. Claude, Codex, pi 또는 agy가 작은 창에서 답합니다. **Continue in a thread**를 선택하지 않는 한 아무것도 저장되지 않습니다. 기본값은 꺼짐입니다. [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview)를 참조하세요.
+
+Console에서 `.drawio` 파일을 편집하려면 `CONSOLE_DRAWIO_ORIGIN`에 직접 호스팅하는 draw.io 편집기를 설정하고 **🧪 Development preview → draw.io diagrams**를 켜세요. 저장할 때 다른 사람이 파일을 변경하지 않았는지 확인하며, 스레드의 AI에 도형 하나 또는 다이어그램 전체의 변경을 요청할 수 있습니다. 기본값은 꺼짐입니다. [Console에서 draw.io 다이어그램 편집하기](../../drawio.md)를 참조하세요.
+
+멈춘 스레드와 완료 후보를 하나씩 열지 않고 정리하려면 **🤖 Let the AI check and complete**를 누르세요. AI가 각 스레드가 어떻게 끝났는지 읽고 남은 일이 없는 스레드는 완료하며, 나머지는 남은 일과 다음 단계를 목록으로 보여 줍니다. 실행 중이거나 대기 중인 작업과 미결정 사항이 있으면 스레드는 열린 채로 유지되며, **Reopen**으로 완료를 되돌릴 수 있습니다. [AI에 확인과 완료 맡기기](../../console.md#letting-the-ai-check-and-complete)를 참조하세요.
+
 #### 목표: 매일의 작업이 중요한 일에 도움이 되는지 확인
 
-**🧭 Goals**에서는 매일의 작업이 몇 달이나 몇 년에 걸쳐 이루고 싶은 것에 도움이 되는지 확인할 수 있습니다. Console만으로도 목표를 저장하고 AI와 계획하며 대화를 연결합니다. 선택 사항인 목표 노트를 연결하면 목표 트리와 AI 검토가 추가됩니다. [목표](../goals.md)를 참조하세요.
+**🧭 Goals**에서는 매일의 작업이 몇 달이나 몇 년에 걸쳐 이루고 싶은 것에 도움이 되는지 확인할 수 있습니다. Console만으로도 목표를 저장하고 AI와 계획하며 대화를 연결합니다. 선택 사항인 목표 노트를 연결하면 목표 트리와 AI 검토가 추가됩니다. 목표 자체를 다시 생각하려면 **🧭 Take time with your goals**를 선택하세요. 다른 작업을 시작하지 말라는 지시를 받은 AI와 나누는 [조용한 대화](../goals.md#목표와-차분히-마주하기)입니다. [목표](../goals.md)를 참조하세요.
 
 ![Talk to AI와 Plan with AI가 있는 Console 목표](../../images/guide/en/goals-console.png)
 
@@ -410,7 +420,7 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 #### 빠른 등록에서 소셜 네트워크에 게시
 
 빠른 등록에서도 [소셜 네트워크에 글을 게시](../../console.md#post-to-social-networks)할 수 있습니다.
-브라우저는 게시 대상과 대상별 언어(하나, 또는 원하는 순서로 한 게시물에 두 개), 직접 작성한 지시를 기억합니다. 요청을 제출할 때마다 해당 게시물을 별도로 승인합니다.
+Console 서버는 게시 대상과 대상별 언어(하나, 또는 원하는 순서로 한 게시물에 두 개), 직접 작성한 지시를 기억합니다. 모든 기기는 마지막으로 저장한 선택에서 시작하며, 이 Console에 로그인하는 모든 사람이 이 선택을 공유합니다. 요청을 제출할 때마다 해당 게시물을 별도로 승인합니다.
 메뉴의 **⚙️ Social destinations** 또는 **Post to social networks** 옆의 톱니바퀴를 여세요. ✏️로 네트워크 하나에 지시를 추가합니다.
 
 ![Social destinations: LinkedIn에 영어 다음 일본어로 게시하고 고유한 지시를 둔 모습](../../images/guide/en/social-destinations.png)
@@ -421,9 +431,11 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 ![About this Console: 버전 6.0.0과 링크](../../images/guide/en/about.png)
 
+Console이 느리게 느껴지면 그곳에서 **⏱ Load times**를 선택하세요. 최근 7일 동안 Console을 여는 데 걸린 시간과 서버에서 가장 느린 API 경로를 보여 줍니다. 측정값은 릴레이에만 남으며, 숫자와 경로 패턴처럼 고정된 목록에 있는 이름만 담고 제목, ID, 내용은 절대 담지 않습니다. [Console을 여는 데 걸리는 시간](../../console.md#how-long-the-console-takes)을 참조하세요.
+
 #### Console을 떠나지 않고 노트 읽기
 
-Workspace를 설정하면 `#note/<vault path>` 또는 **📝 Find a note**로 보관함의 노트를 링크까지 렌더링해 열 수 있습니다. **Ask AI**는 그 노트에 관한 대화를 시작합니다. Ebi Workspace 플러그인을 쓰면 Focus의 **🗂️ From Ebi Workspace** 아래 각 작업에 **📝 Note** 버튼이 생겨 작업이 있는 줄을 표시한 상태로 원본 노트를 엽니다.
+Workspace를 설정하면 `#note/<vault path>` 또는 **📝 Find a note**로 보관함의 노트를 링크까지 렌더링해 열 수 있습니다. **Ask AI**는 노트 옆에 대화를 엽니다. AI가 노트를 업데이트하면 바뀐 부분을 표시해 노트를 다시 그리며, 언제든지 직접 편집할 수도 있습니다. Secretary 홈의 목표 작업도 이 방식으로 노트를 엽니다. Ebi Workspace 플러그인을 쓰면 Focus의 **🗂️ From Ebi Workspace** 아래 각 작업에 **📝 Note** 버튼이 생겨 작업이 있는 줄을 표시한 상태로 원본 노트를 엽니다. **🤖 Tell the AI**에는 그 작업을 어떻게 처리할지 한 줄로 적을 수 있고(“내 일이 아니니 내 목록에서 빼 줘”), 필요하면 파일도 첨부할 수 있습니다. AI는 노트를 업데이트하거나 되물으며, 그 답변은 목록 위에 표시됩니다.
 
 ![목표 노트를 표시한 노트 뷰어](../../images/guide/en/note-viewer.png)
 
@@ -447,11 +459,14 @@ CCDB_CONSOLE_PORT=8100                                     # off unless set; pas
 
 ### 시작 재개
 
-봇이 세션 도중 재시작되면, 중단된 Claude 세션이 봇이 다시 온라인이 될 때 자동으로 재개됩니다. 세션은 세 가지 방법으로 재개 대상으로 표시됩니다:
+봇이 세션 도중 재시작되면, Discord 스레드와 Console 대화에서 중단된 세션이 봇이 다시 온라인이 될 때 자동으로 재개됩니다. 세션은 네 가지 방법으로 재개 대상으로 표시됩니다:
 
 - **자동(업그레이드 재시작)** — `AutoUpgradeCog`가 패키지 업그레이드 재시작 직전에 모든 활성 세션을 스냅샷하고 자동으로 표시합니다.
-- **자동(모든 종료)** — `ClaudeChatCog.cog_unload()`가 봇이 어떤 방식(`systemctl stop`, `bot.close()`, SIGTERM 등)으로든 종료될 때마다 실행 중인 모든 세션을 표시합니다.
+- **자동(정상 종료)** — `ClaudeChatCog.save_running_turns()`가 봇이 정상적으로 종료될 때마다(`systemctl stop`, `bot.close()`, SIGTERM 등) 실행 중인 모든 세션을 표시합니다.
+- **자동(크래시)** — 실행 중인 각 턴은 실행되는 동안에도 기록되므로, SIGKILL이나 메모리 부족으로 끊긴 턴은 다음 시작 시 재개됩니다. 자동 재개가 두 번 연속으로 다시 크래시되거나 중단 시간이 5분을 넘으면, 재개하는 대신 대화에 중단되었음을 알리며 답장하면 이어서 진행됩니다. [런타임 안정성](../../runtime-reliability.md#turns-cut-off-by-a-crash)을 참고하세요.
 - **수동** — 모든 세션이 `POST /api/mark-resume`를 직접 호출할 수 있습니다.
+
+재개된 턴은 게시물 작성이나 다른 서비스 호출처럼 중단된 턴이 이미 수행한 일을 반복할 수 있습니다. 재개 프롬프트는 에이전트에게 먼저 현재 상황을 보고하도록 요청합니다.
 
 ### 백엔드 전환 — 필요할 때 Claude / Codex / 로컬 / AG-UI / pi 사용
 
@@ -542,6 +557,19 @@ config_dir = "/home/me/.claude-work"
 | `ssh`(미리 보기) | 다른 컴퓨터에서 CLI를 실행해 stdin/stdout 스트리밍 |
 
 운영자가 환경(`CCDB_EXECUTION_MODE`, `CCDB_EXECUTION_ALLOWED_MODES`)에 기본값과 허용 목록을 설정합니다. `/sandbox`로 사용자는 **그 목록에서만** 스레드 하나의 모드를 고릅니다. 사전 검사 실패(`bwrap` 없음, 이미지 누락, 호스트 연결 불가) 시 한 문장으로 턴 실패를 알리고 프로세스를 시작하지 않습니다. 완료 알림에는 턴을 처리한 환경이 표시됩니다. [docs/execution-environments.md](../../execution-environments.md) 및 ADR-0008 참조.
+
+### 익명화된 대화 — 이름을 내 컴퓨터에만 두기
+
+Claude Code로 고객 문서를 다루는 동안 내 컴퓨터의 릴레이가 모델로 가는 모든 내용에서 찾은 이름을 바꿉니다. 에이전트가 읽는 파일, 명령 출력, 도구 인수도 포함됩니다. 답변에서는 실제 이름으로 되돌립니다. 기본적으로 꺼져 있습니다.
+
+```bash
+ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
+ccdb anonymize status    # can it run here, and if not, why
+```
+
+그런 다음 Console에서 컨텍스트나 프로젝트를 **On**으로 설정하거나 대화 하나에서 `/anonymize on`을 입력하세요(Discord, Teams 또는 Console). `/anonymize`만 입력하면 상태와 이유를 보여 줍니다. 실행할 수 없으면 아무것도 보내지 않습니다.
+
+탐지가 이름을 놓칠 수 있으므로 알고 있는 이름은 [사전](../../anonymization.md#give-it-a-dictionary)에 추가하세요. 이런 대화에는 `claude` 백엔드와 `host` 실행 환경이 필요하며 이미지, PDF 파일, 웹 검색, MCP 서버를 사용할 수 없습니다. 가이드: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · 한계: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

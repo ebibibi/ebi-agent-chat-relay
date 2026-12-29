@@ -39,10 +39,12 @@ __all__ = [
     "enabled",
     "marked_since",
     "note_marked",
+    "note_withheld",
     "open_card_titles",
     "set_open_card_probe",
     "clear_open_card_probe",
     "wants_human",
+    "withheld_since",
 ]
 
 ENV_VAR = "CCDB_QUESTION_NUDGE"
@@ -173,6 +175,24 @@ def note_marked(thread_id: int, *, now: float | None = None) -> None:
 def marked_since(thread_id: int, since: float) -> bool:
     """Whether *thread_id* was marked at or after monotonic time *since*."""
     at = _marked_at.get(int(thread_id))
+    return at is not None and at >= since
+
+
+_withheld_at: dict[int, float] = {}
+
+
+def note_withheld(thread_id: int, *, now: float | None = None) -> None:
+    """A bare ❓ was not applied because a wait is active (#2427).
+
+    A wait normally keeps the nudge quiet. After a withheld ❓ it must not: if the reply does
+    end with a question, the nudge is the only thing left that turns it into a card.
+    """
+    _withheld_at[int(thread_id)] = time.monotonic() if now is None else now
+
+
+def withheld_since(thread_id: int, since: float) -> bool:
+    """Whether a bare ❓ on *thread_id* was withheld at or after monotonic time *since*."""
+    at = _withheld_at.get(int(thread_id))
     return at is not None and at >= since
 
 

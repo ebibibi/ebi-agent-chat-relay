@@ -218,7 +218,9 @@ def _child_reasons(children: tuple[ChildFacts, ...]) -> list[str]:
         if child.active_waits:
             reasons.append(f"child thread {child.thread_id} has an active wait")
         if child.open_requests:
-            reasons.append(f"child thread {child.thread_id} has an open decision request")
+            reasons.append(
+                f"child thread {child.thread_id} has an open decision request or review deck"
+            )
     return reasons
 
 
@@ -231,7 +233,7 @@ def _fact_reasons(policy: AutoCompletePolicy, facts: ThreadFacts) -> list[str]:
     if facts.active_waits:
         reasons.append("the thread has an active wait")
     if facts.open_requests:
-        reasons.append("the thread has an open decision request")
+        reasons.append("the thread has an open decision request or review deck")
     reasons.extend(_child_reasons(facts.children))
     return reasons
 

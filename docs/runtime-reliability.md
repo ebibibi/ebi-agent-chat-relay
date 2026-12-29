@@ -12,16 +12,19 @@ after a Claude environment overlay. Provider API credentials remain available;
 the local control-plane secret is injected explicitly. This limits accidental
 credential exposure through environment dumps; it is not a filesystem sandbox.
 
-Two more relay-owned secrets are stripped: the console's sign-in secret
-(`CCDB_CONSOLE_OIDC_CLIENT_SECRET`) and the write URL some deployments keep
-beside the Teams queue (`CCDB_TEAMS_QUEUE_URL_ADD`). Credentials an agent uses
+Three more relay-owned secrets are stripped: the console's sign-in secret
+(`CCDB_CONSOLE_OIDC_CLIENT_SECRET`), the write URL some deployments keep
+beside the Teams queue (`CCDB_TEAMS_QUEUE_URL_ADD`) and the key of the optional
+second anonymization model (`CCDB_ANONYMIZE_REVIEWER_KEY`). Credentials an agent uses
 for its own work (cloud CLIs, provider keys) are still inherited; moving them
 behind a proxy is tracked in #1370.
 
 ## Turns cut off by a crash
 
-A clean shutdown writes `pending_resumes` for every running turn
-(`ClaudeChatCog.cog_unload`). A process killed by SIGKILL or the OOM killer
+A clean shutdown writes `pending_resumes` for every running turn, in Discord and
+in the Console (`ClaudeChatCog.save_running_turns`). Without Discord this happens
+before any server stops: a service manager signals the agents' processes together
+with the relay, so a turn may end while the relay is still shutting down. A process killed by SIGKILL or the OOM killer
 runs no Python, so each turn also records itself while it runs:
 
 - A turn writes a row to `inflight_turns` when it starts and deletes it when it
@@ -36,11 +39,19 @@ runs no Python, so each turn also records itself while it runs:
 - A thread that already has a pending resume (clean shutdown, reserved restart)
   keeps that one.
 - A turn whose heartbeat is older than the resume TTL (5 minutes) is not run
-  again: after a long outage the user may have moved on. A turn that already
-  crashed the bot twice in a row is not run again either, or a turn that kills
-  the process every time would restart it forever. In both cases the thread is
-  told it stopped and that a reply continues it. A turn that ends normally
-  resets the count.
+  again: after a long outage the user may have moved on. A turn that crashes
+  the bot again after two automatic resumes in a row is not run again either,
+  or a turn that kills the process every time would restart it forever. In
+  both cases the thread is told it stopped and that a reply continues it. A turn
+  that ends normally resets the count.
+
+Console conversations run in `ConsoleSessionHost`, which records its turns through
+the cog's tracker, so both share one `boot_id` and one crash count. Turns in Teams
+and turns started directly by the scheduler are not recorded.
+
+A resumed turn may repeat something the interrupted one already did, such as a
+post or a call to another service. The relay cannot tell what a command completed
+before it was killed; the resume prompt asks the agent to check first.
 
 The record is bookkeeping: a database error is logged and never fails a turn.
 

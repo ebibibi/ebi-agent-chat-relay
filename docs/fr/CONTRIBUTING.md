@@ -81,6 +81,8 @@ uv run pytest tests/ -v --cov=claude_discord
 
 Tous les tests doivent réussir avant de soumettre une PR.
 
+Un test qui dure à lui seul plus de 5 minutes est considéré comme bloqué. pytest affiche la ligne où il se trouve et ce qu’il attend, puis met fin à l’exécution. Cherchez `Timeout (0:05:00)!` dans le journal de la CI. Le test concerné est le dernier nommé au-dessus de cette ligne.
+
 ## Tester sur un bot actif avec un arbre de développement
 
 Les tests unitaires ne couvrent pas tous les comportements de l’interface Discord. Si votre bot utilise ce dépôt, vous pouvez le diriger vers un arbre de travail pour charger votre branche à la place de l’arbre principal, sans réinstallation ni manipulation du mode éditable.

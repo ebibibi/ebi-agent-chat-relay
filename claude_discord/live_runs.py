@@ -30,6 +30,8 @@ from typing import Any
 
 from claude_code_core.types import ImageData
 
+from . import anonymize_policy
+
 logger = logging.getLogger(__name__)
 
 # ``execution_mode`` argument meaning "do not compare".
@@ -44,6 +46,8 @@ class LiveRun:
     slot: Any = None
     processor: Any = None
     backend: str | None = None
+    #: Whether the process was launched anonymized (ADR-0056).
+    anonymized: bool = False
 
 
 _live: dict[int, LiveRun] = {}
@@ -125,6 +129,8 @@ async def try_inject(
         return False  # About to yield its slot; the message would race the pause.
     if run.processor is not None and getattr(run.processor, "should_drain", False):
         return False  # Being stopped for a question or a compaction.
+    if not run.anonymized and await anonymize_policy.item_on(anonymize_policy.item_key(thread_key)):
+        return False  # Turned on since this process started: the message needs a new launch.
     accepted = bool(await inject(text, images))
     if accepted:
         logger.info("Delivered a message into the running turn of %s", thread_key)

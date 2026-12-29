@@ -30,6 +30,7 @@ that combination instead of silently exceeding the list. Only agy's default
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -39,6 +40,7 @@ from typing import Any
 
 from .cli_process import _UNSET, SinglePromptProcess, TurnUsage
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
+from .privacy import anonymization_refusal
 from .types import TOOL_CATEGORIES, ImageData, MessageType, StreamEvent, ToolCategory, ToolUseEvent
 
 logger = logging.getLogger(__name__)
@@ -95,17 +97,34 @@ _MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")
 
 POST_COMPLETION_DRAIN_SECONDS = 10.0
 PROCESS_EXIT_TIMEOUT_SECONDS = 10.0
+# The result is held back this long at most: a child of agy may keep stderr open.
+STDERR_WARNING_SECONDS = 2.0
+MAX_WARNING_CHARS = 1000
 
 
-def _denial_text(denied: list[Any]) -> str:
+def _denial_text(denied: list[Any], warnings: str = "") -> str:
     names = ", ".join(
         str(d.get("display_name") or d.get("action") or "?") for d in denied if isinstance(d, dict)
     )
+    # agy explains a silent fallback (e.g. "--mode auto is not available") only on stderr.
+    prefix = f"{warnings}\n" if warnings else ""
     return (
-        f"agy denied {names or 'a tool'}: headless mode cannot ask for approval. "
+        f"{prefix}agy denied {names or 'a tool'}: headless mode cannot ask for approval. "
         "Set CCDB_DANGEROUSLY_SKIP_PERMISSIONS=true for this deployment, or add an allow "
         "rule under permissions.allow in agy's settings.json."
     )
+
+
+def _reports_denial(line: str) -> bool:
+    """True for a ``result`` line that lists ``denied_actions``."""
+    try:
+        data = json.loads(line)
+    except json.JSONDecodeError:
+        return False
+    result = (
+        data.get("result") if isinstance(data, dict) and data.get("event") == "result" else None
+    )
+    return isinstance(result, dict) and bool(result.get("denied_actions"))
 
 
 class AntigravityStreamParser:
@@ -122,6 +141,8 @@ class AntigravityStreamParser:
         self._session_id: str | None = None
         self._usage = TurnUsage()
         self.saw_result = False
+        # ``warning:`` lines from agy's stderr, attached to a denial notice.
+        self.stderr_warnings = ""
 
     def feed(self, line: str) -> list[StreamEvent]:
         line = line.strip()
@@ -225,7 +246,7 @@ class AntigravityStreamParser:
             terminal.text = (result.get("response") or "").rstrip() or None
             denied = result.get("denied_actions") or []
             if denied:
-                warning = _denial_text(denied)
+                warning = _denial_text(denied, self.stderr_warnings)
                 if terminal.text:
                     # SYSTEM text without a session_id renders as a warning notice.
                     events.append(
@@ -290,6 +311,9 @@ class AntigravityRunner(SinglePromptProcess):
         self, prompt: str, session_id: str | None = None
     ) -> AsyncGenerator[StreamEvent, None]:
         """Run agy for one turn and yield stream events."""
+        if refused := anonymization_refusal(self, BACKEND_NAME):
+            yield refused
+            return
         if self.allowed_tools and self._self_approves():
             yield StreamEvent(
                 raw={}, message_type=MessageType.RESULT, is_complete=True, error=ALLOWLIST_REFUSAL
@@ -384,6 +408,28 @@ class AntigravityRunner(SinglePromptProcess):
         """Return a short label for the endpoint this runner targets."""
         return "Antigravity (agy)"
 
+    async def _stderr_warnings(self) -> str:
+        """Collect agy's ``warning:`` lines; agy exits right after the result line."""
+        stderr = self._process.stderr if self._process else None
+        if stderr is None:
+            return ""
+        found: list[str] = []
+
+        async def collect() -> None:
+            while raw := await stderr.readline():
+                line = raw.decode("utf-8", "replace").strip()
+                if line.startswith("warning:"):
+                    found.append(line)
+
+        try:
+            await asyncio.wait_for(collect(), timeout=STDERR_WARNING_SECONDS)
+        except TimeoutError:
+            logger.debug("agy kept stderr open after its result")
+        warnings = "\n".join(found)[:MAX_WARNING_CHARS]
+        if warnings:
+            logger.warning("agy: %s", warnings)
+        return warnings
+
     async def _read_stream(self) -> AsyncGenerator[StreamEvent, None]:
         """Read and parse stdout until the ``result`` event and process exit."""
         parser = AntigravityStreamParser()
@@ -398,6 +444,8 @@ class AntigravityRunner(SinglePromptProcess):
                 return
             if not line:
                 break
+            if _reports_denial(line):
+                parser.stderr_warnings = await self._stderr_warnings()
             for event in parser.feed(line):
                 yield event
 
