@@ -59,6 +59,13 @@ Desktop controls retain their existing layout.
 
 ## Views
 
+Use Tab to reach a thread title, its bulk selection checkbox or its other actions separately.
+Enter opens the focused title. On desktop, focus a column divider and press Left or Right
+to change the width. Up and Down resize the reply box when its top edge has focus.
+To avoid triggering actions with letters or numbers, clear **Single-key shortcuts** near
+the language selector. The browser remembers this setting. Tab, Enter, Escape, arrow keys
+and shortcuts with modifier keys still work.
+
 | View | Shows |
 |---|---|
 | **Focus** (default) | What you can do now, across every list. Importance (priority first, P0 above P1 whatever else is true; then how close the deadline is; then whose move it is) and readiness are separate axes: only work you can act on right now ranks under "Do this first" and "Then"; anything waiting for a time, a person or a job goes under "⏳ Waiting", soonest first, and moves up once the time it named has come. Each row shows the next step and why it ranks there. Work bound to a place or device (📍 home, office, work PC) is tagged; pick where you are in the bar above the list — one place or several, matched with OR — and work bound to none of them moves to "📍 Somewhere else". Set an item's place with the 📍 button in its header (pick one, Anywhere, or type a new one); add, rename and delete places under "⚙ Manage places" — a rename or delete reaches every item. Below the ranking, every other unfinished item is listed exactly once, so nothing open goes missing: "📂 Other open items" (threads not ranked because it is not your move, or the triage is stale — review/action/waiting first, then the most recent), "🤖 Agents working", "🏁 Completion candidates" (folded behind a count) and "🔍 Hidden by filters" (items the time chip, a status chip, a saved view or the search kept out — folded, one tap shows them). Each header shows its count and opens or folds on a tap; the choice is remembered. A child whose family is already on screen is reached through that family's card instead of being listed again. Only finished (Done) items are left out. Reachable with `g f` |

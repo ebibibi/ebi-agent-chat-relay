@@ -125,7 +125,7 @@
     } else {
       clear();
       // A turn can be too short for the board to have shown it running.
-      if (wasRunning.delete(id)) { await refresh(); loadMessages(id); }
+      if (wasRunning.delete(id)) { await backgroundRefresh(); loadMessages(id); }
       else if (answerDue(id)) loadMessages(id);
     }
   }
