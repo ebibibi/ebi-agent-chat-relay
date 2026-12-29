@@ -297,6 +297,11 @@ Limits:
   a given name are not related at all.
 - A family name of one character is hidden together with its title (`林さん`), because the character
   alone is part of many words. It is not related to the full name.
+- A Japanese full name whose family or given name has one character (`林 太郎`, `佐藤 翔`) gets a new
+  number when only its spacing changes, so the model may take one person for two.
+- When a full name was sent under a single alias and the family name first appears alone in a later
+  message, that message does not show that the two belong together. The link shows once both stand in
+  one text.
 - Short forms of a company (`桜庭ロジ`, `桜庭ロジスティクス`) are different organizations to the model.
 - A name made of a particle and an ordinary word, such as a shop called `まちの電話`, may be hidden
   only in part (`org-001の電話`). Put such names into the dictionary.
