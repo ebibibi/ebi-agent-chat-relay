@@ -778,10 +778,11 @@ function renderNav() {
     window.ConsoleNoteSearch.nav(),
     // What is set once and rarely touched folds under one "Settings" entry.
     settingsGroup([
-    window.ConsoleSlots.nav(),
-    $("list-updates"),
+    // The AIs first (the parent, then its children) and how many run at once; then how the AIs work,
+    // notifications, display and keys, features, and the account; About last.
     window.ConsoleBackend.nav(),
     window.ConsoleBackend.childNav(),
+    window.ConsoleSlots.nav(),
     window.ConsoleBackend.parentNav ? window.ConsoleBackend.parentNav() : null,
     window.ConsoleFollowup ? window.ConsoleFollowup.nav() : null,
     window.ConsoleAutomation ? window.ConsoleAutomation.nav() : null,
@@ -795,13 +796,14 @@ function renderNav() {
       onclick: () => window.ConsoleNotify.toggleFinished() },
       h("span", { text: window.ConsoleNotify.finishedOn() ? T.notify_finished_on : T.notify_finished_off })) : null,
     window.ConsolePush ? window.ConsolePush.nav() : null,
-    h("button", { class: "nav-auth", onclick: () => window.ConsoleAuth.showDevices() },
-      h("span", { text: `🔑 ${window.ConsoleAuth.label}` })),
+    $("list-updates"),
+    $("single-key").closest("label"),
+    $("key-help-label").parentElement,
     window.ConsoleSwitches.nav(),
     window.ConsoleDevPreview ? window.ConsoleDevPreview.nav() : null,
     $("social-settings"),
-    $("single-key").closest("label"),
-    $("key-help-label").parentElement,
+    h("button", { class: "nav-auth", onclick: () => window.ConsoleAuth.showDevices() },
+      h("span", { text: `🔑 ${window.ConsoleAuth.label}` })),
     window.ConsoleAbout ? window.ConsoleAbout.nav() : null,
     ]),
   ].filter(Boolean));
