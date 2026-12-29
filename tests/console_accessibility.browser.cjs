@@ -4,16 +4,23 @@ const assert = require('node:assert/strict');
 const { launchBrowser } = require('./console_browser.cjs');
 const { visitScreens } = require('../scripts/readme_screenshots.cjs');
 
+// One module per independently reversible change. Run all rules in one pass per fixture.
+const fs = require('node:fs');
+const checks = fs.readdirSync(__dirname + '/console_a11y')
+  .filter(file => file.endsWith('.cjs')).map(file => require('./console_a11y/' + file));
+const rules = checks.flatMap(check => check.rules || []);
+
 async function checkScreen(page) {
-  const failures = await page.evaluate(async () => {
-    const result = await axe.run(document, { runOnly: ['color-contrast', 'color-contrast-enhanced'] });
+  const failures = await page.evaluate(async runOnly => {
+    const result = await axe.run(document, { runOnly });
     return result.violations.flatMap(rule =>
       rule.nodes.map(node => [rule.id, node.target, node.failureSummary]));
-  });
+  }, rules);
   assert.deepEqual(failures, []);
+  for (const check of checks) await check.screen?.(page);
 }
 
-test('README Focus, Tree and phone meet standard and enhanced text contrast', async t => {
+test('README Focus, Tree and phone pass Console accessibility checks', async t => {
   const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   // The Japanese fixtures translate the English samples in place.
   for (const language of ['en', 'ja']) {
