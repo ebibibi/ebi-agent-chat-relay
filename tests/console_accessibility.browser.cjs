@@ -29,6 +29,17 @@ test('README Focus, Tree and phone pass Console accessibility checks', async t =
         await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
         await checkScreen(page);
       });
+      await t.test(language + ' Fluent ' + name, async () => {
+        let enabled = true;
+        await page.route('**/preview/fluent', route => route.fulfill({json: {enabled, store: true}}));
+        await page.evaluate(() => ConsoleDevPreview.load());
+        await page.waitForSelector('html.preview-fluent');
+        await page.evaluate(() => document.fonts.ready);
+        await checkScreen(page);
+        enabled = false;
+        await page.evaluate(() => ConsoleDevPreview.load());
+        await page.unroute('**/preview/fluent');
+      });
       if (name === 'console-focus.png') {
         await t.test(language + ' selected automatic candidate', async () => {
           await page.evaluate(() => { closeItem(); setView('candidate'); });

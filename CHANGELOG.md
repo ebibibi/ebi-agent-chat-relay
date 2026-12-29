@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Fluent 2 appearance** is an optional Console preview with a neutral palette, consistent corners and clearer selection. Contributed by @hanaseleb (#2701).
+
 - **Pause list updates**, at the top of the Console's menu, keeps the list from reordering while you
   read it. A notice says when changes are waiting, and the open conversation still receives messages.
   It is off by default and applies to one tab until it is reloaded.

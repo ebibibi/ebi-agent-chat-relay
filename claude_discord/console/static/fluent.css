@@ -1,0 +1,115 @@
+/* Fluent 2 dark surfaces. Foregrounds are lightened for 7:1 on raised surfaces. */
+:root.preview-fluent {
+  --nav: #141414;
+  --bg: #1f1f1f;
+  --panel: #292929;
+  --raise: #303030;
+  --line: #494949;
+  --control: #939393;
+  --text: #fff;
+  --dim: #c4c4c4;
+  --accent: #99d1ff;
+  --brand: #0e518e;
+  --brand-hover: #105a9a;
+  --me: #ffd280;
+  --ai: #8bdf92;
+  --err: #ffb8bb;
+  --p0: var(--err);
+  --p1: var(--me);
+  --p2: var(--accent);
+  --p3: var(--dim);
+  --borderRadiusSmall: 2px;
+  --borderRadiusMedium: 4px;
+  --borderRadiusXLarge: 8px;
+  --borderRadiusCircular: 10000px;
+  --radius: var(--borderRadiusMedium);
+  --stroke: 1px;
+  --indicator: 2px;
+  --focus: 3px solid var(--text);
+  --selected: #263647;
+}
+.preview-fluent :is(input, textarea, select, button, summary, .btn, [role=button]) { --line: var(--control); }
+.preview-fluent *, .preview-fluent *::before, .preview-fluent *::after {
+  box-shadow: none !important;
+}
+/* Fluent medium controls and cards, small outlined labels, and dialog surfaces.
+   Keep the circular shape for switches and status dots, not filter buttons. */
+.preview-fluent :where(button, .btn, input, select, textarea, .chip, .guide-card, .family-task,
+  .msg:not(.activity), .thread-group, .pb-card, .u-be, .live, .toast, .dp-warn, .sit-member,
+  .sit-ask, .place-menu, .auto-routines article, .embed, .md pre, .md code) {
+  border-radius: var(--borderRadiusMedium) !important;
+}
+.preview-fluent :is(.pri, .tag, .selection-label, .family-role, .focus-rest-count,
+  .dp-badge, input[type=checkbox], .u-bar), .preview-fluent .bulk-check::before {
+  border-radius: var(--borderRadiusSmall) !important;
+}
+.preview-fluent :is(dialog, .switch-shell, .about-dialog, .social-dialog, .cl-dialog) {
+  border-radius: var(--borderRadiusXLarge) !important;
+}
+.preview-fluent :is(.switch-toggle, .switch-knob, input[type=radio]),
+.preview-fluent .row.fresh .title::before {
+  border-radius: var(--borderRadiusCircular) !important;
+}
+.preview-fluent :is(.nav, .usage) { background: var(--nav); }
+.preview-fluent :is(.list-pane, .detail, .thread-group .family-root) { background: var(--bg); }
+.preview-fluent :is(.usage, .usage-icon) { --u-warn: var(--me); }
+.preview-fluent .u-be:is(.hot, .out, .warn) { background: var(--bg); border-width: var(--stroke); }
+.preview-fluent :is(.thread-group, .thread-group-heading) { border-color: var(--line); }
+.preview-fluent .thread-group-heading { background: var(--panel); }
+.preview-fluent .thread-group-label { color: var(--text); }
+.preview-fluent .thread-group-count { color: var(--dim); }
+.preview-fluent .thread-group .family-child .main::before,
+.preview-fluent .thread-group .family-child .main::after { border-color: var(--control); }
+.preview-fluent .nav button:hover { background: var(--raise); }
+.preview-fluent .nav button.active {
+  background: var(--selected); color: var(--text); position: relative;
+}
+.preview-fluent .nav button.active::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: var(--indicator); background: var(--accent);
+}
+.preview-fluent .nav .nav-devpreview-btn { border: var(--stroke) solid var(--control) !important; }
+.preview-fluent .switch-toggle { border-color: var(--control); }
+.preview-fluent .switch-toggle.on { background: var(--brand); color: var(--text); }
+.preview-fluent .dp-warn { border: var(--stroke) solid var(--me); background: transparent; }
+.preview-fluent :is(.sec-detail, .sec-controls-below) { border-color: var(--line); border-top-style: solid; }
+.preview-fluent :is(.btn, .filter, select, .reply textarea, .capture #capture-input, .detail input[type=text]) {
+  background: var(--panel); border: var(--stroke) solid var(--control);
+}
+.preview-fluent .btn:hover { background: var(--raise); border-color: var(--dim); }
+.preview-fluent .btn.link { background: transparent; border: 0; }
+.preview-fluent .btn.good { color: var(--ai); border-color: currentColor; }
+.preview-fluent .btn.primary { background: var(--brand); color: var(--text); border-color: var(--accent); }
+.preview-fluent .btn.primary:hover { background: var(--brand-hover); }
+.preview-fluent :is(.row.pinned, .row.by-auto):not(.sel) {
+  background: transparent; border-left-color: transparent;
+}
+.preview-fluent .row:not(.sel):hover { background: var(--panel); }
+.preview-fluent .thread-group .row.bulk-selected, .preview-fluent .row.bulk-selected {
+  background: var(--raise); border-left-color: transparent;
+}
+.preview-fluent .row.sel, .preview-fluent .row.pinned.sel, .preview-fluent .row.fresh.sel, .preview-fluent .thread-group .row.sel.bulk-selected,
+.preview-fluent .row.bulk-selected.sel, .preview-fluent .family-task.current {
+  background: var(--selected); border-left-color: var(--accent); outline: none;
+}
+.preview-fluent :is(.guide-card, .msg:not(.activity), .family-task:not(.current), .pb-card) {
+  border: var(--stroke) solid var(--line); background: var(--panel);
+}
+.preview-fluent .family-task.current { border-width: var(--stroke); border-left-width: var(--indicator); }
+.preview-fluent :is(.tag, .tag.started-auto, .pri, .selection-label, .dp-badge, .family-role, .thread-group .family-root .family-role) {
+  background: transparent; outline: var(--stroke) solid currentColor; outline-offset: calc(-1 * var(--stroke));
+  border-color: transparent;
+}
+.preview-fluent :is(.selection-label, .family-role, .thread-group .family-root .family-role) { color: var(--accent); }
+.preview-fluent .dp-badge { color: var(--me); }
+.preview-fluent :is(.ai, .ws-inferred, .ws-heuristic) { font-style: italic; }
+.preview-fluent :is(.tag.place.ai, .tag.video-tag.ai, .detail .d-place.ai, .detail .d-ready.ai,
+  .live, .paste-more, .ws-bind, .sec-unexplained, .sq-block-unexplained, .dp-warn) { border-style: solid; }
+.preview-fluent .due.none { opacity: 1; color: var(--dim); }
+.preview-fluent .chip, .preview-fluent .chip.ghost {
+  background: transparent; border: var(--stroke) solid transparent; color: var(--dim);
+}
+.preview-fluent .chip:hover { background: var(--raise); color: var(--text); }
+.preview-fluent .chip.on {
+  color: var(--text); background: linear-gradient(var(--accent), var(--accent)) bottom / 100% var(--indicator) no-repeat;
+}
+.preview-fluent :focus-visible { outline: var(--focus) !important; }
