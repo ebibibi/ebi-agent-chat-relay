@@ -1767,6 +1767,7 @@ function setLanguage(language) {
   localStorage.setItem("lang", LANG);
   document.documentElement.lang = LANG;
   syncListUpdates();
+  syncLangToggle();
   const url = new URL(location.href);
   url.searchParams.set("lang", LANG);
   history.replaceState(null, "", url);
@@ -1789,8 +1790,12 @@ function singleKeyDisabled(event) {
 function toggleMenu(event) {
   const open = $("nav").classList.toggle("open");
   if (open && event.detail === 0) {
-    [...$("nav").querySelectorAll("button:enabled")].find(button => button.getClientRects().length)?.focus();
+    // Not the language toggle: a second Enter would switch the language.
+    [...$("nav").querySelectorAll("button:enabled:not([data-lang])")].find(button => button.getClientRects().length)?.focus();
   }
+}
+function syncLangToggle() {
+  for (const b of $("lang-toggle").children) b.setAttribute("aria-pressed", String(b.dataset.lang === LANG));
 }
 function wire() {
   $("single-key").checked = localStorage.getItem("singleKey") !== "off";
@@ -1813,9 +1818,9 @@ function wire() {
     if (!listPaused) { state.boardSig = ""; refresh(); }
   };
   window.ConsoleSocial.migrate();
-  $("language-select").value = LANG;
-  $("language-select").addEventListener("change", e => setLanguage(e.target.value));
   $("single-key-label").textContent = T.single_key;
+  syncLangToggle();
+  $("lang-toggle").onclick = e => setLanguage(e.target.closest("button")?.dataset.lang);
   $("filter").placeholder = T.filter;
   window.ConsoleSearch?.wire();
   window.ConsoleFinder?.wire();
