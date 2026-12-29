@@ -36,7 +36,7 @@ window.ConsoleNavFold = (() => {
     button.type = "button";
     button.className = "nav-fold";
     button.textContent = "«";
-    // On a phone the menu is a drawer over the list: the same button (✕, mobile.css) closes it.
+    // On a phone the menu is a drawer over the list: the same button (✕, app.css) closes it.
     const label = () => {
       const text = desktop() ? (ja() ? "メニューを畳む" : "Hide menu") : (ja() ? "メニューを閉じる" : "Close menu");
       button.title = text;

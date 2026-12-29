@@ -218,6 +218,7 @@ window.ConsoleMobile = (() => {
   // from the menu sit outside #app and keep their taps.
   document.addEventListener('click', (e) => {
     const nav = document.getElementById('nav');
+    if (!matchMedia('(max-width: 900px)').matches) return;  // no drawer: a tablet turned to landscape
     if (!nav.classList.contains('open') || nav.contains(e.target) || !e.target.closest?.('#app')) return;
     e.preventDefault();
     e.stopPropagation();

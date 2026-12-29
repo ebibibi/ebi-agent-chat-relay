@@ -4,6 +4,8 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 const path = require('node:path');
+const {launchBrowser} = require('./console_browser.cjs');
+const {routeConsole} = require('./console_static.cjs');
 const root = path.resolve(__dirname, '../claude_discord/console/static');
 
 const board = {
@@ -62,4 +64,18 @@ test('phone menu closes from ✕ and from a tap beside it', async t => {
   await page.touchscreen.tap(370, row.y + row.height / 2);
   await page.waitForFunction(() => state.open === 't1');
   assert.deepEqual(errors, []);
+});
+
+test('a menu left open when the window becomes wide does not swallow the next click', async t => {
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
+  const page = await browser.newPage({viewport:{width:810,height:1080}, locale:'en-US'});
+  page.setDefaultTimeout(4000);
+  await routeConsole(page, (route, {pathname}) =>
+    route.fulfill({json: pathname.endsWith('/board') ? board : {}}));
+  await page.goto('http://console.test/#idle');
+  await page.locator('.row').first().waitFor();
+  await page.locator('#nav-toggle').click();
+  await page.setViewportSize({width:1080,height:810});  // a tablet turned to landscape
+  await page.locator('.row button.title').first().click();
+  await page.waitForFunction(() => state.open === 't1');
 });
