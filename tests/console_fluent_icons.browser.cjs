@@ -42,3 +42,31 @@ test('only built-in status and menu symbols switch to SVG, even after a redraw',
   assert.equal(await status.textContent(), '❓');
   assert.equal(await page.locator('svg.fluent-icon').count(), 0);
 });
+
+test('the live status, workspace path and thread notes heading switch to SVG too', async t => {
+  const browser = await launchBrowser(t);
+  const page = await browser.newPage({locale: 'ja-JP'});
+  const items = [{id: 't1', title: 'Work', status: 'running', bucket: 'me', priority: 2, running: true, thread_id: '1'}];
+  let enabled = true;
+  await routeConsole(page, async (route, {pathname, request}) => {
+    if (pathname.endsWith('/preview/fluent')) {
+      if (request.method() === 'POST') enabled = request.postDataJSON().enabled;
+      return route.fulfill({json: {enabled, store: true}});
+    }
+    if (pathname.endsWith('/live')) {
+      return route.fulfill({json: {running: true, live: {status: 'hook', activities: [], can_stop: false}}});
+    }
+    return route.fulfill({json: pathname.endsWith('/board') ? {items} : {}});
+  });
+  await page.goto('http://console.test/#me');
+  await page.waitForSelector('html.preview-fluent');
+  await page.locator('.row button.title').first().click();
+  const live = page.locator('.live-status');
+  await live.waitFor();
+  assert.equal(await live.locator('svg.fluent-icon').count(), 1);
+  assert.ok((await live.textContent()).includes('作業中'));
+  // Every symbol these three places can show has a drawing.
+  const missing = await page.evaluate(() => ['💭', '📖', '✏️', '⌨️', '🌐', '🔧', '🪝', '🗜️', '⏳', '⚠️', '⚙️',
+    '🗂️', '📝'].filter(s => !(consoleIcon(s) instanceof SVGElement)));
+  assert.deepEqual(missing, []);
+});

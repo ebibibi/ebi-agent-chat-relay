@@ -81,7 +81,7 @@ window.ConsoleThreadNotes = (() => {
       if (!open) return;
       const data = await load(item, pane);
       if (data && state.open === item.id) fill(pane, data);
-    } }, h("summary", { class: "tnotes-summary" }, h("span", { text: l.title }), h("span", { class: "dim tnotes-count" })),
+    } }, h("summary", { class: "tnotes-summary" }, h("span", { iconText: l.title }), h("span", { class: "dim tnotes-count" })),
       h("div", { class: "tnotes-body" }, h("p", { class: "dim", text: l.loading })));
     pane.replaceChildren(details);
     if (open) load(item, pane).then((data) => { if (data && state.open === item.id) fill(pane, data); });
