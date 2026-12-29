@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Console controls have at least 24 px targets on desktop and 44 px on phones (#2659).
 - Thread titles and row actions have separate keyboard controls. Screen readers announce thread status, Stop and divider values (#2659).
 - Console text, control borders and keyboard focus rings are easier to see on dark backgrounds (#2659).
 - **A thread keeps its project when one shell line holds several commands**: a line such as

@@ -103,3 +103,12 @@
 .d-body[data-layout="tabs"] .sit-reply textarea { --three-lines: calc(4.5em + 18px); grid-column: 1 / -1; font-size: 16px; resize: none;
   min-height: var(--three-lines); max-height: max(var(--three-lines), min(192px, calc(var(--mobile-height, 100dvh) * .24))); }
 .d-body[data-layout="tabs"] .sit-reply .btn { grid-row: 1; grid-column: 2; }
+@media (max-width: 700px) {
+  /* Keep both 44px targets on one line until the reply opens. */
+  .d-body[data-layout="tabs"] .sit-reply:has(textarea:placeholder-shown:not(:focus)) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .d-body[data-layout="tabs"] .sit-reply textarea:placeholder-shown:not(:focus) {
+    grid-column: 2; min-height: 44px;
+  }
+}

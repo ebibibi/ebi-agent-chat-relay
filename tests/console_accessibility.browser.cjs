@@ -11,12 +11,22 @@ async function checkScreen(page) {
     const result = await axe.run(document, { runOnly: [
       'color-contrast', 'color-contrast-enhanced',
       'aria-input-field-name', 'aria-required-attr', 'aria-required-children', 'listitem',
-      'nested-interactive', 'label-content-name-mismatch', 'scrollable-region-focusable',
+      'nested-interactive', 'label-content-name-mismatch', 'scrollable-region-focusable', 'target-size',
     ] });
     return result.violations.flatMap(rule =>
       rule.nodes.map(node => [rule.id, node.target, node.failureSummary]));
   });
   assert.deepEqual(failures, []);
+  const small = await page.evaluate(() => {
+    const min = innerWidth <= 700 ? 44 : 24;
+    return [...document.querySelectorAll('button,input,textarea,select,summary,a.btn,[role=button]')]
+      .filter(el => {
+        const target = el.type === 'checkbox' ? el.labels?.[0] || el : el;
+        const {width, height} = target.getBoundingClientRect();
+        return width && height && getComputedStyle(el).visibility === 'visible' && (width < min || height < min);
+      }).map(el => el.outerHTML.slice(0, 120));
+  });
+  assert.deepEqual(small, []);
 }
 
 test('README Focus, Tree and phone have accessible structure, names and contrast', async t => {
@@ -59,6 +69,12 @@ test('row controls, navigation shortcuts and conversation focus work independent
   assert.ok(await title.evaluate(n => n === document.activeElement));
   await page.getByRole('img', {name:'waiting for you'}).first().waitFor();
   const checkbox = page.locator('.row .bulk-check').first();
+  // The padding around the native checkbox must select, not open the row.
+  const hit = page.locator('.bulk-target').first();
+  await hit.click({position:{x:1,y:1}});
+  assert.ok(await checkbox.isChecked());
+  assert.equal(await page.locator('#msgs').count(), 0);
+  await hit.click({position:{x:1,y:1}});
   await checkbox.press('Space');
   assert.ok(await checkbox.evaluate(n => n.checked && n === document.activeElement));
   await checkbox.press('Space');

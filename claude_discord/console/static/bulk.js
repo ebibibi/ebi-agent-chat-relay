@@ -73,9 +73,10 @@ window.ConsoleBulk = (() => {
     return false;
   }
   function checkbox(item, key) {
-    return h('input', {type:'checkbox', class:'bulk-check', checked:selected.has(item.id), disabled:busy,
+    const input = h('input', {type:'checkbox', class:'bulk-check', checked:selected.has(item.id), disabled:busy,
       'aria-label':(ja()?'まとめて操作する対象に選択: ':'Select for bulk action: ')+(item.title || item.id),
       onclick:e => { e.stopPropagation(); choose(item.id,key,e.shiftKey); }});
+    return h('label', {class:'bulk-target', onclick:e => e.stopPropagation()}, input);
   }
   // A Kanban column selects its cards at once; pressed again with all selected, it clears them.
   function selectAll(ids) {
