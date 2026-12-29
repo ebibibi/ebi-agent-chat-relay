@@ -113,6 +113,17 @@ on the row (amber from 70%, red from 90%), used / window tokens in the detail he
 thread close to compaction is visible before it happens. It is shown at every level, whether the
 AI details (below) are folded or open.
 
+### Pause list updates
+
+Choose **Pause list updates** at the top of the menu to keep incoming changes from
+reordering the list. A notice above the list tells you when changes are waiting.
+
+- The open conversation still receives messages.
+- This tab's chimes and desktop notifications for new work wait until the list refreshes.
+- Your own edits and changes of view can refresh the list. It stays paused afterwards.
+- **Resume list updates** fetches the current list immediately.
+- Pausing is off by default, affects only this tab and ends on reload.
+
 ### Kanban layout (development preview)
 
 Turn on **🧪 Development preview → Kanban** to add a **List / Kanban** switch above the work
@@ -223,12 +234,6 @@ chosen for you: "Auto" means "as currently set", and the summary names what that
 - **Not a display mode**: no switch, no second layout. It is one disclosure; the page is the same
   page with a few elements hidden (ADR-0037).
 - `/backend`, `/model`, `/effort` and `/compact` in the reply box work whether it is open or not.
-
-Choose **Pause list updates** at the top of the menu to keep incoming changes from
-reordering the list. A notice above the list tells you when changes are waiting.
-The open conversation still receives messages. Board notifications can be delayed.
-Your own edits and changes of view can refresh the list. Choose **Resume list updates**
-to fetch the current list immediately. Pausing affects only this tab and ends on reload.
 
 ## Post to social networks
 
