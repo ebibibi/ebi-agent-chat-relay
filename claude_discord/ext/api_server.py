@@ -43,6 +43,7 @@ from .. import anonymize_policy, question_nudge
 from ..automation_ai import AutomationAIPolicy, entry_ai, valid_job_id
 from ..automation_routes import ControlPlaneRoutes
 from ..backend_settings import ALL_BACKENDS
+from ..console.board_preview import HTML_COMMENTS
 from ..decision_accept import Fallback, built_card
 from ..decision_request import BARE_MARK_NOTE, NO_CARD_WARNING, WAITING_ON_PROBE_NOTE
 from ..discord_ui.file_sender import send_file_blobs
@@ -67,7 +68,7 @@ from ..thread_marker import (
 from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
 from ..thread_status import request_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
-from . import ingest_manifest, review_api, teams_reply, teams_sync
+from . import html_comment_api, ingest_manifest, review_api, teams_reply, teams_sync
 from .attention_api import handle_attention
 from .decision_api import (
     CANDIDATE_CHECK,
@@ -124,6 +125,7 @@ if TYPE_CHECKING:
     from ..cogs.claude_chat import ClaudeChatCog
     from ..database.claims_repo import ClaimRepository
     from ..database.decision_repo import DecisionRequestRepository
+    from ..database.html_comment_repo import HtmlCommentRepository
     from ..database.ingest_repo import IngestResultRepository
     from ..database.lineage_repo import ThreadLineageRepository
     from ..database.lounge_repo import LoungeRepository
@@ -410,6 +412,7 @@ class ApiServer:
         transcripts_path: str | None = None,
         ingest_require_complete: bool | None = None,
         teams_vault_root: str | None = None,
+        html_comment_repo: HtmlCommentRepository | None = None,
     ) -> None:
         if host.lower() != "localhost":
             try:
@@ -449,6 +452,7 @@ class ApiServer:
         self.switch_repo = switch_repo
         # Review decks (ADR-0030): visual checks a thread asked a person to swipe through.
         self.review_repo = review_repo
+        self.html_comment_repo = html_comment_repo
         # Human-activity metering (GET /api/attention). Wired by
         # BridgeComponents.apply_to_api_server; 503 until then.
         self.attention_repo: HumanActivityRepository | None = None
@@ -595,6 +599,10 @@ class ApiServer:
         self.app.router.add_put("/api/switches/{slug}", self.put_switch_group)
         self.app.router.add_delete("/api/switches/{slug}", self.delete_switch_group)
         self.app.router.add_patch("/api/switches/{slug}/{switch_id}", self.set_switch_value)
+        self.app.router.add_get("/api/html-comments", self.list_html_comments)
+        self.app.router.add_post(
+            "/api/html-comments/{comment_id}/replies", self.reply_to_html_comment
+        )
         self.app.router.add_post("/api/threads/{thread_id}/reviews", self.put_review_deck)
         self.app.router.add_get("/api/threads/{thread_id}/reviews", self.list_review_decks)
         self.app.router.add_delete(
@@ -2449,6 +2457,16 @@ class ApiServer:
     async def set_switch_value(self, request: web.Request) -> web.Response:
         """PATCH /api/switches/{slug}/{switch_id} — turn one switch on or off."""
         return await handle_set_value(request, self.switch_repo)
+
+    async def list_html_comments(self, request: web.Request) -> web.Response:
+        if not await HTML_COMMENTS.active(getattr(self._backend_settings(), "repo", None)):
+            return web.json_response({"error": "Preview disabled"}, status=404)
+        return await html_comment_api.handle_list(request, self.html_comment_repo)
+
+    async def reply_to_html_comment(self, request: web.Request) -> web.Response:
+        if not await HTML_COMMENTS.active(getattr(self._backend_settings(), "repo", None)):
+            return web.json_response({"error": "Preview disabled"}, status=404)
+        return await html_comment_api.handle_agent_reply(request, self.html_comment_repo)
 
     async def put_review_deck(self, request: web.Request) -> web.Response:
         """POST /api/threads/{thread_id}/reviews — register a deck of visual checks."""

@@ -18,8 +18,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 50 | 59 | 46 |
-| ❌ gap | 10 | 1 | 13 |
+| ✅ works | 50 | 60 | 46 |
+| ❌ gap | 11 | 1 | 14 |
 | ➖ n/a | 0 | 0 | 1 |
 
 **Discord only** (0): .
@@ -44,6 +44,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Ask an AI a short question without starting a thread | ❌ [#2511](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2511) | ✅ | ❌ [#2511](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2511) |
 | Edit a .drawio diagram and watch an agent's revision animate in place | ❌ [#2505](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2505) | ✅ | ❌ [#2505](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2505) |
 | Have the AI read stopped threads and candidates and complete the finished ones | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
+| Comment on text or an element in delivered HTML and follow revisions in place | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 
 - **Approve or deny a tool the agent asks for** on Console: ConsoleSurface.prompt_choice has no live buttons and returns None at once, so the prompt takes its default.
 - **Send files to the agent** on Teams: TeamsSessionHost passes only the message text; attached files are counted for attention but never reach the agent.
@@ -56,6 +57,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 - **Edit a .drawio diagram and watch an agent's revision animate in place** on Teams: Teams cards cannot embed the draw.io editor.
 - **Have the AI read stopped threads and candidates and complete the finished ones** on Discord: Discord has no list of stopped threads to press a button on.
 - **Have the AI read stopped threads and candidates and complete the finished ones** on Teams: Teams has no list of stopped threads to press a button on.
+- **Comment on text or an element in delivered HTML and follow revisions in place** on Discord: Discord cannot embed the HTML review frame.
+- **Comment on text or an element in delivered HTML and follow revisions in place** on Teams: Teams cards cannot embed the HTML review frame.
 
 ## Waits, schedules, notifications and triggers
 

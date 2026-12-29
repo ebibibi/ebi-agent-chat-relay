@@ -104,6 +104,8 @@ window.ConsoleDeliverables = (() => {
     if (kind !== "video" && kind !== "image" && P && P.kind(e.name)) {
       out.push(h("button", { type: "button", class: "btn dlv-act", text: `👁 ${l.preview}`,
         onclick: () => P.open(e.name, () => blob(e.url), () => save(e), { url: e.url, attachments: [] }) }));
+      const comments = window.ConsoleHtmlComments?.attachment(e.url, e.name);
+      if (comments) out.push(comments);
     }
     out.push(h("button", { type: "button", class: "btn dlv-act", text: `⬇ ${l.download}`, onclick: () => save(e) }));
     return out;

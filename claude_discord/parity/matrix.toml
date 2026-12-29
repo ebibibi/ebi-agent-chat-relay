@@ -615,3 +615,11 @@ area = "conversation"
 discord = { status = "gap", issue = 1838, reason = "Discord has no list of stopped threads to press a button on." }
 console = { status = "yes", via = "🤖 Let the AI check and complete, on the Idle and Done? lists" }
 teams = { status = "gap", issue = 1838, reason = "Teams has no list of stopped threads to press a button on." }
+
+[[capability]]
+id = "html-comments"
+title = "Comment on text or an element in delivered HTML and follow revisions in place"
+area = "conversation"
+discord = { status = "gap", issue = 1838, reason = "Discord cannot embed the HTML review frame." }
+console = { status = "yes", via = "Development preview → HTML comments" }
+teams = { status = "gap", issue = 1838, reason = "Teams cards cannot embed the HTML review frame." }
