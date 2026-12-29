@@ -171,5 +171,5 @@ window.ConsoleQuickAsk = (() => {
       }
     });
   }
-  return {wire, button:()=>decorate(h("button", {type:"button", class:"btn qa-detail", onclick:open}))};
+  return {wire};
 })();

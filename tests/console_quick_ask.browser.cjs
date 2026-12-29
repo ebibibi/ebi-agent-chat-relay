@@ -189,3 +189,22 @@ test('a long exchange still continues in a thread, and a busy relay says so', as
   assert.match(captures[0].note, /Second\?[\s\S]*answer2/);
   assert.match(captures[0].note, /omitted/);
 });
+
+test('an open thread does not repeat the button', async t => {
+  const browser = await launchBrowser(t);
+  const page = await browser.newPage({viewport:{width:1440,height:844}});
+  page.setDefaultTimeout(6000);
+  const item = {id:'t1',thread_id:'1',title:'One',status:'waiting',bucket:'me',priority:1,focus:200,
+    actionable:true,last_activity_at:'2026-12-14T01:00:00Z'};
+  await routeConsole(page, (route,{pathname}) => {
+    let json = {};
+    if (pathname.endsWith('/board')) json = {items:[item],slots:{},places:[]};
+    if (pathname.endsWith('/messages')) json = {messages:[]};
+    if (pathname.endsWith('/preview/quick-ask')) json = {enabled:true,store:true};
+    return route.fulfill({json});
+  });
+  await page.goto('http://console.test/?lang=en#focus/t1');
+  await page.locator('.d-head [aria-label="close"]').waitFor();
+  await page.locator('#quick-ask').waitFor();
+  assert.equal(await page.getByRole('button',{name:'Ask AI'}).count(), 1);
+});
