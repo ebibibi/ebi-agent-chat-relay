@@ -13,7 +13,7 @@
 .ws-content h2 { font-size:17px; overflow-wrap:anywhere; }
 .ws-task { display:flex; gap:8px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); flex-wrap:wrap; }
 .ws-task-text { flex:1; min-width:120px; overflow-wrap:anywhere; white-space:pre-wrap; }
-.ws-task.done .ws-task-text { opacity:.55; text-decoration:line-through; }
+.ws-task.done .ws-task-text { color: var(--dim); text-decoration:line-through; }
 .ws-add, .ws-edit { display:flex; gap:6px; width:100%; margin-top:12px; }
 .ws-add input, .ws-edit input { flex:1; min-width:0; padding:8px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:5px; }
 .ws-overview pre { white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -45,9 +45,9 @@
 .ws-focus-status { font-size:12px; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ws-focus-milestone { display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:12px; margin-top:6px;
   padding:4px 8px; border-left:3px solid var(--line); background:color-mix(in srgb, var(--line) 25%, transparent); border-radius:4px; min-width:0; }
-.ws-focus-project-label { font-size:11px; padding:0 6px; border:1px solid var(--line); border-radius:999px; flex:none; opacity:.8; }
-.ws-focus-milestone-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:0 1 auto; opacity:.85; }
-.ws-ms-when { flex:none; opacity:.85; }
+.ws-focus-project-label { font-size:11px; padding:0 6px; border:1px solid var(--line); border-radius:999px; flex:none; color: var(--dim); }
+.ws-focus-milestone-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:0 1 auto; color: var(--dim); }
+.ws-ms-when { flex:none; color: var(--dim); }
 .ws-ms-over { color:var(--me); opacity:1; }
 .ws-focus-milestone .btn { padding:1px 6px; font-size:12px; flex:none; }
 .ws-focus-actions .btn { padding:3px 8px; font-size:12px; }
@@ -71,13 +71,13 @@
 /* Workspace binding badge and picker (wsbind.js) */
 .ws-bind { cursor:default; }
 .ws-bind.ws-inferred, .ws-bind.ws-heuristic { border-style:dashed; }
-.ws-bind.ws-unresolved { opacity:.7; }
+.ws-bind.ws-unresolved { color: var(--dim); }
 .ws-bind-control { position:relative; flex-wrap:wrap; }
 .ws-bind-pop { position:absolute; z-index:40; top:100%; left:0; margin-top:4px; width:min(420px,92vw); max-height:60vh; display:flex; flex-direction:column; gap:6px; padding:8px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px #0008; }
 .ws-bind-search { padding:8px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:5px; }
 .ws-bind-hint { font-size:11px; }
 .ws-bind-list { overflow:auto; display:flex; flex-direction:column; }
-.ws-bind-head { font-size:11px; opacity:.7; padding:6px 6px 2px; }
+.ws-bind-head { font-size:11px; color: var(--dim); padding:6px 6px 2px; }
 .ws-bind-option { text-align:left; padding:7px 8px; border:0; border-radius:5px; background:transparent; color:var(--text); cursor:pointer; overflow-wrap:anywhere; }
 .ws-bind-option:hover, .ws-bind-option:focus { background:var(--raise); }
 .ws-bind-option.on { border-left:3px solid var(--accent); }
@@ -90,7 +90,7 @@
 .ws-pane-path { font-weight:600; white-space:nowrap; }
 .ws-pane-first { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
 .ws-pane-body { max-height:40vh; overflow:auto; padding:6px 0; display:flex; flex-direction:column; gap:8px; }
-.ws-pane-head { font-weight:600; font-size:12px; opacity:.8; margin-bottom:2px; }
+.ws-pane-head { font-weight:600; font-size:12px; color: var(--dim); margin-bottom:2px; }
 .ws-pane-block ul { margin:0; padding-left:18px; }
 .ws-pane-task { display:flex; gap:6px; align-items:flex-start; padding:2px 0; overflow-wrap:anywhere; }
 .ws-pane-thread { display:block; text-align:left; padding:2px 0; }

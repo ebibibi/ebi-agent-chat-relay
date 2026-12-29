@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Console text, control borders and keyboard focus rings are easier to see on dark backgrounds (#2659).
 - **A thread keeps its project when one shell line holds several commands**: a line such as
   `git add 02_Contexts/A/B; sed -n 3p 02_Contexts/A/B/log.md` was read as one long folder name, so
   the thread was filed under the parent context `A` instead of the project `A/B`.

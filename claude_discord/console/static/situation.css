@@ -65,13 +65,13 @@
 .d-body[data-layout="tabs"][data-tab="situation"] .live-slot { display: none; }
 
 /* An answer to a child's report or a finished wait, not to the person. */
-.msg.background { opacity: .72; }
+.msg.background { color: var(--dim); }
 .msg.background:hover { opacity: 1; }
 .msg-background { font-size: 11px; margin-bottom: 2px; }
 
 /* 📦 What the family produced: a thumbnail or icon, the title, where it came from, actions. */
 .dlv-row { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
-.dlv-row.superseded { opacity: .7; }
+.dlv-row.superseded { color: var(--dim); }
 .dlv-row.superseded .dlv-title { text-decoration: line-through; }
 .dlv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .dlv-title { font-weight: 600; overflow-wrap: anywhere; }
