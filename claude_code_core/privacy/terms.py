@@ -49,6 +49,10 @@ _CATEGORIES = frozenset(
 # Quotes, slashes and control characters end a term: they are escaped differently
 # in every place a term is written to, and none belongs to a name.
 _BREAKS = re.compile(r"[\\/\"'`<>{}\[\]|;=*\x00-\x1f\u3000「」『』【】]+")
+# What ends a phrase around a name. The full-width space is not here: it may be inside one.
+_PHRASES = re.compile(r"[、，,。・:：@#()（）「」『』【】\"'\x00-\x1f]+")
+_LETTER = r"[^\W\d_A-Za-zＡ-Ｚａ-ｚ]"  # also ``﨑`` and ``𠮷``, outside the usual range of kanji
+_SINGLE_CHARACTER_NAME = re.compile(rf"{_LETTER}　{_LETTER}{{1,8}}|{_LETTER}{{1,8}}　{_LETTER}")
 # What surrounds names in logs and listings. It separates; it never swallows what
 # follows, because that may be the name.
 _BETWEEN_COLUMNS = re.compile(
@@ -192,18 +196,10 @@ def _is_complete(value: str, longer: str) -> bool:
 def _parts(value: str, context: str, category: str) -> Iterator[str]:
     """The names in a reported span, without what surrounds them."""
     edges = ".,:()（）、。・@#"
-    # A full-width space normally separates columns. Keep a reported Japanese
-    # name together when splitting would discard a one-character half.
     if category == Category.PERSON and "　" in value:
-        name = value.strip().strip(edges)
-        halves = without_title(name).split("　")
-        if (
-            len(halves) == 2
-            and any(len(half) == 1 for half in halves)
-            and all(re.fullmatch(r"[ぁ-んァ-ヶー一-龥々]{1,8}", half) for half in halves)
-        ):
-            yield from names_in(name)
-            return
+        for name in _names_with_a_single_character(value):
+            yield name
+            value = value.replace(name, "\0")  # ends a term, so the rest is split as usual
     for column in _BETWEEN_COLUMNS.split(value):
         for piece in _BREAKS.split(column):
             for item in _LIST.split(piece):
@@ -219,6 +215,16 @@ def _parts(value: str, context: str, category: str) -> Iterator[str]:
                     yield from whole.split()
                 else:
                     yield whole
+
+
+def _names_with_a_single_character(value: str) -> list[str]:
+    """``林　太郎`` in ``担当者は林　太郎``: full names to keep in one piece.
+
+    A full-width space normally separates columns. Splitting such a name there would
+    leave the single character readable, as it is too little to look for on its own.
+    """
+    names = [n.strip() for phrase in _PHRASES.split(value) for n in names_in(phrase.strip())]
+    return [name for name in names if _SINGLE_CHARACTER_NAME.fullmatch(name)]
 
 
 def _is_row(value: str) -> bool:

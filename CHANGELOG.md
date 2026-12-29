@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `諸星あかり` is now written `person-001-alt2` instead of getting new numbers, and the spaced form is
   hidden even if the detector misses it. Names with a family or given name of one character
   (`林 太郎`) still get separate numbers. Contributed by @ivan-magda (#2658, #2616).
+- **Anonymization hides the whole name in `林　太郎`**: with a full-width space, a family or given name
+  of one character stayed readable next to the alias. It is now hidden, also when the detector
+  reports words around the name. Contributed by @ivan-magda (#2667, #2662).
 
 ## [6.1.0] - 2026-12-27
 

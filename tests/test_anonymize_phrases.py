@@ -327,6 +327,28 @@ async def test_full_width_space_keeps_a_single_character_in_the_name(name: str) 
 
 
 @pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("担当者は林　太郎", r"担当者はperson-\d+"),
+        ("担当：林　太郎", r"担当：person-\d+"),
+        ("担当　林　太郎", r"担当　person-\d+"),
+        ("林　太郎のメールアドレス", r"person-\d+のメールアドレス"),
+        ("「林　太郎」", r"「person-\d+」"),
+        ("林　太郎　様", r"person-\d+　様"),
+        ("林　太郎、佐藤　翔", r"person-\d+、person-\d+"),
+        ("山﨑　翔", r"person-\d+"),
+        ("𠮷田　翔", r"person-\d+"),
+    ],
+)
+async def test_full_width_name_is_hidden_when_more_than_the_name_is_reported(
+    text: str, expected: str
+) -> None:
+    names, (out,) = await sent(text, reported={text: "person"})
+    assert re.fullmatch(expected, out)
+    assert names.restore(out) == text
+
+
+@pytest.mark.parametrize(
     ("row", "category"),
     [("諸星　羽村　桜庭", "person"), ("桜庭　羽村", "org"), ("諸星　　羽村", "person")],
 )
