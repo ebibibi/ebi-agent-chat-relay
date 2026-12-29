@@ -62,8 +62,8 @@ Desktop controls retain their existing layout.
 Use Tab to reach a thread title, its bulk selection checkbox or its other actions separately.
 Enter opens the focused title. On desktop, focus a column divider and press Left or Right
 to change the width. Up and Down resize the reply box when its top edge has focus.
-To avoid triggering actions with letters or numbers, clear **Single-key shortcuts** near
-the language selector. The browser remembers this setting. Tab, Enter, Escape, arrow keys
+To avoid triggering actions with letters or numbers, clear **Single-key shortcuts** under
+**Settings** in the menu. The browser remembers this setting. Tab, Enter, Escape, arrow keys
 and shortcuts with modifier keys still work.
 
 | View | Shows |
@@ -734,7 +734,7 @@ sets it from the reply box.
 
 ### Running work
 
-The nav shows "Running 2 / limit 4 · 1 queued". − / + change the limit (1–32) at once: raising
+**Settings** in the menu shows "Running 2 / limit 4 · 1 queued". − / + change the limit (1–32) at once: raising
 it starts waiting runs, lowering it lets running ones finish first. A limit changed here is kept
 across restarts (`POST /console/api/slots` with `max`; stored in the settings table and applied
 on start).
