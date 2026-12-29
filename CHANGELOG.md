@@ -11,7 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Pause list updates**, at the top of the Console's menu, keeps the list from reordering while you
+- **Settings in the Console's menu**: the entries that are set once and rarely touched (AI defaults,
+  child AI, parent mode, notes after Done, automation, notifications, web push, switches,
+  development preview, passkeys, social destinations, About and list updates) fold under one
+  **⚙️ Settings** entry at the bottom of the menu, so the views fit without scrolling. It is closed
+  by default and remembered per browser. **List updates** now says its state (**on** / **paused**),
+  and a folded Settings entry shows ⏸ while the list is paused. Contributed by @hanaseleb (#2704).
+- **Pause list updates**, in the Console's menu, keeps the list from reordering while you
   read it. A notice says when changes are waiting, and the open conversation still receives messages.
   It is off by default and applies to one tab until it is reloaded.
   Contributed by @hanaseleb (#2681, #2659).

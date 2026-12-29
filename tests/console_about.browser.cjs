@@ -19,6 +19,7 @@ runBrowser(async browser => {
     await page.reload();
     if (width < 900) await page.locator('#nav-toggle').click();
     await page.locator('.nav-workspace').waitFor();
+    await page.locator('#nav-settings-toggle').click();
     await page.locator('.nav-about').click();
     const dialog = page.locator('.about-dialog');
     await dialog.getByText('6.7.8', {exact: true}).waitFor();
