@@ -37,6 +37,8 @@ test('only built-in status and menu symbols switch to SVG, even after a redraw',
   assert.equal(await page.locator('#msgs .fluent-icon, .row button.title .fluent-icon').count(), 0);
   await toggle.click();
   await page.waitForSelector('html:not(.preview-fluent)');
+  assert.deepEqual(await page.evaluate(() => ["--fluent-person", "--fluent-bot"].map(
+    key => document.documentElement.style.getPropertyValue(key))), ["", ""]);
   assert.equal(await status.textContent(), '❓');
   assert.equal(await page.locator('svg.fluent-icon').count(), 0);
 });

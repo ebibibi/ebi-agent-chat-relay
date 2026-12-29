@@ -77,7 +77,18 @@ window.ConsoleDevPreview = (() => {
     const fluent = Boolean(status.fluent?.enabled);
     const changed = document.documentElement.classList.contains("preview-fluent") !== fluent;
     document.documentElement.classList.toggle("preview-fluent", fluent);
-    if (changed) render();
+    if (changed) {
+      // Masks also update the names in an already open conversation.
+      const style = document.documentElement.style;
+      for (const [name, symbol] of [["person", "👤"], ["bot", "🤖"]]) {
+        const property = "--fluent-" + name;
+        if (fluent) {
+          const svg = new XMLSerializer().serializeToString(consoleIcon(symbol));
+          style.setProperty(property, `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
+        } else style.removeProperty(property);
+      }
+      render();
+    }
     document.documentElement.classList.toggle("preview-quickask", Boolean(status.quickask?.enabled));
     document.documentElement.classList.toggle("phone-compact", Boolean(status.compact?.enabled));
     window.dispatchEvent(new Event("console-phone-compact-change"));
