@@ -12,6 +12,22 @@ permissions:
   contents: read
 
 jobs:
+  console-accessibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install --no-save --ignore-scripts playwright@1.63.0 axe-core@4.14.1
+      - run: ./node_modules/.bin/playwright install --with-deps chromium
+      - run: node --test tests/console_accessibility.browser.cjs
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 35  # Normally 10 to 13 minutes

@@ -101,7 +101,7 @@ test('usage colours: red only when a backend cannot take work', async t => {
   : {}}));
  await page.goto('http://console.test/?lang=en');
  const icon = page.locator('.usage-icon');
- const red = 'rgb(255, 107, 107)';
+ const red = 'rgb(255, 172, 172)';
  const border = (sel) => page.locator(sel).first().evaluate(e => getComputedStyle(e).borderTopColor);
  await page.waitForFunction(() => document.querySelector('.usage-icon').classList.contains('alert'));
  await icon.click();
