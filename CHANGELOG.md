@@ -37,9 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Console bearer token no longer reaches the agents.** A relay with `CCDB_CONSOLE_TOKEN` set
+  passed it on in the environment of every CLI it started, so an agent could act in the Console as
+  a signed-in person. It is now removed like the relay's other credentials.
 - **Console text, control borders and keyboard focus rings are easier to see** on the dark
   background: text now has a contrast of at least 7:1 and control borders at least 3:1 in the
-  checked screens. CI checks this in a browser. Contributed by @hanaseleb (#2678, #2675).
+  checked screens. CI checks the text contrast in a browser. Contributed by @hanaseleb (#2678, #2675).
 - **A thread keeps its project when one shell line holds several commands**: a line such as
   `git add 02_Contexts/A/B; sed -n 3p 02_Contexts/A/B/log.md` was read as one long folder name, so
   the thread was filed under the parent context `A` instead of the project `A/B`.
