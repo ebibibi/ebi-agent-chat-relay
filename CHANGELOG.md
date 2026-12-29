@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A note typed on a decision card is the value a choice asks for.** Typing in the note field and
+  then tapping a choice that asks for text or a number opened a second field for the same text.
+  One tap now sends the note as that value; date and time choices, and a number choice whose note
+  has no digits, still open their field. Contributed by @hanaseleb (#2732).
 - **The Console bearer token no longer reaches the agents.** A relay with `CCDB_CONSOLE_TOKEN` set
   passed it on in the environment of every CLI it started, so an agent could act in the Console as
   a signed-in person. It is now removed like the relay's other credentials.
