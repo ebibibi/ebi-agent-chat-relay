@@ -29,12 +29,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Console text, control borders and keyboard focus rings are easier to see** on the dark
+  background: text now has a contrast of at least 7:1 and control borders at least 3:1 in the
+  checked screens. CI checks this in a browser. Contributed by @hanaseleb (#2678, #2675).
 - **A thread keeps its project when one shell line holds several commands**: a line such as
   `git add 02_Contexts/A/B; sed -n 3p 02_Contexts/A/B/log.md` was read as one long folder name, so
   the thread was filed under the parent context `A` instead of the project `A/B`.
 - **Check connection** on the Ebi Workspace page connects a Workspace you set up after the Console
   started, without a restart. When it cannot connect, it says why and which setting to fix. It
   used to do nothing until the next restart (#2368).
+- **The Console's list works with the keyboard and a screen reader**: each thread title, checkbox
+  and fold arrow is its own control, and thread status, **Stop** and the pane dividers have names
+  and values. `j`, `k` and Enter work as before; **Single-key shortcuts** in the menu turns the
+  one-letter keys off. Contributed by @hanaseleb (#2679, #2676).
 - **The Console no longer slows down while several conversations run.** Deciding whether a
   conversation is anonymized read every Workspace note again each time; it now reuses what was
   read until a note changes (#2634).
@@ -44,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ccdb start` without a `.env` file now also shows how to start only the Console
   (`ccdb start --mode console`), which needs no `.env`. A missing `--env` file is reported as a
   wrong path (#2369).
+- **Buttons, checkboxes and fields in the Console are easier to hit**: at least 24 px on a computer
+  and 44 px on a phone. Mostly the space around them grew, so list rows are a little taller.
+  Contributed by @hanaseleb (#2680, #2677).
 - **The capture row on a phone**: the 🛡️ anonymize button under the capture box is now an icon
   (its name stays in the tooltip and for screen readers), and the options beside the buttons
   never get narrower than their widest label. On a 390 px phone the 📎 button used to cover

@@ -104,7 +104,10 @@ test('a page left before it was drawn is reported, a page that asks to sign in i
 for (const [lang, width] of [['ja', 390], ['ja', 1280], ['en', 390]]) {
   test(`the numbers open from About (${lang}, ${width})`, async (t) => {
     const {page, errors} = await open(t, {lang, width});
-    if (width < 900) await page.locator('#nav-toggle').click();
+    if (width < 900) {
+      await page.locator('.nav-about').waitFor({state: 'attached'});
+      await page.locator('#nav-toggle').click();
+    }
     await page.locator('.nav-about').click();
     await page.locator('.about-timing').click();
     const dialog = page.locator('.timing-dialog');

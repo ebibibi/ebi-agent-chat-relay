@@ -169,7 +169,7 @@ window.ConsoleFamily = (() => {
         title: L().details},
         h('span', {class: 'family-task-title', text: item.title || item.thread_name || item.id}),
         h('span', {class: 'family-status' + (item.running ? ' live' : ''),
-          text: `${STATUS_ICON[item.status] || '·'} ${label(item)}`})),
+          'aria-label': label(item), role: 'img', text: `${STATUS_ICON[item.status] || '·'} ${label(item)}`})),
       h('p', {class: 'family-report', text: String(summary).slice(0, 240),
         title: recent ? L().recent : item.ai && item.ai.next_step ? L().next : ''}),
       h('span', {class: 'dim family-time', text: rel(item.last_activity_at)}));
@@ -248,20 +248,20 @@ window.ConsoleFamily = (() => {
     const name = family.root.title || family.root.id;
     if (state.view === 'tree') {
       // The tree folds with its own triangles; the card only says what it holds.
-      return h('li', {class:'thread-group', role:'presentation'},
+      return h('li', {class:'thread-group'},
         h('div', {class:'thread-group-heading'},
           h('span', {class:'thread-group-label', text:ja ? '親子グループ' : 'Group'}),
           h('span', {class:'thread-group-count', text:count + (shown < total ? (ja ? ` · ${shown}/${total}件を表示` : ` · ${shown} of ${total} shown`) : '')})),
-        h('ul', {class:'thread-group-rows', role:'group', 'aria-label':`${name} · ${count}`}));
+        h('ul', {class:'thread-group-rows', 'aria-label':`${name} · ${count}`}));
     }
     const toggle = h('button', {class:'thread-group-toggle', type:'button', 'aria-expanded':String(!folded),
       title: folded ? (ja ? '子スレッドを表示' : 'Show the child threads') : (ja ? '子スレッドをたたむ' : 'Fold the child threads'),
       onclick: (e) => { e.stopPropagation(); toggleExpanded(family.root.id); },
       text: `${folded ? '▸' : '▾'} ${count}${visible}`});
-    return h('li', {class:'thread-group' + (folded ? ' folded' : ''), role:'presentation'},
+    return h('li', {class:'thread-group' + (folded ? ' folded' : '')},
       folded ? null : h('div', {class:'thread-group-heading'},
         h('span', {class:'thread-group-label', text:ja ? '親子グループ' : 'Group'})),
-      h('ul', {class:'thread-group-rows', role:'group', 'aria-label':`${name} · ${count}`}),
+      h('ul', {class:'thread-group-rows', 'aria-label':`${name} · ${count}`}),
       h('div', {class:'thread-group-foot'}, toggle));
   }
   function roleTag(depth) {
