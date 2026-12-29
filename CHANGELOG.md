@@ -23,11 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Thread titles and row actions have separate keyboard controls. Screen readers announce thread status, Stop and divider values (#2659).
 - Console text, control borders and keyboard focus rings are easier to see on dark backgrounds (#2659).
 - **A thread keeps its project when one shell line holds several commands**: a line such as
   `git add 02_Contexts/A/B; sed -n 3p 02_Contexts/A/B/log.md` was read as one long folder name, so
   the thread was filed under the parent context `A` instead of the project `A/B`.
+- Thread titles and row actions have separate keyboard controls. Screen readers announce thread status, Stop and divider values (#2659).
 - **The Console no longer slows down while several conversations run.** Deciding whether a
   conversation is anonymized read every Workspace note again each time; it now reuses what was
   read until a note changes (#2634).
