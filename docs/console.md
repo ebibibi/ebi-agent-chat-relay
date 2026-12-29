@@ -1170,6 +1170,11 @@ switched off again) but is not posted to the Discord thread.
 Startup refuses a configuration without Discord that nobody could reach (no Console
 ports and no Teams). Authentication and loopback binding remain unchanged.
 
+If the Console page does not open, check the log for `Ebi AI Console NOT started`. When another
+process already uses the Console port, that line names the port and the relay keeps running without
+the Console: stop the other process or set `CCDB_CONSOLE_PORT` to a free port, then restart ccdb.
+When the control-plane port (`API_PORT`) is taken, ccdb exits with the same kind of message.
+
 ## API
 
 Endpoints need authentication unless marked *(no sign-in)*. Every method except `GET` also needs
