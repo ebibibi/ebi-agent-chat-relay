@@ -83,6 +83,19 @@ Tous les tests doivent réussir avant de soumettre une PR.
 
 Un test qui dure à lui seul plus de 5 minutes est considéré comme bloqué. pytest affiche la ligne où il se trouve et ce qu’il attend, puis met fin à l’exécution. Cherchez `Timeout (0:05:00)!` dans le journal de la CI. Le test concerné est le dernier nommé au-dessus de cette ligne.
 
+### Tests de la Console dans le navigateur
+
+La CI exécute tous les fichiers `tests/*.browser.cjs`, et un échec bloque la fusion (`console-browser`). Une fois les paquets de la section suivante installés, lancez un seul fichier ou tous les fichiers :
+
+```bash
+node --test tests/console_phone_squeeze.browser.cjs
+tests/run_browser_tests.sh
+```
+
+Un fichier qui échoue est relancé une fois, seul. Deux échecs font échouer la vérification ; un seul échec affiche un avertissement sur la pull request.
+
+`console_phone_squeeze` ouvre toutes les vues sur un petit téléphone avec plus de contenu que l’écran ne peut en afficher. Lorsque vous ajoutez une ligne au-dessus d’une liste, donnez-lui `flex-shrink: 0` : une ligne à défilement horizontal n’a pas de hauteur minimale, et une longue liste l’écrase jusqu’à la faire disparaître.
+
 ### Vérification de l’accessibilité de la Console
 
 Si vous modifiez le balisage, les styles, la gestion du clavier ou les mises à jour des listes de la Console, lancez la vérification dans le navigateur que la CI exécute sous le nom `console-accessibility`. La CI utilise Node 22 :

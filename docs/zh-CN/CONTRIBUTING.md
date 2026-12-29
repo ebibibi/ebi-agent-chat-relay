@@ -80,6 +80,19 @@ uv run pytest tests/ -v --cov=claude_discord
 
 单个测试运行超过 5 分钟即视为卡住。pytest 会打印它停在哪一行、正在等待什么，然后结束整个测试运行。请在 CI 日志中查找 `Timeout (0:05:00)!`，其上方最后一个列出名称的测试就是卡住的测试。
 
+### Console 浏览器测试
+
+CI 会运行所有 `tests/*.browser.cjs` 文件，任何失败都会阻止合并（`console-browser`）。安装下一节列出的软件包后，可以运行单个文件或全部文件：
+
+```bash
+node --test tests/console_phone_squeeze.browser.cjs
+tests/run_browser_tests.sh
+```
+
+失败的文件会单独再运行一次。两次都失败则检查失败；只失败一次则在拉取请求上显示警告。
+
+`console_phone_squeeze` 会在小屏手机上打开每个视图，并放入超出屏幕容量的内容。在列表上方添加一行时，请为它设置 `flex-shrink: 0`：可横向滚动的行没有最小高度，较长的列表会把它挤压到看不见。
+
 ### Console 无障碍检查
 
 如果你修改了 Console 的标记、样式、键盘操作或列表更新，请运行 CI 中名为 `console-accessibility` 的浏览器检查。CI 使用 Node 22：
