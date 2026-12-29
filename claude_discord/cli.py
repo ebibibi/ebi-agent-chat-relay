@@ -342,11 +342,26 @@ def cmd_setup(env_path: Path = Path(".env")) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _require_env_file(env_path: Path, mode: str | None) -> None:
+    """Exit with the way forward when *env_path* is missing and *mode* needs it."""
+    default = env_path == Path(".env")
+    if env_path.exists() or (mode == "console" and default):
+        return
+    print(f"❌  No .env file found at {env_path}.", file=sys.stderr)
+    if not default:
+        print(
+            f"    Check the path given to --env, or run 'ccdb setup --env {env_path}'.",
+            file=sys.stderr,
+        )
+    else:
+        if mode is None:
+            print("    Console only (no .env needed): ccdb start --mode console", file=sys.stderr)
+        print("    With Discord: run 'ccdb setup' first to create it.", file=sys.stderr)
+    sys.exit(1)
+
+
 async def _run_start(env_path: Path, *, mode: str | None = None) -> None:
-    if not env_path.exists() and not (mode == "console" and env_path == Path(".env")):
-        print(f"❌  No .env file found at {env_path}.", file=sys.stderr)
-        print("    Run 'ccdb setup' first to create it.", file=sys.stderr)
-        sys.exit(1)
+    _require_env_file(env_path, mode)
 
     from dotenv import load_dotenv
 
@@ -365,10 +380,7 @@ async def _run_start(env_path: Path, *, mode: str | None = None) -> None:
 
 def cmd_start(env_path: Path = Path(".env"), *, mode: str | None = None) -> None:
     """Entry point for `ccdb start`."""
-    if not env_path.exists() and not (mode == "console" and env_path == Path(".env")):
-        print(f"❌  No .env file found at {env_path}.", file=sys.stderr)
-        print("    Run 'ccdb setup' first.", file=sys.stderr)
-        sys.exit(1)
+    _require_env_file(env_path, mode)
     asyncio.run(_run_start(env_path, mode=mode))
 
 
