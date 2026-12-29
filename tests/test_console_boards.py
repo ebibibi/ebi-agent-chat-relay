@@ -369,8 +369,9 @@ async def test_kanban_preview_is_independent_and_off_by_default(console) -> None
         assert not (await boards.json())["enabled"]
 
 
-async def test_compact_phone_preview_is_independent_and_off_by_default(console) -> None:
-    url = f"{API}/preview/compact-phone"
+@pytest.mark.parametrize("feature", ["compact-phone", "fluent"])
+async def test_appearance_preview_is_independent_and_off_by_default(console, feature) -> None:
+    url = f"{API}/preview/{feature}"
     assert (await console.get(url)).status == 401
     assert not (await (await console.get(url, headers=AUTH)).json())["enabled"]
     for enabled in (True, False):
