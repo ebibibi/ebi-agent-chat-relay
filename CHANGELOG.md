@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Console stays quick when many conversations are related.** Deciding whether one is anonymized
   looked at its relatives again for every path that leads to them, thousands of times when several
   conversations share a session; each is now looked at once (#2648).
+- `ccdb start` without a `.env` file now also shows how to start only the Console
+  (`ccdb start --mode console`), which needs no `.env`. A missing `--env` file is reported as a
+  wrong path (#2369).
 - **The capture row on a phone**: the 🛡️ anonymize button under the capture box is now an icon
   (its name stays in the tooltip and for screen readers), and the options beside the buttons
   never get narrower than their widest label. On a 390 px phone the 📎 button used to cover
