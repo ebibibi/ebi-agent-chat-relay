@@ -31,7 +31,8 @@ from .files import resolve_file
 from .http_helpers import error_response, json_object
 
 logger = logging.getLogger(__name__)
-LIMIT = 2 * 1024 * 1024  # Same as preview.js.
+LIMIT = 10 * 1024 * 1024  # A document; agents' reports with embedded data reach several MB.
+_IMAGE_LIMIT = 2 * 1024 * 1024  # One inlined sibling image.
 _MAX_EMBEDDED = 8 * 1024 * 1024  # Count encoded bytes per occurrence, including repeated URLs.
 _TYPES = {
     ".png": "png",
@@ -160,7 +161,7 @@ class _Images(HTMLParser):
             return
         if name not in self.cache:
             try:
-                if path.stat().st_size > min(LIMIT, self.remaining * 3 // 4):
+                if path.stat().st_size > min(_IMAGE_LIMIT, self.remaining * 3 // 4):
                     self.cache[name] = None
                     return
                 data = _read(path)

@@ -35,7 +35,9 @@ charts without text.
 
 ## Prepare a file
 
-Use an agent-delivered `.html` or `.htm` file up to 2 MiB. Larger files return HTTP 413.
+Use an agent-delivered `.html` or `.htm` file up to 10 MiB. Larger files return HTTP 413
+and open only in the script-free 👁 preview. The whole document is reloaded after each
+rewrite, so large files open more slowly, especially on phones.
 Invalid UTF-8 bytes display as replacement characters. Only thread-owned Console files
 qualify. Uploads and imported attachments use the shared key `0` and have no owning agent
 for this workflow. Discord CDN links and vault files are also excluded.

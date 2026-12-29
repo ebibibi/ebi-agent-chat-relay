@@ -113,7 +113,9 @@ async def test_get_refuses_upload_key_and_discord_urls(review):
 
 async def test_get_oversize_is_413(review):
     client, _, file, _ = review
-    file.write_bytes(b"x" * (2 * 1024 * 1024 + 1))
+    file.write_bytes(b"x" * (10 * 1024 * 1024))
+    assert (await client.get(URL, headers=AUTH, params={"path": REF})).status == 200
+    file.write_bytes(b"x" * (10 * 1024 * 1024 + 1))
     assert (await client.get(URL, headers=AUTH, params={"path": REF})).status == 413
 
 
@@ -261,7 +263,7 @@ async def test_view_refuses_what_the_comment_api_refuses(review):
     for path in [REF.replace("/42/", "/0/"), REF.replace(".html", ".txt"), "a.html", ""]:
         assert (await client.get(VIEW, params={"path": path}, headers=AUTH)).status == 404
     assert (await client.get(VIEW, headers=AUTH)).status == 404
-    file.write_bytes(b"x" * (2 * 1024 * 1024 + 1))
+    file.write_bytes(b"x" * (10 * 1024 * 1024 + 1))
     assert (await client.get(VIEW, params={"path": REF}, headers=AUTH)).status == 413
     file.write_bytes(b"x\xff")
     res = await client.get(VIEW, params={"path": REF}, headers=AUTH)
