@@ -780,8 +780,9 @@ until you leave that list or clear the explicit filter.
 
 `j`/`k` move, `Enter` opens, `Esc` closes, `e` done, `1`–`4` priority P0–P3, `s` snooze until
 tomorrow 09:00, `c` write down work (the first line is the title, further lines become a note; `Ctrl+Enter` adds it — in every text box `Enter` is a newline and `Ctrl+Enter` sends), `r` reply, `/` filter, `h` hide/show done, `p` pin, `g` then `f`/`i`/`c`/`a`/`u`/`t`/`w`/`d` switches
-view, `?` help. URLs carry the view and the open item (`/#me/t1234`), so a link can point at a
-single item.
+view, `?` help. Clearing **Single-key shortcuts** in the menu turns off the letter, number, `/`
+and `?` keys (see [Views](#views)). URLs carry the view and the open item (`/#me/t1234`), so a
+link can point at a single item.
 
 ## Automation AI
 
@@ -1085,6 +1086,9 @@ For a terminal UI or a script: `Authorization: Bearer <token>`. It is one shared
 multi-factor, so leave it unset unless something needs it. With a token set, the sign-in screen
 also offers **Use a token instead**.
 
+The relay removes this variable from the environment of the agents it starts, so a command an
+agent runs cannot read the token from there. Run scripts that need it outside a conversation.
+
 ### Test menu navigation with local data
 
 Run `node --test tests/console_menu.browser.cjs` with Node 22+, Playwright and Chromium.
@@ -1109,8 +1113,9 @@ By default it uses one fictional conversation. On a trusted checkout you can set
 - `sessions` reads up to 100 recent sessions (plus live ones) from the loopback
   `CCDB_API_URL`. It approximates the Running / waiting and Idle lists from session state.
 - `board` reads the actual board once using the existing `CCDB_CONSOLE_PORT` and
-  `CCDB_CONSOLE_TOKEN` on loopback. The token has full Console privileges. Keep it
-  out of command lines and logs. Leave token login off if you do not already use it.
+  `CCDB_CONSOLE_TOKEN` on loopback. Run it from your own shell: agents do not receive
+  the token. The token has full Console privileges. Keep it out of command lines and logs.
+  Leave token login off if you do not already use it.
 
 The test serves this checkout's assets and the in-memory snapshot to an offline
 browser. No listener is opened, no browser requests go to the relay, and the test
