@@ -275,9 +275,14 @@ words around a name stay readable, and the same name has the same alias in every
 | `桜庭ロジ向けの報告書 report.md` | `org-002向けの報告書 report.md` |
 | `sbrfile03` | `host-001` |
 
-- **A full name is two aliases**, for the family and the given name. People of one family share the
-  first and differ in the second, as they do in the original.
-- **`-altN` is the same family name in another spelling**: a login, a mail address or Latin letters
+- **When the family and given names are known separately**, each has its own alias. People of one
+  family share the first and differ in the second.
+- If a Japanese full name first gets a single person alias, adding a space can keep its number.
+  For example, `諸星あかり`, `諸星 あかり` and `諸星　あかり` can appear as `person-001`,
+  `person-001-alt2` and `person-001-alt3`. The suffix restores the original spacing. In a text where
+  the family or given name also stands on its own (`諸星さん`), the full name is written with two
+  aliases instead, so that the shared name stays visible.
+- **`-altN` also links spellings of a family name**: a login, a mail address or Latin letters
   next to Japanese. A reader would see that `morohoshi` is 諸星; the alias says no more than that. The
   model is told so, and to ask when several people have the name.
 - **Nobody is merged by a guess.** `a-sato` and `k-sato` get two numbers. So do 斎藤 and 斉藤, which are

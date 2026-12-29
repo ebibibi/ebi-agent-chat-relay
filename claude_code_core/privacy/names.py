@@ -109,6 +109,7 @@ class NameTable:
         self._known: dict[str, str] = {}
         self._categories: dict[str, str] = {}
         self._spellings: dict[str, tuple[str, list[str]]] = {}
+        self._unsplit: dict[str, int] = {}
         self._readings: dict[str, str] = {}
         self._take_over()
         self._patterns: OrderedDict[tuple[str, ...], re.Pattern[str]] = OrderedDict()
@@ -137,6 +138,15 @@ class NameTable:
         self._entries.append((original, alias))
         self._known[original] = alias
         self._categories[original] = category
+        if category == Category.PERSON and "-alt" in alias:
+            compact = original.replace(" ", "").replace("　", "")
+            if (
+                compact != original
+                and self._known.get(compact, "").partition("-alt")[0] == alias.partition("-alt")[0]
+            ):
+                # Reconstruct the link on reload. Earlier versions keep their rendering.
+                self._unsplit.setdefault(compact, self.version)
+                self._unsplit[original] = self.version
         self._spellings[original] = (original.casefold(), _encodings(original))
 
     # -------------------------------------------------------------- learning
@@ -173,6 +183,16 @@ class NameTable:
         With more than one candidate there is no relation: neither two Japanese
         names that are read alike nor ``a-sato`` and ``k-sato`` are made one.
         """
+        # An unsplit full name may already have gone to the model. Keep its
+        # number, but give each spelling its own reversible suffix. If we knew
+        # the family name first, keep writing the two halves as usual.
+        parts = re.split(r"[ \u3000]", value)
+        if len(parts) == 2 and all(_JAPANESE_NAME.fullmatch(p) for p in parts):
+            compact = "".join(parts)
+            if self._categories.get(compact) == Category.PERSON and (
+                compact in self._unsplit or parts[0] not in self._known
+            ):
+                return self._known[compact].partition("-alt")[0]
         people = [o for o, c in self._categories.items() if c == Category.PERSON and o != value]
         if is_japanese(value):
             key, initial = self._readings.get(value, ""), ""
@@ -206,7 +226,28 @@ class NameTable:
 
     def learn_fixed(self, texts: Sequence[str]) -> int:
         """Learn what the rules and fixed shapes find, which needs no detector."""
-        return sum(self.learn([*self._ruled(text), *known_shapes(text)]) for text in texts)
+        learned = sum(self.learn([*self._ruled(text), *known_shapes(text)]) for text in texts)
+        return learned + self._learn_spacing(texts)
+
+    def _learn_spacing(self, texts: Sequence[str]) -> int:
+        """Recognise a known Japanese name even if the detector misses the spaced form."""
+        with self._lock:
+            people = [
+                o
+                for o, c in self._categories.items()
+                if c == Category.PERSON and _JAPANESE_NAME.fullmatch(o)
+            ]
+        spellings = (
+            name[:cut] + space + name[cut:]
+            for name in people
+            for cut in range(2, len(name) - 1)
+            for space in (" ", "　")
+        )
+        return self.learn(
+            Term(spaced, Category.PERSON)
+            for spaced in spellings
+            if any(spaced in text for text in texts)
+        )
 
     def scan(self, texts: Sequence[str]) -> int:
         """Learn what the rules, fixed shapes and known names find in ``texts``.
@@ -268,15 +309,34 @@ class NameTable:
         present = self._present(text, version)
         if not present:
             return text
-        return self._pattern(present).sub(lambda m: self._written(m.group(0), present), text)
+        whole = self._written_whole(text, present, version)
+        return self._pattern(present).sub(lambda m: self._written(m.group(0), present, whole), text)
 
-    def _written(self, name: str, present: tuple[str, ...]) -> str:
+    def _written_whole(
+        self, text: str, present: tuple[str, ...], version: int | None
+    ) -> frozenset[str]:
+        """The full names in ``text`` that keep the one alias shared by their spellings.
+
+        Not where a half also stands outside them, as in ``諸星あかりと諸星さん``: two
+        aliases then show that the family name is the same.
+        """
+        last = self.version if version is None else version
+        linked = tuple(p for p in present if p in self._unsplit and self._unsplit[p] <= last)
+        if not linked:
+            return frozenset()
+        rest = self._pattern(linked).sub("\0", text)
+        alone = [p for p in present if p in rest and self._categories[p] == Category.PERSON]
+        return frozenset(name for name in linked if not any(half in name for half in alone))
+
+    def _written(self, name: str, present: tuple[str, ...], whole: frozenset[str]) -> str:
         """The alias of ``name``; of a full name, one alias for each half.
 
         ``Haruto Nishikigi`` next to ``Nishikigi`` then shares an alias with it, as
         two people of one family do in the original. Nobody is merged by a guess.
         """
         alias = self._known.get(name, name)
+        if name in whole:
+            return alias
         if self._categories.get(name) not in (Category.PERSON, Category.ORG):
             return alias
         halves = tuple(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import re
+from pathlib import Path
 
 import pytest
 
@@ -295,3 +296,69 @@ async def test_names_of_systems_are_found_by_the_words_before_them():
 async def test_a_piece_of_an_ordinary_word_is_not_a_name():
     _, (out,) = await sent("情シスに連絡", reported={"シス": "org"})
     assert out == "情シスに連絡"
+
+
+@pytest.mark.parametrize("separate", [False, True])
+@pytest.mark.parametrize("detected", [False, True])
+async def test_spacing_keeps_one_alias_number_for_an_unsplit_name(
+    separate: bool, detected: bool
+) -> None:
+    compact = "諸星あかり"
+    forms = [compact, "諸星 あかり", "諸星　あかり"]
+    reported = {name: "person" for name in (forms if detected else [compact])}
+    texts = forms if separate else ["、".join(forms)]
+    _, out = await sent(*texts, reported=reported)
+    rendered = "、".join(out).split("、")
+    assert re.fullmatch(r"person-\d+", rendered[0])
+    for alias in rendered[1:]:
+        assert re.fullmatch(rf"{rendered[0]}-alt\d+", alias)
+
+
+@pytest.mark.parametrize("space", [" ", "　"])
+async def test_spacing_preserves_known_family_and_given_aliases(space: str) -> None:
+    spaced = f"諸星{space}あかり"
+    _, (first, second, third) = await sent(
+        spaced, "諸星あかり", "諸星さん", reported={spaced: "person", "諸星あかり": "person"}
+    )
+    family, given = first.split(space)
+    assert second == family + given
+    assert third == family + "さん"
+
+
+async def test_spacing_survives_a_reload(tmp_path: Path) -> None:
+    detector = ListDetector({"諸星あかり": "person", "諸星 あかり": "person"})
+    conversation = make_conversation(detector, tmp_path)
+    await conversation.inspect(["諸星あかり"])
+    alias = conversation.render("諸星あかり")
+    await conversation.inspect(["諸星 あかり"])
+    spaced = conversation.render("諸星 あかり")
+
+    resumed = make_conversation(detector, tmp_path)
+    text = "諸星あかり、諸星 あかり、諸星　あかり"
+    await resumed.inspect([text])
+    rendered = resumed.render(text)
+    assert rendered == f"{alias}、{spaced}、{alias}-alt3"
+    assert resumed.names.restore(rendered) == text
+
+
+@pytest.mark.parametrize("sent_before", [False, True])
+async def test_a_family_name_on_its_own_is_still_recognised_in_both_spellings(
+    sent_before: bool,
+) -> None:
+    names = ["諸星あかり", "諸星 あかり", "諸星 健太"]
+    text = "諸星あかり、諸星 あかり、諸星 健太、諸星さん"
+    earlier = names[:2] if sent_before else []
+    conversation = make_conversation(ListDetector(dict.fromkeys(names, "person")))
+    out = []
+    for message in [*earlier, text]:
+        await conversation.inspect([message])
+        out.append(conversation.render(message))
+    compact, spaced, other, alone = out[-1].split("、")
+    family, given = spaced.split(" ")
+    assert compact == family + given
+    assert other.split(" ")[0] == family
+    assert alone == family + "さん"
+    assert conversation.names.restore(out[-1]) == text
+    # What was sent before is still written the way it was sent, with one number.
+    assert all(re.fullmatch(r"person-001(-alt2)?", alias) for alias in out[:-1])
+    assert [conversation.render(name) for name in earlier] == out[:-1]
