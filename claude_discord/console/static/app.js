@@ -18,10 +18,10 @@ const I18N = {
     bp_title_default: "Default for new conversations", bp_note_thread: "Applies from the next turn of this conversation.",
     bp_note_default: "New conversations start with this; a conversation's own choice wins.", pause: "Pause", stop: "Stop", resume: "Resume", first: "First", later: "Later",
     single_key: "Single-key shortcuts",
-    freeze_list: "Pause list updates", thaw_list: "Resume list updates",
-    list_paused: "List updates paused", list_pending: "List updates paused. Updates waiting.",
     paused: "paused", pause_hint: "Stop this turn now and mark the thread paused; Resume carries on",
     stop_hint: "Stop this turn now", resume_hint: "Ask the agent to carry on from where it was paused",
+    freeze_list: "Pause list updates", thaw_list: "Resume list updates",
+    list_paused: "List updates paused", list_pending: "List updates paused. Updates waiting.",
     first_hint: "Start this one before the others waiting", later_hint: "Let the others waiting go first",
     paused_toast: "Paused", stopping: "Stopping…", resumed_toast: "Resumed",
     stop_transcript_not_saved: "The stop was accepted, but its transcript note was not saved. Check the bot log.",
@@ -79,10 +79,10 @@ const I18N = {
     bp_title_default: "新しい会話の既定", bp_note_thread: "この会話の次のターンから切り替わります。",
     bp_note_default: "新しく始める会話はこの設定で動きます。会話ごとに選んだものが優先されます。", pause: "一時停止", stop: "停止", resume: "再開", first: "先に", later: "後回し",
     single_key: "1文字のショートカット",
-    freeze_list: "一覧の自動更新を停止", thaw_list: "一覧の自動更新を再開",
-    list_paused: "一覧の自動更新を停止中", list_pending: "一覧の自動更新を停止中。未反映の更新があります。",
     paused: "一時停止中", pause_hint: "いまのターンを止めて一時停止の印を付けます。「再開」で続きから",
     stop_hint: "いまのターンを止めます", resume_hint: "止めたところから続けるようエージェントに頼みます",
+    freeze_list: "一覧の自動更新を停止", thaw_list: "一覧の自動更新を再開",
+    list_paused: "一覧の自動更新を停止中", list_pending: "一覧の自動更新を停止中。未反映の更新があります。",
     first_hint: "待っているほかのスレッドより先に始めます", later_hint: "待っているほかのスレッドを先にします",
     paused_toast: "一時停止しました", stopping: "停止中…", resumed_toast: "再開しました",
     stop_transcript_not_saved: "停止は受け付けられましたが、履歴メモを保存できませんでした。ボットログを確認してください。",
@@ -1799,19 +1799,19 @@ function wire() {
     state.pendingG = false;
     localStorage.setItem("singleKey", event.target.checked ? "on" : "off");
   };
-  syncListUpdates();
-  $("list-updates").onclick = () => {
-    listPaused = !listPaused;
-    listPending = false;
-    syncListUpdates();
-    if (!listPaused) { state.boardSig = ""; refresh(); }
-  };
   window.ConsoleQuickAsk.wire();
   $("social-settings").onclick = $("social-edit").onclick = window.ConsoleSocial.edit;
   $("capture-social").onchange = async e => {
     if (!e.target.checked) return;
     await window.ConsoleSocial.load();
     if (e.target.checked && !window.ConsoleSocial.targets().length) window.ConsoleSocial.edit();
+  };
+  syncListUpdates();
+  $("list-updates").onclick = () => {
+    listPaused = !listPaused;
+    listPending = false;
+    syncListUpdates();
+    if (!listPaused) { state.boardSig = ""; refresh(); }
   };
   window.ConsoleSocial.migrate();
   $("language-select").value = LANG;

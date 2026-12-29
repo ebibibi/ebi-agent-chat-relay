@@ -210,6 +210,14 @@ button.slash-now:hover { border-color: var(--accent); }
 .toast.clickable { cursor: pointer; border-color: var(--me); }
 .row .st { font-size: 15px; line-height: 20px; text-align: center; }
 .row .main { min-width: 0; }
+.row-heading { display: flex; align-items: start; }
+.row-heading .title, button.tw { padding: 0; border: 0; background: none; }
+.row-heading .title { flex: 1; text-align: start; }
+button.tw { flex: none; }
+@media (max-width: 900px) {
+  .nav:not(.open) { visibility: hidden; }
+}
+
 .row .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .meta { color: var(--dim); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px; }
 .row .side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 12px; color: var(--dim); white-space: nowrap; }
@@ -509,6 +517,11 @@ button.family-link:hover { color: var(--accent); border-color: var(--accent); }
 @media (max-width: 900px) { .family { max-height: 35%; } }
 
 /* Bulk selection is separate from the blue outline of the open conversation. */
+:is(input, textarea, select, button, summary, .btn, [role=button]) { min-width: 24px; min-height: 24px; }
+/* Keep the native checkmark compact. Its label takes the whole hit area. */
+.bulk-target { display: grid; place-items: center; cursor: pointer; }
+label:has(> input[type=checkbox]) { min-width: 24px; min-height: 24px; }
+label > input[type=checkbox] { min-width: 0; min-height: 0; width: 18px; height: 18px; }
 .row-select { display:flex; flex-direction:column; align-items:center; gap:3px; }
 .bulk-check { width:18px; height:18px; margin:0; cursor:pointer; accent-color:#e4bd72; }
 .row.bulk-selected { box-shadow:inset 5px 0 #e4bd72; background:#453b25; }
@@ -686,19 +699,9 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 .kanban-cards .card-actions .btn { padding: 2px 8px; font-size: 12px; }
 .kanban-group { display: flex; gap: 6px; border-left: 1px solid var(--line); padding-left: 10px; }
 
-.row-heading { display: flex; align-items: start; }
-.row-heading .title, button.tw { padding: 0; border: 0; background: none; }
-.row-heading .title { flex: 1; text-align: start; }
-button.tw { flex: none; }
-@media (max-width: 900px) {
-  .nav:not(.open) { visibility: hidden; }
-}
-
 /* Keep the quiet dividers between panels, but make control edges distinguishable. */
 :is(input, textarea, select, button, summary, .btn, [role=button]) {
   --line: #909bad;
-  min-width: 24px;
-  min-height: 24px;
 }
 select { background-color: var(--raise); border-color: var(--line); }
 ::placeholder { color: var(--dim); opacity: 1; }
@@ -712,8 +715,3 @@ input:is([type=checkbox], [type=radio]) { margin: 0; accent-color: var(--accent)
 }
 /* The ring on a scroll pane must stay inside its clipping parent. */
 .msgs:focus-visible { outline-offset: -3px !important; }
-
-/* Keep the native checkmark compact. Its label takes the whole hit area. */
-.bulk-target { display: grid; place-items: center; cursor: pointer; }
-label:has(> input[type=checkbox]) { min-width: 24px; min-height: 24px; }
-label > input[type=checkbox] { min-width: 0; min-height: 0; width: 18px; height: 18px; }
