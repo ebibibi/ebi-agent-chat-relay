@@ -527,6 +527,23 @@ def cmd_attention_backfill_console(args: argparse.Namespace) -> None:
     sys.exit(asyncio.run(_run_attention_backfill_console(args)))
 
 
+def cmd_anonymize(args: argparse.Namespace) -> None:
+    """Entry point for `ccdb anonymize install|status`."""
+    env_path = Path(args.env)
+    if env_path.exists():
+        from dotenv import load_dotenv
+
+        load_dotenv(env_path)
+    from claude_code_core.privacy import detector_setup
+
+    if args.action == "status":
+        sys.exit(0 if detector_setup.status(_print) else 1)
+    try:
+        detector_setup.install(_print)
+    except detector_setup.SetupError as exc:
+        _die(str(exc))
+
+
 # ---------------------------------------------------------------------------
 # main() — argument parsing
 # ---------------------------------------------------------------------------
@@ -618,9 +635,19 @@ def main() -> None:
         "--env", default=".env", metavar="PATH", help="Read CCDB_ATTENTION_* from this .env"
     )
 
+    anonymize = sub.add_parser(
+        "anonymize", help="Install or check the detector that anonymized conversations need"
+    )
+    anonymize.add_argument("action", choices=("install", "status"))
+    anonymize.add_argument(
+        "--env", default=".env", metavar="PATH", help="Read CCDB_ANONYMIZE_* from this .env"
+    )
+
     args = parser.parse_args()
 
-    if args.command == "attention-backfill":
+    if args.command == "anonymize":
+        cmd_anonymize(args)
+    elif args.command == "attention-backfill":
         cmd_attention_backfill(args)
     elif args.command == "attention-backfill-console":
         cmd_attention_backfill_console(args)

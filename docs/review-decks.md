@@ -82,6 +82,11 @@ below it on the path to the image is a symlink.
 - **Instruct** (the button or ↑): write an instruction about this card instead of a verdict.
 - **Undo** (the button, `Z` or Backspace): take back the last answer.
 - **Send so far**: go to the summary early; unanswered cards are listed as `unreviewed`.
+- **Withdraw**: drop the whole deck without answering. The thread is not told; its deck reads
+  `withdrawn`.
+
+Marking the thread done withdraws its open decks too. A thread with an open deck is not completed
+[automatically](auto-complete.md).
 
 The summary shows every answer and takes an optional instruction for the whole deck. Progress is
 kept in the browser, so closing the screen loses nothing. A deck is answered once: a second send

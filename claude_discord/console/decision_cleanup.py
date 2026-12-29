@@ -8,6 +8,7 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
+from .. import anonymize_policy
 from ..database.decision_repo import DecisionRequest, DecisionRequestRepository
 from ..timestamps import parse_timestamp
 
@@ -75,7 +76,8 @@ class DecisionReviewer:
                         if m.get("kind") in ("human", "agent")
                     ],
                 }
-                raw = await self.ask(_PROMPT + json.dumps(payload, ensure_ascii=False))
+                async with anonymize_policy.deciding_for(item):
+                    raw = await self.ask(_PROMPT + json.dumps(payload, ensure_ascii=False))
                 if raw is None or not raw.strip():
                     logger.warning(
                         "console: decision review returned no answer for thread %s; retrying later",

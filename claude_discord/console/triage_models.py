@@ -13,7 +13,6 @@ in a scratch directory, the prompt on stdin.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import os
@@ -25,12 +24,15 @@ from typing import Any
 
 from claude_code_core.runner import resolve_cli_argv
 
+from .. import anonymize_link
 from ..model_catalog import CODEX_LISTED_VISIBILITY, CODEX_MODELS_CACHE
-from .triage import ASK_TIMEOUT_SECONDS, ask_model, triage_env
+from .triage import ASK_TIMEOUT_SECONDS, ask_model, stop_process, triage_env
 
 logger = logging.getLogger(__name__)
 
 CLAUDE_TRIAGE_MODEL = "haiku"
+#: Reads a thread before it is closed (:mod:`.tidy`).
+CLAUDE_TIDY_MODEL = "sonnet"
 #: Words a Codex catalog uses for its cheap tier.
 _CHEAP = re.compile(r"\b(affordable|cheap|cheapest|efficient|fast|lite|mini|nano)\b", re.I)
 
@@ -76,6 +78,8 @@ async def ask_codex(
     command: str = "codex",
     model: str | None = None,
     timeout: float = ASK_TIMEOUT_SECONDS,
+    effort: str = "low",
+    env: Mapping[str, str] | None = None,
 ) -> str | None:
     """One ephemeral, read-only ``codex exec``; its final message, or None."""
     argv = resolve_cli_argv(command)
@@ -92,7 +96,7 @@ async def ask_codex(
         "--sandbox",
         "read-only",
         "-c",
-        'model_reasoning_effort="low"',
+        f'model_reasoning_effort="{effort}"',
         "-C",
         tempfile.gettempdir(),
     ]
@@ -100,13 +104,28 @@ async def ask_codex(
         args += ["-m", model]
     args.append("-")  # the prompt comes on stdin
     try:
+        async with anonymize_link.launching(
+            "codex", args, env={**triage_env(), **(env or {})}, cwd=tempfile.gettempdir()
+        ) as launch:
+            return await _codex_answer(launch, prompt, command, timeout)
+    except anonymize_link.AnonymizeUnavailableError as exc:
+        logger.info("console: a model call was not made: %s", exc)
+        return None
+
+
+async def _codex_answer(
+    launch: anonymize_link.Launch, prompt: str, command: str, timeout: float
+) -> str | None:
+    """Start *launch*, give it *prompt* and return its final message, or None on any failure."""
+    try:
         proc = await asyncio.create_subprocess_exec(
-            *args,
+            *launch.argv,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env=triage_env(),
-            cwd=tempfile.gettempdir(),
+            env=launch.env,
+            cwd=launch.cwd,
+            start_new_session=True,
         )
     except (OSError, ValueError) as exc:
         logger.warning("console triage: could not start %s: %s", command, exc)
@@ -114,9 +133,7 @@ async def ask_codex(
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(prompt.encode()), timeout)
     except TimeoutError:
-        with contextlib.suppress(ProcessLookupError):
-            proc.kill()
-        await proc.communicate()
+        await stop_process(proc)
         logger.warning("console triage: Codex did not answer in %ss", timeout)
         return None
     if proc.returncode != 0:

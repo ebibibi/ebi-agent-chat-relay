@@ -6,7 +6,10 @@ window.ConsoleBoardLive = (() => {
   let sequence = 0;
   const lang = (ja, en) => (document.documentElement.lang === "ja" ? ja : en);
   const paste = () => window.ConsolePaste;
-  const current = (slug) => state.view === window.ConsoleBoards.keyOf(slug) && $("page-board").querySelector(".pb-inner");
+  // The Secretary home draws the goals that need the person with the Goals board's own actions.
+  const atHome = (slug) => slug === "goals-preview" && state.view === window.ConsoleSecretary.VIEW;
+  const current = (slug) => atHome(slug) || (state.view === window.ConsoleBoards.keyOf(slug) && $("page-board").querySelector(".pb-inner"));
+  const reload = (slug) => (atHome(slug) ? window.ConsoleSecretaryQuick.reloadAttention() : ConsoleBoards.reload());
   const byThread = (id) => state.items.find((i) => i.thread_id === id);
   const button = (text, run, cls = "btn") =>
     h("button", {
@@ -40,7 +43,7 @@ window.ConsoleBoardLive = (() => {
       method: "POST",
       body: { title, note: prepared.text, files: prepared.files, start: true },
     });
-    toast(data.start_error || (data.item.thread_id ? T.started : T.captured));
+    toast(window.ConsoleAnonymize?.refused(data) || data.start_error || (data.item.thread_id ? T.started : T.captured));
     await refresh();
   }
 
@@ -118,7 +121,7 @@ window.ConsoleBoardLive = (() => {
   function effects(slug, list) {
     for (const e of list) {
       if (!current(slug)) return;
-      if (e.type === "reload") ConsoleBoards.reload();
+      if (e.type === "reload") reload(slug);
       if (e.type === "open") open(slug, e);
       if (e.type === "panel") showSections(slug, [{ id: "result", widgets: e.widgets }]);
       if (e.type === "confirm" && confirm(e.text + "\n" + e.action.label))
@@ -192,7 +195,7 @@ window.ConsoleBoardLive = (() => {
       return true;
     } catch (err) {
       if (err.status !== 409) throw err;
-      ConsoleBoards.reload();
+      reload(slug);
       if (values && a.form) throw err;
       toast(lang("内容が変わりました。再確認してください", "Changed. Review the latest version."));
     }
@@ -418,6 +421,7 @@ window.ConsoleBoardLive = (() => {
         };
       }
       if (w.type === "threads") {
+        if (w.ids.length) window.ConsoleBoards.needHistory();
         const items = w.ids.map(byThread).filter(Boolean);
         const parents = new Set(items.map((i) => i.id));
         const children = state.items.filter(i => parents.has(i.parent_id));

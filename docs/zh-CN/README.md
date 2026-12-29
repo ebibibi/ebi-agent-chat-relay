@@ -14,6 +14,17 @@
 
 <sub>本 README 中的截图使用虚构示例数据。可运行 [`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs) 重新生成。</sub>
 
+## [6.1](../releases/v6.1.0.md) 新功能
+
+**你想用最好的模型处理客户的资料，但客户的名称不能离开你的电脑。** 为一个上下文开启一次 🛡️ 匿名化即可。此后在其中进行的每个 Claude Code 对话，都会先在你的电脑上替换名称，再把内容发送给模型，并在答复中还原。
+
+![已开启匿名化的对话：标题栏显示状态和原因，Console 中显示真实名称](../images/guide/en/anonymize-conversation.png)
+
+- **不只是你输入的消息。** 代理读取的文件、命令输出和工具参数也包括在内。你的文件、命令和 Console 中仍是真实名称。
+- **在你的 CPU 上运行。** 不需要 GPU，也不需要其他服务。用 `ccdb anonymize install` 安装一次检测器即可（约 3 GB）。
+- **每个上下文可选 On、Off 或 Inherit。** 发送前就能看到状态和原因。如果无法运行，则不会发送任何内容。[指南](../anonymize-contexts.md)。
+- **了解局限。** 检测可能漏掉名称，因此请把你知道的名称加入词典。这些对话中不能使用图片、PDF 文件、网页搜索、MCP 服务器和其他后端；对 Codex 的支持计划在 6.2 中推出。[它不能保护什么](../anonymization.md#what-it-does-not-protect-1)。
+
 ## [6.0](../releases/v6.0.0.md) 新功能
 
 **你今天完成了二十个线程。其中有多少让你离重要的事更近了？** 有了代理，做很多事变得很容易，其中也包括不会通向你在意之处的工作。用 [Goals](goals.md) 写下你希望在六个月后、几年后或一生中实现的状态，并检查每天的工作是否在朝它前进。单个任务不需要目标。
@@ -21,10 +32,13 @@
 ![Goals：过去 7 天和 30 天中服务于目标的对话占比，以及每个目标的项目、里程碑和下一步行动](../images/guide/en/goals-activity.png)
 
 - **🧭 无需插件即可使用目标。** 保存目标和完成条件，然后选择 **Plan with AI** 或 **💬 Talk to AI**。从目标发起的对话会一直与它关联。不需要插件或外部调度器。[仅用 Console 开始](goals.md#仅用-console-开始)。
+- **看清哪些目标现在需要你处理。** Goals 画面和 Secretary 主页最多显示三个停滞、已过日期或缺少内容的目标，并为每个目标给出原因和一个下一步。它们由固定规则找出，不使用 AI。[工作原理](goals.md#查看现在需要你处理的目标)。
+- **🧭 花时间审视自己的目标。** 在安静的画面中与 AI 一起重新思考目标本身。它一次只问一个问题，并且被要求不启动任何其他工作。[工作原理](goals.md#花时间审视自己的目标)。
 - **看清注意力花在了哪里。** 连接目标笔记（例如可选的 [Ebi Workspace](../console.md#optional-ebi-workspace) 提供的笔记），即可把对话归到各目标下，查看 7 天和 30 天占比，并发现完全没有得到关注的目标。**Review goals with AI** 会建议本周专注或放下哪些事项。由你决定。
 - **⚙️ 内置定时任务。** 打开 **Automation**，运行一次或每天运行[目标一致性检查](../routines.md)。它不调用任何模型。运维人员可以注册受信任的任务；你可以运行、暂停、查看历史并重试。[指南](guide/automation.md#console-中的内置定时任务)。
 - **📣 按平台设置社交发布目标。** 为每个平台选择一种语言或在一条帖子中使用两种语言，并添加你自己的指示。[指南](guide/features.md#通过快速记录发布到社交网络)。
 - **ℹ️ About this Console** 显示正在运行的版本、发布说明、指南和问题反馈表单。
+  其中的 **⏱ Load times** 显示打开控制台需要多长时间，以及哪些 API 路由较慢。[指南](../console.md#how-long-the-console-takes)。
 
 从 5.x 升级？请阅读[升级和回滚步骤](../releases/v6.0.0.md#upgrade-from-5x)。
 
@@ -48,7 +62,7 @@
 
 同时运行多个代理并不难，难的是跟进它们。控制台首先回答一个问题：**“我现在该做什么？”**
 
-- **Workspace 目标** — 在与 Focus 共用的输入框中填写请求。选择目标即可将任务与之关联。勾选 **AI starts right away** 可在提交时立即开始工作，不勾选则保存为待办事项。在侧边栏选择 **Social destinations**，或点击 **Post to social networks** 旁的齿轮。可为每个平台选择一种语言，或在一条帖子中使用两种语言（例如 **English → Japanese**），并用 ✏️ 添加你自己的指示。当前浏览器会保存这些设置。为本次请求勾选发布选项，并在提交前确认原文、附件数量、发布平台、语言和指示。开始工作时，代理会通过已有的集成发布内容。请在线程中查看结果。在 **Goals and outcomes** 中，直接在每个目标的成功标准下回答决策卡。在维度筛选器选择 **All**，即可在 **Unlinked decisions** 查看未关联目标的工作。在 **Goal tree** 中，在 **AI review and next steps** 下选择 **Reconcile all goals**。确认后即可更新所有目标的进度和任务，包括被筛选条件隐藏的目标。选择 **Review goals with AI** 并确认，使用常规 AI 配额开始对话。代理会回顾近期工作，建议优先或推迟哪些事项，修改目标笔记前会征求同意。看板会显示带日期的报告和对话链接。修改目标笔记会隐藏上一份跨项目报告。开启每日回顾后，还会展示最近最多三份日报。展开 **Dates and focus** 可根据日期和已记录的重点查看最多两个活跃目标，无需调用 AI。打开目标即可查看完成标准、截止日期、里程碑和关联的 Workspace 任务。可打开任务线程、委派任务、勾选完成或新增任务。笔记中列出的仪表板会显示为链接。7 天和 30 天的统计显示关联目标的线程占比，不代表耗时或完成进度。
+- **Workspace 目标** — 在与 Focus 共用的输入框中填写请求。选择目标即可将任务与之关联。勾选 **AI starts right away** 可在提交时立即开始工作，不勾选则保存为待办事项。在侧边栏选择 **Social destinations**，或点击 **Post to social networks** 旁的齿轮。可为每个平台选择一种语言，或在一条帖子中使用两种语言（例如 **English → Japanese**），并用 ✏️ 添加你自己的指示。控制台会记住这些设置，在每台设备上都能沿用。为本次请求勾选发布选项，并在提交前确认原文、附件数量、发布平台、语言和指示。开始工作时，代理会通过已有的集成发布内容。请在线程中查看结果。在 **Goals and outcomes** 中，直接在每个目标的成功标准下回答决策卡。在维度筛选器选择 **All**，即可在 **Unlinked decisions** 查看未关联目标的工作。在 **Goal tree** 中，在 **AI review and next steps** 下选择 **Reconcile all goals**。确认后即可更新所有目标的进度和任务，包括被筛选条件隐藏的目标。选择 **Review goals with AI** 并确认，使用常规 AI 配额开始对话。代理会回顾近期工作，建议优先或推迟哪些事项，修改目标笔记前会征求同意。看板会显示带日期的报告和对话链接。修改目标笔记会隐藏上一份跨项目报告。开启每日回顾后，还会展示最近最多三份日报。展开 **Dates and focus** 可根据日期和已记录的重点查看最多两个活跃目标，无需调用 AI。打开目标即可查看完成标准、截止日期、里程碑和关联的 Workspace 任务。可打开任务线程、委派任务、勾选完成或新增任务。笔记中列出的仪表板会显示为链接。7 天和 30 天的统计显示关联目标的线程占比，不代表耗时或完成进度。
 - **Focus 视图** — 低成本模型无需工具即可读取有新动态的线程，填写优先级、截止日期、下一步及是否限制地点（📍办公室、家里）。下一步置顶，手动设置始终优先。
 - **专注模式** — 🎯 全屏查看一个线程，或 🔁 依次处理所有需要你的线程，发送后自动打开下一条。每项都有预计耗时（⚡ 快速 / ⏱ 短时 / 🧘 深度），只有五分钟也能先处理快的。
 - **弹出窗口** — 🪟 将线程留在独立窗口（例如副屏），主控制台继续处理其他工作。独立窗口同样支持流式接收和发送。
@@ -57,8 +71,12 @@
 - **就地操作** — 带附件回复，内嵌预览图片、Markdown、HTML、CSV 和日志，自动补全斜杠命令和技能，⏸ 暂停、■ 停止和 ▶ 恢复工作。
 - **提前掌握成本** — 页眉显示 Claude 和 Codex 的 5 小时及每周配额，每个线程显示上下文窗口占用率（🧠 41%）。
 - **随手记录任务** — 写下任务，代理立即在控制台管理的对话里开始工作，无需聊天应用。
-- **搜索、分享、批量完成** — 搜索对话内容、复制线程链接、一次完成多个线程（完成父线程也会完成子线程）。
+- **搜索、分享、批量完成** — 搜索对话内容、复制线程链接、一次完成多个线程（完成父线程也会完成子线程）；也可以全屏[逐个确认](../console.md#confirming-completion-candidates-one-by-one)代理认为已完成的工作，用按键或滑动操作。还可以[让 AI 检查](../console.md#letting-the-ai-check-and-complete)已停止的线程和完成候选：它会完成没有遗留事项的线程，并说明其余线程还剩什么。
 - **[看板页面](../console-pages.md#board-pages-development-preview)** — 打开 **🧪 Development preview → 🧩 Board pages**，查看代理或脚本通过 `PUT /api/pages/{slug}/board` 以 JSON 发布的数字、树状图、文本与链接。
+- **[Kanban 布局](../console.md#kanban-layout-development-preview)** — 打开 **🧪 Development preview → Kanban**，按状态、分区、项目或目标分列查看工作列表，并直接在卡片上完成工作或设置稍后提醒。
+- **[手机紧凑页眉](../console.md#compact-phone-header-development-preview)** — 打开 **🧪 Development preview → 📱 Compact phone header**，让列表在手机屏幕上占用更多空间。
+- **[Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — 打开 **🧪 Development preview → Ask AI**，然后按 **Alt+Q**，无需新建线程即可提出简短问题。
+- **[draw.io 图表](../drawio.md)** — 连接你自行托管的 draw.io 编辑器，即可在控制台中编辑 `.drawio` 文件，并让线程中的 AI 进行修改（开发预览）。
 
 <img src="../images/readme/console-mobile.png" alt="手机上的控制台" width="260" align="right">
 
@@ -207,7 +225,7 @@ uv run ccdb start
 
 [![Star History Chart](https://api.star-history.com/svg?repos=ebibibi/ebi-agent-chat-relay&type=Date)](https://star-history.com/#ebibibi/ebi-agent-chat-relay&Date)
 
-*项目曾名 Claude Code Discord Bridge，后改为 Claude & Codex Discord Bridge，详见 [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)。兼容标识仍为 `claude-code-discord-bridge` 包名和 `ccdb` 命令。发布记录：[v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md)。*
+*项目曾名 Claude Code Discord Bridge，后改为 Claude & Codex Discord Bridge，详见 [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)。兼容标识仍为 `claude-code-discord-bridge` 包名和 `ccdb` 命令。发布记录：[v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md)。*
 
 > **免责声明：** 本项目与 Anthropic 或 OpenAI 无隶属或官方关联，也未获其认可。“Claude”和“Claude Code”是 Anthropic, PBC 的商标，“OpenAI”、“Codex”和“ChatGPT”是 OpenAI 的商标。本项目是对接 Claude Code CLI 和 OpenAI Codex CLI 的独立开源工具。
 

@@ -109,7 +109,9 @@ test('social posting needs a selected network and explicit confirmation for each
   assert.equal(f.elements['capture-social'].checked,true);
   f.ctx.window.confirm=()=>true;
   f.ctx.autostart=()=>false;
-  const promise=f.ctx.capture('task'); f.release();
+  const promise=f.ctx.capture('task');
+  await new Promise(setImmediate); // It first waits for the shared settings.
+  f.release();
   assert.equal(await promise,true);
   assert.match(f.bodies[0].title,/only to X, Threads/);
   assert.ok(f.bodies[0].note.endsWith('\ntask'));
@@ -152,4 +154,74 @@ test('every network with languages and instructions fits the server limits',asyn
     assert.match(note,/message\.txt/);
     assert.deepEqual(Array.from(files),['u']);
   }
+});
+
+// One server shared by several browsers, each with its own localStorage.
+function socialBrowser(server, stored={}) {
+  const toasts=[], ctx={window:{},LANG:'en',T:{},toast:text=>toasts.push(text),console:{warn(){}},
+    localStorage:{getItem:key=>stored[key] ?? null,setItem:(key,value)=>{stored[key]=String(value);}},
+    api:async(path,{method='GET',body}={})=>{
+      assert.equal(path,'/defaults/social');
+      server.calls=(server.calls || 0)+1;
+      if (server.error) throw Object.assign(new Error('failed'),{status:server.error});
+      if (method==='POST') server.networks=JSON.parse(JSON.stringify(body.networks));
+      return {networks:server.networks ?? null};
+    }};
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync('claude_discord/console/static/social.js','utf8'),ctx);
+  return {social:ctx.window.ConsoleSocial,stored,toasts};
+}
+
+test('choices saved in one browser are used in another',async()=>{
+  const server={};
+  const pc=socialBrowser(server,{socialTargets:'X,LinkedIn','socialLanguage:LinkedIn':'en+ja','socialNote:LinkedIn':'divider'});
+  await pc.social.migrate();
+  const phone=socialBrowser(server);
+  await phone.social.load();
+  assert.deepEqual(Array.from(phone.social.targets()),['X','LinkedIn']);
+  assert.equal(phone.social.confirmText(0),pc.social.confirmText(0));
+  assert.match(phone.social.confirmText(0),/divider/);
+});
+
+test('choices already on the server win over a browser that never shared its own',async()=>{
+  const server={networks:[{name:'X',on:true,language:'ja',note:''}]};
+  const old=socialBrowser(server,{socialTargets:'Discord','socialNote:X':'old'});
+  await old.social.migrate();
+  assert.deepEqual(Array.from(old.social.targets()),['X']);
+  assert.doesNotMatch(old.social.confirmText(0),/old/);
+  assert.equal(server.networks[0].name,'X');
+});
+
+test('start-up asks the server only when this browser has unshared choices',async()=>{
+  const server={};
+  await socialBrowser(server).social.migrate();
+  assert.equal(server.calls,undefined);
+  const pc=socialBrowser(server,{socialTargets:'X'});
+  await pc.social.migrate();
+  const calls=server.calls;
+  await pc.social.migrate();
+  assert.equal(server.calls,calls);
+});
+
+test('a save the server missed is kept, reported and shared on the next load',async()=>{
+  const server={networks:[{name:'Discord',on:true,language:'',note:''}],error:500};
+  const f=socialBrowser(server,{socialTargets:'X'});
+  await f.social.share();
+  assert.equal(f.toasts.length,1);
+  await f.social.load();
+  assert.deepEqual(Array.from(f.social.targets()),['X']);
+  server.error=0;
+  await f.social.load();
+  assert.deepEqual(Array.from(f.social.targets()),['X']);
+  assert.ok(server.networks.find(n=>n.name==='X').on);
+  assert.equal(server.networks.find(n=>n.name==='Discord').on,false);
+});
+
+test('a capture waits for the shared choices before it asks for confirmation',async()=>{
+  const settings={}, f=setupSocial(settings,'en');
+  f.ctx.window.ConsoleSocial.ready=async()=>{settings.socialTargets='Threads';};
+  let message;
+  f.ctx.window.confirm=text=>{message=text; return false;};
+  assert.equal(await f.ctx.capture('task'),false);
+  assert.match(message,/- Threads: Original/);
 });

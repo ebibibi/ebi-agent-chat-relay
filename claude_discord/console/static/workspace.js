@@ -37,7 +37,7 @@ window.ConsoleWorkspace = (() => {
         text:`${e.kind==='project'?'📁':'🗂️'} ${e.path}`})));
   }
   function choose(path) {
-    chosen=path; capturePicker();
+    chosen=path; capturePicker(); window.ConsoleAnonymize?.look();
   }
   function capturePicker() {
     let box=document.getElementById("workspace-capture");
@@ -86,15 +86,16 @@ window.ConsoleWorkspace = (() => {
     const l=L();
     const old=panel.querySelector(".ws-content")?.scrollTop || 0;
     const menu=h("div",{class:"ws-entries"},...data.entries.map(e=>button(
-      `${e.kind==='project'?'📁':'🗂️'} ${e.path}`,
+      `${window.ConsoleAnonymize?.mark(e.path) || ''}${e.kind==='project'?'📁':'🗂️'} ${e.path}`,
       ()=>{browsing=e.path;draw();},`ws-entry${e.path===browsing?' on':''}`)));
     const content=h("div",{class:"ws-content"});
     const selected=entry();
     if (selected) {
       content.append(h("h2",{text:selected.path}),h("p",{class:"dim",text:l[selected.kind]}),
+        window.ConsoleAnonymize?.scope(selected.path,draw)||"",
         button(l.use,()=>{choose(selected.path);hide();$("capture-input").focus();}),
         button(l.overview,()=>{hide();window.ConsoleNotes.open(`02_Contexts/${selected.path}/${selected.kind==="project"?"overview.md":"AGENTS.md"}`);}),
-        selected.kind==="project"?button("status.md",()=>{hide();window.ConsoleNotes.open(`02_Contexts/${selected.path}/status.md`);}):null,
+        selected.kind==="project"?button("status.md",()=>{hide();window.ConsoleNotes.open(`02_Contexts/${selected.path}/status.md`);}):"",
         h("h3",{text:l.tasks}));
       const list=h("div",{class:"ws-tasks"});
       for(const task of selected.tasks) list.append(taskRow(selected,task));

@@ -311,6 +311,30 @@ async def spawn_child(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "parity child task" in turn.prompt
 
 
+async def deferred_start(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first reply to an ``auto_start: false`` spawn reaches the agent with the first post."""
+    async with _control_plane(rig) as (client, _):
+        response = await client.post(
+            "/api/spawn",
+            json={
+                "prompt": "parity report: three builds failed",
+                "thread_name": "parity deferred",
+                "channel_id": rig.parent_id,
+                "auto_start": False,
+            },
+        )
+        body = await response.text()
+        assert response.status == 201, f"/api/spawn failed: {response.status} {body}"
+        key = int((await response.json())["thread_id"])
+        await rig.drain()
+        assert not rig.turns, "the agent started before anybody replied"
+
+    await rig.reply(key, "please fix the second one")
+    turn = _only_turn(rig, key)
+    assert "please fix the second one" in turn.prompt
+    assert "three builds failed" in turn.prompt, "the agent never saw what the reply is about"
+
+
 async def _shown(rig: ParityRig, key: int) -> str:
     """Everything a person sees of the conversation: its name and its messages."""
     return "\n".join([(await rig.title(key)) or "", *await rig.visible_text(key)])
@@ -368,6 +392,7 @@ SCENARIOS: dict[str, Scenario] = {
     "scheduled_notification": scheduled_notification,
     "relay_message": relay_message,
     "spawn_child": spawn_child,
+    "deferred_start": deferred_start,
     "outcome_markers": outcome_markers,
     "complete_archive": complete_archive,
     "collision_notice": collision_notice,

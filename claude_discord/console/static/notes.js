@@ -20,10 +20,12 @@ window.ConsoleNotes = (() => {
     back: "← 戻る", forward: "進む →", close: "閉じる", backlinks: "🔗 このノートへのリンク", none: "なし",
     loading: "読み込み中…", missing: "ノートが見つかりません（存在しないか、表示しない設定です）", unresolved: "リンク先のノートがありません",
     properties: "プロパティ", ambiguous: "同名のノートが複数あります", copy: "パスをコピー", copied: "パスをコピーしました", edit: "✏️ 編集",
+    updated: (n) => `✨ 更新された所 ${n} か所を見る`,
   } : {
     back: "← Back", forward: "Forward →", close: "Close", backlinks: "🔗 Linked from", none: "None",
     loading: "Loading…", missing: "Note not found (missing, or hidden by your settings)", unresolved: "No note with that name",
     properties: "Properties", ambiguous: "Several notes share this name", copy: "Copy path", copied: "Path copied", edit: "✏️ Edit",
+    updated: (n) => `✨ Show the ${n} updated part${n === 1 ? "" : "s"}`,
   };
 
   // -- libraries ------------------------------------------------------------------------
@@ -139,6 +141,11 @@ window.ConsoleNotes = (() => {
       if (embed && resolved && /\.md$/i.test(resolved)) {
         return `<div class="note-embed" data-embed="${esc(resolved)}"></div>`;
       }
+      if (window.ConsoleDrawio?.enabled() && /\.drawio$/i.test(target)) {
+        const base = current?.path.split("/").slice(0, -1) || [];
+        const diagram = resolved || (target.includes("/") ? target : [...base, target].join("/"));
+        return `<a href="${esc(noteHref(diagram))}">${esc(label)}</a>`;
+      }
       const cls = resolved ? "wikilink" : "wikilink unresolved";
       const href = resolved ? noteHref(resolved) : "#";
       const heading = left.includes("#") ? ` data-heading="${esc(left.split("#")[1])}"` : "";
@@ -249,20 +256,26 @@ window.ConsoleNotes = (() => {
       h("span", { class: i === parts.length - 1 ? "note-crumb last" : "note-crumb dim", text: i === parts.length - 1 ? p.replace(/\.md$/, "") : `${p} / ` })));
   }
 
+  // The head and the note are replaced; the conversation beside the note (noteask.js) is not,
+  // so what is being typed there keeps its text and its focus.
   function frame(path, ...content) {
     const l = L();
-    ensurePanel().replaceChildren(h("div", { class: "note-shell" },
-      h("header", { class: "note-head" },
-        h("button", { type: "button", class: "btn", text: l.back, onclick: () => history.back() }),
-        h("button", { type: "button", class: "btn", text: l.forward, onclick: () => history.forward() }),
-        crumbs(path),
-        h("button", { type: "button", class: "btn ghost", text: l.copy, onclick: async () => {
-          try { await navigator.clipboard.writeText(path); toast(l.copied); } catch (err) { toast(err.message); }
-        } }),
-        current && current.path === path && !editing ? h("button", { type: "button", class: "btn note-edit-btn", text: l.edit, onclick: edit }) : null,
-        current && current.path === path && window.ConsoleNoteAsk ? window.ConsoleNoteAsk.button({ ask }) : null,
-        h("button", { type: "button", class: "btn", text: l.close, onclick: close })),
-      h("article", { class: "note-body md", tabindex: "-1" }, ...content)));
+    const head = h("header", { class: "note-head" },
+      h("button", { type: "button", class: "btn", text: l.back, onclick: () => history.back() }),
+      h("button", { type: "button", class: "btn", text: l.forward, onclick: () => history.forward() }),
+      crumbs(path),
+      h("button", { type: "button", class: "btn ghost", text: l.copy, onclick: async () => {
+        try { await navigator.clipboard.writeText(path); toast(l.copied); } catch (err) { toast(err.message); }
+      } }),
+      current && current.path === path && !editing ? h("button", { type: "button", class: "btn note-edit-btn", text: l.edit, onclick: edit }) : null,
+      current && current.path === path && window.ConsoleNoteAsk ? window.ConsoleNoteAsk.button({ ask }) : null,
+      h("button", { type: "button", class: "btn", text: l.close, onclick: close }));
+    const article = h("article", { class: "note-body md", tabindex: "-1" }, ...content);
+    const shell = ensurePanel().querySelector(":scope > .note-shell");
+    if (shell) {
+      shell.querySelector(":scope > .note-head").replaceWith(head);
+      shell.querySelector(":scope > .note-main > .note-body").replaceWith(article);
+    } else panel.append(h("div", { class: "note-shell" }, head, h("div", { class: "note-main" }, article)));
     panel.hidden = false;
   }
 
@@ -280,48 +293,89 @@ window.ConsoleNotes = (() => {
       imageUrl,
       done: (saved) => {
         editing = null;
-        if (saved) cache(saved);
+        if (saved) { cache(saved); announce(); }
         show(note.path, saved || undefined);
       },
     });
   }
   const cache = (note) => { current = { ...current, ...note }; };
 
-  // Asking the AI about the open note (noteask.js). With unsaved edits the person saves
-  // first: the agent reads the file, so it must see what is on screen. An editor without
-  // changes is simply closed and the request box opens over the note.
-  let askAfterShow = false;
-  function ask() {
-    if (editing) {
-      if (editing.dirty && editing.dirty()) { toast(window.ConsoleNoteAsk.saveFirst()); return; }
-      askAfterShow = true;
-      editing.cancel();
-      return;
-    }
-    window.ConsoleNoteAsk.compose();
-  }
-  // The note changed on disk: show it again where the person was reading.
+  // Screens that list what the notes hold (secquick.js) read them again.
+  const announce = () => window.dispatchEvent(new CustomEvent("console-note-changed"));
+
+  // -- the conversation beside the note (noteask.js) ------------------------------------------
+  let askOnShow = false; // opened to talk about the note: show the pane once the note is there
+  function ask() { window.ConsoleNoteAsk.toggle({ about: targetText() }); }
+  const dirty = () => Boolean(editing && editing.dirty && editing.dirty());
+  // The note changed on disk: draw it again where the person was reading, with the updated
+  // parts marked. An editor on screen is left alone unless the person asked (show() confirms).
   async function reload() {
-    if (!current) return;
-    const scroller = panel && panel.querySelector(".note-body");
-    const top = scroller ? scroller.scrollTop : 0;
-    await show(current.path);
-    const again = panel && panel.querySelector(".note-body");
-    if (again) again.scrollTop = top;
+    const before = current;
+    if (!before) return;
+    if (editing) { await show(before.path); return; }
+    let note;
+    try { note = await api(`/workspace/note?path=${encodeURIComponent(before.path)}`); }
+    catch (err) { if (err.status === 404) await show(before.path); return; }
+    // Meanwhile the person left, or began to edit: the next poll decides again.
+    if (current !== before || editing || decodeHash() !== before.path) return;
+    const changes = window.ConsoleNoteChanges.track(before.text, note.text);
+    if (target) target = { ...target, line: changes.map(target.line) };
+    const top = panel.querySelector(".note-body").scrollTop;
+    const body = present(note);
+    markChanges(body, changes.lines);
+    panel.querySelector(".note-body").scrollTop = top;
+    announce();
   }
-  const askContext = { ask, reload, editing: () => Boolean(editing) };
+  const askContext = { ask, reload, dirty, editing: () => Boolean(editing),
+    stopEditing: () => { if (editing && editing.cancel) editing.cancel(); },
+    host: () => panel.querySelector(".note-main"),
+    paneChanged: (open) => {
+      panel.classList.toggle("with-ask", open);
+      const button = panel.querySelector(".note-ask-btn");
+      if (button) { button.classList.toggle("on", open); button.setAttribute("aria-pressed", open ? "true" : "false"); }
+    },
+    showTarget: () => panel.querySelector(".note-target")?.scrollIntoView({ block: "center" }),
+    plain };
+
+  // A task line as a person reads it: no list marker, checkbox, hidden marks or link brackets.
+  function plain(line) {
+    return String(line).replace(/<!--.*?-->/g, "").replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "")
+      .replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g, "$2").replace(/\*\*|`/g, "").trim();
+  }
+
+  // The caller's line number can be older than the file: *text* (the task it means) decides.
+  function findTarget(note) {
+    if (!target || target.found) return;
+    const lines = note.text.split("\n");
+    if (target.text && !(lines[target.line - 1] || "").includes(target.text)) {
+      const at = lines.findIndex((line) => line.includes(target.text));
+      if (at < 0) { target = null; return; }
+      target = { ...target, line: at + 1 };
+    }
+    target = { ...target, found: true };
+  }
+  const targetText = () => (target && current ? (current.text.split("\n")[target.line - 1] || "").trim() || null : null);
 
   // Mark the block that holds the asked-for line. The note itself still opens at its beginning.
   function showTarget(body) {
-    if (!target) return;
-    const blocks = [...body.querySelectorAll("[data-line]")].filter((el) => Number(el.dataset.line) <= target.line);
-    const block = blocks.reduce((best, el) => (best && Number(best.dataset.line) > Number(el.dataset.line) ? best : el), null);
-    if (!block) return;
-    block.classList.add("note-target");
+    if (target) window.ConsoleNoteChanges.blockAt(body, target.line)?.classList.add("note-target");
+  }
+
+  // Mark what an update changed, and offer to go through it: the person's place is not moved.
+  function markChanges(body, lines) {
+    const blocks = [...new Set(lines.map((line) => window.ConsoleNoteChanges.blockAt(body, line)).filter(Boolean))];
+    if (!blocks.length) return;
+    for (const block of blocks) block.classList.add("note-changed");
+    let next = 0;
+    panel.querySelector(".note-body").append(h("button", { type: "button", class: "btn primary note-changes",
+      text: L().updated(blocks.length), onclick: () => {
+        blocks[next % blocks.length].scrollIntoView({ block: "center" });
+        next += 1;
+      } }));
   }
 
   async function show(path, known) {
-    if (editing && editing.dirty && editing.dirty() && !confirm(ja() ? "保存していない変更があります。破棄しますか？" : "Discard unsaved changes?")) return;
+    if (dirty() && !confirm(ja() ? "保存していない変更があります。破棄しますか？" : "Discard unsaved changes?")) return;
     editing = null;
     if (target && target.path !== path) target = null;
     frame(path, h("p", { class: "dim", text: L().loading }));
@@ -330,22 +384,29 @@ window.ConsoleNotes = (() => {
       // A saved note comes back without resolved links; keep the ones already known.
       const note = fetched || { links: (current && current.links) || {}, ...known };
       if (decodeHash() !== path) return; // navigated on meanwhile
-      current = note;
-      const body = h("div", { class: "note-content" });
-      body.append(render(note.text));
-      const back = h("div", { class: "note-backlinks" }, h("h3", { text: L().backlinks }), h("p", { class: "dim", text: L().loading }));
-      frame(note.path, body, back);
-      panel.querySelector(".note-body").focus();
-      showTarget(body);
-      if (window.ConsoleNoteAsk) {
-        window.ConsoleNoteAsk.attach(note, panel.querySelector(".note-body"), askContext);
-        if (askAfterShow) { askAfterShow = false; window.ConsoleNoteAsk.compose(); }
-      }
-      fillEmbeds(body);
-      fillBacklinks(note.path, back);
+      findTarget(note);
+      present(note);
+      if (askOnShow && window.ConsoleNoteAsk) window.ConsoleNoteAsk.open({ item: "", about: targetText() });
+      askOnShow = false;
     } catch {
       if (decodeHash() === path) frame(path, h("p", { text: L().missing }));
     }
+  }
+
+  // Draw *note*, which is loaded; returns its rendered content.
+  function present(note) {
+    current = note;
+    const body = h("div", { class: "note-content" });
+    body.append(render(note.text));
+    const back = h("div", { class: "note-backlinks" }, h("h3", { text: L().backlinks }), h("p", { class: "dim", text: L().loading }));
+    const talking = document.activeElement?.closest(".note-ask-pane");
+    frame(note.path, body, back);
+    if (!talking) panel.querySelector(".note-body").focus();
+    showTarget(body);
+    if (window.ConsoleNoteAsk) window.ConsoleNoteAsk.attach(note, panel.querySelector(".note-body"), askContext);
+    fillEmbeds(body);
+    fillBacklinks(note.path, back);
+    return body;
   }
 
   async function fillEmbeds(body) {
@@ -378,7 +439,7 @@ window.ConsoleNotes = (() => {
     if (a.classList.contains("unresolved")) { event.preventDefault(); toast(L().unresolved); return; }
     const href = a.getAttribute("href") || "";
     // A plain Markdown link to another note: [text](other.md), relative to this note.
-    if (!href.startsWith("#") && !/^[a-z]+:/i.test(href) && /\.md(#.*)?$/i.test(href) && current) {
+    if (!href.startsWith("#") && !/^[a-z]+:/i.test(href) && (/\.md(#.*)?$/i.test(href) || (window.ConsoleDrawio?.enabled() && /\.drawio$/i.test(href))) && current) {
       event.preventDefault();
       const base = current.path.split("/").slice(0, -1);
       for (const part of decodeURIComponent(href.split("#")[0]).split("/")) {
@@ -396,6 +457,7 @@ window.ConsoleNotes = (() => {
   const WIKILINK = /\[\[([^\[\]\n]+?)\]\]/g;
   async function openLink(raw) {
     const target = raw.split("|")[0].split("#")[0].trim();
+    if (/\.drawio$/i.test(target) && window.ConsoleDrawio?.enabled()) return open(target);
     try {
       const found = await api(`/workspace/resolve?link=${encodeURIComponent(target)}`);
       open(found.path);
@@ -442,8 +504,15 @@ window.ConsoleNotes = (() => {
     try { return location.hash.slice(PREFIX.length).split("/").map(decodeURIComponent).join("/"); }
     catch { return null; }
   }
-  function open(path, line = null) {
-    target = line ? { path, line } : null;
+  // *line*: marked in the note; *text*: what that line says, when the number may be old;
+  // *talk*: show the conversation with the AI beside the note at once.
+  function open(path, line = null, { text = "", talk = false } = {}) {
+    if (/\.drawio$/i.test(path) && window.ConsoleDrawio?.enabled()) {
+      window.ConsoleDrawio.open(path, state.open);
+      return;
+    }
+    target = line ? { path, line, text } : null;
+    askOnShow = talk;
     if (!location.hash.startsWith(PREFIX)) returnHash = location.hash;
     location.hash = noteHref(path);
   }
@@ -451,7 +520,7 @@ window.ConsoleNotes = (() => {
   // False when the person chose to keep their unsaved edits; nothing has changed then.
   function leave() {
     if (!panel || panel.hidden) return true;
-    if (editing && editing.dirty && editing.dirty() && !confirm(ja() ? "保存していない変更があります。破棄しますか？" : "Discard unsaved changes?")) return false;
+    if (dirty() && !confirm(ja() ? "保存していない変更があります。破棄しますか？" : "Discard unsaved changes?")) return false;
     editing = null;
     panel.hidden = true;
     current = null;
@@ -461,14 +530,29 @@ window.ConsoleNotes = (() => {
   }
   // Closing leaves the list and the open thread exactly as they are: the address goes back
   // to what the Console itself shows, without a hashchange that would re-navigate.
-  function close() {
-    if (!leave()) return;
+  function restoreHash() {
     const here = typeof state === "object" && state.view ? viewHash() : returnHash;
     history.replaceState(null, "", here || "#focus");
   }
+  function close() {
+    if (leave()) restoreHash();
+  }
+  // A diagram opened by address closes to the note or screen beneath it, unless the person
+  // has gone somewhere else in the meantime.
+  function diagramClosed(path) {
+    if (decodeHash() !== path) return;
+    if (panel && !panel.hidden && current) history.replaceState(null, "", noteHref(current.path));
+    else restoreHash();
+  }
   function route() {
     const path = decodeHash();
-    if (path) show(path);
+    if (path && /\.drawio$/i.test(path) && window.ConsoleDrawio) {
+      window.ConsoleDevPreview.load().then(() => {
+        if (decodeHash() !== path) return;
+        if (window.ConsoleDrawio.enabled()) window.ConsoleDrawio.open(path, state.open, () => diagramClosed(path));
+        else show(path);
+      });
+    } else if (path) show(path);
     else if (panel && !panel.hidden) {
       panel.hidden = true;
       current = null;
@@ -480,9 +564,9 @@ window.ConsoleNotes = (() => {
   // Capture phase: the list's own Escape (close the thread) must not also fire.
   window.addEventListener("keydown", (e) => {
     // While editing, Escape belongs to the editor (closing a completion list, a search panel).
-    // A request being written to the AI is not thrown away by Escape either.
+    // Escape while talking to the AI does not close the note either.
     if (e.key === "Escape" && panel && !panel.hidden && !document.querySelector(".nsearch, .note-edit")
-        && !(e.target instanceof Element && e.target.closest(".note-ask-compose"))) {
+        && !(e.target instanceof Element && e.target.closest(".note-ask-pane"))) {
       e.preventDefault();
       e.stopPropagation();
       close();

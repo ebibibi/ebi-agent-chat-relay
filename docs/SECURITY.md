@@ -127,6 +127,7 @@ environment minus `STRIPPED_ENV_KEYS`:
 | `CCDB_INGEST_TOKEN` | `/api/ingest` credential |
 | `CCDB_INGEST_ENTRA_*` | Entra ID tenant / app / user allowlist accepted on the ingest routes (no secret; the allowlist is the access decision) |
 | `CCDB_TEAMS_APP_PASSWORD`, `CCDB_TEAMS_QUEUE_URL` | Teams credentials |
+| `CCDB_ANONYMIZE_REVIEWER_KEY` | Key of the optional [second anonymization model](anonymization.md#a-second-opinion) |
 | `CCDB_API_URL`, `CCDB_API_SECRET` | Inherited control-plane values (see below) |
 
 Claude Code also applies the same filter to the `CCDB_CLI_ENV_FILE` overlay, so a stripped

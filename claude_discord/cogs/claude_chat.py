@@ -27,7 +27,7 @@ from claude_code_core.account_pool import AccountTurn
 from claude_code_core.attention_repo import AttentionRecorder
 from claude_code_core.backend import SessionBackend
 
-from .. import live_runs
+from .. import anonymize_policy, live_runs
 from ..account_turns import (
     failover_notice,
     history_reader_at,
@@ -63,6 +63,7 @@ from ..discord_ui.thread_retitle import RetitleTracker
 from ..discord_ui.views import RewindSelectView, StopView
 from ..execution_settings import apply_thread_execution_mode, thread_execution_mode
 from ..human_activity import note_human_activity
+from ..opening_material import with_opening
 from ..restart_reservation import QUEUED_RESTART_REASON, persist_queued_runs
 from ..session_slots import get_session_slots
 from ..thread_marker import (
@@ -85,6 +86,7 @@ if TYPE_CHECKING:
     from claude_code_core.account_router import AccountRouter, Failover, TurnPlan
 
     from ..bot import ClaudeDiscordBot
+    from ..console.host import ConsoleSessionHost
     from ..database.repository import UsageStatsRepository
 
 logger = logging.getLogger(__name__)
@@ -131,6 +133,7 @@ _HELP_CATEGORY: dict[str, str | None] = {
     "sandbox": "🤖 Model",  # where the agent runs (execution environment)
     "ask": "🤖 Model",  # one anonymized question to an external model
     "effort": "⚡ Effort",
+    "anonymize": "🤖 Model",  # generated from the shared command registry
     "connection": "🤖 Model",  # generated from the shared command registry
     "tools-show": "🔧 Advanced",
     "tools-set": "🔧 Advanced",
@@ -394,6 +397,12 @@ class ClaudeChatCog(commands.Cog):
         if getattr(message, "guild", None) is None:
             return False
         return self.bot.user is not None and self.bot.user in message.mentions
+
+    async def _title_folder(self, thread_id: int) -> str | None:
+        """Where a conversation runs, also before its first turn is stored."""
+        record = await self.repo.get(thread_id)
+        folder = getattr(record, "working_dir", None) or getattr(self.runner, "working_dir", None)
+        return folder if isinstance(folder, str) else None
 
     async def _build_runner_for_thread(
         self,
@@ -889,11 +898,13 @@ class ClaudeChatCog(commands.Cog):
         Runs as a background asyncio task so it does not block the main session.
         Silently no-ops on any error so the thread name is never left in a bad state.
         """
-        title = await suggest_title(
-            user_message,
-            claude_command=self.runner.command,
-            env=self.runner._build_env(),
-        )
+        folder = await self._title_folder(thread.id)
+        async with anonymize_policy.deciding_for_thread(thread.id, folder):
+            title = await suggest_title(
+                user_message,
+                claude_command=self.runner.command,
+                env=self.runner._build_env(),
+            )
         if title:
             try:
                 await thread.edit(name=title)
@@ -946,12 +957,14 @@ class ClaudeChatCog(commands.Cog):
         KEEP all look the same from Discord: nothing happened.
         """
         current = thread.name or ""
-        title = await suggest_retitle(
-            current,
-            recent_messages,
-            claude_command=self.runner.command,
-            env=self.runner._build_env(),
-        )
+        folder = await self._title_folder(thread.id)
+        async with anonymize_policy.deciding_for_thread(thread.id, folder):
+            title = await suggest_retitle(
+                current,
+                recent_messages,
+                claude_command=self.runner.command,
+                env=self.runner._build_env(),
+            )
         if not title:
             return
         new_name = retag_thread_name(current, title)
@@ -1102,6 +1115,8 @@ class ClaudeChatCog(commands.Cog):
         if invite_user_id:
             with contextlib.suppress(Exception):
                 await thread.add_user(discord.Object(id=invite_user_id))
+        # Before the first turn: the lineage row is written only after this returns.
+        await anonymize_policy.carry(parent_thread_id, thread.id, anonymize_policy.SOURCE_PARENT)
         if agent_spawned and parent_thread_id:
             await self._link_to_parent_thread(thread, parent_thread_id)
         # Post the prompt so StatusManager has a Message to add reactions to.
@@ -1227,6 +1242,10 @@ class ClaudeChatCog(commands.Cog):
         )
 
     async def cog_unload(self) -> None:
+        """Save running turns when the cog is removed, a clean shutdown included."""
+        await self.save_running_turns()
+
+    async def save_running_turns(self) -> None:
         """Mark all mid-run Claude sessions for auto-resume on the next bot startup.
 
         Called by discord.py whenever the cog is removed — including during a
@@ -1251,7 +1270,17 @@ class ClaudeChatCog(commands.Cog):
         slots = get_session_slots()
         if slots is not None:
             await persist_queued_runs(slots, self._resume_repo)
-        running = [t for t in self._active_runners if slots is None or not slots.is_waiting(t)]
+        console = self._console_host()
+        # Console turns run in their own host, not in this cog.
+        active = {*self._active_runners, *(console.running_threads if console else ())}
+        # A resume the thread asked for itself (a reserved restart) says what to do next;
+        # the generic prompt must not replace it.
+        try:
+            saved = {entry.thread_id for entry in await self._resume_repo.get_pending()}
+        except Exception:
+            logger.warning("Could not read pending resumes before shutdown", exc_info=True)
+            saved = set()
+        running = [t for t in active - saved if slots is None or not slots.is_waiting(t)]
         if not running:
             return
 
@@ -1391,10 +1420,14 @@ class ClaudeChatCog(commands.Cog):
         if first:
             self._inflight_heartbeat_started = True
             self._spawn_background(self._inflight.heartbeat_forever())
-        if getattr(self.bot, "headless", False) is True:
-            return
+        console = self._console_host()
         for notice in plan.notices:
             try:
+                if console is not None and await console.owns(notice.thread_id):
+                    await console.post_notice(notice.thread_id, crash_notice_text(notice))
+                    continue
+                if getattr(self.bot, "headless", False) is True:
+                    continue
                 raw = self.bot.get_channel(notice.thread_id) or await self.bot.fetch_channel(
                     notice.thread_id
                 )
@@ -1405,16 +1438,25 @@ class ClaudeChatCog(commands.Cog):
                     "Crash notice: thread %d not reachable", notice.thread_id, exc_info=True
                 )
 
+    @property
+    def inflight(self) -> InflightTracker | None:
+        """This process's record of running turns, shared with the Console's host."""
+        return self._inflight
+
+    def _console_host(self) -> ConsoleSessionHost | None:
+        from ..console.host import ConsoleSessionHost
+
+        console = getattr(self.bot, "console_sessions", None)
+        return console if isinstance(console, ConsoleSessionHost) else None
+
     async def _resume_in_console(self, thread_id: int, prompt: str) -> bool:
         """Resume a Ebi AI Console conversation, which has no Discord thread to fetch.
 
         Returns False when the console does not own *thread_id*, so the caller
         goes on to resume it in Discord.
         """
-        from ..console.host import ConsoleSessionHost
-
-        console = getattr(self.bot, "console_sessions", None)
-        if not isinstance(console, ConsoleSessionHost):
+        console = self._console_host()
+        if console is None:
             return False
         try:
             if not await console.owns(thread_id):
@@ -1500,6 +1542,7 @@ class ClaudeChatCog(commands.Cog):
         # Prepend a bounded transcript so the answer is about what was actually
         # being discussed.  Threads the bot owns are skipped — it saw every turn
         # there, so re-sending them would only burn tokens.
+        seed_context: str | None = None
         bot_owned = self.bot.user is not None and thread.owner_id == self.bot.user.id
         if not bot_owned and self._thread_context_days > 0:
             transcript = await build_recent_transcript(
@@ -1514,12 +1557,11 @@ class ClaudeChatCog(commands.Cog):
             # auto_start=false.  The seed message (posted by the bot) carries
             # context (e.g. the goodmorning summary) that Claude needs to see.
             seed_context = await self._fetch_seed_context(thread)
-            if seed_context:
-                prompt = f"{seed_context}\n\n---\n\n{prompt}"
 
         # Nothing to send — ignore silently (e.g. unsupported attachment only).
         if not prompt and not images:
             return
+        prompt = with_opening(prompt, seed_context)
 
         # User replied — remove this thread from the inbox immediately so the
         # dashboard no longer surfaces it as needing attention.

@@ -1,7 +1,9 @@
 """Decision requests on the control plane (ADR-0024): read with a mark, kept or closed after it.
 
-An agent that marks its thread ❓/👀/📋 may send the request in the body. A bare mark still
-works and leaves the thread's open requests alone: a thread may hold several cards (#1438).
+An agent that marks its thread ❓/👀/📋 may send the request in the body. A bare mark
+leaves the thread's open requests alone: a thread may hold several cards (#1438). With no open
+card the relay builds one (#1946), except for a bare ❓ while a wait is active: that call is
+skipped, since the wait resumes the thread and the person has nothing to answer (#2427).
 A finished thread (🏁/✅) closes every request aimed at it; an agent closes one card whose
 matter its chat settled with ``DELETE /api/threads/{id}/decisions/{key}``.
 """

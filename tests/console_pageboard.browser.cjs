@@ -372,3 +372,73 @@ test('Finish includes descendants and offers undo',async t=>{
   await reopened;
   assert.deepEqual(calls.filter(p=>p.includes('/items/')).map(p=>p.split('/items/')[1]),['t2/done','t1/done','t2/reopen','t1/reopen']);
 });
+
+// Opening the Console must not wait for every finished item there ever was (#2531).
+async function openHome(t, sections) {
+  const browser = await launchBrowser(t);
+  const page = await browser.newPage({viewport: {width: 1280, height: 900}, locale: 'ja-JP'});
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  t.after(() => assert.deepEqual(errors, []));
+  const item = (n, extra) => ({id: `t${n}`, thread_id: `${n}`, title: `thread ${n}`, status: 'waiting', bucket: 'me', priority: 2, tags: [], ...extra});
+  const old = item(9, {title: 'finished long ago', status: 'done', bucket: 'done'});
+  const ctl = {page, asked: [], placements: {t1: {node: 'n', reason: '', token: null}}, pagesSig: 'p1'};
+  await routeConsole(page, async (route, {url, pathname: p}) => {
+    let data = {};
+    if (p.endsWith('/pages/goals-preview/board')) data = {board: {schema: 1, sections}, updated_at: new Date().toISOString(), sig: 'g1'};
+    else if (p.endsWith('/console/api/board')) {
+      ctl.asked.push({done: url.searchParams.get('done'), pages: url.searchParams.get('pages')});
+      const all = url.searchParams.get('done') === 'all';
+      const kept = url.searchParams.get('pages') === ctl.pagesSig;
+      const goals = {slug: 'goals-preview', title: 'Goals', kind: 'board', pull: true, open_count: 0, board_version: '1',
+        ...(kept ? {kept: true} : {targets: {n: 'Node'}, placements: ctl.placements})};
+      data = {items: all ? [item(1), old] : [item(1)], done_scope: all ? 'all' : 'recent', sig: `${all}-${ctl.asked.length}`,
+        slots: {}, places: [], pages: [goals], pages_sig: ctl.pagesSig};
+    } else if (p.endsWith('/workspace')) data = {available: true, entries: []};
+    return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
+  });
+  await page.addInitScript(() => localStorage.setItem('notify', '0'));
+  await page.goto('http://console.test/');
+  await page.getByText('Home goals').waitFor();
+  return ctl;
+}
+const home = (widgets) => [{id: 's', title: 'Home goals', widgets: [{type: 'text', id: 'w0', text: 'one'}, ...widgets]}];
+
+test('The home view asks for recent items only', {timeout: 60000}, async (t) => {
+  const c = await openHome(t, home([]));
+  await c.page.evaluate(() => refresh());
+  assert.deepEqual([...new Set(c.asked.map((a) => a.done))], [null]);
+});
+
+test('A board that lists threads is drawn first and gets the old finished ones after', {timeout: 60000}, async (t) => {
+  const c = await openHome(t, home([{type: 'threads', id: 'w', style: 'line', ids: ['1', '9']}]));
+  await c.page.waitForFunction(() => state.byId.has('t9'));
+  assert.equal(c.asked[0].done, null, 'the first answer does not wait for the history');
+  assert.equal(c.asked.at(-1).done, 'all');
+});
+
+test('Placements this browser holds are kept, and replaced when they change', {timeout: 60000}, async (t) => {
+  const c = await openHome(t, home([]));
+  const placed = () => c.page.evaluate(() => Object.keys(ConsoleBoards.pages()[0].placements));
+  await c.page.evaluate(() => refresh());
+  assert.deepEqual(c.asked.slice(-1)[0].pages, 'p1');
+  assert.deepEqual(await placed(), ['t1']);
+  c.placements = {t2: {node: 'n', reason: '', token: null}};
+  c.pagesSig = 'p2';
+  await c.page.evaluate(() => refresh());
+  assert.deepEqual(await placed(), ['t2']);
+  await c.page.evaluate(() => refresh());
+  assert.deepEqual(await placed(), ['t2']);
+});
+
+test('An answer dropped for another refresh does not claim the placements it brought', {timeout: 60000}, async (t) => {
+  const c = await openHome(t, home([]));
+  const placed = () => c.page.evaluate(() => Object.keys(ConsoleBoards.pages()[0].placements));
+  assert.deepEqual(await placed(), ['t1']);
+  c.placements = {t2: {node: 'n', reason: '', token: null}};
+  c.pagesSig = 'p2';
+  // The open item is not in the recent answer, so that answer is dropped and all are asked for.
+  await c.page.evaluate(() => { state.open = 'gone'; return refresh(); });
+  assert.deepEqual(c.asked.slice(-2).map((q) => q.pages), ['p1', 'p1']);
+  assert.deepEqual(await placed(), ['t2']);
+});

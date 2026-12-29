@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from .execution import carry_execution_mode
+from .privacy import anonymization_refusal
 from .types import (
     TOOL_CATEGORIES,
     ImageData,
@@ -264,6 +266,9 @@ class AgUiEventMapper:
 class AgUiBackend:
     """Connect a relay session to a remote AG-UI HTTP agent."""
 
+    anonymize: bool = False
+    anonymize_namespace: str | None = None
+
     def __init__(
         self,
         endpoint_url: str,
@@ -313,7 +318,7 @@ class AgUiBackend:
             "api_port": self.api_port,
         }
         config.update(kwargs)
-        return AgUiBackend(**config)  # type: ignore[arg-type]
+        return carry_execution_mode(self, AgUiBackend(**config))  # type: ignore[arg-type]
 
     async def run(
         self,
@@ -321,6 +326,9 @@ class AgUiBackend:
         session_id: str | None = None,
     ) -> AsyncGenerator[StreamEvent, None]:
         """POST one AG-UI run and translate its SSE event stream."""
+        if refused := anonymization_refusal(self, "agui"):
+            yield refused
+            return
         try:
             import aiohttp
         except ImportError:

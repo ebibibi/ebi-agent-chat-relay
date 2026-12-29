@@ -78,7 +78,7 @@ promise nothing will keep.
 ## What happens at the time
 
 A Console loop (every 60 seconds) looks at open cards whose time has passed. For each one whose
-scope is still on, that nobody moved to **Later**, and whose thread is idle (not running,
+scope is still on, that nobody put on **Hold**, and whose thread is idle (not running,
 queued, done, a completion candidate or archived), it posts this into the thread:
 
 > ⏱️ Nobody answered the card "…" by …. Proceeding with the recommended option **…** — …

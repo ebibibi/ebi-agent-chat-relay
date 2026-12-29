@@ -151,9 +151,11 @@ button.slash-now:hover { border-color: var(--accent); }
 .capture { padding: 8px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .capture #capture-input { min-width: 0; min-height: 36px; max-height: 30vh; resize: none; background: transparent;
   border: 1px dashed var(--line); border-radius: 6px; padding: 7px 10px; }
-.capture .capture-actions { display: flex; align-items: center; gap: 8px; }
-.capture #capture-send { flex: none; }
-.capture .capture-options { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+/* The options never get narrower than their widest one: when the buttons do not fit beside
+   them, the buttons move to a row of their own instead of covering a label. */
+.capture .capture-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.capture #capture-send { flex: none; margin-left: auto; }
+.capture .capture-options { flex: 1 1 0; min-width: min-content; display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .capture .autostart { flex: none; font-size: 12px; color: var(--dim); cursor: pointer; white-space: nowrap; }
 .capture .autostart, .capture .autostart label { display: flex; align-items: center; gap: 3px; }
 .capture #capture-input:focus { outline: none; border-color: var(--accent); border-style: solid; min-height: 84px; }
@@ -383,6 +385,8 @@ a.btn { text-decoration: none; display: inline-block; }
 /* Top right, below the pane headers: at the bottom it covered the reply box being typed in. */
 .toast { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 56px); right: 16px; max-width: min(420px, calc(100vw - 32px)); overflow-wrap: anywhere; box-shadow: 0 4px 16px rgba(0,0,0,.35); background: var(--raise); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; z-index: 20; display: flex; align-items: center; gap: 12px; }
 
+/* The pane sits on the right, so closing points right; full-screen on a phone it is "back". */
+.d-close::before { content: "→"; }
 .only-narrow { display: none; }
 @media (max-width: 900px) {
   .app, .app.no-detail { grid-template-columns: minmax(0, 1fr); }
@@ -392,6 +396,7 @@ a.btn { text-decoration: none; display: inline-block; }
   .nav { position: fixed; inset: 0 30% 0 0; z-index: 5; transform: translateX(-100%); transition: transform .15s; }
   .nav.open { transform: none; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .5); }
   .only-narrow { display: inline-block; }
+  .d-close::before { content: "←"; }
   .detail { position: fixed; inset: 0; z-index: 4; }
   .row { padding: 11px 14px; }
   .reply textarea { min-height: 56px; max-height: 35vh; }
@@ -551,6 +556,21 @@ button.family-link:hover { color: var(--accent); border-color: var(--accent); }
 .capture-status:empty { display: none; }
 .capture[aria-busy="true"] { opacity: .8; }
 .capture[aria-busy="true"] textarea { cursor: progress; }
+/* Every control looks pressed while it is held; press.js adds the ring and the line (#2441). */
+:is(button, summary, select, a[href], [role=button], .chip):active:not(:disabled) { filter: brightness(1.45); }
+.row:active:not(:has(:is(button, a, input, select, .tw):active)) { background: var(--line); }
+.press-ring { position: fixed; inset: auto; margin: 0; padding: 0; overflow: visible; pointer-events: none; z-index: 90;
+  border: 2px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 22%, transparent);
+  animation: press-ring .45s ease-out forwards; }
+@keyframes press-ring { 45% { opacity: 1; } to { opacity: 0; } }
+.press-status { position: fixed; inset: calc(env(safe-area-inset-top, 0px) + 8px) 0 auto; margin: 0 auto; padding: 0;
+  width: fit-content; max-width: min(560px, calc(100vw - 24px)); border: 0; background: none; color: var(--text);
+  overflow: visible; pointer-events: none; z-index: 90; display: grid; justify-items: center; gap: 6px; }
+.press-status > div { max-width: 100%; padding: 6px 14px; border: 1px solid var(--accent); border-radius: 999px;
+  background: var(--raise); box-shadow: 0 4px 16px rgb(0 0 0 / .35); font-size: 13px; overflow-wrap: anywhere; }
+.press-status > .press-fail { display: flex; align-items: center; gap: 10px; border-color: var(--err); border-radius: 8px; }
+.press-fail button { pointer-events: auto; flex: none; min-width: 32px; min-height: 32px; border: 0; border-radius: 6px;
+  background: var(--line); color: var(--text); }
 /* Send reacts on press: a pressed look at once, then "Sending…" until the server answers (#1715). */
 .reply-send:active:not(:disabled) { transform: scale(.96); filter: brightness(.9); }
 .reply-send[aria-busy="true"] { opacity: .75; cursor: progress; }
@@ -623,17 +643,40 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 .about-dialog h3 { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .about-links { display: flex; flex-wrap: wrap; gap: 6px; }
 .about-links a { text-decoration: none; }
+.timing-dialog { width: min(760px, 94vw); }
+.timing-dialog form, .timing-dialog .timing-body { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.timing-dialog .timing-table { overflow-x: auto; }
+.timing-dialog td:not(:first-child), .timing-dialog th:not(:first-child) { text-align: right; white-space: nowrap; }
+.timing-dialog .auto-table th { position: static; }
+.timing-dialog code { display: block; min-width: 150px; overflow-wrap: anywhere; }
 .nav .nav-about { color: var(--dim); }
 
 .kanban-track { display: flex; align-items: flex-start; overflow-x: auto; gap: 12px;
   padding: 12px; scroll-padding-inline: 12px; }
+/* Keep the desktop scrollbar at the visible list edge, even for very tall columns.
+   Only the columns travel sideways. Phones keep their own snapping track. */
+@media (width > 900px) {
+  .kanban-track { overflow: visible; }
+  /* Extend the list's scrollable area through the trailing gutter. */
+  .kanban-track::after { content: ""; flex: 0 0 12px; margin-left: -12px; align-self: stretch; }
+  .list:has(> .kanban-track) > :not(.kanban-track) { position: sticky; left: 0; }
+}
 .kanban-column { flex: 0 0 min(320px, 100%); min-width: 0; background: var(--panel);
   border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
 .kanban-column h3 { display: flex; align-items: center; gap: 6px; margin: 4px 4px 12px; font-size: 14px;
   overflow-wrap: anywhere; }
 .kanban-column h3 span { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+.kanban-column h3 .kanban-select { margin-left: auto; padding: 2px 8px; font-size: 12px; font-weight: normal; }
+.kanban-column h3 .kanban-select + span { margin-left: 0; }
 .kanban-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .kanban-cards .row { background-color: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 8px; }
 .kanban-cards .row:is(:hover, .sel) { border-color: var(--accent); }
 .kanban-cards .row .title { white-space: normal; overflow-wrap: anywhere; }
+/* A card is as narrow as a phone row: the side column (priority, due, slot buttons) goes under the text,
+   or a long due date squeezes the title into a column a few characters wide (as in mobile.css). */
+.kanban-cards .row { grid-template-columns: 22px minmax(0, 1fr); }
+.kanban-cards .row .side { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center;
+  justify-content: flex-start; gap: 6px 10px; }
+.kanban-cards .card-actions { display: inline-flex; gap: 6px; margin-left: auto; }
+.kanban-cards .card-actions .btn { padding: 2px 8px; font-size: 12px; }
 .kanban-group { display: flex; gap: 6px; border-left: 1px solid var(--line); padding-left: 10px; }

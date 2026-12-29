@@ -15,9 +15,14 @@ it at its next step, without stopping. ccdb does the same for Claude and, with t
 | Wait results, scheduler, restart replays | Unchanged: run as the next turn | — |
 
 "Otherwise" covers Codex using the default exec transport, local models, pi and AG-UI,
-anonymized runs (a mid-turn message would skip the privacy gateway,
-so it runs as a normal turn that goes through it), a run that is about to pause for another
-thread, and a turn that is already finishing.
+runs behind the [message gateway](anonymization.md#scope) (`CCDB_ANONYMIZE_SCOPE=all`: a mid-turn
+message would skip it, so it runs as a normal turn that goes through it), a run that is about to
+pause for another thread, and a turn that is already finishing.
+
+A Claude Code conversation that is [anonymized as a whole](anonymize-contexts.md) does take
+messages mid-turn: its relay rewrites every request, so they are covered too. If anonymization was
+turned on after the running turn started, the message waits for the next turn, which starts
+anonymized.
 
 ## How it works
 

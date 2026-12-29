@@ -178,6 +178,7 @@ class AutoCompleter:
         """Wait for every pending completion (tests and shutdown)."""
         while self._pending:
             await asyncio.gather(*self._pending.values(), return_exceptions=True)
+            await asyncio.sleep(0)  # gather may not yield; let the done callbacks run
 
     def cancel_all(self) -> None:
         for task in self._pending.values():
@@ -289,13 +290,20 @@ class ApiCompletionHost:
         return 0 if repo is None else len(await repo.list_active(thread_id))
 
     async def open_requests(self, thread_id: int) -> int:
+        from ..database.review_repo import ReviewDeckRepository
+
+        count = 0
         repo = self._api.decision_repo
-        if repo is None:
-            return 0
-        # A deferred card is still unanswered, so it counts.
-        return sum(
-            1 for r in await repo.list_open() if thread_id in (r.thread_id, r.source_thread_id)
-        )
+        if repo is not None:
+            # A deferred card is still unanswered, so it counts.
+            count += sum(
+                1 for r in await repo.list_open() if thread_id in (r.thread_id, r.source_thread_id)
+            )
+        reviews = getattr(self._api, "review_repo", None)
+        if isinstance(reviews, ReviewDeckRepository):
+            # Completing would withdraw a deck the person has not answered yet.
+            count += sum(1 for d in await reviews.list_open() if d.thread_id == thread_id)
+        return count
 
     async def teams_reply_draft(self, thread_id: int) -> bool:
         from ..teams_exporter import TEAMS_EXPORTER_TAG, source_tags

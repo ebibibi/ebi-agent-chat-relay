@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
@@ -24,7 +25,7 @@ from aiohttp import web
 from ..parent_mode import ParentModeSettings
 from . import goal_tree_check as gc
 from . import goal_tree_refresh as gr
-from .goal_tree_check_api import MAX_BRIEF_JSON, MAX_TITLE, REFRESH, fit_rows, goal_fields
+from .goal_tree_check_api import MAX_BRIEF_JSON, MAX_TITLE, REFRESH, goal_fields
 from .http_helpers import error_response as _error
 from .thread_start import started_item_id
 from .work_repo import WorkItemError
@@ -41,17 +42,38 @@ logger = logging.getLogger(__name__)
 REASON = "goal-refresh"
 
 
+def _levels(folders: list[dict[str, Any]]) -> Iterator[tuple[str, list[Any]]]:
+    """The folder list with less and less detail; every folder is named at every level."""
+    yield "full", folders
+    short = ("thread_id", "status", "last_activity_at")
+    yield (
+        "threads",
+        [{**f, "threads": [{k: t[k] for k in short} for t in f["threads"]]} for f in folders],
+    )
+    yield "folders", [{k: v for k, v in f.items() if k != "threads"} for f in folders]
+    yield "paths", [f["path"] for f in folders]
+
+
 def fit(report: dict[str, Any], limit: int = MAX_BRIEF_JSON) -> str:
-    """Prefer complete folder coverage over a partial list of detailed records."""
-    data = {k: report[k] for k in ("node", "title", "kind", "pillars", "folders", "truncated")}
-    if report.get("paths") and (
-        data["truncated"] or len(json.dumps(data, ensure_ascii=False, indent=1).encode()) > limit
-    ):
-        compact = dict(data, folders=[], paths=report["paths"], truncated=True)
-        text = json.dumps(compact, ensure_ascii=False)
+    """The scope as JSON within *limit* bytes: detail goes first, a folder's name last.
+
+    When even the paths do not fit, the end of the list is cut and ``missing`` counts it.
+    """
+    head = {k: report[k] for k in ("node", "title", "kind", "pillars")}
+    text = ""
+    for detail, folders in _levels(report["folders"]):
+        indent = 1 if detail in ("full", "threads") else None
+        data = {**head, "detail": detail, "folders": folders}
+        text = json.dumps(data, ensure_ascii=False, indent=indent)
         if len(text.encode()) <= limit:
             return text
-    return fit_rows(data, "folders", limit)
+    paths = [f["path"] for f in report["folders"]]
+    keep = len(paths)
+    while keep and len(text.encode()) > limit:
+        keep = keep * 9 // 10
+        data = {**head, "detail": "paths", "missing": len(paths) - keep, "folders": paths[:keep]}
+        text = json.dumps(data, ensure_ascii=False)
+    return text
 
 
 class GoalTreeRefreshRoutes:

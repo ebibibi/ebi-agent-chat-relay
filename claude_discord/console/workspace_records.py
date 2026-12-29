@@ -21,6 +21,7 @@ import contextlib
 import json
 import logging
 import re
+from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +41,9 @@ _WRITE_MARKERS = re.compile(
 # or one stream merged into another (``2>&1``). A read followed by these is still a read.
 _NO_FILE_REDIRECTS = re.compile(r"(?:\d|&)?>>?\s*/dev/null\b|\d?>&\d")
 MAX_READ_BYTES = 8_000_000
+#: A session that wrote the records of this many entries, none of them in at least half of
+#: its writes, works across projects (a review, a clean-up) and belongs to none of them.
+SPREAD_ENTRIES = 5
 
 
 @dataclass(frozen=True)
@@ -92,10 +96,14 @@ def _tool_calls(line: str) -> Iterator[tuple[str, str]]:
 
 
 _FILES = "|".join(re.escape(f) for f in RECORD_FILES)
+# A folder name on a command line. It ends where its own command ends (``;``, ``|``, ``&&``)
+# and never runs into the next path: ``git add 02_Contexts/A/B; cat 02_Contexts/A/B/log.md``
+# names A/B twice, not one folder that only its parent A would match.
+_NAME = r"((?:(?!02_Contexts/|&&)[^\n\"'`$;|])+?)"
 # ".../02_Contexts/<folder>/log.md", whatever comes before (absolute, ~, or relative).
-_DIRECT = re.compile(rf"02_Contexts/([^\n\"'`$]+?)/({_FILES})(?![\w.-])")
+_DIRECT = re.compile(rf"02_Contexts/{_NAME}/({_FILES})(?![\w.-])")
 # D=".../02_Contexts/<folder>" ... >> "$D/log.md": a folder in a variable, then the file.
-_FOLDER = re.compile(r"02_Contexts/([^\n\"'`$]+?)/?[\"'`\n]")
+_FOLDER = re.compile(rf"02_Contexts/{_NAME}/?\s*(?:[\"'`\n;|]|&&)")
 _VIA_VARIABLE = re.compile(rf"\$\{{?\w+\}}?/({_FILES})(?![\w.-])")
 
 
@@ -146,6 +154,13 @@ class RecordWatcher:
     def __init__(self) -> None:
         self.scanner = RecordScanner()
         self._offsets: dict[str, tuple[Path, int]] = {}
+        self._written: dict[str, Counter[str]] = {}
+
+    def _spread(self, key: str) -> bool:
+        written = self._written.get(key)
+        if not written or len(written) < SPREAD_ENTRIES:
+            return False
+        return max(written.values()) * 2 < written.total()
 
     def latest(
         self,
@@ -153,8 +168,11 @@ class RecordWatcher:
         backend: str | None,
         entries: list[dict[str, Any]],
         home: Path | None = None,
-    ) -> tuple[str, str] | None:
+    ) -> tuple[str | None, str] | None:
         """The entry and file most recently written by *session_id* since the last call.
+
+        The entry is None when the session's writes are spread over many entries with no
+        main one (:data:`SPREAD_ENTRIES`): what it wrote last says nothing about its place.
 
         *home* is the pool profile directory the session runs in; ``None`` is the
         relay's own login. A session that moved profile is looked up again there.
@@ -175,6 +193,8 @@ class RecordWatcher:
             if path is None:
                 return None
         offset = known[1] if known and known[0] == path else 0
+        if not offset:
+            self._written.pop(key, None)  # Read from the start: count again.
         try:
             size = path.stat().st_size
             if size < offset:
@@ -188,8 +208,12 @@ class RecordWatcher:
         end = data.rfind(b"\n") + 1
         self._offsets[key] = (path, max(offset, size - MAX_READ_BYTES) + end)
         lines = data[:end].decode("utf-8", errors="replace").splitlines()
-        for write in reversed(self.scanner.writes(lines)):
-            entry = entry_for(write.folder, entries)
-            if entry is not None:
-                return entry, write.file
-        return None
+        found = [
+            (entry, write.file)
+            for write in self.scanner.writes(lines)
+            if (entry := entry_for(write.folder, entries)) is not None
+        ]
+        if not found:
+            return None
+        self._written.setdefault(key, Counter()).update(entry for entry, _ in found)
+        return (None, found[-1][1]) if self._spread(key) else found[-1]

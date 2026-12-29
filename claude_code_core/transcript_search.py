@@ -7,38 +7,43 @@ prompt; this module searches the *body* of past conversations — the "I remembe
 doing something mid-thread, where did it go?" case — without spending a single
 AI token.
 
-Strategy: shell out to ``grep`` (fast C scan, no ``shell=True``) to pre-filter
-the handful of transcript files that contain the keyword, then parse only those
-to pull a readable snippet.  If ``grep`` is unavailable, fall back to a bounded
-pure-Python scan of the most-recently-modified transcripts.
+The files are read by a process of its own (see :mod:`.transcript_scan`), at low priority and
+only a few searches at a time, so that a search cannot hold up the relay.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-import re
-from collections.abc import Iterator
+import logging
+import os
+import signal
+import sys
 from contextlib import suppress
-from dataclasses import dataclass
 from pathlib import Path
+from weakref import WeakKeyDictionary
 
-# Transcript files are named "<uuid>.jsonl"; the uuid is the session_id.
-_SESSION_FILE_RE = re.compile(r"^[0-9a-f\-]{36}\.jsonl$")
-_SNIPPET_WIDTH = 60
-# Upper bound on transcript files parsed for a snippet in one search, so a very
-# common keyword can't turn into an unbounded scan.
+from . import transcript_scan
+from .transcript_scan import SESSION_FILE_RE, TranscriptHit, make_snippet, scan_file_for_query
+
+__all__ = [
+    "TranscriptHit",
+    "default_transcripts_root",
+    "find_transcript",
+    "make_snippet",
+    "scan_file_for_query",
+    "search_transcripts",
+]
+
+logger = logging.getLogger(__name__)
+
+# Upper bound on transcript files parsed for a snippet in one search without grep.
 _DEFAULT_SCAN_CAP = 400
+#: Searches that read transcripts at the same time; the others wait their turn.
+_MAX_SEARCHES = 3
+_NICENESS = 10
 
-
-@dataclass(frozen=True)
-class TranscriptHit:
-    """A transcript file whose conversation body contains the query."""
-
-    session_id: str
-    path: str
-    snippet: str
-    mtime: float
+_turns: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = WeakKeyDictionary()
 
 
 def default_transcripts_root() -> str | None:
@@ -56,7 +61,7 @@ def find_transcript(session_id: str, root: str | None) -> str | None:
     filesystem glob: anything that isn't exactly a session filename is refused
     rather than allowed to escape ``root``.
     """
-    if not root or not _SESSION_FILE_RE.match(f"{session_id}.jsonl"):
+    if not root or not SESSION_FILE_RE.match(f"{session_id}.jsonl"):
         return None
     root_path = Path(root)
     if not root_path.is_dir():
@@ -68,121 +73,43 @@ def find_transcript(session_id: str, root: str | None) -> str | None:
     return None
 
 
-def make_snippet(text: str, query: str, width: int = _SNIPPET_WIDTH) -> str:
-    """Return a one-line snippet of ``text`` centred on the first ``query`` hit."""
-    flat = " ".join(text.split())
-    idx = flat.lower().find(query.lower())
-    if idx < 0:
-        return flat[: width * 2].strip()
-    start = max(0, idx - width)
-    end = min(len(flat), idx + len(query) + width)
-    snippet = flat[start:end].strip()
-    if start > 0:
-        snippet = "…" + snippet
-    if end < len(flat):
-        snippet = snippet + "…"
-    return snippet
+def _turn() -> asyncio.Semaphore:
+    return _turns.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(_MAX_SEARCHES))
 
 
-def _iter_text_blocks(obj: object) -> Iterator[str]:
-    """Yield human-readable text from one parsed transcript line."""
-    if not isinstance(obj, dict):
-        return
-    message = obj.get("message")
-    if not isinstance(message, dict):
-        return
-    content = message.get("content")
-    if isinstance(content, str):
-        yield content
-    elif isinstance(content, list):
-        for block in content:
-            if isinstance(block, dict) and block.get("type") == "text":
-                text = block.get("text")
-                if isinstance(text, str):
-                    yield text
+async def _scan(request: dict[str, object]) -> list[TranscriptHit]:
+    """Run :func:`.transcript_scan.find_hits` in a process of its own.
 
-
-def scan_file_for_query(path: str, query: str) -> str | None:
-    """Return a snippet for the first message text matching ``query``, else None."""
-    needle = query.lower()
-    try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            for line in handle:
-                # Cheap prefilter: transcript text is stored as raw UTF-8, so a
-                # match in any message block is present in the raw line too.
-                if needle not in line.lower():
-                    continue
-                try:
-                    obj = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                for text in _iter_text_blocks(obj):
-                    if needle in text.lower():
-                        return make_snippet(text, query)
-    except OSError:
-        return None
-    return None
-
-
-def _transcript_paths(root: str) -> list[Path]:
-    """All session transcript files under ``root``, newest first."""
-    base = Path(root)
-    files = [
-        f
-        for f in (*base.glob("*.jsonl"), *base.glob("*/*.jsonl"))
-        if _SESSION_FILE_RE.match(f.name)
-    ]
-    files.sort(key=lambda p: _safe_mtime(p), reverse=True)
-    return files
-
-
-def _safe_mtime(path: Path) -> float:
-    try:
-        return path.stat().st_mtime
-    except OSError:
-        return 0.0
-
-
-async def _grep_candidate_files(
-    root: str, query: str, grep_path: str = "grep"
-) -> list[Path] | None:
-    """Use grep to list transcript files containing ``query``.
-
-    Returns None (not an empty list) when grep is unavailable or errors, so the
-    caller knows to fall back to the pure-Python scan.
+    A caller that gives up takes the process and its ``grep`` children down with it.
     """
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-I",
+        transcript_scan.__file__,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
+    )
     try:
-        proc = await asyncio.create_subprocess_exec(
-            grep_path,
-            "-rilFI",  # recursive, ignore-case, files-with-match, fixed-string, skip-binary
-            "-e",
-            query,
-            "--",
-            root,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-    except (FileNotFoundError, OSError):
-        return None
-
-    try:
-        stdout, _ = await proc.communicate()
+        with suppress(OSError, AttributeError):  # the search only loses its low priority
+            os.setpriority(os.PRIO_PROCESS, proc.pid, _NICENESS)
+        stdout, stderr = await proc.communicate(json.dumps(request).encode())
     except asyncio.CancelledError:
         if proc.returncode is None:
             with suppress(ProcessLookupError):
-                proc.kill()
+                if hasattr(os, "killpg"):
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
         await proc.wait()
         raise
-    # grep exit codes: 0 = matches, 1 = no matches, 2 = error.
-    if proc.returncode not in (0, 1):
-        return None
-
-    paths: list[Path] = []
-    for raw in stdout.decode("utf-8", "replace").splitlines():
-        candidate = Path(raw)
-        if _SESSION_FILE_RE.match(candidate.name):
-            paths.append(candidate)
-    return paths
+    if proc.returncode != 0:
+        # The query stays out of the log.
+        reason = stderr.decode("utf-8", "replace").strip().splitlines()[-1:]
+        logger.error("Transcript search failed (exit %s): %s", proc.returncode, reason)
+        return []
+    return [TranscriptHit(**hit) for hit in json.loads(stdout)]
 
 
 async def search_transcripts(
@@ -206,30 +133,13 @@ async def search_transcripts(
     if not root or not query or not Path(root).is_dir():
         return []
 
-    candidates: list[Path] | None = None
-    if use_grep:
-        candidates = await _grep_candidate_files(root, query)
-
-    if candidates is None:
-        # Fallback: scan the newest transcripts directly, bounded by scan_cap.
-        candidates = _transcript_paths(root)[:scan_cap]
-    else:
-        candidates = [p for p in candidates if p.exists()]
-        candidates.sort(key=_safe_mtime, reverse=True)
-
-    hits: list[TranscriptHit] = []
-    for path in candidates:
-        snippet = scan_file_for_query(str(path), query)
-        if snippet is None:
-            continue
-        hits.append(
-            TranscriptHit(
-                session_id=path.stem,
-                path=str(path),
-                snippet=snippet,
-                mtime=_safe_mtime(path),
-            )
+    async with _turn():
+        return await _scan(
+            {
+                "root": root,
+                "query": query,
+                "limit": limit,
+                "scan_cap": scan_cap,
+                "use_grep": use_grep,
+            }
         )
-        if len(hits) >= limit:
-            break
-    return hits

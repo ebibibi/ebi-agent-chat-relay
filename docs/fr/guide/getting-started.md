@@ -421,11 +421,13 @@ Consultez le guide de [récupération à l’exécution et limites du service de
 | `CCDB_CONSOLE_TOKEN` | Jeton Bearer d’au moins 32 caractères pour les clients locaux. Employé seul, à réserver à un réseau privé (tailnet, tunnel SSH, boucle locale). | (facultatif) |
 | `CCDB_CONSOLE_PASSKEYS` | `0` désactive la connexion par clé d’accès (Access ou jeton alors obligatoire) | `1` |
 | `CCDB_CONSOLE_ORIGIN` | Origines autorisées pour la console, séparées par des virgules (par exemple `https://console.example.com`). À définir si un proxy réécrit `Host`. | (selon la requête) |
+| `CONSOLE_DRAWIO_ORIGIN` | Origine d’un éditeur draw.io de confiance que vous hébergez, pour [les diagrammes draw.io dans la Console](../../drawio.md) (aperçu de développement). `https://`, ou `http://` uniquement sur `localhost` / `127.0.0.1` | (facultatif) |
 | `CCDB_CONSOLE_SESSION_DAYS` | Durée de connexion à la console en jours | `30` |
 | `CCDB_CONSOLE_ENROLL` | `1` inscrit au démarrage un nouveau code de configuration à usage unique, même si des clés existent déjà (récupération après perte de toutes les clés d’accès). | (facultatif) |
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` autorise une session Google ou Entra ID à inviter un nouvel appareil sous **🔑 Passkeys → Add a device**. La suppression reste réservée aux sessions par clé d’accès. Utile pour les appareils refusés par le fournisseur d’identité, par exemple hors Intune. | (facultatif) |
 | `CCDB_CONSOLE_TRIAGE` | `0` désactive le [tri automatique](../../console.md#automatic-triage) de la console (priorité, échéance, prochaine étape et lieu estimés par un modèle rapide). | `1` |
 | `CCDB_CONSOLE_TRIAGE_MODEL` | Modèle de tri du moteur Claude (`claude --model`) | `haiku` |
+| `CCDB_CONSOLE_TIDY_MODEL` | Modèle qui lit les fils pour [**Let the AI check and complete**](../../console.md#letting-the-ai-check-and-complete) sur le moteur Claude | `sonnet` |
 | `CCDB_CONSOLE_TRIAGE_CODEX_MODEL` | Modèle de tri du moteur Codex (`codex exec -m`) | (le moins cher du catalogue Codex) |
 | `EBI_WORKSPACE_NOTES_FOLDER` | Chemin absolu du dossier de notes pour l’[intégration Workspace à la console](../../console.md#optional-ebi-workspace) facultative. Doit contenir `02_Contexts`. Accepte aussi `CLAUDE_WORKSPACE_NOTES_FOLDER`. Sans réglage, vérifie `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder` puis les mêmes variables sous `env` dans `~/.claude/settings.local.json`. Aucun coffre par défaut n’est déduit. | (facultatif) |
 

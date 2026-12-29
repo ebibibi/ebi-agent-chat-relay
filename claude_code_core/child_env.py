@@ -34,6 +34,7 @@ STRIPPED_ENV_KEYS = frozenset(
         # The console's sign-in secret: it authenticates people to the relay
         # and lets an agent mint console sessions if it leaks into one.
         "CCDB_CONSOLE_OIDC_CLIENT_SECRET",
+        "CCDB_ANONYMIZE_REVIEWER_KEY",
         "CCDB_API_URL",
         "CCDB_BOARD_KEY",
         "CCDB_API_SECRET",

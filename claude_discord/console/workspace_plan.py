@@ -264,7 +264,7 @@ class WorkspacePlan:
             pick = (named or rows or [None])[0]
             at = due(p["nearest_deadline"])
             return {
-                "milestone": p.get("nearest_milestone") or (pick["name"] if pick else None),
+                "milestone": pick["name"] if pick else p.get("nearest_milestone"),
                 "milestone_due": at["due"],
                 "milestone_days": at["days"],
                 "milestone_line": pick["line"] if pick else None,

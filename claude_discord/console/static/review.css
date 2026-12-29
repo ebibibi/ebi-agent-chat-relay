@@ -53,6 +53,6 @@ body.review-open { overflow:hidden; }
 .review-summary-comment { margin-top:2px; white-space:pre-wrap; }
 @media (max-width: 640px) {
   .review-keys { display:none; }
-  .review-early { padding:6px 8px; font-size:13px; }
+  .review-early, .review-withdraw { padding:6px 8px; font-size:13px; }
 }
 @media (prefers-reduced-motion: reduce) { .review-card { transition:none; } }
