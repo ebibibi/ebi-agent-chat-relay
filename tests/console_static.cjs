@@ -9,6 +9,7 @@ function staticAsset(pathname, fallback = 'text/html') {
   const file = pathname === '/' ? 'index.html' : path.basename(pathname);
   const contentType = pathname === '/' ? 'text/html'
     : file.endsWith('.css') ? 'text/css'
+    : file.endsWith('.woff2') ? 'font/woff2'
     : file.endsWith('.js') ? 'text/javascript' : fallback;
   return {contentType, body: fs.readFileSync(path.join(root, file))};
 }
