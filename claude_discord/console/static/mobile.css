@@ -42,23 +42,23 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .paste-x { width: 28px; height: 28px; line-height: 28px; font-size: 14px; }
   .family { max-height: 30%; padding: 4px 8px; gap: 4px; }
   .family-hint { display: none; }
-  .family-heading { flex-wrap: nowrap; min-height: 40px; gap: 8px; }
+  .family-heading { flex-wrap: nowrap; min-height: 44px; gap: 8px; }
   .family-heading strong { white-space: nowrap; font-size: 12px; }
   .family-counts { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .family-context .btn { min-height: 36px; }
+  .family-context .btn { min-height: 44px; }
   .live { margin: 0 8px 4px; }
-  .live-toggle, .live-stop { min-height: 36px; }
+  .live-toggle, .live-stop { min-height: 44px; }
   .live-slot { flex-shrink: 0; max-height: 25%; overflow: auto; }
   .keyboard-open .family-context p { font-size: 11px; }
   .keyboard-open .reply { padding-bottom: 4px; }
   .nav { top: var(--mobile-top, 0px); bottom: auto; height: var(--mobile-height, 100dvh); }
   .nav button, .language-picker select { min-height: 44px; }
   .backend-picker { max-height: calc(var(--mobile-height, 100dvh) - 24px); overflow-y: auto; }
-  .backend-picker .chip { min-height: 40px; }
+  .backend-picker .chip { min-height: 44px; }
   .backend-picker .bp-custom { min-height: 44px; font-size: 16px; }
   .list-head { flex-wrap: wrap; gap: 6px; padding: 8px; }
   .list-head h1 { flex: 1; }
-  .list-head .filter { order: 5; flex: 1 0 100%; min-width: 0; font-size: 16px; min-height: 40px; }
+  .list-head .filter { order: 5; flex: 1 1 160px; min-width: 0; font-size: 16px; min-height: 44px; }
   /* Compact phone header (development preview, devpreview.js): one header row of icons for AI usage
      (usage.js), search, find and the filter. The filter icon opens the filter, "show done", "save as
      view" and the chip bars above the list, and is lit while any of them narrows the list. */
@@ -66,15 +66,14 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .phone-compact .list-head :is(#search-messages, #find-thread, #filter-toggle, .usage-icon) { flex: none; min-width: 44px; height: 44px; padding: 0 6px; }
   .phone-compact .list-head #search-messages { font-size: 0; }
   .phone-compact .list-head #search-messages::before { content: "🔍"; font-size: 18px; }
-  .phone-compact .list-head .filter { flex: 1 1 160px; }
-  .phone-compact .list-head .hide-done { order: 6; min-height: 40px; }
-  .phone-compact .list-head #save-view { order: 7; min-height: 40px; }
+  .list-head .hide-done { order: 6; min-height: 44px; }
+  .list-head #save-view { order: 7; min-height: 44px; }
   .phone-compact .list-head:has(#filter-toggle[aria-expanded=false]) :is(.filter, .hide-done, #save-view) { display: none; }
   .phone-compact .list-pane:has(#filter-toggle[aria-expanded=false]) .place-bar { display: none; }
   .phone-compact .list-pane:is(:has(.filter:not(:placeholder-shown)), :has(:is(.status-bar, .ws-filter-bar) .chip.on:not(:nth-child(2)))) #filter-toggle { color: var(--accent); border-color: var(--accent); }
   /* The capture box is one line until it is used (mobile.js adds .open); typed text keeps it open. */
   .phone-compact .list-pane:has(.capture:not(.open) #capture-input:placeholder-shown) :is(.workspace-capture, .capture-actions) { display: none; }
-  .phone-compact .capture:not(.open) #capture-input:placeholder-shown { min-height: 40px; height: 40px; }
+  .phone-compact .capture:not(.open) #capture-input:placeholder-shown { min-height: 44px; height: 44px; }
   /* Open, it keeps its focused height: a tap on an option blurs the box, and a shrinking box
      would move the option away from the finger before the tap lands. */
   .phone-compact .capture.open #capture-input { min-height: 84px; }
@@ -82,11 +81,11 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .bulk-bar[data-active="false"] { display: none; }
   .capture { padding: 8px; }
   .capture #capture-input { min-height: 64px; }
-  .capture #capture-send { min-height: 40px; min-width: 64px; }
+  .capture #capture-send { min-height: 44px; min-width: 64px; }
   .capture .capture-options { gap: 4px 14px; }
-  .capture :is(.attach, .night, .anon-small) { min-width: 44px; min-height: 40px; }
+  .capture :is(.attach, .night, .anon-small) { min-width: 44px; min-height: 44px; }
   .capture textarea { font-size: 16px; }
-  .jump { min-height: 40px; right: 10px; bottom: 8px; }
+  .jump { min-height: 44px; right: 10px; bottom: 8px; }
   /* Swiping a row: the row slides over a fixed band that names what letting go will do. */
   .list { position: relative; overflow-x: hidden; }
   .list[data-swipe]:not([data-swipe=""])::before { content: attr(data-swipe-label); position: absolute; left: 0; right: 0;
@@ -112,10 +111,10 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
 
 /* Phones: the reply box is the main thing; 📄 (html_brief.js) stays on wider screens only,
    so the box keeps its width beside 📎, 🌙 and Send. */
-@media (max-width: 639px) {
+@media (max-width: 700px) {
   /* The side column (priority, due, move buttons) goes under the text: beside it, it took
      ~40% of a phone's width and squeezed the title and notes into a tall, narrow column. */
-  .list .row { grid-template-columns: 22px minmax(0, 1fr); }
+  .list .row { grid-template-columns: 44px minmax(0, 1fr); }
   .list .row .side { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center;
     justify-content: flex-start; gap: 6px 10px; }
   .reply-side .html-brief { display: none; }
@@ -129,7 +128,7 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .focus-filters { width: 100%; }
   .guide-card > .guide-head { display: flex; align-items: center; justify-content: space-between; }
   .guide-toggle { display: inline-block; }
-  .guide-toggle, .focus-filters { min-height: 40px; }
+  .guide-toggle, .focus-filters { min-height: 44px; }
   :is(.guide-toggle, .focus-filters)::after { content: " ▾"; }
   :is(.guide-toggle, .focus-filters)[aria-expanded=true]::after { content: " ▴"; }
   .guide-card:has(.guide-toggle[aria-expanded=false]) > :nth-child(n+3),
@@ -146,4 +145,38 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
 @media (max-width: 900px) {
   .kanban-track { scroll-snap-type: x mandatory; }
   .kanban-column { flex-basis: calc(100% - 16px); scroll-snap-align: start; }
+}
+
+@media (max-width: 700px) {
+  :is(button, input, textarea, select, summary, .btn, [role=button]),
+  .btn.bulk-review, .btn.bulk-candidates, .btn.bulk-tidy, .btn.bulk-tidy-last,
+  .pin-order .btn, .tidy-section > summary, .tidy-actions .btn, .auto-routines .btn,
+  .list-head .qa-launch, .qa-window .btn, .anon-seg .btn, .detail .d-head > .anon-head,
+  .zen-bar .btn, .effort-bar .zen-start, .sec-quick .chip, .sec-form .btn,
+  .sec-buttons :is(.btn, .chip), .sec-detail summary, .press-fail button,
+  .pb-months summary, .page-board .pb-line .pb-main :is(button,a).pb-chip,
+  .goal-capture [data-section="report"] button.pb-chip,
+  .goal-capture:not(.goal-writing) #capture-input:placeholder-shown {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  label:has(> input[type=checkbox]) { min-width: 44px; min-height: 44px; }
+  .capture .capture-options { gap: 0 6px; flex-basis: 100%; }
+  .capture .capture-actions { gap: 0 6px; }
+  .guide-card:has(.guide-toggle[aria-expanded=false]) { padding-block: 0 4px; margin-block: 4px; }
+  .list .row { padding-block: 4px; row-gap: 2px; }
+  .list .group { padding-block: 4px 2px; }
+}
+
+/* The 44px floor above enlarges boxes whose content was laid out for a smaller box: centre it,
+   and drop side padding so a wide emoji (iOS) fits instead of spilling out of 📎 / 🌙. */
+@media (max-width: 700px) {
+  .detail .d-ctx, :is(.capture, .reply) :is(.attach, .night) {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    white-space: nowrap;
+  }
+  .detail .d-ctx { align-self: center; }
+  .reply :is(.attach, .night), .capture :is(.attach-wrap .btn.attach, .btn.night) { padding: 0; }
+  .social-row label { display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+  .social-row label input { flex: none; }
 }

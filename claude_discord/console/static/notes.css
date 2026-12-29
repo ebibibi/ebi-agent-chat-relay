@@ -123,7 +123,7 @@
 .tnotes-body { max-height:45vh; overflow:auto; padding:4px 0; }
 .tnotes-note summary { cursor:pointer; display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:3px 0; }
 .tnotes-path { overflow-wrap:anywhere; }
-.tnotes-open { padding:1px 8px; font-size:12px; }
+.tnotes-open { margin-left:auto; padding:1px 8px; font-size:12px; }
 .tnotes-since { font-size:11px; }
 .tnotes-waiting { border-color:var(--me); color:var(--me); }
 .tnotes-review { border-color:var(--err); color:var(--err); }
