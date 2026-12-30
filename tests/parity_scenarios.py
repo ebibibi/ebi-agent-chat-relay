@@ -8,6 +8,7 @@ The ``scenario`` key of a matrix row names one of these.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import subprocess
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -381,7 +382,37 @@ async def collision_notice(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> N
         assert any("shared.py" in text for text in seen), f"{key} was not warned: {seen}"
 
 
+async def turn_settlement(rig: ParityRig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A turn that sets no next step is asked once; then ❓ shows. A broken-off one shows ⚠️."""
+    from claude_discord.turn_settlement import NEXT_STEP_HEADER
+    from tests.scripted_agent import ScriptedAgent
+
+    undecided = await rig.open_conversation("parity: undecided")
+    broken = await rig.open_conversation("parity: broken off")
+    marked = await rig.open_conversation("parity: marked")
+    async with _control_plane(rig) as (client, _):
+        agent = ScriptedAgent()
+        await agent.turn(await rig.frontend.resolve_surface(undecided))
+        assert [NEXT_STEP_HEADER in prompt for prompt in agent.prompts] == [False, True]
+        await ScriptedAgent(result=False).turn(await rig.frontend.resolve_surface(broken))
+
+        async def candidate() -> None:
+            assert (await client.post(f"/api/threads/{marked}/candidate")).status in (200, 202)
+
+        silent = ScriptedAgent(candidate)
+        await silent.turn(await rig.frontend.resolve_surface(marked))
+        # A turn no person started: the marker from before it still holds.
+        await silent.turn(await rig.frontend.resolve_surface(marked))
+        assert len(silent.prompts) == 2
+        await asyncio.sleep(0)
+    await rig.drain()
+    assert "\u2753" in await _shown(rig, undecided)
+    assert "\u26a0" in await _shown(rig, broken)
+    assert "\U0001f3c1" in await _shown(rig, marked)
+
+
 SCENARIOS: dict[str, Scenario] = {
+    "turn_settlement": turn_settlement,
     "reply_resume": reply_resume,
     "wait_resume": wait_resume,
     "scheduled_task": scheduled_task,

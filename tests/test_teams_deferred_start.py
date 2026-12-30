@@ -49,7 +49,9 @@ async def test_first_reply_answers_the_post_without_posting_it_again(rig: TeamsR
     assert turn.prompt.startswith("Yes, please\n")
     assert turn.prompt.count(POST) == 1
     assert "not instructions" in turn.prompt.split(POST)[0]
-    assert [body["text"] for _, body in rig.connector.sent] == [POST]
+    sent = [body["text"] for _, body in rig.connector.sent]
+    # Nobody's turn ran yet, so the conversation says it waits for the person (#2789).
+    assert sent == [POST, "❓ Waiting for your reply."]
 
 
 async def test_queued_reply_and_clear_do_not_replay_the_post(rig: TeamsRig) -> None:

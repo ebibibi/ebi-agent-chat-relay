@@ -49,6 +49,7 @@ from ..human_activity import note_human_activity
 from ..listening import PortInUseError, start_listener
 from ..message_actions import message_actions
 from ..notice_kinds import NOTICE_ORIGIN
+from ..resumption import Resume, own_resumes, reporting_links
 from ..routines import Engine as RoutineEngine
 from ..server_shutdown import STOP_GRACE_SECONDS
 from ..teams_exporter import source_tags
@@ -1706,7 +1707,8 @@ class ConsoleServer:
             lineage=lineage,
             running=running,
             sessions=sessions,
-            waiting=await self._waiting_thread_ids(),
+            waiting=await self._resumes(),
+            reports=await reporting_links(getattr(self.api, "lineage_repo", None)),
             built=self._kept[scope].built,
         )
         queued = self._queued_thread_ids()
@@ -1738,16 +1740,12 @@ class ConsoleServer:
                     self._starters[key] = found
         return {k: self._starters[k] for k in wanted if k in self._starters}
 
-    async def _waiting_thread_ids(self) -> set[int]:
-        """Threads with an active registered wait; none when waits are unreadable."""
-        waits = getattr(self.api, "wait_repo", None)
-        if waits is None:
-            return set()
-        try:
-            return set(await waits.active_thread_ids())
-        except Exception:
-            logger.exception("console: could not read active waits")
-            return set()
+    async def _resumes(self) -> dict[int, Resume]:
+        """Threads that continue without anyone; a source that cannot be read counts as none."""
+        return await own_resumes(
+            wait_repo=getattr(self.api, "wait_repo", None),
+            task_repo=getattr(self.api, "task_repo", None),
+        )
 
     async def triage_messages(self, item: dict[str, Any]) -> list[tuple[str, str]]:
         """What the triage model reads for *item*: its human and agent messages."""

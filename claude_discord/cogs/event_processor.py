@@ -250,6 +250,7 @@ class EventProcessor:
         # distinguish a real failure from an empty answer.
         self._final_error: str | None = None
         self._interrupted = False
+        self._completed = False
 
     # ------------------------------------------------------------------
     # Public properties
@@ -269,6 +270,11 @@ class EventProcessor:
     def interrupted(self) -> bool:
         """True when the backend reported that the turn was stopped before it finished."""
         return self._interrupted
+
+    @property
+    def completed(self) -> bool:
+        """True once the backend said how the turn ended. False: its process just went away."""
+        return self._completed
 
     @property
     def session_id(self) -> str | None:
@@ -325,6 +331,7 @@ class EventProcessor:
             await self._handle_permission_request(event)
 
         if event.is_complete:
+            self._completed = not event.turn_continues
             await self._on_complete(event)
 
     async def wait_for_prompts(self) -> None:

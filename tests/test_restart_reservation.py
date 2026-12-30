@@ -9,6 +9,7 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from claude_discord.ext.api_server import ApiServer
+from claude_discord.human_activity import note_human_activity
 from claude_discord.restart_reservation import (
     QUEUED_RESTART_REASON,
     RESERVED_RESTART_REASON,
@@ -446,3 +447,19 @@ async def test_reserved_restart_keeps_saved_queue_when_bot_shutdown_follows_sigt
         (4, QUEUED_RESTART_REASON),
         (8, RESERVED_RESTART_REASON),
     ]
+
+
+async def test_a_cancelled_restart_settles_whoever_wanted_to_resume(slots, monkeypatch) -> None:
+    """They ended their turn on a restart that is not coming any more (#2789)."""
+    from claude_discord import turn_settlement
+
+    settle = AsyncMock()
+    monkeypatch.setattr(turn_settlement, "settle_left", settle)
+    reservation = RestartReservation(slots, AsyncMock(), quiet_seconds=3600)
+    note_human_activity("test")
+    reservation.reserve(resume_thread_id=77)
+    assert reservation.resuming_threads == {77}
+    assert reservation.cancel()
+    await asyncio.sleep(0)
+    settle.assert_awaited_once_with([77])
+    assert reservation.resuming_threads == frozenset()

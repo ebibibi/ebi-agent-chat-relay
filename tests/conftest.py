@@ -205,6 +205,24 @@ def simple_events(session_id: str = "sess-1") -> list[StreamEvent]:
 
 
 @pytest.fixture(autouse=True)
+def _forget_turn_settlement(monkeypatch: pytest.MonkeyPatch):
+    """The settler and the stop flag are process-wide, like the policy above (#2789)."""
+    from claude_discord import resumption, turn_settlement
+    from claude_discord.cogs import _turn_settlement
+    from claude_discord.server_shutdown import note_stopping
+
+    def forget() -> None:
+        turn_settlement.set_settler(None)
+        resumption._until_restart.clear()
+        note_stopping(False)
+
+    monkeypatch.setattr(_turn_settlement, "SHUTDOWN_GRACE_SECONDS", 0)
+    forget()
+    yield
+    forget()
+
+
+@pytest.fixture(autouse=True)
 def _forget_human_activity():
     """A message handled by one test must not make another test's restart wait for quiet."""
     from claude_discord.human_activity import reset_human_activity

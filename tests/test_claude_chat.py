@@ -967,7 +967,7 @@ class TestOnReady:
 
         console = MagicMock(spec=ConsoleSessionHost)
         console.owns = AsyncMock(return_value=True)
-        console.reply = AsyncMock()
+        console.inject = AsyncMock()
 
         bot = MagicMock()
         bot.console_sessions = console
@@ -976,8 +976,9 @@ class TestOnReady:
         await cog.on_ready()
 
         resume_repo.delete.assert_called_once_with(9)
-        console.reply.assert_awaited_once()
-        thread_key, prompt, _author = console.reply.await_args.args
+        # Injected, not replied: nobody answered what the conversation's marker asks (#2789).
+        console.inject.assert_awaited_once()
+        thread_key, prompt = console.inject.await_args.args
         assert thread_key == 6123
         assert "Report back." in prompt
         bot.get_channel.assert_not_called()

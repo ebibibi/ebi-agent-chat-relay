@@ -123,6 +123,9 @@ class RunConfig:
     # question left in prose into a decision card (question_nudge.py). Never
     # nudged again, so a nudge cannot loop.
     question_nudge_rerun: bool = False
+    # True only for the single automatic rerun that asks the agent whose move it is
+    # now (turn_settlement.py). If that turn does not say either, the person gets a card.
+    settlement_rerun: bool = False
     # True only for the single automatic rerun that saves Workspace notes the
     # turn left behind (vault_followup.py), so an unsaveable note cannot loop.
     vault_followup_rerun: bool = False

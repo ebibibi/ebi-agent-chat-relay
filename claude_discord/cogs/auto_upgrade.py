@@ -48,6 +48,7 @@ from ..deploy_policy import restart_paths
 from ..message_actions import STYLE_SUCCESS, MessageAction, message_actions
 from ..protocols import DrainAware
 from ..restart_reservation import ensure_restart_reservation
+from ..resumption import forget_after_restart, hold_until_restart
 from ..thread_marker import OUTCOME_ACTION, OUTCOME_DONE, OUTCOME_ERROR
 from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES
 from ..thread_status import request_thread_outcome
@@ -61,6 +62,8 @@ _STEP_TIMEOUT = 120
 #: How long a final title change may hold up a restart or shutdown. A rename can
 #: sit in a rate-limit sleep for minutes; the restart must not wait for it.
 _FINAL_OUTCOME_TIMEOUT = 5.0
+#: How the outcome of a run that left a reserved restart behind begins.
+_RESTART_RESERVED = "🕒"
 
 
 async def _mark_outcome(thread: object, outcome: str, *, wait: bool = False) -> None:
@@ -70,6 +73,9 @@ async def _mark_outcome(thread: object, outcome: str, *, wait: bool = False) -> 
     cannot tell the one waiting for approval from the finished ones. With
     *wait*, give the rename a moment to land before the process goes away.
     """
+    if isinstance(thread, _SurfaceProgress):
+        await thread.set_outcome(outcome)
+        return
     if not isinstance(thread, discord.Thread):
         return
     task = request_thread_outcome(thread, outcome)
@@ -78,18 +84,19 @@ async def _mark_outcome(thread: object, outcome: str, *, wait: bool = False) -> 
             await asyncio.wait_for(asyncio.shield(task), _FINAL_OUTCOME_TIMEOUT)
 
 
-async def _close_if_allowed(thread_id: int, outcome: str) -> None:
-    """Close a finished upgrade thread when the operator enabled it (#1490).
+async def _close_if_allowed(thread_id: int, outcome: str) -> bool:
+    """Close a finished upgrade thread when the operator enabled it (#1490); True if closed.
 
     Only outcomes that need nothing from a human qualify; a warning or a
     failure keeps the thread on the human's list.
     """
-    if not outcome.startswith(("✅", "🕒")):
-        return
-    await close_system_thread(
+    if not outcome.startswith(("✅", _RESTART_RESERVED)):
+        return False
+    verdict = await close_system_thread(
         thread_id,
         Closure(kind=KIND_UPGRADE, reason="the upgrade finished", summary=outcome[:300]),
     )
+    return verdict is not None and verdict.close
 
 
 #: Seconds between upstream checks when polling is on and nothing overrides it.
@@ -121,6 +128,16 @@ class _SurfaceProgress:
     async def send(self, content: str) -> None:
         await self._surface.send_text(content)  # type: ignore[attr-defined]
 
+    async def set_outcome(self, outcome: str) -> None:
+        """Mark the conversation, on a frontend whose conversations can show it."""
+        show = getattr(self._surface, "set_outcome", None)
+        if show is None:
+            return
+        try:
+            await show(outcome)
+        except Exception:
+            logger.warning("Could not mark upgrade conversation %d", self.id, exc_info=True)
+
 
 #: Where upgrade progress goes: a Discord thread, any frontend's conversation, or the log.
 _Sink = discord.Thread | _SurfaceProgress | _LogProgress
@@ -150,6 +167,10 @@ def _clamp_poll_seconds(value: int) -> int:
     return max(value, _MIN_POLL_SECONDS)
 
 
+def _thread_ids(raw: str | None) -> list[int]:
+    return [int(part) for part in (raw or "").split(",") if part.strip().isdigit()]
+
+
 def _is_headless(bot: object) -> bool:
     return getattr(bot, "headless", False) is True
 
@@ -157,6 +178,9 @@ def _is_headless(bot: object) -> bool:
 #: Settings key holding the thread that asked for the restart now under way. The
 #: next process reads it once at startup to say the restart actually happened.
 _RESTART_THREAD_KEY = "auto_upgrade.restart_thread_id"
+#: Settings key holding the conversations (comma-separated) whose release waits for a
+#: reserved restart. They are finished by the process that restart brings up (#2789).
+_RESTART_WAITING_KEY = "auto_upgrade.restart_waiting"
 
 
 _ABANDONED_NOTE = (
@@ -495,16 +519,23 @@ class AutoUpgradeCog(commands.Cog):
         settings = getattr(self.bot, "settings_repo", None)
         if settings is None:
             return
-        try:
-            raw = await settings.get(_RESTART_THREAD_KEY)
-            if raw is None:
-                return
-            await settings.delete(_RESTART_THREAD_KEY)
-            thread_id = int(raw)
-        except Exception:
-            logger.warning("Could not read the pending restart notice", exc_info=True)
-            return
-        text = self._restarted_text()
+        thread_ids: list[int] = []
+        for key in (_RESTART_THREAD_KEY, _RESTART_WAITING_KEY):
+            try:
+                raw = await settings.get(key)
+                if raw is not None:
+                    await settings.delete(key)
+                    thread_ids += _thread_ids(raw)
+            except Exception:
+                logger.warning("Could not read the pending restart notice", exc_info=True)
+        for thread_id in dict.fromkeys(thread_ids):
+            forget_after_restart(thread_id)
+            try:
+                await self._announce_in(thread_id, self._restarted_text())
+            except Exception:
+                logger.warning("Restart notice for %d failed", thread_id, exc_info=True)
+
+    async def _announce_in(self, thread_id: int, text: str) -> None:
         if _is_headless(self.bot):
             await self._announce_on_surface(thread_id, text)
             return
@@ -515,6 +546,7 @@ class AutoUpgradeCog(commands.Cog):
             logger.info("Could not post the restart notice to thread %d", thread_id)
             return
         logger.info("Restart notice posted to thread %d", thread_id)
+        await _mark_outcome(channel, OUTCOME_DONE)
         await _close_if_allowed(thread_id, text)
 
     async def _announce_on_surface(self, thread_id: int, text: str) -> None:
@@ -531,6 +563,7 @@ class AutoUpgradeCog(commands.Cog):
             return
         await surface.send_text(text)
         logger.info("Restart notice posted to conversation %d", thread_id)
+        await _SurfaceProgress(surface).set_outcome(OUTCOME_DONE)
         await _close_if_allowed(thread_id, text)
 
     def _restarted_text(self) -> str:
@@ -783,10 +816,29 @@ class AutoUpgradeCog(commands.Cog):
         await thread.send(outcome)
         if status_target is not None:
             await status_target.add_reaction("✅")
-        await _mark_outcome(thread, OUTCOME_DONE)
-        if not isinstance(thread, _LogProgress):
-            await _close_if_allowed(thread.id, outcome)
+        closed = not isinstance(thread, _LogProgress) and await _close_if_allowed(
+            thread.id, outcome
+        )
+        waits = outcome.startswith(_RESTART_RESERVED) and not closed
+        if not (waits and await self._finish_after_restart(thread)):
+            await _mark_outcome(thread, OUTCOME_DONE)
         return outcome
+
+    async def _finish_after_restart(self, thread: _Sink) -> bool:
+        """Leave *thread* open until the reserved restart; False when that cannot be recorded."""
+        settings = getattr(self.bot, "settings_repo", None)
+        if settings is None or isinstance(thread, _LogProgress):
+            return False
+        try:
+            waiting = _thread_ids(await settings.get(_RESTART_WAITING_KEY))
+            if thread.id not in waiting:
+                ids = ",".join(str(i) for i in [*waiting, thread.id])
+                await settings.set(_RESTART_WAITING_KEY, ids)
+        except Exception:
+            logger.warning("Could not record the thread waiting for a restart", exc_info=True)
+            return False
+        hold_until_restart(thread.id)
+        return True
 
     async def _update_checkout(self, thread: _Sink) -> str | None:
         """The message to post, or None when a git step failed (already reported)."""
@@ -839,7 +891,7 @@ class AutoUpgradeCog(commands.Cog):
             else f"once nobody has used the bot for {minutes:.0f} min"
         )
         return (
-            f"🕒 {verb}: it happens {when} "
+            f"{_RESTART_RESERVED} {verb}: it happens {when} "
             f"({len(needed)} of {total} changed file(s) need it: {shown}). "
             "The Ebi AI Console shows it and can restart now or later."
         )

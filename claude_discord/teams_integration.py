@@ -305,6 +305,7 @@ class TeamsSessionHost(SessionTurns):
         Raises LookupError when *thread_key* is not a Teams conversation.
         """
         from .conversation_reach import DELIVERY_QUEUED
+        from .ext.auto_complete_api import cancel_completion
 
         surface = await self._frontend.resolve_surface(thread_key)
         if surface is None:
@@ -312,8 +313,15 @@ class TeamsSessionHost(SessionTurns):
         logger.info(
             "Teams conversation %d: turn from %s (interrupt=%s)", thread_key, author, interrupt
         )
+        cancel_completion(thread_key)
         self._background(thread_key, surface, prompt)
         return DELIVERY_QUEUED
+
+    async def current_outcome(self, thread_key: int) -> str | None:
+        """The outcome this conversation's label shows."""
+        from .thread_marker import thread_outcome
+
+        return thread_outcome(await self._label(thread_key))
 
     async def set_outcome(self, thread_key: int, outcome: str | None) -> Any:
         """Keep *outcome* in this conversation's label and say it in the conversation.
