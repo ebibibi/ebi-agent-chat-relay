@@ -156,8 +156,9 @@ window.ConsoleDevPreview = (() => {
         h("ul", { class: "switch-list" }, known().map(row))));
   }
 
-  // Shown on the folded Settings entry, so that a preview that is on stays visible.
-  const mark = () => known().some((f) => status[f.key].enabled)
-    ? h("span", { class: "dp-badge nav-settings-preview", role: "img", "aria-label": `${S().heading}: ${S().on}`, title: `${S().heading}: ${S().on}`, text: "🧪" }) : null;
-  return { nav, mark, show, hide, load, enabled: key => Boolean(status[key]?.enabled) };
+  // The Settings row repeats this while the group is folded, so a preview that is on stays visible.
+  const onBadge = () => known().some((f) => status[f.key]?.enabled)
+    ? h("span", { class: "dp-badge", title: S().heading, text: "🧪 " + S().on }) : null;
+
+  return { nav, show, hide, load, onBadge, enabled: key => Boolean(status[key]?.enabled) };
 })();

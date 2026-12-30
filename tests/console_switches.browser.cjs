@@ -39,8 +39,8 @@ runBrowser(async browser => {
     assert.equal(await page.evaluate(() => window.pwned), undefined);
     const toggle = page.locator('.switch-toggle').nth(1);
     assert.equal(await toggle.getAttribute('aria-checked'), 'false');
-    const box = await toggle.boundingBox();
-    assert.ok(box.height >= 40, 'a thumb can hit the toggle');
+    // A thumb can hit the toggle. The panel is drawn again once its data arrives, so ask until it is there.
+    await page.waitForFunction(() => document.querySelectorAll('.switch-toggle')[1]?.getBoundingClientRect().height >= 40);
     await toggle.click();
     await page.waitForFunction(() => document.querySelectorAll('.switch-toggle')[1].getAttribute('aria-checked') === 'true');
     assert.ok((await page.locator('.switch-meta').nth(1).textContent()).includes('me@example.com'));

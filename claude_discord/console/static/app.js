@@ -742,7 +742,7 @@ function settingsGroup(items) {
       toggle.setAttribute("aria-expanded", String(settingsOpen));
       body.hidden = !settingsOpen;
     } }, h("span", { text: "⚙️ " + T.settings }),
-    h("span", { class: "nav-settings-state" }, window.ConsoleDevPreview?.mark(), h("span", { class: "nav-settings-paused", title: T.thaw_list, text: listPaused ? "⏸" : "" }),
+    h("span", { class: "nav-settings-state" }, window.ConsoleDevPreview?.onBadge(), h("span", { class: "nav-settings-paused", title: T.thaw_list, text: listPaused ? "⏸" : "" }),
       h("span", { class: "nav-settings-caret", "aria-hidden": "true" })));
   return h("div", { class: "nav-settings" }, h("div", { class: "sep" }), toggle, body);
 }
@@ -1821,8 +1821,10 @@ function singleKeyDisabled(event) {
 function toggleMenu(event) {
   const open = $("nav").classList.toggle("open");
   if (open && event.detail === 0) {
-    // Not the language toggle: a second Enter would switch the language.
-    [...$("nav").querySelectorAll("button:enabled:not([data-lang])")].find(button => button.getClientRects().length)?.focus();
+    // Pause stays first for the keyboard while Settings is open; folded, the first visible button takes its place.
+    // Never the language toggle: a second Enter would switch the language.
+    [$("list-updates"), ...$("nav").querySelectorAll("button:enabled:not([data-lang])")]
+      .find(button => !button.disabled && button.getClientRects().length)?.focus();
   }
 }
 function syncLangToggle() {
