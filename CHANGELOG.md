@@ -15,6 +15,14 @@ The main addition is the 🗓 Schedules screen. See the [release notes](docs/rel
 what behaves differently, upgrade and rollback. This version also collects the changes of the 6.2.x
 releases.
 
+### Security
+
+- **Anonymized conversations with Codex on a computer with several users**: the secret of the local
+  relay is no longer in the arguments of the Codex process, which other users can read.
+- **A name that reaches over the edge of a mail address** is now replaced together with the address.
+  Before, words next to such an address could stay readable, with Codex and in some cases with
+  Claude Code.
+
 ### Added
 
 - **A skill for schedules comes with the relay**: `/relay-schedules` teaches an agent to register,

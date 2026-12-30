@@ -388,7 +388,7 @@ async def anonymized_launch(
             if codex:
                 launch = AnonymizedLaunch(
                     argv=codex_argv(argv, relay.base_url, ALIAS_NOTE),
-                    env=codex_env(env),
+                    env=codex_env(env, relay.key),
                     cwd=cwd,
                     relay=relay,
                 )

@@ -24,6 +24,7 @@ from claude_code_core.connections import Connection
 from claude_code_core.privacy import anonymization_availability, codex_cli, session
 from claude_code_core.privacy.alias_note import ALIAS_NOTE
 from claude_code_core.privacy.anthropic_messages import RequestRefusedError
+from claude_code_core.privacy.codex_cli import KEY_HEADER, KEY_VARIABLE
 from claude_code_core.privacy.codex_responses import Events, Responses, forwarded_headers
 from claude_code_core.privacy.relay import AnonymizingRelay
 from tests.anonymize_rigs import ListDetector, make_conversation
@@ -146,7 +147,8 @@ async def test_what_is_not_known_stops_before_sending(change):
     conversation = make_conversation(ListDetector({}))
     async with AnonymizingRelay(conversation, "http://127.0.0.1:1", codex=True) as relay:
         body = {**body_of(message("hello")), **change}
-        status, answer, _ = await post(relay.base_url + "/responses", body, headers=SIGN_IN)
+        headers = {**SIGN_IN, KEY_HEADER: relay.key}
+        status, answer, _ = await post(relay.base_url + "/responses", body, headers=headers)
         assert status == 400 and "Nightjar" not in answer
         assert relay.stats.requests == 0
 
@@ -166,6 +168,26 @@ async def test_a_complete_address_wins_over_a_name_that_overlaps_it():
     body = await sent(conversation, body_of(message("Contact sakura@tidepool.example now")))
     text = body["input"][0]["content"][0]["text"]
     assert "@example.invalid" in text and "tidepool" not in text
+
+
+@pytest.mark.parametrize(
+    ("reported", "text"),
+    [
+        ("Contact sakura", "Contact sakura@tidepool.example now"),
+        ("tidepool.example Nightjar", "sakura@tidepool.example Nightjar now"),
+        ("vault sakura@tidepool.example Nightjar", "vault sakura@tidepool.example Nightjar now"),
+    ],
+)
+async def test_an_entry_that_reaches_over_an_address_leaves_nothing_behind(reported, text):
+    conversation = make_conversation(ListDetector({reported: "term"}))
+    result = await sent(conversation, body_of(message(text)))
+    masked = result["input"][0]["content"][0]["text"]
+    words = ("Contact", "vault", "sakura", "tidepool", "Nightjar")
+    assert not [word for word in words if word in masked]
+    assert masked.endswith(" now") and conversation.names.restore(masked) == text
+    assert conversation.leftovers(text) == 0
+    # Sent once, it is not read again, and a name learned later is counted.
+    assert await conversation.inspect([text]) == 0
 
 
 async def test_the_note_about_aliases_arrives_unchanged():
@@ -289,6 +311,15 @@ async def test_only_the_sign_in_and_protocol_headers_pass():
         conversation = make_conversation(ListDetector({}))
         async with AnonymizingRelay(conversation, upstream, codex=True) as relay:
             url = relay.base_url
+            assert relay.key not in url
+            for key in ("", "wrong"):
+                status, _, _ = await post(
+                    url + "/responses",
+                    body_of(message("hi")),
+                    headers={**headers, KEY_HEADER: key},
+                )
+                assert status == 404 and not seen
+            headers[KEY_HEADER] = relay.key
             for state in ("Nightjar", "sticky"):
                 sent_with = {**headers, "x-codex-turn-state": state}
                 status, text, got_headers = await post(
@@ -317,6 +348,7 @@ async def test_only_the_sign_in_and_protocol_headers_pass():
         assert request.headers["ChatGPT-Account-ID"] == "acct-1"
         assert request.headers["x-openai-internal-codex-responses-lite"] == "true"
         assert "Nightjar" not in str(request.headers)
+        assert KEY_HEADER not in request.headers
 
 
 @pytest.mark.parametrize("missing", list(SIGN_IN))
@@ -401,9 +433,15 @@ def test_the_launch_closes_the_ways_around_the_relay():
     ]
     assert argv.index("resume") > argv.index("--ignore-user-config")
     env = codex_cli.codex_env(
-        {"CODEX_HOME": "/h", "OPENAI_API_KEY": "x", "CODEX_API_KEY": "x", "NO_PROXY": "a"}
+        {"CODEX_HOME": "/h", "OPENAI_API_KEY": "x", "CODEX_API_KEY": "x", "NO_PROXY": "a"},
+        "secret",
     )
-    assert env == {"CODEX_HOME": "/h", "NO_PROXY": "a,127.0.0.1", "no_proxy": "127.0.0.1"}
+    assert env == {
+        "CODEX_HOME": "/h",
+        "NO_PROXY": "a,127.0.0.1",
+        "no_proxy": "127.0.0.1",
+        KEY_VARIABLE: "secret",
+    }
 
 
 @pytest.mark.parametrize("change", ["signed out", "connection"])

@@ -146,7 +146,7 @@ curl -X POST http://localhost:8080/api/tasks \
 
 ### Anonimizar una tarea
 
-Envía `"anonymize": true` al registrar una tarea y sus conversaciones se [anonimizarán](../../anonymize-contexts.md). Debe ser un booleano; cualquier otro valor devuelve `400`. Omitirlo no desactiva la anonimización cuando un contexto o el valor predeterminado la activan. `PATCH` ignora `anonymize`: para cambiarlo, elimina la tarea y vuelve a registrarla. Solo el backend `claude` puede ejecutarse con anonimización; en cualquier otro se rechaza la ejecución.
+Envía `"anonymize": true` al registrar una tarea y sus conversaciones se [anonimizarán](../../anonymize-contexts.md). Debe ser un booleano; cualquier otro valor devuelve `400`. Omitirlo no desactiva la anonimización cuando un contexto o el valor predeterminado la activan. `PATCH` ignora `anonymize`: para cambiarlo, elimina la tarea y vuelve a registrarla. Solo los backends `claude` y `codex` pueden ejecutarse con anonimización; en cualquier otro se rechaza la ejecución. Codex necesita su [inicio de sesión de ChatGPT](../../anonymization.md#codex).
 
 Una tarea también se anonimiza cuando `from_thread` o `thread_id` indican una conversación anonimizada al registrarla, incluso con `"anonymize": false`. `from_thread` tiene el mismo efecto al modificar una tarea con `PATCH`.
 
