@@ -54,6 +54,30 @@ runBrowser(async browser => {
   assert.deepEqual(cancelled, ['t1', null], 'then all of them');
   assert.equal(posts, 0, 'nothing else is sent');
 
+  // #2802: an empty tap after a recent shift looks; it hands nothing over. The list scrolls, the
+  // button stays in view, and each row says how the thread is doing now.
+  const at = (min) => new Date(Date.now() - min*60000).toISOString();
+  shiftBody = null;
+  shift = {active:true, started_at:at(10), dispatch_at:at(8), items:[
+    ...Array.from({length:40}, (_, i) => ({id:`t1${i}`, title:`前の作業${i}`, state:'sent', sent_at:at(60), status:'candidate'})),
+    ...Array.from({length:20}, (_, i) => ({id:`t2${i}`, title:`今の作業${i}`, state:'sent', sent_at:at(8), status:'running'}))]};
+  await moon.click();
+  await page.waitForSelector('#night-panel .night-earlier');
+  assert.equal(shiftBody, null, 'looking hands nothing over');
+  const look = await page.evaluate(() => {
+    const p = document.getElementById('night-panel');
+    return {height: p.getBoundingClientRect().height, open: p.querySelector('details').open,
+      summary: p.querySelector('summary').textContent, first: p.querySelector('.night-state').textContent,
+      now: p.querySelectorAll('.night-scroll > .night-list > li').length};
+  });
+  assert.ok(look.height < 520, `the panel stays bounded: ${look.height}`);
+  assert.ok(look.summary.includes('40') && !look.open && look.now === 20, JSON.stringify(look));
+  assert.ok(look.first.includes('実行中'), look.first);
+  if (process.env.NIGHT_SHOT) await page.screenshot({path: process.env.NIGHT_SHOT});
+  await page.locator('#night-panel .night-more').click();
+  await page.waitForSelector('#night-panel .night-item.planned');
+  assert.deepEqual(shiftBody, {note:null, lang:'ja'}, 'more is an explicit tap');
+
   // The reply box's 🌙 (the same insert): the template, first blank selected, text kept.
   const filled = await page.evaluate(async () => {
     const box = document.createElement('textarea');

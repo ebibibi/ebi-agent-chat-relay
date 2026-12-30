@@ -43,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Night shift panel**: it no longer lists every thread ever handed over. The countdown and the
+  cancel button stay in view, each row shows how its thread is doing now, and tapping 🌙 again with
+  an empty box shows the current shift instead of handing over more (#2802).
 - **Console setting pickers close when you dismiss them right after opening.** Escape or a click
   outside was ignored for a moment, and a picker closed in that moment left Escape blocked in the
   rest of the Console (#2768).

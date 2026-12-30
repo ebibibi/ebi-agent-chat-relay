@@ -29,9 +29,9 @@ test('Note search and links in replies', {timeout: 30000}, async t => {
       'Wrote /home/u/obsidian/02_Contexts/Work/Site/log.md and see [[Plan|the plan]], [[Gone]].\n`04_Knowledge/My Note.md` and `code only`\n```\n02_Contexts/x/in-fence.md\n```'}]};
     return route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
   });
-  const loaded = page.waitForResponse(r => r.url().endsWith('/workspace'));
   await page.goto('http://console.test/#focus');
-  await loaded;
+  // The shortcut is ignored until the page has read the workspace answer, not just received it.
+  await page.locator('.nav-notes').waitFor();
   // Ctrl+O: names; Enter opens the first hit.
   await page.keyboard.press('Control+o');
   const input = page.locator('.nsearch-input');

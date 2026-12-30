@@ -38,6 +38,7 @@ from ..background import repeat
 from ..timestamps import format_timestamp, parse_timestamp
 from .board import item_title
 from .console_state import ConsoleStateRepository
+from .morning import MAX_HOURS
 from .night import DEFAULT_SHIFT_LIMIT
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,8 @@ GRACE_SECONDS = 120
 TICK_SECONDS = 20
 MAX_AGE_DAYS = 30
 REPEAT_HOURS = 12
+#: How long the panel shows a hand-over. Stored longer: the morning brief reads that far back.
+SHOW_HOURS = 24
 MAX_NOTE_CHARS = 1000
 #: Item states inside a shift.
 PLANNED, SENT, CANCELLED, SKIPPED = "planned", "sent", "cancelled", "skipped"
@@ -164,6 +167,13 @@ def scope_text(labels: Iterable[str], lang: str = "ja") -> str:
     return joined or DEFAULT_SCOPE.get(lang, DEFAULT_SCOPE["en"])
 
 
+def _sent_within(entry: Mapping[str, Any], hours: int, now: datetime) -> bool:
+    if entry.get("state") != SENT:
+        return False
+    at = parse_timestamp(entry.get("sent_at"))
+    return at is not None and now - at < timedelta(hours=hours)
+
+
 class NightShiftError(ValueError):
     """A request the night shift refuses, with a message fit to show the person."""
 
@@ -206,6 +216,30 @@ class NightShift:
             return None
         return shift if isinstance(shift, dict) else None
 
+    async def view(self) -> dict[str, Any] | None:
+        """The shift as the panel shows it: recent hand-overs, each with its status now.
+
+        ``active`` says whether threads are planned or were handed over recently, so a tap
+        can show them instead of handing over more. Reads only.
+        """
+        shift = await self.current()
+        if shift is None:
+            return None
+        now = self._clock()
+        status = {str(i.get("id")): i.get("status") for i in await self._board()}
+        entries = [
+            e
+            for e in shift.get("items") or []
+            if e.get("state") != SENT or _sent_within(e, SHOW_HOURS, now)
+        ]
+        return {
+            **shift,
+            "active": any(
+                e.get("state") == PLANNED or _sent_within(e, REPEAT_HOURS, now) for e in entries
+            ),
+            "items": [{**e, "status": status.get(str(e.get("id")))} for e in entries],
+        }
+
     async def _save(self, shift: dict[str, Any]) -> None:
         await self.repo.set_state(STATE_SHIFT, json.dumps(shift, ensure_ascii=False))
 
@@ -229,13 +263,8 @@ class NightShift:
         async with self._lock:
             now = self._clock()
             previous = await self.current() or {}
-            kept = [e for e in previous.get("items") or [] if e.get("state") == SENT]
-            recent = {
-                str(e.get("id"))
-                for e in kept
-                if (at := parse_timestamp(e.get("sent_at"))) is not None
-                and now - at < timedelta(hours=REPEAT_HOURS)
-            }
+            kept = [e for e in previous.get("items") or [] if _sent_within(e, MAX_HOURS, now)]
+            recent = {str(e.get("id")) for e in kept if _sent_within(e, REPEAT_HOURS, now)}
             limit = await self._limit() if self._limit is not None else DEFAULT_SHIFT_LIMIT
             chosen = pick(
                 await self._board(),
