@@ -14,10 +14,44 @@ A useful rhythm is ten minutes once a week: look at which goals got attention, c
 | Where goals live | The Console settings database | A Markdown note you choose |
 | Save, edit and mark goals achieved | ✅ | ✅ (edits the note) |
 | Plan with AI, Talk to AI, linked conversations | ✅ | ✅ |
+| Take time with your goals: a quiet conversation about the goals themselves | ✅ once you save a goal; you enter agreed changes | ✅ writes agreed changes to the note |
 | Sort other conversations under goals | — | ✅ by your choice, project, parent or context |
+| Stopped goals, passed dates and the next step, without AI | ✅ | ✅ also milestones, tasks and metrics |
 | 7- and 30-day shares, neglected goals | — | ✅ |
 | AI review of priorities, goal tree, milestones | — | ✅ |
 | Needs a plugin or a scheduler | No | No. A folder of Markdown notes is enough; [Ebi Workspace](console.md#optional-ebi-workspace) can provide one |
+
+## See what needs you now
+
+**Goals that need you now** leads the Goals screen and appears on the Secretary home. It names up to three goals, why each is there and one step that moves it on. On the Goals screen, the rest are under **more**. Filtering by area hides this section. The list comes from your records by fixed rules. It never uses AI and never starts work by itself.
+
+| What it notices | What the first button does |
+|---|---|
+| The goal's due date passed | Edit the goal |
+| A milestone is past its date, or a record is older than its conversations | Bring the goal's records up to date with AI, after a confirmation. In the flat list, a late milestone asks AI for a next step instead |
+| A task is overdue | Run it, ask for steps, or open its conversation |
+| A conversation finished but its task is still open | Mark the task done, without AI |
+| Every conversation of a Console goal finished | Plan the next step, or mark the goal achieved |
+| No linked conversation moved for 14 days, or nothing was started | Start the next task or ask AI for a next step. For a Console goal, open the quiet conversation or plan with AI |
+| No next action, completion criteria, metric value or date | Write it, or work it out with AI |
+
+Choose **Later** to put a goal off for 7 days, or 30 days when a detail is missing or a record is out of date. It returns sooner if its dates, tasks or conversations change. After you start work from a card, the goal gets three days before it can appear again.
+
+If your notes folder has a [delivery queue](workspace-delivery.md), the section also says how many note updates have not arrived, how many stopped and need a look, and since when. Until they arrive, this screen shows the older text. Check there before starting the same update again.
+
+Milestones, tasks and metrics need a goals note. The two checks that compare notes with conversations also need the goal tree layout. Overdue tasks have their own list on the Secretary home, so that home leaves them out here.
+
+## Take time with your goals
+
+**🧭 Take time with your goals**, at the top of the Goals screen, opens a conversation about the goals themselves: what you have done, what is moving, what comes next and whether each goal is still the right one. The menu, the lists and the controls of the thread disappear, and other threads ring no chime in that window.
+
+The AI reads your records first, then asks one question at a time. It is told to start no other work. A bug, a task or an idea that comes up goes on a list of things set aside, even if you ask for it on the spot. The relay also refuses to open child threads from this conversation. The rule on edits is an instruction to the AI, not a technical lock.
+
+You can keep a goal as it is, record progress, or change, add, pause or drop one. The AI shows the wording before and after, and writes it to your goals note once you agree. For goals kept by the Console alone, it gives you the wording to enter with **Edit**.
+
+When you say you want to stop, the AI sums up and asks whether to write down the list of things set aside. **✅ End this session** then marks the conversation done. **✕ Full console** (or Esc) brings the normal screen back without ending it. Until you end it, the button on Goals reads **🧭 Continue the last session**, and **Start afresh** opens a new one.
+
+For a written report with proposals instead of a conversation, use [Review goals with AI](#review-priorities).
 
 ## Open and set up Goals
 
@@ -25,7 +59,7 @@ Choose **🧭 Goals** at the top of the menu, press **g → o**, or visit `/#goa
 
 ### Start with Console alone
 
-1. Under **Console goals**, choose **＋ Add goal**. Enter something you want over months or years, and how you will know you are there. For example, “The office IT runs without me” is done when “I take two weeks off and nobody has to call me.”
+1. Under **Console goals**, choose **＋ Add goal**. Enter something you want over months or years, how you will know you are there and, if you like, a due date. For example, “The office IT runs without me” is done when “I take two weeks off and nobody has to call me.”
 
    ![The Add goal form: a title and what done looks like](images/guide/en/goal-add.png)
 2. Choose **Save**. Anyone using this Console can see and edit these goals. Saving starts no AI work. Reopen Goals after a restart to see the same records in the Console settings database.
@@ -39,7 +73,7 @@ Choose **🧭 Goals** at the top of the menu, press **g → o**, or visit `/#goa
 
    ![Talk to AI: write your own question about the goal and start the conversation](images/guide/en/goal-talk.png)
 
-   Expand the goal (▸) to see and reopen its linked conversations.
+   Expand the goal (▸) to see and reopen its linked conversations. The row counts how many finished and marks a due date that has passed. The count is activity, not progress: only you mark the goal achieved. Once a goal has a linked conversation, **Plan with AI** becomes **Plan the next step with AI**. It gives the new conversation the titles of up to ten finished ones.
 
    ![An expanded goal lists the conversations started from it](images/guide/en/goals-console-linked.png)
 4. Use **Edit** to revise the record. Confirm **Mark achieved** when the criteria are met. **Reopen** reverses that change. Refresh before retrying a stale action.
@@ -53,7 +87,7 @@ To check for open work after marking goals achieved, run the
 
 Existing Console goals stay in their own section. Connecting a note never copies or merges them. The remaining sections describe note-backed goals.
 
-Set up Ebi Workspace and enter the vault path to your [goals note](console.md#goals). **＋ Add goal** writes to that note. To filter by area, group goal numbers near the top of the note.
+Set up Ebi Workspace. If Console was already running, open **Ebi Workspace** and choose **Check connection**. Then enter the vault path to your [goals note](console.md#goals). **＋ Add goal** writes to that note. To filter by area, group goal numbers near the top of the note.
 Each `###` heading is one goal. **Done when**, **Due**, **Metric** and **Projects** lines are read by label.
 
 ![A goals note: each heading is a goal with Done when, Due, Metric and Projects lines](images/guide/en/note-viewer.png)
@@ -101,7 +135,7 @@ The original `console.preview.goal_tree` setting and `/console/api/preview/goal-
 
 ## Read the numbers
 
-Select a count to see running threads, threads done this week (approximately, based on finished threads updated since Monday) or pending decisions. **Thread activity and tools** shows the share of threads linked to goals over 7 and 30 days, counting threads you wrote in. These counts measure neither hours worked nor progress.
+Select a count to see running threads, threads done this week (approximately, based on finished threads updated since Monday) or pending decisions. **Thread activity and tools** shows the share of threads linked to goals over 7 and 30 days, counting threads you wrote in. [Conversations about the goals themselves](#take-time-with-your-goals) are left out. These counts measure neither hours worked nor progress.
 Under **Projects and conversations**, each goal shows how many threads you wrote in over 7 and 30 days, threads that moved only with AI, and milestone progress.
 A goal with **You 7d 0 · 30d 0** got none of your attention: decide whether to start, pause or drop it.
 
@@ -112,6 +146,8 @@ With the optional [local importer](../examples/monthly/README.md), goal details 
 In the goal tree, choose **Reconcile all goals** under **AI review and next steps**. Confirm to start the update. It covers every goal, even when a filter hides some of them. The AI uses logs, conversations and repositories to update your workspace notes. While the update is running, choose **Open goals reconciliation** to follow the same conversation.
 
 To limit the update to one pillar, context or folder, choose **Update** on its row and confirm.
+
+When something needs your judgement, the AI is told to ask at most five questions in one decision card, starting with those that hold up the most work. It adds the others to the project notes as 🧑 tasks with choices and a recommendation. At most two are dated for the same day, starting tomorrow, so they come up with your daily work. The tree's **Check** action asks the same way.
 
 ## Review priorities
 

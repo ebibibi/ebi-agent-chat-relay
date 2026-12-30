@@ -189,10 +189,10 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**Deferred start (`auto_start=false`)** — Create a thread and post a seed message without starting Claude immediately. Claude starts only when a user replies, and receives the seed message as context automatically. A seed longer than Discord's per-message limit is posted as several messages, and all of them are recovered as context — the seed is read up to the first human reply, so it is never truncated mid-sentence.
+**Deferred start (`auto_start=false`)** — Open a conversation and post a seed message without starting the agent. The agent starts when a user replies. On Discord, the Console and Teams, it receives the reply first, then the seed message marked as background rather than instructions. Up to 80,000 characters of the seed are included; a longer one is cut, and the agent is told so. On Discord, a seed longer than the per-message limit is posted as several messages, and up to 40 messages before the first human reply are read back. See [Teams](../teams.md) for how the relay keeps the post there.
 
 ```bash
-# Post a notification; Claude starts when the user replies
+# Post a notification; the agent starts when the user replies
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
@@ -202,7 +202,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
   }'
 ```
 
-This is useful for notification-style workflows (e.g. daily briefings, CI alerts) where you want to display information upfront and let the user decide whether to engage Claude.
+This is useful for notification-style workflows (e.g. daily briefings, CI alerts) where you want to display information upfront and let the user decide whether to engage the agent.
 
 **Adding the requester to the thread (`user_id`)** — A spawned thread is created by the bot, so nobody is watching it: it sits in the channel list until someone goes looking. Pass a Discord `user_id` and ccdb adds that user as a thread member before the seed message is posted, so the thread lands in their joined list and they see it from its first line.
 
@@ -241,7 +241,7 @@ The link is also recorded, so a session managing a fan-out can read it instead o
 
 **Hearing back from a child (`notify_parent`)** — add `"notify_parent": true` to the spawn and the child reports back on its own: each time it marks itself `candidate`, `done`, `waiting`, `review` or `action`, the relay queues one short report into the parent thread (title, state, and where to read the result). `queue` delivery means an idle parent starts a turn and a busy one reads it after the current turn, so the parent can check the result, send follow-up work, and give its human one combined report instead of the human relaying every child by hand. Only a link the relay recorded at spawn is followed; a mark that changed nothing or repeats the same state within 10 minutes is not reported again; each child reports at most `CCDB_NOTIFY_PARENT_MAX_PER_CHILD` times (default 10) so a parent and child cannot wake each other forever; and every report passes the same relay guard as `/api/threads/{id}/message`. Off unless asked for: `CCDB_NOTIFY_PARENT_DEFAULT=1` opts in every spawn that names a parent and does not say `false`.
 
-**Parent mode (multi-agent by default)** — a thread in parent mode acts as a manager without being told: it splits substantial work into child threads (spawned with its `parent_thread_id`), keeps small tasks (a lookup, a one-file edit, anything that takes a few minutes) to itself, follows each child's progress, CI and failures, and reports to its human once, in that thread. The human talks only to the parent. Switch it per conversation from the Console ("👪 Parent mode": on / off / follow the default) and set the deployment default and the cap from the nav ("👪 Parent mode default"). What changes: the thread's prompt gains a "Parent mode" section; spawns from it default to `notify_parent: true` (an explicit `false` still wins); and `/api/spawn` refuses with `429` while the parent already has `max_children` unfinished children (a child counts as finished once it is a candidate, done, or closed by a human). Children never follow the default — they stay workers and are told not to create children of their own, so the tree stays one level deep unless someone turns a child on explicitly. Off unless the operator turns it on: `CCDB_PARENT_MODE_DEFAULT=1` sets the initial default, `CCDB_PARENT_MODE_MAX_CHILDREN` (default 5, 1–50) the initial cap; values saved from the Console win over both. Console API: `GET/POST /console/api/defaults/parent-mode` (`{"enabled", "max_children"}`) and `GET/POST /console/api/items/{id}/parent-mode` (`{"mode": "on"|"off"|"default"}`).
+**Parent mode (multi-agent by default)** — a thread in parent mode acts as a manager without being told: it splits substantial work into child threads (spawned with its `parent_thread_id`), keeps small tasks (a lookup, a one-file edit, anything that takes a few minutes) to itself, follows each child's progress, CI and failures, and reports to its human once, in that thread. The human talks only to the parent. Switch it per conversation from the Console ("👪 Parent mode": on / off / follow the default) and set the deployment default and the cap from the nav ("👪 Parent mode default"). What changes: the thread's prompt gains a "Parent mode" section; spawns from it default to `notify_parent: true` (an explicit `false` still wins); and `/api/spawn` refuses with `429` while the parent already has `max_children` unfinished children (a child counts as finished once it is a candidate, done, or closed by a human). Children never follow the default — they stay workers and are told not to create children of their own, so the tree stays one level deep unless someone turns a child on explicitly. Off unless the operator turns it on: `CCDB_PARENT_MODE_DEFAULT=1` sets the initial default, `CCDB_PARENT_MODE_MAX_CHILDREN` (default 5, 1–50) the initial cap; values saved from the Console win over both. A [goal session](../goals.md#take-time-with-your-goals) ignores parent mode, and `/api/spawn` answers `409` when one is named as the parent. Console API: `GET/POST /console/api/defaults/parent-mode` (`{"enabled", "max_children"}`) and `GET/POST /console/api/items/{id}/parent-mode` (`{"mode": "on"|"off"|"default"}`).
 
 **One card for the same question across a family** — when several children ask the human the same thing, their parent can answer it with one card. It lists the family's open cards (`GET /api/threads/{id}/decisions?family=1`), sends its own card, and covers theirs with `POST /api/threads/{id}/decisions/{key}/covers` `{"request_ids": [...]}`. Only cards from threads it spawned (directly or further down) can be covered; anything else refuses the whole call. Covered cards close (`close_reason` `bundled:<card id>`) and leave every panel; when the human answers the parent's card in the Console or through the secretary, the same answer is delivered to each covered child, labelled as given on a combined card. A parent that rewrites its card under the same key keeps what it covers. Parent mode tells the agent when to do this.
 
@@ -256,7 +256,7 @@ ln -s "$PWD/skills/relay-thread-manager" ~/.codex/skills/relay-thread-manager   
 
 Then ask a thread to "split this across three worker threads and report back".
 
-When a thread's work looks finished, the agent tells the user the thread can be closed and calls `POST /api/threads/{thread_id}/candidate` (the older `/done` does the same), which prefixes the title with **🏁** — a completion candidate. It is a proposal, not a verdict: only a human closes the work (✅, Done in the console), so an agent's guess never makes an unfinished request disappear from the list. A new human reply removes the marker automatically. `CCDB_CANDIDATE_THREAD_MARKER` changes `🏁` (empty disables the marker and the instruction); `CCDB_DONE_THREAD_MARKER` changes the human's `✅`.
+When a thread's work looks finished, the agent tells the user the thread can be closed and calls `POST /api/threads/{thread_id}/candidate` (the older `/done` does the same), which prefixes the title with **🏁** — a completion candidate. It is a proposal, not a verdict: by default a thread closes only when a human completes it (✅, Done in the console) or asks the Console to [let the AI check and complete](../console.md#letting-the-ai-check-and-complete) the finished ones, so the marker alone never makes an unfinished request disappear from the list. A new human reply removes the marker automatically. `CCDB_CANDIDATE_THREAD_MARKER` changes `🏁` (empty disables the marker and the instruction); `CCDB_DONE_THREAD_MARKER` changes the human's `✅`.
 
 Optionally, a candidate that comes with evidence (deliverables, verification, scope) can close itself once ccdb has checked that no wait, decision request or unfinished child thread remains — never because time passed, and never for sends, publications or payments. For a Git-backed Workspace, the [Vault check](../vault-guard.md) can also keep a candidate open. If a turn leaves new notes unsaved or undelivered, the same agent gets one automatic continuation to finish saving them. The conversation shows no Git warnings, and the candidate stays open until the notes are integrated. Auto-completion is off by default. See [Evidence-based auto-completion](../auto-complete.md).
 
@@ -412,11 +412,21 @@ On by default (`CCDB_ATTENTION_ENABLED=false` stops recording); every number is 
 
 An API-first triage screen on its own authenticated listener. The default **Focus** view answers "what do I do now?": a fast model (the cheapest one of the backend chosen with `/backend`, one-shot and tool-less) reads each open thread with new activity and fills in what nobody set by hand — priority, a deadline the conversation names, the next step, whether it can be done now or must wait, and whether it is bound to a place or device (📍 home, office, work PC). Only work you can do here and now ranks first; a value a person sets always wins and is pinned (`CCDB_CONSOLE_TRIAGE=0` turns triage off). The same call says whether a conversation would make a video for your own channel; a yes adds the `video-idea` tag (**🎬 Video ideas** under ＃ Tags) with a working title and talking points, shown under each row when you open the tag, confidential material excluded and the tag never re-added once you remove it ([details](../console.md#video-ideas)). Every thread is also sorted by whose move it is — **Inbox** (❓ / 👀 / 📋 / ⚠️: the ball is on you), **Running / waiting** (active, queued or waiting to resume automatically), **To do**, **Idle**, a project/parent **Tree**, **Snoozed** and **Done**, plus a **Recent** view of every item (finished ones included) by last activity — with priority P0–P3, due dates and snooze, and each thread shows how full its context window was after its last turn (🧠 45%, amber from 70%, red from 90%) so a thread close to compaction is visible before it happens. Reply, mark done, or write down new work — quick capture hands it to an agent right away by default (a checkbox, remembered per browser, keeps it as a plain note) — and it runs in a conversation the console owns (no chat thread), on the same session runner, with its transcript in the session database and replies resuming the same session. Status is derived from what ccdb already knows (outcome markers, running turns, the slot queue, spawn lineage), so agents do nothing new; only priority/due/snooze/project/parent live in a new `work_items` table. Threads render as Markdown, with the relay's own activity (tool calls, status lines, automatic prompts) behind the "⚙ Activity" button. Columns resize, new work arriving for you chimes and can raise a desktop notification, images and text files (Markdown, sandboxed HTML that keeps its own CSS but runs no script and fetches nothing, CSV, JSON, logs, code) preview in place instead of downloading, any file can be pasted, dropped or picked into a reply or into new work, and the reply box autocompletes slash commands and skills (with a real `/compact` for Codex conversations). The nav shows running / limit with − / + to change the concurrent-session limit on the spot (kept across restarts), and each thread carries one-click ⏸ Pause, ■ Stop and ▶ Resume, or ⏫ First / ⏬ Later while it waits for a slot. A picker above the reply box switches a conversation's backend, model and effort from its next turn, and the same picker in the nav sets the default new conversations start with. Keyboard-driven on desktop, installable to a phone's home screen.
 
-To view a work list as columns by status, project or goal, turn on **🧪 Development preview → Kanban**. It is off by default, and dragging a card changes nothing. See [Kanban layout](../console.md#kanban-layout-development-preview).
+To read a list without it reordering under you, choose **Pause list updates** at the top of the menu. A notice says when changes are waiting, and the open conversation still receives messages. It applies to one tab until you resume or reload. See [Pause list updates](../console.md#pause-list-updates).
+
+To view a work list as columns by status, section, project or goal, turn on **🧪 Development preview → Kanban**. Section columns put the sidebar's work lists side by side. Mark work done or snooze it until 9:00 tomorrow from its card, or select a whole column to complete together. It is off by default, and dragging a card changes nothing. See [Kanban layout](../console.md#kanban-layout-development-preview).
+
+To give the list more of a phone screen, turn on **🧪 Development preview → 📱 Compact phone header**. AI usage, message search and the filter become icons on one header row, and the capture box shows one line until tapped. It is off by default, and wide screens are unchanged. See [Compact phone header](../console.md#compact-phone-header-development-preview).
+
+To ask a short question without starting a thread, turn on **🧪 Development preview → Ask AI**, then press **Alt+Q** or the **Ask AI** button. Claude, Codex, pi or agy answers in a small window. Nothing is stored unless you choose **Continue in a thread**. It is off by default. See [Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
+
+To edit `.drawio` files in the Console, set `CONSOLE_DRAWIO_ORIGIN` to a draw.io editor you host and turn on **🧪 Development preview → draw.io diagrams**. Saves check that nobody else changed the file, and you can ask the thread's AI to change one shape or the whole diagram. It is off by default. See [Edit draw.io diagrams in the Console](../drawio.md).
+
+To clear stopped threads and completion candidates without opening each one, press **🤖 Let the AI check and complete**. The AI reads how each thread ended, completes those with nothing left and lists what is left in the others, with the next step. Running or waiting work and open decisions keep a thread open, and **Reopen** takes a completion back. See [Letting the AI check and complete](../console.md#letting-the-ai-check-and-complete).
 
 #### Goals: check that daily work serves what matters
 
-**🧭 Goals** lets you check whether daily work serves what you want over months or years. The Console alone saves goals, plans with AI and links conversations; an optional goals note adds a goal tree and AI reviews. See [Goals](../goals.md).
+**🧭 Goals** lets you check whether daily work serves what you want over months or years. The Console alone saves goals, plans with AI and links conversations; an optional goals note adds a goal tree and AI reviews. To rethink the goals themselves, choose **🧭 Take time with your goals**: a [quiet conversation](../goals.md#take-time-with-your-goals) that is told to start no other work. See [Goals](../goals.md).
 
 ![Console goals with Talk to AI and Plan with AI](../images/guide/en/goals-console.png)
 
@@ -425,7 +435,7 @@ Under **⚙️ Automation → Built-in schedules**, run the **Goal consistency c
 #### Post to social networks from quick capture
 
 Quick capture also lets you [post to social networks](../console.md#post-to-social-networks).
-The browser remembers your destinations and, for each one, the languages (one, or two in one post in the order you choose) and your own instructions. You authorize each post separately when you submit the request.
+The Console server remembers your destinations and, for each one, the languages (one, or two in one post in the order you choose) and your own instructions. Every device starts from the last saved choices, and everyone who signs in to this Console shares them. You authorize each post separately when you submit the request.
 Open **⚙️ Social destinations** in the menu, or the gear next to **Post to social networks**. ✏️ adds an instruction for one network.
 
 ![Social destinations: LinkedIn posts English then Japanese with its own instruction](../images/guide/en/social-destinations.png)
@@ -436,13 +446,15 @@ Open **⚙️ Social destinations** in the menu, or the gear next to **Post to s
 
 ![About this Console: version 6.0.0 and links](../images/guide/en/about.png)
 
+If the Console feels slow, choose **⏱ Load times** there. It shows how long opening the Console took over the last 7 days and which API routes are slowest on the server. The measurements stay on your relay and hold only numbers and names from fixed lists, such as route patterns, never titles, ids or content. See [How long the Console takes](../console.md#how-long-the-console-takes).
+
 #### Read a note without leaving the Console
 
-With a Workspace configured, `#note/<vault path>` or **📝 Find a note** opens any note in the vault, rendered with its links. **Ask AI** starts a conversation about it. With the Ebi Workspace plugin, each task under **🗂️ From Ebi Workspace** in Focus has a **📝 Note** button that opens the source note with the task's line marked.
+With a Workspace configured, `#note/<vault path>` or **📝 Find a note** opens any note in the vault, rendered with its links. **Ask AI** opens a conversation beside it: the note is redrawn as the AI updates it, with the changed parts marked, and you can edit it by hand at any time. Goal tasks on the Secretary home open their note this way. With the Ebi Workspace plugin, each task under **🗂️ From Ebi Workspace** in Focus has a **📝 Note** button that opens the source note with the task's line marked, and **🤖 Tell the AI** takes a line about what should become of the task ("not my job, take it off my list"), with files if needed: the AI updates the notes or asks back, and its answer shows above the list.
 
 ![The note viewer showing a goals note](../images/guide/en/note-viewer.png)
 
-The 📄 beside a reply box fills it with a request to summarize the thread as one HTML page and attach it; like 🌙 it sends nothing. It is not shown on screens narrower than 640px, where the reply box needs the width. `CCDB_HTML_BRIEF_TEMPLATE_FILE` replaces the built-in text, and `{{project}}` in it becomes the thread's Ebi Workspace project.
+The 📄 beside a reply box fills it with a request to summarize the thread as one HTML page and attach it; like 🌙 it sends nothing. It is not shown on screens 700px wide or narrower, where the reply box needs the width. `CCDB_HTML_BRIEF_TEMPLATE_FILE` replaces the built-in text, and `{{project}}` in it becomes the thread's Ebi Workspace project.
 
 Parent conversations show a collapsible **Delegated work** panel with child and grandchild
 status, latest agent reports, and counts of running, attention-needed and completed tasks.
@@ -470,11 +482,14 @@ It **never runs unauthenticated**. By default you sign in with a **passkey** (We
 
 ### Startup Resume
 
-If the bot restarts mid-session, interrupted Claude sessions are automatically resumed when the bot comes back online. Sessions are marked for resume in three ways:
+If the bot restarts mid-session, interrupted sessions in Discord threads and Console conversations are automatically resumed when the bot comes back online. Sessions are marked for resume in four ways:
 
 - **Automatic (upgrade restart)** — `AutoUpgradeCog` snapshots all active sessions just before a package upgrade restart and marks them automatically.
-- **Automatic (any shutdown)** — `ClaudeChatCog.cog_unload()` marks all mid-run sessions whenever the bot shuts down via any mechanism (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automatic (clean shutdown)** — `ClaudeChatCog.save_running_turns()` marks all mid-run sessions whenever the bot shuts down cleanly (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
+- **Automatic (crash)** — each running turn is also on record while it runs, so a turn cut off by SIGKILL or running out of memory is resumed at the next startup. After two automatic resumes in a row that also crash, or an outage longer than 5 minutes, the conversation is told it stopped instead, and a reply continues it. See [Runtime reliability](../runtime-reliability.md#turns-cut-off-by-a-crash).
 - **Manual** — Any session can call `POST /api/mark-resume` directly.
+
+A resumed turn may repeat something the interrupted one already did, such as a post or a call to another service. The resume prompt asks the agent to report where things stand first.
 
 ### Backend Switching — Claude / Codex / local / AG-UI / pi on Demand
 
@@ -566,6 +581,19 @@ By default every CLI backend runs on the host as the relay's own user (`host`, u
 | `ssh` (preview) | Runs the CLI on another machine, streaming stdin/stdout |
 
 The operator sets the default and an allowlist in the environment (`CCDB_EXECUTION_MODE`, `CCDB_EXECUTION_ALLOWED_MODES`); `/sandbox` lets a user pick a mode for one thread **from that allowlist only**. Preflight failures (no `bwrap`, missing image, unreachable host) fail the turn with one sentence and start no process, and the completion notice shows which environment served the turn. See [docs/execution-environments.md](../execution-environments.md) and ADR-0008.
+
+### Anonymized Conversations — Keep Names on Your Computer
+
+Work on a customer's documents with Claude Code while a relay on your computer replaces the names it finds in everything that goes to the model, including the files the agent reads, command output and tool arguments. The real names are put back in the answer. It is off by default.
+
+```bash
+ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
+ccdb anonymize status    # can it run here, and if not, why
+```
+
+Then set a context or project to **On** in the Console, or type `/anonymize on` in one conversation (Discord, Teams or the Console). `/anonymize` alone shows the state and the reason. When it cannot run, nothing is sent.
+
+Detection can miss names, so add the ones you know to the [dictionary](../anonymization.md#give-it-a-dictionary). These conversations need the `claude` backend and the `host` execution environment, and have no images, PDF files, web search or MCP servers. Guide: [docs/anonymize-contexts.md](../anonymize-contexts.md) · limits: [docs/anonymization.md](../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

@@ -23,6 +23,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
@@ -34,15 +35,18 @@ from claude_code_core.account_pool import HOME_ENV_VAR
 from claude_code_core.async_tasks import cancel_and_wait
 from claude_code_core.attention_repo import AttentionRecorder
 
-from .. import workspace_adapter
+from .. import anonymize_policy, workspace_adapter
 from ..account_turns import session_home
+from ..auto_close import AutoClosePolicy
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
 from ..commands import CONSOLE, CommandContext, CommandRegistry, default_registry
 from ..database.pages_repo import PageRepository
+from ..database.review_repo import ReviewDeckRepository
 from ..decision_answer import COMPLETE_ANSWER_NOTE, compose_answer, read_choice
 from ..decision_default import DefaultPolicy, resolve_policy
 from ..decision_request import card_closed_note
 from ..human_activity import note_human_activity
+from ..listening import PortInUseError, start_listener
 from ..message_actions import message_actions
 from ..notice_kinds import NOTICE_ORIGIN
 from ..routines import Engine as RoutineEngine
@@ -52,13 +56,14 @@ from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
 from ..turn_ai import TurnAI, TurnAIError, parse_turn_ai
 from ..version import running_version
-from . import board_slots, handoff, placement, pull_boards
+from . import board_slots, goal_session_start, handoff, placement, pull_boards
+from .anonymize_routes import AnonymizeRoutes, choice_from
 from .attention import console_activity
 from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
-from .board import DONE_KEEP_DAYS, SessionInfo, ThreadSnapshot, build_board, trim_done
-from .board_delta import BoardVersions, Digests, digest_signature, item_digests
-from .board_preview import BOARDS, KANBAN, PreviewRoutes
+from .board import DONE_KEEP_DAYS, BuiltItems, SessionInfo, ThreadSnapshot, build_board, trim_done
+from .board_delta import BoardVersions, Digests, ItemDigests, digest_signature
+from .board_preview import BOARDS, COMPACT_PHONE, KANBAN, PreviewRoutes
 from .cli_login import CliLogin, login_commands
 from .cli_login_routes import CliLoginRoutes
 from .codex_compact import CompactError, compact_codex_session
@@ -81,6 +86,7 @@ from .decision_cleanup import DecisionReviewer
 from .decision_defaults import DecisionDefaulter
 from .decision_defaults_routes import DecisionDefaultsRoutes
 from .deliverables import DeliverableCollector
+from .drawio import DRAWIO, Diagrams, editor_origin
 from .files import resolve_file
 from .finder import Agent, FinderRoutes, finder_agent
 from .front_door import FrontDoorConfig, install_front_door
@@ -98,7 +104,9 @@ from .night_desk import NightDesk
 from .night_routes import NightRoutes
 from .night_shift import NightShift
 from .note_ask import NoteAskRoutes
+from .note_delivery import NoteDelivery
 from .oidc import OidcClient, OidcConfig, provider_name
+from .page_loads import PageLoadLog, TimingRoutes
 from .pages import PageRoutes, register_actions
 from .parent_mode_routes import ParentModeRoutes
 from .passkey_store import PasskeyStore
@@ -107,28 +115,34 @@ from .places import PlaceError, PlaceRepository
 from .places import clean_name as clean_place
 from .push import PushNotifier, PushSubscriptions, load_vapid
 from .push_routes import PushRoutes
+from .quick_ask import QUICK_ASK, QuickAsk
 from .ratelimit import RateLimiter
-from .recent_rows import read_recent
+from .recent_rows import RecentRowCaches, read_recent
 from .request_files import DISCORD_CACHE_SECONDS, DISCORD_SCAN, attachment_files, files_for
 from .restart_routes import RestartRoutes, restart_state
 from .reviews import ReviewRoutes
 from .search import SearchRoutes
 from .secretary import SecretaryEventRepository, SecretaryRoutes, apply_deferrals, build_secretary
 from .shared_runs import SharedRuns
+from .social_settings import SocialSettingsRoutes
 from .starter import OPENING_MESSAGES, started_by
 from .surface import apply_outcome
 from .switches import SwitchRoutes
 from .thread_notes import session_note_writes
+from .tidy import ThreadTidy
+from .tidy_routes import TidyRoutes
+from .timing import RequestTimer
 from .triage import INTERVAL_SECONDS as TRIAGE_INTERVAL_SECONDS
 from .triage import (
     VIDEO_TAG,
+    TriagedItems,
     Triager,
     TriageRepository,
     apply_triage,
 )
-from .triage_models import CLAUDE_TRIAGE_MODEL, BackendAsk, installed
+from .triage_models import CLAUDE_TIDY_MODEL, CLAUDE_TRIAGE_MODEL, BackendAsk, installed
 from .ui_defaults import ui_defaults
-from .unchanged import signature, signed_response
+from .unchanged import signature, signed_response, without_slots
 from .uploads import (
     MAX_ATTACHMENTS_PER_REPLY,
     UploadError,
@@ -150,7 +164,7 @@ from .work_repo import (
 )
 from .workspace import Workspace, WorkspaceError
 from .workspace_api import WorkspaceRoutes
-from .workspace_plan import WorkspacePlan
+from .workspace_plan import WorkspacePlan, discover_plugin
 from .workspace_records import RecordWatcher
 
 #: The Workspace entries, and per path the tasks and stamps the guide compares.
@@ -159,6 +173,7 @@ WorkspaceState = tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]
 if TYPE_CHECKING:
     from claude_code_core.account_router import AccountRouter
 
+    from ..crash_recovery import InflightTracker
     from ..database.decision_repo import DecisionRequest, DecisionRequestRepository
     from ..ext.api_server import ApiServer
     from .host import ConsoleSessionHost
@@ -235,6 +250,8 @@ MUTATION_RATE_PER_MINUTE = 60
 #: code within its 15 minutes is hopeless.
 AUTH_RATE_PER_MINUTE = 120
 MAX_BODY_BYTES = 64 * 1024
+#: How long the board waits for pages that compute themselves after a change (see ``_menu``).
+MENU_PATIENCE_SECONDS = 0.5
 IDENTITY = web.RequestKey("console_identity", str)
 
 _STATIC_TYPES = {
@@ -288,6 +305,8 @@ RESUME_PROMPT = (
 )
 #: Where a limit changed from the console is kept (the settings table).
 SLOTS_SETTING = "console.max_sessions"
+#: Page load times, beside the session database (see page_loads.py for why not inside it).
+PAGE_LOADS_FILE = "console_page_loads.jsonl"
 
 
 def _no_skills(backend: str) -> list[dict[str, str]]:
@@ -389,6 +408,15 @@ def _thread_of(item_id: str) -> int | None:
 FOLLOWUP_TAIL = 8
 
 
+class KeptBoard:
+    """What one scope's last board was made of, item by item."""
+
+    def __init__(self) -> None:
+        self.built = BuiltItems()
+        self.triaged = TriagedItems()
+        self.digests = ItemDigests()
+
+
 class ConsoleServer:
     """Owns the console listener. Reads ccdb state through ``api_server``."""
 
@@ -437,6 +465,14 @@ class ConsoleServer:
         self._shared = SharedRuns()
         #: The board is rebuilt only when what it is made of changed (#2006).
         self._memo = Memo()
+        #: What the last board of each scope was made of, so the next one computes only the
+        #: items that changed (#2531).
+        self._kept = {"items": KeptBoard(), "recent": KeptBoard()}
+        self._recent_rows = RecentRowCaches()
+        #: Per language, the menu being computed and the last one that finished.
+        self._menu_runs: dict[str, asyncio.Task[list[dict[str, Any]]]] = {}
+        self._menus: dict[str, list[dict[str, Any]]] = {}
+        self._warm_task: asyncio.Task[None] | None = None
         self._versions = BoardVersions()
         self._db_version = DbVersion(work_repo.db_path)
         self.workspace = Workspace.discover()
@@ -452,6 +488,8 @@ class ConsoleServer:
         self._followup: CompletionFollowup | None = None
         self._vault: Vault | None = None
         self._note_index: NoteIndex | None = None
+        #: Note updates still on their way into the notes folder.
+        self.note_delivery = NoteDelivery()
         self._workspace_index_cache: tuple[float, list[tuple[str, str]]] | None = None
         #: The model's priority and deadline guesses; None turns automatic triage off.
         self.triage = triage
@@ -459,6 +497,8 @@ class ConsoleServer:
         self.places = places
         self._triager: Triager | None = None
         self._placement: placement.PlacementBackfill | None = None
+        #: The model call background work uses; kept for a Workspace connected later.
+        self._triage_ask: tuple[Callable[[str], Awaitable[str | None]], str] | None = None
         #: The console's own conversations. Work started here lives in them,
         #: not in a chat thread; chat threads are still shown alongside.
         self.conversations = conversations
@@ -507,6 +547,7 @@ class ConsoleServer:
             self.night_desk.night_shift = self.night_shift
         #: Web Push to subscribed devices (#1812); None without a VAPID key or a state table.
         self.push = self._build_push(state_repo)
+        self.tidy = self._build_tidy(state_repo)
         self.board_slots: dict[str, board_slots.BoardSlots] = {}
         self.app = self._build_app()
 
@@ -523,7 +564,11 @@ class ConsoleServer:
     # -- app ---------------------------------------------------------------
     def _build_app(self) -> web.Application:
         app = web.Application(client_max_size=MAX_BODY_BYTES, middlewares=[self._middleware])
+        timer = RequestTimer(API_PREFIX)
+        timer.install(app)
         r = app.router
+        page_loads = PageLoadLog(Path(self.work_repo.db_path).with_name(PAGE_LOADS_FILE))
+        TimingRoutes(timer, page_loads).register(r, API_PREFIX)
         r.add_get("/", self.index)
         r.add_get("/static/{name}", self.static)
         # The service worker lives at the root so its scope covers the whole Console (#1812).
@@ -541,12 +586,19 @@ class ConsoleServer:
         r.add_post(f"{API_PREFIX}/find/cancel", finder.cancel)
         workspace_routes = WorkspaceRoutes(self)
         r.add_get(f"{API_PREFIX}/workspace", workspace_routes.read)
+        r.add_post(f"{API_PREFIX}/workspace/connect", workspace_routes.connect)
         r.add_get(f"{API_PREFIX}/workspace/document", workspace_routes.document)
         r.add_get(f"{API_PREFIX}/workspace/plan", workspace_routes.plan)
         r.add_get(f"{API_PREFIX}/workspace/context", workspace_routes.context)
         r.add_get(f"{API_PREFIX}/workspace/note", workspace_routes.note)
         r.add_put(f"{API_PREFIX}/workspace/note", workspace_routes.save_note)
         note_ask = NoteAskRoutes(self)
+        quick_ask = QuickAsk(lambda: self.account_router, self._settings_repo)
+        r.add_post(f"{API_PREFIX}/quick-ask", quick_ask.ask)
+        r.add_get(f"{API_PREFIX}/quick-ask/ai", quick_ask.catalog)
+        quick_preview = PreviewRoutes(QUICK_ASK, self._settings_repo, lambda req: req[IDENTITY])
+        r.add_get(f"{API_PREFIX}/preview/quick-ask", quick_preview.read)
+        r.add_post(f"{API_PREFIX}/preview/quick-ask", quick_preview.change)
         r.add_post(f"{API_PREFIX}/workspace/note/ask", note_ask.ask)
         r.add_get(f"{API_PREFIX}/workspace/note/threads", note_ask.threads)
         r.add_get(f"{API_PREFIX}/workspace/file", workspace_routes.file)
@@ -566,7 +618,7 @@ class ConsoleServer:
         r.add_put(f"{API_PREFIX}/goals/config", goal_routes.config)
         # The goal tree is the default layout (ADR-0049). Its /goals/tree routes answer 404 while
         # the flat list is chosen. /preview/goal-tree keeps its old address for existing clients.
-        tree_routes = GoalTreeRoutes(self)
+        tree_routes = self.goal_tree_routes = GoalTreeRoutes(self)
         r.add_get(f"{API_PREFIX}/preview/goal-tree", tree_routes.preview_read)
         r.add_post(f"{API_PREFIX}/preview/goal-tree", tree_routes.preview_change)
         r.add_get(f"{API_PREFIX}/goals/tree", tree_routes.read)
@@ -609,6 +661,7 @@ class ConsoleServer:
         DecisionDefaultsRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
+        SocialSettingsRoutes(self._settings_repo, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         ParentModeRoutes(
             self._backend_settings,
             lambda item_id: self._command_key(item_id),
@@ -625,14 +678,28 @@ class ConsoleServer:
         self.goal_ask: Any = None
         self.providers = pull_boards.Runtime(self, tree_routes, workspace_routes, note_ask)
         board_slots.register(r, self, API_PREFIX, lambda req: req[IDENTITY])
+        self.drawio_origin = editor_origin()
+        if self.drawio_origin:
+            preview = PreviewRoutes(DRAWIO, self._settings_repo, lambda req: req[IDENTITY])
+            r.add_get(f"{API_PREFIX}/preview/drawio", preview.read)
+            r.add_post(f"{API_PREFIX}/preview/drawio", preview.change)
+            diagrams = Diagrams(self, self.drawio_origin)
+            r.add_get(f"{API_PREFIX}/drawio", diagrams.handle)
+            r.add_post(f"{API_PREFIX}/drawio", diagrams.handle)
         board_preview = PreviewRoutes(BOARDS, self._settings_repo, lambda req: req[IDENTITY])
         r.add_get(f"{API_PREFIX}/preview/boards", board_preview.read)
         r.add_post(f"{API_PREFIX}/preview/boards", board_preview.change)
         kanban = PreviewRoutes(KANBAN, self._settings_repo, lambda req: req[IDENTITY])
         r.add_get(f"{API_PREFIX}/preview/kanban", kanban.read)
         r.add_post(f"{API_PREFIX}/preview/kanban", kanban.change)
+        compact = PreviewRoutes(COMPACT_PHONE, self._settings_repo, lambda req: req[IDENTITY])
+        r.add_get(f"{API_PREFIX}/preview/compact-phone", compact.read)
+        r.add_post(f"{API_PREFIX}/preview/compact-phone", compact.change)
         r.add_get(f"{API_PREFIX}/pages/{{slug}}/board", self.providers.read)
+        r.add_get(f"{API_PREFIX}/goals/attention", self.providers.attention)
         SwitchRoutes(self.api, lambda req: req[IDENTITY]).register(r, API_PREFIX)
+        self.anonymize = AnonymizeRoutes(self, lambda req: req[IDENTITY])
+        self.anonymize.register(r, API_PREFIX)
         self.review_routes = ReviewRoutes(self, IDENTITY)
         self.review_routes.register(r, API_PREFIX)
         secretary_routes = SecretaryRoutes(self, self.secretary_events)
@@ -643,8 +710,12 @@ class ConsoleServer:
         r.add_post(
             f"{API_PREFIX}/items/{{item_id}}/decisions/{{request_id}}/defer", self.defer_request
         )
+        r.add_post(
+            f"{API_PREFIX}/items/{{item_id}}/decisions/{{request_id}}/later", self.later_request
+        )
         NightRoutes(self, IDENTITY).register(r, API_PREFIX)
         PushRoutes(self, IDENTITY).register(r, API_PREFIX)
+        TidyRoutes(self).register(r, API_PREFIX)
         r.add_get(f"{API_PREFIX}/html-brief", self.html_brief)
         r.add_get(f"{API_PREFIX}/secretary/stats", secretary_routes.stats)
         r.add_post(f"{API_PREFIX}/pages/{{slug}}", page_routes.define)
@@ -690,7 +761,14 @@ class ConsoleServer:
         handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
     ) -> web.StreamResponse:
         response = await self._guarded(request, handler)
+        if request.method != "GET":
+            # A menu begun before this change may lack it; the next board computes its own.
+            self._menu_runs.clear()
         for name, value in _SECURITY_HEADERS.items():
+            if name == "Content-Security-Policy" and self.drawio_origin:
+                value = value.replace(
+                    "frame-src 'self';", f"frame-src 'self' {self.drawio_origin};"
+                )
             response.headers.setdefault(name, value)
         _compress(request, response)
         return response
@@ -717,8 +795,9 @@ class ConsoleServer:
             if not self._limiter.allow(who):
                 return _error("too many changes, slow down", 429)
             # A change made by a person: a reserved restart waits for them to go quiet.
-            # Answering the restart banner itself is not "using" the bot.
-            if not request.path.startswith(f"{API_PREFIX}/restart"):
+            # Answering the restart banner itself is not "using" the bot, and neither is the
+            # page reporting how long it took to open.
+            if not request.path.startswith((f"{API_PREFIX}/restart", f"{API_PREFIX}/timing")):
                 note_human_activity("console")
         request[IDENTITY] = who
         return await handler(request)
@@ -727,22 +806,47 @@ class ConsoleServer:
         self._runner = web.AppRunner(self.app, shutdown_timeout=STOP_GRACE_SECONDS)
         try:
             await self._runner.setup()
-            site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
-            await site.start()
+            await start_listener(
+                self._runner,
+                self.host,
+                self.port,
+                name="Ebi AI Console",
+                setting="CCDB_CONSOLE_PORT",
+            )
             logger.info("Ebi AI Console started: http://%s:%d", self.host, self.port)
-            if self.workspace.root is not None and self._records_task is None:
-                self._records_task = asyncio.ensure_future(self._records_loop())
+            self._start_records()
             self._start_decision_defaults()
             if self.night_shift is not None:
                 self.night_shift.start()
             if self.push is not None:
                 self.push.start()
             self._routines.start_timer()
+            self._warm_task = asyncio.create_task(self._warm())
         except BaseException:
             # AppRunner.setup may already hold the routine database lock.
             await self.stop()
             self._runner = None
             raise
+
+    def _start_records(self) -> None:
+        if self.workspace.root is not None and self._records_task is None:
+            self._records_task = asyncio.ensure_future(self._records_loop())
+
+    async def connect_workspace(self) -> bool:
+        """Pick up a Workspace set up after the Console started; whether one is connected."""
+        if self.workspace.root is not None:
+            return True
+        if not await asyncio.to_thread(self.workspace.reconnect):
+            return False
+        self.workspace_plan.plugin = await asyncio.to_thread(discover_plugin)
+        self.workspace_plan.invalidate()
+        self._workspace_index_cache = None
+        if self._runner is not None:
+            self._start_records()
+        if self._triage_ask is not None:
+            self._start_placement(*self._triage_ask)
+        logger.info("Ebi AI Console: Workspace connected")
+        return True
 
     async def _decision_policy(self) -> DefaultPolicy | None:
         """The owner's approved scopes: the scope file and the Console switches (#1759)."""
@@ -785,12 +889,13 @@ class ConsoleServer:
             read_messages=self.triage_messages,
             model=model,
             registered_places=places.names if places is not None else None,
-            workspace_index=self.workspace_index if self.workspace.root is not None else None,
+            workspace_index=self.workspace_index,
             on_workspace=self._bind_inferred,
             review_requests=reviewer.run_once if reviewer is not None else None,
         )
         self._triager.start(self._board_items, TRIAGE_INTERVAL_SECONDS)
         logger.info("Ebi AI Console: automatic triage on (%s)", model)
+        self._triage_ask = (ask, model)
         self._start_placement(ask, model)
 
     def _start_placement(self, ask: Callable[[str], Awaitable[str | None]], model: str) -> None:
@@ -861,6 +966,17 @@ class ConsoleServer:
             limit=limit,
         )
 
+    def _build_tidy(self, repo: ConsoleStateRepository | None) -> ThreadTidy:
+        # Here, not at the top: ext.auto_close_api belongs to the API server that owns us.
+        from ..ext.auto_close_api import AutoCloser
+
+        return ThreadTidy(
+            repo,
+            board=self._board_items,
+            read_messages=self.triage_messages,
+            closer=AutoCloser(self.api, policy=AutoClosePolicy.for_tidy),
+        )
+
     def _build_push(self, repo: ConsoleStateRepository | None) -> PushNotifier | None:
         config = load_vapid()
         if repo is None or config is None:
@@ -893,6 +1009,7 @@ class ConsoleServer:
         return written.as_dict() if written else None
 
     async def stop(self) -> None:
+        await self.tidy.stop()
         if self.push is not None:
             await self.push.stop()
         if self.night_shift is not None:
@@ -903,6 +1020,9 @@ class ConsoleServer:
         if self._records_task is not None:
             await cancel_and_wait(self._records_task)
             self._records_task = None
+        if self._warm_task is not None:
+            await cancel_and_wait(self._warm_task)
+            self._warm_task = None
         if self._triager is not None:
             await self._triager.stop()
         if self._placement is not None:
@@ -946,8 +1066,13 @@ class ConsoleServer:
         return self._note_index
 
     async def _records_loop(self) -> None:
+        released = False
         while True:
             try:
+                if not released:
+                    # Goal reviews filed under a project before they were kept apart.
+                    await self.goal_tree_routes.check.release_bindings()
+                    released = True
                 await self.bind_recorded()
             except Exception:
                 logger.exception("console: Workspace record pass failed")
@@ -978,6 +1103,7 @@ class ConsoleServer:
         if not fresh:
             return 0
         entries = (await asyncio.to_thread(self.workspace.snapshot))["entries"]
+        lineage = await self._lineage()
         bound_count = 0
         for record in fresh:
             hit = await asyncio.to_thread(
@@ -991,9 +1117,16 @@ class ConsoleServer:
             if hit is None:
                 continue
             path, file = hit
+            item_id = thread_item_id(record.thread_id)
             try:
+                if path is None:
+                    # Work across many projects: what it was bound to by its writes is wrong.
+                    current = await self.work_repo.get(item_id)
+                    if current is not None and current.workspace_source == "recorded":
+                        await self.work_repo.unbind_workspace(item_id, inherited_by=lineage)
+                    continue
                 bound = await self.work_repo.bind_workspace(
-                    thread_item_id(record.thread_id), path, "recorded", f"record:{file}"
+                    item_id, path, "recorded", f"record:{file}"
                 )
             except WorkItemError:
                 continue
@@ -1129,51 +1262,65 @@ class ConsoleServer:
         payload, sig = await self._shared.run(
             ("board", all_done, lang), lambda: self._board_payload(all_done=all_done, lang=lang)
         )
+        if request.query.get("pages") == payload["pages_sig"]:
+            payload = {**payload, "pages": without_slots(payload["pages"])}
         since = request.query.get("since")
         if since and since != sig and request.query.get("delta") == "1":
             changes = self._versions.delta(payload, all_done=all_done, since=since, sig=sig)
             payload = changes or payload
-        return signed_response(payload, since=since, sig=sig, always={"pages": payload["pages"]})
+        return signed_response(
+            payload,
+            since=since,
+            sig=sig,
+            always={"pages": payload["pages"], "pages_sig": payload["pages_sig"]},
+        )
 
     async def _board_payload(self, *, all_done: bool, lang: str) -> tuple[dict[str, Any], str]:
         """Everything the board answers with, and its signature. Shared: do not change it."""
         inputs = await self._item_inputs()
         workspace = None
         if self.workspace.root is not None:
-            workspace = await asyncio.to_thread(self._workspace_state)
+            workspace = await asyncio.to_thread(self.workspace.state)
+        made_of = None if inputs is None else (inputs, workspace)
+
         core, core_sig, digests = await self._memo.get(
             ("board", all_done),
-            None if inputs is None else (inputs, workspace),
+            made_of,
             lambda: self._board_core(all_done=all_done, workspace=workspace),
         )
         live = {"slots": self._slots(), "restart": restart_state()}
         pages = await self._page_list(lang)
         # A pull page's version is a clock that says "read me again"; it is no new content,
         # so it must not make every poll carry the whole board.
-        steady = [
-            {k: v for k, v in p.items() if k != "board_version"} if p.get("pull") else p
-            for p in pages
-        ]
-        sig = signature({"core": core_sig, **live, "pages": steady})
+        pages_sig = signature(
+            {
+                "pages": [
+                    {k: v for k, v in p.items() if k != "board_version"} if p.get("pull") else p
+                    for p in pages
+                ]
+            }
+        )
+        sig = signature({"core": core_sig, **live, "pages": pages_sig})
         self._versions.remember(all_done, sig, digests)
-        return {**core, **live, "pages": pages}, sig
+        return {**core, **live, "pages": pages, "pages_sig": pages_sig}, sig
 
     async def _board_core(
         self, *, all_done: bool, workspace: WorkspaceState | None
     ) -> tuple[dict[str, Any], str, Digests]:
         """What the board derives from the database and the Workspace, its signature and digests."""
         items = await (self._board_items() if all_done else self._recent_items())
+        kept = self._kept["items" if all_done else "recent"]
         records = None
         if workspace is not None:
             entries, records = workspace
             bound = await asyncio.to_thread(self.workspace.bind_items, items, entries)
             if await self._write_back_drift(bound, records):
-                entries, records = await asyncio.to_thread(self._workspace_state)
+                entries, records = await asyncio.to_thread(self.workspace.state)
                 bound = await asyncio.to_thread(self.workspace.bind_items, items, entries)
             items = bound
         if self.triage is not None:
             try:
-                items = apply_triage(items, await self.triage.many(i["id"] for i in items))
+                items = apply_triage(items, await self.triage.all(), reuse=kept.triaged)
             except Exception:
                 # Guesses are garnish; the board still answers without them.
                 logger.exception("console: could not read triage")
@@ -1187,7 +1334,7 @@ class ConsoleServer:
             "views": await self._view_list(),
             "reviews": await self.review_routes.open_decks(),
         }
-        digests = item_digests(core["items"])
+        digests = kept.digests.of(core["items"])
         return core, signature({**core, "items": digest_signature(digests)}), digests
 
     async def _open_requests(self) -> list[dict[str, Any]]:
@@ -1255,7 +1402,7 @@ class ConsoleServer:
         return repo, thread, rid
 
     async def defer_request(self, request: web.Request) -> web.Response:
-        """Persist a per-card Later/Restore action without sending a reply."""
+        """Persist a per-card Hold/Restore action without sending a reply."""
         body, err = await self._json(request)
         if err:
             return err
@@ -1268,6 +1415,14 @@ class ConsoleServer:
         changed = await repo.defer(thread, rid, deferred=body["deferred"])
         return web.json_response({"changed": changed})
 
+    async def later_request(self, request: web.Request) -> web.Response:
+        """Move this card to the end of its list; nothing is answered or hidden."""
+        target = await self._decision_target(request)
+        if isinstance(target, web.Response):
+            return target
+        repo, thread, rid = target
+        return web.json_response({"changed": await repo.postpone(thread, rid)})
+
     async def dismiss_request(self, request: web.Request) -> web.Response:
         """Dismiss this exact card without replying or changing the thread's state."""
         target = await self._decision_target(request)
@@ -1278,20 +1433,27 @@ class ConsoleServer:
         return web.json_response({"closed": closed})
 
     async def _close_finished_cards(self, item_id: str) -> None:
-        """Done closes the item's open cards, as the 🏁/✅ markers do (#1478).
+        """Done closes the item's open cards, as the 🏁/✅ markers do (#1478), and review decks.
 
         Without this, a card outlived the thread the person finished and came back the moment
-        anything touched that thread again.
+        anything touched that thread again; an open deck stayed in the menu for good.
         """
-        repo = getattr(self.api, "decision_repo", None)
         thread_id = _thread_of(item_id)
-        if repo is None or thread_id is None:
+        if thread_id is None:
             return
-        try:
-            await repo.close(thread_id, reason="finished")
-        except Exception:
-            # The item is done; a card left open is hidden while it stays done.
-            logger.exception("console: could not close the cards of %s", item_id)
+        repo = getattr(self.api, "decision_repo", None)
+        if repo is not None:
+            try:
+                await repo.close(thread_id, reason="finished")
+            except Exception:
+                # The item is done; a card left open is hidden while it stays done.
+                logger.exception("console: could not close the cards of %s", item_id)
+        reviews = getattr(self.api, "review_repo", None)
+        if isinstance(reviews, ReviewDeckRepository):
+            try:
+                await reviews.withdraw_all(thread_id)
+            except Exception:
+                logger.exception("console: could not close the review decks of %s", item_id)
 
     def _reply_target(
         self, item_id: str, request_id: Any
@@ -1341,15 +1503,52 @@ class ConsoleServer:
             for page in pages:
                 if page["kind"] == "board" and (slots := self.board_slots.get(page["slug"])):
                     page.update(slots.public())
-            return await self.providers.menu(pages, language)
+            return await self._menu(pages, language)
         except Exception:
             logger.exception("console: could not read pages")
             return []
 
-    def _workspace_state(self) -> WorkspaceState:
-        """The Workspace entries and their records, from one snapshot."""
-        entries = self.workspace.snapshot()["entries"]
-        return entries, self.workspace.records(entries)
+    async def _menu(self, pages: list[dict[str, Any]], language: str) -> list[dict[str, Any]]:
+        """*pages* plus the ones that compute themselves, which must not hold up the board.
+
+        Placing every item under a goal reads the whole notes folder, so a poll gets the
+        placements of the last run at once and starts the next run for the poll after it.
+        Only when somebody just changed something, or nothing is known yet, does the board
+        wait, and then no longer than :data:`MENU_PATIENCE_SECONDS`.
+        """
+        run = self._menu_runs.get(language)
+        changed = run is None  # every request that writes drops the runs begun before it
+        if run is None or run.done():
+            run = asyncio.create_task(self.providers.menu(pages, language))
+            self._menu_runs[language] = run
+            run.add_done_callback(partial(self._keep_menu, language))
+        if changed or language not in self._menus:
+            await asyncio.wait({run}, timeout=MENU_PATIENCE_SECONDS)
+        if run.done():
+            menu = run.result()
+        else:
+            menu = self._menus.get(language)
+            if menu is None:
+                menu = await self.providers.menu(pages, language, slots=False)
+        # An installed slug owns its namespace, also over a pushed page of that name.
+        own = [p for p in pages if p["slug"] not in self.providers.providers]
+        return own + [p for p in menu if p.get("pull")]
+
+    def _keep_menu(self, language: str, run: asyncio.Task[list[dict[str, Any]]]) -> None:
+        """Remember what *run* found, unless a change since then made it out of date."""
+        if run.cancelled():
+            return
+        if (error := run.exception()) is not None:
+            logger.error("console: could not compute the pages", exc_info=error)
+        elif self._menu_runs.get(language) is run:
+            self._menus[language] = run.result()
+
+    async def _warm(self) -> None:
+        """Compute the first board after a start before anybody asks for it."""
+        try:
+            await self._board_payload(all_done=False, lang="ja")
+        except Exception:
+            logger.exception("console: could not prepare the board")
 
     async def _write_back_drift(
         self, items: list[dict[str, Any]], records: dict[str, dict[str, Any]]
@@ -1469,7 +1668,7 @@ class ConsoleServer:
     async def _compute_board_items(self) -> list[dict[str, Any]]:
         threads = await self._thread_snapshots() + await self._conversation_snapshots()
         return await self._build_items(
-            threads, await self.work_repo.list_all(), await self._lineage()
+            threads, await self.work_repo.list_all(), await self._lineage(), "items"
         )
 
     async def _compute_recent_items(self) -> list[dict[str, Any]]:
@@ -1482,12 +1681,17 @@ class ConsoleServer:
             cutoff=datetime.now(UTC) - timedelta(days=DONE_KEEP_DAYS),
             keep=keep,
             lineage=lineage,
+            caches=self._recent_rows,
         )
         threads = listed + self._conversation_threads(rows.conversations, standing)
-        return await self._build_items(threads, rows.overlays, lineage)
+        return await self._build_items(threads, rows.overlays, lineage, "recent")
 
     async def _build_items(
-        self, threads: list[ThreadSnapshot], overlays: list[WorkItem], lineage: dict[int, int]
+        self,
+        threads: list[ThreadSnapshot],
+        overlays: list[WorkItem],
+        lineage: dict[int, int],
+        scope: str,
     ) -> list[dict[str, Any]]:
         sessions = await self._sessions()
         running = self.api._running_thread_ids()
@@ -1498,6 +1702,7 @@ class ConsoleServer:
             running=running,
             sessions=sessions,
             waiting=await self._waiting_thread_ids(),
+            built=self._kept[scope].built,
         )
         queued = self._queued_thread_ids()
         starters = await self._started_by(items)
@@ -1840,6 +2045,11 @@ class ConsoleServer:
         start = body.pop("start", False)
         if not isinstance(start, bool):
             return _error("start must be a boolean", 400)
+        try:
+            ai = parse_turn_ai(body.pop("ai", None))
+            anonymize = choice_from(body)
+        except (TurnAIError, anonymize_policy.AnonymizeError) as exc:
+            return _error(str(exc), 400)
         # Files attached while writing it down travel in the note, as a reply's would.
         files, err = self._reply_files(_listed(body.pop("files", None)))
         if err:
@@ -1855,16 +2065,28 @@ class ConsoleServer:
             item = await self.work_repo.create_capture(body)
         except WorkItemError as exc:
             return _error(str(exc), 400)
+        policy = anonymize_policy.current()
+        if policy is not None and anonymize is not None:
+            await policy.choose(item.id, anonymize, request[IDENTITY])
         if not start:
             return web.json_response({"item": item.as_dict()}, status=201)
         # Hand it to an agent in the same request. A failed start keeps the
         # capture: the words are never lost, and the "Hand to AI" button can
         # retry once the cause is fixed.
-        started = await self._start_guarded(item.id, {}, request[IDENTITY])
+        started = await self._start_guarded(
+            item.id,
+            {"backend": ai.backend} if ai else {},
+            request[IDENTITY],
+            prepare=self._pin_ai(ai) if ai else None,
+        )
         if started.status == 201:
             return started
-        reason = json.loads(started.text or "{}").get("error", "could not start the conversation")
-        return web.json_response({"item": item.as_dict(), "start_error": reason}, status=201)
+        failure = json.loads(started.text or "{}")
+        reason = failure.get("error", "could not start the conversation")
+        answer = {"item": item.as_dict(), "start_error": reason}
+        if "anonymize" in failure:
+            answer["anonymize"] = failure["anonymize"]
+        return web.json_response(answer, status=201)
 
     async def patch_item(self, request: web.Request) -> web.Response:
         body, err = await self._json(request)
@@ -2206,6 +2428,9 @@ class ConsoleServer:
         (docs/attention.md). Canned prompts a button sends pass ``False``.
         *note*: told to the agent beside *text*, never posted in the thread.
         """
+        refusal = await self.anonymize.refusal(item_id, ai.backend if ai else None)
+        if refusal is not None:
+            return refusal
         try:
             brief = await self._workspace_brief(item_id)
         except WorkspaceError as exc:
@@ -2248,6 +2473,16 @@ class ConsoleServer:
         return web.json_response({"status": "delivered"}, status=202)
 
     # -- slash commands ----------------------------------------------------
+    def _pin_ai(self, ai: TurnAI) -> Callable[[int], Awaitable[None]]:
+        """Store *ai* as a new conversation's own settings before its first turn."""
+
+        async def pin(thread_key: int) -> None:
+            await self._backend_settings().pin_thread(
+                thread_key, ai.backend, ai.model, ai.effort, ai.connection
+            )
+
+        return pin
+
     def _backend_settings(self) -> Any:
         return getattr(getattr(self.api, "components", None), "backend_settings", None)
 
@@ -2456,6 +2691,9 @@ class ConsoleServer:
         record = await repo.get(key) if repo is not None else None
         if repo is None or record is None or record.backend != "codex":
             return _error("this conversation has no Codex session to compact yet", 409)
+        if await anonymize_policy.item_on(item_id):
+            # ``codex app-server`` is started here directly, past the anonymizing relay.
+            return _error("an anonymized Codex conversation cannot be compacted", 409)
         factory = vars(getattr(self.api, "components", None) or object()).get("backend_factory")
         command = getattr(factory, "codex_command", None) or "codex"
         # A pooled session's rollout is in its profile's CODEX_HOME. Read the pin
@@ -2606,6 +2844,10 @@ class ConsoleServer:
         except WorkspaceError as exc:
             return _error(str(exc), 400)
         brief = "\n\n".join(p for p in (note, brief) if p) or None
+        refusal = await self.anonymize.refusal(item_id, str(body.get("backend") or "") or None)
+        if refusal is not None:
+            return refusal
+        prepare = _in_order(await self.anonymize.adopter(item_id), prepare)
         prompt, err = await self._attach_long_text(prompt)
         if err:
             return err
@@ -2721,7 +2963,11 @@ class ConsoleServer:
 
     async def _workspace_brief(self, item_id: str) -> str | None:
         """What the item's agent is told beside the human's text: the Workspace
-        instructions and, while the thread serves a goal, the goal (``[GOAL CONTEXT]``)."""
+        instructions and, while the thread serves a goal, the goal (``[GOAL CONTEXT]``).
+        A goal session gets its own reminder instead of both."""
+        session = await goal_session_start.brief(self, item_id)
+        if session is not None:
+            return session
         extra = await board_slots.brief(self, item_id)
         if self.workspace.root is None:
             return extra or None
@@ -3002,6 +3248,9 @@ async def maybe_start_console(api_server: ApiServer) -> ConsoleServer | None:
     # control plane and the bot down with it.
     try:
         return await _start_console(api_server, raw_port)
+    except PortInUseError as exc:
+        logger.error("Ebi AI Console NOT started: %s", exc.strerror)
+        return None
     except Exception:
         logger.exception("Ebi AI Console NOT started")
         return None
@@ -3067,7 +3316,7 @@ async def _start_console(api_server: ApiServer, raw_port: str) -> ConsoleServer 
         port=int(raw_port),
         usage=usage,
         conversations=conversations,
-        host_session=await _build_session_host(api_server, conversations),
+        host_session=await _build_session_host(api_server, conversations, work_repo),
         passkeys=passkeys,
         oidc=oidc,
         store=store,
@@ -3085,10 +3334,26 @@ async def _start_console(api_server: ApiServer, raw_port: str) -> ConsoleServer 
     await _restore_slot_limit(api_server)
     if triage_ask is not None:
         console.start_triage(triage_ask, model=triage_ask.model)
+    console.tidy.ask = _tidy_ask(api_server)
     console.finder_agent = finder_agent(api_server)
     if passkeys is not None:
         await passkeys.open_enrollment(force=os.getenv("CCDB_CONSOLE_ENROLL") == "1")
     return console
+
+
+def _in_order(
+    *steps: Callable[[int], Awaitable[None]] | None,
+) -> Callable[[int], Awaitable[None]] | None:
+    """One ``prepare`` hook that runs the given ones in order; None when there are none."""
+    found = [step for step in steps if step is not None]
+    if not found:
+        return None
+
+    async def run(thread_key: int) -> None:
+        for step in found:
+            await step(thread_key)
+
+    return run
 
 
 def _attention_recorder(api_server: Any) -> AttentionRecorder | None:
@@ -3098,7 +3363,9 @@ def _attention_recorder(api_server: Any) -> AttentionRecorder | None:
 
 
 async def _build_session_host(
-    api_server: ApiServer, conversations: ConversationRepository
+    api_server: ApiServer,
+    conversations: ConversationRepository,
+    work_repo: WorkItemRepository | None = None,
 ) -> ConsoleSessionHost | None:
     """Wire the console to the session runner, if this deployment can run agents.
 
@@ -3148,6 +3415,8 @@ async def _build_session_host(
         account_router=getattr(bot, "account_router", None),
         attention_recorder=_attention_recorder(api_server),
         events=_event_bus(bot),
+        inflight=_inflight_tracker(bot),
+        work_repo=work_repo,
     )
     # The wait watcher resumes a conversation after CI; it finds this one here.
     bot.console_sessions = host  # type: ignore[attr-defined]
@@ -3197,6 +3466,16 @@ def _copy_finished(task: asyncio.Task[Any]) -> None:
         logger.error("Ebi AI Console: copying Discord history failed", exc_info=task.exception())
 
 
+def _inflight_tracker(bot: Any) -> InflightTracker | None:
+    """The chat cog's record of running turns, which Console turns share."""
+    from ..crash_recovery import InflightTracker
+
+    get_cog = getattr(bot, "get_cog", None)
+    cog: Any = get_cog("ClaudeChatCog") if callable(get_cog) else None
+    tracker = getattr(cog, "inflight", None)
+    return tracker if isinstance(tracker, InflightTracker) else None
+
+
 def _event_bus(bot: Any) -> Any:
     from ..core_events import event_bus
 
@@ -3221,6 +3500,16 @@ async def _restore_slot_limit(api_server: ApiServer) -> None:
         logger.warning("Ebi AI Console: ignoring the saved session limit", exc_info=True)
 
 
+def _tidy_ask(api_server: ApiServer) -> BackendAsk | None:
+    """The model that reads threads before they are closed, or None when no CLI is installed.
+
+    It runs only when a person presses the button, and a wrong "finished" hides work, so on
+    Claude it is a stronger model than the triage that reads every thread all day.
+    """
+    model = (os.getenv("CCDB_CONSOLE_TIDY_MODEL") or "").strip() or CLAUDE_TIDY_MODEL
+    return _backend_ask(api_server, claude_model=model)
+
+
 def _triage_ask(api_server: ApiServer) -> BackendAsk | None:
     """The model call for automatic triage, or None when it is off or no CLI is installed.
 
@@ -3230,6 +3519,12 @@ def _triage_ask(api_server: ApiServer) -> BackendAsk | None:
     """
     if (os.getenv("CCDB_CONSOLE_TRIAGE") or "1").strip().lower() in ("0", "false", "off", "no"):
         return None
+    model = (os.getenv("CCDB_CONSOLE_TRIAGE_MODEL") or "").strip() or CLAUDE_TRIAGE_MODEL
+    return _backend_ask(api_server, claude_model=model)
+
+
+def _backend_ask(api_server: ApiServer, *, claude_model: str) -> BackendAsk | None:
+    """One-shot questions to the backend chosen with ``/backend``, or to the CLI there is."""
     claude = installed((os.getenv("CCDB_CONSOLE_TRIAGE_COMMAND") or "claude").strip())
     codex = installed((os.getenv("CCDB_CODEX_COMMAND") or "codex").strip())
     if claude is None and codex is None:
@@ -3243,7 +3538,7 @@ def _triage_ask(api_server: ApiServer) -> BackendAsk | None:
         current_backend,
         claude_command=claude,
         codex_command=codex,
-        claude_model=(os.getenv("CCDB_CONSOLE_TRIAGE_MODEL") or "").strip() or CLAUDE_TRIAGE_MODEL,
+        claude_model=claude_model,
         codex_model=(os.getenv("CCDB_CONSOLE_TRIAGE_CODEX_MODEL") or "").strip() or None,
     )
 

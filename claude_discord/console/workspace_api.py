@@ -29,8 +29,20 @@ class WorkspaceRoutes:
     async def read(self, request: web.Request) -> web.Response:
         return web.json_response(await asyncio.to_thread(self.server.workspace.snapshot))
 
+    async def connect(self, request: web.Request) -> web.Response:
+        """Look for the Workspace again; when there is none, why (``Workspace.problem``)."""
+        if await self.server.connect_workspace():
+            return web.json_response({"connected": True})
+        problem = self.server.workspace.problem or {"reason": "not_configured"}
+        return web.json_response({"connected": False, **problem})
+
     async def plan(self, request: web.Request) -> web.Response:
-        """Workspace next actions ranked by the plugin's goodmorning scoring (Focus view)."""
+        """Workspace next actions ranked by the plugin's goodmorning scoring (Focus view).
+
+        ``fresh=1``: an agent has just written the notes, so the cached ranking is dropped.
+        """
+        if request.query.get("fresh") == "1":
+            self.server.workspace_plan.invalidate()
         return web.json_response(await asyncio.to_thread(self.server.workspace_plan.read))
 
     async def context(self, request: web.Request) -> web.Response:
@@ -109,6 +121,8 @@ class WorkspaceRoutes:
         record = await repo.get(key)
         if record is None:
             return web.json_response({"notes": []})
+        root = self.server.workspace.root
+        pending = await asyncio.to_thread(self.server.note_delivery.pending, root)
         notes = await asyncio.to_thread(
             changed_notes,
             self.server.vault,
@@ -116,6 +130,7 @@ class WorkspaceRoutes:
             record.backend,
             record.created_at,
             await self.server.session_home(key, record.backend),
+            pending,
         )
         return web.json_response({"notes": notes, "since": record.created_at})
 

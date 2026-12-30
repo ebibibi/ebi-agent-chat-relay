@@ -17,8 +17,11 @@ const I18N = {
     bp_model_other: "other model, Enter", bp_default: "Default", bp_title_thread: "Backend for this conversation",
     bp_title_default: "Default for new conversations", bp_note_thread: "Applies from the next turn of this conversation.",
     bp_note_default: "New conversations start with this; a conversation's own choice wins.", pause: "Pause", stop: "Stop", resume: "Resume", first: "First", later: "Later",
+    single_key: "Single-key shortcuts",
     paused: "paused", pause_hint: "Stop this turn now and mark the thread paused; Resume carries on",
     stop_hint: "Stop this turn now", resume_hint: "Ask the agent to carry on from where it was paused",
+    freeze_list: "Pause list updates", thaw_list: "Resume list updates",
+    list_paused: "List updates paused", list_pending: "List updates paused. Updates waiting.",
     first_hint: "Start this one before the others waiting", later_hint: "Let the others waiting go first",
     paused_toast: "Paused", stopping: "Stopping…", resumed_toast: "Resumed",
     stop_transcript_not_saved: "The stop was accepted, but its transcript note was not saved. Check the bot log.",
@@ -37,7 +40,7 @@ const I18N = {
     me: "Inbox", candidate: "Done?", ai: "Running / waiting", todo: "To do", idle: "Idle", recent: "Recent", goals: "🧭 Goals", tree: "Tree", snoozed: "Snoozed", done: "Done",
     filter: "Filter…", capture: "+ Write down work, Ctrl+Enter to add (c) — lines after the first become a note", capture_ai: "+ Write down work, Ctrl+Enter hands it to AI (c) — lines after the first become a note",
     social: "Post to social networks", social_settings: "Social destinations",
-    social_hint: "✏️ adds your own instructions for a network. Saved in this browser. The agent needs posting access to each network.",
+    social_hint: "✏️ adds your own instructions for a network. Saved for all your devices. The agent needs posting access to each network.",
     autostart: "AI starts right away", empty: "Nothing here. 🎉",
     activity: (n) => `⚙ Activity (${n})`, details: "Details",
     activity_hint: "Show or hide tool calls, status lines and automatic prompts",
@@ -75,8 +78,11 @@ const I18N = {
     bp_model_other: "ほかのモデル名（Enter）", bp_default: "既定", bp_title_thread: "この会話のバックエンド",
     bp_title_default: "新しい会話の既定", bp_note_thread: "この会話の次のターンから切り替わります。",
     bp_note_default: "新しく始める会話はこの設定で動きます。会話ごとに選んだものが優先されます。", pause: "一時停止", stop: "停止", resume: "再開", first: "先に", later: "後回し",
+    single_key: "1文字のショートカット",
     paused: "一時停止中", pause_hint: "いまのターンを止めて一時停止の印を付けます。「再開」で続きから",
     stop_hint: "いまのターンを止めます", resume_hint: "止めたところから続けるようエージェントに頼みます",
+    freeze_list: "一覧の自動更新を停止", thaw_list: "一覧の自動更新を再開",
+    list_paused: "一覧の自動更新を停止中", list_pending: "一覧の自動更新を停止中。未反映の更新があります。",
     first_hint: "待っているほかのスレッドより先に始めます", later_hint: "待っているほかのスレッドを先にします",
     paused_toast: "一時停止しました", stopping: "停止中…", resumed_toast: "再開しました",
     stop_transcript_not_saved: "停止は受け付けられましたが、履歴メモを保存できませんでした。ボットログを確認してください。",
@@ -95,7 +101,7 @@ const I18N = {
     me: "受信箱", candidate: "完了候補", ai: "実行中・再開待ち", todo: "やること", idle: "止まっている", recent: "更新順", goals: "🧭 目標", tree: "ツリー", snoozed: "スヌーズ中", done: "完了",
     filter: "絞り込み…", capture: "＋ 思いついた仕事を書いて Ctrl+Enter（c）。2行目以降はメモ", capture_ai: "＋ 思いついた仕事を書いて Ctrl+Enter → AIが着手（c）。2行目以降はメモ",
     social: "SNS群に投稿", social_settings: "SNS投稿先の設定",
-    social_hint: "✏️ で媒体ごとの指示を自由に書けます。このブラウザーに保存します。投稿には各SNSへの連携が必要です。",
+    social_hint: "✏️ で媒体ごとの指示を自由に書けます。設定は次回も、ほかの端末でもそのまま使えます。投稿には各SNSへの連携が必要です。",
     autostart: "AIがすぐ着手", empty: "ここには何もありません 🎉",
     activity: (n) => `⚙ 内部の動き（${n}）`, details: "詳細",
     activity_hint: "ツール実行・状態表示・自動プロンプトの表示／非表示",
@@ -207,6 +213,7 @@ function insertReplyTemplate(box, text, { includeDraft = false } = {}) {
 }
 
 function toast(msg) {
+  if (window.ConsolePress.saidFailure(msg)) return; // the line at the top says it, for longer
   const t = h("div", { class: "toast", role: "status", text: msg });
   showToast(t);
   setTimeout(() => t.remove(), 2600);
@@ -235,7 +242,20 @@ function placeToasts() {
 }
 
 // ---------------------------------------------------------------- api
-async function api(path, { method = "GET", body } = {}) {
+// A write that a press started shows a line until it settles (press.js); *quiet* is for
+// requests the person did not ask for, or whose own screen already shows the progress.
+async function api(path, options = {}) {
+  const { method = "GET", quiet = false } = options;
+  const job = method === "GET" || quiet ? null : window.ConsolePress.track();
+  try {
+    const data = await request(path, options);
+    // Reading the answer took time too: a press may have started since.
+    if (method === "GET" && window.ConsolePress.held()) await window.ConsolePress.released();
+    job?.ok();
+    return data;
+  } catch (err) { job?.fail(err.message); throw err; }
+}
+async function request(path, { method = "GET", body } = {}) {
   const headers = { Accept: "application/json" };
   // Token mode: the token the human entered once (passkey and Access sign-ins use cookies).
   const token = localStorage.getItem("token");
@@ -253,7 +273,7 @@ async function api(path, { method = "GET", body } = {}) {
   }
   if (!res.ok) {
     // Callers that care (a 409 carrying the current version) read status and data.
-    const err = new Error((data && data.error) || `HTTP ${res.status}`);
+    const err = new Error(window.ConsoleAnonymize?.refused(data) || (data && data.error) || `HTTP ${res.status}`);
     err.status = res.status;
     err.data = data;
     throw err;
@@ -265,7 +285,7 @@ async function api(path, { method = "GET", body } = {}) {
 // pile up); the views that show finished work, and opening one that is not listed, ask
 // for all of them.
 function wantsAllDone() {
-  if (state.view === "done" || window.ConsoleBoards.active()) return true;
+  if (state.view === "done" || window.ConsoleBoards.wantsHistory()) return true;
   if (window.ConsoleQuery.wantsDone(`${window.ConsoleViews.query() || ""} ${state.filter}`)) return true;
   return Boolean(state.open && state.fetchAllFor === state.open);
 }
@@ -275,6 +295,8 @@ function boardPath(allDone) {
   // A search hit pushed into state.items locally must still be reconciled, so only a
   // list exactly as the server sent it may be answered with "unchanged".
   if (state.boardSig && state.items.length === state.serverCount) params.set("since", state.boardSig);
+  // Where every item sits on a board is most of the answer: ask for it only when it changed.
+  if (state.pagesSig) params.set("pages", state.pagesSig);
   const query = params.toString();
   return query ? `/board?${query}` : "/board";
 }
@@ -284,15 +306,38 @@ function syncBoardScope() {
   state.scopeQueued = true;
   setTimeout(() => { state.scopeQueued = false; refresh(); }, 0);
 }
+// This tab only. Keep checking the board signature until a change is waiting.
+// Never advance the signature for rows we have not shown.
+let listPaused = false, listPending = false;
+function syncListUpdates() {
+  $("list-updates").textContent = listPaused ? T.thaw_list : T.freeze_list;
+  const notice = $("list-notice");
+  notice.hidden = !listPaused;
+  notice.textContent = listPaused ? (listPending ? T.list_pending : T.list_paused) : "";
+}
+async function backgroundRefresh() {
+  if (!listPaused) return refresh(true);
+  await Promise.all([
+    state.byId.get(state.open)?.thread_id && loadMessages(state.open),
+    !listPending && refresh(true),
+  ]);
+}
 // The timer's refresh. Polling on while a slow server has not answered only adds work to it.
 let pollStarted = 0;
 async function pollBoard() {
   if (pollStarted && Date.now() - pollStarted < POLL_GIVE_UP_MS) return;
   const mine = pollStarted = Date.now();
-  try { await refresh(); } finally { if (pollStarted === mine) pollStarted = 0; }
+  try { await backgroundRefresh(); } finally { if (pollStarted === mine) pollStarted = 0; }
 }
 let boardAsked = 0, boardShown = 0;
-async function refresh() {
+// The signature is kept with the pages it describes: an answer that is dropped for another
+// refresh must not claim placements this browser never stored.
+function holdPages(data) {
+  state.pagesSig = data.pages_sig || null;
+  window.ConsoleBoards.onBoard(data.pages || []);
+}
+
+async function refresh(background = false) {
   let boardResponseReceived = false;
   const mine = ++boardAsked;
   const openWhenAsked = state.open;
@@ -301,14 +346,24 @@ async function refresh() {
     // The signature is for one scope; switching scope must bring the whole list.
     if (allDone !== state.boardAllDone) state.boardSig = null;
     // Changes apply to the list this request was made from; another refresh may replace it meanwhile.
-    const base = state.items.slice();
+    const base = window.ConsoleLocal.serverItems(state.items);
+    const heldPages = window.ConsoleBoards.pages();
     const data = await api(boardPath(allDone));
     // Requests overlap: an answer older than the list on screen would undo it.
     if (mine < boardShown) return;
+    if (background === true && listPaused) {
+      if (!data?.unchanged && (data?.delta || Array.isArray(data?.items)) &&
+          (!data.sig || data.sig !== state.boardSig)) {
+        listPending = true;
+        syncListUpdates();
+      }
+      return;
+    }
     boardShown = mine;
+    if (data?.pages) data.pages = window.ConsoleBoards.withKept(data.pages, heldPages);
     if (data?.delta) {
       data.items = window.ConsoleBoardDelta.merge(base, data.delta);
-      if (!data.items) { state.boardSig = ""; return refresh(); }
+      if (!data.items) { state.boardSig = ""; return refresh(background); }
     }
     if (!data || (!data.unchanged && !Array.isArray(data.items))) {
       const err = new Error("The board response is missing its items list");
@@ -316,6 +371,7 @@ async function refresh() {
       throw err;
     }
     boardResponseReceived = true;
+    window.ConsoleTiming?.board();
     state.boardAllDone = allDone;
     state.lastSync = new Date();
     $("sync").className = "sync";
@@ -324,16 +380,18 @@ async function refresh() {
     // seconds is what makes a phone stutter. Relative times still tick once a minute.
     if (data.unchanged) {
       // A page that computes itself asks to be read again while the board stays the same.
-      if (data.pages) window.ConsoleBoards.onBoard(data.pages);
+      if (data.pages) holdPages(data);
       if (Date.now() - state.renderedAt >= STALE_RENDER_MS) { state.renderedAt = Date.now(); render(); }
       return;
     }
     // The open item was left out as old and finished: fetch everything once before closing it.
     if (data.done_scope === "recent" && state.open && !data.items.some((i) => i.id === state.open)) {
       state.fetchAllFor = state.open;
-      return refresh();
+      return refresh(background);
     }
     // Set with the list it describes: a late "unchanged" must not put an older one back.
+    $("list-updates").disabled = false;
+    if (listPending) { listPending = false; syncListUpdates(); }
     state.boardSig = data.sig || null;
     state.serverCount = data.items.length;
     state.renderedAt = Date.now();
@@ -342,6 +400,7 @@ async function refresh() {
     data.items = data.items.map((i) =>
       i.status === "idle" && i.awaiting_job && !i.running && !i.queued && !i.paused_at
         ? { ...i, status: "auto_resume" } : i);
+    data.items = window.ConsoleLocal.receive(data.items);
     state.items = data.items;
     state.byId = new Map(data.items.map((i) => [i.id, i]));
     window.ConsoleSlots.onBoard(data.items);
@@ -353,7 +412,7 @@ async function refresh() {
     if (initialBoard && state.view === "goals" && !state.open &&
         data.pages?.some(p=>p.kind==="board" && p.slug===initialBoard)) state.view=window.ConsoleBoards.keyOf(initialBoard);
     initialBoard=null;
-    window.ConsoleBoards.onBoard(data.pages || []);
+    holdPages(data);
     window.ConsoleSwitches.onBoard();
     window.ConsoleReview.onBoard(data.reviews || []);
     window.ConsoleFocus.setGuide(data.guide || null);
@@ -369,8 +428,10 @@ async function refresh() {
     if (state.open && !document.hidden) markSeen(state.open);
     pruneSeen();
     render();
+    if (!window.ConsoleBoards.active()) window.ConsoleTiming?.drawn(state.view);
     window.ConsoleZen.onBoard();
     window.ConsoleConfirm.onBoard();
+    window.ConsoleTidy.onBoard();
     // The main window announces; a popped-out one would ring a second time.
     if (window.ConsoleNotify && !window.ConsoleSolo.active()) window.ConsoleNotify.onBoard(data.items);
     const open = state.open && state.byId.get(state.open);
@@ -495,11 +556,14 @@ function ungroupedRows() {
   const shown = state.items.filter((i) => !isStanding(i) && matches(i) && !(hide && i.bucket === "done"));
   // The Workspace chips count the view before either filter; the status chips, after it.
   const WF = window.ConsoleWsFilter;
-  const inView = isWideView() ? shown : shown.filter((i) => i.bucket === state.view);
+  const everyList = ConsoleKanban.everyList();
+  const inView = everyList ? shown.filter((i) => ConsoleKanban.LISTS.includes(i.bucket))
+    : isWideView() ? shown : shown.filter((i) => i.bucket === state.view);
   const wsBar = WF.bar(inView);
   const items = WF.apply(shown);
   const SF = window.ConsoleStatusFilter;
-  const all = pinnedFirst(items);
+  const all = everyList
+    ? items.filter((i) => ConsoleKanban.LISTS.includes(i.bucket)).map((item) => ({ item, depth: 0 })) : pinnedFirst(items);
   const bar = SF.bar(all);
   if (ConsoleKanban.active()) return ConsoleKanban.rows(all, [window.ConsoleViews.bar(), wsBar, bar], strip);
   const rows = SF.active() ? pinnedFirst(SF.apply(items)) : all;
@@ -558,7 +622,7 @@ function treeRows(items) {
   const roots = kids.get(null) || [];
   const groups = new Map();
   for (const r of roots) {
-    const k = r.project || "";
+    const k = r.project || r.workspace_path || "";
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(r);
   }
@@ -622,6 +686,7 @@ function syncHideDone() {
 
 // ---------------------------------------------------------------- render
 function render() {
+  window.ConsoleZen.follow();
   syncHash();
   window.ConsoleViews.syncSaveButton();
   renderNav();
@@ -713,7 +778,8 @@ function renderNav() {
   ].filter(Boolean));
   $("view-title").textContent = window.ConsoleViews.title() ||
     (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]) || window.ConsoleBoards.title();
-  const hot = counts.me || 0;
+  // The count of what waits elsewhere stays out of a goal session's title too (zen.js).
+  const hot = window.ConsoleZen.active() === "goals" ? 0 : counts.me || 0;
   // A popped-out window is titled after its thread (solo.js).
   if (!window.ConsoleSolo.active()) document.title = hot ? `(${hot}) Ebi AI Console` : "Ebi AI Console";
 }
@@ -749,6 +815,11 @@ function renderList() {
   document.querySelector(".list-pane").classList.toggle("board-view", window.ConsoleBoards.active());
   window.ConsoleBoards.paint();
   const list = $("list");
+  // A checkbox, disclosure or title can cause its own row to be rebuilt. Keep keyboard
+  // focus on that occurrence of the thread, even when the order changes.
+  const active = document.activeElement;
+  const focusedRow = active.closest("#list .row");
+  const control = focusedRow && [".bulk-check", "button.tw", "button.title"].find(s => active.matches(s));
   const left = list.querySelector(".kanban-track")?.scrollLeft || 0;
   const top = list.scrollTop;
   const edge = list.getBoundingClientRect().top;
@@ -762,7 +833,7 @@ function renderList() {
   let group = null;
   for (const row of rows) {
     if (row.group !== undefined) { group = null; nodes.push(h("li", { class: row.cls || "group", text: row.group })); continue; }
-    if (row.node) { group = null; nodes.push(row.node); continue; }
+    if (row.node) { group = null; nodes.push(row.node.matches("li") ? row.node : h("li", {}, row.node)); continue; }
     const occurrence = occurrences.get(row.item.id) || 0;
     const node = rowNode({...row, rowKey: `${row.item.id}:${occurrence}`});
     if (row.treeCls) node.classList.add(...row.treeCls.split(" "));
@@ -780,6 +851,11 @@ function renderList() {
     } else { group = null; nodes.push(node); }
   }
   window.ConsoleSecretary.replaceContent(list, ...nodes);
+  if (control) {
+    const match = [...list.querySelectorAll(".row")].find(row =>
+      row.dataset.itemId === focusedRow.dataset.itemId && row.dataset.occurrence === focusedRow.dataset.occurrence);
+    match?.querySelector(control)?.focus({ preventScroll: true });
+  }
   if (left) list.querySelector(".kanban-track")?.scrollTo(left, 0);
   window.ConsoleBulk?.toolbar();
   const empty = $("empty");
@@ -803,6 +879,8 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
   const meta = [];
   const wsTag = window.ConsoleWsBind.badge(item);
   if (wsTag) meta.push(wsTag);
+  const anonTag = window.ConsoleAnonymize.badge(item);
+  if (anonTag) meta.push(anonTag);
   const familyTag = family && depth > 1 ? h('span', {class:'tag', text:`↳ ${state.byId.get(item.parent_id)?.title || item.parent_id}`}) : null;
   if (familyTag) meta.push(familyTag);
   // In Recent, name the list the item lives in now, unless its status already says so.
@@ -835,6 +913,19 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
     h("span", { class: `pri p${item.priority}` + (item.priority_by === "ai" ? " ai" : ""),
     title: item.priority_by === "ai" ? T.ai_set : null, text: `P${item.priority}` })];
   side.push(dueLabel(item));
+  // A Kanban card has room for the two everyday moves; a running turn is stopped first, not finished.
+  // Done takes the children along, so a running child holds it back too. A standing feed is not work.
+  if (ConsoleKanban.active() && !item.running && !["done", "standing"].includes(item.bucket)) {
+    const family = window.ConsoleFinish.targets([item.id]);
+    const act = (cls, text, title, run) => h("button", { class: `btn card-${cls}`, type: "button", title, text,
+      onkeydown: (event) => { if (["Enter", " "].includes(event.key)) event.stopPropagation(); },
+      onclick: (event) => { event.stopPropagation(); run(); } });
+    side.push(h("span", { class: "card-actions" },
+      family.some((id) => state.byId.get(id)?.running) ? null
+        : act("finish", `✅ ${window.ConsoleFinish.label(family.length)}`, T.finish_hint, () => window.ConsoleFinish.finish(item.id)),
+      act("snooze", `💤 ${T.tomorrow}`, `${T.snooze}: ${T.tomorrow} 9:00`,
+        () => patch(item.id, { snoozed_until: snoozeTarget("tomorrow").toISOString() }))));
+  }
   if (pinId) side.push(h("span", { class: "pin-order" },
     ...[["first", pinFirst, "before", T.pin_first, "⇈"], ["up", pinPrevious, "before", T.pin_up, "↑"],
       ["down", pinNext, "after", T.pin_down, "↓"], ["last", pinLast, "after", T.pin_last, "⇊"]]
@@ -845,27 +936,30 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
         onclick: (event) => { event.stopPropagation(); movePin(pinId, target, placement, event.currentTarget); },
       }, symbol))));
   const twisty = children
-    ? h("span", { class: "tw", onclick: (e) => { e.stopPropagation(); toggleCollapse(item.id); },
+    ? h("button", { class: "tw", type: "button", "aria-expanded": String(!state.collapsed.has(item.id)),
+        "aria-label": item.title || item.thread_name || item.id, onclick: (e) => { e.stopPropagation(); toggleCollapse(item.id); },
         text: state.collapsed.has(item.id) ? "▸" : "▾" })
     : (depth ? h("span", { class: "tw", text: "" }) : null);
   return h("li", {
     class: "row" + (family ? (depth ? " family-child" : " family-root") : "") + (window.ConsoleBulk?.has(item.id) ? " bulk-selected" : "") + (state.selected === item.id ? " sel" : "") + (item.bucket === "done" ? " done" : "") +
       (isUnread(item) ? " fresh" : "") + (isPinned(item) ? " pinned" : "") +
       (item.started_by ? ` by-${item.started_by}` : ""),
-    role: "option", "data-item-id": item.id, "aria-selected": state.selected === item.id ? "true" : "false",
+    "data-item-id": item.id, "aria-current": state.selected === item.id ? "true" : null,
     onclick: (event) => {
       if (window.ConsoleBulk?.click(event, item.id, rowKey)) return;
       // Open the row that was clicked; a child's detail links back to its parent.
       openItem(item.id);
+      if (event.detail === 0) $("msgs")?.focus({ preventScroll: true });
     },
   },
     h("span", {class:"row-select"}, window.ConsoleBulk?.checkbox(item,rowKey),
-      h("span", { class: "st", title: T.st[item.status], text: STATUS_ICON[item.status] || "·" })),
+      h("span", { class: "st", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], text: STATUS_ICON[item.status] || "·" })),
     h("div", { class: "main", style: depth ? { paddingLeft: `${family ? Math.min(depth - 1, 2) * 10 + 12 : depth * 18}px` } : null },
-      h("div", { class: "title" }, twisty,
-        family ? window.ConsoleFamily.roleTag(depth) : null,
-        state.selected === item.id ? h("span", {class:"selection-label",text: document.documentElement.lang === "ja" ? "▶ 選択中" : "▶ Selected"}) : null,
-        item.title || item.thread_name || item.id),
+      h("div", { class: "row-heading" }, twisty,
+        h("button", { class: "title", type: "button" },
+          family ? window.ConsoleFamily.roleTag(depth) : null,
+          state.selected === item.id ? h("span", {class:"selection-label",text: document.documentElement.lang === "ja" ? "▶ 選択中" : "▶ Selected"}) : null,
+          item.title || item.thread_name || item.id)),
       h("div", { class: "meta" }, ...meta),
       state.view === "focus" ? window.ConsoleFocus.note(item) : null,
       ...window.ConsoleBoards.chips(item),
@@ -920,7 +1014,7 @@ function renderDetail() {
 
 function buildDetail(pane, item, key) {
   pane.dataset.item = key;
-  const msgs = h("div", { class: "msgs", id: "msgs", onscroll: updateJump });
+  const msgs = h("div", { class: "msgs", id: "msgs", tabindex: "0", onscroll: updateJump });
   const jump = h("button", { class: "jump", id: "jump", type: "button", hidden: true,
     onclick: () => { msgs.scrollTop = msgs.scrollHeight; updateJump(); } });
   const main = [
@@ -930,6 +1024,7 @@ function buildDetail(pane, item, key) {
     h("div", { class: "msgs-wrap" }, msgs, jump),
     h("div", { class: "live-slot", id: "live-slot" }),
   ];
+  const threadAI = item.thread_id && window.ConsoleBackend.forItem(item.id);
   if (item.thread_id) {
     // Drafts survive the refresh and switching between items.
     const box = h("textarea", { id: "reply", placeholder: T.reply_ph, rows: 3,
@@ -945,7 +1040,7 @@ function buildDetail(pane, item, key) {
     main.push(form);
     box.value = state.drafts[item.id] || "";
     window.ConsolePaste.attach(box, item.id, tray);
-    window.ConsoleSlash.attach(box, item.id, meta);
+    window.ConsoleSlash.attach(box, item.id, meta, threadAI);
     window.ConsoleBoxSize.attach(form, box, grow);
     requestAnimationFrame(() => grow(box));
   }
@@ -961,7 +1056,7 @@ function buildDetail(pane, item, key) {
   const nodes = [
     h("div", { class: "d-head", id: "d-head" }),
     h("div", { class: "d-drawer", id: "d-drawer", hidden: true }),
-    window.ConsoleBackend.controls(item),
+    window.ConsoleBackend.controls(item, threadAI),
     body,
   ];
   pane.replaceChildren(...nodes.filter(Boolean));
@@ -973,10 +1068,10 @@ function headParts(item) {
   const title = h("input", { class: "d-title-input", value: item.title || item.thread_name || "", "aria-label": "title",
     onchange: (e) => patch(item.id, { title: e.target.value || null }) });
   const parts = [
-    window.ConsoleSolo.active() ? null : h("button", { class: "icon-btn", "aria-label": "close", onclick: closeItem, text: "←" }),
-    h("span", { class: "d-status", title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
+    window.ConsoleSolo.active() ? null : h("button", { class: "icon-btn d-close", "aria-label": "close", onclick: closeItem }),
+    h("span", { class: "d-status", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
     title,
-    h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: () => $("nav").classList.toggle("open"), text: "☰" }),
+    h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: toggleMenu, text: "☰" }),
     window.ConsoleLinks.button(item),
     window.ConsoleZen.button(item),
     window.ConsoleSolo.button(item),
@@ -993,6 +1088,7 @@ function headParts(item) {
   const ready = window.ConsoleFocus.readyToggle(item);
   if (ready) parts.push(ready);
   parts.push(window.ConsoleWsBind.control(item));
+  parts.push(window.ConsoleAnonymize.control(item));
   // Tool calls and status lines: one click away, never folded into the drawer.
   if (item.thread_id) parts.push(activityToggle());
   parts.push(h("button", { class: "btn d-more" + (state.drawerOpen ? " on" : ""), type: "button",
@@ -1099,13 +1195,16 @@ function grow(box) {
   box.style.height = `${box.scrollHeight + 2}px`;
 }
 
+// What a message says on this page: a refusal the relay posted is worded in the page's language.
+const wording = (m) => (m.is_bot && window.ConsoleAnonymize?.posted(m.content)) || m.content;
+
 function messageNode(m) {
   const kind = m.kind || (m.is_bot ? "agent" : "human");
   const body = h("div", { class: "body md" });
   const sent = window.ConsoleWsPane.splitMessage(m.content);
   const md = (text) => window.ConsoleNotes.linkify(MD.render(text));
   if (sent) body.append(md(sent.text), window.ConsoleWsPane.sentNote(sent));
-  else if (m.content) body.append(md(m.content + (m.truncated ? " …" : "")));
+  else if (m.content) body.append(md(wording(m) + (m.truncated ? " …" : "")));
   for (const e of m.embeds || []) {
     const card = h("div", { class: "embed" });
     if (e.color != null) card.style.borderLeftColor = `#${e.color.toString(16).padStart(6, "0")}`;
@@ -1115,6 +1214,8 @@ function messageNode(m) {
   }
   for (const a of m.attachments || []) {
     const remote = /^https:\/\//.test(a.url);
+    const diagram = window.ConsoleDrawio?.attachment(a.url, a.filename, state.open);
+    if (diagram) body.append(diagram);
     if (remote && isImage(a)) body.append(chatImage(a));
     const P = window.ConsolePreview;
     const look = remote && P && P.kind(a.filename)
@@ -1173,7 +1274,7 @@ function chatImage(a) {
 // selection inside them alone and nothing above the reader changes height. Rebuilding every
 // node dropped the thumbnails until they loaded again: the text jumped and came back.
 function messageKey(m, background) {
-  return JSON.stringify([m.kind, m.is_bot, m.author, m.model, m.created_at, m.content, m.truncated,
+  return JSON.stringify([m.kind, m.is_bot, m.author, m.model, m.created_at, wording(m), m.truncated,
     m.embeds, m.attachments, m.actions, background]);
 }
 function syncMessages(container, shown, background) {
@@ -1392,11 +1493,24 @@ function closeItem() {
   if (window.ConsoleSolo.active()) return; // a popped-out window has nothing to go back to
   // Working through a queue, leaving a thread means "next one" (zen.js).
   if (window.ConsoleZen.onClose(state.open)) return;
+  const returnFocus = $("detail").contains(document.activeElement);
   markSeen(state.open); state.open = null; render();
+  if (returnFocus) $("list").querySelector(".row.sel button.title")?.focus();
 }
-async function patch(id, changes) {
-  try { await api(`/items/${encodeURIComponent(id)}`, { method: "PATCH", body: changes }); toast(T.saved); await refresh(); }
-  catch (err) { toast(err.message); }
+// The change shows at once; a refusal puts it back (localchange.js).
+async function patch(id, changes, said = T.saved) {
+  const shown = window.ConsoleLocal.show(id, changes);
+  try {
+    await api(`/items/${encodeURIComponent(id)}`, { method: "PATCH", body: changes });
+  } catch (err) {
+    // The header is not redrawn while its select has the focus; let go so it shows the old value.
+    if (document.activeElement?.matches("select")) document.activeElement.blur();
+    shown.undo();
+    toast(err.message);
+    return;
+  }
+  toast(said);
+  await shown.saved(refresh);
 }
 // Every text box sends on Ctrl/Cmd+Enter; a plain Enter is always a newline.
 const isSendKey = (e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing;
@@ -1503,7 +1617,7 @@ document.addEventListener("focusin", e => {
   }
 });
 document.addEventListener("click", e => {
-  if (!e.target.closest?.("#capture,#workspace-capture")) {
+  if (!e.target.closest?.("#capture,#workspace-capture,#anonymize-capture,.anon-pop")) {
     document.querySelector(".goal-writing")?.classList.remove("goal-writing");
   }
 });
@@ -1558,6 +1672,8 @@ async function capture(text) {
     if ($("capture-pin").checked) body.pinned = true;
     const workspacePath = window.ConsoleWorkspace?.path();
     if (workspacePath) body.workspace_path = workspacePath;
+    const anonymize = window.ConsoleAnonymize?.chosen() ?? null;
+    if (anonymize !== null) body.anonymize = anonymize;
     const note = first.trim().length > 200 ? text : rest.join("\n").trim();
     if (note) body.note = note;
     const files = window.ConsolePaste.ready(CAPTURE);
@@ -1565,6 +1681,7 @@ async function capture(text) {
     if (files.length) body.files = files;
     const social = $("capture-social")?.checked ? window.ConsoleSocial : null;
     if (social) {
+      await social.ready();
       if (!social.targets().length) { social.edit(); return false; }
       if (!window.confirm(social.confirmText(files.length) + "\n\n" + text)) return false;
       const post = await social.request(text, files, window.ConsolePaste.prepareText);
@@ -1579,6 +1696,7 @@ async function capture(text) {
     accepted = true;
     // A Workspace picked for this capture applies to it only; the next one starts unresolved.
     window.ConsoleWorkspace?.consumed();
+    window.ConsoleAnonymize?.consumed();
     window.ConsolePaste.clear(CAPTURE);
     // The pin is for this request only, like the Workspace pick.
     $("capture-pin").checked = false;
@@ -1592,7 +1710,7 @@ async function capture(text) {
       renderList();
       revealSelection();
     }
-    toast(data.start_error || (started ? T.started : T.captured));
+    toast(window.ConsoleAnonymize?.refused(data) || data.start_error || (started ? T.started : T.captured));
     return true;
   } catch (err) { toast(err.message); return accepted; }
   finally { setCapturePending(false); }
@@ -1619,14 +1737,17 @@ function move(delta) {
   let i = rows.findIndex((r) => r.item.id === state.selected);
   i = i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + delta));
   if (chronologicalView() && i >= recentLimit) recentLimit = i + RECENT_BATCH;
+  const fromTitle = document.activeElement.matches("#list button.title");
   state.selected = rows[i].item.id;
   if (state.open) openItem(state.selected);
   else { renderList(); revealSelection(); }
+  if (fromTitle) $("list").querySelector(".row.sel button.title")?.focus();
 }
 function showLogin() {
+  window.ConsoleTiming?.skip();
   // Startup requests that got a 401 are not retried by refresh(), so the Workspace nav is
   // loaded again here; without it the button stays hidden until the page is reloaded.
-  window.ConsoleAuth.showLogin(() => { window.ConsoleWorkspace.load(); return refresh(); });
+  window.ConsoleAuth.showLogin(() => { window.ConsoleWorkspace.load(); window.ConsoleAnonymize.load(); return refresh(); });
 }
 function showHelp(show) {
   $("help").dataset.mode = "help";
@@ -1645,9 +1766,11 @@ function setLanguage(language) {
   T = I18N[LANG];
   localStorage.setItem("lang", LANG);
   document.documentElement.lang = LANG;
+  syncListUpdates();
   const url = new URL(location.href);
   url.searchParams.set("lang", LANG);
   history.replaceState(null, "", url);
+  $("single-key-label").textContent = T.single_key;
   $("filter").placeholder = T.filter;
   $("capture-start-label").textContent = T.autostart;
   syncCapture();
@@ -1660,13 +1783,39 @@ function setLanguage(language) {
   window.dispatchEvent(new Event("console-language-change"));
   refresh();
 }
+function singleKeyDisabled(event) {
+  return event.key.length === 1 && !$("single-key").checked;
+}
+function toggleMenu(event) {
+  const open = $("nav").classList.toggle("open");
+  if (open && event.detail === 0) {
+    [...$("nav").querySelectorAll("button:enabled")].find(button => button.getClientRects().length)?.focus();
+  }
+}
 function wire() {
+  $("single-key").checked = localStorage.getItem("singleKey") !== "off";
+  $("single-key").onchange = (event) => {
+    state.pendingG = false;
+    localStorage.setItem("singleKey", event.target.checked ? "on" : "off");
+  };
+  window.ConsoleQuickAsk.wire();
   $("social-settings").onclick = $("social-edit").onclick = window.ConsoleSocial.edit;
-  $("capture-social").onchange = e => {
+  $("capture-social").onchange = async e => {
+    if (!e.target.checked) return;
+    await window.ConsoleSocial.load();
     if (e.target.checked && !window.ConsoleSocial.targets().length) window.ConsoleSocial.edit();
   };
+  syncListUpdates();
+  $("list-updates").onclick = () => {
+    listPaused = !listPaused;
+    listPending = false;
+    syncListUpdates();
+    if (!listPaused) { state.boardSig = ""; refresh(); }
+  };
+  window.ConsoleSocial.migrate();
   $("language-select").value = LANG;
   $("language-select").addEventListener("change", e => setLanguage(e.target.value));
+  $("single-key-label").textContent = T.single_key;
   $("filter").placeholder = T.filter;
   window.ConsoleSearch?.wire();
   window.ConsoleFinder?.wire();
@@ -1703,9 +1852,9 @@ function wire() {
   $("capture-input").addEventListener("keydown", (e) => {
     if (isSendKey(e)) { e.preventDefault(); submitCapture(); }
   });
-  $("nav-toggle").addEventListener("click", () => {
+  $("nav-toggle").addEventListener("click", (event) => {
     if (window.ConsoleNavFold?.header()) return;
-    $("nav").classList.toggle("open");
+    toggleMenu(event);
   });
   $("help").addEventListener("click", () => { if ($("help").dataset.mode !== "login") showHelp(false); });
 
@@ -1717,11 +1866,17 @@ function wire() {
     const typing = e.target.matches("input, textarea, select, [contenteditable]")
       || e.composedPath().some((n) => n.isContentEditable);
     if (e.key === "Escape") {
+      if ($("nav").classList.contains("open") && $("help").hidden) {
+        $("nav").classList.remove("open");
+        (document.querySelector(".detail-nav-toggle") || $("nav-toggle")).focus();
+        return;
+      }
       if (typing) { e.target.blur(); return; }
       if (!$("help").hidden) showHelp(false); else if (!window.ConsoleZen.escape()) closeItem();
       return;
     }
-    if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.id === "msgs" && ["ArrowDown", "ArrowUp"].includes(e.key)) return;
+    if (typing || e.ctrlKey || e.metaKey || e.altKey || singleKeyDisabled(e)) return;
     // A popped-out window has no list to move through: only "reply" and "help" apply.
     if (window.ConsoleSolo.active() && !["r", "?"].includes(e.key)) return;
     // Enter on a button or link presses it; it is not "open the selected row".
@@ -1759,7 +1914,10 @@ function wire() {
   document.addEventListener("visibilitychange", () => {
     clearInterval(timer);
     // Coming back always redraws, so the item on screen is marked read again.
-    if (!document.hidden) { state.boardSig = ""; refresh(); }
+    if (!document.hidden) {
+      if (!listPaused) state.boardSig = "";
+      backgroundRefresh();
+    }
     timer = setInterval(pollBoard, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
   });
 }
@@ -1767,10 +1925,14 @@ function wire() {
 // Unsent replies of every item, not only the open one, survive a sign-in reload (net.js).
 window.ConsoleNet.keep("reply-drafts", () => (Object.keys(state.drafts).length ? state.drafts : null),
   (saved) => { for (const [k, v] of Object.entries(saved || {})) if (typeof v === "string" && !state.drafts[k]) state.drafts[k] = v; });
-window.addEventListener("console:reconnected", () => { state.boardSig = ""; refresh(); });
+window.addEventListener("console:reconnected", () => {
+  if (!listPaused) state.boardSig = "";
+  backgroundRefresh();
+});
 readHash();
 wire();
 window.ConsoleLinks.wire();
 window.ConsoleWorkspace.load();
+window.ConsoleAnonymize.load();
 render();
 refresh().then(() => { if (state.open) openItem(state.open); });

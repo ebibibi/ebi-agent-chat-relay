@@ -1,0 +1,31 @@
+/* Whether real names are hidden from the model (anonymize.js, ADR-0056) */
+.anon-capture { flex-wrap:wrap; }
+.anon-capture .anon-text { flex:1; min-width:0; overflow-wrap:anywhere; }
+.anon-capture.on { border-left:3px solid var(--ai); background:color-mix(in srgb, var(--ai) 10%, transparent); }
+.anon-capture.bad { border-left-color:var(--err); background:color-mix(in srgb, var(--err) 10%, transparent); }
+.anon-warn { color:var(--err); overflow-wrap:anywhere; }
+.anon-capture .anon-warn { flex-basis:100%; }
+.anon-small[hidden] { display:none; }
+.anon-head { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.anon-head.on { border-color:var(--ai); }
+.anon-head.bad { border-color:var(--err); }
+.anon-seg { display:flex; flex-wrap:wrap; gap:4px; }
+.anon-seg .btn { min-height:34px; }
+.anon-seg .btn.on { border-color:var(--accent); background:var(--raise); font-weight:600; }
+.anon-scope { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:12px 0; padding:10px; border:1px solid var(--line); border-radius:8px; }
+.anon-scope p { flex-basis:100%; margin:0; font-size:12px; }
+.anon-pop { position:fixed; z-index:60; top:50%; left:50%; transform:translate(-50%,-50%); width:min(440px,calc(100vw - 24px)); max-height:85dvh; overflow:auto; padding:14px; background:var(--panel); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 32px #0009; font-size:13px; line-height:1.6; }
+.anon-pop:focus { outline:none; }
+.anon-pop header { display:flex; justify-content:space-between; align-items:center; font-size:15px; }
+.anon-pop h3 { font-size:13px; margin:14px 0 6px; padding-top:10px; border-top:1px solid var(--line); }
+.anon-pop p { margin:6px 0; overflow-wrap:anywhere; }
+.anon-unplaced { display:flex; flex-direction:column; gap:4px; margin-top:10px; }
+.anon-unplaced select { max-width:100%; padding:7px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; }
+@media(max-width:640px) {
+  .anon-pop { top:auto; bottom:max(8px,env(safe-area-inset-bottom)); transform:translateX(-50%); }
+  .anon-seg .btn { min-height:42px; }
+}
+@media(max-width:900px) {
+  .detail .d-head:has(> .anon-head) { flex-wrap:wrap; }
+  .detail .d-head > .anon-head { order:9; flex:1 0 100%; min-height:32px; padding:2px 10px; text-align:left; font-size:12px; }
+}

@@ -77,7 +77,7 @@
 - **自動アップグレード** — 上流パッケージリリース時に Bot を自動更新
 - **DrainAware 再起動** — 再起動前にアクティブセッションの完了を待機
 - **予約再起動** — `POST /api/restart` でセッションキューを止め、実行中のターンが終わるのを待ち、何も動いていなくなった時点で再起動します（`CCDB_RESTART_COMMAND` があればそれを実行し、なければ bot を終了してスーパーバイザーに再起動させます）。再起動後、待機していたリクエストをキュー順にすべて再実行します。`GET` で状態確認、`DELETE` で取り消し。詳細は [docs/session-queue.md](../../session-queue.md) を参照
-- **自動リジューム登録** — アップグレード再起動（`AutoUpgradeCog`）または任意のシャットダウン（`ClaudeChatCog.cog_unload()`）でアクティブセッションを自動登録。Bot 再起動後、Claude は前の状態を報告し、実装作業を再開する前に必ずユーザーに確認を取る
+- **自動リジューム登録** — アップグレード再起動（`AutoUpgradeCog`）またはその他の正常なシャットダウン（`ClaudeChatCog.save_running_turns()`）でアクティブセッションを自動登録。Bot 再起動後、Claude は前の状態を報告し、実装作業を再開する前に必ずユーザーに確認を取る
 - **再起動承認** — アップグレード適用前の確認ゲート（オプション）。アップグレードスレッドへの ✅ リアクション、または親チャンネルに投稿されるボタンのどちらでも承認可能。新しいメッセージが届いてもボタンが流れないよう、チャンネル最下部へ自動で再投稿される。承認待ちのままボットがシャットダウンした場合は、ボタンを削除し、その依頼がもう待機していないことをスレッドに通知する（リリースを適用するには `/upgrade` を再実行）
 - **手動アップグレードトリガー** — `/upgrade` スラッシュコマンドで Discord から直接アップグレードパイプラインを実行（`slash_command_enabled=True` でオプトイン）
 
@@ -89,7 +89,7 @@
 - **セッションリジューム** — `/resume` で直近のセッション一覧（最大 25 件）をセレクトメニューで表示し、選択したセッションを新スレッドで再開。オプションの `query` パラメータでキーワード検索（サマリーと作業ディレクトリにマッチ）、`filter=orphaned` で削除済みスレッドのセッションのみ表示。任意のチャンネルやスレッドから実行可能 — 常に設定されたメインチャンネルに新スレッドを作成
 - **リジューム情報** — 現在のセッションをターミナルで継続する CLI コマンドを表示（`/resume-info`、スレッド内限定）
 - **セッションクリア** — `/clear` で現在の会話（スレッドまたはインライン返信チャンネル）の Claude Code セッションをリセットし、新スレッドを作成せずにゼロから再開
-- **スタートアップリジューム** — 任意のBot 再起動後に中断セッションを自動再開。`AutoUpgradeCog`（アップグレード再起動）および `ClaudeChatCog.cog_unload()`（その他すべてのシャットダウン）が自動登録、または `POST /api/mark-resume` で手動登録
+- **スタートアップリジューム** — Bot の再起動やクラッシュの後に、Discord と Console の中断セッションを自動再開。`AutoUpgradeCog`（アップグレード再起動）、`ClaudeChatCog.save_running_turns()`（その他すべての正常なシャットダウン）、クラッシュ復旧（SIGKILL、メモリ不足）が自動登録、または `POST /api/mark-resume` で手動登録
 - **プログラム的スポーン** — `POST /api/spawn` でスクリプトや Claude サブプロセスから新しい Discord スレッド + Claude セッションを作成。スレッド作成後すぐに非ブロッキング 201 を返す
 - **スレッド ID 注入** — すべての Claude サブプロセスに `DISCORD_THREAD_ID` 環境変数を渡し、セッションから `$CCDB_API_URL/api/spawn` で子セッションを起動可能
 - **StatusLine 表示** — Claude Code の `settings.json` に `statusLine` が設定されている場合、各セッション返信後に Discord に表示
@@ -137,6 +137,7 @@
 - **pi バックエンド**（オプション）— `/backend pi` で [pi](https://github.com/earendil-works/pi) CLI を実行します。pi は Anthropic・OpenAI・Google・GitHub Copilot・OpenAI 互換のローカルサーバーを 1 つのエージェントの背後に正規化します。pi は非対話モードで sandbox も承認ループも持たないため、ccdb はデプロイ環境に `CCDB_PI_ALLOW_UNSANDBOXED=1` が設定されるまでターンを拒否します（スレッド単位では設定できません。できてしまうと、任意の Discord ユーザーが自分に許可を出せてしまうためです）。また `CCDB_PI_APPROVE_PROJECT=1` がない限り、プロジェクト固有の `.pi/` 設定・skill・extension は読み込みません — [docs/pi-backend.md](../../pi-backend.md)参照
 - **`/ask` — 明示的なエスカレーション**（オプション）— 匿名化済みかつ単体で完結する質問を 1 件だけ、プロジェクトの文脈もファイルもツールも与えずに強力な外部モデルへ送り、回答内で実名を復元します。ツールは deny list ではなく空の *allow* list（`--tools ""`）で制御します — deny list は CLI がツールを追加するたびに書き換えが必要になるためです。分離は spawn のたびに検証されます。送信前にはローカルのジャッジが、置換によって質問の主題そのものが隠されていないかを確認します —「`org-002` の良い点と悪い点」は完璧に匿名化されている一方で回答不能です — 該当する場合は送信を保留します（`force: true` で上書き可能）— [docs/escalation.md](../../escalation.md)参照
 - **匿名化ゲートウェイ**（オプション）— プロンプトが Claude または Codex へ届く前に組織を識別する語を安定した alias へ置換し、回答内で復元。ローカルモデルが置換漏れを確認し、デフォルトでは漏れを検出すると送信をブロックします。`CCDB_ANONYMIZE_POLICY=adopt` を指定すると、報告された語に対して alias を対応表へ発行したうえで送信するため、新しい顧客名が出てくるたびに誰かが手で rules file を編集するまでコマンドが止まる、という事態を避けられます。rules file を作成するまでは無効です — [docs/anonymization.md](../../anonymization.md)参照
+- **匿名化した会話**（オプション）— ローカルのリレーが、ファイル、コマンドの出力、ツールの引数を含め、Claude Code が送るすべての内容の名前を置き換え、答えの中で復元します。名前の検出は `ccdb anonymize install` の後に CPU 上で行い、保護できないものは拒否します。Console でコンテキストまたはプロジェクトごとに、あるいは `/anonymize on` で 1 つの会話だけオンにできます — [docs/anonymize-contexts.md](../../anonymize-contexts.md) と [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation) を参照
 
 ---
 

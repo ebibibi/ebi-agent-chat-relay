@@ -77,6 +77,16 @@
     });
 
     app.appendChild(h);
+    const pane = document.getElementById(side);
+    h.setAttribute("aria-controls", side);
+    const update = () => {
+      const px = Math.round(current(side));
+      h.setAttribute("aria-valuemin", Math.min(px, LIMITS[side][0]));
+      h.setAttribute("aria-valuemax", Math.max(px, LIMITS[side][1]));
+      h.setAttribute("aria-valuenow", px);
+    };
+    update();
+    new ResizeObserver(update).observe(pane);
   };
 
   const ja = document.documentElement.lang === "ja";

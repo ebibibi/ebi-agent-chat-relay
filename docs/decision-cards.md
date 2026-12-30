@@ -54,7 +54,9 @@ The relay no longer refuses a request for its content (`claude_discord/decision_
 
 Broken JSON is salvaged (raw line breaks in strings, trailing commas, then the one-line fields
 picked out of the text). A bare ❓/👀/📋 on a thread with no open card gets a card built from the
-thread's name and the agent's last message. Every change is returned in `warnings`; the reason
+thread's name and the agent's last message. One exception: a bare ❓ while the thread has an
+active [wait](waits.md) is skipped (`"status": "skipped"`, no marker, no card), because the wait
+resumes the thread and the person has nothing to answer. Every change is returned in `warnings`; the reason
 codes go to the log as `decision request coerced`. A fuzz test feeds random JSON and broken
 real requests and checks that each one becomes a card the strict check accepts.
 

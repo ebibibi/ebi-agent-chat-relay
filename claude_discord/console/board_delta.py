@@ -19,14 +19,32 @@ KEEP_VERSIONS = 24
 Digests = dict[str, bytes]
 
 
+def item_digest(item: dict[str, Any]) -> bytes:
+    text = json.dumps(item, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.blake2b(text.encode("utf-8"), digest_size=12).digest()
+
+
 def item_digests(items: list[dict[str, Any]]) -> Digests:
-    return {
-        item["id"]: hashlib.blake2b(
-            json.dumps(item, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8"),
-            digest_size=12,
-        ).digest()
-        for item in items
-    }
+    return {item["id"]: item_digest(item) for item in items}
+
+
+class ItemDigests:
+    """:func:`item_digests`, computed again only for the items that differ from last time.
+
+    The items it is given are kept to compare with, so nobody may change them afterwards.
+    """
+
+    def __init__(self) -> None:
+        self._held: dict[str, tuple[dict[str, Any], bytes]] = {}
+
+    def of(self, items: list[dict[str, Any]]) -> Digests:
+        now = {}
+        for item in items:
+            held = self._held.get(item["id"])
+            same = held is not None and held[0] == item
+            now[item["id"]] = held if same else (item, item_digest(item))
+        self._held = now
+        return {item_id: digest for item_id, (_, digest) in now.items()}
 
 
 def digest_signature(digests: Digests) -> str:

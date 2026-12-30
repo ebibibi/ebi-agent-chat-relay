@@ -39,7 +39,7 @@ runBrowser(async browser => {
   // A child row in the sidebar opens that child, not the family root.
   await page.locator('#list .row[data-item-id="c"]').click();
   await page.waitForFunction(() => state.open === 'c');
-  assert.equal(await page.locator('#list .row[data-item-id="c"]').getAttribute('aria-selected'),'true');
+  assert.equal(await page.locator('#list .row[data-item-id="c"]').getAttribute('aria-current'),'true');
   await page.locator('#list .row[data-item-id="p"]').click();
   await page.waitForFunction(() => state.open === 'p');
   await page.evaluate(() => { state.selected = 'w'; document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); });

@@ -144,6 +144,10 @@ curl -X POST http://localhost:8080/api/tasks \
 - `PATCH /api/tasks/{id}` define ou muda o pino; `null` limpa-lo. Limpar o backend enquanto um modelo ainda é fixado é recusado pela mesma razão.
 - `/effort` é **Não** Pinado. Ele resolve a partir das configurações de qualquer backend que a tarefa termina, de modo que uma mudança de esforço ainda atinge tarefas fixadas.
 
+### Como anonimizar uma tarefa
+
+Envie `"anonymize": true` ao registrar uma tarefa, e as conversas dela serão [anonimizadas](../../anonymize-contexts.md). O valor precisa ser booleano; qualquer outra coisa resulta em `400`. Omiti-lo não desativa a anonimização quando um contexto ou o padrão a ativa. `PATCH` não altera esse valor: exclua a tarefa e registre-a novamente. Somente o backend `claude` pode ser executado com anonimização; em qualquer outro, a execução é recusada.
+
 ## Auto-Atualização
 
 Atualize automaticamente o bot quando um novo release é publicado:
@@ -187,7 +191,7 @@ class MyCog(commands.Cog):
 
 A marcação de sessão é totalmente opt-in — ela só ativa quando `setup_bridge()` inicializou o banco de dados de sessões (o padrão). Quando habilitada, as sessões retomam com a continuidade `--resume` para que o Claude Code possa continuar exatamente a conversa de onde parou.
 
-> **Cobertura:** `AutoUpgradeCog` cobre reinícios disparados por atualização. Para *todos os outros* desligamentos (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.cog_unload()` fornece uma segunda rede de segurança automática.
+> **Cobertura:** `AutoUpgradeCog` cobre reinícios disparados por atualização. Para *todos os outros* desligamentos (`systemctl stop`, `bot.close()`, SIGTERM), `ClaudeChatCog.save_running_turns()` fornece uma segunda rede de segurança automática, tanto para threads do Discord quanto para conversas do Console. Turnos interrompidos por uma falha são recuperados separadamente; veja [Confiabilidade em execução](../../runtime-reliability.md#turns-cut-off-by-a-crash).
 
 ## REST API
 
@@ -206,11 +210,11 @@ uv sync --extra api
 | POST | `/api/schedule` | Agendar uma notificação |
 | GET | `/api/scheduled` | Listar notificações pendentes |
 | DELETE | `/api/scheduled/{id}` | Cancelar uma notificação |
-| POST | `/api/tasks` | Registrar uma tarefa agendada do Claude Code |
+| POST | `/api/tasks` | Registrar uma tarefa agendada do Claude Code; `anonymize: true` [anonimiza as conversas dela](#como-anonimizar-uma-tarefa) |
 | GET | `/api/tasks` | Listar tarefas registradas |
 | DELETE | `/api/tasks/{id}` | Remover uma tarefa |
 | PATCH | `/api/tasks/{id}` | Atualizar uma tarefa (ativar/desativar, mudar agendamento) |
-| POST | `/api/spawn` | Crie uma thread no Discord e inicie uma sessão do Claude Code sem bloquear. Use `auto_start: false` para adiar Claude até a primeira resposta do usuário, `user_id` para incluir o solicitante ou `ai` (`{backend, model, effort, connection}`) para fixar a IA em todos os turnos da thread (veja [backends](../../backends.md#choosing-the-ai-per-spawn)) |
+| POST | `/api/spawn` | Crie uma thread no Discord e inicie uma sessão do Claude Code sem bloquear. Use `auto_start: false` para adiar o agente até a primeira resposta do usuário, que chega a ele [com a postagem inicial como contexto](features.md#criação-de-sessão-programática), `user_id` para incluir o solicitante ou `ai` (`{backend, model, effort, connection}`) para fixar a IA em todos os turnos da thread (veja [backends](../../backends.md#choosing-the-ai-per-spawn)). Retorna 409 quando `parent_thread_id` é uma [sessão de metas](../goals.md#dedicar-tempo-às-suas-metas), que não inicia nenhum outro trabalho |
 | POST | `/api/ingest` | Spawn externo autenticado (extensão de navegador / webhook) com anexos base64; retorna um `result_id` quando a recuperação de resultados está configurada |
 | GET | `/api/ingest/{result_id}` | Fazer polling da resposta final da sessão criada (`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | Leia o resumo acumulado e o `marker` de uma thread longa de ingestão por `key` (exige token de ingestão) para que o cliente exporte apenas as diferenças |
@@ -238,7 +242,7 @@ uv sync --extra api
 | DELETE | `/api/claims` | Liberar uma reserva (`resource`, `thread_id`, `force=true` opcional) |
 | POST | `/api/threads/{thread}/board-snapshot` | Obtenha uma única vez pela interface de loopback a [lista do Console compartilhada com esta thread](../../console.md#test-menu-navigation-with-local-data). Além da autenticação exigida pela API, envie a `CCDB_BOARD_KEY` da thread no cabeçalho `X-Board-Key`. Retorna 403 se a solicitação não for local ou a chave for inválida e 404 se o snapshot não existir, tiver expirado ou já tiver sido usado. |
 | POST | `/api/waits` | Encerre o turno enquanto a CI roda. Registre uma verificação (`thread_id`, `argv`, `pending_exit_codes` e/ou `done_values`, opcionais `interval_seconds`, `timeout_seconds`, `label`, `note`, `cwd`). A thread é retomada na conclusão, ao esgotar o prazo ou após 5 falhas consecutivas. Retorna 201 na criação, 200 se a mesma verificação já aguarda, 429 acima do limite e 503 se as esperas estiverem desativadas. Ver [docs/waits.md](../../waits.md) |
-| GET | `/api/waits` | Esperas ativas com o último resultado da sonda (opcional `thread_id`) |
+| GET | `/api/waits` | Esperas ativas com o último resultado da sonda (opcional `thread_id`). `status=undeliverable` lista, em vez disso, as esperas concluídas cujo resultado não chegou a nenhuma conversa, com o motivo em `delivery_error`; 400 para qualquer outro `status`, exceto `active`. Ver [Esperas não entregues](../../waits.md#undeliverable-waits) |
 | DELETE | `/api/waits/{id}` | Cancelar uma espera (com `thread_id`, somente se essa thread possuir) |
 | POST | `/api/threads/{thread_id}/message` | Retransmitir uma mensagem de uma sessão para outra (`text`, `from_thread`, `mode`, `hop`) |
 | POST | `/api/threads/{thread_id}/candidate` | Propor o fechamento de uma thread: um candidato a conclusão (prefixa o título com `🏁`; idempotente). Apenas um humano marca que fez |

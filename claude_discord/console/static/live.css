@@ -33,7 +33,8 @@
 .pv-table th, .pv-table td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
 .pv-table th { background: var(--raise); position: sticky; top: 0; }
 .file-look { margin-left: 8px; font-size: 12px; padding: 1px 8px; }
-.capture .attach-wrap .btn.attach { padding: 4px 8px; font-size: 14px; }
+/* 📎, 🌙 and 🛡️ sit side by side under the capture box: one size for all three. */
+.capture :is(.attach-wrap .btn.attach, .btn.night, .btn.anon-small) { padding: 4px 8px; font-size: 14px; }
 .lightbox-bar { display: flex; align-items: center; gap: 8px; max-width: 100%; }
 .lightbox-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lightbox-img { max-width: 100%; max-height: calc(100% - 56px); object-fit: contain; cursor: default; border-radius: 4px; }

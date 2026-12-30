@@ -87,6 +87,7 @@ async def env(tmp_path):
         backend_factory=factory,
         backend_settings=settings,
         run_session=run_session,
+        work_repo=work,
     )
 
     api = console_api()
@@ -120,6 +121,7 @@ async def env(tmp_path):
 async def settle(host: ConsoleSessionHost, *, return_exceptions: bool = False) -> None:
     while host._tasks:
         await asyncio.gather(*host._tasks, return_exceptions=return_exceptions)
+        await asyncio.sleep(0)  # gather may not yield; let the done callbacks run
 
 
 async def start_conversation(env, title: str = "Plan Sunday") -> str:

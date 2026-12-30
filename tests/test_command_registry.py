@@ -98,11 +98,15 @@ class TestRegistry:
         for name in ("clear", "rewind", "goal", "sandbox", "ask", "engine-status", "attention"):
             spec = registry.get(name)
             assert spec is not None and spec.offered_on(CONSOLE) and spec.offered_on(TEAMS)
-        assert [s.name for s in registry.for_frontend(DISCORD)] == ["connection"]
+        assert [s.name for s in registry.for_frontend(DISCORD)] == [
+            "anonymize",
+            "connection",
+        ]
 
     def test_commands_that_change_how_the_agent_runs_are_privileged(self) -> None:
         registry = default_registry()
         for name in (
+            "anonymize",
             "backend",
             "model",
             "effort",
@@ -363,13 +367,14 @@ class TestGeneratedDiscordCommands:
 
     def test_connection_is_generated_as_a_slash_command(self) -> None:
         cog, _settings = self._cog()
-        assert [c.name for c in cog.generated] == ["connection"]
-        assert [p.name for p in cog.generated[0].parameters] == ["args"]
+        assert [c.name for c in cog.generated] == ["anonymize", "connection"]
+        assert [p.name for p in cog.generated[1].parameters] == ["args"]
 
     async def test_cog_load_adds_the_commands_to_the_tree(self) -> None:
         cog, _settings = self._cog()
         await cog.cog_load()
-        cog.bot.tree.add_command.assert_called_once_with(cog.generated[0], override=True)
+        added = [call.args[0] for call in cog.bot.tree.add_command.call_args_list]
+        assert added == cog.generated
 
     async def test_running_it_follows_allowed_user_ids(self) -> None:
         cog, _settings = self._cog(allowed={1})

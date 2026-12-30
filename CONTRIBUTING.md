@@ -27,7 +27,7 @@ doc fix or a translation. Fork the repository and open a pull request.
 | 2. Branch | Fork, then branch from `main` (names below) | You |
 | 3. Pull request | Open it against `main` with `Closes #<issue>` in the description. The template lists the checks | You |
 | 4. CI approval | Workflow runs from forks wait until a maintainer approves them (the repository requires approval for every external contributor). This is a safety step, not a judgement on your change; if it has waited more than a few days, comment on the pull request | Maintainer |
-| 5. CI | `test (3.12)` and `test (3.13)`: `ruff check`, `ruff format --check`, `pyright`, and `pytest` with branch coverage of at least 75%. Also CodeQL (`Analyze`) and `require-linked-issue`. All must pass | Automatic |
+| 5. CI | `test (3.12)` and `test (3.13)`: `ruff check`, `ruff format --check`, `pyright`, and `pytest` with branch coverage of at least 75%. Also CodeQL (`Analyze`), `require-linked-issue` and `console-browser`, which passes only when every [Console browser test](#console-browser-tests) and the [Console accessibility check](#console-accessibility-check) pass. All must pass | Automatic |
 | 6. Review | A maintainer reviews every external pull request. Owner pull requests are auto-approved; yours are not, and that is intended. Expect questions or requested changes | Maintainer |
 | 7. Merge | Squash merge into `main` | Maintainer |
 | 8. Release | Eligible merges share an automatic patch release when a bump PR is open (see [Versioning](#versioning)). You never bump the version | Automatic |
@@ -56,8 +56,8 @@ main (always releasable)
    ```
 4. **Make your changes** — write code, add tests
 5. **Push** your branch and **open a PR** against `main`, with `Closes #<issue>` in the description
-6. **CI runs** once a maintainer approves the run — tests + lint + types on Python 3.12/3.13, plus
-   CodeQL security scanning
+6. **CI runs** once a maintainer approves the run — tests + lint + types on Python 3.12/3.13, the
+   Console browser tests, and CodeQL security scanning
 7. Once CI passes and the PR is reviewed, it gets **squash-merged to main**
 
 ### Branch Naming
@@ -90,6 +90,47 @@ uv run pytest tests/ -v --cov=claude_discord
 ```
 
 All tests must pass before submitting a PR.
+
+A single test that runs longer than 5 minutes is treated as stuck. pytest prints the line it is
+at, and what it is waiting for, then ends the run. Look for `Timeout (0:05:00)!` in the CI log;
+the test is the last one named above it.
+
+### Console browser tests
+
+CI runs every `tests/*.browser.cjs` file, and a failure blocks the merge (`console-browser`). With
+the packages from the next section installed, run one file or all of them:
+
+```bash
+node --test tests/console_phone_squeeze.browser.cjs
+tests/run_browser_tests.sh
+```
+
+A file that fails is run once more on its own. Failing twice fails the check; failing once shows a
+warning on the pull request.
+
+`console_phone_squeeze` opens every view on a small phone with more content than fits. When you add
+a row above a list, give it `flex-shrink: 0`: a row that scrolls sideways has no minimum height, and
+a long list squeezes it away.
+
+### Console accessibility check
+
+If you change the Console's markup, styles, keyboard handling or list updates, run the
+browser check that CI runs as `console-accessibility`. CI uses Node 22:
+
+```bash
+npm install --no-save --ignore-scripts playwright@1.63.0 axe-core@4.14.1
+./node_modules/.bin/playwright install --with-deps chromium
+node --test tests/console_accessibility.browser.cjs
+```
+
+It opens the README screenshot screens (Focus, the thread tree and the phone layout) with sample
+data in English and Japanese, and fails on low text contrast, on the axe-core structure and label
+rules listed in `tests/console_a11y/`, and on controls smaller than 24px (44px on screens 700px
+wide or narrower). Separate tests cover keyboard focus, phone controls and
+[pausing list updates](docs/console.md#pause-list-updates). It does not measure the contrast of
+control borders or focus rings, so check those by eye. To add a check, put a `.cjs` file in
+`tests/console_a11y/`; it is picked up automatically. `node_modules/` is not in
+`.gitignore`; leave it out of your commit.
 
 ## Testing Against a Live Bot (dev worktree mode)
 

@@ -116,7 +116,7 @@ window.ConsoleConfirm = (() => {
     const wanted = candidateIds().filter((id) => !handoffs.has(id));
     if (!wanted.length || (!window.ConsoleWorkspace?.available() && !wanted.some((id) => state.byId.get(id)?.workspace_path))) return;
     for (const id of wanted) handoffs.set(id, null);
-    api("/workspace/handoff", { method: "POST", body: { ids: wanted } })
+    api("/workspace/handoff", { method: "POST", quiet: true, body: { ids: wanted } })
       .then((reports) => {
         for (const id of wanted) handoffs.set(id, reports?.[id] || null);
         if (opened && current) panel?.querySelector(".confirm-flags")?.replaceChildren(...flags());
@@ -379,7 +379,7 @@ window.ConsoleConfirm = (() => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (sheet) closeSheet(); else close(); return; }
     if (e.target.matches("textarea, input") || e.ctrlKey || e.metaKey || e.altKey) return;
     e.stopPropagation();
-    if (e.repeat || sheet) return;
+    if (e.repeat || sheet || singleKeyDisabled(e)) return;
     const act = { ArrowRight: complete, e: complete, ArrowDown: later, n: later, ArrowLeft: openSheet, r: openSheet,
       z: undo, o: openThread }[e.key];
     if (act) { e.preventDefault(); act(); }

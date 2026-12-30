@@ -304,7 +304,7 @@ for (const width of [1440, 390]) test(`dismiss removes just one card without rep
   assert.ok(await page.locator('#d-side .sec-card').getByRole('button',{name:'消す',exact:true}).count() > 0);
 });
 
-for (const width of [1440,390]) test(`defer and restore one unanswered card (${width}px)`,{timeout:30000},async t=>{
+for (const width of [1440,390]) test(`hold and restore one unanswered card (${width}px)`,{timeout:30000},async t=>{
   const {page,posted}=await open(t,{});
   await page.setViewportSize({width,height:900});
   await page.locator('.sec-card').first().waitFor();
@@ -317,7 +317,7 @@ for (const width of [1440,390]) test(`defer and restore one unanswered card (${w
   await page.route(url => url.pathname === '/console/api/board',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({items,slots:{},places:[],views:[],
     secretary:{...secretary,decide:secretary.decide.filter(c=>!deferred||c.request_id!==11),
       deferred:deferred?[{...secretary.decide[0],deferred_at:ago(0)}]:[]}})}));
-  await page.locator('.sec-decide .sec-card').filter({hasText:'Publish release 5.3 now?'}).getByRole('button',{name:'後回し',exact:true}).click();
+  await page.locator('.sec-decide .sec-card').filter({hasText:'Publish release 5.3 now?'}).getByRole('button',{name:'保留',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('.sec-later'));
   assert.equal(await page.locator('.sec-decide .sec-card').filter({hasText:'Publish release 5.3 now?'}).count(),0);
   assert.equal(await page.locator('.sec-decide .sec-card').filter({hasText:'Third question'}).count(),1);
@@ -327,12 +327,41 @@ for (const width of [1440,390]) test(`defer and restore one unanswered card (${w
   assert.equal(await page.locator('#list > li').last().evaluate((li)=>li.classList.contains('sec-later')),true);
   const later=page.locator('.sec-later .sec-card');
   await later.waitFor();
+  assert.match(await page.locator('.sec-later summary').first().innerText(),/保留 · 1/);
+  assert.equal(await later.getByRole('button',{name:'後回し',exact:true}).count(),0);
   assert.match(await later.innerText(),/Publish release 5.3 now/);
   assert.equal(await later.getByRole('button',{name:'A Merge',exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>ConsoleSecretary.cardsFor(new Set(['1'])).some(c=>c.request_id===11)),false);
   await later.getByRole('button',{name:'戻す',exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('.sec-later'));
   assert.equal(await page.locator('.sec-decide .sec-card').filter({hasText:'Publish release 5.3 now?'}).count(),1);
+  assert.equal(posted.filter(p=>p.path.endsWith('/reply')).length,0);
+});
+
+for (const width of [1440,390]) test(`Later only moves a card to the end of its list (${width}px)`,{timeout:30000},async t=>{
+  const {page,posted}=await open(t,{});
+  await page.setViewportSize({width,height:900});
+  await page.locator('.sec-decide .sec-card').first().waitFor();
+  const ids=()=>page.locator('.sec-decide .sec-card').evaluateAll(els=>els.map(e=>e.dataset.requestId));
+  const before=await ids();
+  let moved=false;
+  await page.route('**/items/t1/decisions/11/later',route=>{
+    assert.equal(route.request().method(),'POST'); moved=true;
+    return route.fulfill({contentType:'application/json',body:'{"changed":1}'});
+  });
+  await page.route(url=>url.pathname==='/console/api/board',route=>{
+    const rest=secretary.decide.filter(c=>c.request_id!==11), own=secretary.decide.filter(c=>c.request_id===11);
+    return route.fulfill({contentType:'application/json',body:JSON.stringify({items,slots:{},places:[],views:[],
+      secretary:{...secretary,decide:moved?[...rest,...own]:secretary.decide}})});
+  });
+  assert.equal(before[0],'11');
+  await page.locator('.sec-card[data-request-id="11"]').getByRole('button',{name:'後回し',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.sec-decide .sec-card')?.dataset.requestId!=='11');
+  const more=page.locator('.sec-decide > .guide-link');
+  if (await more.count()) await more.click();
+  assert.equal((await ids()).at(-1),'11');
+  assert.equal(await page.locator('.sec-later').count(),0);
+  assert.ok(await page.getByText('一覧の最後に回しました').count()>0);
   assert.equal(posted.filter(p=>p.path.endsWith('/reply')).length,0);
 });
 

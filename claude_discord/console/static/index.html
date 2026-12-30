@@ -11,14 +11,18 @@
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/usage.css">
 <link rel="stylesheet" href="/static/live.css">
+<link rel="stylesheet" href="/static/drawio.css">
 <link rel="stylesheet" href="/static/workspace.css">
+<link rel="stylesheet" href="/static/anonymize.css">
 <link rel="stylesheet" href="/static/notes.css">
 <link rel="stylesheet" href="/static/search.css">
+<link rel="stylesheet" href="/static/quickask.css">
 <link rel="stylesheet" href="/static/situation.css">
 <link rel="stylesheet" href="/static/pages.css">
 <link rel="stylesheet" href="/static/pageboard.css">
 <link rel="stylesheet" href="/static/review.css">
 <link rel="stylesheet" href="/static/confirm.css">
+<link rel="stylesheet" href="/static/tidy.css">
 <link rel="stylesheet" href="/static/secretary.css">
 <link rel="stylesheet" href="/static/zen.css">
 <link rel="stylesheet" href="/static/mobile.css">
@@ -28,8 +32,13 @@
 <div id="app" class="app">
   <nav id="nav" class="nav" aria-label="Views">
     <div class="brand">Ebi AI Console</div>
+    <button type="button" class="btn" id="list-updates" aria-controls="list" disabled></button>
     <div id="nav-views"></div>
     <button type="button" class="btn" id="social-settings"></button>
+    <label class="shortcut-setting">
+      <input id="single-key" type="checkbox" checked>
+      <span id="single-key-label"></span>
+    </label>
     <label class="language-picker" for="language-select">🌐 日本語 / English
       <select id="language-select"><option value="ja">日本語</option><option value="en">English</option></select>
     </label>
@@ -40,8 +49,10 @@
       <h1 id="view-title"></h1>
       <input id="filter" class="filter" type="search" autocomplete="off">
       <button id="save-view" class="btn" type="button" hidden></button>
+      <button id="quick-ask" class="btn qa-launch" type="button" aria-keyshortcuts="Alt+Q"></button>
       <button id="search-messages" class="btn" type="button"></button>
       <button id="find-thread" class="btn find-thread" type="button"></button>
+      <button id="filter-toggle" class="btn only-narrow" type="button" aria-expanded="false" aria-controls="filter"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg></button>
       <button id="hide-done" class="btn hide-done" type="button" aria-pressed="false"></button>
       <span id="sync" class="sync" aria-live="polite"></span>
     </header>
@@ -63,14 +74,17 @@
       </div>
     </form>
     <span id="capture-status" class="capture-status" role="status" aria-live="polite"></span>
+    <div id="list-notice" role="status" hidden></div>
     <div id="bulk-bar" class="bulk-bar"></div>
     <div id="page-board" class="page-board" hidden></div>
-    <ul id="list" class="list" role="listbox"></ul>
+    <ul id="list" class="list" aria-labelledby="view-title"></ul>
     <p id="empty" class="empty" hidden></p>
   </main>
   <section id="detail" class="detail" hidden aria-label="Detail"></section>
 </div>
 <div id="help" class="help" hidden></div>
+<script src="/static/timing.js"></script>
+<script src="/static/press.js"></script>
 <script src="/static/net.js"></script>
 <script src="/static/aifold.js"></script>
 <script src="/static/links.js"></script>
@@ -84,6 +98,7 @@
 <script src="/static/slash.js"></script>
 <script src="/static/finish.js"></script>
 <script src="/static/bulk.js"></script>
+<script src="/static/tidy.js"></script>
 <script src="/static/confirm.js"></script>
 <script src="/static/preview.js"></script>
 <script src="/static/recent.js"></script>
@@ -93,6 +108,7 @@
 <script src="/static/automation.js"></script>
 <script src="/static/slots.js"></script>
 <script src="/static/places.js"></script>
+<script src="/static/tasktell.js"></script>
 <script src="/static/focusws.js"></script>
 <script src="/static/focus.js"></script>
 <script src="/static/decisiondefaults.js"></script>
@@ -108,6 +124,7 @@
 <script src="/static/wsfilter.js"></script>
 <script src="/static/family.js"></script>
 <script src="/static/workspace.js"></script>
+<script src="/static/anonymize.js"></script>
 <script src="/static/wsbind.js"></script>
 <script src="/static/wspane.js"></script>
 <script src="/static/deliverables.js"></script>
@@ -121,10 +138,12 @@
 <script src="/static/pageboard.js"></script>
 <script src="/static/switches.js"></script>
 <script src="/static/devpreview.js"></script>
+<script src="/static/drawio.js"></script>
 <script src="/static/review.js"></script>
 <script src="/static/notes.js"></script>
 <script src="/static/notesearch.js"></script>
 <script src="/static/noteedit.js"></script>
+<script src="/static/notechanges.js"></script>
 <script src="/static/noteask.js"></script>
 <script src="/static/threadnotes.js"></script>
 <script src="/static/search.js"></script>
@@ -134,8 +153,11 @@
 <script src="/static/readhold.js"></script>
 <script src="/static/sync_error.js"></script>
 <script src="/static/boarddelta.js"></script>
+<script src="/static/localchange.js"></script>
 <script src="/static/social.js"></script>
+<script src="/static/timingview.js"></script>
 <script src="/static/about.js"></script>
+<script src="/static/quickask.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/resize.js"></script>
 <script src="/static/navfold.js"></script>

@@ -16,6 +16,7 @@ import pytest
 
 from claude_code_core import sqlite_pool
 from claude_discord.claude.types import MessageType, StreamEvent
+from tests.hang_report import report_if_stuck
 
 # Environment the relay reads for itself. Cleared before every test so the suite
 # measures the code's defaults rather than the shell it happens to run in.
@@ -61,6 +62,16 @@ def _isolate_operator_statusline(monkeypatch: pytest.MonkeyPatch) -> None:
         "read_statusline_command",
         lambda settings_path=None: original(settings_path) if settings_path else None,
     )
+
+
+@pytest.fixture(autouse=True)
+def _no_anonymize_policy():
+    """The policy is process-wide: a test that configures one must not leave it behind."""
+    from claude_discord import anonymize_policy
+
+    anonymize_policy.configure(None)
+    yield
+    anonymize_policy.configure(None)
 
 
 @pytest.fixture
@@ -217,3 +228,10 @@ async def _close_pooled_connections():
     """Close idle SQLite workers on their own loop before pytest shuts it down."""
     yield
     await sqlite_pool.close_all()
+
+
+@pytest.fixture(autouse=True)
+async def _report_if_stuck(request: pytest.FixtureRequest) -> AsyncIterator[None]:
+    """Print what a stuck test is waiting for before faulthandler_timeout ends it."""
+    with report_if_stuck(request):
+        yield

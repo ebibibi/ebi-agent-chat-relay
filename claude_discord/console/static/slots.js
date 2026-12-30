@@ -15,7 +15,7 @@ window.ConsoleSlots = (() => {
       button.disabled = busy;
       button.setAttribute("aria-busy", String(busy));
       button.title = busy ? T.stopping : T.stop_hint;
-      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-label", busy ? T.stopping : T.stop);
       button.textContent = button.dataset.compact === "true"
         ? (busy ? "⏳" : "■") : (busy ? T.stopping : `■ ${T.stop}`);
     }
@@ -53,7 +53,7 @@ window.ConsoleSlots = (() => {
     return h("button", {
       class: `btn ${cls}`, type: "button", "data-stop-id": itemId, "data-compact": String(compact),
       disabled: busy, "aria-busy": String(busy),
-      title: busy ? T.stopping : T.stop_hint, "aria-label": busy ? T.stopping : T.stop_hint,
+      title: busy ? T.stopping : T.stop_hint, "aria-label": busy ? T.stopping : T.stop,
       text: compact ? (busy ? "⏳" : "■") : (busy ? T.stopping : `■ ${T.stop}`),
       onclick: (e) => { e.stopPropagation(); stop(itemId); },
     });
@@ -115,7 +115,7 @@ window.ConsoleSlots = (() => {
   // The buttons for *item*'s state; empty when nothing applies. *compact* drops the words.
   function controls(item, compact) {
     const b = (cls, icon, text, hint, onclick) => h("button", {
-      class: `btn slot-btn ${cls}`, type: "button", title: hint, "aria-label": hint,
+      class: `btn slot-btn ${cls}`, type: "button", title: hint, "aria-label": text,
       onclick: (e) => { e.stopPropagation(); onclick(); },
       text: compact ? icon : `${icon} ${text}`,
     });

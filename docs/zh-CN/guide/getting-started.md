@@ -76,9 +76,17 @@ Step 3 — Discord Channel ID
 ```bash
 ccdb start    # start the bot (reads .env in current dir)
 ccdb start --env /path/to/.env   # custom .env location
+ccdb start --mode console        # web console only: no Discord, no .env needed
 ```
 
 在配置的频道发送消息——Claude 将在新线程中回复。
+
+`--mode console` 需要 [`console` extra](../../console.md#enable-it)；见[不使用 Discord 运行](../../console.md#run-without-discord)。
+
+如果 `ccdb start` 立即停止，消息会说明该怎么做：
+
+- **`No .env file found`** — 运行 `ccdb setup` 创建该文件，或仅启动控制台。如果传入了 `--env`，请检查路径：即使使用 `--mode console`，你指定的文件也必须存在。
+- **`Port … is already in use`** — ccdb 可能已在运行。停止另一个进程，或将消息中指出的变量（如 `API_PORT`）设为空闲端口。
 
 ### 作为 systemd 服务运行（生产环境）
 
@@ -417,11 +425,13 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_CONSOLE_TOKEN` | 本地客户端 Bearer 令牌（至少 32 字符）。单独使用时仅限私有网络（tailnet、SSH 隧道、回环） | （可选） |
 | `CCDB_CONSOLE_PASSKEYS` | `0` 关闭通行密钥登录（此时必须有 Access 或令牌） | `1` |
 | `CCDB_CONSOLE_ORIGIN` | 控制台允许的来源，逗号分隔（如 `https://console.example.com`）。代理改写 `Host` 时请设置 | （取自请求） |
+| `CONSOLE_DRAWIO_ORIGIN` | 你自行托管的可信 draw.io 编辑器的来源，用于[在 Console 中编辑 draw.io 图表](../../drawio.md)（开发预览）。使用 `https://`；仅 `localhost` / `127.0.0.1` 可使用 `http://` | （可选） |
 | `CCDB_CONSOLE_SESSION_DAYS` | 控制台登录有效天数 | `30` |
 | `CCDB_CONSOLE_ENROLL` | `1` 启动时即使已有通行密钥也会记录新的一次性设置码（丢失全部通行密钥后恢复） | （可选） |
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` 允许 Google / Entra ID 会话在 **🔑 Passkeys → Add a device** 邀请新的通行密钥设备（移除仍须通行密钥会话），适用于身份提供商不接受的设备，如未注册 Intune 的设备 | （可选） |
 | `CCDB_CONSOLE_TRIAGE` | `0` 关闭控制台[自动分流](../../console.md#automatic-triage)（快速模型推测优先级、截止日期、下一步和地点） | `1` |
 | `CCDB_CONSOLE_TRIAGE_MODEL` | Claude 后端分流模型（`claude --model`） | `haiku` |
+| `CCDB_CONSOLE_TIDY_MODEL` | Claude 后端上为 [**Let the AI check and complete**](../../console.md#letting-the-ai-check-and-complete) 阅读线程的模型 | `sonnet` |
 | `CCDB_CONSOLE_TRIAGE_CODEX_MODEL` | Codex 后端分流模型（`codex exec -m`） | （Codex 目录中最便宜的模型） |
 | `EBI_WORKSPACE_NOTES_FOLDER` | 可选的[控制台 Workspace 集成](../../console.md#optional-ebi-workspace)笔记文件夹绝对路径，必须包含 `02_Contexts`。也接受 `CLAUDE_WORKSPACE_NOTES_FOLDER`。未设置时先检查 `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder`，再检查 `env` 下的同名变量（位于 `~/.claude/settings.local.json`）。不猜测默认知识库 | （可选） |
 
