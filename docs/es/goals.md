@@ -87,7 +87,7 @@ Para buscar trabajo abierto después de marcar objetivos como alcanzados, ejecut
 
 Los objetivos de la consola existentes permanecen en su propia sección. Conectar una nota nunca los copia ni los fusiona. Las secciones siguientes describen los objetivos basados en una nota.
 
-Configura Ebi Workspace e indica la ruta de la [nota de objetivos](../console.md#goals) dentro de la bóveda. **＋ Add goal** escribe en esa nota. Para filtrar por área, agrupa los números de los objetivos al principio de la nota.
+Configura Ebi Workspace. Si la Console ya estaba en ejecución, abre **Ebi Workspace** y elige **Check connection**. Después, indica la ruta de la [nota de objetivos](../console.md#goals) dentro de la bóveda. **＋ Add goal** escribe en esa nota. Para filtrar por área, agrupa los números de los objetivos al principio de la nota.
 Cada encabezado `###` es un objetivo. Las líneas **Done when**, **Due**, **Metric** y **Projects** se leen por su etiqueta.
 
 ![Una nota de objetivos: cada encabezado es un objetivo con líneas Done when, Due, Metric y Projects](../images/guide/en/note-viewer.png)

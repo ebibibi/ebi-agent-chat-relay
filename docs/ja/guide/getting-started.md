@@ -78,9 +78,19 @@ Step 3 — Discord Channel ID
 ```bash
 ccdb start    # start the bot (reads .env in current dir)
 ccdb start --env /path/to/.env   # custom .env location
+ccdb start --mode console        # web console only: no Discord, no .env needed
 ```
 
 設定したチャンネルにメッセージを送ると、Claude が新しいスレッドで返信します。
+
+`--mode console` には [`console` extra](../../console.md#enable-it) が必要です。[Discord なしで動かす](../../console.md#run-without-discord)を参照してください。
+
+`ccdb start` がすぐに終了する場合は、対処方法がメッセージに表示されます。
+
+- **`No .env file found`** — `ccdb setup` を実行して作成するか、コンソールだけを起動します。`--env` を指定した場合は
+  パスを確認してください。`--mode console` を付けても、指定したファイルは存在している必要があります。
+- **`Port … is already in use`** — ccdb がすでに動いている可能性があります。もう一方のプロセスを停止するか、
+  メッセージに表示された変数（`API_PORT` など）に空いているポートを設定します。
 
 ### systemd サービスとして運用（本番環境）
 
