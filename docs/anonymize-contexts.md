@@ -17,7 +17,9 @@ It is off until you turn something on.
 - **For one conversation**: choose it before you send (**Change** in the line above the capture
   box) or later with 🛡️ in the conversation's header. `/anonymize on` and `/anonymize off` do the
   same in Discord, Teams and the Console.
-- **For a scheduled task**: send `"anonymize": true` with `POST /api/tasks`.
+- **For a scheduled task**: send `"anonymize": true` with `POST /api/tasks`. A task that an agent
+  registers from an anonymized conversation, or that continues one, is anonymized
+  [without it](guide/automation.md#anonymizing-a-task).
 
 ## See what applies
 
@@ -34,7 +36,7 @@ It is off until you turn something on.
 | its parent is anonymized | A conversation that is on started it |
 | it received text from an anonymized conversation | A message or report came from one |
 | continues an anonymized session | It resumes or forks one |
-| set on the scheduled task | The task was created with `anonymize` |
+| set on the scheduled task | The task was created with `anonymize`, or from or into an anonymized conversation |
 | chosen for this conversation / global default | As it says |
 
 ## Before the context is known
