@@ -14,13 +14,16 @@ PLUGIN_DIR = Path(__file__).resolve().parent / "agent_plugin"
 SKILLS_DIR = PLUGIN_DIR / "skills"
 
 
+def _shipped() -> dict[str, Path]:
+    return {path.parent.name: path for path in SKILLS_DIR.glob("*/SKILL.md")}
+
+
 def skill_names() -> list[str]:
     """Names of the shipped skills. Empty when the package was installed without them."""
-    return sorted(path.parent.name for path in SKILLS_DIR.glob("*/SKILL.md"))
+    return sorted(_shipped())
 
 
 def read_skill(name: str) -> str | None:
-    """The text of one shipped skill, or None. *name* is compared, never used as a path."""
-    if name not in skill_names():
-        return None
-    return (SKILLS_DIR / name / "SKILL.md").read_text(encoding="utf-8")
+    """The text of one shipped skill, or None. *name* only selects; no path is built from it."""
+    path = _shipped().get(name)
+    return path.read_text(encoding="utf-8") if path is not None else None
