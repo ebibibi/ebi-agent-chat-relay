@@ -121,6 +121,7 @@ from .recent_rows import RecentRowCaches, read_recent
 from .request_files import DISCORD_CACHE_SECONDS, DISCORD_SCAN, attachment_files, files_for
 from .restart_routes import RestartRoutes, restart_state
 from .reviews import ReviewRoutes
+from .schedules import ScheduleRoutes
 from .search import SearchRoutes
 from .secretary import SecretaryEventRepository, SecretaryRoutes, apply_deferrals, build_secretary
 from .shared_runs import SharedRuns
@@ -643,15 +644,16 @@ class ConsoleServer:
             if self.push is not None:
                 await self.push.routine_failure(key, status)
 
-        self._routines = RoutineEngine(self.work_repo.db_path, routine_alert)
-        self._routines.add(
+        self.routines = RoutineEngine(self.work_repo.db_path, routine_alert)
+        self.routines.add(
             "goal-check",
             tree_routes.check.review,
             name="Goal consistency check",
             interval_seconds=86400,
         )
-        workspace_adapter.register_workspace_delivery(self._routines.add)
-        self._routines.register(app, API_PREFIX)
+        workspace_adapter.register_workspace_delivery(self.routines.add)
+        self.routines.register(app, API_PREFIX)
+        ScheduleRoutes(self, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
@@ -823,7 +825,7 @@ class ConsoleServer:
                 self.night_shift.start()
             if self.push is not None:
                 self.push.start()
-            self._routines.start_timer()
+            self.routines.start_timer()
             self._warm_task = asyncio.create_task(self._warm())
         except BaseException:
             # AppRunner.setup may already hold the routine database lock.

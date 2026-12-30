@@ -18,11 +18,13 @@ Abre varios hilos simultáneos. Cada uno es una sesión de IA independiente de C
 
 ### Tareas programadas (SchedulerCog)
 
-Registra tareas periódicas de Claude Code desde una conversación de Discord o por la API REST sin cambiar código ni volver a desplegar. Se guardan en SQLite y siguen un horario configurable. Claude puede registrar tareas por sí mismo durante una sesión con `POST /api/tasks`.
+Pide un trabajo periódico o puntual en una conversación («todos los días laborables a las 9, resume las incidencias nuevas») o regístralo por la API REST, sin cambiar código ni volver a desplegar. El agente recibe instrucciones para registrarlo con `POST /api/tasks` y te dice cuándo se ejecutará la próxima vez. Las tareas se guardan en SQLite.
+
+Cada ejecución conserva un resultado: su estado, su conversación y, si falló, el motivo. Consúltalos con `GET /api/tasks/{id}/runs`. Un trabajo puntual se da por consumido al empezar, así que una ejecución fallida o interrumpida no se repite por accidente. Consulta [Programaciones](../../schedules.md).
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 
@@ -405,6 +407,10 @@ Para ver una lista de trabajo en columnas por estado, sección, proyecto u objet
 
 Para que la lista ocupe más espacio en la pantalla del móvil, activa **🧪 Development preview → 📱 Compact phone header**. El uso de IA, la búsqueda de mensajes y el filtro pasan a ser iconos en una sola fila de la cabecera, y el cuadro de captura rápida muestra una sola línea hasta que lo tocas. Está desactivado de forma predeterminada y las pantallas anchas no cambian. Consulta [Cabecera compacta para móvil](../../console.md#compact-phone-header-development-preview).
 
+Para probar una paleta oscura neutra con esquinas Fluent y una selección más visible, activa **🧪 Development preview → Fluent 2 appearance**. La disposición no cambia. Está desactivado de forma predeterminada y se aplica a todas las personas que usan el servidor. Consulta [Apariencia Fluent 2](../../console.md#fluent-2-appearance-development-preview).
+
+Para cambiar la Console entre japonés e inglés, usa el selector **JA | EN** situado junto al nombre en la parte superior del menú. El navegador recuerda la elección.
+
 Para hacer una pregunta breve sin iniciar un hilo, activa **🧪 Development preview → Ask AI** y pulsa **Alt+Q** o el botón **Ask AI**. Claude, Codex, pi o agy responde en una ventana pequeña. No se guarda nada a menos que elijas **Continue in a thread**. Está desactivado de forma predeterminada. Consulta [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
 
 Para editar archivos `.drawio` en la Console, configura `CONSOLE_DRAWIO_ORIGIN` con un editor de draw.io alojado por ti y activa **🧪 Development preview → draw.io diagrams**. Al guardar se comprueba que nadie más haya cambiado el archivo, y puedes pedir a la IA del hilo que cambie una sola forma o todo el diagrama. Está desactivado de forma predeterminada. Consulta [Editar diagramas de draw.io en la Console](../../drawio.md).
@@ -441,7 +447,7 @@ Con un Workspace configurado, `#note/<vault path>` o **📝 Find a note** abre c
 
 ![El visor de notas mostrando una nota de objetivos](../../images/guide/en/note-viewer.png)
 
-El 📄 junto al cuadro de respuesta lo rellena con una petición para resumir el hilo en una página HTML y adjuntarla. Como 🌙, no envía nada. Se oculta en pantallas de 700 px de ancho o menos para dejar espacio al cuadro. `CCDB_HTML_BRIEF_TEMPLATE_FILE` sustituye el texto integrado y `{{project}}` se convierte en el proyecto de Ebi Workspace del hilo.
+El 📄 junto al cuadro de respuesta lo rellena con una petición para resumir el hilo en una página HTML y adjuntarla. Como 🌙, no envía nada. En pantallas de 700 px de ancho o menos, se coloca con 📎, 🌙 y **Send** en un bloque de 2×2 a la derecha del cuadro; solo se oculta cuando una pantalla así tiene además 500 px de alto o menos, como un móvil pequeño en horizontal. `CCDB_HTML_BRIEF_TEMPLATE_FILE` sustituye el texto integrado y `{{project}}` se convierte en el proyecto de Ebi Workspace del hilo.
 
 Las conversaciones principales muestran un panel plegable **Delegated work** con el estado de hijos y nietos, últimos informes de agentes y cantidades de tareas activas, pendientes de atención y terminadas. Abre un secundario para inspeccionarlo, usa **Back to parent** para volver al superior inmediato o **Main conversation** para la raíz y envía solicitudes y decisiones normales al principal. La respuesta al secundario permanece oculta hasta elegir **Reply directly to this child**. Consulta la [guía de consola](../../console.md#parent-conversations-and-delegated-work).
 

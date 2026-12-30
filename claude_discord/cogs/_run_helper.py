@@ -456,6 +456,16 @@ async def _build_system_context(config: RunConfig) -> str | None:
     if wait_section:
         parts.append(wait_section)
 
+    # Only where the scheduler runs; a goal session starts no other work.
+    if (
+        _wakeup_task_repo is not None
+        and getattr(config.runner, "api_port", None) is not None
+        and not goal_session
+    ):
+        from ..schedule_guide import build_schedule_section
+
+        parts.append(build_schedule_section(config.surface.thread_key, config.surface.frontend))
+
     if goal_session:
         from ..goal_session import build_section
 
@@ -847,6 +857,8 @@ async def _refuse_turn(config: RunConfig, reason: str) -> None:
         with contextlib.suppress(Exception):
             await config.status.set_error()
     await _show_outcome(config, OUTCOME_ERROR)
+    if config.report is not None:
+        config.report.error = reason
     await _emit_result_sink(config, None, reason)
 
 
@@ -989,6 +1001,8 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
             with contextlib.suppress(Exception):
                 await config.status.set_error()
         await _show_outcome(config, OUTCOME_ERROR)
+        if config.report is not None:
+            config.report.error = f"{type(exc).__name__}: {exc}"
         await _emit_result_sink(config, None, f"{type(exc).__name__}: {exc}")
         await _report_undelivered(config, _unread_messages(runner))
         await report_turn_end(config.surface.thread_key)
@@ -1045,6 +1059,8 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     # UI and resuming the session with the user's answer.
     if processor.pending_ask and processor.session_id:
         await _show_outcome(config, OUTCOME_WAITING)
+        if config.report is not None:
+            config.report.asked = True
         if config.thread is None:
             # No Discord UI to collect the answer on. The questions go into the
             # conversation, and the human's next message resumes the session.
@@ -1062,6 +1078,8 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
             notify_user_id=config.notify_user_id,
         )
         if answer_prompt:
+            if config.report is not None:
+                config.report.asked = False
             await _show_outcome(config, None)
             logger.info(
                 "Resuming session %s after AskUserQuestion answer",
@@ -1132,6 +1150,11 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     # RESULT error (e.g. API 400/429) is reported as an error, not an empty
     # "done", so the caller can tell a failure from an empty answer.
     await _report_undelivered(config, unread)
+    if config.report is not None:
+        config.report.completed = True
+        config.report.interrupted = processor.interrupted
+        config.report.error = processor.final_error
+        config.report.text = processor.final_assistant_text
     if processor.final_error:
         await _show_outcome(config, OUTCOME_ERROR)
     await _emit_result_sink(config, processor.final_assistant_text, processor.final_error)

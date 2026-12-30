@@ -75,6 +75,7 @@
 - **[보드 페이지](../console-pages.md#board-pages-development-preview)** — **🧪 Development preview → 🧩 Board pages**를 켜면 에이전트나 스크립트가 `PUT /api/pages/{slug}/board`로 JSON 형식으로 게시한 수치, 트리, 텍스트와 링크를 볼 수 있습니다.
 - **[칸반 레이아웃](../console.md#kanban-layout-development-preview)** — **🧪 Development preview → Kanban**을 켜면 작업 목록을 상태, 섹션, 프로젝트 또는 목표별 열로 보고, 카드에서 바로 작업을 완료하거나 나중으로 미룰 수 있습니다.
 - **[휴대폰용 컴팩트 헤더](../console.md#compact-phone-header-development-preview)** — **🧪 Development preview → 📱 Compact phone header**를 켜면 휴대폰 화면에서 목록이 더 넓은 공간을 차지합니다.
+- **[Fluent 2 모양](../console.md#fluent-2-appearance-development-preview)** — **🧪 Development preview → Fluent 2 appearance**를 켜면 선택 항목이 더 뚜렷하게 보이는 무채색 계열의 어두운 색상을 사용해 볼 수 있습니다.
 - **[Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — **🧪 Development preview → Ask AI**를 켠 다음 **Alt+Q**를 누르면 스레드를 시작하지 않고 짧은 질문을 할 수 있습니다.
 - **[draw.io 다이어그램](../drawio.md)** — 직접 호스팅하는 draw.io 편집기를 연결하면 콘솔에서 `.drawio` 파일을 편집하고 스레드의 AI에 변경을 요청할 수 있습니다(개발 미리보기).
 

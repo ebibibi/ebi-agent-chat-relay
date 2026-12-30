@@ -412,6 +412,10 @@ class ConsoleFrontend:
                 keys[key] = purpose
         return keys
 
+    def claims_parent(self, parent_id: str) -> bool:
+        """``"console"`` as a parent opens the conversation here, also beside Discord."""
+        return parent_id == CONSOLE_FRONTEND
+
     async def resolve_surface(self, thread_key: ThreadKey) -> ConsoleSurface | None:
         record = await self._ledger.resolve(thread_key)
         if record is None or record.frontend != CONSOLE_FRONTEND:

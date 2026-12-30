@@ -43,7 +43,7 @@ _FOOTER = re.compile(r"^```\n(?:\U0001f517 API:|[^\n]*\U0001f9e0)[\s\S]*```$")
 # Message types that are a message, not a system notice (rename, pin, …).
 _CONVERSATION_TYPES = frozenset({"default", "reply"})
 #: Names the relay starts console turns under (wait watcher, restart resume).
-MACHINE_AUTHORS = frozenset({"wait", "restart"})
+MACHINE_AUTHORS = frozenset({"wait", "restart", "schedule"})
 #: A relay from another session (``POST /api/threads/<id>/message``).
 _RELAY_AUTHOR = re.compile(r"^thread \d+$")
 
