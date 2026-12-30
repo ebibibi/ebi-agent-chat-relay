@@ -1,11 +1,13 @@
 const {chromium} = require('playwright');
 
-function startBrowser({executablePath, args = []} = {}) {
-  return chromium.launch({headless: true, executablePath, args: ['--no-sandbox', ...args]});
+// scrollbars: draw them taking room as on Windows; Playwright hides them by default.
+function startBrowser({executablePath, args = [], scrollbars = false} = {}) {
+  return chromium.launch({headless: true, executablePath, args: ['--no-sandbox', ...args],
+    ignoreDefaultArgs: scrollbars ? ['--hide-scrollbars'] : []});
 }
 
-async function launchBrowser(t, executablePath) {
-  const browser = await startBrowser({executablePath});
+async function launchBrowser(t, executablePath, options = {}) {
+  const browser = await startBrowser({executablePath, ...options});
   t.after(() => browser.close());
   return browser;
 }
