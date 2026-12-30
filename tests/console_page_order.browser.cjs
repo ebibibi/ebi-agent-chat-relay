@@ -3,7 +3,7 @@
 // limits the list, so the cards shown are the ones at the front of the chosen order.
 // Run: NODE_PATH=<dir with playwright> node tests/console_page_order.browser.cjs
 // Set CONSOLE_TEST_SHOTS=<dir> to save desktop and phone screenshots of both orders.
-const {runBrowser} = require('./console_browser.cjs');
+const {runBrowser, stableBox} = require('./console_browser.cjs');
 const {routeConsole} = require('./console_static.cjs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -92,7 +92,7 @@ runBrowser(async browser => {
     // Nothing spills sideways on a phone.
     const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
     assert.ok(scroll <= viewport.width, `no sideways scroll (${scroll})`);
-    const box = await page.locator('.page-order').boundingBox();
+    const box = await stableBox(page, '.page-order');
     assert.ok(box.x >= 0 && box.x + box.width <= viewport.width, 'the toggle fits the screen');
 
     // Flipping back returns to newest first.

@@ -175,6 +175,8 @@ printf 'CCDB_FRONTENDS=console\nAPI_PORT=8099\nCCDB_CONSOLE_PORT=8100\n' > .env
 uv run ccdb start
 ```
 
+代理默认在此检出目录中启动，因此也会读取本项目的开发者指令。要让它们在你自己的文件夹中工作，请创建该文件夹，并在 `.env` 中添加 `CCDB_WORKING_DIR=/path/to/folder`。
+
 打开 <http://localhost:8100>，输入日志中显示的一次性设置码，注册通行密钥，写下第一个任务。也想用 Discord？运行 `uv run ccdb setup`，向导会列出频道并写入 `.env`。完整步骤见 **[快速开始与配置](guide/getting-started.md)**。
 
 ---

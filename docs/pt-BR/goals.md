@@ -87,7 +87,7 @@ Para verificar se ainda há trabalho pendente depois de marcar metas como alcan�
 
 As metas existentes do Console continuam em sua própria seção. Conectar uma nota nunca as copia nem as mescla. As seções seguintes descrevem as metas armazenadas em uma nota.
 
-Configure o Ebi Workspace e informe o caminho da [nota de metas](../console.md#goals) no cofre. **＋ Add goal** grava a meta nessa nota. Para filtrar por área, agrupe os números das metas no início da nota.
+Configure o Ebi Workspace. Se o Console já estava em execução, abra **Ebi Workspace** e escolha **Check connection**. Depois, informe o caminho da [nota de metas](../console.md#goals) no cofre. **＋ Add goal** grava a meta nessa nota. Para filtrar por área, agrupe os números das metas no início da nota.
 Cada título `###` é uma meta. As linhas **Done when**, **Due**, **Metric** e **Projects** são lidas pelo rótulo.
 
 ![Uma nota de metas: cada título é uma meta com as linhas Done when, Due, Metric e Projects](../images/guide/en/note-viewer.png)

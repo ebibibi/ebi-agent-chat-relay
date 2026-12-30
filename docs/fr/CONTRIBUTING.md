@@ -19,7 +19,7 @@ Pour corriger un bogue, ajouter un test, rectifier la documentation ou proposer 
 | 2. Branche | Créez un fork, puis une branche depuis `main` (noms ci-dessous) | Vous |
 | 3. Pull request | Ouvrez-la vers `main` avec `Closes #<issue>` dans la description. Le modèle énumère les contrôles | Vous |
 | 4. Autorisation de la CI | Les workflows issus de forks attendent l’accord d’un responsable pour chaque contributeur externe. Cette précaution de sécurité ne préjuge pas de votre travail. Au-delà de quelques jours, laissez un commentaire sur la pull request | Responsable |
-| 5. CI | Sur `test (3.12)` et `test (3.13)`, exécution de `ruff check`, `ruff format --check`, `pyright` et `pytest` avec au moins 75 % de couverture des branches. S’ajoutent CodeQL (`Analyze`) et `require-linked-issue`. Tout doit réussir | Automatique |
+| 5. CI | Sur `test (3.12)` et `test (3.13)`, exécution de `ruff check`, `ruff format --check`, `pyright` et `pytest` avec au moins 75 % de couverture des branches. S’ajoutent CodeQL (`Analyze`), `require-linked-issue` et `console-browser`, qui ne réussit que si tous les [tests de la Console dans le navigateur](#tests-de-la-console-dans-le-navigateur) et la [vérification de l’accessibilité de la Console](#vérification-de-laccessibilité-de-la-console) réussissent. Tout doit réussir | Automatique |
 | 6. Revue | Un responsable examine chaque pull request externe. L’approbation automatique est volontairement réservée aux PR du propriétaire. Attendez-vous à des questions ou demandes de modification | Responsable |
 | 7. Fusion | Fusion en un seul commit dans `main` | Responsable |
 | 8. Publication | Quand une PR d’incrément est ouverte, les fusions admissibles sont publiées ensemble dans une même version corrective automatique (voir [Gestion des versions](#versioning)). Vous ne modifiez jamais la version | Automatique |
@@ -47,7 +47,7 @@ main (always releasable)
    ```
 4. **Apportez vos changements** en écrivant le code et les tests.
 5. **Poussez** votre branche et **ouvrez une PR** vers `main` avec `Closes #<issue>` dans la description.
-6. **La CI démarre** après accord d’un responsable. Tests, analyse statique et vérification des types sur Python 3.12 et 3.13, plus analyse de sécurité CodeQL.
+6. **La CI démarre** après accord d’un responsable. Tests, analyse statique et vérification des types sur Python 3.12 et 3.13, plus tests de la Console dans le navigateur et analyse de sécurité CodeQL.
 7. Après réussite de la CI et revue, la PR est **fusionnée dans main en un seul commit**.
 
 ### Noms de branches
@@ -82,6 +82,31 @@ uv run pytest tests/ -v --cov=claude_discord
 Tous les tests doivent réussir avant de soumettre une PR.
 
 Un test qui dure à lui seul plus de 5 minutes est considéré comme bloqué. pytest affiche la ligne où il se trouve et ce qu’il attend, puis met fin à l’exécution. Cherchez `Timeout (0:05:00)!` dans le journal de la CI. Le test concerné est le dernier nommé au-dessus de cette ligne.
+
+### Tests de la Console dans le navigateur
+
+La CI exécute tous les fichiers `tests/*.browser.cjs`, et un échec bloque la fusion (`console-browser`). Une fois les paquets de la section suivante installés, lancez un seul fichier ou tous les fichiers :
+
+```bash
+node --test tests/console_phone_squeeze.browser.cjs
+tests/run_browser_tests.sh
+```
+
+Un fichier qui échoue est relancé une fois, seul. Deux échecs font échouer la vérification ; un seul échec affiche un avertissement sur la pull request.
+
+`console_phone_squeeze` ouvre toutes les vues sur un petit téléphone avec plus de contenu que l’écran ne peut en afficher. Lorsque vous ajoutez une ligne au-dessus d’une liste, donnez-lui `flex-shrink: 0` : une ligne à défilement horizontal n’a pas de hauteur minimale, et une longue liste l’écrase jusqu’à la faire disparaître.
+
+### Vérification de l’accessibilité de la Console
+
+Si vous modifiez le balisage, les styles, la gestion du clavier ou les mises à jour des listes de la Console, lancez la vérification dans le navigateur que la CI exécute sous le nom `console-accessibility`. La CI utilise Node 22 :
+
+```bash
+npm install --no-save --ignore-scripts playwright@1.63.0 axe-core@4.14.1
+./node_modules/.bin/playwright install --with-deps chromium
+node --test tests/console_accessibility.browser.cjs
+```
+
+Elle ouvre les écrans des captures du README (Focus, l’arborescence des fils et l’affichage sur téléphone) avec des données d’exemple en anglais et en japonais. Elle échoue si le contraste du texte est insuffisant, si les règles axe-core de structure et d’étiquetage énumérées dans `tests/console_a11y/` ne sont pas respectées ou si des commandes mesurent moins de 24px (44px sur les écrans d’une largeur de 700px ou moins). Des tests distincts couvrent le focus clavier, les commandes sur téléphone et la [suspension des mises à jour de la liste](../console.md#pause-list-updates). Elle ne mesure pas le contraste des bordures des commandes ni des anneaux de focus ; vérifiez-les donc à l’œil. Pour ajouter une vérification, placez un fichier `.cjs` dans `tests/console_a11y/` ; il est pris en compte automatiquement. `node_modules/` ne figure pas dans `.gitignore` ; ne l’incluez pas dans votre commit.
 
 ## Tester sur un bot actif avec un arbre de développement
 

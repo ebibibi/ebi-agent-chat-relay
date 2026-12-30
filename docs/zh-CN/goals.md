@@ -87,7 +87,7 @@ AI 会先阅读你的记录，然后一次问一个问题。它被要求不启�
 
 已有的 Console 目标保留在自己的区域。连接笔记不会复制或合并它们。以下各节介绍基于笔记的目标。
 
-设置 Ebi Workspace，输入[目标笔记](../console.md#goals)在库中的路径。**＋ Add goal** 会写入该笔记。要按领域筛选，请在笔记开头按目标编号分组。
+设置 Ebi Workspace。如果 Console 已在运行，请打开 **Ebi Workspace** 并选择 **Check connection**。然后输入[目标笔记](../console.md#goals)在库中的路径。**＋ Add goal** 会写入该笔记。要按领域筛选，请在笔记开头按目标编号分组。
 每个 `###` 标题就是一个目标。**Done when**、**Due**、**Metric** 和 **Projects** 行按标签读取。
 
 ![目标笔记：每个标题是一个目标，带有 Done when、Due、Metric 和 Projects 行](../images/guide/en/note-viewer.png)

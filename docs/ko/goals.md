@@ -87,7 +87,7 @@ AI는 먼저 기록을 읽은 다음 한 번에 하나씩 질문합니다. 다�
 
 기존 Console 목표는 별도 섹션에 남습니다. 노트를 연결해도 Console 목표를 복사하거나 병합하지 않습니다. 이후 섹션에서는 노트 기반 목표를 설명합니다.
 
-Ebi Workspace를 설정하고 보관함 안의 [목표 노트](../console.md#goals) 경로를 입력합니다. **＋ Add goal**로 노트에 목표를 추가합니다. 영역별로 필터링하려면 노트 앞부분에 목표 번호를 묶어 적습니다.
+Ebi Workspace를 설정합니다. Console이 이미 실행 중이었다면 **Ebi Workspace**를 열고 **Check connection**을 선택합니다. 그런 다음 보관함 안의 [목표 노트](../console.md#goals) 경로를 입력합니다. **＋ Add goal**로 노트에 목표를 추가합니다. 영역별로 필터링하려면 노트 앞부분에 목표 번호를 묶어 적습니다.
 각 `###` 제목이 목표 하나입니다. **Done when**, **Due**, **Metric**, **Projects** 줄은 레이블로 읽습니다.
 
 ![목표 노트: 각 제목이 목표이고 Done when, Due, Metric, Projects 줄이 있는 모습](../images/guide/en/note-viewer.png)

@@ -24,7 +24,7 @@
 | 2. ブランチ | Fork して `main` からブランチを作ります（命名規則は後述） | あなた |
 | 3. PR | `main` 宛てに PR を開き、説明に `Closes #<issue>` を書きます。チェック項目はテンプレートにあります | あなた |
 | 4. CI の実行承認 | 安全のため、外部からの Fork では毎回承認が必要です。変更内容の評価とは別の手続きです。数日以上待っている場合は PR にコメントしてください | メンテナー |
-| 5. CI | `test (3.12)` と `test (3.13)` で `ruff check`、`ruff format --check`、`pyright`、`pytest`（ブランチカバレッジ 75% 以上）を実行します。CodeQL（`Analyze`）と `require-linked-issue` を含む全チェックの通過が必要です | 自動 |
+| 5. CI | `test (3.12)` と `test (3.13)` で `ruff check`、`ruff format --check`、`pyright`、`pytest`（ブランチカバレッジ 75% 以上）を実行します。ほかに CodeQL（`Analyze`）、`require-linked-issue`、`console-browser` があります。`console-browser` は、すべての [Console のブラウザテスト](#console-のブラウザテスト)と [Console のアクセシビリティ検査](#console-のアクセシビリティ検査)が通ったときだけ成功します。全チェックの通過が必要です | 自動 |
 | 6. レビュー | オーナーの PR は自動承認されますが、外部の PR はすべてメンテナーがレビューします。質問や修正依頼が届くことがあります | メンテナー |
 | 7. マージ | `main` に squash merge します | メンテナー |
 | 8. リリース | バンプ PR が開いている間は、対象のマージを 1 回の自動パッチリリースにまとめます（[バージョニング](#バージョニング)参照）。手動でバージョンを上げる必要はありません | 自動 |
@@ -52,7 +52,7 @@ main (always releasable)
    ```
 4. **変更を加える** — コードを書き、テストを追加
 5. ブランチを **Push** し、説明に `Closes #<issue>` を書いて `main` 宛てに **PR を開く**
-6. メンテナーが承認すると **CI が実行**され、Python 3.12/3.13 でテスト、lint、型チェックと CodeQL セキュリティスキャンが行われます
+6. メンテナーが承認すると **CI が実行**され、Python 3.12/3.13 でテスト、lint、型チェックが行われるほか、Console のブラウザテストと CodeQL セキュリティスキャンも行われます
 7. CI とレビューを通過すると **main に squash merge** されます
 
 ### ブランチ命名
@@ -87,6 +87,42 @@ PR を提出する前にすべてのテストが通過している必要があ�
 1 つのテストが 5 分を超えて実行されると、停止したものとして扱われます。pytest は、テストが止まっている行と
 何を待っているかを出力してから、テストの実行全体を終了します。CI ログで `Timeout (0:05:00)!` を探してください。
 その上で最後に名前が出ているテストが該当のテストです。
+
+### Console のブラウザテスト
+
+CI は `tests/*.browser.cjs` のファイルをすべて実行し、失敗するとマージできません（`console-browser`）。
+次の節のパッケージをインストールしたうえで、1 ファイルだけ、またはすべてを実行します。
+
+```bash
+node --test tests/console_phone_squeeze.browser.cjs
+tests/run_browser_tests.sh
+```
+
+失敗したファイルは、単独でもう一度だけ実行されます。2 回失敗するとチェックは失敗し、1 回だけの失敗なら
+プルリクエストに警告が表示されます。
+
+`console_phone_squeeze` は、収まりきらない量の内容を入れた状態で、すべてのビューを小さなスマートフォンの画面で開きます。
+一覧の上に行を追加するときは `flex-shrink: 0` を指定してください。横にスクロールする行には最小の高さがないため、
+長い一覧に押しつぶされて見えなくなります。
+
+### Console のアクセシビリティ検査
+
+Console のマークアップ、スタイル、キーボード操作、一覧の更新処理を変更したら、CI が `console-accessibility` として
+実行するブラウザー検査を手元でも実行してください。CI は Node 22 を使います。
+
+```bash
+npm install --no-save --ignore-scripts playwright@1.63.0 axe-core@4.14.1
+./node_modules/.bin/playwright install --with-deps chromium
+node --test tests/console_accessibility.browser.cjs
+```
+
+この検査は、README のスクリーンショットに使う画面（Focus、スレッドツリー、スマートフォン表示）をサンプルデータで
+英語と日本語の両方で開きます。文字のコントラスト不足、`tests/console_a11y/` に列挙した axe-core の構造とラベルの
+ルールへの違反、24px（幅 700px 以下の画面では 44px）より小さい操作部品があると失敗します。キーボードフォーカス、
+スマートフォンの操作部品、[一覧の自動更新の停止](../console.md#pause-list-updates)は別のテストで確認します。
+操作部品の枠線とフォーカスリングのコントラストは測定しないため、目視で確認してください。検査を追加するには、
+`tests/console_a11y/` に `.cjs` ファイルを置きます。自動的に読み込まれます。`node_modules/` は `.gitignore` に
+含まれていないので、コミットに入れないでください。
 
 ## 稼働中のボットで動作確認する（dev worktree モード）
 

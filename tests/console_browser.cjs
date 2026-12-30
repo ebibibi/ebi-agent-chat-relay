@@ -27,4 +27,14 @@ async function runBrowser(scenario, options) {
   }
 }
 
-module.exports = {launchBrowser, runBrowser};
+// boundingBox() returns null when a redraw replaces the node between finding and measuring it.
+// This does both in one step in the page, and waits until the element is drawn.
+async function stableBox(page, selector) {
+  const box = await page.waitForFunction((css) => {
+    const rect = document.querySelector(css)?.getBoundingClientRect();
+    return rect?.width ? {x: rect.x, y: rect.y, width: rect.width, height: rect.height} : null;
+  }, selector);
+  return box.jsonValue();
+}
+
+module.exports = {launchBrowser, runBrowser, stableBox};

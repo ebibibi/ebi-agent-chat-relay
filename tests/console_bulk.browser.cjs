@@ -2,6 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {fixture, setup} = require('./console_board.cjs');
+const {stableBox} = require('./console_browser.cjs');
 
 test('Shift-click selects the displayed range and completes just those IDs', async t => {
   const app = await setup(t, ['a','b','c','d'].map(id=>fixture(id)));
@@ -226,8 +227,8 @@ test('Focus offers it on the folded candidates header, in Japanese too', async t
   await app.page.setViewportSize({width:390, height:800});
   const overflow = await app.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 0, `no horizontal scroll on a phone (${overflow}px)`);
-  const box = await button.boundingBox();
-  assert.ok(box && box.width <= 390 && box.height >= 36, `tap target ${box?.width}x${box?.height}`);
+  const box = await stableBox(app.page, '.focus-rest-candidates .bulk-candidates');
+  assert.ok(box.width <= 390 && box.height >= 36, `tap target ${box.width}x${box.height}`);
   let prompt = '';
   app.page.once('dialog', d => { prompt = d.message(); d.accept(); });
   await button.click();
