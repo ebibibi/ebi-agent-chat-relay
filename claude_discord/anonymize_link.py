@@ -121,6 +121,8 @@ async def launching(
     if not call.on:
         yield Launch(argv, env, cwd)
         return
+    if backend == "codex":
+        raise AnonymizeUnavailableError("Anonymous Codex is limited to interactive turns.")
     launch = getattr(privacy, "anonymized_launch", None)
     refused = getattr(privacy, "AnonymizationRefusedError", None)
     if launch is None or refused is None:

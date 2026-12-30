@@ -18,7 +18,15 @@ from typing import Any
 from .conversation import Conversation, canonical
 from .terms import ALIAS_PATTERN
 
-__all__ = ["RequestRefusedError", "RequestRewriter", "StreamRestorer", "restore_message"]
+__all__ = [
+    "WITHHELD",
+    "RequestRefusedError",
+    "RequestRewriter",
+    "StreamRestorer",
+    "restore_message",
+    "split_tail",
+    "tool_strings",
+]
 
 TextFunction = Callable[[str], str]
 
@@ -233,23 +241,24 @@ def _restore_any(value: Any, restore: TextFunction) -> Any:
 def _finish_input(conversation: Conversation, raw: Any) -> Any:
     """Restore a complete tool input and remember how the model wrote it."""
     restored = _restore_any(raw, conversation.names.restore)
-    for before, after in zip(_strings(raw), _strings(restored), strict=True):
+    for before, after in zip(tool_strings(raw), tool_strings(restored), strict=True):
         conversation.remember_generated(after, before)
     if _restore_any(restored, conversation.render) != raw:
         conversation.remember_generated_value(canonical(restored), raw)
     return restored
 
 
-def _strings(value: Any) -> Iterator[str]:
+def tool_strings(value: Any) -> Iterator[str]:
+    """Every string of a tool input, keys included, in a fixed order."""
     if isinstance(value, str):
         yield value
     elif isinstance(value, list):
         for item in value:
-            yield from _strings(item)
+            yield from tool_strings(item)
     elif isinstance(value, dict):
         for key, item in value.items():
             yield key
-            yield from _strings(item)
+            yield from tool_strings(item)
 
 
 def restore_message(message: dict[str, Any], conversation: Conversation) -> dict[str, Any]:

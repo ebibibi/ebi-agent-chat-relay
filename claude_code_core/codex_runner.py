@@ -20,7 +20,8 @@ from .cli_process import _UNSET, SinglePromptProcess
 from .codex_transcript import codex_message_from_line
 from .connections import Connection, codex_args
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
-from .privacy import anonymization_refusal
+from .privacy import AnonymizationRefusedError, anonymization_refusal, anonymized_launch
+from .privacy.session import anonymized_event, refusal
 from .types import (
     ImageData,
     InjectedMessage,
@@ -358,6 +359,45 @@ class CodexRunner(SinglePromptProcess):
         session_id: str | None = None,
     ) -> AsyncGenerator[StreamEvent, None]:
         """Run Codex CLI and yield stream events."""
+        if self.anonymize and self._execution_backend == "codex":
+            if self.images or self.connection is not None:
+                yield refusal(
+                    "Anonymization is on. With Codex it covers text over the ChatGPT connection."
+                )
+                return
+            cwd = self.working_dir or os.getcwd()
+            self._interrupt_requested = False
+            try:
+                async with anonymized_launch(
+                    backend="codex",
+                    argv=self._build_args(prompt, session_id),
+                    env=self._build_env(),
+                    cwd=cwd,
+                    namespace=self.anonymize_namespace,
+                    conversation=str(self.thread_id) if self.thread_id is not None else None,
+                    execution_mode=self.execution_mode,
+                ) as masked:
+                    launch = await prepare_launch(
+                        backend="codex",
+                        requested_mode=self.execution_mode,
+                        argv=masked.argv,
+                        env=masked.env,
+                        cwd=cwd,
+                    )
+                    try:
+                        await self._start(launch, prompt)
+                        async for event in self._read_stream():
+                            event = anonymized_event(event, masked)
+                            if masked.bypassed:
+                                await self.kill()
+                            yield event
+                    finally:
+                        await self._cleanup()
+            except (ExecutionRefusedError, AnonymizationRefusedError) as exc:
+                yield refusal(str(exc))
+            except TimeoutError:
+                yield self._timeout_event()
+            return
         if refused := anonymization_refusal(self, self._execution_backend):
             yield refused
             return

@@ -23,6 +23,12 @@
 <sub>この README のスクリーンショットはすべて架空のサンプルデータです。
 [`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs) を実行すると再生成できます。</sub>
 
+## [6.2](../releases/v6.2.0.md) の新機能
+
+**匿名モードが Codex でも使えます。いつもの ChatGPT のログインのままで動きます。** API キーも別料金も要りません。
+ファイル、コマンドの出力、Codex が書くプログラムに含まれる名前も、手元のコンピューターで別名に置き換え、
+答えでは実名に戻します。[仕組みと限界](../anonymization.md#codex)。
+
 ## [6.1](../releases/v6.1.0.md) の新機能
 
 **顧客の資料に、いちばん賢いモデルを使いたい。でも、顧客の名前は外に出せない。** コンテキストの
@@ -38,7 +44,7 @@
 - **コンテキストごとにオン・オフ・継承。** 送る前に、状態と理由が見えます。動かせないときは何も送りません。
   [ガイド](../anonymize-contexts.md)。
 - **限界を知って使ってください。** 名前を見落とすことがあるので、知っている名前は辞書に入れてください。
-  匿名モードの会話では、画像、PDF、Web検索、MCPサーバー、ほかのバックエンドは使えません。Codex への対応は 6.2 の予定です。
+  匿名モードの会話では、画像、PDF、Web検索、MCPサーバー、ほかのバックエンドは使えません。Codex は ChatGPT のログインのまま使えます。
   [守れないもの](../anonymization.md#what-it-does-not-protect-1)。
 
 ## [6.0](../releases/v6.0.0.md) の新機能
@@ -339,7 +345,7 @@ Windows Server）を 14 年連続で受賞しています。部下を持つ代�
 
 *旧称は Claude Code Discord Bridge、その後 Claude & Codex Discord Bridge（[ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)）。
 既存の識別子はすべて引き続き使えます。パッケージ名は `claude-code-discord-bridge`、コマンドは `ccdb` です。
-リリースノート: [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) ·
+リリースノート: [v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) ·
 [CHANGELOG](../../CHANGELOG.md)*
 
 > **免責事項:** 本プロジェクトは Anthropic および OpenAI とは無関係であり、承認・公式な関係はありません。「Claude」「Claude Code」は Anthropic, PBC の商標、「OpenAI」「Codex」「ChatGPT」は OpenAI の商標です。本ツールは Claude Code CLI および OpenAI Codex CLI と連携する独立したオープンソースツールです。
