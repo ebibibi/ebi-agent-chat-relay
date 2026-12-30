@@ -43,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Opening Settings no longer narrows the Console's menu** where scrollbars take room, as on
+  Windows. The menu keeps a thin scrollbar gutter, and the product name stays whole beside it.
 - **Night shift panel**: it no longer lists every thread ever handed over. The countdown and the
   cancel button stay in view, each row shows how its thread is doing now, and tapping 🌙 again with
   an empty box shows the current shift instead of handing over more (#2802).
