@@ -161,6 +161,14 @@ console = { status = "yes" }
 teams = { status = "yes", via = "channel_id names the Teams channel; the router opens the conversation there" }
 
 [[capability]]
+id = "scheduled-task-results"
+title = "Scheduled tasks keep a result per run, and one-time work runs once"
+area = "automation"
+discord = { status = "yes", via = "the same scheduler; results through GET /api/tasks/{id}/runs" }
+console = { status = "yes", via = "/console/api/schedules" }
+teams = { status = "yes", via = "the same scheduler; results through GET /api/tasks/{id}/runs" }
+
+[[capability]]
 id = "scheduled-notification"
 title = "Scheduled notification (/api/schedule)"
 area = "automation"

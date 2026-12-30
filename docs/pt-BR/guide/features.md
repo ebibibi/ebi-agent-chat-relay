@@ -18,11 +18,13 @@ Abra múltiplas threads simultaneamente. Cada uma é uma sessão de IA independe
 
 ### Tarefas Agendadas (SchedulerCog)
 
-Registre tarefas periódicas do Claude Code a partir de uma conversa do Discord ou via REST API — sem alterações de código, sem redeploys. As tarefas são armazenadas em SQLite e executadas em um agendamento configurável. O Claude pode auto-registrar tarefas durante uma sessão usando `POST /api/tasks`.
+Peça um trabalho recorrente ou único em uma conversa ("todo dia útil às 9h, resuma as novas issues") ou registre-o via REST API — sem alterações de código, sem redeploys. O agente é instruído sobre como registrá-lo com `POST /api/tasks` e informa quando será a próxima execução. As tarefas são armazenadas em SQLite.
+
+Cada execução guarda um resultado: o status, a conversa e, se falhou, o motivo. Consulte-os com `GET /api/tasks/{id}/runs`. Um trabalho único é considerado consumido quando começa, então uma execução que falhou ou foi interrompida não se repete por acidente. Veja [Agendamentos](../../schedules.md).
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 
@@ -406,6 +408,10 @@ Para ver uma lista de trabalho em colunas por status, seção, projeto ou objeti
 
 Para dar à lista mais espaço na tela do celular, ative **🧪 Development preview → 📱 Compact phone header**. O uso de IA, a pesquisa de mensagens e o filtro viram ícones em uma única linha do cabeçalho, e a caixa de captura rápida mostra apenas uma linha até ser tocada. O recurso vem desativado por padrão, e as telas largas não mudam. Veja [Cabeçalho compacto para celular](../../console.md#compact-phone-header-development-preview).
 
+Para experimentar uma paleta escura neutra com cantos Fluent e seleção mais visível, ative **🧪 Development preview → Fluent 2 appearance**. O layout continua o mesmo. O recurso vem desativado por padrão e se aplica a todos no servidor. Veja [Aparência Fluent 2](../../console.md#fluent-2-appearance-development-preview).
+
+Para alternar o Console entre japonês e inglês, use o seletor **JA | EN** ao lado do nome, no topo do menu. O navegador lembra a escolha.
+
 Para fazer uma pergunta curta sem iniciar uma thread, ative **🧪 Development preview → Ask AI** e pressione **Alt+Q** ou o botão **Ask AI**. Claude, Codex, pi ou agy responde em uma janela pequena. Nada é armazenado, a menos que você escolha **Continue in a thread**. O recurso vem desativado por padrão. Veja [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
 
 Para editar arquivos `.drawio` no Console, defina `CONSOLE_DRAWIO_ORIGIN` com um editor draw.io hospedado por você e ative **🧪 Development preview → draw.io diagrams**. Ao salvar, o Console verifica se ninguém mais alterou o arquivo, e você pode pedir à IA da thread que altere uma única forma ou o diagrama inteiro. O recurso vem desativado por padrão. Veja [Editar diagramas do draw.io no Console](../../drawio.md).
@@ -442,7 +448,7 @@ Com um Workspace configurado, `#note/<vault path>` ou **📝 Find a note** abre 
 
 ![O visualizador de notas mostrando uma nota de metas](../../images/guide/en/note-viewer.png)
 
-O botão 📄 ao lado da caixa de resposta insere um pedido para resumir a thread em uma página HTML e anexá-la. Assim como 🌙, não envia nada. Não é mostrado em telas com 700px de largura ou menos, onde a caixa de resposta precisa da largura. `CCDB_HTML_BRIEF_TEMPLATE_FILE` substitui o texto embutido, e `{{project}}` nele se torna o projeto de espaço de trabalho Ebi da thread.
+O botão 📄 ao lado da caixa de resposta insere um pedido para resumir a thread em uma página HTML e anexá-la. Assim como 🌙, não envia nada. Em telas com 700px de largura ou menos, ele fica com 📎, 🌙 e **Send** em um bloco 2×2 à direita da caixa; só é ocultado quando uma tela assim também tem 500px de altura ou menos, como um celular pequeno na horizontal. `CCDB_HTML_BRIEF_TEMPLATE_FILE` substitui o texto embutido, e `{{project}}` nele se torna o projeto de espaço de trabalho Ebi da thread.
 
 As conversas principais mostram um painel recolhível **Delegated work** com o estado das threads filhas e netas, os relatórios mais recentes dos agentes e a contagem de tarefas em execução, que precisam de atenção e concluídas. Abra uma thread filha para inspecioná-la, use **Back to parent** para ir à thread pai imediata ou **Main conversation** para ir à raiz, e envie pedidos e decisões normais à thread pai. As respostas das threads filhas ficam ocultas até você escolher **Reply directly to this child**. Veja o [guia do console](../../console.md#parent-conversations-and-delegated-work).
 

@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Results of scheduled AI tasks**: every run is recorded with its status, duration and
+  conversation, and `GET /api/tasks/{id}/runs` lists them. `/api/tasks` also accepts `weekdays` and
+  `run_at` (once, at a date and time), and `channel_id` is optional. Agents are now told how to
+  register a schedule when you ask for one. An external scheduler can report its jobs' next run and
+  results. See [Schedules](docs/schedules.md) (#2751).
 - **Pause list updates**, at the top of the Console's menu, keeps the list from reordering while you
   read it. A notice says when changes are waiting, and the open conversation still receives messages.
   It is off by default and applies to one tab until it is reloaded.
@@ -53,6 +58,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   then tapping a choice that asks for text or a number opened a second field for the same text.
   One tap now sends the note as that value; date and time choices, and a number choice whose note
   is not a number, still open their field. Contributed by @hanaseleb (#2733, #2732).
+- **A one-time task no longer runs again after a failure.** When its run failed or its conversation
+  could not be opened, it stayed on and repeated a day later. It is now used up when it starts,
+  also when a restart cuts it off (#2764).
+- `POST /api/tasks` refuses an interval of zero or less, which could stall the scheduler, and
+  times that are out of range (#2764).
 - **An anonymized conversation counts a known person once in an approval line.** When the detector
   reported `決裁は` together with a name the table already had, the whole phrase got an alias of its
   own, so the model saw one more person. The name now keeps its alias and `決裁は` stays readable.

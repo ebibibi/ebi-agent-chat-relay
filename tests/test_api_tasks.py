@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import tempfile
-from unittest.mock import MagicMock
+import time
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
+from claude_discord import anonymize_policy
 from claude_discord.database.notification_repo import NotificationRepository
 from claude_discord.database.task_repo import TaskRepository
 from claude_discord.ext.api_server import ApiServer
+from claude_discord.schedule_guide import build_schedule_section
 
 
 @pytest.fixture
@@ -460,3 +465,116 @@ class TestTasksBackendAndModel:
         task = data["tasks"][0]
         assert task["backend"] == "pi"
         assert task["model"] == "anthropic/claude-opus-5"
+
+
+class TestSchedulesInWords:
+    """What an agent sends when a person says "every weekday" or "tomorrow at 9" (#2751)."""
+
+    BASE = {"name": "digest", "prompt": "Sum up"}
+
+    async def _create(self, client: TestClient, status: int = 201, **body) -> dict:
+        resp = await client.post("/api/tasks", json={**self.BASE, **body})
+        assert resp.status == status, await resp.text()
+        return await resp.json()
+
+    async def test_weekdays_need_no_interval_or_channel(self, client, task_repo) -> None:
+        created = await self._create(
+            client, weekdays=["fri", "mon"], anchor_time="09:00", run_immediately=False
+        )
+        task = await task_repo.get(created["id"])
+        assert (task["weekdays"], task["channel_id"]) == ("mon,fri", 12345)
+        assert created["next_run"][11:16] == "09:00"
+
+    async def test_run_at_runs_once(self, client, task_repo) -> None:
+        created = await self._create(client, run_at="2999-01-01T09:00:00+00:00")
+        task = await task_repo.get(created["id"])
+        assert task["one_shot"]
+        assert task["next_run_at"] == 32472176400
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"weekdays": ["mon"]},
+            {"weekdays": "mon", "anchor_time": "09:00"},
+            {"run_at": "2020-01-01T09:00:00+00:00"},
+            {"run_at": "tomorrow"},
+            {"interval_seconds": -60, "anchor_time": "09:00"},
+            {"interval_seconds": 86400, "anchor_time": "29:00"},
+            {"interval_seconds": 10**15},
+            {"interval_seconds": 60, "from_thread": "here"},
+            {},
+        ],
+    )
+    async def test_what_cannot_be_scheduled_is_refused(self, client, task_repo, body) -> None:
+        await self._create(client, 400, **body)
+        assert await task_repo.get_all() == []
+
+    async def test_patch_weekdays_moves_the_next_run(self, client, task_repo) -> None:
+        ident = (await self._create(client, weekdays=["mon"], anchor_time="09:00"))["id"]
+        url = f"/api/tasks/{ident}"
+        assert (await client.patch(url, json={"weekdays": ["thu"]})).status == 200
+        due = (await task_repo.get(ident))["next_run_at"]
+        assert time.localtime(due).tm_wday == 3
+        assert (await client.patch(url, json={"weekdays": ["never"]})).status == 400
+        assert (await client.patch("/api/tasks/99", json={"weekdays": None})).status == 404
+
+    @pytest.mark.parametrize(
+        "body", [{"next_run_at": "NaN"}, {"next_run_at": 1e300}, {"interval_seconds": 0}]
+    )
+    async def test_a_time_that_cannot_be_stored_is_refused(self, client, task_repo, body) -> None:
+        ident = (await self._create(client, interval_seconds=60))["id"]
+        before = await task_repo.get(ident)
+        resp = await client.patch(f"/api/tasks/{ident}", json={**body, "enabled": False})
+        assert resp.status == 400
+        assert await task_repo.get(ident) == before
+
+    async def test_work_from_an_anonymized_conversation_stays_anonymized(
+        self, client, monkeypatch
+    ) -> None:
+        policy = MagicMock(set_task=AsyncMock(), task_on=AsyncMock(return_value=False))
+        monkeypatch.setattr(anonymize_policy, "current", lambda: policy)
+        item_on = AsyncMock(side_effect=lambda item: item == "t42")
+        monkeypatch.setattr(anonymize_policy, "item_on", item_on)
+        await self._create(client, interval_seconds=60, from_thread=42, anonymize=False)
+        policy.set_task.assert_awaited_once_with("digest", True)
+        await self._create(client, name="open", interval_seconds=60, from_thread=43)
+        policy.set_task.assert_awaited_with("open", False)
+        ident = (await self._create(client, name="follow", interval_seconds=60, thread_id=42))["id"]
+        policy.set_task.assert_awaited_with("follow", True)
+        policy.set_task.reset_mock()
+        url = f"/api/tasks/{ident}"
+        await client.patch(url, json={"prompt": "a", "from_thread": 43})
+        policy.set_task.assert_not_awaited()
+        await client.patch(url, json={"prompt": "b", "from_thread": 42})
+        policy.set_task.assert_awaited_once_with("follow", True)
+
+    async def test_runs_lists_how_the_task_ended(self, client, task_repo) -> None:
+        ident = (await self._create(client, interval_seconds=60))["id"]
+        run = await task_repo.runs.start(await task_repo.get(ident), "schedule")
+        await task_repo.runs.set_thread(run, 1234567890123456789)
+        await task_repo.runs.finish(run, "failed", error="offline")
+        resp = await client.get(f"/api/tasks/{ident}/runs")
+        [row] = (await resp.json())["runs"]
+        assert (row["status"], row["error"]) == ("failed", "offline")
+        assert row["thread_id"] == "1234567890123456789", "a number would lose digits in a browser"
+
+    async def test_without_discord_a_task_opens_in_the_console(self, notif_repo, task_repo) -> None:
+        bot = MagicMock(headless=True, frontend_router=None)
+        api = ApiServer(repo=notif_repo, bot=bot, task_repo=task_repo, port=0)
+        async with TestClient(TestServer(api.app)) as client:
+            created = await self._create(client, interval_seconds=3600)
+            assert (await task_repo.get(created["id"]))["channel_id"] == "console"
+            await self._create(client, name="named", interval_seconds=60, channel_id="console")
+
+
+@pytest.mark.parametrize("frontend", ["console", "discord"])
+def test_the_agents_instruction_is_a_request_the_api_accepts(frontend: str) -> None:
+    section = build_schedule_section(42, frontend)
+    body = json.loads(re.search(r"-d '(\{.*?\})'", section)[1])
+    assert set(body) <= {
+        *("name", "prompt", "anchor_time", "interval_seconds", "channel_id", "run_immediately"),
+        "from_thread",
+    }
+    assert body.get("channel_id") == ("console" if frontend == "console" else None)
+    assert '"thread_id": 42' in section
+    assert len(section) < 1700, "part of every conversation"

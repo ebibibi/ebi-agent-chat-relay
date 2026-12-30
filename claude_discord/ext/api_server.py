@@ -39,7 +39,7 @@ from aiohttp import web
 from claude_code_core.thread_search import run_thread_search
 from claude_code_core.transcript_search import default_transcripts_root
 
-from .. import anonymize_policy, question_nudge
+from .. import anonymize_policy, question_nudge, schedule_rules
 from ..automation_ai import AutomationAIPolicy, entry_ai, valid_job_id
 from ..automation_routes import ControlPlaneRoutes
 from ..backend_settings import ALL_BACKENDS
@@ -181,6 +181,27 @@ _MAX_THREAD_MESSAGE_CHARS = 2000
 _MAX_RELAY_TEXT_CHARS = 4000
 
 
+def _optional_thread_id(raw: Any) -> int | None:
+    if raw is None:
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        raise ValueError("from_thread must be a thread id") from None
+
+
+async def _any_anonymized(*thread_ids: int | None) -> bool:
+    """Whether one of the conversations is anonymized."""
+    for thread_id in thread_ids:
+        if thread_id is not None and await anonymize_policy.item_on(
+            anonymize_policy.item_key(thread_id)
+        ):
+            return True
+    return False
+
+
+#: ``channel_id`` of work that opens in the Console instead of a chat channel.
+CONSOLE_PARENT = "console"
 _TASK_REPO_UNAVAILABLE = "SchedulerCog not configured (task_repo is None)"
 _LOUNGE_REPO_UNAVAILABLE = "AI Lounge not configured (lounge_repo is None)"
 _WAIT_REPO_UNAVAILABLE = "wait_repo is not configured"
@@ -433,7 +454,7 @@ class ApiServer:
         self.max_body_bytes = max_body_bytes or _DEFAULT_MAX_BODY_BYTES
         self.working_dir = working_dir
         self.task_repo = task_repo
-        self._task_create_lock = asyncio.Lock()
+        self._task_name_lock = asyncio.Lock()
         self.lounge_repo = lounge_repo
         self.resume_repo = resume_repo
         self.session_repo = session_repo
@@ -547,6 +568,7 @@ class ApiServer:
         # Scheduled task routes (requires task_repo)
         self.app.router.add_post("/api/tasks", self.create_task)
         self.app.router.add_get("/api/tasks", self.list_tasks)
+        self.app.router.add_get("/api/tasks/{id}/runs", self.list_task_runs)
         self.app.router.add_delete("/api/tasks/{id}", self.delete_task)
         self.app.router.add_patch("/api/tasks/{id}", self.patch_task)
         # AI Lounge routes (requires lounge_repo)
@@ -1218,10 +1240,10 @@ class ApiServer:
         """Parse ``"HH:MM"`` into (hour, minute).  Returns (None, None) if absent."""
         if not raw:
             return None, None
-        parts = raw.split(":")
-        if len(parts) != 2:  # noqa: PLR2004
-            raise ValueError(f"anchor_time must be HH:MM, got {raw!r}")
-        return int(parts[0]), int(parts[1])
+        try:
+            return schedule_rules.parse_time(raw)
+        except ValueError:
+            raise ValueError(f"anchor_time must be HH:MM, got {raw!r}") from None
 
     async def create_task(self, request: web.Request) -> web.Response:
         """POST /api/tasks — register a scheduled Claude Code task.
@@ -1229,8 +1251,16 @@ class ApiServer:
         Body (JSON):
             name: Unique task identifier.
             prompt: Claude Code prompt to run on schedule.
-            interval_seconds: How often to run (seconds).
-            channel_id: Discord channel ID for thread creation.
+            interval_seconds: How often to run (seconds). Optional with ``run_at`` or
+                ``weekdays`` (one day).
+            channel_id: Discord channel ID for thread creation, or ``"console"`` to open the
+                conversations in the Console. Optional; defaults to the relay's main channel,
+                without Discord to the Console.
+            weekdays: (optional) Days to run on, e.g. ``["mon", "thu"]``. Needs
+                ``anchor_time``.
+            from_thread: (optional) The conversation the request came from. When it is
+                anonymized, the task is too.
+            run_at: (optional) Run once at this ISO 8601 date and time. Implies ``one_shot``.
             working_dir: (optional) Working directory for Claude.
             run_immediately: (optional, default true) Fire on next loop tick.
             anchor_time: (optional) Wall-clock time ``"HH:MM"`` to snap to,
@@ -1258,14 +1288,28 @@ class ApiServer:
         if json_error is not None:
             return json_error
 
-        for field in ("name", "prompt", "interval_seconds", "channel_id"):
-            if not data.get(field):
-                return web.json_response({"error": f"{field} is required"}, status=400)
-
         try:
+            weekdays = schedule_rules.parse_weekdays(data.get("weekdays"))
+            run_at = (
+                schedule_rules.parse_moment(data["run_at"])
+                if data.get("run_at") is not None
+                else None
+            )
             anchor_hour, anchor_minute = self._parse_anchor_time(data.get("anchor_time"))
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
+        if run_at is not None and run_at <= time.time():
+            return web.json_response({"error": "run_at must be in the future"}, status=400)
+        if weekdays is not None and anchor_hour is None:
+            return web.json_response({"error": "weekdays needs anchor_time"}, status=400)
+        if run_at is not None or data.get("weekdays") is not None:
+            data = {"interval_seconds": schedule_rules.DAY_SECONDS, **data}
+        if data.get("channel_id") in (None, ""):
+            data = {**data, "channel_id": self._default_task_parent()}
+
+        for field in ("name", "prompt", "interval_seconds", "channel_id"):
+            if not data.get(field):
+                return web.json_response({"error": f"{field} is required"}, status=400)
 
         # Parse optional follow-up parameters
         raw_thread_id = data.get("thread_id")
@@ -1274,7 +1318,7 @@ class ApiServer:
             with contextlib.suppress(ValueError, TypeError):
                 thread_id = int(raw_thread_id)
 
-        one_shot = bool(data.get("one_shot", False))
+        one_shot = run_at is not None or bool(data.get("one_shot", False))
         # "true" as text must not quietly mean off.
         if not isinstance(data.get("anonymize", False), bool):
             return web.json_response({"error": "anonymize must be a boolean"}, status=400)
@@ -1297,45 +1341,80 @@ class ApiServer:
                 status=400,
             )
         try:
-            interval_seconds = int(data["interval_seconds"])
-        except (TypeError, ValueError):
-            return web.json_response({"error": "interval_seconds must be an integer"}, status=400)
+            interval_seconds = schedule_rules.parse_interval(data["interval_seconds"])
+            source = _optional_thread_id(data.get("from_thread"))
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        # Work scheduled from or into an anonymized conversation stays anonymized, whatever was
+        # sent. Into: when that conversation is gone, the run opens a new one.
+        protect = data.get("anonymize") is True or await _any_anonymized(source, thread_id)
 
+        task_id = await self.register_task(
+            str(data["name"]),
+            protect=protect,
+            prompt=str(data["prompt"]),
+            interval_seconds=interval_seconds,
+            channel_id=channel_id,
+            working_dir=data.get("working_dir"),
+            run_immediately=bool(data.get("run_immediately", True)),
+            anchor_hour=anchor_hour,
+            anchor_minute=anchor_minute,
+            thread_id=thread_id,
+            one_shot=one_shot,
+            backend=backend,
+            model=model,
+            weekdays=weekdays,
+            next_run_at=run_at,
+        )
+        if task_id is None:
+            return web.json_response({"error": "Task name already exists"}, status=409)
+        logger.info("Task registered via API: id=%d, name=%s", task_id, _sanitize_log(data["name"]))
+        created: dict[str, Any] = {"status": "created", "id": task_id}
+        task = await self.task_repo.get(task_id)
+        if task is not None:
+            created["next_run"] = schedule_rules.iso(task["next_run_at"])
+        return web.json_response(created, status=201)
+
+    async def register_task(self, name: str, *, protect: bool, **fields: Any) -> int | None:
+        """Store a task under a free *name*; None when the name is taken.
+
+        Shared with the Console's form, so both keep the anonymization setting in step.
+        """
+        assert self.task_repo is not None
         # Stored before the task exists: it may run the moment it does.
         # One at a time: a refused second task of this name must not take back the first's setting.
-        async with self._task_create_lock:
-            name = str(data["name"])
+        async with self._task_name_lock:
             policy = anonymize_policy.current()
-            protect = data.get("anonymize") is True
             had = policy is not None and await policy.task_on(name)
             if policy is not None and protect:
                 await policy.set_task(name, True)
             try:
-                task_id = await self.task_repo.create(
-                    name=name,
-                    prompt=str(data["prompt"]),
-                    interval_seconds=interval_seconds,
-                    channel_id=channel_id,
-                    working_dir=data.get("working_dir"),
-                    run_immediately=bool(data.get("run_immediately", True)),
-                    anchor_hour=anchor_hour,
-                    anchor_minute=anchor_minute,
-                    thread_id=thread_id,
-                    one_shot=one_shot,
-                    backend=backend,
-                    model=model,
-                )
+                task_id = await self.task_repo.create(name=name, **fields)
             except Exception as exc:
                 # Most likely a UNIQUE constraint violation on name
                 logger.warning("Failed to create task: %s", exc)
                 if policy is not None and protect and not had:
                     await policy.set_task(name, False)
-                return web.json_response({"error": "Task name already exists"}, status=409)
+                return None
 
             if policy is not None and not protect:
                 await policy.set_task(name, False)  # a deleted task of this name may have had it
-        logger.info("Task registered via API: id=%d, name=%s", task_id, _sanitize_log(data["name"]))
-        return web.json_response({"status": "created", "id": task_id}, status=201)
+        return task_id
+
+    async def _anonymize_task(self, task_id: int) -> None:
+        """Turn anonymization on for a stored task, before text from such a conversation is."""
+        assert self.task_repo is not None
+        policy = anonymize_policy.current()
+        async with self._task_name_lock:
+            task = await self.task_repo.get(task_id)
+            if policy is not None and task is not None:
+                await policy.set_task(task["name"], True)
+
+    def _default_task_parent(self) -> int | str | None:
+        """Where a task without ``channel_id`` opens its conversations."""
+        if getattr(self.bot, "headless", False) is True:
+            return CONSOLE_PARENT
+        return self.default_channel_id
 
     def _task_parent(self, raw: object) -> int | str | None:
         """A scheduled task's parent: a numeric channel id, or another frontend's own id."""
@@ -1344,6 +1423,9 @@ class ApiServer:
         router = frontend_router(self.bot)
         if router is not None and router.frontend_for_parent(raw) is not None:
             return str(raw)
+        # Without Discord the Console is the primary frontend, which claims no parent.
+        if raw == CONSOLE_PARENT and getattr(self.bot, "headless", False) is True:
+            return CONSOLE_PARENT
         try:
             return int(raw)  # type: ignore[call-overload]
         except (TypeError, ValueError):
@@ -1355,6 +1437,29 @@ class ApiServer:
             return _unavailable(_TASK_REPO_UNAVAILABLE)
         tasks = await self.task_repo.get_all()
         return web.json_response({"tasks": tasks})
+
+    async def list_task_runs(self, request: web.Request) -> web.Response:
+        """GET /api/tasks/{id}/runs — how the task's latest runs ended, newest first."""
+        if self.task_repo is None:
+            return _unavailable(_TASK_REPO_UNAVAILABLE)
+        try:
+            task_id = int(request.match_info["id"])
+        except ValueError:
+            return web.json_response({"error": "Invalid ID"}, status=400)
+        runs = await self.task_repo.runs.recent(limit=20, task_id=task_id)
+        return web.json_response(
+            {
+                "runs": [
+                    {
+                        **run,
+                        "thread_id": str(run["thread_id"]) if run["thread_id"] else None,
+                        "started_at": schedule_rules.iso(run["started_at"]),
+                        "finished_at": schedule_rules.iso(run["finished_at"]),
+                    }
+                    for run in runs
+                ]
+            }
+        )
 
     async def delete_task(self, request: web.Request) -> web.Response:
         """DELETE /api/tasks/{id} — remove a scheduled task."""
@@ -1376,9 +1481,13 @@ class ApiServer:
         Body (JSON, all optional):
             enabled: bool
             prompt: str
+            from_thread: the conversation a new prompt was written in; when it is
+                anonymized, the task becomes so too
             interval_seconds: int
             working_dir: str
             anchor_time: ``"HH:MM"`` to set, or ``null`` to clear
+            weekdays: list of days to run on, or ``null`` for every day; the next run
+                follows the new days
             backend: backend name to pin, or ``null`` to clear the pin and
                 resume following the thread/global setting
             model: model id to pin, or ``null`` to clear it. A pinned model
@@ -1398,6 +1507,31 @@ class ApiServer:
         if json_error is not None:
             return json_error
 
+        # Checked before anything is stored, so a refused request changes nothing.
+        interval_seconds, next_run_at = 0, 0.0
+        try:
+            source = _optional_thread_id(data.get("from_thread"))
+            if "interval_seconds" in data:
+                interval_seconds = schedule_rules.parse_interval(data["interval_seconds"])
+            if "next_run_at" in data:
+                next_run_at = schedule_rules.parse_epoch(data["next_run_at"])
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        weekdays: str | None = None
+        if "weekdays" in data:
+            try:
+                weekdays = schedule_rules.parse_weekdays(data["weekdays"])
+            except ValueError as exc:
+                return web.json_response({"error": str(exc)}, status=400)
+            stored = await self.task_repo.get(task_id)
+            if stored is None:
+                return web.json_response({"error": "Task not found"}, status=404)
+            anchored = data["anchor_time"] if "anchor_time" in data else stored["anchor_hour"]
+            if weekdays is not None and anchored is None:
+                return web.json_response({"error": "weekdays needs anchor_time"}, status=400)
+
+        if await _any_anonymized(source):
+            await self._anonymize_task(task_id)
         updated = False
         if "enabled" in data:
             result = await self.task_repo.set_enabled(task_id, enabled=bool(data["enabled"]))
@@ -1407,7 +1541,7 @@ class ApiServer:
         if "prompt" in data:
             patch_kwargs["prompt"] = str(data["prompt"])
         if "interval_seconds" in data:
-            patch_kwargs["interval_seconds"] = int(data["interval_seconds"])
+            patch_kwargs["interval_seconds"] = interval_seconds
         if "working_dir" in data:
             patch_kwargs["working_dir"] = str(data["working_dir"])
 
@@ -1451,12 +1585,14 @@ class ApiServer:
         if patch_kwargs:
             result = await self.task_repo.update(task_id, **patch_kwargs)
             updated = updated or result
+        if "weekdays" in data:
+            updated = await self.task_repo.set_weekdays(task_id, weekdays) or updated
 
         # Manual next_run_at override
         if "next_run_at" in data:
             await self.task_repo._db_execute(
                 "UPDATE scheduled_tasks SET next_run_at = ? WHERE id = ?",
-                (float(data["next_run_at"]), task_id),
+                (next_run_at, task_id),
             )
             updated = True
 
@@ -2850,7 +2986,7 @@ class ApiServer:
         router = frontend_router(self.bot)
         owner = router.frontend_for_parent(data.get("channel_id")) if router is not None else None
         created = None
-        if router is not None and owner is not None:
+        if router is not None and owner is not None and owner != CONSOLE_PARENT:
             created = await self._spawn_on_frontend(
                 router.host(owner),
                 owner,
@@ -2862,7 +2998,7 @@ class ApiServer:
                 parent_thread_id=parent_thread_id,
                 ai=ai,
             )
-        elif getattr(self.bot, "headless", False) is True:
+        elif owner == CONSOLE_PARENT or getattr(self.bot, "headless", False) is True:
             created = await self._spawn_console(
                 prompt=prompt,
                 title=thread_name or prompt[:100],

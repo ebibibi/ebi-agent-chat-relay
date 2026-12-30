@@ -75,6 +75,7 @@ Lancer plusieurs agents est facile. Suivre leur travail l’est moins. La consol
 - **[Pages du tableau](../console-pages.md#board-pages-development-preview)** — Activez **🧪 Development preview → 🧩 Board pages** pour voir les chiffres, arborescences, textes et liens que publient les agents ou scripts en JSON via `PUT /api/pages/{slug}/board`.
 - **[Disposition Kanban](../console.md#kanban-layout-development-preview)** — Activez **🧪 Development preview → Kanban** pour afficher une liste de travail en colonnes par statut, section, projet ou objectif, et terminer ou reporter un travail depuis sa carte.
 - **[En-tête compact pour téléphone](../console.md#compact-phone-header-development-preview)** — Activez **🧪 Development preview → 📱 Compact phone header** pour donner à la liste plus de place sur l’écran du téléphone.
+- **[Apparence Fluent 2](../console.md#fluent-2-appearance-development-preview)** — Activez **🧪 Development preview → Fluent 2 appearance** pour essayer une palette sombre neutre où la sélection ressort mieux.
 - **[Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — Activez **🧪 Development preview → Ask AI**, puis appuyez sur **Alt+Q** pour poser une question courte sans démarrer de fil.
 - **[Diagrammes draw.io](../drawio.md)** — Connectez un éditeur draw.io que vous hébergez pour modifier des fichiers `.drawio` dans la console et demander des changements à l’IA du fil (aperçu de développement).
 

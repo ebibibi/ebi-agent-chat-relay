@@ -18,7 +18,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 50 | 59 | 46 |
+| ✅ works | 51 | 60 | 47 |
 | ❌ gap | 10 | 1 | 13 |
 | ➖ n/a | 0 | 0 | 1 |
 
@@ -63,6 +63,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 |---|---|---|---|
 | Wait for an external job and resume the conversation 🧪 | ✅ | ✅ | ✅ |
 | Scheduled task opens a conversation 🧪 | ✅ | ✅ | ✅ |
+| Scheduled tasks keep a result per run, and one-time work runs once | ✅ | ✅ | ✅ |
 | Scheduled notification (/api/schedule) 🧪 | ✅ | ✅ | ✅ |
 | Immediate notification (/api/notify) 🧪 | ✅ | ✅ | ✅ |
 | Message another conversation (/api/threads/{id}/message) 🧪 | ✅ | ✅ | ✅ |
