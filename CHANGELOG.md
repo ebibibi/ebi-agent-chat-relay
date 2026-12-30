@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-27
+Last updated: 2026-12-30
 
 All notable changes to this project will be documented in this file.
 
@@ -9,8 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-30
+
+The main addition is anonymized conversations with Codex. See the
+[release notes](docs/releases/v6.2.0.md) for limits, upgrade and rollback. This version also collects
+the changes of the 6.1.x releases.
+
 ### Added
 
+- **Anonymized conversations with Codex**: anonymization now covers Codex as well as Claude Code. It
+  uses your ordinary ChatGPT sign-in; no API key is needed. Files, command output and program calls
+  are covered, and real names are put back in the answer. Images, subagents, plugins and other
+  connections are off in these conversations. See [Codex](docs/anonymization.md#codex) (#2597).
 - **Results of scheduled AI tasks**: every run is recorded with its status, duration and
   conversation, and `GET /api/tasks/{id}/runs` lists them. `/api/tasks` also accepts `weekdays` and
   `run_at` (once, at a date and time), and `channel_id` is optional. Agents are now told how to

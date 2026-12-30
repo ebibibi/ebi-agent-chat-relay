@@ -26,8 +26,11 @@ from urllib.parse import urlparse
 
 from ..execution.config import HOST, ExecutionConfig
 from ..types import MessageType, StreamEvent
+from .alias_note import ALIAS_NOTE
 from .audit import AuditLog
 from .cli_settings import CLOSED_PATHS, OTHER_PROVIDERS, effective_environment, routing_conflict
+from .codex_cli import UPSTREAM as CODEX_UPSTREAM
+from .codex_cli import codex_argv, codex_env, login_problem, settings_problem
 from .config import PrivacyConfig
 from .conversation import Conversation, Digester, InspectionMemory
 from .detector import Detector, ReviewingDetector, WorkerCommand, WorkerDetector
@@ -52,7 +55,7 @@ __all__ = [
 DEFAULT_UPSTREAM = "https://api.anthropic.com"
 #: A second stage may have to load its model first.
 _REVIEW_SECONDS = 120.0
-SUPPORTED_BACKENDS = ("claude",)
+SUPPORTED_BACKENDS = ("claude", "codex")
 
 #: Tools that reach the network from the provider's side or around the relay.
 BLOCKED_TOOLS = (
@@ -110,7 +113,7 @@ def _check(
         return _unavailable(
             "unsupported_backend",
             f"The {backend} backend cannot be anonymized.",
-            "Use Claude Code for this conversation.",
+            "Use Claude Code or Codex for this conversation.",
         )
     execution = ExecutionConfig.from_env()
     mode = execution_mode or execution.default_mode
@@ -121,9 +124,13 @@ def _check(
             f"{where} is not supported together with anonymization.",
             "Run this conversation in the host execution environment.",
         )
-    if problem := _provider_problem(env):
+    if backend == "codex" and (problem := login_problem(env)):
+        return _unavailable("codex_login_missing", problem, "Run: codex login")
+    if backend == "codex" and (problem := settings_problem(env, cwd)):
+        return _unavailable("settings_conflict", problem, "Remove it there to use anonymization.")
+    if backend == "claude" and (problem := _provider_problem(env)):
         return _unavailable("unsupported_provider", problem, "Use the Claude subscription or API.")
-    if problem := routing_conflict(env, cwd):
+    if backend == "claude" and (problem := routing_conflict(env, cwd)):
         return _unavailable("settings_conflict", problem, "Remove it there to use anonymization.")
     if importlib.util.find_spec("aiohttp") is None:
         return _unavailable(
@@ -358,7 +365,7 @@ async def anonymized_launch(
     ``conversation`` identifies the conversation across launches, so that a
     resumed one sends the same bytes again.
     """
-    seen = effective_environment(env, argv)
+    seen = dict(env) if backend == "codex" else effective_environment(env, argv)
     availability = await asyncio.to_thread(_check, backend, execution_mode, seen, cwd)
     if not availability.available:
         raise AnonymizationRefusedError(
@@ -371,19 +378,30 @@ async def anonymized_launch(
         raise AnonymizationRefusedError(
             f"Anonymization is on and its saved state cannot be read ({type(exc).__name__})."
         ) from exc
-    upstream = seen.get("ANTHROPIC_BASE_URL") or DEFAULT_UPSTREAM
+    codex = backend == "codex"
+    if codex and tuple(argv[1:2]) != ("exec",):
+        raise AnonymizationRefusedError("Anonymization is on and works with codex exec only.")
+    upstream = CODEX_UPSTREAM if codex else seen.get("ANTHROPIC_BASE_URL") or DEFAULT_UPSTREAM
     folder = Path(tempfile.mkdtemp(prefix="ccdb-anonymize-"))  # 0700
     try:
-        async with AnonymizingRelay(state, upstream) as relay:
-            settings = folder / "settings.json"
-            overrides = _cli_overrides(relay.base_url, seen)
-            write_private(settings, json.dumps({"env": overrides, **_CLI_SETTINGS}))
-            launch = AnonymizedLaunch(
-                argv=_anonymized_argv(argv, settings),
-                env=_anonymized_env(env, overrides),
-                cwd=cwd,
-                relay=relay,
-            )
+        async with AnonymizingRelay(state, upstream, codex=codex) as relay:
+            if codex:
+                launch = AnonymizedLaunch(
+                    argv=codex_argv(argv, relay.base_url, ALIAS_NOTE),
+                    env=codex_env(env),
+                    cwd=cwd,
+                    relay=relay,
+                )
+            else:
+                settings = folder / "settings.json"
+                overrides = _cli_overrides(relay.base_url, seen)
+                write_private(settings, json.dumps({"env": overrides, **_CLI_SETTINGS}))
+                launch = AnonymizedLaunch(
+                    argv=_anonymized_argv(argv, settings),
+                    env=_anonymized_env(env, overrides),
+                    cwd=cwd,
+                    relay=relay,
+                )
             try:
                 yield launch
             finally:
@@ -392,19 +410,6 @@ async def anonymized_launch(
         shutil.rmtree(folder, ignore_errors=True)
 
 
-#: Tells the model how to read the aliases. Written without a number, because text
-#: that looks like an alias is given one itself.
-ALIAS_NOTE = (
-    "Names in this conversation are replaced by aliases before you see them: person-N, org-N, "
-    "host-N, project-N, term-N, example-N.invalid, person-N@example.invalid. Use them exactly as "
-    "written. The user sees the real names, so do not write about the aliases. "
-    "Two person aliases next to each other are a family name and a given name. "
-    "person-N-altM is another spelling of the same family name as person-N, for example in a "
-    "login or a mail address (person-N-altM@example.invalid). A reader of the real names would "
-    "see that they match, so treat such a login or address as belonging to that person, and say "
-    "so in a few words when only the matching name supports it. When several people share the "
-    "name, ask which one is meant."
-)
 _CLI_SETTINGS = {"disableClaudeAiConnectors": True, "enableArtifact": False}
 
 
@@ -529,5 +534,5 @@ def anonymization_refusal(runner: object, backend: str) -> StreamEvent | None:
         return None
     return refusal(
         f"Anonymization is on and cannot run. The {backend} backend cannot be anonymized. "
-        "Use Claude Code for this conversation."
+        "Use Claude Code or Codex for this conversation."
     )

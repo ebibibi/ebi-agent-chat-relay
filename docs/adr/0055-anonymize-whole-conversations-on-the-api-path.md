@@ -61,7 +61,8 @@ finds, because only a table can be undone.
 - **Quantized or batched detection.** int8 was not faster on the test computer and gave other
   results on 21 of 32 pieces. Batches gave the same results at the same speed.
 - **Codex now.** Its endpoint can be replaced with a ChatGPT login (codex-cli 0.180.0), but its
-  request format, program-text tool calls and metadata headers need a codec of their own.
+  request format, program-text tool calls and metadata headers need a codec of their own. Added
+  later: see [ADR-0058](0058-anonymize-codex-with-its-chatgpt-sign-in.md).
 
 - **One alias for a person** in all spellings. It would merge people who share a family name, and an
   alias has to give back the exact text it replaced.
