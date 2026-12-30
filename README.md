@@ -132,7 +132,8 @@ question first: **"what do I do now?"**
   Console moves on; it streams and sends like the main window.
 - **Sorted by whose move it is** — ❓ waiting for your answer, 👀 to review, 📋 your task,
   ⚠️ failed, running, idle, done. Agents report outcomes through the relay, so the board stays
-  accurate without extra prompting.
+  accurate without extra prompting. A turn that ends without a next step gets one follow-up,
+  then a card for you. See [How a turn ends](docs/turn-endings.md).
 - **Answer in one tap** — when an agent needs you, it sends a decision card: options that say
   exactly what happens, a value to fill in (date, number…), several to check, or a free answer,
   plus a one-line note. The tap is a complete answer, so the agent proceeds without asking again.

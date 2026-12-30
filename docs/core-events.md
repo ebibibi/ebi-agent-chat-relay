@@ -54,7 +54,7 @@ relay runs without Discord (`CCDB_FRONTENDS` has no `discord`):
 - each later range opens a conversation titled with the trigger prefix, runs the
   same checkout pipeline as the webhook (fast-forward when no Python changed,
   otherwise reserve a quiet restart) and posts the outcome there; the restart notice
-  after the restart is posted into the same conversation;
+  after the restart is posted into the same conversation, which is then marked done;
 - the range is then published as `upstream.advanced`, with the commit subjects.
 
 A failed upgrade is reported in its conversation and not retried on every check; the
