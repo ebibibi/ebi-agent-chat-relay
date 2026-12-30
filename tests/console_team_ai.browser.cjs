@@ -38,6 +38,7 @@ for (const width of [1440,390]) test(`independent manager and child AI pickers a
  await page.locator('.backend-picker button[aria-label=close]').click();
  assert.equal(configs.manager.backend,'codex');assert.equal(configs.child.backend,'pi');
  if(width===390){await page.locator('.mobile-tools-close').click();await page.locator('.detail-nav-toggle').click();}
+ await page.locator('#nav-settings-toggle').click();
  await page.locator('.nav-child-ai').click();
  await page.locator('.backend-picker').getByRole('button',{name:'pi',exact:true}).click();
  await page.locator('.backend-picker button[aria-label=close]').click();

@@ -51,6 +51,7 @@ test('The panel lists board pages and not Goals, which stays open to everyone', 
   const browser = await launchBrowser(t);
   const {page, posts, asked} = await open(browser, {width: 1440, height: 1000});
   await page.getByText('Goals content').waitFor();
+  await page.locator('#nav-settings-toggle').click();
   const entry = page.locator('.nav-devpreview-btn');
   await entry.waitFor();
   assert.match(await entry.innerText(), /🧪 開発プレビュー/);
@@ -81,6 +82,21 @@ test('The panel lists board pages and not Goals, which stays open to everyone', 
   await page.getByText('Goals content').waitFor(); // Goals does not depend on a preview
 });
 
+test('The folded Settings entry shows that a preview is on', {timeout: 60000}, async (t) => {
+  const browser = await launchBrowser(t);
+  const {page} = await open(browser, {width: 1440, height: 1000});
+  const settings = page.locator('#nav-settings-toggle');
+  const mark = settings.getByRole('img', {name: '🧪 開発プレビュー: オン'});
+  await page.locator('.nav-devpreview-btn').waitFor({state: 'attached'});
+  assert.equal(await settings.getAttribute('aria-expanded'), 'false');
+  assert.equal(await mark.count(), 0);
+  await page.evaluate(() => window.ConsoleDevPreview.show());
+  await page.locator('#dp-boards').click();
+  await mark.waitFor();
+  await page.locator('#dp-boards').click();
+  await mark.waitFor({state: 'detached'});
+});
+
 test('Without a settings store the switch says so and cannot be flipped', {timeout: 60000}, async (t) => {
   const browser = await launchBrowser(t);
   const {page, posts} = await open(browser, {width: 390, height: 844}, {store: false});
@@ -107,6 +123,7 @@ test('A server that knows no preview shows no menu entry', {timeout: 60000}, asy
 test('Fluent toggles in place and restores the original control styles', async t => {
   const browser = await launchBrowser(t);
   const {page, posts} = await open(browser, {width: 1440, height: 1000}, {fluent: true});
+  await page.locator('#nav-settings-toggle').click();
   await page.locator('.nav-devpreview-btn').click();
   const toggle = page.locator('#dp-fluent');
   await toggle.waitFor();
