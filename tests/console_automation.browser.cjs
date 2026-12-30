@@ -21,7 +21,7 @@ for(const [width,height] of [[1280,800],[390,844]])test(`automation AI ${width}x
   const data=name.endsWith('/board')?{items:[],slots:{},places:[]}:name.endsWith('/usage')?{now:Math.floor(Date.now()/1000),backends:[]}:{};
   return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
  });
- await page.goto('http://console.test/?lang=en');
+ await page.goto('http://console.test/?lang=en#schedules');
  const nav=page.locator('.nav-automation').first();
  await nav.waitFor({state:'attached'});
  assert.equal(await page.locator('.nav-automation').count(),1);
@@ -85,7 +85,7 @@ for (const [lang, width] of [['en', 1280], ['ja', 360]]) test('built-in routines
     return reply(pathname.endsWith('/board') ? {items:[],slots:{},places:[]} :
       pathname.endsWith('/usage') ? {now:1,backends:[]} : {});
   });
-  await page.goto('http://console.test/?lang='+lang);
+  await page.goto('http://console.test/?lang='+lang+'#schedules');
   await page.locator('.nav-automation').first().evaluate(b => b.click());
   const panel = page.locator('.auto-routines');
   const button = (en, ja) => panel.getByRole('button',{name:lang==='ja'?ja:en,exact:true});
@@ -132,7 +132,7 @@ test('no registered routines or external jobs still allows choosing a default AI
       pathname.endsWith('/usage') ? {now:1,backends:[]} : {};
     return route.fulfill({json});
   });
-  await page.goto('http://console.test/?lang=en');
+  await page.goto('http://console.test/?lang=en#schedules');
   await page.locator('.nav-automation').first().evaluate(b => b.click());
   await page.locator('.auto-default select.auto-choice').waitFor();
   const card = page.locator('.card.automation');

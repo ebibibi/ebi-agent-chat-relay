@@ -58,9 +58,12 @@ in your life, and check whether your days move toward it. A single task needs no
   [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort conversations under your goals,
   see the 7- and 30-day shares and spot goals that got none. **Review goals with AI** proposes
   what to focus on or drop this week. You decide.
-- **⚙️ Built-in schedules.** Open **Automation** to run the
+- **🗓 Schedules.** Give the AI work every morning, on chosen days or once: pick a template, or just
+  ask in a conversation. One screen shows what runs next, what failed and every result, one press from
+  its conversation. [How it works](docs/schedules.md).
+- **⚙️ Built-in checks.** Under **Schedules**, run the
   [goal consistency check](docs/routines.md) once or every day. It uses no model calls.
-  Operators can register trusted jobs; you can run, pause, review history and retry them.
+  Operators can register trusted jobs; you can run, pause and retry them.
   [Guide](docs/guide/automation.md#built-in-schedules-in-console).
 - **📣 Social destinations per network.** Choose one language or two in one post and add your own
   instructions for each network. [Guide](docs/guide/features.md#post-to-social-networks-from-quick-capture).

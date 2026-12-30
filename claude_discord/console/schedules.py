@@ -428,7 +428,9 @@ class ScheduleRoutes:
         return self._server.api.default_channel_id
 
     async def create(self, request: web.Request) -> web.Response:
-        """``{name, prompt, rule, item_id?, continue?, working_dir?, ai?, anonymize?, run_now?}``.
+        """``{name, prompt, rule}`` and optionally how it runs.
+
+        ``working_dir``, ``ai``, ``anonymize``, ``run_now``, ``paused`` (made, but switched off).
 
         ``item_id`` is the conversation the schedule was made from. With ``continue`` every run
         goes on in it; without, each run opens its own, and stays anonymized when it was.
@@ -449,6 +451,7 @@ class ScheduleRoutes:
             protect = _boolean(body, "anonymize")
             continues = _boolean(body, "continue")
             run_now = _boolean(body, "run_now")
+            paused = _boolean(body, "paused")
         except (ValueError, TurnAIError) as exc:
             return error_response(str(exc), 400)
         if continues and source is None:
@@ -472,6 +475,8 @@ class ScheduleRoutes:
         if task_id is None:
             return error_response("A schedule with this name already exists.", 409)
         logger.info("console: %s created scheduled task %d", self._who(request), task_id)
+        if paused:
+            await repo.set_enabled(task_id, enabled=False)
         if run_now:
             await self._start(task_id)
         return web.json_response({"id": task_id, "key": f"{SOURCE_TASK}:{task_id}"}, status=201)

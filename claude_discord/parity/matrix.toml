@@ -169,6 +169,14 @@ console = { status = "yes", via = "/console/api/schedules" }
 teams = { status = "yes", via = "the same scheduler; results through GET /api/tasks/{id}/runs" }
 
 [[capability]]
+id = "schedules-screen"
+title = "One screen for every schedule: create, edit, pause, run once, and results with their conversation"
+area = "automation"
+discord = { status = "gap", issue = 1838, reason = "Ask the agent in chat, or use /api/tasks; the screen is in the Console." }
+console = { status = "yes", via = "🗓 Schedules" }
+teams = { status = "gap", issue = 1838, reason = "Ask the agent in chat, or use /api/tasks; the screen is in the Console." }
+
+[[capability]]
 id = "scheduled-notification"
 title = "Scheduled notification (/api/schedule)"
 area = "automation"
@@ -269,7 +277,7 @@ id = "scheduled-routines"
 title = "Run, pause and retry registered routines and inspect run history"
 area = "automation"
 discord = { status = "gap", issue = 1838, reason = "The chat scheduler handles prompts. Routine controls require Console access." }
-console = { status = "yes", via = "Automation → Built-in schedules, including the goal check and optional Workspace delivery" }
+console = { status = "yes", via = "Schedules → Built-in checks, including the goal check and optional Workspace delivery" }
 teams = { status = "gap", issue = 1838, reason = "Routine controls and history require Console access." }
 
 [[capability]]

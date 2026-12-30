@@ -8,12 +8,12 @@ a job. The engine cannot deduplicate work started elsewhere.
 
 ## Check a goal without starting AI
 
-In **Automation → Built-in schedules**, choose **Goal consistency check → Run once**.
-Refresh, then expand **Run history**. **Pending review** means a completed Console
+In **🗓 Schedules → Built-in checks**, choose **Goal consistency check → Run once now**.
+The outcome appears under **Results**. **Needs a look** means a completed Console
 goal still has open work, or a connected Workspace tree has discrepancies.
 Inspect linked conversations in Goals and use the tree's discrepancy list if present.
 The check reads existing records. It never starts an agent or changes a goal.
-**Enable** repeats it every 24 hours. New installations leave it paused.
+**Resume** repeats it every 24 hours. New installations leave it paused.
 
 ## Add a custom check
 
@@ -47,8 +47,8 @@ if __name__ == "__main__":
     asyncio.run(main())
 ```
 
-Run `python launch.py`, sign in, open Automation and run Disk space once.
-Check its history before enabling the hourly timer. Reserve the IDs
+Run `python launch.py`, sign in, open Schedules and run Disk space once.
+Check its result before enabling the hourly timer. Reserve the IDs
 `goal-check` and `workspace-delivery` for Console features.
 
 ## Trust and scheduling

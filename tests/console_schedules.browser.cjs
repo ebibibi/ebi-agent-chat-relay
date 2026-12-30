@@ -1,0 +1,221 @@
+// 🗓 Schedules (#2751): a first schedule from a template, its result the next day, and the
+// conversation behind it, against a small stateful double of /console/api/schedules.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { launchBrowser } = require('./console_browser.cjs');
+const { routeConsole } = require('./console_static.cjs');
+
+const API = '/console/api/schedules';
+const LATER = '2031-05-05T09:00:00+09:00', RAN = '2031-05-04T09:00:00+09:00';
+const task = (id, name, more = {}) => ({ key: `task:${id}`, source: 'task', id, name, once: false, rule: { type: 'daily', time: '09:00' },
+  state: 'active', running: false, next_run_at: LATER, last_run: null, last_run_at: null, prompt: 'Do it', item_id: null,
+  working_dir: null, backend: null, model: null, attention: false, ...more });
+const ran = (key, name, status, more = {}) => ({ ref: `${key}-${status}`, schedule: key, source: key.split(':')[0], name, status, trigger: 'schedule',
+  started_at: RAN, finished_at: RAN, duration_seconds: 95, item_id: 't501', error: null, summary: null, attempt: null, ...more });
+
+async function open(t, { lang = 'en', width = 1280, schedules = [], runs = [], hash = '#schedules', refuse = {}, available = true } = {}) {
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
+  const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: width < 900, hasTouch: width < 900, timezoneId: 'Asia/Tokyo' });
+  page.setDefaultTimeout(5000);
+  const errors = [], writes = [], asked = [], db = { schedules, runs };
+  page.on('pageerror', (e) => errors.push(e.message));
+  t.after(() => assert.deepEqual(errors, []));
+  const item = { id: 't501', thread_id: '501', title: 'Morning digest', status: 'idle', bucket: 'idle', priority: 2, tags: [], last_activity_at: RAN };
+  await routeConsole(page, async (route, { request, url, pathname }) => {
+    const reply = (json, status = 200) => route.fulfill({ json, status });
+    if (pathname.startsWith(API)) {
+      const method = request.method(), rest = pathname.slice(API.length), body = method === 'GET' ? null : request.postDataJSON();
+      if (method !== 'GET') {
+        writes.push([method, rest, body]);
+        assert.equal(request.headers()['x-console-request'], '1');
+        if (refuse[method]) return reply({ error: refuse[method] }, 409);
+      }
+      const attention = db.schedules.filter((row) => row.attention).length;
+      if (rest === '/summary') return reply({ attention });
+      if (rest === '/preview') { asked.push(JSON.parse(url.searchParams.get('rule'))); return reply({ next_runs: [LATER] }); }
+      if (rest === '/runs') {
+        const bad = url.searchParams.get('status') === 'failed', only = url.searchParams.get('schedule');
+        const before = Number(url.searchParams.get('before') || 0);
+        const found = db.runs.filter((run) => (!bad || run.status !== 'success') && (!only || run.schedule === only)).slice(before);
+        return reply({ runs: found.slice(0, 20), next: found.length > 20 ? before + 20 : null });
+      }
+      if (rest === '/ack') { db.schedules = db.schedules.map((row) => row.key === body.schedule ? { ...row, attention: false } : row); return reply({ ok: true }); }
+      const id = Number(rest.split('/')[1]);
+      if (method === 'POST' && !rest) {
+        db.schedules = [...db.schedules, task(1, body.name, { rule: body.rule, prompt: body.prompt })];
+        if (body.run_now) db.runs = [ran('task:1', body.name, 'success', { trigger: 'manual', summary: 'Three stories today' })];
+        return reply({ id: 1, key: 'task:1' }, 201);
+      }
+      if (method === 'DELETE') db.schedules = db.schedules.filter((row) => row.id !== id);
+      if (method === 'PATCH') db.schedules = db.schedules.map((row) => row.id === id ? { ...row, ...body,
+        ...('enabled' in body ? { state: body.enabled ? 'active' : 'paused' } : {}) } : row);
+      if (method !== 'GET') return reply({ ok: true });
+      return reply({ available, schedules: db.schedules, attention, problems: [], finished_total: db.schedules.filter((r) => r.state === 'finished').length,
+        zone: { name: 'JST', offset_minutes: 540 }, now: RAN, backends: ['claude', 'codex'], can_anonymize: true });
+    }
+    if (pathname.endsWith('/board')) return reply({ items: [item], slots: {}, places: [] });
+    if (pathname.endsWith('/usage')) return reply({ now: 1, backends: [] });
+    if (pathname.endsWith('/messages')) return reply({ messages: [
+      { id: '1', author: 'You', is_bot: false, kind: 'human', content: 'Collect the open questions', created_at: RAN },
+      { id: '2', author: 'AI', is_bot: true, kind: 'agent', content: 'Here they are', created_at: RAN }] });
+    return reply({});
+  });
+  await page.goto(`http://console.test/?lang=${lang}${hash}`);
+  return { page, writes, asked, db, screen: page.locator('#page-schedules'), form: page.locator('.schedule-form') };
+}
+const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+  [...document.querySelectorAll('#page-schedules, .schedule-form')].every((el) => el.scrollWidth <= el.clientWidth));
+
+for (const [lang, width, words] of [
+  ['en', 1280, { nav: '🗓 Schedules', template: 'Morning news', attempt: 'Create and try it now', open: 'Open conversation', done: 'Finished' }],
+  ['ja', 390, { nav: '🗓 定期実行', template: '朝のニュースまとめ', attempt: '作成して、今すぐ1回試す', open: '会話を開く', done: '完了' }],
+]) test(`a first schedule from a template, then its result and conversation (${lang} ${width})`, async (t) => {
+  const { page, screen, form, writes, asked } = await open(t, { lang, width, hash: '#focus' });
+  if (width < 900) await page.locator('#nav-toggle').click();
+  const nav = page.locator('.nav-schedules');
+  assert.match(await nav.textContent(), new RegExp(words.nav));
+  await nav.click();
+  await screen.locator('.sch-template').first().waitFor();
+  assert.ok(await noSideScroll(page));
+  await screen.locator('.sch-template', { hasText: words.template }).click();
+  assert.equal(await form.locator('input[type=time]').inputValue(), '08:00');
+  await form.locator('.sf-preview:not(:empty)').waitFor();
+  assert.deepEqual(asked.at(-1), { type: 'weekdays', time: '08:00' });
+  assert.ok(await noSideScroll(page));
+  await form.getByRole('button', { name: words.attempt }).click();
+  await form.waitFor({ state: 'detached' });
+  const [method, path, body] = writes[0];
+  assert.deepEqual([method, path, body.run_now, body.rule], ['POST', '', true, { type: 'weekdays', time: '08:00' }]);
+  const result = screen.locator('.sch-results .sch-row');
+  assert.match(await result.textContent(), new RegExp(`${words.done}.*${words.template}.*Three stories today`));
+  await result.getByRole('button', { name: words.open }).click();
+  await page.locator('#msgs').getByText('Here they are').waitFor();
+  assert.match(page.url(), /#schedules\/t501$/);
+});
+
+test('failures are counted in the menu until they are checked', async (t) => {
+  const key = 'task:7', bad = ran(key, 'Backup check', 'failed', { error: 'The model is not available' });
+  const { page, screen, writes } = await open(t, { hash: '#focus',
+    schedules: [task(7, 'Backup check', { attention: true, last_run: bad })], runs: [bad, ran(key, 'Backup check', 'success')] });
+  const count = page.locator('.nav-schedules .count');
+  await page.waitForFunction(() => document.querySelector('.nav-schedules .count').textContent === '1');
+  await page.locator('.nav-schedules').click();
+  const card = screen.locator('.sch-attention');
+  assert.match(await card.textContent(), /1 failure to check.*Backup check.*The model is not available/);
+  await screen.getByRole('button', { name: 'Failures only' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('.sch-results .sch-row').length === 1);
+  await card.getByRole('button', { name: 'Checked' }).click();
+  await card.waitFor({ state: 'detached' });
+  assert.deepEqual(writes, [['POST', '/ack', { schedule: key, ref: bad.ref }]]);
+  assert.equal(await count.textContent(), '');
+});
+
+test('edit, pause, resume, run once and delete by keyboard', async (t) => {
+  const { page, screen, form, writes } = await open(t, { schedules: [task(3, 'Weekly review')] });
+  const press = async (locator, key = 'Enter') => { await locator.focus(); await page.keyboard.press(key); };
+  const button = (name) => screen.getByRole('button', { name: `${name}: Weekly review` });
+  await press(button('Pause'));
+  await button('Resume').waitFor();
+  assert.match(await screen.locator('.sch-row').first().textContent(), /Paused/);
+  await press(button('Resume'));
+  await button('Pause').waitFor();
+  await press(button('Run once now'));
+  await page.waitForFunction(() => !document.querySelector('[data-k="run-task:3"]').ariaDisabled);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.k), 'run-task:3', 'a redraw keeps the focus');
+  await press(button('Edit'));
+  await form.locator('h2').waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.value), 'Weekly review');
+  await form.locator('textarea').fill('Only this week');
+  await press(form.getByRole('button', { name: 'Save' }));
+  await form.waitFor({ state: 'detached' });
+  await press(button('Edit'));
+  await form.getByRole('radio', { name: 'Chosen days' }).check();
+  await form.getByRole('checkbox', { name: 'Fri' }).check();
+  await press(form.getByRole('button', { name: 'Save' }));
+  await form.waitFor({ state: 'detached' });
+  page.on('dialog', (dialog) => dialog.accept());
+  await press(button('Edit'));
+  await press(form.getByRole('button', { name: 'Delete' }));
+  await screen.locator('.sch-welcome').waitFor();
+  assert.deepEqual(writes.map(([method, path]) => `${method} ${path}`),
+    ['PATCH /3', 'PATCH /3', 'POST /3/run', 'PATCH /3', 'PATCH /3', 'DELETE /3']);
+  assert.equal('rule' in writes[3][2], false, 'a new text does not move the next run');
+  assert.deepEqual(writes[4][2].rule, { type: 'weekly', time: '09:00', weekdays: ['mon', 'fri'] });
+});
+
+test('a refused schedule keeps what was typed, and closing asks first', async (t) => {
+  const { page, screen, form } = await open(t, { lang: 'ja', refuse: { POST: 'A schedule with this name already exists.' } });
+  await screen.locator('[data-k=create]').click();
+  await form.locator('input[type=text]').first().fill('朝の確認');
+  await form.locator('textarea').fill('確認して');
+  await form.getByRole('button', { name: '作成する' }).click();
+  assert.match(await form.getByRole('alert').textContent(), /同じ名前の予定がもうあります/);
+  assert.equal(await form.locator('textarea').inputValue(), '確認して');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.keyboard.press('Escape');
+  assert.equal(await form.count(), 1);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.keyboard.press('Escape');
+  await form.waitFor({ state: 'detached' });
+});
+
+test('a conversation becomes a schedule', async (t) => {
+  const { page, form, writes } = await open(t, { hash: '#idle/t501' });
+  await page.locator('#msgs').getByText('Here they are').waitFor();
+  await page.locator('.d-more').click();
+  await page.locator('.make-schedule').click();
+  assert.equal(await form.locator('input[type=text]').first().inputValue(), 'Morning digest');
+  assert.equal(await form.locator('textarea').inputValue(), 'Collect the open questions');
+  await form.getByRole('radio', { name: 'Continue this conversation' }).check();
+  await form.getByRole('button', { name: 'Create', exact: true }).click();
+  await page.locator('#page-schedules .sch-row').first().waitFor();
+  assert.deepEqual([writes[0][2].item_id, writes[0][2].continue, writes[0][2].run_now], ['t501', true, false]);
+});
+
+test('one-time work and other timers are kept apart, and nothing unknown looks fine', async (t) => {
+  const job = { ...task('nightly', 'Nightly export'), key: 'job:nightly', source: 'job', rule: { type: 'external', text: [] }, next_run_at: null };
+  const check = { ...task('goal-check', 'Goal consistency check'), key: 'routine:goal-check', source: 'routine', state: 'paused',
+    rule: { type: 'hours', hours: 24 }, next_run_at: null };
+  const over = task(9, 'wakeup-thread-501', { once: true, state: 'finished', item_id: 't501', rule: { type: 'once', at: RAN }, next_run_at: null });
+  const { screen } = await open(t, { schedules: [task(1, 'Daily'), over, job, check] });
+  const group = (name) => screen.locator('details', { has: screen.page().getByRole('heading', { name, exact: false }) });
+  assert.equal(await group('Repeating (1)').locator('.sch-row').count(), 1);
+  assert.equal(await group('Finished one-time work (1)').getAttribute('open'), null);
+  assert.match(await group('Finished one-time work (1)').textContent(), /Continues “Morning digest”/);
+  const row = group('Jobs of the external scheduler').locator('.sch-row');
+  assert.match(await row.textContent(), /Timed by its own scheduler.*Next run unknown.*Last run unknown/);
+  assert.equal(await row.getByRole('button').count(), 0);
+  assert.equal(await group('Built-in checks').getAttribute('open'), null);
+});
+
+test('older results load on request and stay after a refresh', async (t) => {
+  const many = Array.from({ length: 25 }, (_, n) => ran('task:1', `Run ${n}`, 'success',
+    { ref: String(n), started_at: new Date(Date.parse(RAN) - n * 36e5).toISOString() }));
+  const { page, screen } = await open(t, { schedules: [task(1, 'Daily')], runs: many });
+  await screen.getByRole('button', { name: 'Show more' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('.sch-results .sch-row').length === 25);
+  await page.evaluate(() => window.ConsoleSchedules.load());
+  assert.equal(await screen.locator('.sch-results .sch-row').count(), 25);
+  assert.equal(await screen.getByRole('button', { name: 'Show more' }).count(), 0);
+});
+
+test('a relay without the scheduler says so', async (t) => {
+  const { screen } = await open(t, { available: false });
+  await screen.getByText('The scheduler is not running here').waitFor();
+  assert.equal(await screen.locator('[data-k=create], .sch-template').count(), 0);
+});
+
+for (const width of [1280, 390]) test(`the screen and the form pass accessibility checks at ${width}`, async (t) => {
+  const bad = ran('task:7', 'Backup check', 'failed', { error: 'Offline' });
+  const { page, screen, form } = await open(t, { width, schedules: [task(7, 'Backup check', { attention: true, last_run: bad })], runs: [bad] });
+  await screen.locator('.sch-attention').waitFor();
+  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+  const check = async (root) => assert.deepEqual(await page.evaluate(async (css) => (await axe.run(css)).violations
+    .map((rule) => [rule.id, rule.nodes.map((node) => node.target)]), root), []);
+  await check('#page-schedules');
+  await screen.locator('[data-k=create]').click();
+  await form.locator('.sf-preview:not(:empty)').waitFor();
+  await check('.schedule-form');
+  const radio = await form.locator('.sf-choice input').first().boundingBox();
+  assert.ok(radio.width <= 20 && radio.height <= 20, 'the choice is the button, not a giant radio');
+});

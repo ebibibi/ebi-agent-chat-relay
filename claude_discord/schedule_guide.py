@@ -26,7 +26,8 @@ def build_schedule_section(thread_key: int, frontend: str) -> str:
         "`anchor_time` and `interval_seconds`. Each run opens a new conversation that knows "
         "nothing of this one, so the prompt must say everything, including what to report; "
         f'to continue here instead, add `"thread_id": {thread_key}`. '
-        "The answer has `next_run`: tell the user the title and when it runs next. "
+        "The answer has `next_run`: tell the user the title and when it runs next, and that "
+        "they can change, pause or check it under [🗓 Schedules](/#schedules) in the Console. "
         "List: `GET /api/tasks`; results: `GET /api/tasks/<id>/runs`; change: "
         "`PATCH /api/tasks/<id>` (always with `from_thread`); remove: `DELETE /api/tasks/<id>`. "
         "Register one only when the user asked for it. To wait for a job to finish, "

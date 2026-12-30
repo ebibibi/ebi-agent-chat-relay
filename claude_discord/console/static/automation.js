@@ -1,8 +1,8 @@
-// Which AI each automation job runs on (ADR-0027). Opened from the nav ("⚙️ Automation"):
+// Which AI each automation job runs on (ADR-0027). Opened from 🗓 Schedules (schedules.js):
 // every job the scheduler lists, with "use the default", "follow the master" (the AI you use
 // interactively), or a fixed backend with an optional model and effort, plus the AI its last
 // run actually got. Saving replaces the whole policy; the server refuses it if any row is
-// invalid and names the row. Loaded before app.js, which puts nav() in the nav.
+// invalid and names the row. Loaded before app.js.
 "use strict";
 
 window.ConsoleAutomation = (() => {
@@ -246,10 +246,5 @@ window.ConsoleAutomation = (() => {
       h("div", { class: "auth-actions" }, h("button", { class: "btn primary", type: "button", text: t.save, onclick: save }))].filter(Boolean));
   }
 
-  function nav() {
-    return h("button", { class: "nav-automation", type: "button", text: L().nav,
-      onclick: (e) => { e.stopPropagation(); show(); } });
-  }
-
-  return { nav, show };
+  return { show };
 })();

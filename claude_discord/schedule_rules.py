@@ -146,7 +146,7 @@ def parse_rule(raw: object, *, now: float | None = None) -> Timing:
     if kind in (RULE_DAILY, RULE_WEEKDAYS, RULE_WEEKLY):
         hour, minute = parse_time(raw.get("time"))
         if kind == RULE_WEEKLY:
-            if raw.get("weekdays") is None:
+            if raw.get("weekdays") in (None, []):
                 raise RuleError("choose at least one weekday")
             days = parse_weekdays(raw["weekdays"])
         else:

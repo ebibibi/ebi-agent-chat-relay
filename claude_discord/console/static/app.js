@@ -154,7 +154,7 @@ const VIEWS = [
 ];
 // A built-in list, or a saved view (views.js) — known once the first board arrives.
 const isViewKey = (key) => VIEWS.some((v) => v.key === key && (!v.when || v.when())) || window.ConsoleViews.isKey(key) ||
-  key === window.ConsoleSecretary.VIEW || window.ConsoleBoards.isKey(key);
+  key === window.ConsoleSecretary.VIEW || key === window.ConsoleSchedules.VIEW || window.ConsoleBoards.isKey(key);
 const VIEW_KEYS = { f: "focus", o: "goals", i: "me", c: "candidate", a: "ai", u: "recent", t: "tree", w: "todo", d: "done" };
 
 const state = {
@@ -523,6 +523,7 @@ function matches(item) {
 // their usual place so nothing is listed twice — except in the tree, whose shape needs them.
 const isPinned = (i) => Boolean(i.pinned_at) && i.bucket !== "done";
 function visibleRows() {
+  if (window.ConsoleSchedules.active()) return [];
   if (state.view === window.ConsoleSecretary.VIEW) return window.ConsoleSecretary.rows();
   if (window.ConsoleBoards.active()) return []; // a board page draws itself (pageboard.js)
   const ungrouped = ungroupedRows();
@@ -738,7 +739,7 @@ function renderNav() {
   const nav = $("nav-views");
   nav.replaceChildren(...[
     // Goals, the secretary's decisions, then Focus (#1826): decide first, then do.
-    ...VIEWS.filter((v) => !v.when || v.when()).flatMap((v) => [v.key === "focus" ? window.ConsoleSecretary.nav() : null,
+    ...VIEWS.filter((v) => !v.when || v.when()).flatMap((v) => [v.key === "focus" ? window.ConsoleSecretary.nav() : v.sep ? window.ConsoleSchedules.nav() : null,
       v.sep ? h("div", { class: "sep" }) : h("button", {
       class: state.view === v.key ? "active" : "",
       "aria-current": state.view === v.key ? "page" : null,
@@ -761,7 +762,6 @@ function renderNav() {
     window.ConsoleBackend.childNav(),
     window.ConsoleBackend.parentNav ? window.ConsoleBackend.parentNav() : null,
     window.ConsoleFollowup ? window.ConsoleFollowup.nav() : null,
-    window.ConsoleAutomation ? window.ConsoleAutomation.nav() : null,
     window.ConsoleNotify ? h("button", { class: "nav-notify" + (window.ConsoleNotify.isOn() ? " on" : ""),
       onclick: () => window.ConsoleNotify.toggle() },
       h("span", { text: window.ConsoleNotify.isOn() ? T.notify_on : T.notify_off })) : null,
@@ -777,7 +777,7 @@ function renderNav() {
     window.ConsoleAbout ? window.ConsoleAbout.nav() : null,
   ].filter(Boolean));
   $("view-title").textContent = window.ConsoleViews.title() ||
-    (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]) || window.ConsoleBoards.title();
+    (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]) || window.ConsoleSchedules.title() || window.ConsoleBoards.title();
   // The count of what waits elsewhere stays out of a goal session's title too (zen.js).
   const hot = window.ConsoleZen.active() === "goals" ? 0 : counts.me || 0;
   // A popped-out window is titled after its thread (solo.js).
@@ -812,8 +812,9 @@ function renderList() {
   const rows = mobileRecentRows(visibleRows());
   window.ConsoleBulk?.sync(rows);
   document.querySelector(".list-pane").classList.toggle("secretary-view", state.view === window.ConsoleSecretary.VIEW);
-  document.querySelector(".list-pane").classList.toggle("board-view", window.ConsoleBoards.active());
+  document.querySelector(".list-pane").classList.toggle("board-view", window.ConsoleBoards.active() || window.ConsoleSchedules.active());
   window.ConsoleBoards.paint();
+  window.ConsoleSchedules.paint();
   const list = $("list");
   // A checkbox, disclosure or title can cause its own row to be rebuilt. Keep keyboard
   // focus on that occurrence of the thread, even when the order changes.
@@ -861,7 +862,7 @@ function renderList() {
   const empty = $("empty");
   empty.hidden = rows.some((r) => r.item) || Boolean(list.querySelector(".ws-focus, .ws-focus-plan")) ||
     state.view === window.ConsoleSecretary.VIEW ||
-    window.ConsoleBoards.active();
+    window.ConsoleSchedules.active() || window.ConsoleBoards.active();
   empty.textContent = T.empty;
   const restored = anchor && [...list.querySelectorAll('.row')].find((row) => row.dataset.itemId === anchor.dataset.itemId && row.dataset.occurrence === anchor.dataset.occurrence);
   list.scrollTop = restored
@@ -1131,6 +1132,7 @@ function drawerParts(item) {
   const actions = [];
   if (item.thread_id) actions.push(h("button", { class: "btn share-board", type: "button",
     text: LANG === "ja" ? "一覧をAIに1回共有" : "Share list with AI once", onclick: () => shareBoard(item) }));
+  actions.push(window.ConsoleSchedules.threadButton(item));
   if (item.url) actions.push(h("a", { class: "btn", href: item.url, target: "_blank", rel: "noopener", text: T.open_chat }));
   return [
     h("div", { class: "controls" },

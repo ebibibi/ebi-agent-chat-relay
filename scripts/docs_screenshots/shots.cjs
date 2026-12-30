@@ -92,7 +92,8 @@ async function standalone() {
   await shotPage('goals-console-linked', 520);
 
   // Automation: the built-in goal check, run once.
-  await page.locator('.nav-automation').first().click();
+  await page.locator('.nav-schedules').click();
+  await page.locator('.nav-automation').click();
   const job = page.locator('.auto-routines [data-id="goal-check"]');
   await job.getByRole('button', { name: T('Run once', '1回実行') }).click();
   await page.waitForFunction(async () => {
@@ -100,7 +101,8 @@ async function standalone() {
     return (await r.json()).routines[0].history[0]?.status === 'success';
   });
   await visit('goals');
-  await page.locator('.nav-automation').first().click();
+  await page.locator('.nav-schedules').click();
+  await page.locator('.nav-automation').click();
   await page.waitForTimeout(1500);
   await shotPage('automation');
 

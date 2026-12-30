@@ -803,9 +803,15 @@ view, `?` help. Clearing **Single-key shortcuts** in the menu turns off the lett
 and `?` keys (see [Views](#views)). URLs carry the view and the open item (`/#me/t1234`), so a
 link can point at a single item.
 
+## Schedules
+
+**🗓 Schedules** lists what runs by itself: what is next, every schedule, and the results of all of
+them with a link to each conversation. Create, edit, pause, resume, run once or delete work for the
+AI there. A number in the menu counts failures nobody has checked. See [Schedules](schedules.md).
+
 ## Automation AI
 
-Open **⚙️ Automation**. Under **Built-in schedules**, try **Goal consistency check**
+Open **🗓 Schedules → ⚙️ AI for external jobs, and check details**. Under **Built-in schedules**, try **Goal consistency check**
 once, inspect **Run history** and optionally enable the daily schedule. See
 [registering trusted jobs](routines.md) and [optional Workspace delivery](workspace-delivery.md).
 

@@ -1,8 +1,23 @@
 # Schedules
 
+![The Schedules screen: a failure to check, what runs next, the schedules and their results](images/schedules/schedules.png)
+
 Work that starts by itself: a news summary every morning, a review of open issues on Mondays, a
 follow-up tomorrow at nine. Each run is a normal conversation, so you can read what happened and
 carry on from there.
+
+## Make your first one
+
+1. Open **🗓 Schedules** in the menu.
+2. Pick a template, such as **Morning news**, and change the text to what you want.
+3. Press **Create and try it now**. The result appears under **Results** when the run ends; press
+   **Open conversation** to read it and ask for more.
+
+It then runs at its time as long as the relay is running. A time that passed while the relay was off
+runs once, when it starts again.
+
+From a conversation that went well, choose **▾ Details → 🗓 Make this a schedule**. Its title and your
+first message are filled in. Each run can open a new conversation or continue that one.
 
 ## Ask for one
 
@@ -27,6 +42,31 @@ time starts or ends.
 **One-time work runs once.** It is used up when it starts, so a run that fails, cannot open its
 conversation or is cut off by a restart is not repeated by accident. Run it by hand, or give it a
 new date.
+
+### On the screen
+
+- A number beside **🗓 Schedules** counts the schedules whose last run failed and nobody checked.
+  They are at the top of the screen, with **Run again** and **Checked**.
+- **Run once now** also works while a schedule is paused, and does not move its regular time.
+- **Resume** continues from the next regular time; it does not catch up.
+- One-time work is listed apart from what repeats. Once over, it folds away; the latest 20 stay
+  in the list, and their results under **Results**. **Choose a new date** makes one run again.
+- Agents book their own follow-ups as one-time work. They are named after the conversation they
+  continue.
+- **AI for external jobs, and check details** at the bottom opens the
+  [per-job AI choice](console.md#automation-ai) and the settings of the built-in checks.
+
+### Rules
+
+The Console's API and the [demo scenarios](demo.md) write a rule like this:
+
+| Rule | Runs |
+| --- | --- |
+| `{"type": "daily", "time": "09:00"}` | Every day |
+| `{"type": "weekdays", "time": "09:00"}` | Monday to Friday |
+| `{"type": "weekly", "time": "09:00", "weekdays": ["mon", "thu"]}` | On those days |
+| `{"type": "hours", "hours": 6}` | Every 6 hours, up to 168 |
+| `{"type": "once", "at": "2030-05-04T09:00"}` | Once; without an offset, in the relay's time zone |
 
 ## Results
 

@@ -297,6 +297,11 @@ async def test_a_schedule_that_makes_no_sense_is_refused(env, body):
     assert await env.tasks.get_all() == []
 
 
+async def test_a_schedule_can_be_made_paused(env):
+    created = await create(env, paused=True)
+    assert (await one(env, created["key"]))["state"] == "paused"
+
+
 async def test_a_taken_name_is_refused_when_creating_and_renaming(env):
     await create(env)
     await create(env, 409)

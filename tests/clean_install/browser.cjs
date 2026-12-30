@@ -131,7 +131,8 @@ async function newestFeatures() {
   await check('routines start paused, run once and can be enabled', async () => {
     const before = (await api('/automation/routines')).body.routines;
     assert.ok(before.length && before.every(job => !job.enabled));
-    await page.locator('.nav-automation').first().click();
+    await page.locator('.nav-schedules').click();
+    await page.locator('.nav-automation').click();
     const job = page.locator('.auto-routines [data-id="goal-check"]');
     await job.getByRole('button', {name: 'Run once'}).click();
     await page.waitForFunction(async () => {
