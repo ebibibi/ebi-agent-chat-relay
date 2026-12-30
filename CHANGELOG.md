@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-27
+Last updated: 2026-12-30
 
 All notable changes to this project will be documented in this file.
 
@@ -9,13 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
 ### Added
 
-- **Results of scheduled AI tasks**: every run is recorded with its status, duration and
-  conversation, and `GET /api/tasks/{id}/runs` lists them. `/api/tasks` also accepts `weekdays` and
-  `run_at` (once, at a date and time), and `channel_id` is optional. Agents are now told how to
-  register a schedule when you ask for one. An external scheduler can report its jobs' next run and
-  results. See [Schedules](docs/schedules.md) (#2751).
 - **Settings in the Console's menu**: the entries that are set once and rarely touched fold under one
   **⚙️ Settings** entry at the bottom of the menu, so the views fit without scrolling. Inside, the
   AIs come first (the default AI, then the child AI) with the running limit (− / +), then parent
@@ -25,7 +21,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by default and remembered per browser. **List updates** now says its state (**on** / **paused**),
   and a folded Settings entry shows ⏸ while the list is paused and 🧪 On while a development preview
   is on. Contributed by @hanaseleb (#2727, #2704).
-- **Pause list updates**, in the Console's menu, keeps the list from reordering while you
+
+### Fixed
+
+- **On a phone, a decision card's answer field stays in sight with the keyboard up.** The thread's
+  head, family list, notes and composer filled the visible height, so the conversation and the
+  card's field in it shrank to nothing. They now step aside while the field is typed in, and the
+  card's own buttons keep the focus so a tap lands. Contributed by @hanaseleb (#2731, #2730).
+- **On a phone, the note field under a decision card's opened detail no longer touches the buttons.**
+  Contributed by @hanaseleb (#2723).
+- **A note typed on a decision card is the value a choice asks for.** Typing in the note field and
+  then tapping a choice that asks for text or a number opened a second field for the same text.
+  One tap now sends the note as that value; date and time choices, and a number choice whose note
+  is not a number, still open their field. Contributed by @hanaseleb (#2733, #2732).
+- **A decision card's own buttons work while its note field has the focus.** In Safari, tapping
+  **✏️ Another answer**, a choice marked ✎ or **More ▾** after typing in (or just tapping) the
+  card's note field showed nothing: the card was kept as it was to protect the field being typed in.
+  The tap now releases that field first, and the note's text stays.
+  Contributed by @hanaseleb (#2755, #2754).
+
+## [6.2.0] - 2026-12-30
+
+The main addition is anonymized conversations with Codex. See the
+[release notes](docs/releases/v6.2.0.md) for limits, upgrade and rollback. This version also collects
+the changes of the 6.1.x releases.
+
+### Added
+
+- **Anonymized conversations with Codex**: anonymization now covers Codex as well as Claude Code. It
+  uses your ordinary ChatGPT sign-in; no API key is needed. Files, command output and program calls
+  are covered, and real names are put back in the answer. Images, subagents, plugins and other
+  connections are off in these conversations. See [Codex](docs/anonymization.md#codex) (#2597).
+- **Results of scheduled AI tasks**: every run is recorded with its status, duration and
+  conversation, and `GET /api/tasks/{id}/runs` lists them. `/api/tasks` also accepts `weekdays` and
+  `run_at` (once, at a date and time), and `channel_id` is optional. Agents are now told how to
+  register a schedule when you ask for one. An external scheduler can report its jobs' next run and
+  results. See [Schedules](docs/schedules.md) (#2751).
+- **Pause list updates**, at the top of the Console's menu, keeps the list from reordering while you
   read it. A notice says when changes are waiting, and the open conversation still receives messages.
   It is off by default and applies to one tab until it is reloaded.
   Contributed by @hanaseleb (#2681, #2659).
@@ -57,16 +89,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **On a phone, a decision card's answer field stays in sight with the keyboard up.** The thread's
-  head, family list, notes and composer filled the visible height, so the conversation and the
-  card's field in it shrank to nothing. They now step aside while the field is typed in, and the
-  card's own buttons keep the focus so a tap lands. Contributed by @hanaseleb (#2731, #2730).
-- **On a phone, the note field under a decision card's opened detail no longer touches the buttons.**
-  Contributed by @hanaseleb (#2723).
-- **A note typed on a decision card is the value a choice asks for.** Typing in the note field and
-  then tapping a choice that asks for text or a number opened a second field for the same text.
-  One tap now sends the note as that value; date and time choices, and a number choice whose note
-  is not a number, still open their field. Contributed by @hanaseleb (#2733, #2732).
 - **A one-time task no longer runs again after a failure.** When its run failed or its conversation
   could not be opened, it stayed on and repeated a day later. It is now used up when it starts,
   also when a restart cuts it off (#2764).
@@ -76,11 +98,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reported `決裁は` together with a name the table already had, the whole phrase got an alias of its
   own, so the model saw one more person. The name now keeps its alias and `決裁は` stays readable.
   Contributed by @ivan-magda (#2734, #2598).
-- **A decision card's own buttons work while its note field has the focus.** In Safari, tapping
-  **✏️ Another answer**, a choice marked ✎ or **More ▾** after typing in (or just tapping) the
-  card's note field showed nothing: the card was kept as it was to protect the field being typed in.
-  The tap now releases that field first, and the note's text stays.
-  Contributed by @hanaseleb (#2755, #2754).
 - **The Console bearer token no longer reaches the agents.** A relay with `CCDB_CONSOLE_TOKEN` set
   passed it on in the environment of every CLI it started, so an agent could act in the Console as
   a signed-in person. It is now removed like the relay's other credentials.

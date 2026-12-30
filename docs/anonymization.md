@@ -381,7 +381,7 @@ stopped, and the message says that names may have been sent.
 | Images and PDF files | Refused in a message. Read by the agent: the model gets a note instead |
 | Reasoning from before anonymization was on | Left out of the request |
 | Tools that run at the provider | The request is refused |
-| Codex, pi, Antigravity, AG-UI and local backends | The turn is refused |
+| pi, Antigravity, AG-UI and local backends | The turn is refused |
 | Container, `bwrap`, `native` and `ssh` execution, `CCDB_AGENT_USER` | The turn is refused |
 | Bedrock, Vertex, Foundry | The turn is refused |
 | Endpoint, proxy or telemetry set by managed or project settings | The turn is refused |
@@ -389,9 +389,26 @@ stopped, and the message says that names may have been sent.
 An endpoint in your own `~/.claude/settings.json` or in `ANTHROPIC_BASE_URL` is used, behind the
 relay, if it is reached over HTTPS or on this computer.
 
-**Codex.** codex-cli 0.180.0 did work with its endpoint replaced and a ChatGPT login. But its
-requests use another format, with the arguments of a tool as program text and with metadata of the
-turn in headers. The relay does not rewrite those, so Codex is refused rather than half covered.
+### Codex
+
+Codex works with its ordinary ChatGPT sign-in (`codex login`). No API key is needed and nothing is
+billed separately: it uses your plan like any other Codex turn. The relay passes the sign-in of the
+CLI on to `chatgpt.com` and does not store it. Text conversations on the default connection are
+covered, in the host execution environment. The turn is refused with an API key sign-in, another
+connection, an image in the message, or Codex settings in the project's `.codex/config.toml` or in
+`/etc/codex`.
+
+- The relay builds each request from the fields it knows and refuses any other, so a Codex update
+  can stop anonymized turns until ccdb follows. Tested with codex-cli 0.180.0.
+- Metadata of the turn, such as the working directory and the installation, is left out. The random
+  session identifiers stay: without them the provider does not find its prompt cache.
+- The model is offered only the tools that run on this computer: programs, commands and patches.
+  Subagents, plugins, apps, hooks, web search and Codex memories are off.
+- Your own `~/.codex/config.toml` is ignored for these turns. `AGENTS.md` and skills are read, and
+  anonymized. Long ones make the first turn slow, because the detector reads them once.
+- Turns run with `codex exec`, also when `CCDB_CODEX_TRANSPORT=app-server` is set.
+- Codex keeps its history with real names in `CODEX_HOME`, as always. Memories are off so that a
+  later conversation without anonymization does not summarise it.
 
 ## What it costs
 
