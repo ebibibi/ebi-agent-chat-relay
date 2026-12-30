@@ -596,7 +596,7 @@ allowlist を設定します。利用者は `/sandbox` で、**その allowlist 
 
 ### 匿名化した会話 — 名前を手元のコンピューターから出さない
 
-顧客の資料を Claude Code で扱う間、手元のコンピューターで動くリレーが、モデルへ送られるすべての内容から見つけた名前を置き換えます。エージェントが読むファイル、コマンドの出力、ツールの引数も対象です。答えでは実名に戻ります。デフォルトではオフです。
+顧客の資料を Claude Code または Codex で扱う間、手元のコンピューターで動くリレーが、モデルへ送られるすべての内容から見つけた名前を置き換えます。エージェントが読むファイル、コマンドの出力、ツールの引数も対象です。答えでは実名に戻ります。デフォルトではオフです。
 
 ```bash
 ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
@@ -605,7 +605,7 @@ ccdb anonymize status    # can it run here, and if not, why
 
 その後、Console でコンテキストまたはプロジェクトを **オン** にするか、1 つの会話で `/anonymize on` と入力します（Discord・Teams・Console）。`/anonymize` だけを入力すると、状態と理由を表示します。動かせないときは何も送りません。
 
-検出は名前を見落とすことがあるため、知っている名前は[辞書](../../anonymization.md#give-it-a-dictionary)に追加してください。この会話には `claude` バックエンドと `host` 実行環境が必要で、画像、PDF ファイル、Web 検索、MCP サーバーは使えません。ガイド: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · 制限: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1)。
+検出は名前を見落とすことがあるため、知っている名前は[辞書](../../anonymization.md#give-it-a-dictionary)に追加してください。この会話には、`claude` バックエンドまたは [ChatGPT のログイン](../../anonymization.md#codex)で使う `codex` バックエンドと、`host` 実行環境が必要です。画像、PDF ファイル、Web 検索、MCP サーバーは使えません。ガイド: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · 制限: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1)。
 
 ---
 

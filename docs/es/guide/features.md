@@ -568,7 +568,7 @@ El operador define el valor predeterminado y una lista de modos permitidos en el
 
 ### Conversaciones anonimizadas — Los nombres se quedan en tu ordenador
 
-Trabaja con los documentos de un cliente en Claude Code mientras un relay en tu ordenador sustituye los nombres que encuentra en todo lo que se envía al modelo, incluidos los archivos que lee el agente, la salida de los comandos y los argumentos de las herramientas. Los nombres reales se restauran en la respuesta. Está desactivado por defecto.
+Trabaja con los documentos de un cliente en Claude Code o Codex mientras un relay en tu ordenador sustituye los nombres que encuentra en todo lo que se envía al modelo, incluidos los archivos que lee el agente, la salida de los comandos y los argumentos de las herramientas. Los nombres reales se restauran en la respuesta. Está desactivado por defecto.
 
 ```bash
 ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
@@ -577,7 +577,7 @@ ccdb anonymize status    # can it run here, and if not, why
 
 Después, pon un contexto o proyecto en **On** en la Console, o escribe `/anonymize on` en una conversación (Discord, Teams o la Console). `/anonymize` sin argumentos muestra el estado y el motivo. Si no puede funcionar, no se envía nada.
 
-La detección puede pasar por alto algún nombre, así que añade los que conozcas al [diccionario](../../anonymization.md#give-it-a-dictionary). Estas conversaciones necesitan el backend `claude` y el entorno de ejecución `host`, y no admiten imágenes, archivos PDF, búsqueda web ni servidores MCP. Guía: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · límites: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
+La detección puede pasar por alto algún nombre, así que añade los que conozcas al [diccionario](../../anonymization.md#give-it-a-dictionary). Estas conversaciones necesitan el backend `claude`, o `codex` con su [inicio de sesión de ChatGPT](../../anonymization.md#codex), y el entorno de ejecución `host`, y no admiten imágenes, archivos PDF, búsqueda web ni servidores MCP. Guía: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · límites: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

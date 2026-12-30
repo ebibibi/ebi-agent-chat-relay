@@ -136,7 +136,7 @@
 - **pi 后端**（可选） — `/backend pi` 运行 [pi](https://github.com/earendil-works/pi) CLI，通过一个代理统一接入 Anthropic、OpenAI、Google、GitHub Copilot 和兼容 OpenAI 的本地服务器。pi 非交互模式没有沙箱或审批循环，因此部署环境设置 `CCDB_PI_ALLOW_UNSANDBOXED=1` 前 ccdb 拒绝运行本轮（绝不能按线程设置，否则任意 Discord 用户都能自行授权）。默认拒绝项目内 `.pi/` 的设置、技能和扩展，除非设置 `CCDB_PI_APPROVE_PROJECT=1`。见 [docs/pi-backend.md](../../pi-backend.md)
 - **`/ask` — 显式升级求助**（可选） — 向强大的外部模型发送一个匿名、自足的问题，不带项目上下文、文件或工具，再在答复中还原真实名称。工具使用空的*允许*列表（`--tools ""`），避免 CLI 每增加工具都要重写拒绝列表，每次启动前验证隔离。本地评判模型先检查替换是否掩盖问题主体，若是则暂停发送（问“`org-002` 的优缺点”匿名得很彻底却无法回答，可用 `force: true` 覆盖）。见 [docs/escalation.md](../../escalation.md)
 - **匿名化网关**（可选） — 在提示送达 Claude 或 Codex 前以稳定别名替换可识别组织的词，答复中再还原。本地模型检查遗漏，默认发现遗漏即阻止发送。设置 `CCDB_ANONYMIZE_POLICY=adopt` 则为报告的词生成别名写入映射表并发送，避免新客户名称阻塞命令直到有人手改规则文件。编写规则文件前关闭。见 [docs/anonymization.md](../../anonymization.md)
-- **匿名化对话**（可选） — 本地中继替换 Claude Code 发送的所有内容中的名称，包括文件、命令输出和工具参数，并在答复中还原。运行 `ccdb anonymize install` 后在 CPU 上查找名称，无法保护的内容会被拒绝。可在 Console 中按上下文或项目开启，或用 `/anonymize on` 为单个对话开启。见 [docs/anonymize-contexts.md](../../anonymize-contexts.md) 和 [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation)
+- **匿名化对话**（可选） — 本地中继替换 Claude Code 或使用 [ChatGPT 登录](../../anonymization.md#codex)的 Codex 发往模型的所有内容中的名称，包括文件、命令输出和工具参数，并在答复中还原。运行 `ccdb anonymize install` 后在 CPU 上查找名称，无法保护的内容会被拒绝。可在 Console 中按上下文或项目开启，或用 `/anonymize on` 为单个对话开启。见 [docs/anonymize-contexts.md](../../anonymize-contexts.md) 和 [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation)
 
 ---
 

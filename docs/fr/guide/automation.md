@@ -146,7 +146,7 @@ curl -X POST http://localhost:8080/api/tasks \
 
 ### Anonymiser une tâche
 
-Envoyez `"anonymize": true` lors de l’enregistrement d’une tâche pour que ses conversations soient [anonymisées](../../anonymize-contexts.md). La valeur doit être un booléen ; toute autre valeur renvoie `400`. L’omettre ne désactive pas l’anonymisation lorsqu’un contexte ou le réglage par défaut l’active. `PATCH` ignore `anonymize` : pour modifier cette valeur, supprimez la tâche et enregistrez-la de nouveau. Seul le moteur `claude` peut s’exécuter avec anonymisation ; avec tout autre moteur, l’exécution est refusée.
+Envoyez `"anonymize": true` lors de l’enregistrement d’une tâche pour que ses conversations soient [anonymisées](../../anonymize-contexts.md). La valeur doit être un booléen ; toute autre valeur renvoie `400`. L’omettre ne désactive pas l’anonymisation lorsqu’un contexte ou le réglage par défaut l’active. `PATCH` ignore `anonymize` : pour modifier cette valeur, supprimez la tâche et enregistrez-la de nouveau. Seuls les moteurs `claude` et `codex` peuvent s’exécuter avec anonymisation ; avec tout autre moteur, l’exécution est refusée. Codex nécessite sa [connexion ChatGPT](../../anonymization.md#codex).
 
 Une tâche est également anonymisée lorsque `from_thread` ou `thread_id` désigne une conversation anonymisée lors de l’enregistrement, même avec `"anonymize": false`. `from_thread` a le même effet lorsque vous modifiez une tâche avec `PATCH`.
 
