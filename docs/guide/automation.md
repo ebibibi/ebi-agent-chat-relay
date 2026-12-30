@@ -167,8 +167,12 @@ curl -X POST http://localhost:8080/api/tasks \
 Send `"anonymize": true` when you register a task, and its conversations are
 [anonymized](../anonymize-contexts.md). It must be a boolean; anything else is a `400`.
 Leaving it out does not turn anonymization off where a context or the default turns it on.
-`PATCH` does not change it: delete the task and register it again. Only the `claude` backend
-can run anonymized; on any other one the run is refused.
+`PATCH` ignores `anonymize`: to change it, delete the task and register it again. Only the
+`claude` backend can run anonymized; on any other one the run is refused.
+
+A task also becomes anonymized when `from_thread` or `thread_id` names an anonymized
+conversation at registration, even with `"anonymize": false`. `from_thread` does the same when
+you change a task with `PATCH`.
 
 ## Auto-Upgrade
 
@@ -232,8 +236,9 @@ uv sync --extra api
 | POST | `/api/schedule` | Schedule a notification |
 | GET | `/api/scheduled` | List pending notifications |
 | DELETE | `/api/scheduled/{id}` | Cancel a notification |
-| POST | `/api/tasks` | Register a scheduled Claude Code task; `anonymize: true` [anonymizes its conversations](#anonymizing-a-task) |
+| POST | `/api/tasks` | Register a scheduled Claude Code task, recurring, on some `weekdays` or once with `run_at` ([fields](../schedules.md#register-through-the-api)); `anonymize: true` [anonymizes its conversations](#anonymizing-a-task) |
 | GET | `/api/tasks` | List registered tasks |
+| GET | `/api/tasks/{id}/runs` | List the task's latest 20 runs, newest first, with [status](../schedules.md#results), conversation and error |
 | DELETE | `/api/tasks/{id}` | Remove a task |
 | PATCH | `/api/tasks/{id}` | Update a task (enable/disable, change schedule, pin backend/model) |
 | GET | `/api/skills/{name}` | A skill that comes with the relay, as Markdown |
@@ -313,7 +318,7 @@ curl -X POST http://localhost:8080/api/notify \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Daily standup summary", "interval_seconds": 86400}'
+  -d '{"name": "daily-standup", "prompt": "Daily standup summary", "interval_seconds": 86400}'
 ```
 
 ---

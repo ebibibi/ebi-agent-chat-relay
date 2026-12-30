@@ -18,11 +18,13 @@ Open multiple threads simultaneously. Each is an independent AI session — Clau
 
 ### Scheduled Tasks (SchedulerCog)
 
-Register periodic Claude Code tasks from a Discord conversation or via REST API — no code changes, no redeploys. Tasks are stored in SQLite and run on a configurable schedule. Claude can self-register tasks during a session using `POST /api/tasks`.
+Ask for recurring or one-time work in a conversation ("every weekday at 9, sum up the new issues"), or register it via REST API — no code changes, no redeploys. The agent is told how to register it with `POST /api/tasks` and tells you when it runs next. Tasks are stored in SQLite.
+
+Every run keeps a result: its status, its conversation and, if it failed, why. Read them with `GET /api/tasks/{id}/runs`. One-time work is used up when it starts, so a failed or interrupted run is not repeated by accident. See [Schedules](../schedules.md).
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 
