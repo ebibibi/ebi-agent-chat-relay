@@ -54,5 +54,11 @@ test('the phone toggle fits beside ✕, and opening the menu by keyboard does no
  assert.equal(boxes.length,3);
  for(const b of boxes)assert.ok(b.width>=44&&b.height>=44,`tap target ${b.width}x${b.height}`);
  assert.ok(boxes[1].right<=boxes[2].left);
- assert.equal(await page.locator('.brand-name').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
+ // A wide fallback font shortens the name with an ellipsis; it never runs under the toggle.
+ for(const font of ['system-ui','monospace']){
+  await page.evaluate(f=>{document.body.style.fontFamily=f;},font);
+  const [name,toggle]=await page.evaluate(()=>['.brand-name','#lang-toggle'].map(q=>document.querySelector(q).getBoundingClientRect().toJSON()));
+  assert.ok(name.width>0&&name.right<=toggle.left,`${font}: name ends at ${name.right}, toggle starts at ${toggle.left}`);
+  assert.ok(name.top<toggle.bottom&&toggle.top<name.bottom,`${font}: one row`);
+ }
 });
