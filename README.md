@@ -154,6 +154,8 @@ question first: **"what do I do now?"**
   and finish or snooze work from its card.
 - **[Compact phone header](docs/console.md#compact-phone-header-development-preview)** — turn on
   **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone screen.
+- **[Fluent 2 appearance](docs/console.md#fluent-2-appearance-development-preview)** — turn on
+  **🧪 Development preview → Fluent 2 appearance** to try a dark neutral palette with clearer selection.
 - **[Ask AI](docs/console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — turn on
   **🧪 Development preview → Ask AI**, then press **Alt+Q** to ask a short question without starting a
   thread.
