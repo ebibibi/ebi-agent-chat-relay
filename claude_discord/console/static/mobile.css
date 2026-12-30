@@ -115,7 +115,7 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .reply textarea { --three-lines: calc(3em + 18px); }
 }
 
-/* Phones: the reply box is the main thing. Tall phones put 📎 🌙 📄 and Send in one 2×2 block right
+/* Phones: the reply box is the main thing. Tall phones put 📎 🌃 📄 and Send in one 2×2 block right
    of it (below); short screens keep the single row and leave 📄 to wider screens. */
 @media (max-width: 700px) {
   /* The side column (priority, due, move buttons) goes under the text: beside it, it took
@@ -174,7 +174,7 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
 }
 
 /* The 44px floor above enlarges boxes whose content was laid out for a smaller box: centre it,
-   and drop side padding so a wide emoji (iOS) fits instead of spilling out of 📎 / 🌙. */
+   and drop side padding so a wide emoji (iOS) fits instead of spilling out of 📎 / 🌃. */
 @media (max-width: 700px) {
   .detail .d-ctx, :is(.capture, .reply) :is(.attach, .night) {
     display: inline-flex; align-items: center; justify-content: center; flex: none;
@@ -186,7 +186,7 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .social-row label input { flex: none; }
 }
 
-/* Phones, reply bar: on a tall screen 📎 🌙 / 📄 Send form one 2×2 block right of the box, so every
+/* Phones, reply bar: on a tall screen 📎 🌃 / 📄 Send form one 2×2 block right of the box, so every
    reply control sits under the thumb and the box is wider than with 📎 on the left (#2669). A short
    screen (a phone in landscape) keeps the single row: two rows would take 28 px from the conversation. */
 @media (max-width: 700px) and (max-height: 500px) {
@@ -195,7 +195,7 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
 @media (max-width: 700px) and (min-height: 501px) {
   .reply-side { display: grid; grid-template-columns: 48px 56px; gap: 6px; align-self: flex-end; flex: none; }
   .reply-side .attach-wrap { order: 0; }
-  /* 📎 and 🌙 keep no side padding (above), so a wide emoji fits. */
+  /* 📎 and 🌃 keep no side padding (above), so a wide emoji fits. */
   .reply-side .btn:not(.attach, .night) { padding-inline: 4px; white-space: nowrap; }
   .reply-side .html-brief { display: inline-flex; align-items: center; justify-content: center; }
   /* "Sending…" needs ~73 px: Send keeps its 56 px and shows an ellipsis, its text stays the name. */
