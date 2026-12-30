@@ -183,7 +183,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**延迟启动 (`auto_start=false`)** — 打开一个对话并发布种子消息，但不启动代理。用户回复时代理才会启动。在 Discord、Console 和 Teams 上，代理都会先收到回复，然后收到种子消息，后者会标明是背景信息而非指令。种子消息最多包含 80,000 个字符；超出部分会被截断，并告知代理。在 Discord 上，超过单条消息上限的种子消息会分成多条发布，并最多读回首条人工回复之前的 40 条消息。中继在 Teams 上如何保留该帖子，见 [Teams](../../teams.md)。
+**延迟启动 (`auto_start=false`)** — 打开一个对话并发布种子消息，但不启动代理。用户回复时代理才会启动。在 Discord、Console 和 Teams 上，代理都会先收到回复，然后收到种子消息，后者会标明是背景信息而非指令。种子消息最多包含 80,000 个字符；超出部分会被截断，并告知代理。在 Discord 上，超过单条消息上限的种子消息会分成多条发布，并最多读回首条人工回复之前的 40 条消息。中继在 Teams 上如何保留该帖子，见 [Teams](../../teams.md)。在有人回复之前，该对话会标记为 `❓`，并附有一张询问是否开始工作的卡片。
 
 ```bash
 # Post a notification; the agent starts when the user replies
@@ -254,9 +254,11 @@ ln -s "$PWD/skills/relay-thread-manager" ~/.codex/skills/relay-thread-manager   
 
 也可允许附有证据（交付物、验证、范围）的候选在 ccdb 确认没有等待项、决策请求或未完成子线程后自动关闭。绝不会仅因时间流逝而关闭，也不适用于发送、发布或付款。对于使用 Git 管理的 Workspace，[Vault 检查](../../vault-guard.md)也可能阻止候选自动关闭。如果某一轮留下了未保存或未交付的新笔记，中继会让同一代理自动继续一次，完成保存。对话中不显示 Git 警告；笔记合入之前，候选保持开启。自动完成默认关闭，见[基于证据的自动完成](../../auto-complete.md)。
 
+任何一轮都不会让线程停在没有下一步的状态。如果一轮结束时既没有卡片、完成候选，也没有任何会恢复线程的事项，中继会向代理询问一次接下来做什么，仍无结果则向你发送卡片。中继绝不会自行将线程标为完成。此功能默认开启，`CCDB_SETTLE_TURNS=0` 可关闭。见[一轮如何结束](../../turn-endings.md)。
+
 将来有定时任务发消息的线程（用 `thread_id` 注册的后续任务或 `ScheduleWakeup`）在等待期间标题前显示 **⏰**，让会自行恢复的线程不显得被遗忘。调度器每次循环依据任务表核对标记。一次性任务触发或任务禁用、删除时消失，与 `✅` 并存时排在其后，自动改名也保留。有活跃等待（`POST /api/waits`）的线程同样显示 **⏰**，直至等待结束或取消。`CCDB_SCHEDULED_THREAD_MARKER` 更改 `⏰`（空值禁用）。
 
-与 `✅` 同一位置在轮次停止时指明轮到谁：**❓** 表示等你回答，有未答的 AskUserQuestion 或代理需要你决策而调用了 `POST /api/threads/{thread_id}/waiting`；**⚠️** 表示本轮出错。一次只显示一个结果标记（`✅` / `❓` / `👀` / `📋` / `⚠️`），始终位于 `⏰` 前，你下次回复即清除。每条消息都可能变化的状态（如运行中）仍用表情反应。Discord 每线程每十分钟仅允许改名两次，因此标题只放持续超过一轮的状态。遇到限制时端点在数秒内返回 `202 {"status": "queued"}`，限流解除后自动改名，期间请求会合并，只再改一次到最新状态，不重放过期状态。`CCDB_WAITING_THREAD_MARKER` 和 `CCDB_ERROR_THREAD_MARKER` 可更改 `❓` 和 `⚠️`（空值禁用）。
+与 `✅` 同一位置在轮次停止时指明轮到谁：**❓** 表示等你回答，有未答的 AskUserQuestion 或代理需要你决策而调用了 `POST /api/threads/{thread_id}/waiting`；**⚠️** 表示本轮出错。一次只显示一个结果标记（`✅` / `❓` / `👀` / `📋` / `⚠️`），始终位于 `⏰` 前，你下次回复即清除。并非由你发起的轮次（例如等待的结果）会[保留该标记，除非情况有变](../../turn-endings.md#turns-nobody-started)。每条消息都可能变化的状态（如运行中）仍用表情反应。Discord 每线程每十分钟仅允许改名两次，因此标题只放持续超过一轮的状态。遇到限制时端点在数秒内返回 `202 {"status": "queued"}`，限流解除后自动改名，期间请求会合并，只再改一次到最新状态，不重放过期状态。`CCDB_WAITING_THREAD_MARKER` 和 `CCDB_ERROR_THREAD_MARKER` 可更改 `❓` 和 `⚠️`（空值禁用）。
 
 按需要你做的事细分“轮到你”，频道列表也就成了待办清单：**❓** 回复即可（问题、选择、是否继续），**👀** 有交付物待审查（`POST /api/threads/{thread_id}/review`），**📋** 有只能由你在聊天外完成的任务，如界面手动操作、登录/MFA、审批、付款（`POST /api/threads/{thread_id}/action`）。代理在本轮结束时选一项，与 `✅` / `⚠️` 共用唯一的结果位置。`CCDB_REVIEW_THREAD_MARKER` 和 `CCDB_ACTION_THREAD_MARKER` 更改 `👀` 和 `📋`（空值禁用）。
 
@@ -472,7 +474,7 @@ CCDB_CONSOLE_PORT=8100                                     # off unless set; pas
 
 - **自动（升级重启）** — `AutoUpgradeCog` 会在包升级重启之前对所有活跃会话拍快照，并自动标记它们。
 - **自动（正常关闭）** — 每当 Bot 正常关闭（`systemctl stop`、`bot.close()`、SIGTERM 等）时，`ClaudeChatCog.save_running_turns()` 都会标记所有进行中的会话。
-- **自动（崩溃）** — 每个运行中的回合在运行期间也会被记录，因此因 SIGKILL 或内存不足而中断的回合会在下次启动时恢复。如果连续两次自动恢复后也都崩溃，或者中断时间超过 5 分钟，则不再恢复，而是告知该对话它已停止，回复即可继续。参见[运行时可靠性](../../runtime-reliability.md#turns-cut-off-by-a-crash)。
+- **自动（崩溃）** — 每个运行中的回合在运行期间也会被记录，因此因 SIGKILL 或内存不足而中断的回合会在下次启动时恢复。如果连续两次自动恢复后也都崩溃，或者中断时间超过 5 分钟，则不再恢复，而是告知该对话它已停止并标记 `⚠️`，回复即可继续。参见[运行时可靠性](../../runtime-reliability.md#turns-cut-off-by-a-crash)。
 - **手动** — 任何会话都可以直接调用 `POST /api/mark-resume`。
 
 恢复的回合可能会重复被中断的回合已经做过的事情，例如发帖或调用其他服务。恢复提示词会要求代理先报告当前进展。

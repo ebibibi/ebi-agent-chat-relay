@@ -182,7 +182,7 @@ await bot.add_cog(AutoUpgradeCog(bot, config))
 
 `slash_command_enabled=True` の場合、認可されたユーザーが Discord から `/upgrade` を実行することで、Webhook なしで同じアップグレードパイプラインをトリガーできます。テキストチャンネルとスレッドの両方から実行でき（スレッド内から実行した場合は親チャンネルにアップグレードスレッドを作成します）。`upgrade_approval` および `restart_approval` のゲートが適用され、進捗スレッドが作成されます。すでにアップグレードが実行中の場合はエフェメラルで通知します。
 
-アップグレードスレッドのタイトルには、エージェントのスレッドと同じ結果マーカーが付きます。承認待ちの間は 📋、再起動を始めた時点（再起動なしなら完了時点）で ✅、手順が失敗したら ⚠️ です。承認される前に bot が再起動して取り残された承認依頼は ✅ で閉じます（次のリリースで新しいスレッドが開きます）。これで Console には、本当に承認を待っているアップグレードだけが並びます。
+アップグレードスレッドのタイトルには、エージェントのスレッドと同じ結果マーカーが付きます。承認待ちの間は 📋、再起動を始めた時点（再起動なしなら完了時点）で ✅、手順が失敗したら ⚠️ です。再起動を予約しただけのアップグレードは開いたまま残り、その再起動の後に ✅ になります。Console のアップグレードの会話にも同じマーカーが付きます。承認される前に bot が再起動して取り残された承認依頼は ✅ で閉じます（次のリリースで新しいスレッドが開きます）。これで Console には、本当に承認を待っているアップグレードだけが並びます。
 
 再起動前に `AutoUpgradeCog` は以下の手順を実行します:
 
@@ -226,7 +226,7 @@ uv sync --extra api
 | GET | `/api/tasks/{id}/runs` | タスクの最新 20 件の実行を新しい順に一覧表示。[状態](../../schedules.md#results)、会話、エラーを含む |
 | DELETE | `/api/tasks/{id}` | タスクの削除 |
 | PATCH | `/api/tasks/{id}` | タスクの更新（有効/無効、スケジュール変更、バックエンド/モデルの固定） |
-| POST | `/api/spawn` | 新しい Discord スレッドを作成し Claude Code セッションを起動（非ブロッキング）。`auto_start: false` を指定するとユーザーの最初の返信までエージェントの起動を延期でき（返信は[最初の投稿を背景情報として添えて](features.md#プログラム的なセッション作成)届く）、`user_id` を指定するとリクエスト元をスレッドに追加できる。`ai`（`{backend, model, effort, connection}`）でスレッドの全ターンに使う AI を固定できる（[バックエンド](../../backends.md#choosing-the-ai-per-spawn)を参照）。`parent_thread_id` が[目標と向き合う会話](../goals.md#目標とじっくり向き合う)なら、ほかの作業を始めない会話なので 409 を返す |
+| POST | `/api/spawn` | 新しい Discord スレッドを作成し Claude Code セッションを起動（非ブロッキング）。`auto_start: false` を指定するとユーザーの最初の返信までエージェントの起動を延期でき（返信は[最初の投稿を背景情報として添えて](features.md#プログラム的なセッション作成)届く。開始するかどうかを尋ねるカードも表示される）、`user_id` を指定するとリクエスト元をスレッドに追加できる。`ai`（`{backend, model, effort, connection}`）でスレッドの全ターンに使う AI を固定できる（[バックエンド](../../backends.md#choosing-the-ai-per-spawn)を参照）。`parent_thread_id` が[目標と向き合う会話](../goals.md#目標とじっくり向き合う)なら、ほかの作業を始めない会話なので 409 を返す |
 | POST | `/api/ingest` | 認証済み外部スポーン（ブラウザ拡張機能 / webhook）。base64 添付ファイル対応。結果取得が設定されている場合 `result_id` を返す |
 | GET | `/api/ingest/{result_id}` | スポーンされたセッションの最終返信をポーリング（`status`/`result`/`error`/`thread_id`） |
 | GET | `/api/ingest/summary` | 長時間続くインジェストスレッドの継続サマリー + `marker` を `key` で読み取り（ingest-token 認証）。クライアントは差分だけをエクスポートできる |
@@ -245,7 +245,7 @@ uv sync --extra api
 | GET | `/api/slots` | セッション枠のキュー: `max_slots`、枠を保持しているスレッド（`running`）、開始順に並んだ待機キュー（`waiting`） |
 | GET | `/api/restart` | 予約再起動の状態: `reserved`、`phase`（`idle` / `draining` / `restarting`）、実行中・待機中の件数、`last_error` |
 | POST | `/api/restart` | 再起動を予約: キューを止め、何も動いていなくなったら再起動し、待機していたものをすべて再実行（202。予約済みなら 200） |
-| DELETE | `/api/restart` | 予約を取り消してキューを再開（予約なしは 404、再起動中は 409） |
+| DELETE | `/api/restart` | 予約を取り消してキューを再開。再起動後に続けるはずだった会話には、ほかに先へ進めるものがなければカードが届く（予約なしは 404、再起動中は 409） |
 | POST | `/api/slots/{thread_id}/{action}` | キューを操作 — 待機中のスレッドを `prioritize` / `defer`、実行中のスレッドを `pause`（状態が合わなければ 404、`nothing_waiting` などの競合は 409、上限未設定なら 503） |
 | GET | `/api/search` | キーワードから過去のスレッドを検索 — サマリーと作業ディレクトリへの `LIKE` クエリ。`body=1` を付けるとローカルの Claude トランスクリプトも grep（各ヒットに `snippet` と `source` が付く）。各ヒットを Discord `deep_link` 付きで返す（`q` 必須、任意の `origin`、`limit` は最大 50） |
 | GET | `/api/threads/{thread_id}/messages` | 他スレッドの会話を古い順に取得（`limit`） |

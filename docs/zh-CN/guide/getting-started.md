@@ -401,6 +401,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_REVIEW_THREAD_MARKER` | 本轮结束有交付物待人工审查时添加的前缀（`POST /api/threads/{id}/review`）。下次人工回复时移除。空字符串禁用 | `👀` |
 | `CCDB_ACTION_THREAD_MARKER` | 本轮结束有人必须在聊天外执行的待办时添加的前缀（`POST /api/threads/{id}/action`）。下次人工回复时移除。空字符串禁用 | `📋` |
 | `CCDB_ERROR_THREAD_MARKER` | 本轮出错结束时添加的前缀。下次人工回复时移除。空字符串禁用 | `⚠️` |
+| `CCDB_SETTLE_TURNS` | 当一轮结束时既没有卡片、完成候选，也没有任何会恢复对话的事项，先向代理询问一次下一步是什么，仍无结果则向人发送卡片。`0` 关闭此功能。见[一轮如何结束](../../turn-endings.md) | `1` |
 | `CCDB_SCHEDULED_THREAD_MARKER` | 有定时任务等待向线程发布时添加的前缀（触发、禁用或删除任务时移除）。空字符串禁用 | `⏰` |
 | `CCDB_WAIT_CWD_ROOTS` | 等待探针的 `cwd` 必须位于这些目录下（用 `os.pathsep` 分隔，经 `realpath` 解析后检查） | 中继用户主目录 |
 | `THREAD_INBOX_ENABLED` | 启用持久线程收件箱（将会话分类为 `waiting`/`done`/`ambiguous`，通过 `claude -p` 执行，显示在线程仪表板） | `false` |

@@ -401,6 +401,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_REVIEW_THREAD_MARKER` | 사람이 검토할 결과물(`POST /api/threads/{id}/review`)로 턴이 끝날 때 붙이는 접두사. 사람이 다시 답하면 제거. 빈 문자열로 끔 | `👀` |
 | `CCDB_ACTION_THREAD_MARKER` | 사람이 채팅 밖에서 직접 해야 할 일(`POST /api/threads/{id}/action`)로 턴이 끝날 때 붙이는 접두사. 사람이 다시 답하면 제거. 빈 문자열로 끔 | `📋` |
 | `CCDB_ERROR_THREAD_MARKER` | 오류로 턴이 끝날 때 붙이는 접두사. 사람이 다시 답하면 제거. 빈 문자열로 끔 | `⚠️` |
+| `CCDB_SETTLE_TURNS` | 카드, 완료 후보 또는 대화를 재개할 요소 없이 턴이 끝나면 에이전트에게 다음 단계를 한 번 묻고, 그래도 정해지지 않으면 사람에게 카드를 보냄. `0`으로 끔. [턴이 끝나는 방식](../../turn-endings.md) 참조 | `1` |
 | `CCDB_SCHEDULED_THREAD_MARKER` | 예약 작업이 스레드에 게시하기를 기다리는 동안 붙이는 접두사(실행, 비활성화 또는 삭제 시 제거). 빈 문자열로 끔 | `⏰` |
 | `CCDB_WAIT_CWD_ROOTS` | 대기 검사의 `cwd`가 속해야 할 디렉터리(`os.pathsep`로 구분, `realpath` 후 확인) | 릴레이 사용자 홈 |
 | `THREAD_INBOX_ENABLED` | 영구 스레드 받은편지함 활성화(`claude -p`로 세션을 `waiting`/`done`/`ambiguous`으로 분류, 스레드 대시보드에 표시) | `false` |
