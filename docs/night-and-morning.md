@@ -23,7 +23,10 @@ publishing, paying, deleting and production changes, and tells the agent to send
 and stop when the next step is the person's.
 
 The panel under the capture box lists what was picked: ✕ takes one thread out, **Cancel all**
-takes every planned one out before sending. Routes: `GET/POST/DELETE /console/api/night/shift`
+takes every planned one out before sending. After sending, each row shows how the thread is
+doing now (refreshed every 30 seconds while the panel is open), and threads handed over earlier
+in the last 24 hours are folded below. Tapping 🌙 again within 12 hours with an empty capture box
+only shows this panel; **Hand over more** or a written instruction starts another shift. Routes: `GET/POST/DELETE /console/api/night/shift`
 (`POST {"note": "...", "lang": "ja"}`, `DELETE ?item=t123` or all).
 
 ## 🌙 Night-instruction template (reply box)

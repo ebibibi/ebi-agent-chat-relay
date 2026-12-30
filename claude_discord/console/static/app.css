@@ -647,7 +647,12 @@ label > input[type=checkbox] { min-width: 0; min-height: 0; width: 18px; height:
 /* The night shift's answer under the capture box (#1511). */
 .night-panel { margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .night-panel .night-head { display: flex; justify-content: space-between; align-items: center; }
-.night-panel .night-list { margin: 6px 0; padding-left: 18px; }
+.night-panel .night-scroll { max-height: min(40vh, 360px); overflow-y: auto; }
+.night-panel .night-list { margin: 6px 0; padding: 0; list-style: none; }
+.night-panel .night-item { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+.night-panel .night-item a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.night-panel .night-state { flex: none; }
+.night-panel .night-earlier summary { cursor: pointer; color: var(--dim); }
 .night-panel .night-item.cancelled, .night-panel .night-item.skipped { color: var(--dim); }
 .night-panel .night-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 
