@@ -41,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a folded Settings entry shows ⏸ while the list is paused and 🧪 On while a development preview
   is on. Contributed by @hanaseleb (#2727, #2704).
 
+### Changed
+
+- **The reply box's night-instruction template button is now 📝, not 🌙.** The 🌙 beside the capture
+  box starts the night shift and sends after a grace period; the one beside a reply box only fills in
+  a template. Both looked the same; now only the one that sends is a moon.
+
 ### Fixed
 
 - **Night shift panel**: it no longer lists every thread ever handed over. The countdown and the
