@@ -9,11 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [6.2.0] - 2026-12-30
-
-The main addition is the Schedules screen. See the [release notes](docs/releases/v6.2.0.md) for changed
-behavior, upgrade and rollback. This version also collects the changes of the 6.1.x releases.
-
 ### Added
 
 - **A skill for schedules comes with the relay**: `/relay-schedules` teaches an agent to register,
