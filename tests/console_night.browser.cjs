@@ -1,5 +1,5 @@
 // #1476/#1511: the capture box's 🌙 starts the night shift (box text = top priority) and shows
-// what was picked with a way to take threads out; the reply box's 📝 fills in the template
+// what was picked with a way to take threads out; the reply box's ⏰ fills in the template
 // without sending; inside the person's quiet hours only their urgent conditions ring.
 const {runBrowser} = require('./console_browser.cjs');
 const {routeConsole} = require('./console_static.cjs');
@@ -78,7 +78,7 @@ runBrowser(async browser => {
   await page.waitForSelector('#night-panel .night-item.planned');
   assert.deepEqual(shiftBody, {note:null, lang:'ja'}, 'more is an explicit tap');
 
-  // The reply box's 📝 (the same insert): the template, first blank selected, text kept.
+  // The reply box's ⏰ (the same insert): the template, first blank selected, text kept.
   const filled = await page.evaluate(async () => {
     const box = document.createElement('textarea');
     document.body.append(box);

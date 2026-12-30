@@ -43,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **The reply box's night-instruction template button is now 📝, not 🌙.** The 🌙 beside the capture
+- **The reply box's night-instruction template button is now ⏰, not 🌙.** The 🌙 beside the capture
   box starts the night shift and sends after a grace period; the one beside a reply box only fills in
   a template. Both looked the same; now only the one that sends is a moon.
 
