@@ -162,7 +162,7 @@ class Conversation:
         clean: list[str] = []
         named: list[str] = []
         for (digest, chunk), findings in zip(batch, found, strict=True):
-            terms = refine_all(((f.value, f.category) for f in findings), chunk)
+            terms = refine_all(((f.value, f.category) for f in findings), chunk, known=self.names)
             await self._read_names(terms)
             self.names.learn(terms)
             (named if terms else clean).append(digest)
