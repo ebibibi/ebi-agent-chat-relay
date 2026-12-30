@@ -456,6 +456,24 @@ test('a note that is not a number still opens the number field', {timeout: 30000
   assert.deepEqual(errors, []);
 });
 
+test('only a note that is a number is sent as the number', {timeout: 60000}, async (t) => {
+  for (const [note, sent] of [['¥3,000', true], ['３０００円', true], ['3rd floor first', false], ['ask 3 people first', false]]) {
+    const {page, posted, errors} = await openWith(t, [card(28, 't1', 'waiting', 'Add a minimum price?', [
+      {label: 'Same as 03', effect: 'Rewrite article 9', recommended: true, input: 'number'}])]);
+    const c = page.locator('.sec-card').first();
+    await c.locator('.sec-comment').fill(note);
+    await c.getByRole('button', {name: /Same as 03/}).click();
+    if (sent) {
+      await page.locator('.sec-card.sent').waitFor();
+      assert.deepEqual(replyOf(posted).body.choice, {options: [0], value: note, comment: ''});
+    } else {
+      await c.locator('.sec-value').waitFor();
+      assert.equal(replyOf(posted), undefined, `"${note}" is a note, not an amount`);
+    }
+    assert.deepEqual(errors, []);
+  }
+});
+
 const MULTI = [{label: 'Draft A', effect: 'Publish A', recommended: true}, {label: 'Draft B', effect: 'Publish B'},
   {label: 'Draft C', effect: 'Publish C', recommended: true}, {label: 'Draft D', effect: 'Publish D'}];
 test('a multi-select card sends the checked boxes', {timeout: 30000}, async (t) => {
