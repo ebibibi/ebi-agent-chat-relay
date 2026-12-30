@@ -37,6 +37,25 @@ if TYPE_CHECKING:
 
 
 @dataclass
+class RunReport:
+    """How a run ended, for a caller that keeps a record of it (scheduled tasks, #2751).
+
+    Shared by reference across the compact, question and gate reruns, so it describes the
+    run as a whole. ``result_sink`` is not used for this: it also turns the automatic note
+    follow-up off, because its caller waits for that very reply.
+    """
+
+    #: The run reached its regular end. False with no error: the runner never said how it ended.
+    completed: bool = False
+    #: The agent stopped to ask the person something.
+    asked: bool = False
+    #: Someone stopped the run.
+    interrupted: bool = False
+    error: str | None = None
+    text: str | None = None
+
+
+@dataclass
 class RunConfig:
     """All parameters needed for a single Claude Code execution.
 
@@ -143,6 +162,9 @@ class RunConfig:
     # free its slot. The run queues as deferred, so it resumes only once
     # nobody else is ahead of it (see session_slots.py).
     resumed_from_pause: bool = False
+
+    # Filled in with how the run ended, for a caller that records it.
+    report: RunReport | None = None
 
     # Prevent accidental field mutation — RunConfig is a value object.
     # Use dataclasses.replace() to create modified copies.

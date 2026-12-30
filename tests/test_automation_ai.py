@@ -357,6 +357,8 @@ def test_clean_job_accepts_the_ai_policy_cli_shape():
         "ai_routes": ["direct"],
         "scheduler_last_ai": None,
         "scheduler_last_run_at": None,
+        "scheduler_next_run_at": None,
+        "scheduler_runs": [],
     }
     assert _clean_job({"id": "x", "active_schedules": True})["schedules"] == []
 
