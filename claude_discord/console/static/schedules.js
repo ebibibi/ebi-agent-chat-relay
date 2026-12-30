@@ -228,9 +228,14 @@ window.ConsoleSchedules = (() => {
             { method: "POST", body: { schedule: row.key, ref: row.last_run.ref } })))))));
   }
 
+  const NEXT_SHOWN = 3, OFTEN_MS = 2 * 60 * 60 * 1000;
+  // A job that checks something every five minutes is always the next one: it would hide the rest.
+  const often = (row) => Boolean(row.last_run_at) && new Date(row.next_run_at) - new Date(row.last_run_at) <= OFTEN_MS;
+  const isDue = (row) => row.state === "active" && Boolean(row.next_run_at);
+
   function nextPart(rows) {
-    const due = rows.filter((row) => row.state === "active" && row.next_run_at)
-      .sort((a, b) => new Date(a.next_run_at) - new Date(b.next_run_at)).slice(0, 3);
+    const byTime = (a, b) => new Date(a.next_run_at) - new Date(b.next_run_at);
+    const due = rows.filter(isDue).sort((a, b) => often(a) - often(b) || byTime(a, b)).slice(0, NEXT_SHOWN).sort(byTime);
     return h("section", { class: "sch-part", "aria-labelledby": "sch-h-next" }, h("h2", { id: "sch-h-next", text: L().next }),
       due.length ? h("ol", { class: "sch-next" }, due.map((row) => h("li", {}, stamp(row.next_run_at), h("span", { text: nameOf(row) }))))
         : h("p", { class: "dim", text: L().nothing_next }));
@@ -324,7 +329,7 @@ window.ConsoleSchedules = (() => {
       elsewhere ? h("p", { class: "dim", text: t.zone(data.zone.name) }) : null,
       attentionPart(rows),
       none && data.available ? welcome() : null,
-      h("div", { class: "sch-columns" }, h("div", {}, none ? null : nextPart(rows), schedulesPart(rows)), resultsPart(rows)),
+      h("div", { class: "sch-columns" }, h("div", {}, none && !rows.some((row) => row.source === "job" && isDue(row)) ? null : nextPart(rows), schedulesPart(rows)), resultsPart(rows)),
       window.ConsoleAutomation ? button("ai", t.ai, (e) => { e.stopPropagation(); window.ConsoleAutomation.show(); }, { class: "btn nav-automation" }) : null,
     ].filter(Boolean);
   }
@@ -363,6 +368,10 @@ window.ConsoleSchedules = (() => {
   function create(start) { window.ConsoleScheduleForm.open({ ...settings(), start, onDone: () => saved(L().saved) }); }
   function edit(row) { window.ConsoleScheduleForm.open({ ...settings(), row, onDone: (gone) => saved(gone ? L().removed : L().saved) }); }
 
+  // The scheduler titles a run's conversation "🔄 [Scheduled] <name>" (cogs/scheduler.py), and other
+  // markers may come before it. A schedule named after such a title would carry the mark twice.
+  const plainName = (title) => title.replace(/^(?:[^\p{L}\p{N}[\]]*\[Scheduled\]\s*)+/u, "") || title;
+
   // A conversation that went well is the best first draft: its title and its first request.
   function threadButton(item) {
     if (!item.thread_id) return null;
@@ -370,7 +379,7 @@ window.ConsoleSchedules = (() => {
       if (!await ready()) return;
       if (!data.available) { toast(L().unavailable); return; }
       const said = state.messagesFor === item.id ? state.messages.find((m) => (m.kind || (m.is_bot ? "agent" : "human")) === "human") : null;
-      create({ name: item.title || item.thread_name || "", prompt: said?.content || "", rule: { type: "daily", time: "09:00" }, item: item.id });
+      create({ name: plainName(item.title || item.thread_name || ""), prompt: said?.content || "", rule: { type: "daily", time: "09:00" }, item: item.id });
     } });
   }
 

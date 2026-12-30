@@ -47,6 +47,8 @@ new date.
 
 - A number beside **🗓 Schedules** counts the schedules whose last run failed and nobody checked.
   They are at the top of the screen, with **Run again** and **Checked**.
+- **Next** shows three. Work that repeats within two hours comes after everything else there, so a
+  check every five minutes does not hide the morning report.
 - **Run once now** also works while a schedule is paused, and does not move its regular time.
 - **Resume** continues from the next regular time; it does not catch up.
 - One-time work is listed apart from what repeats. Once over, it folds away; the latest 20 stay
@@ -149,6 +151,8 @@ required. What a job does not send is shown as unknown, never as a success.
   `success`, `failed`, `timeout`, `cancelled` or `interrupted`; anything else becomes `unknown`.
 - A scheduler that keeps only the last run can send `last_run_at` with any of `last_status`,
   `last_finished_at`, `last_error` and `last_thread_id` instead of `runs`.
+- A job that runs every few minutes would fill **Results** with successes. Send its latest run and
+  its recent failures only. `error` is shown as it is: keep secrets and long logs out of it.
 - Times are ISO 8601. Without an offset they are read in the relay's time zone. Send `thread_id`
   as text: it is too long for a JSON number in a browser.
 - A job that starts its conversation through `POST /api/spawn` with its `job_id` needs no

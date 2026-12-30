@@ -13,14 +13,14 @@ const task = (id, name, more = {}) => ({ key: `task:${id}`, source: 'task', id, 
 const ran = (key, name, status, more = {}) => ({ ref: `${key}-${status}`, schedule: key, source: key.split(':')[0], name, status, trigger: 'schedule',
   started_at: RAN, finished_at: RAN, duration_seconds: 95, item_id: 't501', error: null, summary: null, attempt: null, ...more });
 
-async function open(t, { lang = 'en', width = 1280, schedules = [], runs = [], hash = '#schedules', refuse = {}, available = true } = {}) {
+async function open(t, { lang = 'en', width = 1280, schedules = [], runs = [], hash = '#schedules', refuse = {}, available = true, title = 'Morning digest' } = {}) {
   const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: width < 900, hasTouch: width < 900, timezoneId: 'Asia/Tokyo' });
   page.setDefaultTimeout(5000);
   const errors = [], writes = [], asked = [], db = { schedules, runs };
   page.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
-  const item = { id: 't501', thread_id: '501', title: 'Morning digest', status: 'idle', bucket: 'idle', priority: 2, tags: [], last_activity_at: RAN };
+  const item = { id: 't501', thread_id: '501', title, status: 'idle', bucket: 'idle', priority: 2, tags: [], last_activity_at: RAN };
   await routeConsole(page, async (route, { request, url, pathname }) => {
     const reply = (json, status = 200) => route.fulfill({ json, status });
     if (pathname.startsWith(API)) {
@@ -172,6 +172,18 @@ test('a conversation becomes a schedule', async (t) => {
   assert.deepEqual([writes[0][2].item_id, writes[0][2].continue, writes[0][2].run_now], ['t501', true, false]);
 });
 
+for (const [title, name] of [
+  ['🔄 [Scheduled] 朝のニュースまとめ', '朝のニュースまとめ'],
+  ['🏁 🔄 [Scheduled] 🔄 [Scheduled] Morning news', 'Morning news'],
+  ['Why [Scheduled] is in the title', 'Why [Scheduled] is in the title'],
+  ['🔄 [Scheduled] ', '🔄 [Scheduled] '],
+]) test(`the scheduled mark is not carried into a new name: ${title}`, async (t) => {
+  const { page, form } = await open(t, { hash: '#idle/t501', title });
+  await page.locator('.d-more').click();
+  await page.locator('.make-schedule').click();
+  assert.equal(await form.locator('input[type=text]').first().inputValue(), name);
+});
+
 test('one-time work and other timers are kept apart, and nothing unknown looks fine', async (t) => {
   const job = { ...task('nightly', 'Nightly export'), key: 'job:nightly', source: 'job', rule: { type: 'external', text: [] }, next_run_at: null };
   const check = { ...task('goal-check', 'Goal consistency check'), key: 'routine:goal-check', source: 'routine', state: 'paused',
@@ -186,6 +198,16 @@ test('one-time work and other timers are kept apart, and nothing unknown looks f
   assert.match(await row.textContent(), /Timed by its own scheduler.*Next run unknown.*Last run unknown/);
   assert.equal(await row.getByRole('button').count(), 0);
   assert.equal(await group('Built-in checks').getAttribute('open'), null);
+});
+
+test('what runs next is not hidden by a job that runs every few minutes', async (t) => {
+  const at = (minutes) => new Date(Date.parse(RAN) + minutes * 6e4).toISOString();
+  const job = (id, last, next) => ({ ...task(id, id), key: `job:${id}`, source: 'job', rule: { type: 'external', text: [] }, last_run_at: at(last), next_run_at: at(next) });
+  const polls = ['poll-1', 'poll-2', 'poll-3'].map((id, n) => job(id, 0, 5 + n));
+  const { screen } = await open(t, { schedules: [...polls, job('nightly', -1000, 440), job('morning', -900, 540)] });
+  // No AI task yet: the templates are there, and so is what the other scheduler runs next.
+  await screen.locator('.sch-template').first().waitFor();
+  assert.deepEqual(await screen.locator('.sch-next li span').allTextContents(), ['poll-1', 'nightly', 'morning']);
 });
 
 test('older results load on request and stay after a refresh', async (t) => {
