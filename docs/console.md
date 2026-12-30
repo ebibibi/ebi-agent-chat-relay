@@ -30,6 +30,10 @@ The conversation keeps its composer at the bottom while earlier messages scroll 
 Its height follows the visible viewport when the software keyboard opens. Long drafts scroll
 inside the input, leaving room to read the conversation.
 
+On screens 700 pixels wide or narrower, 📎, 🌙, 📄 and **Send** form a 2×2 block to the right of the
+reply box. If the screen is also 500 pixels tall or less, such as a small phone in landscape, they
+stay in a single row without 📄.
+
 The header keeps Back, Menu, a one-tap Stop while running, and **•••**. Open **•••** for
 completion, AI settings, links, pinning and task details. Child-task summaries and live activity
 start collapsed on mobile; tap their headings to expand them. Replying directly to a child
@@ -41,6 +45,9 @@ Swipes stand in for the header buttons. In a conversation or a note, swipe right
 or orange band naming the action, and acts only when let go past a third of its width; short
 of that it springs back. Swipe right outside the rows to open Menu and left to close it. Text
 fields, the note editor and sideways-scrolling code blocks keep their own drags.
+
+Menu also closes with the ✕ at its top, or with a tap on the dimmed area beside it. That tap only
+closes the menu; it does not open the thread underneath.
 
 On screens 900 pixels wide or narrower, Focus folds its controls so the work itself stays in view:
 
