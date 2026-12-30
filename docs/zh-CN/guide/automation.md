@@ -146,7 +146,7 @@ curl -X POST http://localhost:8080/api/tasks \
 
 ### 将任务匿名化
 
-注册任务时发送 `"anonymize": true`，其对话就会被[匿名化](../../anonymize-contexts.md)。该值必须是布尔值，其他值一律返回 `400`。如果上下文或默认设置已开启匿名化，省略该字段并不会将其关闭。`PATCH` 会忽略 `anonymize`：如需更改，请删除任务后重新注册。只有 `claude` 后端可以匿名运行；在其他后端上，运行会被拒绝。
+注册任务时发送 `"anonymize": true`，其对话就会被[匿名化](../../anonymize-contexts.md)。该值必须是布尔值，其他值一律返回 `400`。如果上下文或默认设置已开启匿名化，省略该字段并不会将其关闭。`PATCH` 会忽略 `anonymize`：如需更改，请删除任务后重新注册。只有 `claude` 和 `codex` 后端可以匿名运行；在其他后端上，运行会被拒绝。Codex 需要使用其 [ChatGPT 登录](../../anonymization.md#codex)。
 
 如果注册时 `from_thread` 或 `thread_id` 指向已匿名化的对话，即使发送了 `"anonymize": false`，任务也会被匿名化。用 `PATCH` 更改任务时，`from_thread` 的作用相同。
 

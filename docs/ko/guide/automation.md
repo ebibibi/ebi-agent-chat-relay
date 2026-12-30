@@ -146,7 +146,7 @@ curl -X POST http://localhost:8080/api/tasks \
 
 ### 작업 익명화
 
-작업을 등록할 때 `"anonymize": true`를 보내면 해당 대화가 [익명화](../../anonymize-contexts.md)됩니다. 값은 불리언이어야 하며 그 밖의 값은 `400`입니다. 생략해도 컨텍스트나 기본값이 켜 둔 익명화가 꺼지지는 않습니다. `PATCH`는 `anonymize`를 무시하므로, 변경하려면 작업을 삭제하고 다시 등록하세요. `claude` 백엔드만 익명화해 실행할 수 있으며 다른 백엔드에서는 실행이 거부됩니다.
+작업을 등록할 때 `"anonymize": true`를 보내면 해당 대화가 [익명화](../../anonymize-contexts.md)됩니다. 값은 불리언이어야 하며 그 밖의 값은 `400`입니다. 생략해도 컨텍스트나 기본값이 켜 둔 익명화가 꺼지지는 않습니다. `PATCH`는 `anonymize`를 무시하므로, 변경하려면 작업을 삭제하고 다시 등록하세요. `claude`와 `codex` 백엔드만 익명화해 실행할 수 있으며 다른 백엔드에서는 실행이 거부됩니다. Codex에는 [ChatGPT 로그인](../../anonymization.md#codex)이 필요합니다.
 
 등록할 때 `from_thread` 또는 `thread_id`가 익명화된 대화를 가리키면 `"anonymize": false`를 보내더라도 작업이 익명화됩니다. `PATCH`로 작업을 변경할 때도 `from_thread`는 똑같이 작동합니다.
 
