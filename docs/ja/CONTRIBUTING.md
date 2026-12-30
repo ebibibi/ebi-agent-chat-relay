@@ -76,6 +76,8 @@ make setup   # register git hooks (one-time per clone)
 >
 > `make check-setup` をいつでも実行して、環境が正常かどうか確認できます。
 
+チェックアウトを Claude Code で開いた場合は、`.claude/settings.json` のプロジェクトフックも、プロンプトの送信時に `core.hooksPath` を `.githooks` に設定し、Claude がチェックアウト内の Python ファイルを編集するたびにそのファイルをフォーマットします。フォーマッターには、`PATH` 上の `python3` と、そのチェックアウトで `uv sync --dev` が作成する環境が必要です。どちらかがなければ何もしません。新しいワークツリーでも、それぞれ `uv sync --dev` を実行してください。
+
 ## テストの実行
 
 ```bash

@@ -405,6 +405,10 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 휴대폰 화면에서 목록을 더 넓게 보려면 **🧪 Development preview → 📱 Compact phone header**를 켜세요. AI 사용량, 메시지 검색, 필터가 헤더 한 줄의 아이콘으로 바뀌고, 빠른 등록 입력창은 탭하기 전까지 한 줄로 표시됩니다. 기본값은 꺼짐이며 넓은 화면은 달라지지 않습니다. [휴대폰용 컴팩트 헤더](../../console.md#compact-phone-header-development-preview)를 참조하세요.
 
+Fluent 스타일의 둥근 모서리와 더 뚜렷한 선택 표시를 갖춘 무채색 계열의 어두운 색상을 사용해 보려면 **🧪 Development preview → Fluent 2 appearance**를 켜세요. 레이아웃은 그대로입니다. 기본값은 꺼짐이며, 켜면 서버의 모든 사용자에게 적용됩니다. [Fluent 2 모양](../../console.md#fluent-2-appearance-development-preview)을 참조하세요.
+
+Console을 일본어와 영어 간에 전환하려면 메뉴 상단의 이름 옆에 있는 **JA | EN** 토글을 사용하세요. 선택한 언어는 브라우저가 기억합니다.
+
 스레드를 시작하지 않고 짧은 질문을 하려면 **🧪 Development preview → Ask AI**를 켠 다음 **Alt+Q** 또는 **Ask AI** 버튼을 누르세요. Claude, Codex, pi 또는 agy가 작은 창에서 답합니다. **Continue in a thread**를 선택하지 않는 한 아무것도 저장되지 않습니다. 기본값은 꺼짐입니다. [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview)를 참조하세요.
 
 Console에서 `.drawio` 파일을 편집하려면 `CONSOLE_DRAWIO_ORIGIN`에 직접 호스팅하는 draw.io 편집기를 설정하고 **🧪 Development preview → draw.io diagrams**를 켜세요. 저장할 때 다른 사람이 파일을 변경하지 않았는지 확인하며, 스레드의 AI에 도형 하나 또는 다이어그램 전체의 변경을 요청할 수 있습니다. 기본값은 꺼짐입니다. [Console에서 draw.io 다이어그램 편집하기](../../drawio.md)를 참조하세요.
@@ -441,7 +445,7 @@ Workspace를 설정하면 `#note/<vault path>` 또는 **📝 Find a note**로 �
 
 ![목표 노트를 표시한 노트 뷰어](../../images/guide/en/note-viewer.png)
 
-답변란 옆 📄는 스레드를 HTML 한 페이지로 요약해 첨부하라는 요청을 채웁니다. 🌙처럼 전송하지는 않습니다. 너비 700px 이하에서는 답변란 공간을 위해 숨깁니다. `CCDB_HTML_BRIEF_TEMPLATE_FILE`로 기본 문구를 교체하며 그 안의 `{{project}}`은 해당 스레드의 Ebi Workspace 프로젝트로 대체됩니다.
+답변란 옆 📄는 스레드를 HTML 한 페이지로 요약해 첨부하라는 요청을 채웁니다. 🌙처럼 전송하지는 않습니다. 너비 700px 이하의 화면에서는 📎, 🌙, **Send**와 함께 답변란 오른쪽에 2×2로 배치됩니다. 가로로 돌린 작은 휴대폰처럼 화면 높이도 500px 이하일 때만 숨깁니다. `CCDB_HTML_BRIEF_TEMPLATE_FILE`로 기본 문구를 교체하며 그 안의 `{{project}}`은 해당 스레드의 Ebi Workspace 프로젝트로 대체됩니다.
 
 상위 대화에는 하위 및 그 아래 스레드 상태, 최신 에이전트 보고, 실행 중·확인 필요·완료 작업 수가 접이식 **Delegated work** 패널에 표시됩니다. 하위를 열어 살펴보고 **Back to parent**로 바로 위 상위에, **Main conversation**으로 루트에 이동하세요. 일반 요청과 결정은 상위로 보냅니다. **Reply directly to this child**를 선택하기 전까지 하위 답변란은 숨겨집니다. [콘솔 가이드](../../console.md#parent-conversations-and-delegated-work) 참조.
 

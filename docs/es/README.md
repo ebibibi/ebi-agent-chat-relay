@@ -75,6 +75,7 @@ Ejecutar varios agentes es fácil. Lo difícil es seguirles la pista. La consola
 - **[Páginas del tablero](../console-pages.md#board-pages-development-preview)** — Activa **🧪 Development preview → 🧩 Board pages** para ver cifras, árboles, texto y enlaces que los agentes o scripts publican en JSON mediante `PUT /api/pages/{slug}/board`.
 - **[Vista Kanban](../console.md#kanban-layout-development-preview)** — Activa **🧪 Development preview → Kanban** para ver una lista de trabajo en columnas por estado, sección, proyecto u objetivo, y completar o posponer trabajos desde su tarjeta.
 - **[Cabecera compacta para móvil](../console.md#compact-phone-header-development-preview)** — Activa **🧪 Development preview → 📱 Compact phone header** para que la lista ocupe más espacio en la pantalla del móvil.
+- **[Apariencia Fluent 2](../console.md#fluent-2-appearance-development-preview)** — Activa **🧪 Development preview → Fluent 2 appearance** para probar una paleta oscura neutra con una selección más visible.
 - **[Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — Activa **🧪 Development preview → Ask AI** y pulsa **Alt+Q** para hacer una pregunta breve sin iniciar un hilo.
 - **[Diagramas de draw.io](../drawio.md)** — Conecta un editor de draw.io alojado por ti para editar archivos `.drawio` en la consola y pedir cambios a la IA del hilo (vista previa de desarrollo).
 

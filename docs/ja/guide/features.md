@@ -415,6 +415,10 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 スマートフォンの画面で一覧をもっと広く表示するには、**🧪 Development preview → 📱 Compact phone header** をオンにします。AI の使用量、メッセージ検索、絞り込みがヘッダー1行のアイコンになり、クイックキャプチャの入力欄はタップするまで1行で表示されます。既定ではオフで、幅の広い画面の表示は変わりません。詳しくは[スマホ向けコンパクトヘッダー](../../console.md#compact-phone-header-development-preview)を参照してください。
 
+Fluent の角丸と、選択中の項目が見分けやすい無彩色のダーク配色を試すには、**🧪 Development preview → Fluent 2 appearance**（日本語表示では「Fluent 2 の外観」）をオンにします。レイアウトは変わりません。既定ではオフで、オンにするとサーバーの利用者全員に適用されます。詳しくは[Fluent 2 の外観](../../console.md#fluent-2-appearance-development-preview)を参照してください。
+
+Console の表示を日本語と英語で切り替えるには、メニュー上部の名前の横にある **JA | EN** を使います。選んだ言語はブラウザーが記憶します。
+
 スレッドを作らずに短い質問をするには、**🧪 Development preview → Ask AI**（日本語表示では「AIに質問」）をオンにし、**Alt+Q** か「AIに質問」ボタンを押します。Claude、Codex、pi、agy のいずれかが小さなウィンドウで答えます。「スレッドで続ける」を選ばない限り、何も保存されません。既定ではオフです。詳しくは[AIに質問](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview)を参照してください。
 
 Console で `.drawio` ファイルを編集するには、`CONSOLE_DRAWIO_ORIGIN` に自分でホストする draw.io エディターを設定し、**🧪 Development preview → draw.io diagrams**（日本語表示では「draw.io の図」）をオンにします。保存時には、ほかの人がファイルを変更していないかを確認します。図形1つの変更も図全体の変更も、スレッドの AI に頼めます。既定ではオフです。詳しくは [Console で draw.io の図を編集する](../../drawio.md)を参照してください。
@@ -451,7 +455,7 @@ Workspace を設定していれば、`#note/<vault path>` か「📝 ノート�
 
 ![目標ノートを表示しているノートビューアー](../../images/guide/ja/note-viewer.png)
 
-返信欄の横の 📄 を押すと、スレッドを1枚の HTML ページにまとめて添付するよう頼む文面が返信欄に入ります。🌙 と同じく、押しただけでは何も送信しません。返信欄の幅を確保するため、幅 700px 以下の画面では表示されません。`CCDB_HTML_BRIEF_TEMPLATE_FILE` で組み込みの文面を差し替えられ、文面中の `{{project}}` はスレッドの Ebi Workspace プロジェクトに置き換わります。
+返信欄の横の 📄 を押すと、スレッドを1枚の HTML ページにまとめて添付するよう頼む文面が返信欄に入ります。🌙 と同じく、押しただけでは何も送信しません。幅 700px 以下の画面では、📎、🌙、「送信」と一緒に返信欄の右側へ 2×2 で並びます。表示されないのは、小型のスマートフォンを横向きにしたときのように、高さも 500px 以下の画面だけです。`CCDB_HTML_BRIEF_TEMPLATE_FILE` で組み込みの文面を差し替えられ、文面中の `{{project}}` はスレッドの Ebi Workspace プロジェクトに置き換わります。
 
 親との会話には、折りたたみ可能な「**子スレッドの作業**」パネルが表示されます。子・孫スレッドの
 状態や最新のエージェント報告に加え、実行中・親の確認待ち・完了の件数を確認できます。
