@@ -73,6 +73,11 @@ To avoid triggering actions with letters or numbers, clear **Single-key shortcut
 the bottom of the menu. The browser remembers this setting. Tab, Enter, Escape, arrow keys
 and shortcuts with modifier keys still work.
 
+To change the Console language, use the **JA | EN** toggle beside the name at the top of the menu.
+The current language is filled in. Switching does not reload the page, and text you are writing
+stays in place. The browser remembers your choice; until you make one, the Console uses Japanese
+if it is among the browser's languages and English otherwise.
+
 | View | Shows |
 |---|---|
 | **Focus** (default) | What you can do now, across every list. Importance (priority first, P0 above P1 whatever else is true; then how close the deadline is; then whose move it is) and readiness are separate axes: only work you can act on right now ranks under "Do this first" and "Then"; anything waiting for a time, a person or a job goes under "⏳ Waiting", soonest first, and moves up once the time it named has come. Each row shows the next step and why it ranks there. Work bound to a place or device (📍 home, office, work PC) is tagged; pick where you are in the bar above the list — one place or several, matched with OR — and work bound to none of them moves to "📍 Somewhere else". Set an item's place with the 📍 button in its header (pick one, Anywhere, or type a new one); add, rename and delete places under "⚙ Manage places" — a rename or delete reaches every item. Below the ranking, every other unfinished item is listed exactly once, so nothing open goes missing: "📂 Other open items" (threads not ranked because it is not your move, or the triage is stale — review/action/waiting first, then the most recent), "🤖 Agents working", "🏁 Completion candidates" (folded behind a count) and "🔍 Hidden by filters" (items the time chip, a status chip, a saved view or the search kept out — folded, one tap shows them). Each header shows its count and opens or folds on a tap; the choice is remembered. A child whose family is already on screen is reached through that family's card instead of being listed again. Only finished (Done) items are left out. Reachable with `g f` |
@@ -168,10 +173,11 @@ the variable the switch does not appear. See [Edit draw.io diagrams in the Conso
 
 ### Fluent 2 appearance (development preview)
 
-Turn on **Development preview → Fluent 2 appearance** to try a dark neutral palette,
+Turn on **🧪 Development preview → Fluent 2 appearance** to try a dark neutral palette,
 Fluent corner radii and outlined badges. A bar marks the selected row, an underline marks
 active filters and italics indicate AI guesses. The layout stays the same. The switch is
-off by default. The setting applies to everyone on the server and takes effect without a reload.
+off by default. The setting applies to everyone on the server. The tab where you change it updates
+at once; other open tabs update when they are reloaded or open **🧪 Development preview**.
 
 ### Compact phone header (development preview)
 
