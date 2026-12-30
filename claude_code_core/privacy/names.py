@@ -22,7 +22,7 @@ from urllib.parse import quote
 from .japanese import TITLES
 from .mapping import MappingStore
 from .public_terms import is_public
-from .rules import AnonymizationRules, Category
+from .rules import BUILTIN_PATTERNS, AnonymizationRules, Category
 from .spelling import account_key, is_japanese, reduced
 from .terms import ALIAS_PATTERN, Term, known_shapes, unique
 
@@ -32,6 +32,7 @@ __all__ = ["NameTable"]
 #: Shorter ones only between word boundaries: ``ana`` must not match ``banana``.
 _INNER_MATCH_CHARS = 6
 _CACHED_PATTERNS = 256
+_EMAIL = re.compile(BUILTIN_PATTERNS[Category.EMAIL])
 
 
 def _pattern_for(value: str, *, digits: str) -> str:
@@ -263,6 +264,8 @@ class NameTable:
         self._learn_given_names(texts)
         for text in texts:
             self._learn_variants(text)
+        for text in texts:
+            self._learn_crossed_addresses(text)
         return self.version - before
 
     def _ruled(self, text: str) -> list[Term]:
@@ -305,6 +308,38 @@ class NameTable:
                 variants += [Term(m.group(0), category) for m in pattern.finditer(text)]
             variants += [Term(v, category) for v in encodings if v in text]
         return self.learn(variants)
+
+    def _learn_crossed_addresses(self, text: str) -> int:
+        """An address and the entries that reach over its edge, as one entry.
+
+        Replacing one of two overlapping entries would leave the rest of the other
+        readable, such as the domain of the address.
+        """
+        addresses = {
+            m.span()
+            for m in _EMAIL.finditer(text)
+            if self._categories.get(m.group(0)) == Category.EMAIL
+        }
+        if not addresses:
+            return 0
+        spans = {
+            m.span()
+            for entry in self._present(text, None)
+            for m in re.finditer(_exactly(entry), text)
+        }
+        found: list[Term] = []
+        start = end = 0
+        holds_address = False
+        for left, right in sorted(spans | addresses):
+            if left >= end:
+                if holds_address:
+                    found.append(Term(text[start:end], Category.EMAIL))
+                start, end, holds_address = left, right, False
+            end = max(end, right)
+            holds_address = holds_address or (left, right) in addresses
+        if holds_address:
+            found.append(Term(text[start:end], Category.EMAIL))
+        return self.learn(found)
 
     # ------------------------------------------------------------- rendering
 

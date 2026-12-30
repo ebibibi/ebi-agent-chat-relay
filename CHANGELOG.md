@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Anonymized conversations with Codex on a computer with several users**: the secret of the local
+  relay is no longer in the arguments of the Codex process, which other users can read.
+- **A name that reaches over the edge of a mail address** is now replaced together with the address.
+  Before, words next to such an address could stay readable, with Codex and in some cases with
+  Claude Code.
 
 ### Added
 

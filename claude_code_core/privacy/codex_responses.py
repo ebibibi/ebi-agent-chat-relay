@@ -16,13 +16,11 @@ from typing import Any
 from .alias_note import ALIAS_NOTE
 from .anthropic_messages import WITHHELD, RequestRefusedError, split_tail, tool_strings
 from .conversation import Conversation
-from .rules import BUILTIN_PATTERNS, Category
 
 __all__ = ["Events", "Responses", "forwarded_headers"]
 
 TextFunction = Callable[[str], str]
 
-_EMAIL = re.compile(BUILTIN_PATTERNS[Category.EMAIL])
 _MODEL = re.compile(r"(?:gpt|codex|o\d)[a-z0-9.\-]{0,60}")
 _WORD = re.compile(r"[a-z][a-z0-9_.]{0,40}")
 _UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
@@ -130,21 +128,7 @@ class Responses:
 
     def rewrite(self, body: dict[str, Any]) -> dict[str, Any]:
         self.withheld = self.dropped_thinking = 0
-        return self._body(body, self._render)
-
-    def _render(self, text: str) -> str:
-        """Render a complete address on its own.
-
-        A reported name can reach into the start of an address. Replacing that
-        overlap first would leave the rest of the address, its domain, behind.
-        """
-        parts: list[str] = []
-        start = 0
-        for match in _EMAIL.finditer(text):
-            parts += (text[start : match.start()], match.group())
-            start = match.end()
-        parts.append(text[start:])
-        return "".join(self.conversation.render(part) if part else "" for part in parts)
+        return self._body(body, self.conversation.render)
 
     # ---------------------------------------------------------------- walk
 

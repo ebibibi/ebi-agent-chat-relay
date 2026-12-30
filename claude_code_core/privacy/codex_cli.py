@@ -13,6 +13,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 __all__ = [
+    "KEY_HEADER",
+    "KEY_VARIABLE",
     "UPSTREAM",
     "codex_argv",
     "codex_env",
@@ -22,6 +24,9 @@ __all__ = [
 ]
 
 UPSTREAM = "https://chatgpt.com/backend-api/codex"
+#: Shows the relay that a request comes from the CLI it was started for.
+KEY_HEADER = "X-Ccdb-Relay-Key"
+KEY_VARIABLE = "CCDB_ANONYMIZE_RELAY_KEY"
 
 #: Settings of the computer. ``--ignore-user-config`` does not skip them.
 SYSTEM_SETTINGS = (
@@ -94,11 +99,15 @@ def settings_problem(env: Mapping[str, str], cwd: str | None) -> str | None:
 
 
 def codex_argv(argv: Sequence[str], base_url: str, note: str) -> tuple[str, ...]:
-    """``codex exec`` with its endpoint replaced and the ways around it closed."""
+    """``codex exec`` with its endpoint replaced and the ways around it closed.
+
+    Other users of the computer can read these arguments, so they hold no secret.
+    """
     provider = (
         'model_providers.masked={name="Masked",wire_api="responses",requires_openai_auth=true,'
         # The first inspection of a long text can outlast the default five minutes.
-        f'stream_idle_timeout_ms=3600000,base_url="{base_url}"}}'
+        f'stream_idle_timeout_ms=3600000,base_url="{base_url}",'
+        f'env_http_headers={{"{KEY_HEADER}"="{KEY_VARIABLE}"}}}}'
     )
     notes: list[str] = []
     rest: list[str] = []
@@ -115,7 +124,7 @@ def codex_argv(argv: Sequence[str], base_url: str, note: str) -> tuple[str, ...]
     return (argv[0], "exec", "--ignore-user-config", *flags, *rest)
 
 
-def codex_env(env: Mapping[str, str]) -> dict[str, str]:
+def codex_env(env: Mapping[str, str], key: str) -> dict[str, str]:
     """Without the variables that name another endpoint, sign-in or exporter."""
     kept = {
         k: v
@@ -128,4 +137,4 @@ def codex_env(env: Mapping[str, str]) -> dict[str, str]:
         name: ",".join(part for part in (env.get(name, ""), "127.0.0.1") if part)
         for name in ("NO_PROXY", "no_proxy")
     }
-    return kept | direct
+    return kept | direct | {KEY_VARIABLE: key}
