@@ -30,6 +30,10 @@ The conversation keeps its composer at the bottom while earlier messages scroll 
 Its height follows the visible viewport when the software keyboard opens. Long drafts scroll
 inside the input, leaving room to read the conversation.
 
+On screens 700 pixels wide or narrower, 📎, 🌙, 📄 and **Send** form a 2×2 block to the right of the
+reply box. If the screen is also 500 pixels tall or less, such as a small phone in landscape, they
+stay in a single row without 📄.
+
 The header keeps Back, Menu, a one-tap Stop while running, and **•••**. Open **•••** for
 completion, AI settings, links, pinning and task details. Child-task summaries and live activity
 start collapsed on mobile; tap their headings to expand them. Replying directly to a child
@@ -41,6 +45,9 @@ Swipes stand in for the header buttons. In a conversation or a note, swipe right
 or orange band naming the action, and acts only when let go past a third of its width; short
 of that it springs back. Swipe right outside the rows to open Menu and left to close it. Text
 fields, the note editor and sideways-scrolling code blocks keep their own drags.
+
+Menu also closes with the ✕ at its top, or with a tap on the dimmed area beside it. That tap only
+closes the menu; it does not open the thread underneath.
 
 On screens 900 pixels wide or narrower, Focus folds its controls so the work itself stays in view:
 
@@ -65,6 +72,11 @@ to change the width. Up and Down resize the reply box when its top edge has focu
 To avoid triggering actions with letters or numbers, clear **Single-key shortcuts** under
 **Settings** in the menu. The browser remembers this setting. Tab, Enter, Escape, arrow keys
 and shortcuts with modifier keys still work.
+
+To change the Console language, use the **JA | EN** toggle beside the name at the top of the menu.
+The current language is filled in. Switching does not reload the page, and text you are writing
+stays in place. The browser remembers your choice; until you make one, the Console uses Japanese
+if it is among the browser's languages and English otherwise.
 
 | View | Shows |
 |---|---|
@@ -165,11 +177,12 @@ the variable the switch does not appear. See [Edit draw.io diagrams in the Conso
 
 ### Fluent 2 appearance (development preview)
 
-Turn on **Development preview → Fluent 2 appearance** to try a dark neutral palette,
+Turn on **🧪 Development preview → Fluent 2 appearance** to try a dark neutral palette,
 Fluent corner radii and outlined badges. Built-in menu and status symbols use bundled
 Fluent System Icons. Emoji in thread titles and messages stay as written. A bar marks the selected row, an underline marks
 active filters and italics indicate AI guesses. The layout stays the same. The switch is
-off by default. The setting applies to everyone on the server and takes effect without a reload.
+off by default. The setting applies to everyone on the server. The tab where you change it updates
+at once; other open tabs update when they are reloaded or open **🧪 Development preview**.
 
 ### Compact phone header (development preview)
 

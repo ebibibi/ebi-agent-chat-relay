@@ -418,6 +418,10 @@ To view a work list as columns by status, section, project or goal, turn on **�
 
 To give the list more of a phone screen, turn on **🧪 Development preview → 📱 Compact phone header**. AI usage, message search and the filter become icons on one header row, and the capture box shows one line until tapped. It is off by default, and wide screens are unchanged. See [Compact phone header](../console.md#compact-phone-header-development-preview).
 
+To try a dark neutral palette with Fluent corners and clearer selection, turn on **🧪 Development preview → Fluent 2 appearance**. The layout stays the same. It is off by default and applies to everyone on the server. See [Fluent 2 appearance](../console.md#fluent-2-appearance-development-preview).
+
+To switch the Console between Japanese and English, use the **JA | EN** toggle beside the name at the top of the menu. The browser remembers the choice.
+
 To ask a short question without starting a thread, turn on **🧪 Development preview → Ask AI**, then press **Alt+Q** or the **Ask AI** button. Claude, Codex, pi or agy answers in a small window. Nothing is stored unless you choose **Continue in a thread**. It is off by default. See [Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
 
 To edit `.drawio` files in the Console, set `CONSOLE_DRAWIO_ORIGIN` to a draw.io editor you host and turn on **🧪 Development preview → draw.io diagrams**. Saves check that nobody else changed the file, and you can ask the thread's AI to change one shape or the whole diagram. It is off by default. See [Edit draw.io diagrams in the Console](../drawio.md).
@@ -454,7 +458,7 @@ With a Workspace configured, `#note/<vault path>` or **📝 Find a note** opens 
 
 ![The note viewer showing a goals note](../images/guide/en/note-viewer.png)
 
-The 📄 beside a reply box fills it with a request to summarize the thread as one HTML page and attach it; like 🌙 it sends nothing. It is not shown on screens 700px wide or narrower, where the reply box needs the width. `CCDB_HTML_BRIEF_TEMPLATE_FILE` replaces the built-in text, and `{{project}}` in it becomes the thread's Ebi Workspace project.
+The 📄 beside a reply box fills it with a request to summarize the thread as one HTML page and attach it; like 🌙 it sends nothing. On screens 700px wide or narrower it sits with 📎, 🌙 and **Send** in a 2×2 block to the right of the box; it is hidden only when such a screen is also 500px tall or less, such as a small phone in landscape. `CCDB_HTML_BRIEF_TEMPLATE_FILE` replaces the built-in text, and `{{project}}` in it becomes the thread's Ebi Workspace project.
 
 Parent conversations show a collapsible **Delegated work** panel with child and grandchild
 status, latest agent reports, and counts of running, attention-needed and completed tasks.
