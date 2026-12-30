@@ -68,6 +68,7 @@ claude_discord/
     models.py              # SQLite schema
     repository.py          # Session CRUD
     task_repo.py           # Scheduled task CRUD
+    task_run_repo.py       # Result of each scheduled task run
     ask_repo.py            # Pending AskUserQuestion CRUD
     notification_repo.py   # Scheduled notification CRUD
     lounge_repo.py         # AI Lounge message CRUD

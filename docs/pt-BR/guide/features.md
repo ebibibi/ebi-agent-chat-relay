@@ -18,11 +18,13 @@ Abra múltiplas threads simultaneamente. Cada uma é uma sessão de IA independe
 
 ### Tarefas Agendadas (SchedulerCog)
 
-Registre tarefas periódicas do Claude Code a partir de uma conversa do Discord ou via REST API — sem alterações de código, sem redeploys. As tarefas são armazenadas em SQLite e executadas em um agendamento configurável. O Claude pode auto-registrar tarefas durante uma sessão usando `POST /api/tasks`.
+Peça um trabalho recorrente ou único em uma conversa ("todo dia útil às 9h, resuma as novas issues") ou registre-o via REST API — sem alterações de código, sem redeploys. O agente é instruído sobre como registrá-lo com `POST /api/tasks` e informa quando será a próxima execução. As tarefas são armazenadas em SQLite.
+
+Cada execução guarda um resultado: o status, a conversa e, se falhou, o motivo. Consulte-os com `GET /api/tasks/{id}/runs`. Um trabalho único é considerado consumido quando começa, então uma execução que falhou ou foi interrompida não se repete por acidente. Veja [Agendamentos](../../schedules.md).
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 

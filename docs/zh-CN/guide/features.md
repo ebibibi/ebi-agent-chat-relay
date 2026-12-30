@@ -18,11 +18,13 @@
 
 ### 定时任务（SchedulerCog）
 
-无需修改代码、无需重新部署，通过 Discord 对话或 REST API 注册定期 Claude Code 任务。任务存储在 SQLite 中，按可配置的计划运行。Claude 可在会话中通过 `POST /api/tasks` 自我注册任务。
+在对话中提出定期或一次性的工作（例如“每个工作日 9 点汇总新的 issue”），或通过 REST API 注册，无需修改代码、无需重新部署。代理已被告知如何用 `POST /api/tasks` 注册，并会告诉你下次运行的时间。任务存储在 SQLite 中。
+
+每次运行都会保留结果：状态、对话，以及失败时的原因。可通过 `GET /api/tasks/{id}/runs` 读取。一次性工作在启动时即视为已用掉，因此失败或中断的运行不会被意外重复。参见[计划](../../schedules.md)。
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 

@@ -63,8 +63,10 @@
 - **协调频道** — `COORDINATION_CHANNEL_ID` 环境变量用作 AI 休息室频道的默认回退（不含单独的 Bot 端生命周期事件）
 
 ### 定时任务
-- **SchedulerCog** — 基于 SQLite 的定期任务执行器，带 30 秒主循环
-- **自我注册** — Claude 在聊天会话中通过 `POST /api/tasks` 注册任务
+- **SchedulerCog** — 基于 SQLite 的任务执行器，带 30 秒主循环
+- **自我注册** — 在对话中提出计划，代理就会通过 `POST /api/tasks` 注册
+- **星期与日期** — 按间隔运行、在选定的 `weekdays` 运行，或在 `run_at` 运行一次；一次性工作在启动时即视为已用掉，失败后不会重复
+- **每次运行的结果** — `GET /api/tasks/{id}/runs` 列出最近各次运行的结束情况及其对话（参见[计划](../../schedules.md)）
 - **无需修改代码** — 运行时添加、删除或修改任务
 - **启用/禁用** — 无需删除即可暂停任务（`PATCH /api/tasks/{id}`）
 - **逐任务指定后端和模型** — 用 `backend` / `model` 固定后端及可选模型，未固定任务仍跟随当前 `/backend` 和 `/model`

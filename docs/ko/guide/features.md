@@ -18,11 +18,13 @@ Discord가 실행되는 모든 곳에서 Claude Code _또는_ OpenAI Codex 사�
 
 ### 예약 작업 (SchedulerCog)
 
-코드 변경, 재배포 없이 Discord 대화 또는 REST API로 주기적인 Claude Code 작업을 등록. 작업은 SQLite에 저장되고 설정 가능한 일정에 따라 실행됩니다. Claude는 세션 중에 `POST /api/tasks`를 사용하여 스스로 작업을 등록할 수 있습니다.
+대화에서 반복 작업이나 일회성 작업을 요청하거나("평일 매일 9시에 새 이슈를 요약해 줘") REST API로 등록하세요. 코드 변경도 재배포도 필요 없습니다. 에이전트는 `POST /api/tasks`로 등록하는 방법을 안내받으며, 다음 실행 시각을 알려 줍니다. 작업은 SQLite에 저장됩니다.
+
+실행할 때마다 상태, 대화, 그리고 실패했다면 그 이유가 결과로 남습니다. `GET /api/tasks/{id}/runs`로 확인하세요. 일회성 작업은 시작되는 순간 사용된 것으로 처리되므로, 실패하거나 중단된 실행이 실수로 반복되지 않습니다. [일정](../../schedules.md)을 참조하세요.
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 

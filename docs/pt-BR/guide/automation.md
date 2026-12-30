@@ -102,7 +102,7 @@ Use um token de proprietário com escopo estreito para `ADMIN_PAT`, armazene-o c
 
 ## Tarefas Agendadas
 
-Registre tarefas periódicas do Claude Code em tempo de execução — sem alterações de código, sem redeploys.
+Registre tarefas periódicas do Claude Code em tempo de execução — sem alterações de código, sem redeploys. Para dias da semana, trabalhos únicos e resultados das execuções, veja [Agendamentos](../../schedules.md).
 
 De dentro de uma sessão do Discord, o Claude pode registrar uma tarefa:
 
@@ -110,7 +110,7 @@ De dentro de uma sessão do Discord, o Claude pode registrar uma tarefa:
 # Claude calls this inside a session:
 curl -X POST "$CCDB_API_URL/api/tasks" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
+  -d '{"name": "outdated-deps", "prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
 ```
 
 Ou registre a partir dos seus próprios scripts:
@@ -119,7 +119,7 @@ Ou registre a partir dos seus próprios scripts:
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Weekly security scan", "interval_seconds": 604800}'
+  -d '{"name": "security-scan", "prompt": "Weekly security scan", "interval_seconds": 604800}'
 ```
 
 O loop mestre de 30 segundos captura as tarefas vencidas e cria sessões do Claude Code automaticamente.
@@ -146,7 +146,9 @@ curl -X POST http://localhost:8080/api/tasks \
 
 ### Como anonimizar uma tarefa
 
-Envie `"anonymize": true` ao registrar uma tarefa, e as conversas dela serão [anonimizadas](../../anonymize-contexts.md). O valor precisa ser booleano; qualquer outra coisa resulta em `400`. Omiti-lo não desativa a anonimização quando um contexto ou o padrão a ativa. `PATCH` não altera esse valor: exclua a tarefa e registre-a novamente. Somente o backend `claude` pode ser executado com anonimização; em qualquer outro, a execução é recusada.
+Envie `"anonymize": true` ao registrar uma tarefa, e as conversas dela serão [anonimizadas](../../anonymize-contexts.md). O valor precisa ser booleano; qualquer outra coisa resulta em `400`. Omiti-lo não desativa a anonimização quando um contexto ou o padrão a ativa. `PATCH` ignora `anonymize`: para alterá-lo, exclua a tarefa e registre-a novamente. Somente o backend `claude` pode ser executado com anonimização; em qualquer outro, a execução é recusada.
+
+Uma tarefa também passa a ser anonimizada quando `from_thread` ou `thread_id` indica uma conversa anonimizada no registro, mesmo com `"anonymize": false`. `from_thread` tem o mesmo efeito quando você altera uma tarefa com `PATCH`.
 
 ## Auto-Atualização
 
@@ -210,10 +212,11 @@ uv sync --extra api
 | POST | `/api/schedule` | Agendar uma notificação |
 | GET | `/api/scheduled` | Listar notificações pendentes |
 | DELETE | `/api/scheduled/{id}` | Cancelar uma notificação |
-| POST | `/api/tasks` | Registrar uma tarefa agendada do Claude Code; `anonymize: true` [anonimiza as conversas dela](#como-anonimizar-uma-tarefa) |
+| POST | `/api/tasks` | Registrar uma tarefa agendada do Claude Code, recorrente, em determinados `weekdays` ou uma única vez com `run_at` ([campos](../../schedules.md#register-through-the-api)); `anonymize: true` [anonimiza as conversas dela](#como-anonimizar-uma-tarefa) |
 | GET | `/api/tasks` | Listar tarefas registradas |
+| GET | `/api/tasks/{id}/runs` | Listar as 20 execuções mais recentes da tarefa, da mais nova para a mais antiga, com [status](../../schedules.md#results), conversa e erro |
 | DELETE | `/api/tasks/{id}` | Remover uma tarefa |
-| PATCH | `/api/tasks/{id}` | Atualizar uma tarefa (ativar/desativar, mudar agendamento) |
+| PATCH | `/api/tasks/{id}` | Atualizar uma tarefa (ativar/desativar, mudar agendamento, fixar backend/modelo) |
 | POST | `/api/spawn` | Crie uma thread no Discord e inicie uma sessão do Claude Code sem bloquear. Use `auto_start: false` para adiar o agente até a primeira resposta do usuário, que chega a ele [com a postagem inicial como contexto](features.md#criação-de-sessão-programática), `user_id` para incluir o solicitante ou `ai` (`{backend, model, effort, connection}`) para fixar a IA em todos os turnos da thread (veja [backends](../../backends.md#choosing-the-ai-per-spawn)). Retorna 409 quando `parent_thread_id` é uma [sessão de metas](../goals.md#dedicar-tempo-às-suas-metas), que não inicia nenhum outro trabalho |
 | POST | `/api/ingest` | Spawn externo autenticado (extensão de navegador / webhook) com anexos base64; retorna um `result_id` quando a recuperação de resultados está configurada |
 | GET | `/api/ingest/{result_id}` | Fazer polling da resposta final da sessão criada (`status`/`result`/`error`/`thread_id`) |
@@ -290,7 +293,7 @@ curl -X POST http://localhost:8080/api/notify \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Daily standup summary", "interval_seconds": 86400}'
+  -d '{"name": "daily-standup", "prompt": "Daily standup summary", "interval_seconds": 86400}'
 ```
 
 ---
