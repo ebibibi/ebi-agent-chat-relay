@@ -49,7 +49,7 @@ window.ConsoleSwitches = (() => {
     return h("div", { class: "nav-switches" },
       h("div", { class: "sep" }),
       h("button", { type: "button", class: "nav-page nav-switch", onclick: show },
-        h("span", { iconText: L().heading }), h("span", { class: "count", text: String(count) })));
+        h("span", { text: L().heading }), h("span", { class: "count", text: String(count) })));
   }
 
   async function show() {

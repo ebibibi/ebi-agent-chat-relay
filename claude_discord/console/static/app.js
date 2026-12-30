@@ -742,7 +742,7 @@ function settingsGroup(items) {
       try { localStorage.setItem("navSettingsOpen", settingsOpen ? "1" : "0"); } catch { /* private mode */ }
       toggle.setAttribute("aria-expanded", String(settingsOpen));
       body.hidden = !settingsOpen;
-    } }, h("span", { iconText: "⚙️ " + T.settings }),
+    } }, h("span", { text: "⚙️ " + T.settings }),
     h("span", { class: "nav-settings-state" }, window.ConsoleDevPreview?.mark(), h("span", { class: "nav-settings-paused", title: T.thaw_list, text: listPaused ? "⏸" : "" }),
       h("span", { class: "nav-settings-caret", "aria-hidden": "true" })));
   return h("div", { class: "nav-settings" }, h("div", { class: "sep" }), toggle, body);
@@ -811,7 +811,7 @@ function renderNav() {
   const builtIn = state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view];
   $("view-title").replaceChildren(window.ConsoleViews.title() ||
     (builtIn ? consoleIcon(builtIn) : window.ConsoleBoards.title()));
-  $("social-settings").replaceChildren(consoleIcon("⚙️ " + T.social_settings));
+  $("social-settings").textContent = "⚙️ " + T.social_settings; // ⚙️ as an icon means "running"
   // The count of what waits elsewhere stays out of a goal session's title too (zen.js).
   const hot = window.ConsoleZen.active() === "goals" ? 0 : counts.me || 0;
   // A popped-out window is titled after its thread (solo.js).

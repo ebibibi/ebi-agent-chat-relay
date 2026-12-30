@@ -33,6 +33,9 @@ test('only built-in status and menu symbols switch to SVG, even after a redraw',
   assert.equal(await status.getAttribute('aria-label'), name);
   assert.equal(await status.locator('svg[aria-hidden=true]').count(), 1);
   assert.ok(await page.locator('#nav-views svg.fluent-icon').count());
+  // As an icon ⚙️ is the running status, so the settings entries keep the gear.
+  assert.equal(await page.locator('#nav-settings-toggle > span').first().textContent(), '⚙️ Settings');
+  assert.match(await page.locator('#social-settings').textContent(), /^⚙️ /);
   assert.ok((await page.locator('.row button.title').first().textContent()).includes(title));
   assert.ok((await page.locator('#msgs').textContent()).includes(note));
   assert.equal(await page.locator('#msgs .fluent-icon, .row button.title .fluent-icon').count(), 0);
