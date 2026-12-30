@@ -18,6 +18,12 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 <sub>Every screenshot in this README uses fictional sample data. Regenerate them with
 [`scripts/readme_screenshots.cjs`](scripts/readme_screenshots.cjs).</sub>
 
+## New in [6.2](docs/releases/v6.2.0.md)
+
+**Anonymized conversations now work with Codex, on the ChatGPT sign-in you already have.** No API key
+and no separate bill. Names in files, command output and the programs Codex writes are replaced on
+your computer and put back in the answer. [How it works and its limits](docs/anonymization.md#codex).
+
 ## New in [6.1](docs/releases/v6.1.0.md)
 
 **You want the best model on a customer's documents. The customer's name must not leave your
@@ -374,7 +380,7 @@ If the relay saves you time, a star helps other people find it.
 *Formerly Claude Code Discord Bridge, then Claude & Codex Discord Bridge — see
 [ADR-0001](docs/adr/0001-adopt-ebi-agent-chat-relay.md). Every existing identifier still works:
 the package is `claude-code-discord-bridge` and the command is `ccdb`.
-Release notes: [v6.1.0](docs/releases/v6.1.0.md) · [v6.0.0](docs/releases/v6.0.0.md) · [v5.1.0](docs/releases/v5.1.0.md) · [v5.0.0](docs/releases/v5.0.0.md) ·
+Release notes: [v6.2.0](docs/releases/v6.2.0.md) · [v6.1.0](docs/releases/v6.1.0.md) · [v6.0.0](docs/releases/v6.0.0.md) · [v5.1.0](docs/releases/v5.1.0.md) · [v5.0.0](docs/releases/v5.0.0.md) ·
 [v4.0.0](docs/releases/v4.0.0.md) · [CHANGELOG](CHANGELOG.md).*
 
 > **Disclaimer:** This project is not affiliated with, endorsed by, or officially connected to Anthropic or OpenAI. "Claude" and "Claude Code" are trademarks of Anthropic, PBC; "OpenAI", "Codex", and "ChatGPT" are trademarks of OpenAI. This is an independent open-source tool that interfaces with the Claude Code CLI and the OpenAI Codex CLI.
