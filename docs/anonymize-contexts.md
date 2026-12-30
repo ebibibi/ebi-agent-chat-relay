@@ -65,8 +65,9 @@ Titles, triage, working out the context, inbox sorting, checking finished thread
 goal advice and quick questions follow the same setting. A call that cannot be anonymized is not
 made: the conversation keeps its old title, for example. The same happens when checking the text
 takes longer than the call may last, which is likely right after the detector is installed; what was
-checked is remembered, so a later call gets through. These background calls skip Codex. [Interactive Codex setup](anonymization.md#codex) requires a dedicated API key. While the mode is in use, the thread
-finder answers with the plain search. An anonymized Codex conversation cannot be compacted.
+checked is remembered, so a later call gets through. These calls are not made to Codex, whose
+[conversations](anonymization.md#codex) are anonymized. While the mode is in use, the thread finder
+answers with the plain search. An anonymized Codex conversation cannot be compacted.
 
 ## Limits
 

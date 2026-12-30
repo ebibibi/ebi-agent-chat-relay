@@ -23,7 +23,7 @@
 - **Más que el mensaje.** También se cubren los archivos que lee el agente, la salida de los comandos y los argumentos de las herramientas. Tus archivos, tus comandos y la Console conservan los nombres reales.
 - **En tu CPU.** Sin GPU ni ningún otro servicio. Instala el detector una sola vez con `ccdb anonymize install` (unos 3 GB).
 - **On, Off o Inherit en cada contexto.** Ves el estado y el motivo antes de enviar. Si no puede funcionar, no se envía nada. [Guía](../anonymize-contexts.md).
-- **Conoce los límites.** La detección puede pasar por alto algún nombre, así que añade al diccionario los que conozcas. En estas conversaciones no están disponibles las imágenes, los archivos PDF, la búsqueda web, los servidores MCP ni los demás backends. Codex requiere una clave de API dedicada con facturación aparte. [Qué no protege](../anonymization.md#what-it-does-not-protect-1).
+- **Conoce los límites.** La detección puede pasar por alto algún nombre, así que añade al diccionario los que conozcas. En estas conversaciones no están disponibles las imágenes, los archivos PDF, la búsqueda web, los servidores MCP ni los demás backends. Codex funciona con su inicio de sesión de ChatGPT. [Qué no protege](../anonymization.md#what-it-does-not-protect-1).
 
 ## Novedades de la [6.0](../releases/v6.0.0.md)
 

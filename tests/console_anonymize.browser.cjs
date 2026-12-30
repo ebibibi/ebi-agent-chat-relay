@@ -11,7 +11,7 @@ const {routeConsole} = require('./console_static.cjs');
 const SHOTS = process.env.ANON_SHOT_DIR;
 const OK = {ok:true,code:'',reason:'',fix:''};
 const MISSING = {ok:false,code:'not_installed',reason:'This version has no anonymizing relay yet.',fix:'Update the relay.'};
-const CODEX = {ok:false,code:'unsupported_backend',reason:'codex is not supported.',fix:'Use claude.'};
+const PI = {ok:false,code:'unsupported_backend',reason:'pi is not supported.',fix:'Use Claude Code or Codex.'};
 const task = (text, line) => ({text, line, done:false});
 const ENTRIES = [
   {path:'サンプル商事',name:'サンプル商事',kind:'context',context:'サンプル商事',file:'single-actions.md',revision:'a',tasks:[task('見積の返事を確認する',3)]},
@@ -190,7 +190,7 @@ for (const [name, width, height] of [['pc', 1440, 900], ['phone', 390, 844]]) {
     await shot(page, `${name}-9-cannot-send`);
     await noOverflow(page);
     // The refusal itself is in the page's language too, from its code.
-    s.relay = CODEX;
+    s.relay = PI;
     await page.locator('#capture-input').fill('佐藤花子さんへの返信');
     await page.locator('#capture-send').click();
     await page.getByText('このAIは匿名モードに対応していません').first().waitFor();

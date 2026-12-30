@@ -391,15 +391,24 @@ relay, if it is reached over HTTPS or on this computer.
 
 ### Codex
 
-For text conversations with the default connection on the host, set
-`CCDB_ANONYMIZE_CODEX_API_KEY` on the relay only. This opts in to separately billed OpenAI
-API requests, independent of a ChatGPT login. Without this key the turn stops. Start a fresh
-conversation. Anonymous Codex uses its own local history and ignores user configuration.
-It uses `codex exec` (tested with 0.180.0), including when app-server is preferred.
-Project configuration, alternate accounts, images and unknown request formats are refused.
-The relay rebuilds Responses requests with fresh headers, omits opaque reasoning and metadata,
-and offers only command, stdin and patch tools. Commands themselves can still access the network.
-Use fictional data first. The detector can miss names. Add known terms to the dictionary.
+Codex works with its ordinary ChatGPT sign-in (`codex login`). No API key is needed and nothing is
+billed separately: it uses your plan like any other Codex turn. The relay passes the sign-in of the
+CLI on to `chatgpt.com` and does not store it. Text conversations on the default connection are
+covered, in the host execution environment. The turn is refused with an API key sign-in, another
+connection, an image in the message, or Codex settings in the project's `.codex/config.toml` or in
+`/etc/codex`.
+
+- The relay builds each request from the fields it knows and refuses any other, so a Codex update
+  can stop anonymized turns until ccdb follows. Tested with codex-cli 0.180.0.
+- Metadata of the turn, such as the working directory and the installation, is left out. The random
+  session identifiers stay: without them the provider does not find its prompt cache.
+- The model is offered only the tools that run on this computer: programs, commands and patches.
+  Subagents, plugins, apps, hooks, web search and Codex memories are off.
+- Your own `~/.codex/config.toml` is ignored for these turns. `AGENTS.md` and skills are read, and
+  anonymized. Long ones make the first turn slow, because the detector reads them once.
+- Turns run with `codex exec`, also when `CCDB_CODEX_TRANSPORT=app-server` is set.
+- Codex keeps its history with real names in `CODEX_HOME`, as always. Memories are off so that a
+  later conversation without anonymization does not summarise it.
 
 ## What it costs
 

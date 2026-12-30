@@ -18,7 +18,6 @@ logger = logging.getLogger(__name__)
 
 STRIPPED_ENV_KEYS = frozenset(
     {
-        "CCDB_ANONYMIZE_CODEX_API_KEY",
         "CLAUDECODE",
         "DISCORD_BOT_TOKEN",
         "DISCORD_TOKEN",

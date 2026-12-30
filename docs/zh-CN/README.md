@@ -23,7 +23,7 @@
 - **不只是你输入的消息。** 代理读取的文件、命令输出和工具参数也包括在内。你的文件、命令和 Console 中仍是真实名称。
 - **在你的 CPU 上运行。** 不需要 GPU，也不需要其他服务。用 `ccdb anonymize install` 安装一次检测器即可（约 3 GB）。
 - **每个上下文可选 On、Off 或 Inherit。** 发送前就能看到状态和原因。如果无法运行，则不会发送任何内容。[指南](../anonymize-contexts.md)。
-- **了解局限。** 检测可能漏掉名称，因此请把你知道的名称加入词典。这些对话中不能使用图片、PDF 文件、网页搜索、MCP 服务器和其他后端；Codex 需要单独计费的专用 API 密钥。[它不能保护什么](../anonymization.md#what-it-does-not-protect-1)。
+- **了解局限。** 检测可能漏掉名称，因此请把你知道的名称加入词典。这些对话中不能使用图片、PDF 文件、网页搜索、MCP 服务器和其他后端；Codex 使用其 ChatGPT 登录即可。[它不能保护什么](../anonymization.md#what-it-does-not-protect-1)。
 
 ## [6.0](../releases/v6.0.0.md) 新功能
 

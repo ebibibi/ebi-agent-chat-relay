@@ -26,9 +26,11 @@ from urllib.parse import urlparse
 
 from ..execution.config import HOST, ExecutionConfig
 from ..types import MessageType, StreamEvent
-from . import codex_responses
+from .alias_note import ALIAS_NOTE
 from .audit import AuditLog
 from .cli_settings import CLOSED_PATHS, OTHER_PROVIDERS, effective_environment, routing_conflict
+from .codex_cli import UPSTREAM as CODEX_UPSTREAM
+from .codex_cli import codex_argv, codex_env, login_problem, settings_problem
 from .config import PrivacyConfig
 from .conversation import Conversation, Digester, InspectionMemory
 from .detector import Detector, ReviewingDetector, WorkerCommand, WorkerDetector
@@ -111,7 +113,7 @@ def _check(
         return _unavailable(
             "unsupported_backend",
             f"The {backend} backend cannot be anonymized.",
-            "Use Claude Code for this conversation.",
+            "Use Claude Code or Codex for this conversation.",
         )
     execution = ExecutionConfig.from_env()
     mode = execution_mode or execution.default_mode
@@ -122,12 +124,10 @@ def _check(
             f"{where} is not supported together with anonymization.",
             "Run this conversation in the host execution environment.",
         )
-    if backend == "codex" and not os.environ.get(codex_responses.KEY, "").strip():
-        return _unavailable(
-            "codex_key_missing",
-            "Codex needs an API key for anonymous conversations.",
-            "Set CCDB_ANONYMIZE_CODEX_API_KEY on the relay.",
-        )
+    if backend == "codex" and (problem := login_problem(env)):
+        return _unavailable("codex_login_missing", problem, "Run: codex login")
+    if backend == "codex" and (problem := settings_problem(env, cwd)):
+        return _unavailable("settings_conflict", problem, "Remove it there to use anonymization.")
     if backend == "claude" and (problem := _provider_problem(env)):
         return _unavailable("unsupported_provider", problem, "Use the Claude subscription or API.")
     if backend == "claude" and (problem := routing_conflict(env, cwd)):
@@ -378,52 +378,19 @@ async def anonymized_launch(
         raise AnonymizationRefusedError(
             f"Anonymization is on and its saved state cannot be read ({type(exc).__name__})."
         ) from exc
-    upstream = seen.get("ANTHROPIC_BASE_URL") or DEFAULT_UPSTREAM
+    codex = backend == "codex"
+    if codex and tuple(argv[1:2]) != ("exec",):
+        raise AnonymizationRefusedError("Anonymization is on and works with codex exec only.")
+    upstream = CODEX_UPSTREAM if codex else seen.get("ANTHROPIC_BASE_URL") or DEFAULT_UPSTREAM
     folder = Path(tempfile.mkdtemp(prefix="ccdb-anonymize-"))  # 0700
     try:
-        key = os.environ[codex_responses.KEY] if backend == "codex" else None
-        if backend == "codex":
-            upstream = codex_responses.UPSTREAM
-            if not key or len(argv) < 2 or argv[1] != "exec":
-                raise AnonymizationRefusedError("Only Codex exec supports anonymization.")
-        async with AnonymizingRelay(state, upstream, codex_key=key) as relay:
-            if key:
-                home = (
-                    config.namespace_dir(f"codex:{namespace}:{conversation}") / "cli"
-                    if conversation
-                    else folder
-                )
-                home.mkdir(mode=0o700, parents=True, exist_ok=True)
-                overrides = {"CODEX_HOME": str(home), "OPENAI_BASE_URL": relay.base_url}
-                child = {
-                    k: v
-                    for k, v in env.items()
-                    if not k.startswith(("OPENAI_", "CODEX_")) and k != codex_responses.KEY
-                }
-                provider = (
-                    'model_providers.masked={name="Masked",wire_api="responses",base_url="'
-                    + relay.base_url
-                    + '"}'
-                )
-                flags = (
-                    "--ignore-user-config",
-                    "-c",
-                    'model_provider="masked"',
-                    "-c",
-                    provider,
-                    "-c",
-                    'web_search="disabled"',
-                    "-c",
-                    "analytics.enabled=false",
-                    "-c",
-                    "features.multi_agent=false",
-                    "-c",
-                    "features.apps=false",
-                    "-c",
-                    "check_for_update_on_startup=false",
-                )
+        async with AnonymizingRelay(state, upstream, codex=codex) as relay:
+            if codex:
                 launch = AnonymizedLaunch(
-                    (argv[0], "exec", *flags, *argv[2:]), {**child, **overrides}, cwd, relay
+                    argv=codex_argv(argv, relay.base_url, ALIAS_NOTE),
+                    env=codex_env(env),
+                    cwd=cwd,
+                    relay=relay,
                 )
             else:
                 settings = folder / "settings.json"
@@ -443,19 +410,6 @@ async def anonymized_launch(
         shutil.rmtree(folder, ignore_errors=True)
 
 
-#: Tells the model how to read the aliases. Written without a number, because text
-#: that looks like an alias is given one itself.
-ALIAS_NOTE = (
-    "Names in this conversation are replaced by aliases before you see them: person-N, org-N, "
-    "host-N, project-N, term-N, example-N.invalid, person-N@example.invalid. Use them exactly as "
-    "written. The user sees the real names, so do not write about the aliases. "
-    "Two person aliases next to each other are a family name and a given name. "
-    "person-N-altM is another spelling of the same family name as person-N, for example in a "
-    "login or a mail address (person-N-altM@example.invalid). A reader of the real names would "
-    "see that they match, so treat such a login or address as belonging to that person, and say "
-    "so in a few words when only the matching name supports it. When several people share the "
-    "name, ask which one is meant."
-)
 _CLI_SETTINGS = {"disableClaudeAiConnectors": True, "enableArtifact": False}
 
 
@@ -580,5 +534,5 @@ def anonymization_refusal(runner: object, backend: str) -> StreamEvent | None:
         return None
     return refusal(
         f"Anonymization is on and cannot run. The {backend} backend cannot be anonymized. "
-        "Use Claude Code for this conversation."
+        "Use Claude Code or Codex for this conversation."
     )

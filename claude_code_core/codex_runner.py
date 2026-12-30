@@ -360,16 +360,12 @@ class CodexRunner(SinglePromptProcess):
     ) -> AsyncGenerator[StreamEvent, None]:
         """Run Codex CLI and yield stream events."""
         if self.anonymize and self._execution_backend == "codex":
-            if self.images or self.connection is not None or self.account is not None:
-                yield refusal("Anonymous Codex requires text and the default connection.")
+            if self.images or self.connection is not None:
+                yield refusal(
+                    "Anonymization is on. With Codex it covers text over the ChatGPT connection."
+                )
                 return
             cwd = self.working_dir or os.getcwd()
-            if any(
-                (parent / ".codex" / "config.toml").exists()
-                for parent in (Path(cwd).resolve(), *Path(cwd).resolve().parents)
-            ):
-                yield refusal("Anonymous Codex cannot use project settings.")
-                return
             self._interrupt_requested = False
             try:
                 async with anonymized_launch(
