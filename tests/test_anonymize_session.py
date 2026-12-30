@@ -283,7 +283,7 @@ async def test_a_cli_that_goes_around_the_relay_is_stopped_at_its_first_output(t
     assert "without passing the anonymizing relay" in events[-1].error
 
 
-@pytest.mark.parametrize("backend", ["codex", "pi", "antigravity", "agui", "local"])
+@pytest.mark.parametrize("backend", ["pi", "antigravity", "agui", "local"])
 async def test_backends_that_cannot_be_anonymized_refuse_every_turn(backend, tmp_path, monkeypatch):
     monkeypatch.setenv("CCDB_AGUI_URL", "https://agui.example/run")
     assert not (await anonymization_availability(backend)).available

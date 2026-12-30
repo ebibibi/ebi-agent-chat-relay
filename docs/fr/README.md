@@ -23,7 +23,7 @@
 - **Pas seulement le message.** Les fichiers lus par l’agent, la sortie des commandes et les arguments des outils sont également couverts. Vos fichiers, vos commandes et la Console conservent les vrais noms.
 - **Sur votre CPU.** Aucun GPU ni autre service n’est nécessaire. Installez le détecteur une seule fois avec `ccdb anonymize install` (environ 3 Go).
 - **On, Off ou Inherit pour chaque contexte.** Vous voyez l’état et sa raison avant l’envoi. Si l’anonymisation ne peut pas fonctionner, rien n’est envoyé. [Guide](../anonymize-contexts.md).
-- **Connaissez les limites.** La détection peut manquer des noms : ajoutez au dictionnaire ceux que vous connaissez. Les images, les fichiers PDF, la recherche web, les serveurs MCP et les autres moteurs sont indisponibles dans ces conversations. La prise en charge de Codex est prévue pour la 6.2. [Ce qui n’est pas protégé](../anonymization.md#what-it-does-not-protect-1).
+- **Connaissez les limites.** La détection peut manquer des noms : ajoutez au dictionnaire ceux que vous connaissez. Les images, les fichiers PDF, la recherche web, les serveurs MCP et les autres moteurs sont indisponibles dans ces conversations. Codex fonctionne avec sa connexion ChatGPT. [Ce qui n’est pas protégé](../anonymization.md#what-it-does-not-protect-1).
 
 ## Nouveautés de la [6.0](../releases/v6.0.0.md)
 
