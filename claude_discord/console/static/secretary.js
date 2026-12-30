@@ -176,6 +176,14 @@ window.ConsoleSecretary = (() => {
     return null;
   }
 
+  // Safari never moves the focus to a tapped button, so a field of the tapped card would still
+  // hold it and keeper() would keep the card as it was. Let go of it before drawing what the tap
+  // asked for; the field's text is kept in its own map.
+  function release(card) {
+    const active = document.activeElement;
+    if (active?.closest?.(".sec-card")?.dataset.requestId === String(card.request_id)) active.blur();
+  }
+
   function replaceContent(container, ...children) {
     const keep = keeper(document.activeElement);
     const card = keep?.node;
@@ -269,7 +277,7 @@ window.ConsoleSecretary = (() => {
         const was = openDetail.has(card.request_id);
         if (e.target.open) openDetail.add(card.request_id); else openDetail.delete(card.request_id);
         // The controls repeat under an unfolded detail (#1952): draw or drop them.
-        if (was !== e.target.open && !sent.has(card.request_id)) redraw();
+        if (was !== e.target.open && !sent.has(card.request_id)) { release(card); redraw(); }
       } },
       h("summary", { text: s.more_detail }),
       ...parts.map(([key, heading]) => h("section", { class: "sec-part" },
@@ -440,13 +448,14 @@ window.ConsoleSecretary = (() => {
       onclick: (e) => {
         if (!o.input) { choose(card, [i], e.currentTarget); return; }
         if (open) asking.delete(card.request_id); else asking.set(card.request_id, i);
+        release(card);
         redraw();
       } });
   }
   function ownButton(card) {
     const writing = writingOwn.has(card.request_id);
     return h("button", { type: "button", class: "chip", "aria-expanded": writing ? "true" : "false",
-      onclick: () => { if (writing) writingOwn.delete(card.request_id); else writingOwn.add(card.request_id); redraw(); },
+      onclick: () => { if (writing) writingOwn.delete(card.request_id); else writingOwn.add(card.request_id); release(card); redraw(); },
       text: S().own_answer });
   }
   function multiControls(card) {
