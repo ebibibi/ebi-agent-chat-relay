@@ -374,9 +374,9 @@ test('Finish includes descendants and offers undo',async t=>{
 });
 
 // Opening the Console must not wait for every finished item there ever was (#2531).
-async function openHome(t, sections) {
+async function openHome(t, sections, view = {viewport: {width: 1280, height: 900}}) {
   const browser = await launchBrowser(t);
-  const page = await browser.newPage({viewport: {width: 1280, height: 900}, locale: 'ja-JP'});
+  const page = await browser.newPage({...view, locale: 'ja-JP'});
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
@@ -441,4 +441,17 @@ test('An answer dropped for another refresh does not claim the placements it bro
   await c.page.evaluate(() => { state.open = 'gone'; return refresh(); });
   assert.deepEqual(c.asked.slice(-2).map((q) => q.pages), ['p1', 'p1']);
   assert.deepEqual(await placed(), ['t2']);
+});
+
+// The header scrolls sideways, so a column flex may shrink it to nothing: a long board then
+// squeezed ☰ out of reach and a phone had no way to leave the goals screen.
+test('phone: a long board leaves the header whole, and its menu opens another view', {timeout: 60000}, async (t) => {
+  const long = Array.from({length: 80}, (_, i) => ({type: 'text', id: `l${i}`, text: `line ${i}`}));
+  const {page} = await openHome(t, home(long), {viewport: {width: 412, height: 844}, isMobile: true, hasTouch: true});
+  const size = await page.locator('.list-head').evaluate((e) => ({shown: e.clientHeight, needed: e.scrollHeight}));
+  assert.ok(size.shown >= size.needed, `the header shows ${size.shown}px of ${size.needed}px`);
+  assert.ok(await page.locator('#page-board').evaluate((e) => e.scrollHeight > e.clientHeight), 'the board scrolls itself');
+  await page.locator('#nav-toggle').tap();
+  await page.locator('#nav-views button:visible').filter({hasText: await page.evaluate(() => T.ai)}).first().tap();
+  await page.waitForFunction(() => !document.querySelector('.list-pane').classList.contains('board-view'));
 });

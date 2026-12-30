@@ -19,7 +19,7 @@
 | 2. 브랜치 | 포크 후 `main`에서 분기합니다(이름은 아래 참조). | 기여자 |
 | 3. 풀 리퀘스트 | `main` 대상으로 열고 설명에 `Closes #<issue>`을 넣습니다. 템플릿에 검사 목록이 있습니다. | 기여자 |
 | 4. CI 승인 | 포크에서 시작한 워크플로는 관리자 승인을 기다립니다(모든 외부 기여자에게 필요). 변경에 대한 판단이 아닌 안전 절차입니다. 며칠 이상 기다렸다면 풀 리퀘스트에 댓글을 남기세요. | 관리자 |
-| 5. CI | `test (3.12)` 및 `test (3.13)`에서 `ruff check`, `ruff format --check`, `pyright`, `pytest`(분기 커버리지 75% 이상)를 실행합니다. CodeQL(`Analyze`)과 `require-linked-issue`도 모두 통과해야 합니다. | 자동 |
+| 5. CI | `test (3.12)` 및 `test (3.13)`에서 `ruff check`, `ruff format --check`, `pyright`, `pytest`(분기 커버리지 75% 이상)를 실행합니다. CodeQL(`Analyze`), `require-linked-issue`, `console-browser`도 실행합니다. `console-browser`는 모든 [Console 브라우저 테스트](#console-브라우저-테스트)와 [Console 접근성 검사](#console-접근성-검사)가 통과해야만 통과합니다. 모든 검사를 통과해야 합니다. | 자동 |
 | 6. 검토 | 관리자가 모든 외부 풀 리퀘스트를 검토합니다. 소유자 PR만 자동 승인되도록 설계했습니다. 질문이나 변경 요청이 있을 수 있습니다. | 관리자 |
 | 7. 병합 | `main`에 스쿼시 병합합니다. | 관리자 |
 | 8. 출시 | 버전 변경 PR이 열려 있으면 대상 병합을 한 번의 자동 패치 출시에 포함합니다([버전 관리](#버전-관리) 참조). 직접 버전을 올리지 않습니다. | 자동 |
@@ -47,7 +47,7 @@ main (always releasable)
    ```
 4. **변경을 적용**합니다. 코드를 작성하고 테스트를 추가합니다.
 5. 브랜치를 **푸시**하고 설명에 `Closes #<issue>`을 넣어 `main` 대상 **PR을 엽니다**.
-6. 관리자가 실행을 승인하면 **CI가 실행**됩니다. Python 3.12/3.13 테스트, 린트, 타입 검사 및 CodeQL 보안 분석을 수행합니다.
+6. 관리자가 실행을 승인하면 **CI가 실행**됩니다. Python 3.12/3.13 테스트, 린트, 타입 검사와 Console 브라우저 테스트, CodeQL 보안 분석을 수행합니다.
 7. CI 통과와 PR 검토 후 **main에 스쿼시 병합**됩니다.
 
 ### 브랜치 이름 규칙
@@ -82,6 +82,31 @@ uv run pytest tests/ -v --cov=claude_discord
 PR 제출 전에 모든 테스트가 통과해야 합니다.
 
 테스트 하나가 5분 넘게 실행되면 멈춘 것으로 간주합니다. pytest는 테스트가 멈춘 줄과 무엇을 기다리는지 출력한 뒤 전체 실행을 종료합니다. CI 로그에서 `Timeout (0:05:00)!`을 찾으세요. 그 위에 마지막으로 이름이 나온 테스트가 해당 테스트입니다.
+
+### Console 브라우저 테스트
+
+CI는 모든 `tests/*.browser.cjs` 파일을 실행하며, 하나라도 실패하면 병합이 차단됩니다(`console-browser`). 다음 절의 패키지를 설치한 뒤 파일 하나 또는 전체를 실행하세요.
+
+```bash
+node --test tests/console_phone_squeeze.browser.cjs
+tests/run_browser_tests.sh
+```
+
+실패한 파일은 단독으로 한 번 더 실행됩니다. 두 번 실패하면 검사가 실패하고, 한 번만 실패하면 풀 리퀘스트에 경고가 표시됩니다.
+
+`console_phone_squeeze`는 화면에 다 들어가지 않을 만큼 많은 내용을 넣고 작은 휴대폰 화면에서 모든 뷰를 엽니다. 목록 위에 행을 추가할 때는 `flex-shrink: 0`을 지정하세요. 가로로 스크롤되는 행에는 최소 높이가 없어서 긴 목록에 눌려 보이지 않게 됩니다.
+
+### Console 접근성 검사
+
+Console의 마크업, 스타일, 키보드 처리 또는 목록 업데이트를 변경했다면 CI가 `console-accessibility`로 실행하는 브라우저 검사를 실행하세요. CI는 Node 22를 사용합니다.
+
+```bash
+npm install --no-save --ignore-scripts playwright@1.63.0 axe-core@4.14.1
+./node_modules/.bin/playwright install --with-deps chromium
+node --test tests/console_accessibility.browser.cjs
+```
+
+이 검사는 README 스크린샷 화면(Focus, 스레드 트리, 휴대폰 레이아웃)을 샘플 데이터로 영어와 일본어에서 엽니다. 텍스트 대비가 낮거나, `tests/console_a11y/`에 나열된 axe-core 구조 및 레이블 규칙을 위반하거나, 컨트롤이 24px(너비 700px 이하 화면에서는 44px)보다 작으면 실패합니다. 키보드 포커스, 휴대폰 컨트롤, [목록 업데이트 일시 중지](../console.md#pause-list-updates)는 별도 테스트로 확인합니다. 컨트롤 테두리나 포커스 링의 대비는 측정하지 않으므로 눈으로 확인하세요. 검사를 추가하려면 `tests/console_a11y/`에 `.cjs` 파일을 넣으세요. 자동으로 인식됩니다. `node_modules/`는 `.gitignore`에 없으므로 커밋에 포함하지 마세요.
 
 ## 실제 봇으로 테스트하기(개발 워크트리 모드)
 
