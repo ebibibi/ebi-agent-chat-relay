@@ -18,6 +18,20 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 <sub>Every screenshot in this README uses fictional sample data. Regenerate them with
 [`scripts/readme_screenshots.cjs`](scripts/readme_screenshots.cjs).</sub>
 
+## New in [6.2](docs/releases/v6.2.0.md)
+
+**You ask the AI for the same thing every morning. Let it start without you.** **🗓 Schedules** shows
+what runs next, what failed and every result on one screen, one press from its conversation.
+
+![The Schedules screen: a failure to check, what runs next, the schedules and their results](docs/images/schedules/schedules.png)
+
+- **Start from a template, or just ask.** Say "every weekday at 9, sum up the new issues" in a
+  conversation, or turn one that went well into a schedule.
+- **Every day, chosen days, every few hours or once.** Edit, pause, run once now or delete it there.
+- **Failures do not hide.** The menu counts the ones nobody has checked.
+- **One list.** Built-in checks and the jobs of your own scheduler are in it too.
+  [Guide](docs/schedules.md).
+
 ## New in [6.1](docs/releases/v6.1.0.md)
 
 **You want the best model on a customer's documents. The customer's name must not leave your
@@ -34,7 +48,7 @@ names are replaced on your computer before anything goes to the model, and put b
   cannot run, nothing is sent. [Guide](docs/anonymize-contexts.md).
 - **Know the limits.** Detection can miss names, so add the ones you know to the dictionary. Images,
   PDF files, web search, MCP servers and other backends are off in these conversations; Codex is
-  planned for 6.2. [What it does not protect](docs/anonymization.md#what-it-does-not-protect-1).
+  planned for a later release. [What it does not protect](docs/anonymization.md#what-it-does-not-protect-1).
 
 ## New in [6.0](docs/releases/v6.0.0.md)
 
@@ -58,9 +72,6 @@ in your life, and check whether your days move toward it. A single task needs no
   [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort conversations under your goals,
   see the 7- and 30-day shares and spot goals that got none. **Review goals with AI** proposes
   what to focus on or drop this week. You decide.
-- **🗓 Schedules.** Give the AI work every morning, on chosen days or once: pick a template, or just
-  ask in a conversation. One screen shows what runs next, what failed and every result, one press from
-  its conversation. [How it works](docs/schedules.md).
 - **⚙️ Built-in checks.** Under **Schedules**, run the
   [goal consistency check](docs/routines.md) once or every day. It uses no model calls.
   Operators can register trusted jobs; you can run, pause and retry them.
@@ -377,7 +388,7 @@ If the relay saves you time, a star helps other people find it.
 *Formerly Claude Code Discord Bridge, then Claude & Codex Discord Bridge — see
 [ADR-0001](docs/adr/0001-adopt-ebi-agent-chat-relay.md). Every existing identifier still works:
 the package is `claude-code-discord-bridge` and the command is `ccdb`.
-Release notes: [v6.1.0](docs/releases/v6.1.0.md) · [v6.0.0](docs/releases/v6.0.0.md) · [v5.1.0](docs/releases/v5.1.0.md) · [v5.0.0](docs/releases/v5.0.0.md) ·
+Release notes: [v6.2.0](docs/releases/v6.2.0.md) · [v6.1.0](docs/releases/v6.1.0.md) · [v6.0.0](docs/releases/v6.0.0.md) · [v5.1.0](docs/releases/v5.1.0.md) · [v5.0.0](docs/releases/v5.0.0.md) ·
 [v4.0.0](docs/releases/v4.0.0.md) · [CHANGELOG](CHANGELOG.md).*
 
 > **Disclaimer:** This project is not affiliated with, endorsed by, or officially connected to Anthropic or OpenAI. "Claude" and "Claude Code" are trademarks of Anthropic, PBC; "OpenAI", "Codex", and "ChatGPT" are trademarks of OpenAI. This is an independent open-source tool that interfaces with the Claude Code CLI and the OpenAI Codex CLI.

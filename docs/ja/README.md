@@ -23,6 +23,19 @@
 <sub>この README のスクリーンショットはすべて架空のサンプルデータです。
 [`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs) を実行すると再生成できます。</sub>
 
+## [6.2](../releases/v6.2.0.md) の新機能
+
+**毎朝、AIに同じことを頼んでいませんか。頼まなくても始まるようにできます。** **🗓 定期実行** の画面で、
+次に動くもの、失敗したもの、すべての結果を確認できます。結果からは1回押すだけで会話を開けます。
+
+![定期実行の画面: 確認が必要な失敗、次に動くもの、予定、実行の結果](../images/schedules/schedules-ja.png)
+
+- **ひな形から始めるか、会話で頼むだけ。** 「平日の9時に、新しい Issue をまとめて」と話しかけても、
+  うまくいった会話を定期実行にしても作れます。
+- **毎日、曜日指定、数時間ごと、1回だけ。** 編集、停止、今すぐ1回、削除も同じ画面でできます。
+- **失敗が埋もれません。** まだ確認していない失敗の件数がメニューに出ます。
+- **1つの一覧で。** 内蔵の点検と、お使いのスケジューラのジョブも並びます。[ガイド](../schedules.md)。
+
 ## [6.1](../releases/v6.1.0.md) の新機能
 
 **顧客の資料に、いちばん賢いモデルを使いたい。でも、顧客の名前は外に出せない。** コンテキストの
@@ -38,7 +51,7 @@
 - **コンテキストごとにオン・オフ・継承。** 送る前に、状態と理由が見えます。動かせないときは何も送りません。
   [ガイド](../anonymize-contexts.md)。
 - **限界を知って使ってください。** 名前を見落とすことがあるので、知っている名前は辞書に入れてください。
-  匿名モードの会話では、画像、PDF、Web検索、MCPサーバー、ほかのバックエンドは使えません。Codex への対応は 6.2 の予定です。
+  匿名モードの会話では、画像、PDF、Web検索、MCPサーバー、ほかのバックエンドは使えません。Codex への対応は今後の版の予定です。
   [守れないもの](../anonymization.md#what-it-does-not-protect-1)。
 
 ## [6.0](../releases/v6.0.0.md) の新機能
@@ -339,7 +352,7 @@ Windows Server）を 14 年連続で受賞しています。部下を持つ代�
 
 *旧称は Claude Code Discord Bridge、その後 Claude & Codex Discord Bridge（[ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)）。
 既存の識別子はすべて引き続き使えます。パッケージ名は `claude-code-discord-bridge`、コマンドは `ccdb` です。
-リリースノート: [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) ·
+リリースノート: [v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) ·
 [CHANGELOG](../../CHANGELOG.md)*
 
 > **免責事項:** 本プロジェクトは Anthropic および OpenAI とは無関係であり、承認・公式な関係はありません。「Claude」「Claude Code」は Anthropic, PBC の商標、「OpenAI」「Codex」「ChatGPT」は OpenAI の商標です。本ツールは Claude Code CLI および OpenAI Codex CLI と連携する独立したオープンソースツールです。
