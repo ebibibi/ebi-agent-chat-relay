@@ -63,7 +63,7 @@ from .auth import ConsoleAuthConfig, ConsoleAuthenticator, ConsoleAuthError
 from .auth_routes import AUTH_PREFIX, AuthRoutes
 from .board import DONE_KEEP_DAYS, BuiltItems, SessionInfo, ThreadSnapshot, build_board, trim_done
 from .board_delta import BoardVersions, Digests, ItemDigests, digest_signature
-from .board_preview import BOARDS, COMPACT_PHONE, KANBAN, PreviewRoutes
+from .board_preview import BOARDS, COMPACT_PHONE, FLUENT, KANBAN, PreviewRoutes
 from .cli_login import CliLogin, login_commands
 from .cli_login_routes import CliLoginRoutes
 from .codex_compact import CompactError, compact_codex_session
@@ -692,6 +692,9 @@ class ConsoleServer:
         kanban = PreviewRoutes(KANBAN, self._settings_repo, lambda req: req[IDENTITY])
         r.add_get(f"{API_PREFIX}/preview/kanban", kanban.read)
         r.add_post(f"{API_PREFIX}/preview/kanban", kanban.change)
+        fluent = PreviewRoutes(FLUENT, self._settings_repo, lambda req: req[IDENTITY])
+        r.add_get(f"{API_PREFIX}/preview/fluent", fluent.read)
+        r.add_post(f"{API_PREFIX}/preview/fluent", fluent.change)
         compact = PreviewRoutes(COMPACT_PHONE, self._settings_repo, lambda req: req[IDENTITY])
         r.add_get(f"{API_PREFIX}/preview/compact-phone", compact.read)
         r.add_post(f"{API_PREFIX}/preview/compact-phone", compact.change)

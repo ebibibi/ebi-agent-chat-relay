@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read it. A notice says when changes are waiting, and the open conversation still receives messages.
   It is off by default and applies to one tab until it is reloaded.
   Contributed by @hanaseleb (#2681, #2659).
+- **Fluent 2 appearance** (development preview) gives the Console a neutral dark palette, consistent
+  corners and clearer selection. It is off by default and applies to everyone on the server.
+  Contributed by @hanaseleb (#2705, #2701).
 - **Tell the AI what to do with a Workspace task, from its row**: each task under **From Ebi
   Workspace** in Focus has **🤖 Tell the AI**. Write a line such as "this is not my job, take it off
   my list", attach files if needed, and the AI updates the notes or asks back. You stay in the list,

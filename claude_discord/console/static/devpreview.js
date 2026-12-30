@@ -15,11 +15,15 @@ window.ConsoleDevPreview = (() => {
     { key: "kanban", path: "/preview/kanban", id: "dp-kanban", after: () => renderList() },
     // Board pages come and go with the page list, which travels with the board.
     { key: "boards", path: "/preview/boards", id: "dp-boards", after: () => (typeof refresh === "function" ? refresh() : null) },
+    { key: "fluent", path: "/preview/fluent", id: "dp-fluent", after: applyClasses },
     { key: "compact", path: "/preview/compact-phone", id: "dp-compact", after: () => applyClasses() },
     { key: "quickask", path: "/preview/quick-ask", id: "dp-quickask", after: () => applyClasses() },
   ];
   const STRINGS = {
     en: {
+      fluent: { label: "Fluent 2 appearance",
+        desc: "Use Fluent corners and a high-contrast dark palette across this deployment.",
+        writes: "Turn this off to restore the original appearance." },
       quickask: { label: "Ask AI", desc: "Ask a short question without starting a thread (Alt+Q).", writes: "Nothing is saved until you continue in a thread." },
       drawio: { label: "draw.io diagrams", desc: "Edit diagrams and ask AI for changes.", writes: "Saves overwrite the current file after checking its revision." },
       heading: "🧪 Development preview", badge: "In development", close: "Close", on: "On", off: "Off",
@@ -37,6 +41,9 @@ window.ConsoleDevPreview = (() => {
       saved: (name, v) => `${name}: ${v ? "on" : "off"}`,
     },
     ja: {
+      fluent: { label: "Fluent 2 の外観",
+        desc: "このサーバー全体で Fluent 標準の角丸とコントラストの高いダーク配色を使います。",
+        writes: "オフにすると元の外観に戻ります。" },
       quickask: { label: "AIに質問", desc: "スレッドを作らずに短く質問します（Alt+Q）。", writes: "「スレッドで続ける」まで何も保存しません。" },
       drawio: { label: "draw.io の図", desc: "図を編集し、スレッドの AI に変更を依頼できます。", writes: "保存時に版を照合し、元のファイルを更新します。" },
       heading: "🧪 開発プレビュー", badge: "開発中", close: "閉じる", on: "オン", off: "オフ",
@@ -67,6 +74,7 @@ window.ConsoleDevPreview = (() => {
   // The compact phone header lives in CSS (mobile.css) under this class; usage.js redraws on the event.
   // The Ask AI buttons (quickask.css) show only under theirs.
   function applyClasses() {
+    document.documentElement.classList.toggle("preview-fluent", Boolean(status.fluent?.enabled));
     document.documentElement.classList.toggle("preview-quickask", Boolean(status.quickask?.enabled));
     document.documentElement.classList.toggle("phone-compact", Boolean(status.compact?.enabled));
     window.dispatchEvent(new Event("console-phone-compact-change"));

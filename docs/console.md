@@ -159,6 +159,13 @@ draw.io diagrams** opens delivered `.drawio` files and vault diagrams in that ed
 after a revision check and sends change requests to the thread. It is off by default, and without
 the variable the switch does not appear. See [Edit draw.io diagrams in the Console](drawio.md).
 
+### Fluent 2 appearance (development preview)
+
+Turn on **Development preview → Fluent 2 appearance** to try a dark neutral palette,
+Fluent corner radii and outlined badges. A bar marks the selected row, an underline marks
+active filters and italics indicate AI guesses. The layout stays the same. The switch is
+off by default. The setting applies to everyone on the server and takes effect without a reload.
+
 ### Compact phone header (development preview)
 
 Turn on **🧪 Development preview → 📱 Compact phone header** to give the list more of a phone
@@ -1252,6 +1259,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET / POST | `/console/api/drawio` | Read a diagram with `?path=` (`since=<revision>` returns only the revision when unchanged), or save `{path, xml, revision}`; 409 when the file changed since that revision, 404 while the preview is off |
 | POST | `/console/api/quick-ask` | One answer to `{question, ai?, history?}` (`ai`: `{backend, model?, effort?}`, `history`: up to 4 `{question, answer}`); 404 while the preview is off |
 | GET | `/console/api/quick-ask/ai` | What the picker offers for `?backend=`; 404 while the preview is off |
+| GET / POST | `/console/api/preview/fluent` | Toggle the [Fluent 2 appearance](#fluent-2-appearance-development-preview) with `{"enabled": true}` or `{"enabled": false}` |
 | GET / POST | `/console/api/preview/compact-phone` | Whether the [compact phone header](#compact-phone-header-development-preview) is used; `{"enabled": true}` turns it on |
 | PATCH | `/console/api/pages/{slug}/items/{key}` | A person moves an item to `open`, `done` or `skipped`, optionally with the `result_url` of the post |
 | GET | `/console/api/pages/{slug}/files/{token}/{name}` | A file uploaded to a page, inline (`?download=1` to save) |
