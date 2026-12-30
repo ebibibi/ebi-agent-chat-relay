@@ -216,6 +216,40 @@ async def test_two_names_in_one_report_are_two_entries():
     assert out == "org-001の担当はperson-001さん。person-001さんはorg-001にいます。"
 
 
+@pytest.mark.parametrize("name", ["鷺沢", "はなぶさ", "早﨑"])
+async def test_a_phrase_reuses_the_known_name_even_when_reported_as_an_org(name: str) -> None:
+    detector = ListDetector({name: "person"})
+    conversation = make_conversation(detector)
+    await conversation.inspect([name])
+    alias = conversation.render(name)
+
+    # The detector now reports only the longer span, without the title.
+    phrase = f"決裁は{name}"
+    detector.names = {phrase: "org"}
+    text = f"{phrase}さん"
+    await conversation.inspect([text])
+    rendered = conversation.render(text)
+    assert rendered == f"決裁は{alias}さん"
+    assert conversation.names.restore(rendered) == text
+    assert conversation.names.version == 1
+
+
+@pytest.mark.parametrize("phrase", ["決裁はすみ", "決裁は椿原", "椿原のすみ"])
+async def test_an_uncertain_name_boundary_keeps_the_whole_finding(phrase: str) -> None:
+    # Both はすみ and すみ are names. An unknown suffix or prefix is no basis for a cut either.
+    _, (_, out) = await sent(
+        "はすみ、すみ", phrase, reported={"はすみ": "person", "すみ": "person", phrase: "org"}
+    )
+    assert re.fullmatch(r"org-\d+", out)
+
+
+async def test_a_quoted_name_is_whole_even_if_it_ends_in_a_known_name() -> None:
+    _, (_, out) = await sent(
+        "鷺沢", "「決裁は鷺沢」", reported={"鷺沢": "person", "決裁は鷺沢": "org"}
+    )
+    assert out == "「org-001」"
+
+
 async def test_a_quoted_name_is_kept_whole():
     text = "店の名前は「まちの電話」です。"
     _, (out,) = await sent(text, reported={"まちの電話": "org"})
