@@ -50,7 +50,28 @@ for (const width of [390, 1280]) test(`Console dialogs keep focus and placement 
     if (selector === '.nav-backend') await page.keyboard.press('Escape');
     else if (selector === '.nav-followup') await page.locator('body').evaluate(el => el.click());
     else await picker.locator('.icon-btn').click();
-    assert.equal(await picker.count(), 0);
+    assert.equal(await picker.count(), 0, `${selector} is still open after it was dismissed`);
+  }
+
+  // No timer may pass between opening and dismissing, so each step runs in one task (#2768).
+  for (const selector of ['.nav-backend', '.nav-parent-mode:not(.nav-followup)', '.nav-followup']) {
+    const result = await page.locator(selector).first().evaluate(async el => {
+      const count = () => document.querySelectorAll('.backend-picker').length;
+      // False when a listener called preventDefault, which is how a picker swallows Escape.
+      const escape = () => document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
+      const seen = {};
+      el.click(); seen.opened = count();
+      escape(); seen.afterEscape = count();
+      el.click(); document.body.click(); seen.afterOutsideClick = count();
+      // The backend picker has no close button until its catalog arrives.
+      el.click();
+      const button = document.querySelector('.backend-picker .icon-btn');
+      if (button) button.click(); else escape();
+      await new Promise(done => setTimeout(done, 20));
+      seen.escapeIsFree = escape();
+      return seen;
+    });
+    assert.deepEqual(result, {opened: 1, afterEscape: 0, afterOutsideClick: 0, escapeIsFree: true}, selector);
   }
   assert.deepEqual(errors, []);
 });

@@ -43,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Console setting pickers close when you dismiss them right after opening.** Escape or a click
+  outside was ignored for a moment, and a picker closed in that moment left Escape blocked in the
+  rest of the Console (#2768).
 - **A completion candidate or an open question survives turns nobody started** on the Console: a
   wait's result, another session's message and a restart no longer clear it. Your reply does (#2789).
 - **A turn that broke off is shown as failed.** An agent process that went away without a result left
