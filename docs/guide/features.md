@@ -590,7 +590,7 @@ The operator sets the default and an allowlist in the environment (`CCDB_EXECUTI
 
 ### Anonymized Conversations — Keep Names on Your Computer
 
-Work on a customer's documents with Claude Code while a relay on your computer replaces the names it finds in everything that goes to the model, including the files the agent reads, command output and tool arguments. The real names are put back in the answer. It is off by default.
+Work on a customer's documents with Claude Code or Codex while a relay on your computer replaces the names it finds in everything that goes to the model, including the files the agent reads, command output and tool arguments. The real names are put back in the answer. It is off by default.
 
 ```bash
 ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
@@ -599,7 +599,7 @@ ccdb anonymize status    # can it run here, and if not, why
 
 Then set a context or project to **On** in the Console, or type `/anonymize on` in one conversation (Discord, Teams or the Console). `/anonymize` alone shows the state and the reason. When it cannot run, nothing is sent.
 
-Detection can miss names, so add the ones you know to the [dictionary](../anonymization.md#give-it-a-dictionary). These conversations need the `claude` backend and the `host` execution environment, and have no images, PDF files, web search or MCP servers. Guide: [docs/anonymize-contexts.md](../anonymize-contexts.md) · limits: [docs/anonymization.md](../anonymization.md#what-it-does-not-protect-1).
+Detection can miss names, so add the ones you know to the [dictionary](../anonymization.md#give-it-a-dictionary). These conversations need the `claude` backend, or `codex` with its [ChatGPT sign-in](../anonymization.md#codex), and the `host` execution environment, and have no images, PDF files, web search or MCP servers. Guide: [docs/anonymize-contexts.md](../anonymize-contexts.md) · limits: [docs/anonymization.md](../anonymization.md#what-it-does-not-protect-1).
 
 ---
 
