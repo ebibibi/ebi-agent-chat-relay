@@ -76,9 +76,17 @@ Step 3 — Discord Channel ID
 ```bash
 ccdb start    # start the bot (reads .env in current dir)
 ccdb start --env /path/to/.env   # custom .env location
+ccdb start --mode console        # web console only: no Discord, no .env needed
 ```
 
 설정된 채널에 메시지를 보내세요 — Claude가 새 스레드에서 응답합니다.
+
+`--mode console`에는 [`console` extra](../../console.md#enable-it)가 필요합니다. [Discord 없이 실행하기](../../console.md#run-without-discord)를 참조하세요.
+
+`ccdb start`가 바로 중지되면 메시지에 해결 방법이 나옵니다.
+
+- **`No .env file found`** — `ccdb setup`을 실행해 파일을 만들거나 콘솔만 시작하세요. `--env`를 전달했다면 경로를 확인하세요. `--mode console`을 사용하더라도 지정한 파일은 반드시 있어야 합니다.
+- **`Port … is already in use`** — ccdb가 이미 실행 중일 수 있습니다. 다른 프로세스를 중지하거나 메시지에 나온 변수(예: `API_PORT`)를 비어 있는 포트로 설정하세요.
 
 ### systemd 서비스로 실행 (프로덕션)
 

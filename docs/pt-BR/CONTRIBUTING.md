@@ -19,7 +19,7 @@ Para corrigir um bug, adicionar um teste, corrigir a documentação ou traduzir,
 | 2. Branch | Faça um fork e crie uma branch a partir de `main` (nomes abaixo) | Você |
 | 3. Pull request | Abra-o contra `main` com `Closes #<issue>` na descrição. O modelo lista as verificações | Você |
 | 4. Aprovação da CI | As execuções de workflows de forks aguardam aprovação de um mantenedor (o repositório exige aprovação para todos os colaboradores externos). É uma medida de segurança, sem relação com o mérito da mudança. Se a espera passar de alguns dias, comente no pull request | Mantenedor |
-| 5. CI | `test (3.12)` e `test (3.13)`: `ruff check`, `ruff format --check`, `pyright` e `pytest` com cobertura de branches de pelo menos 75%. Também CodeQL (`Analyze`) e `require-linked-issue`. Todos devem passar | Automático |
+| 5. CI | `test (3.12)` e `test (3.13)`: `ruff check`, `ruff format --check`, `pyright` e `pytest` com cobertura de branches de pelo menos 75%. Também CodeQL (`Analyze`), `require-linked-issue` e `console-browser`, que só passa quando todos os [testes do Console em navegador](#testes-do-console-em-navegador) e a [verificação de acessibilidade do Console](#verificação-de-acessibilidade-do-console) passam. Todos devem passar | Automático |
 | 6. Revisão | Um mantenedor revisa cada pull request externo. Só os pull requests do proprietário recebem aprovação automática. Essa distinção é intencional. Espere perguntas ou pedidos de alteração | Mantenedor |
 | 7. Merge | Merge com squash em `main` | Mantenedor |
 | 8. Lançamento | Quando há um PR de atualização aberto, os merges elegíveis são agrupados em um único lançamento automático de patch (veja [Versionamento](#versionamento)). Você nunca incrementa a versão | Automático |
@@ -47,7 +47,7 @@ main (always releasable)
    ```
 4. **Faça suas mudanças** — escrever código, adicionar testes
 5. **Envie** sua branch e **abra um PR** para `main`, com `Closes #<issue>` na descrição
-6. **A CI é executada** após a aprovação de um mantenedor — testes, lint e verificação de tipos em Python 3.12/3.13, além de verificação de segurança CodeQL
+6. **A CI é executada** após a aprovação de um mantenedor — testes, lint e verificação de tipos em Python 3.12/3.13, além dos testes do Console em navegador e da verificação de segurança CodeQL
 7. Após a aprovação da CI e a revisão do PR, ele é **integrado à main por squash**
 
 ### Nomes das branches
@@ -82,6 +82,31 @@ uv run pytest tests/ -v --cov=claude_discord
 Todos os testes devem passar antes de enviar um PR.
 
 Um único teste que leve mais de 5 minutos é considerado travado. O pytest mostra a linha em que ele está e o que está aguardando e, em seguida, encerra a execução. Procure `Timeout (0:05:00)!` no log da CI; o teste é o último mencionado acima dessa linha.
+
+### Testes do Console em navegador
+
+A CI executa todos os arquivos `tests/*.browser.cjs`, e uma falha bloqueia o merge (`console-browser`). Com os pacotes da próxima seção instalados, execute um arquivo ou todos:
+
+```bash
+node --test tests/console_phone_squeeze.browser.cjs
+tests/run_browser_tests.sh
+```
+
+Um arquivo que falha é executado mais uma vez, isoladamente. Se falhar duas vezes, a verificação falha; se falhar uma única vez, um aviso aparece no pull request.
+
+`console_phone_squeeze` abre todas as visualizações em um celular pequeno com mais conteúdo do que cabe na tela. Ao adicionar uma linha acima de uma lista, defina `flex-shrink: 0` nela: uma linha com rolagem horizontal não tem altura mínima, e uma lista longa a comprime até ela desaparecer.
+
+### Verificação de acessibilidade do Console
+
+Se você alterar a marcação, os estilos, o tratamento do teclado ou as atualizações de listas do Console, execute a verificação em navegador que a CI executa como `console-accessibility`. A CI usa Node 22:
+
+```bash
+npm install --no-save --ignore-scripts playwright@1.63.0 axe-core@4.14.1
+./node_modules/.bin/playwright install --with-deps chromium
+node --test tests/console_accessibility.browser.cjs
+```
+
+Ela abre as telas das capturas do README (Focus, a árvore de threads e o layout para celular) com dados de exemplo em inglês e japonês. Falha quando há baixo contraste de texto, violações das regras de estrutura e rótulos do axe-core listadas em `tests/console_a11y/` ou controles menores que 24px (44px em telas com 700px de largura ou menos). Testes separados cobrem o foco do teclado, os controles no celular e a [pausa das atualizações da lista](../console.md#pause-list-updates). Ela não mede o contraste das bordas dos controles nem dos anéis de foco, portanto confira-os visualmente. Para adicionar uma verificação, coloque um arquivo `.cjs` em `tests/console_a11y/`; ele é detectado automaticamente. `node_modules/` não está no `.gitignore`; deixe-o fora do seu commit.
 
 ## Testes com um bot em execução (modo de desenvolvimento em worktree)
 
