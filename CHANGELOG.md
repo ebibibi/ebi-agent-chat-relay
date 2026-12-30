@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Fluent icons and clearer messages** in the Fluent 2 appearance preview: the Console's own menu and
+  status symbols are drawn as bundled one-colour icons, chat names carry a person or robot icon, and
+  your own messages have a yellow bar at the left. Emoji in titles and messages stay as written.
+  Contributed by @hanaseleb (#2705, #2706, #2702).
 - **Settings in the Console's menu**: the entries that are set once and rarely touched fold under one
   **⚙️ Settings** entry at the bottom of the menu, so the views fit without scrolling. Inside, the
   AIs come first (the default AI, then the child AI) with the running limit (− / +), then parent

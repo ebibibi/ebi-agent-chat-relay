@@ -169,7 +169,7 @@ window.ConsoleFamily = (() => {
         title: L().details},
         h('span', {class: 'family-task-title', text: item.title || item.thread_name || item.id}),
         h('span', {class: 'family-status' + (item.running ? ' live' : ''),
-          'aria-label': label(item), role: 'img', text: `${STATUS_ICON[item.status] || '·'} ${label(item)}`})),
+          'aria-label': label(item), role: 'img', iconText: `${STATUS_ICON[item.status] || '·'} ${label(item)}`})),
       h('p', {class: 'family-report', text: String(summary).slice(0, 240),
         title: recent ? L().recent : item.ai && item.ai.next_step ? L().next : ''}),
       h('span', {class: 'dim family-time', text: rel(item.last_activity_at)}));

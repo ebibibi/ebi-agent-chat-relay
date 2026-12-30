@@ -113,7 +113,7 @@ window.ConsoleKanban = (() => {
       const ids = [...new Set(cards.map(item => item.id))];
       const all = ids.every(id => window.ConsoleBulk.has(id));
       track.append(h("section", {class: "kanban-column", "data-status": status},
-        h("h3", {}, status ? h("bdi", {"aria-hidden": "true", text: (STATUS_ICON[status] || "·") + " "}) : null, name,
+        h("h3", {}, status ? h("bdi", {"aria-hidden": "true", iconText: (STATUS_ICON[status] || "·") + " "}) : null, name,
           h("button", {type: "button", class: "btn kanban-select", "aria-pressed": String(all),
             text: all ? (ja() ? "選択解除" : "Clear") : (ja() ? "全て選択" : "Select all"),
             onclick: () => window.ConsoleBulk.selectAll(ids)}),
