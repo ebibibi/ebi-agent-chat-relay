@@ -46,7 +46,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **On a phone, a decision card's answer field stays in sight with the keyboard up.** The thread's
   head, family list, notes and composer filled the visible height, so the conversation and the
   card's field in it shrank to nothing. They now step aside while the field is typed in, and the
-  card's own buttons keep the focus so a tap lands. Contributed by @hanaseleb (#2730).
+  card's own buttons keep the focus so a tap lands. Contributed by @hanaseleb (#2731, #2730).
+- **On a phone, the note field under a decision card's opened detail no longer touches the buttons.**
+  Contributed by @hanaseleb (#2723).
+- **A note typed on a decision card is the value a choice asks for.** Typing in the note field and
+  then tapping a choice that asks for text or a number opened a second field for the same text.
+  One tap now sends the note as that value; date and time choices, and a number choice whose note
+  is not a number, still open their field. Contributed by @hanaseleb (#2733, #2732).
 - **The Console bearer token no longer reaches the agents.** A relay with `CCDB_CONSOLE_TOKEN` set
   passed it on in the environment of every CLI it started, so an agent could act in the Console as
   a signed-in person. It is now removed like the relay's other credentials.

@@ -439,6 +439,14 @@ window.ConsoleSecretary = (() => {
       "aria-expanded": o.input ? String(open) : null, text: o.input ? `${o.label} ✎` : o.label,
       onclick: (e) => {
         if (!o.input) { choose(card, [i], e.currentTarget); return; }
+        // A note typed first is the text or number this choice asks for: send it, not a second field.
+        const rid = card.request_id, note = (comments[rid] || "").trim();
+        if (!open && note && (o.input === "text" || (o.input === "number" && /[0-9０-９]/.test(note)))) {
+          const before = values[rid];
+          values[rid] = note; comments[rid] = "";
+          choose(card, [i], e.currentTarget).then((ok) => { if (!ok) { values[rid] = before; comments[rid] = note; } });
+          return;
+        }
         if (open) asking.delete(card.request_id); else asking.set(card.request_id, i);
         redraw();
       } });
