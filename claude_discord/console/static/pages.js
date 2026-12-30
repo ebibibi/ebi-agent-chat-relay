@@ -88,7 +88,7 @@ window.ConsolePages = (() => {
     let shortcut=0;
     return h("div", { class: "nav-pages" },
       h("div", { class: "sep" }),
-      h("div", { class: "dim nav-heading", text: L().heading }),
+      h("div", { class: "dim nav-heading", iconText: L().heading }),
       ...pages.map((p) => h("button", {
         type: "button", class: "nav-page" + (onScreen(p) ? " active" : ""), "aria-current": onScreen(p) ? "page" : null,
         // A board page is a view of its own (pageboard.js); a list opens over the one on screen.

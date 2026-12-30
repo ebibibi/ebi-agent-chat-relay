@@ -140,7 +140,7 @@ window.ConsoleSecretary = (() => {
   function nav() {
     const count = summary ? summary.decide.length + (summary.decide_more || 0) + summary.review.length : 0;
     return h("button", { class: state.view === VIEW ? "active" : "", "aria-current": state.view === VIEW ? "page" : null,
-      onclick: () => setView(VIEW) }, h("span", { text: S().title }),
+      onclick: () => setView(VIEW) }, h("span", { iconText: S().title }),
       h("span", { class: "count" + (count ? " hot" : ""), text: count || "" }));
   }
 

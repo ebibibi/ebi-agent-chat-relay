@@ -74,7 +74,21 @@ window.ConsoleDevPreview = (() => {
   // The compact phone header lives in CSS (mobile.css) under this class; usage.js redraws on the event.
   // The Ask AI buttons (quickask.css) show only under theirs.
   function applyClasses() {
-    document.documentElement.classList.toggle("preview-fluent", Boolean(status.fluent?.enabled));
+    const fluent = Boolean(status.fluent?.enabled);
+    const changed = document.documentElement.classList.contains("preview-fluent") !== fluent;
+    document.documentElement.classList.toggle("preview-fluent", fluent);
+    if (changed) {
+      // Masks also update the names in an already open conversation.
+      const style = document.documentElement.style;
+      for (const [name, symbol] of [["person", "👤"], ["bot", "🤖"]]) {
+        const property = "--fluent-" + name;
+        if (fluent) {
+          const svg = new XMLSerializer().serializeToString(consoleIcon(symbol));
+          style.setProperty(property, `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
+        } else style.removeProperty(property);
+      }
+      render();
+    }
     document.documentElement.classList.toggle("preview-quickask", Boolean(status.quickask?.enabled));
     document.documentElement.classList.toggle("phone-compact", Boolean(status.compact?.enabled));
     window.dispatchEvent(new Event("console-phone-compact-change"));
@@ -103,7 +117,7 @@ window.ConsoleDevPreview = (() => {
     if (!known().length) { load(); return null; }
     return h("div", { class: "nav-devpreview" },
       h("button", { type: "button", class: "nav-page nav-devpreview-btn", onclick: show },
-        h("span", { text: S().heading }),
+        h("span", { iconText: S().heading }),
         h("span", { class: "dp-badge", text: known().some((f) => status[f.key].enabled) ? S().on : S().badge })));
   }
 
@@ -158,6 +172,6 @@ window.ConsoleDevPreview = (() => {
 
   // Shown on the folded Settings entry, so that a preview that is on stays visible.
   const mark = () => known().some((f) => status[f.key].enabled)
-    ? h("span", { class: "dp-badge nav-settings-preview", role: "img", "aria-label": `${S().heading}: ${S().on}`, title: `${S().heading}: ${S().on}`, text: "🧪" }) : null;
+    ? h("span", { class: "dp-badge nav-settings-preview", role: "img", "aria-label": `${S().heading}: ${S().on}`, title: `${S().heading}: ${S().on}`, iconText: "🧪" }) : null;
   return { nav, mark, show, hide, load, enabled: key => Boolean(status[key]?.enabled) };
 })();

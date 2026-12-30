@@ -184,6 +184,7 @@ function h(tag, attrs = {}, ...children) {
     else if (k === "style") Object.assign(el.style, v);
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "text") el.textContent = v;
+    else if (k === "iconText") el.append(consoleIcon(v));
     else el.setAttribute(k, v === true ? "" : v);
   }
   for (const c of children.flat()) {
@@ -741,7 +742,7 @@ function settingsGroup(items) {
       try { localStorage.setItem("navSettingsOpen", settingsOpen ? "1" : "0"); } catch { /* private mode */ }
       toggle.setAttribute("aria-expanded", String(settingsOpen));
       body.hidden = !settingsOpen;
-    } }, h("span", { text: "⚙️ " + T.settings }),
+    } }, h("span", { iconText: "⚙️ " + T.settings }),
     h("span", { class: "nav-settings-state" }, window.ConsoleDevPreview?.mark(), h("span", { class: "nav-settings-paused", title: T.thaw_list, text: listPaused ? "⏸" : "" }),
       h("span", { class: "nav-settings-caret", "aria-hidden": "true" })));
   return h("div", { class: "nav-settings" }, h("div", { class: "sep" }), toggle, body);
@@ -765,7 +766,7 @@ function renderNav() {
       class: state.view === v.key ? "active" : "",
       "aria-current": state.view === v.key ? "page" : null,
       onclick: () => setView(v.key),
-    }, h("span", { text: T[v.key] }), h("span", {
+    }, h("span", { iconText: T[v.key] }), h("span", {
       class: "count" + (v.hot && counts[v.key] ? " hot" : ""), text: counts[v.key] || "",
     }))]),
     // Pages next: places a person keeps; then their saved views; automatic tags last.
@@ -788,13 +789,13 @@ function renderNav() {
     window.ConsoleAutomation ? window.ConsoleAutomation.nav() : null,
     window.ConsoleNotify ? h("button", { class: "nav-notify" + (window.ConsoleNotify.isOn() ? " on" : ""),
       onclick: () => window.ConsoleNotify.toggle() },
-      h("span", { text: window.ConsoleNotify.isOn() ? T.notify_on : T.notify_off })) : null,
+      h("span", { iconText: window.ConsoleNotify.isOn() ? T.notify_on : T.notify_off })) : null,
     window.ConsoleNotify && window.ConsoleNotify.isOn() ? h("button", {
       class: "nav-notify" + (window.ConsoleNotify.finishedOn() ? " on" : ""),
       title: LANG === "ja" ? "ふつうのターン完了でも鳴らすか（判断が要るものは常に鳴ります）"
         : "Whether an ordinary finished turn also rings (what needs you always rings)",
       onclick: () => window.ConsoleNotify.toggleFinished() },
-      h("span", { text: window.ConsoleNotify.finishedOn() ? T.notify_finished_on : T.notify_finished_off })) : null,
+      h("span", { iconText: window.ConsoleNotify.finishedOn() ? T.notify_finished_on : T.notify_finished_off })) : null,
     window.ConsolePush ? window.ConsolePush.nav() : null,
     $("list-updates"),
     $("single-key").closest("label"),
@@ -802,13 +803,15 @@ function renderNav() {
     window.ConsoleDevPreview ? window.ConsoleDevPreview.nav() : null,
     $("social-settings"),
     h("button", { class: "nav-auth", onclick: () => window.ConsoleAuth.showDevices() },
-      h("span", { text: `🔑 ${window.ConsoleAuth.label}` })),
+      h("span", { iconText: `🔑 ${window.ConsoleAuth.label}` })),
     window.ConsoleAbout ? window.ConsoleAbout.nav() : null,
     ]),
   ].filter(Boolean));
   if (focused) $(focused)?.focus();
-  $("view-title").textContent = window.ConsoleViews.title() ||
-    (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]) || window.ConsoleBoards.title();
+  const builtIn = state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view];
+  $("view-title").replaceChildren(window.ConsoleViews.title() ||
+    (builtIn ? consoleIcon(builtIn) : window.ConsoleBoards.title()));
+  $("social-settings").replaceChildren(consoleIcon("⚙️ " + T.social_settings));
   // The count of what waits elsewhere stays out of a goal session's title too (zen.js).
   const hot = window.ConsoleZen.active() === "goals" ? 0 : counts.me || 0;
   // A popped-out window is titled after its thread (solo.js).
@@ -984,7 +987,7 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
     },
   },
     h("span", {class:"row-select"}, window.ConsoleBulk?.checkbox(item,rowKey),
-      h("span", { class: "st", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], text: STATUS_ICON[item.status] || "·" })),
+      h("span", { class: "st", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], iconText: STATUS_ICON[item.status] || "·" })),
     h("div", { class: "main", style: depth ? { paddingLeft: `${family ? Math.min(depth - 1, 2) * 10 + 12 : depth * 18}px` } : null },
       h("div", { class: "row-heading" }, twisty,
         h("button", { class: "title", type: "button" },
@@ -1100,7 +1103,7 @@ function headParts(item) {
     onchange: (e) => patch(item.id, { title: e.target.value || null }) });
   const parts = [
     window.ConsoleSolo.active() ? null : h("button", { class: "icon-btn d-close", "aria-label": "close", onclick: closeItem }),
-    h("span", { class: "d-status", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
+    h("span", { class: "d-status", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], iconText: STATUS_ICON[item.status] || "·" }),
     title,
     h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: toggleMenu, text: "☰" }),
     window.ConsoleLinks.button(item),
@@ -1755,7 +1758,6 @@ function syncCapture() {
   $("capture-input").placeholder = autostart() ? T.capture_ai : T.capture;
   $("capture-send").textContent = T.send;
   $("capture-social-label").textContent = T.social;
-  $("social-settings").textContent = "⚙️ " + T.social_settings;
   $("social-edit").title = T.social_settings;
   $("social-edit").setAttribute("aria-label", T.social_settings);
   $("capture-pin-label").textContent = T.capture_pin;
