@@ -72,10 +72,10 @@ window.ConsolePanels = (() => {
         panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8)) + "px";
       }
       place();
-      setTimeout(() => {
-        document.addEventListener("keydown", onKey, true);
-        document.addEventListener("click", onOutside, true);
-      }, 0);
+      // Not in a timer: a dismissal right after opening was ignored (#2768). The click that opens
+      // the panel has already passed the document's capture phase, so it cannot close it.
+      document.addEventListener("keydown", onKey, true);
+      document.addEventListener("click", onOutside, true);
       return place;
     }
     return { create, header, mount, close, get element() { return panel; } };
