@@ -45,6 +45,8 @@ class AnonymizingBackend:
     timeout_seconds: int
     dangerously_skip_permissions: bool
     allowed_tools: list[str] | None
+    anonymize: bool
+    anonymize_namespace: str | None
 
     def __init__(
         self,

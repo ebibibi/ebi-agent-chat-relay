@@ -526,6 +526,9 @@ async def test_a_broad_refresh_starts_as_a_manager_in_parent_mode(
     data = await whole.json()
     key = int(data["item"]["thread_id"])
     assert await settings.thread_override(key) is True
+    # It belongs to no project, so what it writes later cannot file it under one.
+    started = await env.console.work_repo.get(data["item"]["id"])
+    assert (started.workspace_path, started.workspace_source) == (None, "pinned")
     prompt = env.runs[1].prompt
     assert "one child thread per project" in prompt
     assert "MANAGER" in prompt and "/api/spawn" in prompt and '"notify_parent": true' in prompt

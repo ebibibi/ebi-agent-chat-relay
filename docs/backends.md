@@ -234,7 +234,8 @@ auto-denied and the turn ends without doing the work. ccdb maps its own settings
 | anything else | agy's default (request-review: approval-gated tools are denied) |
 
 Because the default fails closed, no extra opt-in is needed to spawn agy (unlike pi). A denied
-tool is reported in the thread instead of rendering as an empty answer; allow-rules under
+tool is reported in the thread instead of rendering as an empty answer, after any `warning:` line
+agy wrote to stderr (such as why `--mode auto` is not available on this host); allow-rules under
 `permissions.allow` in agy's own `settings.json` are honoured. agy has no tool allowlist flag, so
 ccdb refuses a turn that combines `CCDB_ALLOWED_TOOLS` with any mode in which agy approves tools
 on its own (skipped permissions, `acceptEdits`, `auto`) rather than silently exceed the list. With

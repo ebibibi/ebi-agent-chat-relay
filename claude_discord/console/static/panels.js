@@ -44,7 +44,8 @@ window.ConsolePanels = (() => {
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("click", onOutside, true);
     }
-    function onKey(e) { if (e.key === "Escape") { e.stopPropagation(); close(); } }
+    // preventDefault: Escape closes only the panel, not a modal dialog it sits in.
+    function onKey(e) { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }
     function onOutside(e) { if (panel && !panel.contains(e.target)) close(); }
 
     function create(title) {
@@ -56,8 +57,9 @@ window.ConsolePanels = (() => {
       return h("div", { class: "bp-head" }, h("strong", { text: title }),
         h("button", { class: "icon-btn", type: "button", "aria-label": "close", onclick: close, text: "×" }));
     }
-    function mount(anchor, { flip = false } = {}) {
-      document.body.append(panel);
+    // *host*: an open modal dialog, whose top layer would otherwise hide and disable the panel.
+    function mount(anchor, { flip = false, host = document.body } = {}) {
+      host.append(panel);
       const r = anchor.getBoundingClientRect();
       // Keep the original anchor even when a choice redraws the menu.
       function place() {

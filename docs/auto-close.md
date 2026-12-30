@@ -1,21 +1,27 @@
 # Auto-close for routine threads, with a way back
 
 Evidence-based completion ([auto-complete.md](auto-complete.md)) closes a thread whose agent proves
-the work is over. Two kinds of thread never get that far and still wait for someone to press Done:
+the work is over. These kinds of thread never get that far and still wait for someone to press Done:
 
 | Kind | What it is | When it closes |
 |---|---|---|
 | `upgrade` | The thread ccdb opens for every release it applies | When the upgrade finished with nothing for a human: already up to date, applied, a quiet restart reserved, or restarted. A warning or a failure stays open. |
-| `trigger` | The thread a webhook trigger opens (e.g. `🔄 docs-sync` on every merge) | When the trigger's run finished successfully. A failed run, an active wait or an open decision request keeps it open. |
+| `trigger` | The thread a webhook trigger opens (e.g. `🔄 docs-sync` on every merge) | When the trigger's run finished successfully. A failed run, an active wait, an open decision request or an open [review deck](review-decks.md) keeps it open. |
 | `sweep` | A periodic housekeeping job reviews candidates and stalled threads | When the job calls `POST /api/threads/{id}/auto-close` for a thread it judged over |
 
-It is **off by default**; nothing changes until the operator sets `CCDB_AUTO_CLOSE`.
+These are **off by default**; nothing changes until the operator sets `CCDB_AUTO_CLOSE`.
+
+A fourth kind, `tidy`, is not automatic: a signed-in person presses
+[**Let the AI check and complete**](console.md#letting-the-ai-check-and-complete) in the Console.
+The press is the approval, so the setting does not apply. What keeps a thread open and the rescue
+record below are the same.
 
 ## What always keeps a thread open
 
 ccdb measures these itself, whatever the caller says:
 
-- a turn is running, an active wait, an open decision request, an unfinished child thread;
+- a turn is running, an active wait, an open decision request or [review deck](review-decks.md),
+  an unfinished child thread;
 - a [Vault check](vault-guard.md) that finds uncommitted session changes (`vault_dirty`),
   pending session tips with delivery requests for all (`vault_queued`), some (`vault_partial`)
   or none (`vault_unmerged`) of them, or a failed Git check (`vault_unverified`).

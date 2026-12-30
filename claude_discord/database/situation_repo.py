@@ -21,8 +21,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-import aiosqlite
-
 from claude_code_core import sqlite_pool
 
 SITUATION_FIELDS = ("asks", "doing", "decided", "deliverables")
@@ -186,14 +184,20 @@ class Situation:
 _QUERY_CHUNK = 500
 
 
-def _situation(row: aiosqlite.Row) -> Situation:
+#: One row of ``thread_situation``, in the order of ``_COLUMNS``.
+Stored = tuple[Any, ...]
+_COLUMNS = "thread_id, asks, doing, decided, updated_at, deliverables"
+
+
+def decode(row: Stored) -> Situation:
+    thread_id, asks, doing, decided, updated_at, deliverables = row
     return Situation(
-        thread_id=row["thread_id"],
-        asks=json.loads(row["asks"]),
-        doing=json.loads(row["doing"]),
-        decided=json.loads(row["decided"]),
-        updated_at=row["updated_at"],
-        deliverables=json.loads(row["deliverables"] or "[]"),
+        thread_id=thread_id,
+        asks=json.loads(asks),
+        doing=json.loads(doing),
+        decided=json.loads(decided),
+        updated_at=updated_at,
+        deliverables=json.loads(deliverables or "[]"),
     )
 
 
@@ -208,12 +212,16 @@ class ThreadSituationRepository:
         return found[0] if found else None
 
     async def get_many(self, thread_ids: list[int]) -> list[Situation]:
-        """The records of several threads (a family, a goals page), in no particular order.
+        """The records of several threads (a family, a goals page), in no particular order."""
+        return [decode(row) for row in await self.stored(thread_ids)]
+
+    async def stored(self, thread_ids: list[int]) -> list[Stored]:
+        """The same records as they are stored: cheap to compare with an earlier read.
 
         One connection and one query per chunk, not one per thread.
         """
         ids = list(dict.fromkeys(int(t) for t in thread_ids))
-        found: list[Situation] = []
+        found: list[Stored] = []
         if not ids:
             return found
         async with sqlite_pool.connect_rows(self._db_path) as db:
@@ -221,9 +229,9 @@ class ThreadSituationRepository:
                 chunk = ids[start : start + _QUERY_CHUNK]
                 marks = ",".join("?" * len(chunk))
                 rows = await db.execute_fetchall(
-                    f"SELECT * FROM thread_situation WHERE thread_id IN ({marks})", chunk
+                    f"SELECT {_COLUMNS} FROM thread_situation WHERE thread_id IN ({marks})", chunk
                 )
-                found.extend(_situation(row) for row in rows)
+                found.extend(tuple(row) for row in rows)
         return found
 
     async def _stamped(self, thread_id: int, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:

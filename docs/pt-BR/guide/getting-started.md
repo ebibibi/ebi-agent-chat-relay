@@ -76,9 +76,17 @@ Step 3 — Discord Channel ID
 ```bash
 ccdb start    # start the bot (reads .env in current dir)
 ccdb start --env /path/to/.env   # custom .env location
+ccdb start --mode console        # web console only: no Discord, no .env needed
 ```
 
 Envie uma mensagem no canal configurado — o Claude responderá em uma nova thread.
+
+`--mode console` precisa do [extra `console`](../../console.md#enable-it); veja [Executar sem o Discord](../../console.md#run-without-discord).
+
+Se `ccdb start` parar imediatamente, a mensagem informa o que fazer:
+
+- **`No .env file found`** — execute `ccdb setup` para criá-lo ou inicie apenas o console. Se você passou `--env`, confira o caminho: o arquivo indicado precisa existir, mesmo com `--mode console`.
+- **`Port … is already in use`** — o ccdb talvez já esteja em execução. Pare o outro processo ou defina a variável indicada na mensagem (como `API_PORT`) com uma porta livre.
 
 ### Executando como um Serviço systemd (Produção)
 
@@ -417,11 +425,13 @@ Veja [Recuperação de tempo de execução e limites de plano de controle](../..
 | `CCDB_CONSOLE_TOKEN` | token Bearer (32+ caracteres) para clientes locais; por conta própria, use apenas em uma rede privada (tailnet, túnel SSH, loopback) | (opcional) |
 | `CCDB_CONSOLE_PASSKEYS` | `0` desativa o login por chave de acesso (nesse caso, o Access ou um token é obrigatório) | `1` |
 | `CCDB_CONSOLE_ORIGIN` | Origens permitidas para o console, separadas por vírgulas (por exemplo, `https://console.example.com`). Quando um proxy reescreve `Host` | (da solicitação) |
+| `CONSOLE_DRAWIO_ORIGIN` | Origem de um editor draw.io confiável hospedado por você, para [diagramas do draw.io no Console](../../drawio.md) (prévia de desenvolvimento). `https://`, ou `http://` somente em `localhost` / `127.0.0.1` | (opcional) |
 | `CCDB_CONSOLE_SESSION_DAYS` | Quanto tempo dura um login de console, em dias | `30` |
 | `CCDB_CONSOLE_ENROLL` | `1` registra no log um novo código de configuração de chave de acesso de uso único ao iniciar, mesmo se já houver chaves cadastradas (recuperação após perder todas as chaves) | (opcional) |
 | `CCDB_CONSOLE_OIDC_ADDS_PASSKEYS` | `1` permite que uma sessão do Google ou do Entra ID convide um novo dispositivo com chave de acesso em **🔑 Passkeys → Add a device** (a remoção ainda exige uma sessão com chave de acesso). Para dispositivos que o provedor de identidade não admitirá, por exemplo, não inscritos no Intune | (opcional) |
 | `CCDB_CONSOLE_TRIAGE` | `0` desliga o [triagem automática](../../console.md#automatic-triage) do console (prioridade, data de vencimento, próximo passo e lugar adivinhado por um modelo rápido) | `1` |
 | `CCDB_CONSOLE_TRIAGE_MODEL` | Modelo para triagem no backend Claude (`claude --model`) | `haiku` |
+| `CCDB_CONSOLE_TIDY_MODEL` | Modelo que lê as threads para [**Let the AI check and complete**](../../console.md#letting-the-ai-check-and-complete) no backend Claude | `sonnet` |
 | `CCDB_CONSOLE_TRIAGE_CODEX_MODEL` | Modelo para triagem no backend Codex (`codex exec -m`) | (mais barato no catálogo Codex) |
 | `EBI_WORKSPACE_NOTES_FOLDER` | O caminho absoluto da pasta de notas para o [Integração de Workspace](../../console.md#optional-ebi-workspace) opcional; deve conter `02_Contexts`. Também aceita `CLAUDE_WORKSPACE_NOTES_FOLDER`. Quando desmarcado, verifica `${XDG_CONFIG_HOME:-~/.config}/ebi-workspace/notes-folder`, então as mesmas variáveis sob `env` em `~/.claude/settings.local.json`. Não adivinhou o cofre padrão | (opcional) |
 

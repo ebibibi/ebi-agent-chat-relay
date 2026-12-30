@@ -14,14 +14,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from claude_code_core.account_pool import AccountTurn
 
-from .. import live_runs
+from .. import anonymize_policy, live_runs
 from ..account_turns import (
     failover_notice,
     plan_account_turn,
@@ -33,6 +34,7 @@ from ..cogs.run_config import RunConfig
 from ..conversation_reach import ResumeSession
 from ..cross_backend_handoff import ConversationHistoryReader
 from ..execution_settings import thread_execution_mode
+from ..opening_material import with_opening
 from ..session_turns import ResultSink, SessionTurns
 from ..thread_marker import (
     OUTCOME_ACTION,
@@ -47,12 +49,20 @@ from ..thread_marker import (
 from ..turn_ai import TurnAI
 from .attention import console_activity
 from .conversations import CONSOLE_FRONTEND
+from .starter import (
+    BRIEF_AUTHOR,
+    SPAWN_AUTHOR,
+    TURN_FAILED_TEXT,
+    UNSTARTED_MESSAGES,
+    posts_before_first_turn,
+)
 from .surface import AGENT_AUTHOR, ConsoleFrontend, ConsoleSurface, apply_outcome
 
 if TYPE_CHECKING:
     from claude_code_core.account_router import AccountRouter, Failover
     from claude_code_core.attention_repo import AttentionRecorder
 
+    from ..crash_recovery import InflightTracker
     from .work_repo import WorkItemRepository
 
 logger = logging.getLogger(__name__)
@@ -90,8 +100,13 @@ class ConsoleSessionHost(SessionTurns):
         attention_recorder: AttentionRecorder | None = None,
         events: Any = None,
         work_repo: WorkItemRepository | None = None,
+        inflight: InflightTracker | None = None,
     ) -> None:
         self.frontend = frontend
+        # Records running turns so a killed process can resume them. The cog's own
+        # tracker: a second one would read these rows as another process's.
+        self._inflight = inflight
+        self._running: set[int] = set()
         # Where a person's Done lives; None leaves verdicts as they were given.
         self._work_repo = work_repo
         # The core event bus: a new conversation is announced on it
@@ -115,9 +130,22 @@ class ConsoleSessionHost(SessionTurns):
             worktree_manager=worktree_manager,
             conversation_history=conversation_history,
         )
+        # Conversations whose next turn already has the first post in its prompt.
+        self._complete_prompts: set[int] = set()
 
     async def owns(self, thread_key: int) -> bool:
         return await self.frontend.owns(thread_key)
+
+    @property
+    def running_threads(self) -> frozenset[int]:
+        """Conversations with a turn under way, for the shutdown and crash records."""
+        return frozenset(self._running)
+
+    async def post_notice(self, thread_key: int, text: str) -> None:
+        """Tell a conversation something without starting a turn."""
+        surface = await self.frontend.resolve_surface(thread_key)
+        if surface is not None:
+            await surface.send_text(text)
 
     async def stop(self, thread_key: int, who: str) -> StopResult:
         """Press Stop and report transcript persistence separately from interruption."""
@@ -183,12 +211,14 @@ class ConsoleSessionHost(SessionTurns):
             )
         if parent_thread_id is not None:
             await self._record_lineage(key, parent_thread_id, lineage_repo)
-        await self.frontend.repo.append(key, author="agent session", is_bot=False, content=prompt)
+            await anonymize_policy.carry(parent_thread_id, key, anonymize_policy.SOURCE_PARENT)
+        await self.frontend.repo.append(key, author=SPAWN_AUTHOR, is_bot=False, content=prompt)
         if attachments:
             await surface.deliver_files(
                 [OutboundFile(display_name=name, blob=data) for name, data in attachments]
             )
         if auto_start:
+            self._complete_prompts.add(key)
             self._spawn(surface, prompt, result_sink=result_sink)
         return key
 
@@ -269,6 +299,8 @@ class ConsoleSessionHost(SessionTurns):
         if prepare is not None:
             try:
                 await prepare(surface.thread_key)
+            except anonymize_policy.AnonymizeError:
+                raise  # Starting without it would send what a person asked to protect.
             except Exception:
                 logger.warning(
                     "Preparing conversation %s failed", surface.thread_key, exc_info=True
@@ -377,6 +409,7 @@ class ConsoleSessionHost(SessionTurns):
         await surface.send_text(
             "🔄 Bot restarted. Running the message that was queued before the restart."
         )
+        self._complete_prompts.add(thread_key)
         self._spawn(surface, prompt)
 
     async def _submit(
@@ -403,7 +436,7 @@ class ConsoleSessionHost(SessionTurns):
             await self._meter(surface.thread_key, message_id, author, prompt)
         if brief:
             await self.frontend.repo.append(
-                surface.thread_key, author="Ebi Workspace", is_bot=True, content=brief
+                surface.thread_key, author=BRIEF_AUTHOR, is_bot=True, content=brief
             )
             prompt = f"{prompt}\n\n{brief}"
         # A turn already running keeps its own AI: a screen AI needs a turn of its own.
@@ -411,6 +444,25 @@ class ConsoleSessionHost(SessionTurns):
             return True
         self._spawn(surface, prompt, ai=ai)
         return False
+
+    async def _with_opening(self, thread_key: int, prompt: str) -> str:
+        """Add what was posted before the agent first ran (``auto_start: false``).
+
+        Asked when the turn runs, not when the reply arrives: a reply that waited behind
+        the first one finds the session that turn made and goes as it is.
+        """
+        if thread_key in self._complete_prompts:
+            self._complete_prompts.discard(thread_key)
+            return prompt
+        try:
+            if await self._session_repo.get(thread_key) is not None:
+                return prompt
+            messages = await self.frontend.repo.beginning(thread_key, UNSTARTED_MESSAGES)
+            return with_opening(prompt, posts_before_first_turn(messages))
+        except Exception:
+            # The person's message still runs; the agent just has to ask what it refers to.
+            logger.exception("console: could not read the first post of %d", thread_key)
+            return prompt
 
     async def _meter(self, thread_key: int, message_id: int, author: str, prompt: str) -> None:
         """Record the human message as attention metadata; never stops the turn.
@@ -482,9 +534,24 @@ class ConsoleSessionHost(SessionTurns):
         try:
             async with lock:
                 release()
-                await self._run_locked(surface, prompt, result_sink=result_sink, ai=ai)
+                async with self._recorded(surface.thread_key, prompt):
+                    await self._run_locked(surface, prompt, result_sink=result_sink, ai=ai)
         finally:
             release()
+
+    @asynccontextmanager
+    async def _recorded(self, thread_key: int, prompt: str) -> AsyncIterator[None]:
+        """Keep the turn on record while it runs (docs/runtime-reliability.md)."""
+        self._running.add(thread_key)
+        try:
+            if self._inflight is not None:
+                # Recovery reads the session id from the session store.
+                await self._inflight.begin(thread_key, session_id=None, prompt=prompt)
+            yield
+        finally:
+            self._running.discard(thread_key)
+            if self._inflight is not None:
+                await self._inflight.end(thread_key)
 
     async def _run_locked(
         self,
@@ -496,13 +563,14 @@ class ConsoleSessionHost(SessionTurns):
     ) -> None:
         done_before = await self._done_at(surface.thread_key)
         try:
+            prompt = await self._with_opening(surface.thread_key, prompt)
             await self._run(surface, prompt, result_sink=result_sink, ai=ai)
             await self._keep_done(surface.thread_key, done_before)
         except Exception:
             if result_sink is not None:
                 await result_sink(None, "Console turn failed")
             logger.exception("console: turn for %d failed", surface.thread_key)
-            await surface.send_text("⚠️ The turn could not run. See the bot log.")
+            await surface.send_text(TURN_FAILED_TEXT)
             await surface.set_outcome(OUTCOME_ERROR)
         finally:
             # What was live is in the transcript now.

@@ -519,9 +519,12 @@ def _url(fields: dict[str, Any], where: str) -> str:
     return value
 
 
+_THREAD_ID = re.compile(r"[1-9][0-9]{0,19}").fullmatch
+
+
 def thread_ids(raw: dict[str, Any]) -> list[str]:
     ids = _list(raw, "ids", 500, "threads", required=True)
-    if any(not isinstance(i, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", i) for i in ids):
+    if any(not isinstance(i, str) or not _THREAD_ID(i) for i in ids):
         raise BoardError("expected decimal thread ids as strings")
     return list(dict.fromkeys(ids))
 

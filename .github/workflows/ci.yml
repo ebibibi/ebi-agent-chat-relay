@@ -12,8 +12,64 @@ permissions:
   contents: read
 
 jobs:
+  console-accessibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install --no-save --ignore-scripts playwright@1.63.0 axe-core@4.14.1
+      - run: ./node_modules/.bin/playwright install --with-deps chromium
+      - run: node --test tests/console_accessibility.browser.cjs
+
+  console-browser-tests:
+    # Every Console browser test, split by file so a pull request does not wait for them.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install --no-save --ignore-scripts playwright@1.63.0 axe-core@4.14.1
+      - run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Run this share of the browser tests
+        run: tests/run_browser_tests.sh "$SHARE/3"
+        env:
+          SHARE: ${{ matrix.shard }}
+
+  console-browser:
+    # The one name the branch rule requires, so the shares above can change without touching it.
+    # always(): a skipped job counts as passed, so this has to run and look at the results.
+    needs: [console-accessibility, console-browser-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail unless every browser check passed
+        run: '[ "$ACCESSIBILITY" = success ] && [ "$TESTS" = success ]'
+        env:
+          ACCESSIBILITY: ${{ needs.console-accessibility.result }}
+          TESTS: ${{ needs.console-browser-tests.result }}
+
   test:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35  # Normally 10 to 13 minutes
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +114,9 @@ jobs:
         run: uv run pyright claude_discord/ claude_teams/
 
       - name: Test
+        # Shorter than the job's limit: a job that hits its own limit is cancelled, not failed,
+        # and notify-failure would stay silent. One stuck test ends sooner (pyproject.toml).
+        timeout-minutes: 25
         run: uv run pytest tests/ -v --cov=claude_discord --cov-branch --cov-report=term-missing --cov-fail-under=75
         env:
           HOME: ${{ runner.temp }}/fakehome
@@ -67,6 +126,7 @@ jobs:
     # secrets (tests/test_secret_isolation_e2e.py). Switching uid needs root, so
     # this runs on a GitHub-hosted runner, which has passwordless sudo.
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -124,9 +184,10 @@ jobs:
           if-no-files-found: ignore
 
   notify-failure:
-    needs: [test, secret-isolation, clean-install]
+    needs: [test, console-browser, secret-isolation, clean-install]
     if: failure()
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Post CI failure to Discord
         env:
@@ -156,7 +217,8 @@ jobs:
     needs: [test]
     # Only create issues for scheduled runs (not PR/push — those are dev feedback loops)
     if: failure() && github.event_name == 'schedule'
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 

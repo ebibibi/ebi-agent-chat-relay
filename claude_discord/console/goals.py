@@ -23,12 +23,15 @@ import os
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from functools import cache
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
+from ..goal_session import is_session_item
 from ..timestamps import parse_timestamp
 from . import goal_outcome as outcome
+from . import milestone_table
 
 #: Section headings (``## …``) that hold the goals. Without one, every ``###`` counts.
 SECTIONS = ("いま集中するもの", "目標", "Goals", "Current goals", "Focus")
@@ -90,6 +93,13 @@ MAX_URL_CHARS = 2000
 _URL_IN_TEXT = re.compile(r"\[([^\]]*)\]\((\S+?)\)|(\S+)")
 # How much a goal is worked on: threads with activity in the last 7 / 30 days.
 PROGRESS_WINDOWS = (7, 30)
+#: Every "within the last …" the screen and the tree count by, and "not in the future".
+WINDOWS = tuple(
+    timedelta(days=d)
+    for d in sorted(
+        {0, RECENT_DONE.days, QUIET_DAYS, ACTIVITY_DAYS, 2 * ACTIVITY_DAYS, *PROGRESS_WINDOWS}
+    )
+)
 GOOD_TOUCHED_7 = 3
 
 _KEYCAPS = [f"{n}️⃣" for n in range(10)] + ["🔟"]
@@ -103,7 +113,6 @@ _MDLINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _YMD = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")
 _YM = re.compile(r"(\d{4})-(\d{1,2})(?!\d|-\d)")
 _STATUS_SUFFIX = re.compile(r"\s*[（(][^）)]*(?:🟢|🟡|🔴|⏸|着手|\d{4}-\d{2}-\d{2})[^）)]*[）)]\s*$")
-_MILESTONES = "マイルストーン"
 
 
 class GoalError(ValueError):
@@ -268,16 +277,22 @@ def activity(
     project_kind: dict[str, str],
     now: datetime,
     warn_percent: int = UNPLACED_WARN_PERCENT,
+    placed: dict[str, tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     """How many threads started lately, and how many of them no goal and no project holds.
 
     Counted by when a thread started (last activity moves with every message, so a week could
     not be compared with the one before). A thread bound to a context only is unplaced: a
-    context has no definition of done (ADR-0033).
+    context has no definition of done (ADR-0033). *placed* is :func:`assign` over the items
+    that are not archived, when the caller has it.
     """
     window = timedelta(days=ACTIVITY_DAYS)
-    live_items = [i for i in items if not i.get("archived")]
-    placed = assign(live_items, goals, project_kind)
+    kept = [i for i in items if not i.get("archived")]
+    live_items = [i for i in kept if not is_session_item(i)]
+    # Without the sessions a thread is placed as with them, unless it was started from one.
+    sessions = {i["id"] for i in kept if is_session_item(i)}
+    if placed is None or any(i.get("parent_id") in sessions for i in live_items if sessions):
+        placed = assign(live_items, goals, project_kind)
     counts = {"started": 0, "unplaced": 0, "previous_started": 0, "previous_unplaced": 0}
     for item in live_items:
         start = parse_timestamp(item.get("created_at"))
@@ -509,39 +524,26 @@ def resolve_contexts(
 
 # -- milestones -----------------------------------------------------------------------------
 def milestones(status_text: str) -> dict[str, Any]:
-    """Progress through a project's ``## マイルストーン`` table: done / total and the next one."""
-    inside = False
+    """Progress through a project's milestones section: done / total and the next one."""
     done = total = 0
     upcoming: list[tuple[str, str]] = []
-    for line in status_text.splitlines():
-        if line.startswith("## "):
-            inside = line[3:].strip() == _MILESTONES
-            continue
-        stripped = line.strip()
-        if not inside or not stripped.startswith("|") or re.fullmatch(r"[|\s:-]+", stripped):
-            continue
-        cells = [c.strip() for c in stripped.strip("|").split("|")]
-        if not cells or not cells[0] or cells[0] in ("マイルストーン", "Milestone"):
-            continue
-        if cells[0].startswith(("（未設定", "(未設定", "—")):
+    for row in milestone_table.rows(status_text):
+        # Status prose often gives a date when waiting began or a plan was withdrawn.
+        if "✅" not in row.raw and re.search(
+            r"取りやめ|中止済|見送り決定|\b(cancelled|canceled|withdrawn)\b", row.state, re.I
+        ):
             continue
         total += 1
-        if "✅" in stripped:
+        if "✅" in row.raw:
             done += 1
             continue
-        # Status prose often gives a date when waiting began or a plan was withdrawn.
-        status = " ".join(cells[2:])
         if re.search(
-            r"取りやめ|中止済|見送り決定|\b(cancelled|canceled|withdrawn)\b", status, re.I
-        ):
-            total -= 1
-            continue
-        if re.search(
-            r"先方次第|先方待ち|回答待ち|判断待ち|検討中|waiting on", " ".join(cells[1:]), re.I
+            r"先方次第|先方待ち|回答待ち|判断待ち|検討中|waiting on",
+            f"{row.date} {row.state}",
+            re.I,
         ):
             continue
-        when = parse_due(cells[1]) if len(cells) > 1 else None
-        upcoming.append((when or "9999-12-31", plain(cells[0])))
+        upcoming.append((parse_due(row.date) or "9999-12-31", plain(row.name)))
     upcoming.sort()
     nxt = (
         {"name": upcoming[0][1], "date": None if upcoming[0][0] == "9999-12-31" else upcoming[0][0]}
@@ -552,6 +554,13 @@ def milestones(status_text: str) -> dict[str, Any]:
 
 
 # -- threads --------------------------------------------------------------------------------
+def moments(items: list[dict[str, Any]], human_at: dict[str, str] | None) -> set[datetime]:
+    """Every time the screen and the tree compare with now (over :data:`WINDOWS`)."""
+    values = {i.get(name) for i in items for name in ("last_activity_at", "created_at")}
+    values.update((human_at or {}).values())
+    return {at for v in values if (at := parse_timestamp(v)) is not None}
+
+
 def _under(path: str | None, project: str) -> bool:
     return bool(path) and (path == project or path.startswith(project + "/"))
 
@@ -598,6 +607,23 @@ def assign(
     known = {g["id"] for g in goals}
     out: dict[str, tuple[str, str]] = {}
 
+    # Thousands of items share a few dozen folders: decide each folder once.
+    @cache
+    def by_project(path: str) -> tuple[str, str] | None:
+        for goal in goals:
+            if any(_under(path, p) for p in goal["projects"]):
+                return (f"goal:{goal['id']}", "project")
+        return None
+
+    @cache
+    def by_context(path: str) -> tuple[str, str] | None:
+        best: tuple[int, str] | None = None
+        for goal in goals:
+            for context in goal.get("contexts") or ():
+                if _under(path, context) and (best is None or len(context) > best[0]):
+                    best = (len(context), goal["id"])
+        return (f"goal:{best[1]}", "context") if best else None
+
     def own(item: dict[str, Any]) -> tuple[str, str] | None:
         choice = chosen_goal(item)
         if choice == "none":
@@ -605,22 +631,7 @@ def assign(
         if choice in known:
             return (f"goal:{choice}", "chosen")
         path = item.get("workspace_path")
-        if path:
-            for goal in goals:
-                if any(_under(path, p) for p in goal["projects"]):
-                    return (f"goal:{goal['id']}", "project")
-        return None
-
-    def by_context(item: dict[str, Any]) -> tuple[str, str] | None:
-        path = item.get("workspace_path")
-        if not path:
-            return None
-        best: tuple[int, str] | None = None
-        for goal in goals:
-            for context in goal.get("contexts") or ():
-                if _under(path, context) and (best is None or len(context) > best[0]):
-                    best = (len(context), goal["id"])
-        return (f"goal:{best[1]}", "context") if best else None
+        return by_project(path) if path else None
 
     def place(item: dict[str, Any], seen: set[str]) -> tuple[str, str]:
         if item["id"] in out:
@@ -632,10 +643,10 @@ def assign(
                 where, _ = place(parent, seen | {item["id"]})
                 if where != "none":
                     found = (where, "parent")
+        path = item.get("workspace_path")
+        if found is None and path:
+            found = by_context(path)
         if found is None:
-            found = by_context(item)
-        if found is None:
-            path = item.get("workspace_path")
             if path and project_kind.get(path) == "project":
                 found = (f"project:{path}", "project")
             else:
@@ -690,20 +701,21 @@ def _counts(members: list[dict[str, Any]]) -> dict[str, int]:
     return counts
 
 
-def _within(value: str | None, now: datetime, days: int) -> bool:
-    stamp = parse_timestamp(value)
-    return stamp is not None and timedelta(0) <= now - stamp <= timedelta(days=days)
+def _age(value: str | None, now: datetime) -> timedelta | None:
+    """How long ago *value* was; None without a time, or for one still to come."""
+    at = parse_timestamp(value)
+    return now - at if at is not None and at <= now else None
 
 
-def _person_spoke(human_at: dict[str, str] | None, now: datetime) -> Any:
-    """``(item, days) → bool``: whether the person worked in the thread within *days*.
+def _person_age(human_at: dict[str, str] | None, now: datetime) -> Any:
+    """``item → timedelta | None``: how long ago the person last worked in the thread.
 
     With *human_at* (thread id → the person's last message there, ADR-0039) only a message a
     person wrote counts; without it (attention metering off) any activity does, as before.
     """
     if human_at is None:
-        return lambda item, days: _within(item.get("last_activity_at"), now, days)
-    return lambda item, days: _within(human_at.get(str(item.get("thread_id") or "")), now, days)
+        return lambda item: _age(item.get("last_activity_at"), now)
+    return lambda item: _age(human_at.get(str(item.get("thread_id") or "")), now)
 
 
 def _progress(
@@ -716,37 +728,39 @@ def _progress(
     the threads the person worked in during the last 30 days; ``ai_only_*`` are the threads
     that moved in the window without the person (None when there is no record of the person).
     """
-    short, long = PROGRESS_WINDOWS
+    short, long = (timedelta(days=d) for d in PROGRESS_WINDOWS)
     counts = _counts(members)
-    spoke = _person_spoke(human_at, now)
-    mine = [i for i in members if spoke(i, long)]
-    touched_7 = sum(1 for i in members if spoke(i, short))
-    touched_30 = len(mine)
+    person_age = _person_age(human_at, now)
+    started_7 = started_30 = done_30 = touched_7 = touched_30 = ai_7 = ai_30 = 0
+    # One pass: every goal looks at every thread it ever had.
+    for item in members:
+        spoke = person_age(item)
+        moved = _age(item.get("last_activity_at"), now)
+        recent = moved is not None and moved <= long
+        if spoke is not None and spoke <= short:
+            touched_7 += 1
+        elif moved is not None and moved <= short:
+            ai_7 += 1
+        if spoke is None or spoke > long:
+            ai_30 += recent
+            continue
+        touched_30 += 1
+        done_30 += recent and item.get("bucket") == "done"
+        started = _age(item.get("created_at"), now)
+        if started is not None:
+            started_7 += started <= short
+            started_30 += started <= long
     level = "good" if touched_7 >= GOOD_TOUCHED_7 else "low" if touched_30 else "none"
-
-    def ai_only(days: int) -> int | None:
-        if human_at is None:
-            return None
-        return sum(
-            1
-            for i in members
-            if _within(i.get("last_activity_at"), now, days) and not spoke(i, days)
-        )
-
     return {
-        "started_7": sum(1 for i in mine if _within(i.get("created_at"), now, short)),
-        "started_30": sum(1 for i in mine if _within(i.get("created_at"), now, long)),
-        "done_30": sum(
-            1
-            for i in mine
-            if i.get("bucket") == "done" and _within(i.get("last_activity_at"), now, long)
-        ),
+        "started_7": started_7,
+        "started_30": started_30,
+        "done_30": done_30,
         "running": counts["running"],
         "yours": counts["yours"],
         "touched_7": touched_7,
         "touched_30": touched_30,
-        "ai_only_7": ai_only(short),
-        "ai_only_30": ai_only(long),
+        "ai_only_7": None if human_at is None else ai_7,
+        "ai_only_30": None if human_at is None else ai_30,
         "level": level,
     }
 
@@ -759,10 +773,17 @@ def focus_rate(
 ) -> dict[str, dict[str, Any]]:
     """Per window, the share of the person's recent threads that serve a goal (not a project
     alone). Without a record of the person, every thread active in the window counts."""
-    spoke = _person_spoke(human_at, now)
+    person_age = _person_age(human_at, now)
+    longest = timedelta(days=max(PROGRESS_WINDOWS))
+    spoken = [
+        (i, age)
+        for i in items
+        if (age := person_age(i)) is not None and age <= longest and not is_session_item(i)
+    ]
     out: dict[str, dict[str, Any]] = {}
     for days in PROGRESS_WINDOWS:
-        recent = [i for i in items if spoke(i, days)]
+        window = timedelta(days=days)
+        recent = [i for i, age in spoken if age <= window]
         linked = sum(1 for i in recent if placed[i["id"]][0].startswith("goal:"))
         total = len(recent)
         out[str(days)] = {
@@ -863,7 +884,7 @@ def build(
         "goals": out_goals,
         "outside": outside,
         "unlinked": unlinked,
-        "activity": activity(items, goals, kinds, now, warn_percent),
+        "activity": activity(items, goals, kinds, now, warn_percent, placed_all),
         "focus_rate": focus_rate(counted, placed_all, now, human_at),
         "basis": "all" if human_at is None else "human",
     }

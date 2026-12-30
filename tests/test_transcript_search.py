@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
+import signal
 
+import pytest
+
+from claude_code_core import transcript_scan, transcript_search
 from claude_code_core.transcript_search import (
     TranscriptHit,
     make_snippet,
@@ -99,20 +105,97 @@ async def test_search_transcripts_python_fallback(tmp_path) -> None:
     assert [h.session_id for h in hits] == [_SID_A]
 
 
-async def test_cancelled_search_reaps_the_prefilter_process(monkeypatch) -> None:
-    import asyncio
-    from unittest.mock import AsyncMock, MagicMock
+async def test_the_relay_process_reads_no_transcript(tmp_path, monkeypatch) -> None:
+    """Read here, even in a thread, gigabytes of JSON starve the event loop (ADR-0054)."""
 
-    from claude_code_core.transcript_search import _grep_candidate_files
+    def refuse(*args, **kwargs):
+        raise AssertionError("read in the relay")
 
-    process = MagicMock()
-    process.returncode = None
-    process.communicate = AsyncMock(side_effect=asyncio.CancelledError)
-    process.wait = AsyncMock(return_value=0)
-    monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(return_value=process))
-    import pytest
+    monkeypatch.setattr(transcript_scan, "find_hits", refuse)
+    monkeypatch.setattr(transcript_scan, "scan_file_for_query", refuse)
+    _write_transcript(tmp_path / f"{_SID_A}.jsonl", [("user", "請求書の件について")])
+    [hit] = await search_transcripts(str(tmp_path), "請求書の件", limit=5)
+    assert hit.session_id == _SID_A
+    assert "請求書の件" in hit.snippet
 
-    with pytest.raises(asyncio.CancelledError):
-        await _grep_candidate_files("/transcripts", "query")
-    process.kill.assert_called_once()
-    process.wait.assert_awaited_once()
+
+async def test_only_a_few_searches_run_at_once(monkeypatch, tmp_path) -> None:
+    running = most = 0
+
+    async def scan(request) -> list:
+        nonlocal running, most
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.01)
+        running -= 1
+        return []
+
+    monkeypatch.setattr(transcript_search, "_scan", scan)
+    await asyncio.gather(*(search_transcripts(str(tmp_path), "x") for _ in range(12)))
+    assert most == transcript_search._MAX_SEARCHES
+
+
+async def test_a_cancelled_search_takes_its_process_down(tmp_path, monkeypatch) -> None:
+    script = tmp_path / "slow.py"
+    script.write_text("import time; time.sleep(60)")
+    monkeypatch.setattr(transcript_scan, "__file__", str(script))
+    started = []
+    real = asyncio.create_subprocess_exec
+
+    async def spawn(*args, **kwargs):
+        started.append(await real(*args, **kwargs))
+        return started[-1]
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.3):
+            await search_transcripts(str(tmp_path), "x")
+    assert started[0].returncode == -signal.SIGKILL
+
+
+async def test_a_failed_search_answers_nothing_and_is_logged(tmp_path, monkeypatch, caplog) -> None:
+    script = tmp_path / "broken.py"
+    script.write_text("raise SystemExit('broken')")
+    monkeypatch.setattr(transcript_scan, "__file__", str(script))
+    assert await search_transcripts(str(tmp_path), "private words") == []
+    assert "Transcript search failed" in caplog.text
+    assert "private words" not in caplog.text
+
+
+@pytest.mark.parametrize("use_grep", [True, False])
+def test_the_newest_hits_come_first_and_end_the_search(tmp_path, monkeypatch, use_grep) -> None:
+    monkeypatch.setattr(transcript_scan, "_BATCH_FILES", 2)
+    for i in range(9):
+        path = tmp_path / f"{i}{_SID_A[1:]}.jsonl"
+        _write_transcript(path, [("user", "needle" if i % 2 else "hay")])
+        os.utime(path, (1000 + i, 1000 + i))
+    parsed = []
+    real = transcript_scan.scan_file_for_query
+    monkeypatch.setattr(
+        transcript_scan,
+        "scan_file_for_query",
+        lambda path, query: parsed.append(path) or real(path, query),
+    )
+    hits = transcript_scan.find_hits(
+        str(tmp_path), "NEEDLE", limit=2, scan_cap=100, use_grep=use_grep
+    )
+    assert [h.session_id[0] for h in hits] == ["7", "5"]
+    assert len(parsed) == (2 if use_grep else 4)
+
+
+def test_a_missing_grep_falls_back_to_the_newest_files(tmp_path, monkeypatch) -> None:
+    _write_transcript(tmp_path / f"{_SID_A}.jsonl", [("user", "needle")])
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("grep")
+
+    monkeypatch.setattr(transcript_scan.subprocess, "run", missing)
+    [hit] = transcript_scan.find_hits(str(tmp_path), "needle", limit=5, scan_cap=5)
+    assert hit.session_id == _SID_A
+
+
+def test_a_file_deleted_meanwhile_does_not_lose_the_others(tmp_path) -> None:
+    kept = tmp_path / f"{_SID_A}.jsonl"
+    _write_transcript(kept, [("user", "needle")])
+    gone = tmp_path / f"{_SID_B}.jsonl"
+    assert transcript_scan._grep((gone, kept), "needle") == [kept]

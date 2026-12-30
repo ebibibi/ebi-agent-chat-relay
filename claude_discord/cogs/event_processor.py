@@ -41,6 +41,7 @@ from claude_code_core.frontend import (
 )
 from claude_code_core.types import ElicitationRequest
 
+from .. import anonymize_policy
 from ..claude.types import AskQuestion, MessageType, SessionState, StreamEvent, ToolUseEvent
 from ..collision import extract_written_path
 from ..utils.tasks import drain_tasks
@@ -1254,7 +1255,10 @@ async def _classify_and_update_inbox(
     assert isinstance(inbox_repo, ThreadInboxRepository)
 
     try:
-        result = await classify(last_text, claude_command=claude_command, request_text=request_text)
+        async with anonymize_policy.deciding_for_thread(thread_id):
+            result = await classify(
+                last_text, claude_command=claude_command, request_text=request_text
+            )
         logger.debug("inbox classify thread_id=%d result=%s", thread_id, result)
 
         if result == "done":

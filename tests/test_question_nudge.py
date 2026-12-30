@@ -137,9 +137,11 @@ async def _gate(config: SimpleNamespace, text: str = "マージしますか？",
 def _clean(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv(question_nudge.ENV_VAR, raising=False)
     question_nudge._marked_at.clear()
+    question_nudge._withheld_at.clear()
     waits.register_watcher(None)
     yield
     question_nudge._marked_at.clear()
+    question_nudge._withheld_at.clear()
     question_nudge.set_open_card_probe(None)
     waits.register_watcher(None)
 
@@ -192,6 +194,17 @@ async def test_gate_stays_quiet_while_the_thread_waits() -> None:
     repo = SimpleNamespace(active_thread_ids=AsyncMock(return_value={4242}))
     waits.register_watcher(repo)  # type: ignore[arg-type]
     assert await _gate(_config()) is None
+
+
+@pytest.mark.asyncio
+async def test_a_withheld_question_mark_lets_the_nudge_through_a_wait() -> None:
+    # #2427: the relay skipped a bare ❓ because of the wait; a real question must survive.
+    repo = SimpleNamespace(active_thread_ids=AsyncMock(return_value={4242}))
+    waits.register_watcher(repo)  # type: ignore[arg-type]
+    question_nudge.note_withheld(4242, now=60.0)
+    assert await _gate(_config(turn_started_at=50.0)) is not None
+    assert await _gate(_config(turn_started_at=50.0), "CI を待ちます。") is None
+    assert await _gate(_config(turn_started_at=70.0)) is None
 
 
 # --- the end-of-turn ping -----------------------------------------------------

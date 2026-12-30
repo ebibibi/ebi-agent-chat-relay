@@ -123,6 +123,13 @@ note = "「🧭 目標」で目標の「開く」から「関連ノートを開�
 priority = 1
 project = "Console確認"
 
+# Anonymization per context (docs/anonymize-contexts.md). It needs the anonymizing relay to send.
+[[items]]
+title = "コンテキストを匿名モードにする"
+note = "「🗂️ Ebi Workspace」で 情シス を選び、🛡️ 匿名モードを「オン」にする。受信箱の入力欄の上に「匿名モード: オン」と理由が送る前に出ることを確認する。プロジェクトを「オフ」にすると、そこだけ変わる。「変更」から、次の会話だけの切り替えと全体の設定も試す。会話を開くと、上に同じ表示が出る。スマホ幅でも確認する。最後に「継承」へ戻す。"
+priority = 1
+project = "Console確認"
+
 # The goal cards act: each goal's Workspace tasks, one box to add a task or start work, the next move.
 [[items]]
 title = "目標カードからタスクを開き、足し、次の一手を打つ"
@@ -133,7 +140,7 @@ project = "Console確認"
 # The note viewer hands the open note to an agent and reloads it when the agent writes it (#1901).
 [[items]]
 title = "開いているノートのまま AI に更新を頼む"
-note = "このスレッドの M365運用/overview.md を開き、ヘッダーの「🤖 AIに頼む」を押す。「来月から入社手続きに Teams の初期設定も入れる」と書いて Ctrl+Enter で送ると新しいスレッドが始まり、ノートの上に「🤖 このノートで動いたスレッド」として実行中で出る。AI がノートを書き換えると、開いたままの画面が自動で読み直されることを確認する。「追加で頼む」で同じスレッドに続けて頼めること、編集中で未保存のときは「先に保存してから」と出ることも確認する。スマホ幅でも入力欄が使えることを確認する。"
+note = "このスレッドの M365運用/overview.md を開き、ヘッダーの「🤖 AIに頼む」を押す。「来月から入社手続きに Teams の初期設定も入れる」と、ノートの右に開いた会話欄に書いて Ctrl+Enter で送ると、AI の返事と作業中の様子がその場に出る。AI がノートを書き換えると、左のノートが数秒で描き直され、変わった所に緑の印が付き「✨ 更新された所」で順に見られることを確認する。続けて書けば同じ会話で頼めること、編集中で未保存のときは「先に保存してから」と出ることも確認する。スマホ幅ではノートの下に会話欄が出る。"
 priority = 1
 project = "Console確認"
 
@@ -160,8 +167,8 @@ workspace_path = "情シス/M365運用"
 
 # The secretary turns candidates, waits without a request, stopped threads and unstarted goal tasks into one-tap cards (#1828).
 [[items]]
-title = "秘書のカードだけで、完了・続行・後回しを指示する"
-note = "メニューの「🗂 秘書」を開く。「🏁 終わった？確認だけ」「📭 説明のない依頼」「⏸ 止まっているスレッド」「🎯 まだ誰も始めていない目標のタスク」がカードで並び、各カードにAIの最後の発言の冒頭が要約なしで載る。「✓ 完了にする」「▶ 続けて」「⏸ 後回し」「▶ AIに始めさせる」をそれぞれ1回押し、スレッドを開かずに進むことを確認する。"
+title = "秘書のカードだけで、完了・続行・後回し・保留を指示する"
+note = "メニューの「🗂 秘書」を開く。「🏁 終わった？確認だけ」「📭 説明のない依頼」「⏸ 止まっているスレッド」「🎯 まだ誰も始めていない目標のタスク」がカードで並び、各カードにAIの最後の発言の冒頭が要約なしで載る。「✓ 完了にする」「▶ 続けて」「⏬ 後回し」（一覧の最後に回る）「⏸ 明日まで保留」（一覧から外れる）「▶ AIに始めさせる」をそれぞれ1回押す。目標のタスクは「📝 ノートを開いて直す」で、そのノートと AI との会話が左右に並んで開き、「✓ 完了にする」で済んだ扱いにできる。スレッドを開かずに進むことを確認する。"
 priority = 1
 project = "Console確認"
 

@@ -153,6 +153,10 @@ curl -X POST http://localhost:8080/api/tasks \
 - `PATCH /api/tasks/{id}` で固定を設定・変更でき、`null` で解除できます。モデルを固定したままバックエンドだけを解除する操作も、同じ理由で拒否されます。
 - `/effort` は固定**されません**。タスクが最終的に実行されるバックエンドの設定から解決されるため、effort の変更は固定されたタスクにも反映されます。
 
+### タスクを匿名化する
+
+タスクの登録時に `"anonymize": true` を送ると、その会話は[匿名化](../../anonymize-contexts.md)されます。値は真偽値でなければならず、それ以外は `400` になります。省略しても、コンテキストまたはデフォルトの設定でオンになっている匿名化がオフになることはありません。`PATCH` では変更できないため、タスクを削除して登録し直してください。匿名化して実行できるのは `claude` バックエンドだけで、ほかのバックエンドでは実行を拒否します。
+
 ## 自動アップグレード
 
 新しいリリースが公開されたときに Bot を自動アップグレード:
@@ -196,7 +200,7 @@ class MyCog(commands.Cog):
 
 セッションのリジューム登録は完全にオプトイン方式です。`setup_bridge()` でセッション DB を初期化している場合（デフォルト）に有効になります。有効な場合、セッションは `--resume` の継続性を保ちながら再開されるため、Claude Code は中断した会話を正確に再開できます。
 
-> **カバレッジ:** `AutoUpgradeCog` はアップグレードによる再起動を担当します。`systemctl stop`、`bot.close()`、SIGTERM など*その他すべて*のシャットダウンに対しては、`ClaudeChatCog.cog_unload()` が第二の自動セーフネットとして機能します。
+> **カバレッジ:** `AutoUpgradeCog` はアップグレードによる再起動を担当します。`systemctl stop`、`bot.close()`、SIGTERM など*その他すべて*のシャットダウンに対しては、`ClaudeChatCog.save_running_turns()` が第二の自動セーフネットとして機能し、Discord スレッドと Console の会話の両方を対象とします。クラッシュで途切れたターンは別の仕組みで復旧します。[ランタイムの信頼性](../../runtime-reliability.md#turns-cut-off-by-a-crash)を参照してください。
 
 ## REST API
 
@@ -215,11 +219,11 @@ uv sync --extra api
 | POST | `/api/schedule` | 通知のスケジュール |
 | GET | `/api/scheduled` | 保留中の通知一覧 |
 | DELETE | `/api/scheduled/{id}` | スケジュール済み通知のキャンセル |
-| POST | `/api/tasks` | 定期的な Claude Code タスクを登録 |
+| POST | `/api/tasks` | 定期的な Claude Code タスクを登録。`anonymize: true` で[その会話を匿名化](#タスクを匿名化する) |
 | GET | `/api/tasks` | 登録済みタスクの一覧 |
 | DELETE | `/api/tasks/{id}` | タスクの削除 |
 | PATCH | `/api/tasks/{id}` | タスクの更新（有効/無効、スケジュール変更、バックエンド/モデルの固定） |
-| POST | `/api/spawn` | 新しい Discord スレッドを作成し Claude Code セッションを起動（非ブロッキング）。`auto_start: false` を指定するとユーザーの最初の返信まで Claude の起動を延期でき、`user_id` を指定するとリクエスト元をスレッドに追加できる。`ai`（`{backend, model, effort, connection}`）でスレッドの全ターンに使う AI を固定できる（[バックエンド](../../backends.md#choosing-the-ai-per-spawn)を参照） |
+| POST | `/api/spawn` | 新しい Discord スレッドを作成し Claude Code セッションを起動（非ブロッキング）。`auto_start: false` を指定するとユーザーの最初の返信までエージェントの起動を延期でき（返信は[最初の投稿を背景情報として添えて](features.md#プログラム的なセッション作成)届く）、`user_id` を指定するとリクエスト元をスレッドに追加できる。`ai`（`{backend, model, effort, connection}`）でスレッドの全ターンに使う AI を固定できる（[バックエンド](../../backends.md#choosing-the-ai-per-spawn)を参照）。`parent_thread_id` が[目標と向き合う会話](../goals.md#目標とじっくり向き合う)なら、ほかの作業を始めない会話なので 409 を返す |
 | POST | `/api/ingest` | 認証済み外部スポーン（ブラウザ拡張機能 / webhook）。base64 添付ファイル対応。結果取得が設定されている場合 `result_id` を返す |
 | GET | `/api/ingest/{result_id}` | スポーンされたセッションの最終返信をポーリング（`status`/`result`/`error`/`thread_id`） |
 | GET | `/api/ingest/summary` | 長時間続くインジェストスレッドの継続サマリー + `marker` を `key` で読み取り（ingest-token 認証）。クライアントは差分だけをエクスポートできる |
@@ -247,7 +251,7 @@ uv sync --extra api
 | DELETE | `/api/claims` | クレームの解放（`resource`、`thread_id`、任意で `force=true`） |
 | POST | `/api/threads/{thread}/board-snapshot` | [このスレッドに共有された Console の一覧](../../console.md#test-menu-navigation-with-local-data)をループバック経由で一度だけ取得します。必要な API 認証情報に加え、スレッドの `CCDB_BOARD_KEY` を `X-Board-Key` ヘッダーで送信します。ローカル以外からのリクエストや無効なキーには 403、スナップショットが存在しない場合や期限切れ、取得済みの場合には 404 を返します。 |
 | POST | `/api/waits` | CI 実行中にターンを終える: プローブを登録（`thread_id`、`argv`、`pending_exit_codes` と `done_values` の少なくとも一方、任意で `interval_seconds`・`timeout_seconds`・`label`・`note`・`cwd`）。完了・タイムアウト・5 回連続の失敗でスレッドを再開。作成時 201、同じプローブが既に待機中なら 200、上限超過は 429、無効時は 503。詳細は [docs/waits.md](../../waits.md) |
-| GET | `/api/waits` | 有効な wait と直近のプローブ結果の一覧（任意で `thread_id`） |
+| GET | `/api/waits` | 有効な wait と直近のプローブ結果の一覧（任意で `thread_id`）。`status=undeliverable` を付けると、代わりに、終わったのに結果をどの会話にも届けられなかった wait を、理由（`delivery_error`）付きで返す。`active` 以外のほかの `status` は 400。詳細は[届けられなかった wait](../../waits.md#undeliverable-waits) |
 | DELETE | `/api/waits/{id}` | wait を取り消す（`thread_id` を付けると、そのスレッドが所有する場合のみ） |
 | POST | `/api/threads/{thread_id}/message` | あるセッションから別のセッションへメッセージをリレー（`text`、`from_thread`、`mode`、`hop`） |
 | POST | `/api/threads/{thread_id}/candidate` | スレッドの終了を提案して完了候補にする（タイトル先頭に `🏁`、冪等）。完了を確定するのは人間だけ |

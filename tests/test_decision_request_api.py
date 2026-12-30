@@ -34,8 +34,17 @@ async def setup(api_notifications: NotificationRepository):
         port=0,
         decision_repo=decisions,
     )
+    bot.test_api = api
     async with TestClient(TestServer(api.app)) as client:
         yield client, decisions, bot
+
+
+def _wait_on(setup, thread_ids: set[int]) -> MagicMock:
+    """Give the server a waits store in which *thread_ids* have an active wait."""
+    repo = MagicMock()
+    repo.active_thread_ids = AsyncMock(return_value=thread_ids)
+    setup[2].test_api.wait_repo = repo
+    return repo
 
 
 async def test_a_mark_with_a_request_keeps_it(setup) -> None:
@@ -95,6 +104,45 @@ async def test_a_bare_mark_on_a_thread_without_cards_gets_a_built_card(setup) ->
     assert body["request_id"] == stored.id
     assert "built" in body["warning"]
     assert stored.as_dict()["card"]["type"] == "input"
+
+
+async def test_a_bare_question_mark_while_a_wait_runs_asks_the_person_nothing(setup) -> None:
+    client, decisions, bot = setup
+    _wait_on(setup, {THREAD})
+    resp = await client.post(f"/api/threads/{THREAD}/waiting")
+    assert resp.status == 200
+    body = await resp.json()
+    assert body["status"] == "skipped"
+    assert "wait" in body["warning"]
+    assert await decisions.list_open() == []
+    bot.get_channel.return_value.edit.assert_not_called()
+
+
+async def test_a_request_in_the_body_makes_a_card_even_while_a_wait_runs(setup) -> None:
+    client, decisions, _ = setup
+    _wait_on(setup, {THREAD})
+    body = await (await client.post(f"/api/threads/{THREAD}/waiting", json=_good())).json()
+    assert body["status"] == "marked"
+    assert len(await decisions.list_open()) == 1
+
+
+@pytest.mark.parametrize(
+    ("path", "waiting"), [("waiting", {THREAD + 1}), ("action", {THREAD}), ("review", {THREAD})]
+)
+async def test_other_bare_marks_still_get_a_built_card(setup, path, waiting) -> None:
+    client, decisions, _ = setup
+    _wait_on(setup, waiting)
+    body = await (await client.post(f"/api/threads/{THREAD}/{path}")).json()
+    assert body["status"] == "marked"
+    assert len(await decisions.list_open()) == 1
+
+
+async def test_unreadable_waits_keep_the_built_card(setup) -> None:
+    client, decisions, _ = setup
+    _wait_on(setup, set()).active_thread_ids.side_effect = RuntimeError("locked")
+    body = await (await client.post(f"/api/threads/{THREAD}/waiting")).json()
+    assert body["status"] == "marked"
+    assert len(await decisions.list_open()) == 1
 
 
 async def test_a_bare_mark_still_works_and_leaves_the_cards_open(setup) -> None:
