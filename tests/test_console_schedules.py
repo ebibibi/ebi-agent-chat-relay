@@ -245,7 +245,14 @@ async def test_anonymization_follows_the_conversation_and_the_name(env, monkeypa
     async def task_on(name):
         return protected.get(name, False)
 
-    policy = SimpleNamespace(set_task=set_task, task_on=task_on, protect=AsyncMock())
+    stored: list[int] = []
+
+    async def protect(thread_key, _source):
+        stored.append(len(await env.conversations.history(thread_key, 9)))
+
+    policy = SimpleNamespace(
+        set_task=set_task, task_on=task_on, protect=AsyncMock(side_effect=protect)
+    )
     monkeypatch.setattr(anonymize_policy, "current", lambda: policy)
     monkeypatch.setattr(anonymize_policy, "item_on", AsyncMock(return_value=True))
     surface = await env.frontend.create_surface(parent_id="console", title="Private")
@@ -254,7 +261,7 @@ async def test_anonymization_follows_the_conversation_and_the_name(env, monkeypa
     await patch_task(env, ident, name="Renamed")
     assert protected == {"Morning news": True, "Renamed": True}
     await run_now(env, ident)
-    policy.protect.assert_awaited_once()
+    assert stored == [0], "protected once, before the prompt was stored"
     # A new, unprotected task may take the old name.
     monkeypatch.setattr(anonymize_policy, "item_on", AsyncMock(return_value=False))
     await create(env)
@@ -399,7 +406,11 @@ async def test_results_load_in_parts(env):
     for _ in range(3):
         await run_now(env, ident)
     first = await (await env.client.get(f"{URL}/runs?limit=2", headers=AUTH)).json()
-    assert (len(first["runs"]), first["more"]) == (2, True)
+    assert len(first["runs"]) == 2
+    query = f"?limit=2&before={first['next']}"
+    rest = await (await env.client.get(f"{URL}/runs{query}", headers=AUTH)).json()
+    assert (len(rest["runs"]), rest["next"]) == (1, None)
+    assert rest["runs"][0]["ref"] not in {run["ref"] for run in first["runs"]}
     for query in ("?limit=x", "?before=x", "?status=odd"):
         assert (await env.client.get(f"{URL}/runs{query}", headers=AUTH)).status == 400
 

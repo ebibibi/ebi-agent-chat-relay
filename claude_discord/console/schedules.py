@@ -310,9 +310,10 @@ class ScheduleRoutes:
             limit = min(max(int(query.get("limit", RUNS_DEFAULT)), 1), RUNS_MAX)
         except ValueError:
             return error_response("limit must be a number", 400)
-        before = _epoch(query["before"]) if query.get("before") else None
-        if query.get("before") and before is None:
-            return error_response("before must be an ISO 8601 time", 400)
+        try:
+            before = schedule_rules.parse_epoch(query["before"]) if query.get("before") else None
+        except RuleError:
+            return error_response("before must be the next value of an earlier answer", 400)
         status, key = query.get("status"), query.get("schedule")
         if status not in (None, "", "failed"):
             return error_response("status must be failed", 400)
@@ -321,7 +322,8 @@ class ScheduleRoutes:
         return web.json_response(
             {
                 "runs": [{k: v for k, v in run.items() if k != "at"} for run in found[:limit]],
-                "more": len(found) > limit,
+                # Pass as ``before`` for the rest. Not the shown time: that has no fractions.
+                "next": found[limit - 1]["at"] if len(found) > limit else None,
             }
         )
 

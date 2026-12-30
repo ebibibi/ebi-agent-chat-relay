@@ -288,9 +288,9 @@ class SchedulerCog(commands.Cog):
                 error = f"Could not open a conversation under {task['channel_id']}."
                 return
             await self._record_thread(run_id, surface.thread_key)
+            if policy is not None and protect:  # before the prompt is written into it
+                await policy.protect(surface.thread_key, anonymize_policy.SOURCE_TASK)
             async with self._turn(surface, task["prompt"], opened=opened):
-                if policy is not None and protect:
-                    await policy.protect(surface.thread_key, anonymize_policy.SOURCE_TASK)
                 await self._run_in(surface, task, report, opened=opened)
             status, error = run_status(report)
         except asyncio.CancelledError:
