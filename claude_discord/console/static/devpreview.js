@@ -148,5 +148,9 @@ window.ConsoleDevPreview = (() => {
         h("ul", { class: "switch-list" }, known().map(row))));
   }
 
-  return { nav, show, hide, load, enabled: key => Boolean(status[key]?.enabled) };
+  // The Settings row repeats this while the group is folded, so a preview that is on stays visible.
+  const onBadge = () => known().some((f) => status[f.key]?.enabled)
+    ? h("span", { class: "dp-badge", title: S().heading, text: "🧪 " + S().on }) : null;
+
+  return { nav, show, hide, load, onBadge, enabled: key => Boolean(status[key]?.enabled) };
 })();

@@ -1,7 +1,7 @@
 # Console switches
 
 A switch group is a set of on/off settings that a script, a scheduled job or a session registers.
-A person flips them in the Console (menu → **⚙️ Switches**), and the script reads what was chosen
+A person flips them in the Console (menu → **⚙️ Settings** → **⚙️ Switches**), and the script reads what was chosen
 the next time it runs. Nothing about what a switch means lives in the relay: labels and
 descriptions are text, a value is a boolean. See [ADR-0038](adr/0038-add-console-switches-as-registered-data.md).
 
@@ -68,7 +68,7 @@ Errors are `{"error": "..."}` with 400 (invalid), 404 (unknown) or 503 (not avai
 
 ## In the Console
 
-**⚙️ Switches** appears in the menu once any group exists (the list is refreshed at most once a
+**⚙️ Switches** appears under **⚙️ Settings** in the menu once any group exists (the list is refreshed at most once a
 minute and whenever the panel opens). Each switch shows its label, description, default and who
 changed it last, and flips with one tap. A change made in the Console records the sign-in as
 `changed_by`; the browser cannot name someone else.

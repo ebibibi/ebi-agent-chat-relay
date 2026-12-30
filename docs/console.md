@@ -125,6 +125,9 @@ shows ⏸ while it is folded. A notice above the list tells you when changes are
 - Choosing it again fetches the current list immediately.
 - Pausing is off by default, affects only this tab and ends on reload.
 
+**🧪 Development preview** is under **⚙️ Settings** in the menu; while any preview is on, the
+Settings entry shows **🧪 On** even when it is folded.
+
 ### Kanban layout (development preview)
 
 Turn on **🧪 Development preview → Kanban** to add a **List / Kanban** switch above the work

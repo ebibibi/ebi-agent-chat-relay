@@ -67,9 +67,12 @@ test('The panel lists board pages and not Goals, which stays open to everyone', 
   await board; // the menu asks for its pages again at once
   await page.waitForFunction(() => document.querySelector('#dp-boards')?.getAttribute('aria-checked') === 'true');
   await page.screenshot({path: shot('devpreview-panel-on.png')});
+  // A preview that is on shows on the Settings row, which stays visible when the group is folded.
+  await page.locator('#nav-settings-toggle .dp-badge', {hasText: 'オン'}).waitFor();
   await toggle.click();
   await page.waitForFunction(() => document.querySelector('#dp-boards')?.getAttribute('aria-checked') === 'false');
   assert.deepEqual(posts, [{enabled: true}, {enabled: false}]);
+  assert.equal(await page.locator('#nav-settings-toggle .dp-badge').count(), 0);
   await panel.locator('.btn', {hasText: '閉じる'}).click();
   await page.getByText('Goals content').waitFor(); // Goals does not depend on a preview
 });

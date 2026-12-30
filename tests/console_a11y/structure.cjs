@@ -49,8 +49,17 @@ test('row controls, navigation shortcuts and conversation focus work independent
   await page.keyboard.press('/');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'filter');
   await page.setViewportSize({ width: 390, height: 844 });
+  // Settings folded: the first visible menu button takes the keyboard, not the hidden pause control.
   await page.locator('#nav-toggle').press('Enter');
-  assert.ok(await page.evaluate(() => document.activeElement.closest('#nav') !== null));
+  assert.ok(await page.evaluate(() => document.activeElement.closest('#nav') !== null
+    && document.activeElement.id !== 'list-updates' && document.activeElement.getClientRects().length > 0));
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'nav-toggle');
+  // Settings open: pause list updates comes first.
+  await page.locator('#nav-toggle').click();
+  await page.locator('#nav-settings-toggle').click();
+  await page.keyboard.press('Escape');
+  await page.locator('#nav-toggle').press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'list-updates');
+  await page.keyboard.press('Escape');
 });
