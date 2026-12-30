@@ -140,7 +140,7 @@ window.ConsoleSecretary = (() => {
   function nav() {
     const count = summary ? summary.decide.length + (summary.decide_more || 0) + summary.review.length : 0;
     return h("button", { class: state.view === VIEW ? "active" : "", "aria-current": state.view === VIEW ? "page" : null,
-      onclick: () => setView(VIEW) }, h("span", { text: S().title }),
+      onclick: () => setView(VIEW) }, h("span", { iconText: S().title }),
       h("span", { class: "count" + (count ? " hot" : ""), text: count || "" }));
   }
 
@@ -174,6 +174,14 @@ window.ConsoleSecretary = (() => {
     if (kept) return { node: kept, find: (root) => [...root.querySelectorAll("[data-keep]")].find((n) =>
       n.dataset.keep === kept.dataset.keep) };
     return null;
+  }
+
+  // Safari never moves the focus to a tapped button, so a field of the tapped card would still
+  // hold it and keeper() would keep the card as it was. Let go of it before drawing what the tap
+  // asked for; the field's text is kept in its own map.
+  function release(card) {
+    const active = document.activeElement;
+    if (active?.closest?.(".sec-card")?.dataset.requestId === String(card.request_id)) active.blur();
   }
 
   function replaceContent(container, ...children) {
@@ -269,7 +277,7 @@ window.ConsoleSecretary = (() => {
         const was = openDetail.has(card.request_id);
         if (e.target.open) openDetail.add(card.request_id); else openDetail.delete(card.request_id);
         // The controls repeat under an unfolded detail (#1952): draw or drop them.
-        if (was !== e.target.open && !sent.has(card.request_id)) redraw();
+        if (was !== e.target.open && !sent.has(card.request_id)) { release(card); redraw(); }
       } },
       h("summary", { text: s.more_detail }),
       ...parts.map(([key, heading]) => h("section", { class: "sec-part" },
@@ -432,6 +440,8 @@ window.ConsoleSecretary = (() => {
     });
     return h("div", { class: "sec-value-row" }, lead ? h("span", { class: "dim", text: lead }) : null, field, send);
   }
+  // "3,000", "¥3,000", "３０００円": a number with a short unit, not a sentence that contains a digit.
+  const IS_NUMBER = /^[-+]?[^\s\w]?\s*[0-9０-９][0-9０-９,，.．]*\s*\S{0,4}$/;
   // A choice that asks for a value (another day, which year) opens a field instead of sending.
   function optionButton(card, o, i) {
     const open = asking.get(card.request_id) === i;
@@ -439,14 +449,23 @@ window.ConsoleSecretary = (() => {
       "aria-expanded": o.input ? String(open) : null, text: o.input ? `${o.label} ✎` : o.label,
       onclick: (e) => {
         if (!o.input) { choose(card, [i], e.currentTarget); return; }
+        // A note typed first is the text or number this choice asks for: send it, not a second field.
+        const rid = card.request_id, note = (comments[rid] || "").trim();
+        if (!open && note && (o.input === "text" || (o.input === "number" && IS_NUMBER.test(note)))) {
+          const before = values[rid];
+          values[rid] = note; comments[rid] = "";
+          choose(card, [i], e.currentTarget).then((ok) => { if (!ok) { values[rid] = before; comments[rid] = note; } });
+          return;
+        }
         if (open) asking.delete(card.request_id); else asking.set(card.request_id, i);
+        release(card);
         redraw();
       } });
   }
   function ownButton(card) {
     const writing = writingOwn.has(card.request_id);
     return h("button", { type: "button", class: "chip", "aria-expanded": writing ? "true" : "false",
-      onclick: () => { if (writing) writingOwn.delete(card.request_id); else writingOwn.add(card.request_id); redraw(); },
+      onclick: () => { if (writing) writingOwn.delete(card.request_id); else writingOwn.add(card.request_id); release(card); redraw(); },
       text: S().own_answer });
   }
   function multiControls(card) {

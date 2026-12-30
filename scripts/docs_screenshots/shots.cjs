@@ -58,6 +58,12 @@ const GOALS = [
    T('Finish a half marathon in under 2 hours 15 minutes', 'ハーフマラソンを2時間15分以内で完走する')],
 ];
 
+// Social destinations and About are folded under Settings, which stays as it was left.
+async function openSettings() {
+  const toggle = page.locator('#nav-settings-toggle');
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+}
+
 async function standalone() {
   await visit('goals');
   await addGoal(...GOALS[0], 'goal-add');
@@ -108,6 +114,7 @@ async function standalone() {
 
   // About this Console.
   await visit('goals');
+  await openSettings();
   await page.locator('.nav-about').first().click();
   await page.locator('.about-dialog .about-version').waitFor();
   await page.waitForTimeout(800);
@@ -116,6 +123,7 @@ async function standalone() {
 
   // Social destinations: two languages in one post and an instruction.
   await visit('focus');
+  await openSettings();
   await page.locator('#social-edit').click();
   const social = page.locator('.social-dialog');
   await social.locator('input[value=LinkedIn]').check();

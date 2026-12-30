@@ -385,7 +385,7 @@ window.ConsoleSchedules = (() => {
 
   function nav() {
     return h("button", { class: "nav-schedules" + (active() ? " active" : ""), type: "button", "aria-current": active() ? "page" : null,
-      onclick: () => setView(VIEW) }, h("span", { text: L().title }),
+      onclick: () => setView(VIEW) }, h("span", { iconText: L().title }),
     h("span", { class: "count" + (attention ? " hot" : ""), text: attention || "", "aria-label": attention ? L().attention(attention) : null }));
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden && active()) load(); });

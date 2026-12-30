@@ -168,7 +168,8 @@ Send `"anonymize": true` when you register a task, and its conversations are
 [anonymized](../anonymize-contexts.md). It must be a boolean; anything else is a `400`.
 Leaving it out does not turn anonymization off where a context or the default turns it on.
 `PATCH` ignores `anonymize`: to change it, delete the task and register it again. Only the
-`claude` backend can run anonymized; on any other one the run is refused.
+`claude` and `codex` backends can run anonymized; on any other one the run is refused. Codex needs
+its [ChatGPT sign-in](../anonymization.md#codex).
 
 A task also becomes anonymized when `from_thread` or `thread_id` names an anonymized
 conversation at registration, even with `"anonymize": false`. `from_thread` does the same when

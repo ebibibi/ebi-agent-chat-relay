@@ -23,6 +23,9 @@ Its isolated, verified `CODEX_HOME` and vendor-egress guarantees (AGENTS.md,
 decision 13) are unchanged. App-server must be independently measured for local
 vendor egress before enabling it for local models.
 
+[Anonymized Codex conversations](anonymization.md#codex) also **always use exec**, even when this
+setting is enabled, so a follow-up sent during their turn runs as the next turn.
+
 ## Launch and safety
 
 The existing sanitized environment, account-pool `CODEX_HOME`, model, reasoning

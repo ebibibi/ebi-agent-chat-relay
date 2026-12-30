@@ -27,7 +27,7 @@ window.ConsoleWorkspace = (() => {
     exclude:"🚫 Hidden notes",excludeCount:(n)=>`${n} pattern(s)`,
     excludeHint:"Folders and files listed here never appear in the Console: not shown, searched or linked. One pattern per line. 'folder/' matches anywhere, '02_Contexts/x/' from the vault root, '*.private.md' by file name. Hidden folders (.obsidian …) are always excluded."};
   const entry = () => data.entries.find(e => e.path === browsing);
-  const button = (text, onclick, cls="btn") => h("button", {type:"button",class:cls,text,onclick});
+  const button = (text, onclick, cls="btn") => h("button", {type:"button",class:cls,onclick}, text);
 
   function selector(value, change) {
     return h("select", {class:"workspace-picker", "aria-label":L().pick,
@@ -66,9 +66,9 @@ window.ConsoleWorkspace = (() => {
     } catch (err) { if (panel && !panel.hidden) toast(err.message); }
   }
   function nav() {
-    if (!data.available) return loaded ? button(`🗂️ Ebi Workspace · ${lang()?"導入案内":"Discover"}`,show,"nav-workspace") : null;
+    if (!data.available) return loaded ? button(consoleIcon(`🗂️ Ebi Workspace · ${lang()?"導入案内":"Discover"}`),show,"nav-workspace") : null;
     const count=data.entries.reduce((n,e)=>n+e.tasks.filter(t=>!t.done).length,0);
-    return button(`🗂️ ${L().title} · ${count}`,show,"nav-workspace");
+    return button(consoleIcon(`🗂️ ${L().title} · ${count}`),show,"nav-workspace");
   }
   function show() {
     if (!panel) {

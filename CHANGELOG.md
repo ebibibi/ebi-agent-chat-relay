@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [6.3.0] - 2026-12-30
 
 The main addition is the 🗓 Schedules screen. See the [release notes](docs/releases/v6.3.0.md) for
-what behaves differently, upgrade and rollback.
+what behaves differently, upgrade and rollback. This version also collects the changes of the 6.2.x
+releases.
 
 ### Added
 
@@ -25,6 +26,37 @@ what behaves differently, upgrade and rollback.
   AI from a template or from a conversation, edit, pause, resume, run it once or delete it. The menu
   counts failures nobody has checked. Built-in routines and an external scheduler's jobs are in the
   same list. **⚙️ Automation** moved there from the menu. See [Schedules](docs/schedules.md) (#2751).
+- **Fluent icons and clearer messages** in the Fluent 2 appearance preview: the Console's own menu and
+  status symbols are drawn as bundled one-colour icons, chat names carry a person or robot icon, and
+  your own messages have a yellow bar at the left. Emoji in titles and messages stay as written.
+  Contributed by @hanaseleb (#2705, #2706, #2702).
+- **Settings in the Console's menu**: the entries that are set once and rarely touched fold under one
+  **⚙️ Settings** entry at the bottom of the menu, so the views fit without scrolling. Inside, the
+  AIs come first (the default AI, then the child AI) with the running limit (− / +), then parent
+  mode and notes after Done; notifications and web push; list updates and single-key
+  shortcuts; switches, development preview and social destinations; passkeys; and
+  About last. The ▸ beside Settings is larger so it reads on a phone. It is closed
+  by default and remembered per browser. **List updates** now says its state (**on** / **paused**),
+  and a folded Settings entry shows ⏸ while the list is paused and 🧪 On while a development preview
+  is on. Contributed by @hanaseleb (#2727, #2704).
+
+### Fixed
+
+- **On a phone, a decision card's answer field stays in sight with the keyboard up.** The thread's
+  head, family list, notes and composer filled the visible height, so the conversation and the
+  card's field in it shrank to nothing. They now step aside while the field is typed in, and the
+  card's own buttons keep the focus so a tap lands. Contributed by @hanaseleb (#2731, #2730).
+- **On a phone, the note field under a decision card's opened detail no longer touches the buttons.**
+  Contributed by @hanaseleb (#2723).
+- **A note typed on a decision card is the value a choice asks for.** Typing in the note field and
+  then tapping a choice that asks for text or a number opened a second field for the same text.
+  One tap now sends the note as that value; date and time choices, and a number choice whose note
+  is not a number, still open their field. Contributed by @hanaseleb (#2733, #2732).
+- **A decision card's own buttons work while its note field has the focus.** In Safari, tapping
+  **✏️ Another answer**, a choice marked ✎ or **More ▾** after typing in (or just tapping) the
+  card's note field showed nothing: the card was kept as it was to protect the field being typed in.
+  The tap now releases that field first, and the note's text stays.
+  Contributed by @hanaseleb (#2755, #2754).
 
 ## [6.2.0] - 2026-12-30
 

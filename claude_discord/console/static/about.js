@@ -61,6 +61,6 @@ window.ConsoleAbout = (() => {
     }
   }
 
-  const nav = () => h("button", { type: "button", class: "nav-about", text: L().nav, onclick: show });
+  const nav = () => h("button", { type: "button", class: "nav-about", iconText: L().nav, onclick: show });
   return { nav, show };
 })();

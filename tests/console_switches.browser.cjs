@@ -1,5 +1,5 @@
 // Switches registered as data show in the menu, flip with one tap, and their text stays text.
-const {runBrowser, stableBox} = require('./console_browser.cjs');
+const {runBrowser} = require('./console_browser.cjs');
 const {routeConsole} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
 const hostile = '<img src=x onerror="window.pwned=1">配信方法';
@@ -32,15 +32,15 @@ runBrowser(async browser => {
     await page.reload();
     await page.waitForFunction(() => document.querySelector('.nav-switch'));
     if (viewport.width < 640) await page.locator('#nav-toggle').click();
+    await page.locator('#nav-settings-toggle').click();
     await page.locator('.nav-switch').click();
     await page.locator('.switch-row').first().waitFor();
     assert.equal(await page.locator('.switch-group-title').textContent(), hostile);
     assert.equal(await page.evaluate(() => window.pwned), undefined);
     const toggle = page.locator('.switch-toggle').nth(1);
     assert.equal(await toggle.getAttribute('aria-checked'), 'false');
-    // Opening the screen draws it twice (known groups, then the fresh ones).
-    const box = await stableBox(page, '.switch-row:nth-child(2) .switch-toggle');
-    assert.ok(box.height >= 40, 'a thumb can hit the toggle');
+    // A thumb can hit the toggle. The panel is drawn again once its data arrives, so ask until it is there.
+    await page.waitForFunction(() => document.querySelectorAll('.switch-toggle')[1]?.getBoundingClientRect().height >= 40);
     await toggle.click();
     await page.waitForFunction(() => document.querySelectorAll('.switch-toggle')[1].getAttribute('aria-checked') === 'true');
     assert.ok((await page.locator('.switch-meta').nth(1).textContent()).includes('me@example.com'));

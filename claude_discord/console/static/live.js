@@ -48,12 +48,14 @@
     const acts = live.activities || [];
     const latest = acts.length ? acts[acts.length - 1] : null;
     const head = el("div", "live-head");
+    const status = el("span", "live-status");
+    status.append(consoleIcon(STATUS[live.status] || "⚙️", ` ${L.working}`));
     const toggle = el("button", "live-toggle");
     toggle.type = "button";
     toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
     toggle.append(
       el("span", "live-caret", expanded ? "▾" : "▸"),
-      el("span", "live-status", `${STATUS[live.status] || "⚙️"} ${L.working}`),
+      status,
       el("span", "live-latest", !expanded && latest ? `${latest.title}${latest.detail ? " — " + latest.detail : ""}` : ""),
     );
     toggle.addEventListener("click", () => {

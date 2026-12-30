@@ -18,7 +18,7 @@ means one instance and one execution environment per person ([ADR-0013](adr/0013
 See [ADR-0010](adr/0010-add-an-api-first-console-on-its-own-listener.md) and, for sign-in,
 [ADR-0012](adr/0012-sign-in-to-the-console-with-passkeys-by-default.md).
 
-**ℹ️ About this Console**, at the bottom of the menu, shows the running version, with links to the
+**ℹ️ About this Console**, under **⚙️ Settings** at the bottom of the menu, shows the running version, with links to the
 repository, release notes, guide and issue form. It also introduces the optional Ebi Workspace
 plugin and the author. The version is shown only after sign-in.
 
@@ -69,8 +69,8 @@ Desktop controls retain their existing layout.
 Use Tab to reach a thread title, its bulk selection checkbox or its other actions separately.
 Enter opens the focused title. On desktop, focus a column divider and press Left or Right
 to change the width. Up and Down resize the reply box when its top edge has focus.
-To avoid triggering actions with letters or numbers, clear **Single-key shortcuts** at
-the bottom of the menu. The browser remembers this setting. Tab, Enter, Escape, arrow keys
+To avoid triggering actions with letters or numbers, clear **Single-key shortcuts** under
+**Settings** in the menu. The browser remembers this setting. Tab, Enter, Escape, arrow keys
 and shortcuts with modifier keys still work.
 
 To change the Console language, use the **JA | EN** toggle beside the name at the top of the menu.
@@ -113,7 +113,8 @@ not know yet (`CLI_SESSIONS_PATH`, filtered by `/sync-settings`); it starts when
 For Codex, type **/compact** and press **Enter** to run native compaction. A partial name
 still completes with Enter or Tab; Shift+Enter still inserts a newline. The progress message
 stays beside the reply box until the operation finishes or reports an error, and a failed
-command remains available for retry. Compaction is refused while a turn is running.
+command remains available for retry. Compaction is refused while a turn is running,
+and in an [anonymized conversation](anonymize-contexts.md#the-relays-own-model-calls).
 
 After a successful manual compaction, the old context badge is cleared until the next reply
 measures the new history. An unknown measurement is not shown as zero. App-server turns
@@ -127,14 +128,18 @@ AI details (below) are folded or open.
 
 ### Pause list updates
 
-Choose **Pause list updates** at the top of the menu to keep incoming changes from
-reordering the list. A notice above the list tells you when changes are waiting.
+Open **Settings** at the bottom of the menu and choose **List updates: on** to keep incoming
+changes from reordering the list. It then reads **List updates: paused**, and the Settings entry
+shows ⏸ while it is folded. A notice above the list tells you when changes are waiting.
 
 - The open conversation still receives messages.
 - This tab's chimes and desktop notifications for new work wait until the list refreshes.
 - Your own edits and changes of view can refresh the list. It stays paused afterwards.
-- **Resume list updates** fetches the current list immediately.
+- Choosing it again fetches the current list immediately.
 - Pausing is off by default, affects only this tab and ends on reload.
+
+**🧪 Development preview** is under **⚙️ Settings** in the menu; while any preview is on, the
+Settings entry shows **🧪 On** even when it is folded.
 
 ### Kanban layout (development preview)
 
@@ -174,7 +179,8 @@ the variable the switch does not appear. See [Edit draw.io diagrams in the Conso
 ### Fluent 2 appearance (development preview)
 
 Turn on **🧪 Development preview → Fluent 2 appearance** to try a dark neutral palette,
-Fluent corner radii and outlined badges. A bar marks the selected row, an underline marks
+Fluent corner radii and outlined badges. Built-in menu and status symbols use bundled
+Fluent System Icons. Emoji in thread titles and messages stay as written. A bar marks the selected row, an underline marks
 active filters and italics indicate AI guesses. The layout stays the same. The switch is
 off by default. The setting applies to everyone on the server. The tab where you change it updates
 at once; other open tabs update when they are reloaded or open **🧪 Development preview**.
@@ -250,7 +256,7 @@ chosen for you: "Auto" means "as currently set", and the summary names what that
 
 ## Post to social networks
 
-Open **Social destinations** in the sidebar or use the gear beside **Post to social networks**
+Open **Settings → Social destinations** in the sidebar or use the gear beside **Post to social networks**
 in the capture box. Check the networks you want, then set each one up:
 
 - **One language**: keep **Original** (the default) to post the text unchanged, or choose
@@ -753,7 +759,7 @@ sets it from the reply box.
 
 ### Running work
 
-The nav shows "Running 2 / limit 4 · 1 queued". − / + change the limit (1–32) at once: raising
+**Settings** in the menu shows "Running 2 / limit 4 · 1 queued". − / + change the limit (1–32) at once: raising
 it starts waiting runs, lowering it lets running ones finish first. A limit changed here is kept
 across restarts (`POST /console/api/slots` with `max`; stored in the settings table and applied
 on start).
@@ -805,7 +811,7 @@ until you leave that list or clear the explicit filter.
 
 `j`/`k` move, `Enter` opens, `Esc` closes, `e` done, `1`–`4` priority P0–P3, `s` snooze until
 tomorrow 09:00, `c` write down work (the first line is the title, further lines become a note; `Ctrl+Enter` adds it — in every text box `Enter` is a newline and `Ctrl+Enter` sends), `r` reply, `/` filter, `h` hide/show done, `p` pin, `g` then `f`/`i`/`c`/`a`/`u`/`t`/`w`/`d` switches
-view, `?` help. Clearing **Single-key shortcuts** in the menu turns off the letter, number, `/`
+view, `?` help. Clearing **Single-key shortcuts** under **Settings** in the menu turns off the letter, number, `/`
 and `?` keys (see [Views](#views)). URLs carry the view and the open item (`/#me/t1234`), so a
 link can point at a single item.
 
@@ -943,7 +949,7 @@ Console's own HTTPS address or a real mailbox. Replacing the key invalidates eve
 device; each turns push on again.
 
 **2. Turn it on, on each device.** Open the Console over HTTPS (see above) and tap
-**📱 Push to this device** in the menu. The browser asks for permission once; a test
+**📱 Push to this device** under **Settings** in the menu. The browser asks for permission once; a test
 notification arrives at once. Tap it again to stop.
 
 - **Android (Chrome, Edge, Firefox):** works from the browser tab. For the most reliable delivery,

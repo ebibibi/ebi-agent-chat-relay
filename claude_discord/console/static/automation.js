@@ -179,7 +179,7 @@ window.ConsoleAutomation = (() => {
     const overlay = $("help");
     const policy = h("section", { class: "auto-policy" });
     const card = h("div", { class: "card automation", onclick: e => e.stopPropagation() },
-      h("div", { class: "auto-head" }, h("h2", { text: L().nav }),
+      h("div", { class: "auto-head" }, h("h2", { iconText: L().nav }),
         h("button", { class: "icon-btn", type: "button", "aria-label": L().close, text: "×",
           onclick: () => { overlay.hidden = true; overlay.dataset.mode = ""; } })),
       routines(), policy);
