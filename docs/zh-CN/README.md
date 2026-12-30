@@ -75,6 +75,7 @@
 - **[看板页面](../console-pages.md#board-pages-development-preview)** — 打开 **🧪 Development preview → 🧩 Board pages**，查看代理或脚本通过 `PUT /api/pages/{slug}/board` 以 JSON 发布的数字、树状图、文本与链接。
 - **[Kanban 布局](../console.md#kanban-layout-development-preview)** — 打开 **🧪 Development preview → Kanban**，按状态、分区、项目或目标分列查看工作列表，并直接在卡片上完成工作或设置稍后提醒。
 - **[手机紧凑页眉](../console.md#compact-phone-header-development-preview)** — 打开 **🧪 Development preview → 📱 Compact phone header**，让列表在手机屏幕上占用更多空间。
+- **[Fluent 2 外观](../console.md#fluent-2-appearance-development-preview)** — 打开 **🧪 Development preview → Fluent 2 appearance**，试用选中项更清晰的中性深色配色。
 - **[Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — 打开 **🧪 Development preview → Ask AI**，然后按 **Alt+Q**，无需新建线程即可提出简短问题。
 - **[draw.io 图表](../drawio.md)** — 连接你自行托管的 draw.io 编辑器，即可在控制台中编辑 `.drawio` 文件，并让线程中的 AI 进行修改（开发预览）。
 

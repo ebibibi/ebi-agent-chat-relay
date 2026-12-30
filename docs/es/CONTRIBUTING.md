@@ -73,6 +73,12 @@ make setup   # register git hooks (one-time per clone)
 >
 > Ejecuta `make check-setup` en cualquier momento para comprobar que el entorno está listo.
 
+Si abres la copia de trabajo en Claude Code, los hooks del proyecto en `.claude/settings.json` también
+asignan `.githooks` a `core.hooksPath` cuando envías un prompt y dan formato a cada archivo Python de la copia
+después de que Claude lo edite. El formateador necesita `python3` en tu `PATH` y el entorno que
+`uv sync --dev` crea en esa copia; sin ellos, no hace nada. Ejecuta también `uv sync --dev` en cada
+worktree nuevo.
+
 ## Ejecución de pruebas
 
 ```bash

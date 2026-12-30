@@ -406,6 +406,10 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 要让列表在手机屏幕上占用更多空间，请打开 **🧪 Development preview → 📱 Compact phone header**。AI 用量、消息搜索和筛选会变成同一行页眉中的图标，快速记录框在点按之前只显示一行。该功能默认关闭，宽屏显示不变。见[手机紧凑页眉](../../console.md#compact-phone-header-development-preview)。
 
+要试用带有 Fluent 圆角、选中项更清晰的中性深色配色，请打开 **🧪 Development preview → Fluent 2 appearance**。布局保持不变。该功能默认关闭，打开后对服务器上的所有人生效。见 [Fluent 2 外观](../../console.md#fluent-2-appearance-development-preview)。
+
+要在日语和英语之间切换 Console，请使用菜单顶部名称旁的 **JA | EN** 开关。浏览器会记住你的选择。
+
 要在不新建线程的情况下提出简短问题，请打开 **🧪 Development preview → Ask AI**，然后按 **Alt+Q** 或 **Ask AI** 按钮。Claude、Codex、pi 或 agy 会在小窗口中回答。除非选择 **Continue in a thread**，否则不会保存任何内容。该功能默认关闭。见 [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview)。
 
 要在 Console 中编辑 `.drawio` 文件，请将 `CONSOLE_DRAWIO_ORIGIN` 设为你自行托管的 draw.io 编辑器，并打开 **🧪 Development preview → draw.io diagrams**。保存时会检查文件是否已被他人修改，你还可以让线程中的 AI 修改单个图形或整张图表。该功能默认关闭。见[在 Console 中编辑 draw.io 图表](../../drawio.md)。
@@ -442,7 +446,7 @@ Console 服务器会记住你选择的发布平台，以及每个平台的语言
 
 ![显示目标笔记的笔记查看器](../../images/guide/en/note-viewer.png)
 
-回复框旁的 📄 填入请求，要求把线程总结成单页 HTML 并附上，与 🌙 一样不会直接发送。屏幕宽度不超过 700px 时隐藏，为回复框留空间。`CCDB_HTML_BRIEF_TEMPLATE_FILE` 替换内置文本，其中的 `{{project}}` 会替换为线程的 Ebi Workspace 项目。
+回复框旁的 📄 填入请求，要求把线程总结成单页 HTML 并附上，与 🌙 一样不会直接发送。屏幕宽度不超过 700px 时，它与 📎、🌙 和 **Send** 以 2×2 排列在回复框右侧；只有当这类屏幕的高度也不超过 500px 时（例如横屏的小型手机）才会隐藏。`CCDB_HTML_BRIEF_TEMPLATE_FILE` 替换内置文本，其中的 `{{project}}` 会替换为线程的 Ebi Workspace 项目。
 
 父对话显示可折叠的 **Delegated work** 面板，展示子孙线程状态、最新代理报告和运行中、需关注、已完成的任务数。打开子线程查看，用 **Back to parent** 返回直接父线程或 **Main conversation** 返回根线程。常规请求和决策发给父线程。选择 **Reply directly to this child** 后才显示子线程回复入口。见[控制台指南](../../console.md#parent-conversations-and-delegated-work)。
 
