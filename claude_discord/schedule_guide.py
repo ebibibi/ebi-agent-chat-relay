@@ -28,7 +28,7 @@ def build_schedule_section(thread_key: int, frontend: str) -> str:
         f'to continue here instead, add `"thread_id": {thread_key}`. '
         "The answer has `next_run`: tell the user the title and when it runs next. "
         "List: `GET /api/tasks`; results: `GET /api/tasks/<id>/runs`; change: "
-        "`PATCH /api/tasks/<id>`; remove: `DELETE /api/tasks/<id>`. "
+        "`PATCH /api/tasks/<id>` (always with `from_thread`); remove: `DELETE /api/tasks/<id>`. "
         "Register one only when the user asked for it. To wait for a job to finish, "
         "register a wait instead."
     )

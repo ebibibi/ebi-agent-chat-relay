@@ -233,6 +233,7 @@ async def test_a_conversation_can_be_continued_or_copied(env):
     await run_now(env, other)
     assert (await runs(env))[0]["item_id"] != item
     await create(env, 400, name="Lost", item_id="c1")
+    await create(env, 400, name="Elsewhere", item_id="t123456789", **{"continue": True})
     await create(env, 400, name="Nothing", **{"continue": True})
 
 

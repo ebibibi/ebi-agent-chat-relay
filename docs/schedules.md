@@ -74,7 +74,8 @@ curl -X POST "$CCDB_API_URL/api/tasks" -H "Content-Type: application/json" -d '{
 | `working_dir`, `backend`, `model`, `anonymize` | See the [automation guide](guide/automation.md#scheduled-tasks) |
 
 `GET /api/tasks/{id}/runs` lists the task's latest 20 results. `PATCH` takes the same `weekdays`;
-`null` means every day.
+`null` means every day. With `from_thread`, a prompt written in an anonymized conversation makes the
+task anonymized.
 
 The Console's own routes are under `/console/api/schedules`, behind its sign-in; every change also
 needs its request header. They hold prompts and times. They never accept a command to execute.

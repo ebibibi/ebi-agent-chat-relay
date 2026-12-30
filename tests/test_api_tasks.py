@@ -539,6 +539,14 @@ class TestSchedulesInWords:
         policy.set_task.assert_awaited_once_with("digest", True)
         await self._create(client, name="open", interval_seconds=60, from_thread=43)
         policy.set_task.assert_awaited_with("open", False)
+        ident = (await self._create(client, name="follow", interval_seconds=60, thread_id=42))["id"]
+        policy.set_task.assert_awaited_with("follow", True)
+        policy.set_task.reset_mock()
+        url = f"/api/tasks/{ident}"
+        await client.patch(url, json={"prompt": "a", "from_thread": 43})
+        policy.set_task.assert_not_awaited()
+        await client.patch(url, json={"prompt": "b", "from_thread": 42})
+        policy.set_task.assert_awaited_once_with("follow", True)
 
     async def test_runs_lists_how_the_task_ended(self, client, task_repo) -> None:
         ident = (await self._create(client, interval_seconds=60))["id"]

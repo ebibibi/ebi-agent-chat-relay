@@ -413,12 +413,12 @@ class ScheduleRoutes:
         return fields
 
     async def _conversation(self, raw: Any) -> int:
-        """The thread an item id names, if this Console knows it."""
-        from .server import _thread_of
-
-        thread = _thread_of(raw) if isinstance(raw, str) else None
-        if thread is None:
-            raise ValueError("this item has no conversation yet")
+        """The thread behind an item id, through the same gate as a reply to it."""
+        if not isinstance(raw, str):
+            raise ValueError("item_id must be text")
+        thread, err = await self._server._slot_key(raw)
+        if err is not None:
+            raise ValueError("this conversation cannot be used for a schedule")
         return thread
 
     def _parent(self) -> int | str | None:

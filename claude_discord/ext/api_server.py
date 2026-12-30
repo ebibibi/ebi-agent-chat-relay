@@ -190,6 +190,16 @@ def _optional_thread_id(raw: Any) -> int | None:
         raise ValueError("from_thread must be a thread id") from None
 
 
+async def _any_anonymized(*thread_ids: int | None) -> bool:
+    """Whether one of the conversations is anonymized."""
+    for thread_id in thread_ids:
+        if thread_id is not None and await anonymize_policy.item_on(
+            anonymize_policy.item_key(thread_id)
+        ):
+            return True
+    return False
+
+
 #: ``channel_id`` of work that opens in the Console instead of a chat channel.
 CONSOLE_PARENT = "console"
 _TASK_REPO_UNAVAILABLE = "SchedulerCog not configured (task_repo is None)"
@@ -1335,10 +1345,9 @@ class ApiServer:
             source = _optional_thread_id(data.get("from_thread"))
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
-        # Work scheduled from an anonymized conversation stays anonymized, whatever was sent.
-        protect = data.get("anonymize") is True or (
-            source is not None and await anonymize_policy.item_on(anonymize_policy.item_key(source))
-        )
+        # Work scheduled from or into an anonymized conversation stays anonymized, whatever was
+        # sent. Into: when that conversation is gone, the run opens a new one.
+        protect = data.get("anonymize") is True or await _any_anonymized(source, thread_id)
 
         task_id = await self.register_task(
             str(data["name"]),
@@ -1391,6 +1400,15 @@ class ApiServer:
             if policy is not None and not protect:
                 await policy.set_task(name, False)  # a deleted task of this name may have had it
         return task_id
+
+    async def _anonymize_task(self, task_id: int) -> None:
+        """Turn anonymization on for a stored task, before text from such a conversation is."""
+        assert self.task_repo is not None
+        policy = anonymize_policy.current()
+        async with self._task_name_lock:
+            task = await self.task_repo.get(task_id)
+            if policy is not None and task is not None:
+                await policy.set_task(task["name"], True)
 
     def _default_task_parent(self) -> int | str | None:
         """Where a task without ``channel_id`` opens its conversations."""
@@ -1463,6 +1481,8 @@ class ApiServer:
         Body (JSON, all optional):
             enabled: bool
             prompt: str
+            from_thread: the conversation a new prompt was written in; when it is
+                anonymized, the task becomes so too
             interval_seconds: int
             working_dir: str
             anchor_time: ``"HH:MM"`` to set, or ``null`` to clear
@@ -1490,6 +1510,7 @@ class ApiServer:
         # Checked before anything is stored, so a refused request changes nothing.
         interval_seconds, next_run_at = 0, 0.0
         try:
+            source = _optional_thread_id(data.get("from_thread"))
             if "interval_seconds" in data:
                 interval_seconds = schedule_rules.parse_interval(data["interval_seconds"])
             if "next_run_at" in data:
@@ -1509,6 +1530,8 @@ class ApiServer:
             if weekdays is not None and anchored is None:
                 return web.json_response({"error": "weekdays needs anchor_time"}, status=400)
 
+        if await _any_anonymized(source):
+            await self._anonymize_task(task_id)
         updated = False
         if "enabled" in data:
             result = await self.task_repo.set_enabled(task_id, enabled=bool(data["enabled"]))
