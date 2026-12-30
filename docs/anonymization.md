@@ -6,7 +6,8 @@ the answer.
 
 There are two modes. The **message gateway** described first covers the text of a message, and
 `/ask` uses it. [**Whole conversations**](#anonymizing-a-whole-conversation) covers everything
-Claude Code sends: files it reads, output of commands, tool arguments. Both are off by default.
+Claude Code or [Codex](#codex) sends: files it reads, output of commands, tool arguments. Both are
+off by default.
 
 The intent is narrow and worth stating plainly: the safe model your company
 provides is often not good enough, and the model people actually want to use
@@ -253,6 +254,10 @@ you are responsible for the packages in that interpreter.
 The detector is optional. It gets an interpreter of its own under `~/.ccdb/anonymize/detector`,
 and every package and model file is checked against a pinned digest. After the installation it runs
 offline. Without it, a conversation with anonymization on is refused and says what is missing.
+
+`ccdb anonymize status` checks the detector and the setup of Claude Code. It does not check the
+[sign-in and settings of Codex](#codex); the Console does, and a Codex turn that cannot run
+anonymized is refused with the reason.
 
 Whether a conversation is anonymized is a property of its runner:
 

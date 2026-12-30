@@ -20,7 +20,7 @@ const I18N = {
     single_key: "Single-key shortcuts",
     paused: "paused", pause_hint: "Stop this turn now and mark the thread paused; Resume carries on",
     stop_hint: "Stop this turn now", resume_hint: "Ask the agent to carry on from where it was paused",
-    freeze_list: "Pause list updates", thaw_list: "Resume list updates",
+    freeze_list: "🔄 List updates: on", thaw_list: "⏸ List updates: paused",
     list_paused: "List updates paused", list_pending: "List updates paused. Updates waiting.",
     first_hint: "Start this one before the others waiting", later_hint: "Let the others waiting go first",
     paused_toast: "Paused", stopping: "Stopping…", resumed_toast: "Resumed",
@@ -39,7 +39,7 @@ const I18N = {
     guide_drift: "🔍 Records the Console could not write back", guide_task_open: (t) => `finished, but the Workspace task "${t}" is still open`, guide_record_stale: "finished after its project records were last updated",
     me: "Inbox", candidate: "Done?", ai: "Running / waiting", todo: "To do", idle: "Idle", recent: "Recent", goals: "🧭 Goals", tree: "Tree", snoozed: "Snoozed", done: "Done",
     filter: "Filter…", capture: "+ Write down work, Ctrl+Enter to add (c) — lines after the first become a note", capture_ai: "+ Write down work, Ctrl+Enter hands it to AI (c) — lines after the first become a note",
-    social: "Post to social networks", social_settings: "Social destinations",
+    social: "Post to social networks", social_settings: "Social destinations", settings: "Settings",
     social_hint: "✏️ adds your own instructions for a network. Saved for all your devices. The agent needs posting access to each network.",
     autostart: "AI starts right away", empty: "Nothing here. 🎉",
     activity: (n) => `⚙ Activity (${n})`, details: "Details",
@@ -81,7 +81,7 @@ const I18N = {
     single_key: "1文字のショートカット",
     paused: "一時停止中", pause_hint: "いまのターンを止めて一時停止の印を付けます。「再開」で続きから",
     stop_hint: "いまのターンを止めます", resume_hint: "止めたところから続けるようエージェントに頼みます",
-    freeze_list: "一覧の自動更新を停止", thaw_list: "一覧の自動更新を再開",
+    freeze_list: "🔄 一覧の自動更新: オン", thaw_list: "⏸ 一覧の自動更新: 停止中",
     list_paused: "一覧の自動更新を停止中", list_pending: "一覧の自動更新を停止中。未反映の更新があります。",
     first_hint: "待っているほかのスレッドより先に始めます", later_hint: "待っているほかのスレッドを先にします",
     paused_toast: "一時停止しました", stopping: "停止中…", resumed_toast: "再開しました",
@@ -100,7 +100,7 @@ const I18N = {
     guide_drift: "🔍 記録を自動で直せなかった会話", guide_task_open: (t) => `会話では完了、Workspaceのタスク「${t}」は未完了`, guide_record_stale: "会話のあとにプロジェクトの記録が更新されていません",
     me: "受信箱", candidate: "完了候補", ai: "実行中・再開待ち", todo: "やること", idle: "止まっている", recent: "更新順", goals: "🧭 目標", tree: "ツリー", snoozed: "スヌーズ中", done: "完了",
     filter: "絞り込み…", capture: "＋ 思いついた仕事を書いて Ctrl+Enter（c）。2行目以降はメモ", capture_ai: "＋ 思いついた仕事を書いて Ctrl+Enter → AIが着手（c）。2行目以降はメモ",
-    social: "SNS群に投稿", social_settings: "SNS投稿先の設定",
+    social: "SNS群に投稿", social_settings: "SNS投稿先の設定", settings: "設定",
     social_hint: "✏️ で媒体ごとの指示を自由に書けます。設定は次回も、ほかの端末でもそのまま使えます。投稿には各SNSへの連携が必要です。",
     autostart: "AIがすぐ着手", empty: "ここには何もありません 🎉",
     activity: (n) => `⚙ 内部の動き（${n}）`, details: "詳細",
@@ -184,6 +184,7 @@ function h(tag, attrs = {}, ...children) {
     else if (k === "style") Object.assign(el.style, v);
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "text") el.textContent = v;
+    else if (k === "iconText") el.append(consoleIcon(v));
     else el.setAttribute(k, v === true ? "" : v);
   }
   for (const c of children.flat()) {
@@ -311,6 +312,10 @@ function syncBoardScope() {
 let listPaused = false, listPending = false;
 function syncListUpdates() {
   $("list-updates").textContent = listPaused ? T.thaw_list : T.freeze_list;
+  $("list-updates").classList.toggle("paused", listPaused);
+  // Settings may be folded: keep a paused list visible on its toggle.
+  const mark = document.querySelector(".nav-settings-paused");
+  if (mark) mark.textContent = listPaused ? "⏸" : "";
   const notice = $("list-notice");
   notice.hidden = !listPaused;
   notice.textContent = listPaused ? (listPending ? T.list_pending : T.list_paused) : "";
@@ -727,6 +732,22 @@ window.addEventListener("click", () => {
   }
 }, true);
 
+// Open or closed is kept here, not in the DOM: renderNav rebuilds the menu on every refresh.
+let settingsOpen = (() => { try { return localStorage.getItem("navSettingsOpen") === "1"; } catch { return false; } })();
+function settingsGroup(items) {
+  const body = h("div", { class: "nav-settings-body", id: "nav-settings-body", hidden: !settingsOpen }, items);
+  const toggle = h("button", { type: "button", class: "nav-settings-toggle", id: "nav-settings-toggle", "aria-controls": "nav-settings-body",
+    "aria-expanded": String(settingsOpen), onclick: () => {
+      settingsOpen = !settingsOpen;
+      try { localStorage.setItem("navSettingsOpen", settingsOpen ? "1" : "0"); } catch { /* private mode */ }
+      toggle.setAttribute("aria-expanded", String(settingsOpen));
+      body.hidden = !settingsOpen;
+    } }, h("span", { text: "⚙️ " + T.settings }),
+    h("span", { class: "nav-settings-state" }, window.ConsoleDevPreview?.onBadge(), h("span", { class: "nav-settings-paused", title: T.thaw_list, text: listPaused ? "⏸" : "" }),
+      h("span", { class: "nav-settings-caret", "aria-hidden": "true" })));
+  return h("div", { class: "nav-settings" }, h("div", { class: "sep" }), toggle, body);
+}
+
 function renderNav() {
   if (navPointer !== null) { navPending = true; return; }
   navPending = false;
@@ -736,6 +757,8 @@ function renderNav() {
   counts.focus = window.ConsoleFocus.count(state.items);
   counts.goals = window.ConsoleBoards.homeCount();
   const nav = $("nav-views");
+  // Moving a focused button into the rebuilt menu drops focus; give it back by id.
+  const focused = nav.contains(document.activeElement) ? document.activeElement.id : "";
   nav.replaceChildren(...[
     // Goals, the secretary's decisions, then Focus (#1826): decide first, then do.
     ...VIEWS.filter((v) => !v.when || v.when()).flatMap((v) => [v.key === "focus" ? window.ConsoleSecretary.nav() : null,
@@ -743,41 +766,52 @@ function renderNav() {
       class: state.view === v.key ? "active" : "",
       "aria-current": state.view === v.key ? "page" : null,
       onclick: () => setView(v.key),
-    }, h("span", { text: T[v.key] }), h("span", {
+    }, h("span", { iconText: T[v.key] }), h("span", {
       class: "count" + (v.hot && counts[v.key] ? " hot" : ""), text: counts[v.key] || "",
     }))]),
     // Pages next: places a person keeps; then their saved views; automatic tags last.
     window.ConsolePages.nav(),
     window.ConsoleViews.nav(),
     window.ConsoleViews.tagNav(),
-    window.ConsoleSwitches.nav(),
-    window.ConsoleDevPreview ? window.ConsoleDevPreview.nav() : null,
     window.ConsoleReview.nav(),
-    window.ConsoleSlots.nav(),
     window.ConsoleSlots.restartBanner(),
     window.ConsoleWorkspace.nav(),
     window.ConsoleNoteSearch.nav(),
+    // What is set once and rarely touched folds under one "Settings" entry.
+    settingsGroup([
+    // The AIs first (the parent, then its children) and how many run at once; then how the AIs work,
+    // notifications, display and keys, features, and the account; About last.
     window.ConsoleBackend.nav(),
     window.ConsoleBackend.childNav(),
+    window.ConsoleSlots.nav(),
     window.ConsoleBackend.parentNav ? window.ConsoleBackend.parentNav() : null,
     window.ConsoleFollowup ? window.ConsoleFollowup.nav() : null,
     window.ConsoleAutomation ? window.ConsoleAutomation.nav() : null,
     window.ConsoleNotify ? h("button", { class: "nav-notify" + (window.ConsoleNotify.isOn() ? " on" : ""),
       onclick: () => window.ConsoleNotify.toggle() },
-      h("span", { text: window.ConsoleNotify.isOn() ? T.notify_on : T.notify_off })) : null,
+      h("span", { iconText: window.ConsoleNotify.isOn() ? T.notify_on : T.notify_off })) : null,
     window.ConsoleNotify && window.ConsoleNotify.isOn() ? h("button", {
       class: "nav-notify" + (window.ConsoleNotify.finishedOn() ? " on" : ""),
       title: LANG === "ja" ? "ふつうのターン完了でも鳴らすか（判断が要るものは常に鳴ります）"
         : "Whether an ordinary finished turn also rings (what needs you always rings)",
       onclick: () => window.ConsoleNotify.toggleFinished() },
-      h("span", { text: window.ConsoleNotify.finishedOn() ? T.notify_finished_on : T.notify_finished_off })) : null,
+      h("span", { iconText: window.ConsoleNotify.finishedOn() ? T.notify_finished_on : T.notify_finished_off })) : null,
     window.ConsolePush ? window.ConsolePush.nav() : null,
+    $("list-updates"),
+    $("single-key").closest("label"),
+    window.ConsoleSwitches.nav(),
+    window.ConsoleDevPreview ? window.ConsoleDevPreview.nav() : null,
+    $("social-settings"),
     h("button", { class: "nav-auth", onclick: () => window.ConsoleAuth.showDevices() },
-      h("span", { text: `🔑 ${window.ConsoleAuth.label}` })),
+      h("span", { iconText: `🔑 ${window.ConsoleAuth.label}` })),
     window.ConsoleAbout ? window.ConsoleAbout.nav() : null,
+    ]),
   ].filter(Boolean));
-  $("view-title").textContent = window.ConsoleViews.title() ||
-    (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]) || window.ConsoleBoards.title();
+  if (focused) $(focused)?.focus();
+  const builtIn = state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view];
+  $("view-title").replaceChildren(window.ConsoleViews.title() ||
+    (builtIn ? consoleIcon(builtIn) : window.ConsoleBoards.title()));
+  $("social-settings").textContent = "⚙️ " + T.social_settings; // ⚙️ as an icon means "running"
   // The count of what waits elsewhere stays out of a goal session's title too (zen.js).
   const hot = window.ConsoleZen.active() === "goals" ? 0 : counts.me || 0;
   // A popped-out window is titled after its thread (solo.js).
@@ -953,7 +987,7 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
     },
   },
     h("span", {class:"row-select"}, window.ConsoleBulk?.checkbox(item,rowKey),
-      h("span", { class: "st", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], text: STATUS_ICON[item.status] || "·" })),
+      h("span", { class: "st", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], iconText: STATUS_ICON[item.status] || "·" })),
     h("div", { class: "main", style: depth ? { paddingLeft: `${family ? Math.min(depth - 1, 2) * 10 + 12 : depth * 18}px` } : null },
       h("div", { class: "row-heading" }, twisty,
         h("button", { class: "title", type: "button" },
@@ -1069,7 +1103,7 @@ function headParts(item) {
     onchange: (e) => patch(item.id, { title: e.target.value || null }) });
   const parts = [
     window.ConsoleSolo.active() ? null : h("button", { class: "icon-btn d-close", "aria-label": "close", onclick: closeItem }),
-    h("span", { class: "d-status", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
+    h("span", { class: "d-status", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], iconText: STATUS_ICON[item.status] || "·" }),
     title,
     h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: toggleMenu, text: "☰" }),
     window.ConsoleLinks.button(item),
@@ -1724,7 +1758,6 @@ function syncCapture() {
   $("capture-input").placeholder = autostart() ? T.capture_ai : T.capture;
   $("capture-send").textContent = T.send;
   $("capture-social-label").textContent = T.social;
-  $("social-settings").textContent = "⚙️ " + T.social_settings;
   $("social-edit").title = T.social_settings;
   $("social-edit").setAttribute("aria-label", T.social_settings);
   $("capture-pin-label").textContent = T.capture_pin;
@@ -1790,8 +1823,10 @@ function singleKeyDisabled(event) {
 function toggleMenu(event) {
   const open = $("nav").classList.toggle("open");
   if (open && event.detail === 0) {
-    // Not the language toggle: a second Enter would switch the language.
-    [...$("nav").querySelectorAll("button:enabled:not([data-lang])")].find(button => button.getClientRects().length)?.focus();
+    // Pause stays first for the keyboard while Settings is open; folded, the first visible button takes its place.
+    // Never the language toggle: a second Enter would switch the language.
+    [$("list-updates"), ...$("nav").querySelectorAll("button:enabled:not([data-lang])")]
+      .find(button => !button.disabled && button.getClientRects().length)?.focus();
   }
 }
 function syncLangToggle() {

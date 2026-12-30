@@ -51,6 +51,7 @@ test('The panel lists board pages and not Goals, which stays open to everyone', 
   const browser = await launchBrowser(t);
   const {page, posts, asked} = await open(browser, {width: 1440, height: 1000});
   await page.getByText('Goals content').waitFor();
+  await page.locator('#nav-settings-toggle').click();
   const entry = page.locator('.nav-devpreview-btn');
   await entry.waitFor();
   assert.match(await entry.innerText(), /🧪 開発プレビュー/);
@@ -74,9 +75,12 @@ test('The panel lists board pages and not Goals, which stays open to everyone', 
   await board; // the menu asks for its pages again at once
   await page.waitForFunction(() => document.querySelector('#dp-boards')?.getAttribute('aria-checked') === 'true');
   await page.screenshot({path: shot('devpreview-panel-on.png')});
+  // A preview that is on shows on the Settings row, which stays visible when the group is folded.
+  await page.locator('#nav-settings-toggle .dp-badge', {hasText: 'オン'}).waitFor();
   await toggle.click();
   await page.waitForFunction(() => document.querySelector('#dp-boards')?.getAttribute('aria-checked') === 'false');
   assert.deepEqual(posts, [{enabled: true}, {enabled: false}]);
+  assert.equal(await page.locator('#nav-settings-toggle .dp-badge').count(), 0);
   await panel.locator('.btn', {hasText: '閉じる'}).click();
   await page.getByText('Goals content').waitFor(); // Goals does not depend on a preview
 });
@@ -107,6 +111,7 @@ test('A server that knows no preview shows no menu entry', {timeout: 60000}, asy
 test('Fluent toggles in place and restores the original control styles', async t => {
   const browser = await launchBrowser(t);
   const {page, posts} = await open(browser, {width: 1440, height: 1000}, {fluent: true});
+  await page.locator('#nav-settings-toggle').click();
   await page.locator('.nav-devpreview-btn').click();
   const toggle = page.locator('#dp-fluent');
   await toggle.waitFor();

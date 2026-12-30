@@ -145,6 +145,7 @@ button.slash-now:hover { border-color: var(--accent); }
 .tag.paused { color: var(--p1); border-color: color-mix(in srgb, var(--p1) 50%, var(--line)); }
 .detail .slot-btn { flex: none; }
 .nav #list-updates { color: var(--dim); font-size: 12px; }
+.nav #list-updates.paused, .nav .nav-settings-paused { color: var(--me); font-weight: 600; }
 #list-notice { color: var(--me); padding: 4px 12px; }
 .nav .sep { height: 1px; background: var(--line); margin: 8px 6px; }
 
@@ -678,6 +679,9 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 .timing-dialog .auto-table th { position: static; }
 .timing-dialog code { display: block; min-width: 150px; overflow-wrap: anywhere; }
 .nav .nav-about { color: var(--dim); }
+.nav .nav-settings-caret::before { content: "▸"; color: var(--text); font-size: 20px; line-height: 1; }
+.nav .nav-settings-toggle[aria-expanded="true"] .nav-settings-caret::before { content: "▾"; }
+.nav .nav-settings-body { padding-left: 8px; }
 
 .kanban-track { display: flex; align-items: flex-start; overflow-x: auto; gap: 12px;
   padding: 12px; scroll-padding-inline: 12px; }

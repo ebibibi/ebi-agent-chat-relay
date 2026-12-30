@@ -569,7 +569,7 @@ O operador define o padrão e uma lista de permissões no ambiente (`CCDB_EXECUT
 
 ### Conversas anonimizadas — Mantenha os nomes no seu computador
 
-Trabalhe nos documentos de um cliente com o Claude Code enquanto um relay no seu computador substitui os nomes que encontra em tudo o que vai para o modelo, incluindo os arquivos que o agente lê, a saída dos comandos e os argumentos das ferramentas. Os nomes reais são restaurados na resposta. Vem desativado por padrão.
+Trabalhe nos documentos de um cliente com o Claude Code ou o Codex enquanto um relay no seu computador substitui os nomes que encontra em tudo o que vai para o modelo, incluindo os arquivos que o agente lê, a saída dos comandos e os argumentos das ferramentas. Os nomes reais são restaurados na resposta. Vem desativado por padrão.
 
 ```bash
 ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
@@ -578,7 +578,7 @@ ccdb anonymize status    # can it run here, and if not, why
 
 Depois, defina um contexto ou projeto como **On** no Console ou digite `/anonymize on` em uma conversa (Discord, Teams ou Console). `/anonymize` sozinho mostra o estado e o motivo. Quando não é possível executar a anonimização, nada é enviado.
 
-A detecção pode deixar passar nomes, então adicione os que você conhece ao [dicionário](../../anonymization.md#give-it-a-dictionary). Essas conversas exigem o backend `claude` e o ambiente de execução `host`, e não têm imagens, arquivos PDF, busca na web nem servidores MCP. Guia: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · limites: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
+A detecção pode deixar passar nomes, então adicione os que você conhece ao [dicionário](../../anonymization.md#give-it-a-dictionary). Essas conversas exigem o backend `claude`, ou o `codex` com o [login do ChatGPT](../../anonymization.md#codex), e o ambiente de execução `host`, e não têm imagens, arquivos PDF, busca na web nem servidores MCP. Guia: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · limites: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

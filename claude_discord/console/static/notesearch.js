@@ -105,7 +105,7 @@ window.ConsoleNoteSearch = (() => {
   });
 
   function nav() {
-    return available() ? h("button", { type: "button", class: "nav-notes", text: L().nav, onclick: () => open("name") }) : null;
+    return available() ? h("button", { type: "button", class: "nav-notes", iconText: L().nav, onclick: () => open("name") }) : null;
   }
 
   return { open, close, nav };

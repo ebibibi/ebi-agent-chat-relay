@@ -99,7 +99,7 @@ window.ConsolePush = (() => {
     if (!info || !info.enabled) return null;
     const on = Boolean(info.subscribed);
     return h("button", { class: "nav-push" + (on ? " on" : ""), title: L().title, onclick: toggle },
-      h("span", { text: on ? L().on : L().off }));
+      h("span", { iconText: on ? L().on : L().off }));
   }
 
   // Keep the worker current where the person already subscribed (it is what shows the pushes).

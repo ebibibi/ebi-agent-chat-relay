@@ -98,6 +98,12 @@ async function converse() {
   });
 }
 
+// Automation, social destinations and About are folded under Settings, which stays as it was left.
+async function openSettings() {
+  const toggle = page.locator('#nav-settings-toggle');
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+}
+
 const goalRow = () => page.locator('[data-node^="local/"]').filter({hasText: 'Clean install goal'});
 
 async function talkAboutGoal() {
@@ -131,6 +137,7 @@ async function newestFeatures() {
   await check('routines start paused, run once and can be enabled', async () => {
     const before = (await api('/automation/routines')).body.routines;
     assert.ok(before.length && before.every(job => !job.enabled));
+    await openSettings();
     await page.locator('.nav-automation').first().click();
     const job = page.locator('.auto-routines [data-id="goal-check"]');
     await job.getByRole('button', {name: 'Run once'}).click();
@@ -142,6 +149,7 @@ async function newestFeatures() {
   });
   await check('social destinations are saved', async () => {
     await visit('focus');
+    await openSettings();
     await page.locator('#social-edit').click();
     const dialog = page.locator('.social-dialog');
     await dialog.locator('input[value=LinkedIn]').check();
@@ -152,6 +160,7 @@ async function newestFeatures() {
 }
 
 async function about() {
+  await openSettings();
   await page.locator('.nav-about').click();
   const version = page.locator('.about-dialog .about-version');
   await page.waitForFunction(() => /^\d+\.\d+\.\d+/.test(document.querySelector('.about-version')?.textContent));

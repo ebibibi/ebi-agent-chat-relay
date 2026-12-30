@@ -22,7 +22,8 @@ pause for another thread, and a turn that is already finishing.
 A Claude Code conversation that is [anonymized as a whole](anonymize-contexts.md) does take
 messages mid-turn: its relay rewrites every request, so they are covered too. If anonymization was
 turned on after the running turn started, the message waits for the next turn, which starts
-anonymized.
+anonymized. An anonymized Codex conversation always uses the exec transport, so there a message runs
+as the next turn.
 
 ## How it works
 

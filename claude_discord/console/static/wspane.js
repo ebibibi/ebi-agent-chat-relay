@@ -99,7 +99,7 @@ window.ConsoleWsPane = (() => {
     const plainFirst = first.replace(/[*_`>#[\]]/g, "").trim();
     pane.replaceChildren(h("details", { open,
       ontoggle: (e) => { open = e.target.open; localStorage.setItem("wsPaneOpen", open ? "1" : "0"); } },
-      h("summary", { class: "ws-pane-summary" }, h("span", { class: "ws-pane-path", text: `🗂️ ${path}` }),
+      h("summary", { class: "ws-pane-summary" }, h("span", { class: "ws-pane-path" }, consoleIcon("🗂️", ` ${path}`)),
         plainFirst ? h("span", { class: "dim ws-pane-first", text: plainFirst }) : null),
       h("div", { class: "ws-pane-body" }, ...body(item, data).filter(Boolean))));
   }
