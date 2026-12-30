@@ -73,6 +73,15 @@ window.ConsoleBoxSize = (() => {
     });
 
     form.prepend(edge);
+    edge.setAttribute("aria-controls", box.id);
+    const update = () => {
+      const px = Math.round(box.getBoundingClientRect().height);
+      edge.setAttribute("aria-valuemin", Math.min(px, MIN));
+      edge.setAttribute("aria-valuemax", Math.max(px, max()));
+      edge.setAttribute("aria-valuenow", px);
+    };
+    update();
+    new ResizeObserver(update).observe(box);
   }
 
   return { attach, fixed };

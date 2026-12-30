@@ -342,11 +342,26 @@ def cmd_setup(env_path: Path = Path(".env")) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _require_env_file(env_path: Path, mode: str | None) -> None:
+    """Exit with the way forward when *env_path* is missing and *mode* needs it."""
+    default = env_path == Path(".env")
+    if env_path.exists() or (mode == "console" and default):
+        return
+    print(f"❌  No .env file found at {env_path}.", file=sys.stderr)
+    if not default:
+        print(
+            f"    Check the path given to --env, or run 'ccdb setup --env {env_path}'.",
+            file=sys.stderr,
+        )
+    else:
+        if mode is None:
+            print("    Console only (no .env needed): ccdb start --mode console", file=sys.stderr)
+        print("    With Discord: run 'ccdb setup' first to create it.", file=sys.stderr)
+    sys.exit(1)
+
+
 async def _run_start(env_path: Path, *, mode: str | None = None) -> None:
-    if not env_path.exists() and not (mode == "console" and env_path == Path(".env")):
-        print(f"❌  No .env file found at {env_path}.", file=sys.stderr)
-        print("    Run 'ccdb setup' first to create it.", file=sys.stderr)
-        sys.exit(1)
+    _require_env_file(env_path, mode)
 
     from dotenv import load_dotenv
 
@@ -365,10 +380,7 @@ async def _run_start(env_path: Path, *, mode: str | None = None) -> None:
 
 def cmd_start(env_path: Path = Path(".env"), *, mode: str | None = None) -> None:
     """Entry point for `ccdb start`."""
-    if not env_path.exists() and not (mode == "console" and env_path == Path(".env")):
-        print(f"❌  No .env file found at {env_path}.", file=sys.stderr)
-        print("    Run 'ccdb setup' first.", file=sys.stderr)
-        sys.exit(1)
+    _require_env_file(env_path, mode)
     asyncio.run(_run_start(env_path, mode=mode))
 
 
@@ -527,6 +539,23 @@ def cmd_attention_backfill_console(args: argparse.Namespace) -> None:
     sys.exit(asyncio.run(_run_attention_backfill_console(args)))
 
 
+def cmd_anonymize(args: argparse.Namespace) -> None:
+    """Entry point for `ccdb anonymize install|status`."""
+    env_path = Path(args.env)
+    if env_path.exists():
+        from dotenv import load_dotenv
+
+        load_dotenv(env_path)
+    from claude_code_core.privacy import detector_setup
+
+    if args.action == "status":
+        sys.exit(0 if detector_setup.status(_print) else 1)
+    try:
+        detector_setup.install(_print)
+    except detector_setup.SetupError as exc:
+        _die(str(exc))
+
+
 # ---------------------------------------------------------------------------
 # main() — argument parsing
 # ---------------------------------------------------------------------------
@@ -618,9 +647,19 @@ def main() -> None:
         "--env", default=".env", metavar="PATH", help="Read CCDB_ATTENTION_* from this .env"
     )
 
+    anonymize = sub.add_parser(
+        "anonymize", help="Install or check the detector that anonymized conversations need"
+    )
+    anonymize.add_argument("action", choices=("install", "status"))
+    anonymize.add_argument(
+        "--env", default=".env", metavar="PATH", help="Read CCDB_ANONYMIZE_* from this .env"
+    )
+
     args = parser.parse_args()
 
-    if args.command == "attention-backfill":
+    if args.command == "anonymize":
+        cmd_anonymize(args)
+    elif args.command == "attention-backfill":
         cmd_attention_backfill(args)
     elif args.command == "attention-backfill-console":
         cmd_attention_backfill_console(args)

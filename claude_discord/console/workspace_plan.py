@@ -68,7 +68,7 @@ out = {
     "projects": [plain(asdict(p)) for p in result.projects],
     "single_actions": [plain(asdict(s)) for s in result.single_actions],
 }
-# The stable plugin (2.3.x) predates follow-ups, waiting-for, lapsed deadlines and rel_path:
+# Plugin versions before 2.4 predate follow-ups, waiting-for, lapsed deadlines and rel_path:
 # fill those in as "none" so its ranking still reaches Focus. 2.4's scanner supplies them.
 contexts = Path(sys.argv[2]) / "02_Contexts"
 follow_up_score = getattr(ws, "follow_up_score", None)
@@ -264,7 +264,7 @@ class WorkspacePlan:
             pick = (named or rows or [None])[0]
             at = due(p["nearest_deadline"])
             return {
-                "milestone": p.get("nearest_milestone") or (pick["name"] if pick else None),
+                "milestone": pick["name"] if pick else p.get("nearest_milestone"),
                 "milestone_due": at["due"],
                 "milestone_days": at["days"],
                 "milestone_line": pick["line"] if pick else None,

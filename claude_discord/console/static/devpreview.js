@@ -11,12 +11,17 @@ window.ConsoleDevPreview = (() => {
   // One row each, in this order. A server that does not know a feature answers nothing usable for
   // it, and its row is left out. `after` shows the change without a reload.
   const FEATURES = [
+    { key: "drawio", path: "/preview/drawio", id: "dp-drawio", after: () => location.reload() },
     { key: "kanban", path: "/preview/kanban", id: "dp-kanban", after: () => renderList() },
     // Board pages come and go with the page list, which travels with the board.
     { key: "boards", path: "/preview/boards", id: "dp-boards", after: () => (typeof refresh === "function" ? refresh() : null) },
+    { key: "compact", path: "/preview/compact-phone", id: "dp-compact", after: () => applyClasses() },
+    { key: "quickask", path: "/preview/quick-ask", id: "dp-quickask", after: () => applyClasses() },
   ];
   const STRINGS = {
     en: {
+      quickask: { label: "Ask AI", desc: "Ask a short question without starting a thread (Alt+Q).", writes: "Nothing is saved until you continue in a thread." },
+      drawio: { label: "draw.io diagrams", desc: "Edit diagrams and ask AI for changes.", writes: "Saves overwrite the current file after checking its revision." },
       heading: "🧪 Development preview", badge: "In development", close: "Close", on: "On", off: "Off",
       warn: "These features are still being built. How they work and look may change without notice. They are meant for people interested in development; we do not recommend them for everyday use.",
       kanban: { label: "Kanban",
@@ -25,10 +30,15 @@ window.ConsoleDevPreview = (() => {
       boards: { label: "🧩 Board pages",
         desc: "Shows pages that sessions, scripts and jobs supply as data: numbers, trees, text and links, drawn by the Console. They appear under 📋 Pages in the menu.",
         writes: "Turning this off hides optional boards and pauses daily follow-up. Goals stays visible." },
+      compact: { label: "📱 Compact phone header",
+        desc: "On a phone, AI usage, search and the filter become icons on one header row, the filter icon opens the filter and chip bars, and the capture box shows one line until tapped. The list keeps more of the screen.",
+        writes: "Turn this off to return to the full header." },
       nostore: "This deployment has no settings store, so it cannot be switched here.",
       saved: (name, v) => `${name}: ${v ? "on" : "off"}`,
     },
     ja: {
+      quickask: { label: "AIに質問", desc: "スレッドを作らずに短く質問します（Alt+Q）。", writes: "「スレッドで続ける」まで何も保存しません。" },
+      drawio: { label: "draw.io の図", desc: "図を編集し、スレッドの AI に変更を依頼できます。", writes: "保存時に版を照合し、元のファイルを更新します。" },
       heading: "🧪 開発プレビュー", badge: "開発中", close: "閉じる", on: "オン", off: "オフ",
       warn: "開発中の機能です。仕様と見た目は予告なく変わります。開発に興味がある人向けで、ふだん使いにはおすすめしません。",
       kanban: { label: "カンバン表示",
@@ -37,6 +47,9 @@ window.ConsoleDevPreview = (() => {
       boards: { label: "🧩 差し込みページ",
         desc: "セッション・スクリプト・定期ジョブがデータとして送ったページ（数字・木・文章・リンク）を、Console の部品で表示します。メニューの「📋 ページ」に並びます。",
         writes: "オフにすると追加のページが非表示になり、毎日の確認が一時停止します。目標画面は引き続き使えます。" },
+      compact: { label: "📱 スマホのヘッダーを詰める",
+        desc: "スマホで、AI使用量・本文検索・絞り込みを見出しの1行のアイコンにまとめます。絞り込みアイコンで絞り込み欄とチップを開き、新規入力欄はタップするまで1行にします。一覧を広く使えます。",
+        writes: "オフにすると元の表示に戻ります。" },
       nostore: "この環境には設定の保存先がないため、ここでは切り替えられません。",
       saved: (name, v) => `「${name}」を${v ? "オン" : "オフ"}にしました`,
     },
@@ -51,6 +64,13 @@ window.ConsoleDevPreview = (() => {
   const known = () => FEATURES.filter((f) => status[f.key]);
 
   const valid = (s) => s && typeof s.enabled === "boolean" ? s : null;
+  // The compact phone header lives in CSS (mobile.css) under this class; usage.js redraws on the event.
+  // The Ask AI buttons (quickask.css) show only under theirs.
+  function applyClasses() {
+    document.documentElement.classList.toggle("preview-quickask", Boolean(status.quickask?.enabled));
+    document.documentElement.classList.toggle("phone-compact", Boolean(status.compact?.enabled));
+    window.dispatchEvent(new Event("console-phone-compact-change"));
+  }
 
   async function load() {
     if (loading) return loading;
@@ -64,6 +84,7 @@ window.ConsoleDevPreview = (() => {
         if (answer) status = { ...status, [f.key]: answer };
       }));
       loading = null;
+      applyClasses();
       if (wasEnabled !== Boolean(status.kanban?.enabled) && typeof renderList === "function") renderList();
       if (!before && known().length && typeof renderNav === "function") renderNav();
     })();

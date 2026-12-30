@@ -74,7 +74,7 @@ for (const width of [1440, 390]) test(`tag views are automatic and survive refre
   let mutations = 0;
   await page.route('http://console.test/**', async route => {
     const req = route.request(), p = new URL(req.url()).pathname;
-    if (req.method() !== 'GET') mutations++;
+    if (req.method() !== 'GET' && !p.endsWith('/timing')) mutations++;
     const asset = staticAsset(p);
     if (asset) return route.fulfill(asset);
     let data = {};
@@ -98,7 +98,9 @@ for (const width of [1440, 390]) test(`tag views are automatic and survive refre
   await page.waitForFunction(() => document.querySelectorAll('#list .row').length === 2);
   assert.equal(await page.locator('#view-title').innerText(), 'Teams 返信の下書き');
   assert.equal(await page.locator('#list .row').filter({hasText:'t4'}).count(), 0);
-  assert.equal(await nav.getByRole('button', {name:'Teams 返信の下書き 2', exact:true}).getAttribute('aria-current'), 'page');
+  await openMenu();
+  assert.equal(await teams.getAttribute('aria-current'), 'page');
+  if (width <= 900) await teams.click();
   assert.equal(await page.locator('.view-bar button').count(), 0); // automatic tags cannot be deleted as saved views
   await page.fill('#filter', 'title:t1');
   await page.waitForFunction(() => document.querySelectorAll('#list .row').length === 1);

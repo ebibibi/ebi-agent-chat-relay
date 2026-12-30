@@ -31,9 +31,12 @@ STRIPPED_ENV_KEYS = frozenset(
         # Write access to the same queue, kept beside it by deployments that
         # provision the queue; the relay itself never reads it.
         "CCDB_TEAMS_QUEUE_URL_ADD",
-        # The console's sign-in secret: it authenticates people to the relay
-        # and lets an agent mint console sessions if it leaks into one.
+        # The console's sign-in secrets: they authenticate people to the relay.
+        # The bearer token has full Console privileges, and an agent holding the
+        # OIDC secret could mint console sessions.
+        "CCDB_CONSOLE_TOKEN",
         "CCDB_CONSOLE_OIDC_CLIENT_SECRET",
+        "CCDB_ANONYMIZE_REVIEWER_KEY",
         "CCDB_API_URL",
         "CCDB_BOARD_KEY",
         "CCDB_API_SECRET",

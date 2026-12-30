@@ -17,7 +17,7 @@ async function openThread(t, {width, project = null, template = TEMPLATE}) {
   const item = {id: 'c1', thread_id: '1', title: 'Thread', status: 'idle', running: false, bucket: 'idle', priority: 2,
     workspace_path: project};
   await routeConsole(page, async (route, {pathname: p}) => {
-    if (route.request().method() === 'POST') seen.posts++;
+    if (route.request().method() === 'POST' && p !== '/console/api/timing') seen.posts++;
     if (p.endsWith('/html-brief')) { seen.fetched++; return route.fulfill({contentType: 'application/json', body: JSON.stringify({template})}); }
     const data = p.endsWith('/board') ? {items: [item], slots: {}, places: []} : p.endsWith('/messages') ? {messages: []} : {};
     return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});

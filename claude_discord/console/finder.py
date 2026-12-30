@@ -39,6 +39,7 @@ from aiohttp import web
 from claude_code_core.child_env import cli_environment
 from claude_code_core.runner import resolve_cli_argv
 
+from .. import anonymize_policy
 from .http_helpers import error_response as _error
 from .ratelimit import RateLimiter
 
@@ -329,7 +330,11 @@ class ThreadFinder:
             shutil.rmtree(workdir, ignore_errors=True)
 
     async def find(self, query: str) -> dict[str, Any]:
-        if self._agent is None:
+        # The finder's agent reads notes and transcripts of every context by itself, outside
+        # the anonymizing relay, so the plain search answers while the mode is in use.
+        with anonymize_policy.undecided():
+            protected = (await anonymize_policy.own_call()).on
+        if self._agent is None or protected:
             return await self._plain(query, NOTICE_MODEL_UNAVAILABLE)
         answer = parse_answer(await self._ask(query))
         if answer is None:

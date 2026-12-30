@@ -181,10 +181,10 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**延迟启动 (`auto_start=false`)** — 创建线程并发布一条种子消息，但不立即启动 Claude。只有当用户回复时 Claude 才启动，并自动接收种子消息作为上下文。若种子消息超过 Discord 单条消息上限，系统会分成多条发布，并全部恢复为上下文。读取范围到首条人工回复为止，不会在句子中间截断。
+**延迟启动 (`auto_start=false`)** — 打开一个对话并发布种子消息，但不启动代理。用户回复时代理才会启动。在 Discord、Console 和 Teams 上，代理都会先收到回复，然后收到种子消息，后者会标明是背景信息而非指令。种子消息最多包含 80,000 个字符；超出部分会被截断，并告知代理。在 Discord 上，超过单条消息上限的种子消息会分成多条发布，并最多读回首条人工回复之前的 40 条消息。中继在 Teams 上如何保留该帖子，见 [Teams](../../teams.md)。
 
 ```bash
-# Post a notification; Claude starts when the user replies
+# Post a notification; the agent starts when the user replies
 curl -X POST "$CCDB_API_URL/api/spawn" \
   -H "Content-Type: application/json" \
   -d '{
@@ -194,7 +194,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
   }'
 ```
 
-这适用于通知型工作流（如每日简报、CI 告警），你希望预先展示信息，让用户决定是否与 Claude 互动。
+这适用于通知型工作流（如每日简报、CI 告警），你希望预先展示信息，让用户决定是否与代理互动。
 
 **将请求者加入线程（`user_id`）** — 机器人创建的线程起初无人关注，只在频道列表等人查找。传入 Discord `user_id`，ccdb 会在首条消息前将用户加入线程，使其出现在已加入列表，从第一行就能看见。
 
@@ -233,7 +233,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 
 **接收子线程报告（`notify_parent`）** — 派生时加 `"notify_parent": true`，子线程每次标为 `candidate`、`done`、`waiting`、`review` 或 `action` 时，中继会自动在父线程排入简报（标题、状态、查看结果的位置）。`queue` 投递让空闲父线程启动一轮，忙碌时则在当前轮次后读取，父线程可核查结果、追加任务并给用户一份汇总，无需人工逐个转达。只沿派生时中继记录的关联投递。标记无变化或 10 分钟内重复同一状态不会再报。每个子线程最多报告 `CCDB_NOTIFY_PARENT_MAX_PER_CHILD` 次（默认 10），防止父子无限互唤。所有报告经过与 `/api/threads/{id}/message` 相同的转发防护。默认关闭，设置 `CCDB_NOTIFY_PARENT_DEFAULT=1` 可为所有指定父线程且未显式设 `false` 的派生启用。
 
-**父线程模式（默认多代理协作）** — 开启后线程自动充当管理者，把大型工作拆给子线程（派生时带上自己的 `parent_thread_id`），查询、改单个文件等几分钟的小事自己做，跟踪每个子线程的进度、CI 和失败，最后在原线程向人汇报一次。人只与父线程交谈。控制台可逐对话切换（“👪 Parent mode”：开 / 关 / 跟随默认），导航栏“👪 Parent mode default”设置部署默认值和上限。线程提示新增“Parent mode”一节，派生默认 `notify_parent: true`（显式 `false` 仍优先）。`/api/spawn` 会返回 `429` 拒绝派生，条件是父线程已有 `max_children` 个未完成子线程（成为候选、完成或由人关闭即算完成）。子线程不跟随默认，作为执行者收到不得再派生的指令，因此除非明确为某子线程开启，否则树只有一层。运维方开启前默认关闭，`CCDB_PARENT_MODE_DEFAULT=1` 设置初始默认值，`CCDB_PARENT_MODE_MAX_CHILDREN` 设置初始上限（默认 5，范围 1–50）。控制台保存值均优先。控制台 API：`GET/POST /console/api/defaults/parent-mode`（`{"enabled", "max_children"}`）及 `GET/POST /console/api/items/{id}/parent-mode`（`{"mode": "on"|"off"|"default"}`）。
+**父线程模式（默认多代理协作）** — 开启后线程自动充当管理者，把大型工作拆给子线程（派生时带上自己的 `parent_thread_id`），查询、改单个文件等几分钟的小事自己做，跟踪每个子线程的进度、CI 和失败，最后在原线程向人汇报一次。人只与父线程交谈。控制台可逐对话切换（“👪 Parent mode”：开 / 关 / 跟随默认），导航栏“👪 Parent mode default”设置部署默认值和上限。线程提示新增“Parent mode”一节，派生默认 `notify_parent: true`（显式 `false` 仍优先）。`/api/spawn` 会返回 `429` 拒绝派生，条件是父线程已有 `max_children` 个未完成子线程（成为候选、完成或由人关闭即算完成）。子线程不跟随默认，作为执行者收到不得再派生的指令，因此除非明确为某子线程开启，否则树只有一层。运维方开启前默认关闭，`CCDB_PARENT_MODE_DEFAULT=1` 设置初始默认值，`CCDB_PARENT_MODE_MAX_CHILDREN` 设置初始上限（默认 5，范围 1–50）。控制台保存值均优先。[目标会话](../goals.md#花时间审视自己的目标)不受父线程模式影响，将其指定为父线程时 `/api/spawn` 返回 `409`。控制台 API：`GET/POST /console/api/defaults/parent-mode`（`{"enabled", "max_children"}`）及 `GET/POST /console/api/items/{id}/parent-mode`（`{"mode": "on"|"off"|"default"}`）。
 
 **同一家族同一问题只用一张卡** — 多个子线程向人问同一件事时，父线程可用一张卡解决。先列出家族未答卡片（`GET /api/threads/{id}/decisions?family=1`），发送自己的卡，再用 `POST /api/threads/{id}/decisions/{key}/covers` `{"request_ids": [...]}` 覆盖子卡。只能覆盖直接或间接派生的线程卡片，否则整次调用被拒。被覆盖的卡关闭（`close_reason` `bundled:<card id>`），从所有面板消失。用户在控制台或通过秘书回答父卡时，每个被覆盖的子线程都会收到相同答案，注明来自合并卡。父线程以相同键重写卡片时保留覆盖关系。父线程模式会告诉代理何时这样做。
 
@@ -248,7 +248,7 @@ ln -s "$PWD/skills/relay-thread-manager" ~/.codex/skills/relay-thread-manager   
 
 然后请线程“把任务分给三个执行线程并汇报结果”。
 
-线程工作看起来已完成时，代理告知用户可关闭线程并调用 `POST /api/threads/{thread_id}/candidate`（旧 `/done` 效果相同），在标题前加 **🏁**，表示完成候选。这只是一项提议，只有人能关闭工作（✅，控制台 Done），避免代理误判让未完成请求从列表消失。人再次回复时标记自动移除。`CCDB_CANDIDATE_THREAD_MARKER` 更改 `🏁`（空值同时禁用标记与指令），`CCDB_DONE_THREAD_MARKER` 更改人工的 `✅`。
+线程工作看起来已完成时，代理告知用户可关闭线程并调用 `POST /api/threads/{thread_id}/candidate`（旧 `/done` 效果相同），在标题前加 **🏁**，表示完成候选。这只是一项提议，默认情况下，只有当人将线程完成（✅，控制台 Done），或要求控制台[让 AI 检查并完成](../../console.md#letting-the-ai-check-and-complete)已结束的线程时，线程才会关闭，因此仅凭标记绝不会让未完成请求从列表消失。人再次回复时标记自动移除。`CCDB_CANDIDATE_THREAD_MARKER` 更改 `🏁`（空值同时禁用标记与指令），`CCDB_DONE_THREAD_MARKER` 更改人工的 `✅`。
 
 也可允许附有证据（交付物、验证、范围）的候选在 ccdb 确认没有等待项、决策请求或未完成子线程后自动关闭。绝不会仅因时间流逝而关闭，也不适用于发送、发布或付款。对于使用 Git 管理的 Workspace，[Vault 检查](../../vault-guard.md)也可能阻止候选自动关闭。如果某一轮留下了未保存或未交付的新笔记，中继会让同一代理自动继续一次，完成保存。对话中不显示 Git 警告；笔记合入之前，候选保持开启。自动完成默认关闭，见[基于证据的自动完成](../../auto-complete.md)。
 
@@ -400,9 +400,21 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 独立认证监听器上的 API 优先分流界面。默认 **Focus** 视图回答“我现在该做什么？”快速模型（`/backend` 选定后端中最便宜的模型，单次调用、不用工具）读取有新动态的未关闭线程，补全未手填的优先级、对话中提到的截止日期、下一步、现在能否执行或必须等待，以及是否限定地点或设备（📍 家、办公室、工作电脑）。只有此时此地能做的工作才排在最前，人工值始终优先并固定（`CCDB_CONSOLE_TRIAGE=0` 关闭分流）。同一次调用还判断对话是否适合做成自己频道的视频。适合则添加 `video-idea` 标签（＃ Tags 下的 **🎬 Video ideas**），附暂定标题和要点，打开标签时在各行下显示，排除机密材料，手动移除后不再添加（[详情](../../console.md#video-ideas)）。每个线程还按轮到谁处理分类：**Inbox**（❓ / 👀 / 📋 / ⚠️：轮到你）、**Running / waiting**（正在运行、排队中或等待自动恢复）、**To do**、**Idle**、按项目或父线程组织的 **Tree**、**Snoozed** 和 **Done**。**Recent** 按最后活动展示所有项目（含已完成），支持 P0–P3 优先级、截止日期和稍后提醒。各线程显示上一轮结束后上下文窗口占用率（🧠 45%，70% 起琥珀色，90% 起红色），压缩前即可发现。可以回复、标记完成或记录新工作。快速记录默认立即交给代理（勾选可只保留普通笔记，浏览器分别记忆），在控制台拥有的对话中运行，无聊天线程，复用相同会话运行器，记录存入会话数据库，回复恢复同一会话。状态从 ccdb 已知数据（结果标记、运行轮次、槽位队列、派生关系）推导，代理无需额外操作，新表 `work_items` 仅存优先级、到期日、稍后提醒、项目和父项。线程以 Markdown 渲染，中继自身活动（工具调用、状态行、自动提示）收在“⚙ Activity”按钮后。列宽可调，有新工作等你处理时响铃并可发送桌面通知。图片和文本文件（Markdown、保留自身 CSS 但不运行脚本也不获取外部内容的沙箱 HTML、CSV、JSON、日志、代码）无需下载即可预览。任意文件都能粘贴、拖放或选择加入回复和新任务。回复框自动补全斜杠命令和技能（Codex 对话有真正的 `/compact`）。导航栏显示运行数 / 上限，可用 − / + 即时更改并发上限（跨重启保留）。每个线程可一键 ⏸ Pause、■ Stop 和 ▶ Resume，等待槽位时可用 ⏫ First / ⏬ Later。回复框上方选择器从下一轮切换对话后端、模型和推理强度，导航栏同款选择器设置新对话默认值。桌面可键盘操作，手机可安装到主屏幕。
 
+要在阅读列表时避免其重新排序，请选择菜单顶部的 **Pause list updates**。有更改等待显示时会出现通知，已打开的对话仍会接收消息。它只对一个标签页生效，直到你恢复更新或重新加载页面。见[暂停列表更新](../../console.md#pause-list-updates)。
+
+要按状态、分区、项目或目标分列查看工作列表，请打开 **🧪 Development preview → Kanban**。按分区分列时，侧边栏中的各个工作列表会并排显示。可直接在卡片上将工作标记为完成，或推迟到明天 9:00 再提醒，也可以选中整列一起完成。该功能默认关闭，拖动卡片不会更改任何内容。见[Kanban 布局](../../console.md#kanban-layout-development-preview)。
+
+要让列表在手机屏幕上占用更多空间，请打开 **🧪 Development preview → 📱 Compact phone header**。AI 用量、消息搜索和筛选会变成同一行页眉中的图标，快速记录框在点按之前只显示一行。该功能默认关闭，宽屏显示不变。见[手机紧凑页眉](../../console.md#compact-phone-header-development-preview)。
+
+要在不新建线程的情况下提出简短问题，请打开 **🧪 Development preview → Ask AI**，然后按 **Alt+Q** 或 **Ask AI** 按钮。Claude、Codex、pi 或 agy 会在小窗口中回答。除非选择 **Continue in a thread**，否则不会保存任何内容。该功能默认关闭。见 [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview)。
+
+要在 Console 中编辑 `.drawio` 文件，请将 `CONSOLE_DRAWIO_ORIGIN` 设为你自行托管的 draw.io 编辑器，并打开 **🧪 Development preview → draw.io diagrams**。保存时会检查文件是否已被他人修改，你还可以让线程中的 AI 修改单个图形或整张图表。该功能默认关闭。见[在 Console 中编辑 draw.io 图表](../../drawio.md)。
+
+要清理已停止的线程和完成候选而不逐个打开，请按 **🤖 Let the AI check and complete**。AI 会阅读每个线程是如何结束的，完成没有遗留事项的线程，并列出其余线程还剩什么以及下一步。正在运行或等待的工作以及未决的决策会让线程保持打开，**Reopen** 可撤销完成。见[让 AI 检查并完成](../../console.md#letting-the-ai-check-and-complete)。
+
 #### Goals：检查日常工作是否服务于重要的事
 
-**🧭 Goals** 让你检查日常工作是否服务于你在几个月或几年内想要实现的状态。只用 Console 就能保存目标、与 AI 一起制定计划并关联对话；可选的目标笔记还会加入目标树和 AI 审查。见 [Goals](../goals.md)。
+**🧭 Goals** 让你检查日常工作是否服务于你在几个月或几年内想要实现的状态。只用 Console 就能保存目标、与 AI 一起制定计划并关联对话；可选的目标笔记还会加入目标树和 AI 审查。要重新思考目标本身，请选择 **🧭 Take time with your goals**：这是一个[安静的对话](../goals.md#花时间审视自己的目标)，其中的 AI 被要求不启动任何其他工作。见 [Goals](../goals.md)。
 
 ![带有 Talk to AI 和 Plan with AI 的 Console 目标](../../images/guide/en/goals-console.png)
 
@@ -411,7 +423,7 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 #### 通过快速记录发布到社交网络
 
 你也可以通过快速记录[在社交网络上发帖](../../console.md#post-to-social-networks)。
-浏览器会记住你选择的发布平台，以及每个平台的语言（一种，或按你选择的顺序在一条帖子中使用两种）和你自己的指示。每次提交请求时，你都需要单独授权本次发布。
+Console 服务器会记住你选择的发布平台，以及每个平台的语言（一种，或按你选择的顺序在一条帖子中使用两种）和你自己的指示。每台设备都会从最后保存的选择开始，登录此 Console 的所有人共用这些选择。每次提交请求时，你都需要单独授权本次发布。
 在菜单中打开 **⚙️ Social destinations**，或点击 **Post to social networks** 旁的齿轮。✏️ 可为单个平台添加指示。
 
 ![Social destinations：LinkedIn 先发英语再发日语，并附有自己的指示](../../images/guide/en/social-destinations.png)
@@ -422,13 +434,15 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 ![About this Console：版本 6.0.0 和链接](../../images/guide/en/about.png)
 
+如果感觉 Console 较慢，请在其中选择 **⏱ Load times**。它显示最近 7 天打开 Console 所用的时间，以及服务器上最慢的 API 路由。测量数据只保留在你的中继上，仅包含数字和固定列表中的名称（例如路由模式），绝不包含标题、ID 或内容。见[打开 Console 需要多长时间](../../console.md#how-long-the-console-takes)。
+
 #### 不离开 Console 即可阅读笔记
 
-配置 Workspace 后，`#note/<vault path>` 或 **📝 Find a note** 可打开笔记库中的任意笔记，并渲染其中的链接。**Ask AI** 会开始关于该笔记的对话。使用 Ebi Workspace 插件时，Focus 中 **🗂️ From Ebi Workspace** 下的每个任务都有 **📝 Note** 按钮，可打开源笔记，并标记该任务所在的行。
+配置 Workspace 后，`#note/<vault path>` 或 **📝 Find a note** 可打开笔记库中的任意笔记，并渲染其中的链接。**Ask AI** 会在笔记旁打开对话：AI 更新笔记时，笔记会重新渲染并标出更改的部分，你也可以随时手动编辑。Secretary 主页上的目标任务也以这种方式打开笔记。使用 Ebi Workspace 插件时，Focus 中 **🗂️ From Ebi Workspace** 下的每个任务都有 **📝 Note** 按钮，可打开源笔记，并标记该任务所在的行；还有 **🤖 Tell the AI**，可用一句话说明该任务应如何处理（例如“这不是我的工作，把它从我的列表中去掉”），需要时可附上文件：AI 会更新笔记或反过来向你提问，其回答显示在列表上方。
 
 ![显示目标笔记的笔记查看器](../../images/guide/en/note-viewer.png)
 
-回复框旁的 📄 填入请求，要求把线程总结成单页 HTML 并附上，与 🌙 一样不会直接发送。屏幕宽度不足 640px 时隐藏，为回复框留空间。`CCDB_HTML_BRIEF_TEMPLATE_FILE` 替换内置文本，其中的 `{{project}}` 会替换为线程的 Ebi Workspace 项目。
+回复框旁的 📄 填入请求，要求把线程总结成单页 HTML 并附上，与 🌙 一样不会直接发送。屏幕宽度不超过 700px 时隐藏，为回复框留空间。`CCDB_HTML_BRIEF_TEMPLATE_FILE` 替换内置文本，其中的 `{{project}}` 会替换为线程的 Ebi Workspace 项目。
 
 父对话显示可折叠的 **Delegated work** 面板，展示子孙线程状态、最新代理报告和运行中、需关注、已完成的任务数。打开子线程查看，用 **Back to parent** 返回直接父线程或 **Main conversation** 返回根线程。常规请求和决策发给父线程。选择 **Reply directly to this child** 后才显示子线程回复入口。见[控制台指南](../../console.md#parent-conversations-and-delegated-work)。
 
@@ -448,11 +462,14 @@ CCDB_CONSOLE_PORT=8100                                     # off unless set; pas
 
 ### 启动恢复
 
-如果 Bot 在会话进行中重启，被中断的 Claude 会话会在 Bot 重新上线时自动恢复。会话通过三种方式被标记为待恢复：
+如果 Bot 在会话进行中重启，Discord 线程和 Console 对话中被中断的会话会在 Bot 重新上线时自动恢复。会话通过四种方式被标记为待恢复：
 
 - **自动（升级重启）** — `AutoUpgradeCog` 会在包升级重启之前对所有活跃会话拍快照，并自动标记它们。
-- **自动（任意关闭）** — 每当 Bot 通过任何机制关闭（`ClaudeChatCog.cog_unload()`、`systemctl stop`、SIGTERM 等）时，`bot.close()` 都会标记所有进行中的会话。
+- **自动（正常关闭）** — 每当 Bot 正常关闭（`systemctl stop`、`bot.close()`、SIGTERM 等）时，`ClaudeChatCog.save_running_turns()` 都会标记所有进行中的会话。
+- **自动（崩溃）** — 每个运行中的回合在运行期间也会被记录，因此因 SIGKILL 或内存不足而中断的回合会在下次启动时恢复。如果连续两次自动恢复后也都崩溃，或者中断时间超过 5 分钟，则不再恢复，而是告知该对话它已停止，回复即可继续。参见[运行时可靠性](../../runtime-reliability.md#turns-cut-off-by-a-crash)。
 - **手动** — 任何会话都可以直接调用 `POST /api/mark-resume`。
+
+恢复的回合可能会重复被中断的回合已经做过的事情，例如发帖或调用其他服务。恢复提示词会要求代理先报告当前进展。
 
 ### 后端切换 — 按需使用 Claude / Codex / 本地 / AG-UI / pi
 
@@ -543,6 +560,19 @@ config_dir = "/home/me/.claude-work"
 | `ssh`（预览） | 在另一台机器运行 CLI，流式传输标准输入输出 |
 
 运维方在环境中设置默认值和白名单（`CCDB_EXECUTION_MODE`、`CCDB_EXECUTION_ALLOWED_MODES`）。`/sandbox` 让用户为单个线程**仅从白名单**选择模式。预检失败（没有 `bwrap`、镜像缺失、主机不可达）会以一句话说明本轮失败，不启动进程。完成通知显示本轮使用的环境。见 [docs/execution-environments.md](../../execution-environments.md) 和 ADR-0008。
+
+### 匿名化对话 — 让名称留在你的电脑上
+
+用 Claude Code 处理客户资料时，你电脑上的中继会替换它在发往模型的所有内容中找到的名称，包括代理读取的文件、命令输出和工具参数。答复中会还原真实名称。默认关闭。
+
+```bash
+ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
+ccdb anonymize status    # can it run here, and if not, why
+```
+
+然后在 Console 中将某个上下文或项目设为 **On**，或在单个对话中输入 `/anonymize on`（Discord、Teams 或 Console）。只输入 `/anonymize` 会显示状态和原因。无法运行时，不会发送任何内容。
+
+检测可能漏掉名称，因此请把你知道的名称加入[词典](../../anonymization.md#give-it-a-dictionary)。这些对话需要 `claude` 后端和 `host` 执行环境，且不能使用图片、PDF 文件、网页搜索或 MCP 服务器。指南：[docs/anonymize-contexts.md](../../anonymize-contexts.md) · 局限：[docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1)。
 
 ---
 

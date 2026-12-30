@@ -110,6 +110,8 @@ window.ConsoleNotify = (() => {
       night.load();
       if (night.quietNow()) fresh = fresh.filter((item) => night.urgent(item));
     }
+    // A goal session is quiet: other threads wait in their lists (zen.js).
+    if (window.ConsoleZen?.active() === "goals") fresh = fresh.filter((item) => item.id === state.open);
     if (fresh.length) announce(fresh);
   }
 

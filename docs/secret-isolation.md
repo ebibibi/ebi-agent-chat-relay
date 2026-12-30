@@ -82,6 +82,9 @@ because that is exactly what the operator ruled out.
     `local` backend, point `CCDB_LOCAL_CODEX_HOME` at a directory the agent owns; the relay still
     rewrites and re-verifies its `config.toml` before every spawn.
 
+[Anonymized conversations](anonymize-contexts.md) are not supported together with
+`CCDB_AGENT_USER`: their turns are refused before anything is sent.
+
 ## A container deployment
 
 This is the layout the feature was designed for: one container, the relay as root, the agent as

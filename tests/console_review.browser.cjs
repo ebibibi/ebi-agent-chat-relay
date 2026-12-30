@@ -62,8 +62,8 @@ runBrowser(async browser => {
     // fit first, then actual size or bigger, scrollable; Escape returns to the same card.
     await page.locator('.review-image').click();
     await page.locator('.review-zoom').waitFor();
-    await page.waitForFunction(() => document.querySelector('.review-zoom-img')?.complete);
-    assert.ok(await page.locator('.review-zoom-stage.is-fit').count(), 'opens fitted to the screen');
+    // Fitted to the screen once the image's load event has run, which can follow "complete".
+    await page.locator('.review-zoom-stage.is-fit').waitFor();
     const natural = await page.evaluate(() => document.querySelector('.review-zoom-img').naturalWidth);
     await page.locator('.review-zoom-in').click(); await page.locator('.review-zoom-in').click();
     await page.locator('.review-zoom-in').click(); await page.locator('.review-zoom-in').click();
@@ -148,6 +148,54 @@ runBrowser(async browser => {
     assert.equal(await page.evaluate((id) => localStorage.getItem(`review:${id}`), deck.id), null);
     await page.locator('.review-close').click();
     assert.equal(await page.locator('#review-panel').isHidden(), true);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+  // Withdrawing: the person drops an open deck; it leaves the menu and nothing is submitted.
+  {
+    const page = await browser.newPage({viewport: {width: 390, height: 844}, locale: 'ja-JP', hasTouch: true});
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    let state = 'open';
+    let answeredElsewhere = true;
+    const withdrawn = [];
+    await routeConsole(page, async (route, {request, url}) => {
+      let data = {};
+      if (url.pathname.endsWith('/board')) {
+        data = {items: [], slots: {}, places: [], pages: [],
+          reviews: state === 'open' ? [{id: deck.id, thread_id: deck.thread_id, title: deck.title, count: 3}] : []};
+      } else if (url.pathname.endsWith(`/reviews/${deck.id}`)) data = {deck: {...deck, state}};
+      else if (url.pathname.endsWith(`/reviews/${deck.id}/withdraw`)) {
+        assert.equal(request.headers()['x-console-request'], '1');
+        if (answeredElsewhere) {
+          state = 'submitted';
+          return route.fulfill({status: 409, contentType: 'application/json', body: JSON.stringify({error: 'answered meanwhile'})});
+        }
+        withdrawn.push(deck.id); state = 'withdrawn';
+        data = {withdrawn: true};
+      } else if (url.pathname.endsWith(`/reviews/${deck.id}/submit`)) throw new Error('withdraw must not submit');
+      return route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
+    }, 'image/svg+xml');
+    await page.goto('http://console.test/');
+    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('lang', 'ja'); localStorage.setItem('token', 'test-token'); });
+    await page.reload();
+    await page.evaluate((id) => { location.hash = `#review/${id}`; }, deck.id);
+    await page.locator('.review-card').waitFor();
+    if (shots) await page.screenshot({path: `${shots}/5-withdraw.png`});
+    // Answered on another device meanwhile: the panel shows that instead of pretending.
+    page.once('dialog', (d) => d.accept());
+    await page.locator('.review-withdraw').click();
+    await page.locator('.review-note').waitFor();
+    assert.equal(await page.locator('.review-withdraw').count(), 0);
+    assert.deepEqual(withdrawn, []);
+    state = 'open'; answeredElsewhere = false;
+    await page.locator('.review-close').click();
+    await page.evaluate((id) => { location.hash = `#review/${id}`; }, deck.id);
+    await page.locator('.review-card').waitFor();
+    page.once('dialog', (d) => d.accept());
+    await page.locator('.review-withdraw').click();
+    await page.waitForFunction(() => document.querySelector('#review-panel')?.hidden);
+    assert.deepEqual(withdrawn, [deck.id]);
     assert.deepEqual(errors, []);
     await page.close();
   }

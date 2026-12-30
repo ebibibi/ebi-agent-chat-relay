@@ -147,14 +147,20 @@ class SessionRegistry:
         """The Layer 1 warning alone: fixed for a thread, so safe in a system prompt."""
         return _BASE_CONCURRENCY_NOTICE.format(thread_id=thread_id)
 
-    def build_other_sessions_notice(self, thread_id: int) -> str:
-        """The Layer 2 list of other active sessions, or ``""`` when there are none."""
+    def build_other_sessions_notice(
+        self, thread_id: int, *, hidden: frozenset[int] = frozenset()
+    ) -> str:
+        """The Layer 2 list of other active sessions, or ``""`` when there are none.
+
+        A session in *hidden* is still listed, because its working directory matters for
+        collisions, but without its description, which is the person's own text.
+        """
         others = self.list_others(thread_id)
         if not others:
             return ""
         notice = _OTHER_SESSIONS_HEADER
         for s in others:
-            line = f"- {s.description}"
+            line = f"- {'(anonymized session)' if s.thread_id in hidden else s.description}"
             if s.working_dir:
                 line += f" (working in {s.working_dir})"
             notice += line + "\n"

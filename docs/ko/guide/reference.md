@@ -75,7 +75,7 @@
 - **자동 업그레이드** — 업스트림 패키지 릴리스 시 봇 자동 업데이트
 - **DrainAware 재시작** — 재시작 전 활성 세션 완료 대기
 - **재시작 예약** — `POST /api/restart`로 세션 대기열을 보류하고 실행 중인 턴이 모두 끝나면 재시작합니다(`CCDB_RESTART_COMMAND` 사용 또는 봇을 닫아 감독 프로세스가 재시작). 이후 대기한 모든 항목을 순서대로 다시 실행합니다. `GET`로 상태 확인, `DELETE`로 취소합니다. [docs/session-queue.md](../../session-queue.md) 참조
-- **자동 재개 마킹** — 모든 종료 시 활성 세션이 재개용으로 자동 마킹됨(`AutoUpgradeCog`를 통한 업그레이드 재시작, 또는 `ClaudeChatCog.cog_unload()`를 통한 그 외 모든 종료); 재시작 시 Claude는 이전 상태를 보고하고 구현 작업을 재개하기 전에 사용자와 재확인함
+- **자동 재개 마킹** — 모든 종료 시 활성 세션이 재개용으로 자동 마킹됨(`AutoUpgradeCog`를 통한 업그레이드 재시작, 또는 `ClaudeChatCog.save_running_turns()`를 통한 그 외 모든 정상 종료); 재시작 시 Claude는 이전 상태를 보고하고 구현 작업을 재개하기 전에 사용자와 재확인함
 - **재시작 승인** — 업그레이드 확인을 위한 선택 단계입니다. 업그레이드 스레드의 ✅ 반응이나 상위 채널에 게시된 버튼으로 승인합니다. 새 메시지가 오면 계속 보이도록 버튼을 맨 아래에 다시 게시합니다. 요청 대기 중 봇이 종료되면 버튼을 제거하고 스레드에 요청이 더 이상 대기 중이 아님을 알립니다(릴리스 적용은 `/upgrade` 재실행).
 - **수동 업그레이드 트리거** — `/upgrade` 슬래시 명령으로 인가된 사용자가 Discord에서 직접 업그레이드 파이프라인을 트리거할 수 있음(`slash_command_enabled=True`로 옵트인)
 
@@ -87,7 +87,7 @@
 - **세션 재개** — `/resume`이 최근 세션(최대 25개)의 선택 메뉴를 표시하고 선택한 세션을 새 스레드에서 재개함; 키워드 검색을 위한 선택적 `query` 매개변수(요약과 작업 디렉토리 매칭); 삭제된 스레드의 세션만 표시하는 선택적 `filter=orphaned`; 모든 채널이나 스레드에서 작동 — 항상 설정된 메인 채널에 새 스레드를 생성
 - **재개 정보** — `/resume-info`가 터미널에서 현재 세션을 계속하기 위한 CLI 명령을 표시함(스레드 전용)
 - **세션 지우기** — `/clear`가 현재 스레드의 Claude Code 세션을 리셋하여 새 스레드를 생성하지 않고 새로 시작함
-- **시작 재개** — 봇 재부팅 후 중단된 세션이 자동으로 재시작됨; `AutoUpgradeCog`(업그레이드 재시작)와 `ClaudeChatCog.cog_unload()`(그 외 모든 종료)가 자동으로 마킹하거나, `POST /api/mark-resume`를 수동으로 사용
+- **시작 재개** — 봇 재시작 또는 크래시 후 Discord와 Console의 중단된 세션이 자동으로 재시작됨; `AutoUpgradeCog`(업그레이드 재시작), `ClaudeChatCog.save_running_turns()`(그 외 모든 정상 종료), 크래시 복구(SIGKILL, 메모리 부족)가 자동으로 마킹하거나, `POST /api/mark-resume`를 수동으로 사용
 - **프로그래밍 방식 스폰** — `POST /api/spawn`이 모든 스크립트나 Claude 서브프로세스에서 새 Discord 스레드 + Claude 세션을 생성함; 스레드 생성 직후 논블로킹 201을 즉시 반환
 - **스레드 ID 주입** — `DISCORD_THREAD_ID` env 변수가 모든 Claude 서브프로세스에 전달되어, 세션이 `$CCDB_API_URL/api/spawn`을 통해 자식 세션을 스폰할 수 있게 함
 - **StatusLine 표시** — Claude Code `settings.json`에 `statusLine`이 구성되어 있으면, 각 세션 응답 후 그 출력이 Discord에 표시됨
@@ -134,6 +134,7 @@
 - **pi 백엔드**(선택 사항) — `/backend pi`는 Anthropic, OpenAI, Google, GitHub Copilot과 OpenAI 호환 로컬 서버를 한 에이전트로 통합하는 [pi](https://github.com/earendil-works/pi) CLI를 실행합니다. pi는 비대화 모드에서 샌드박스와 승인 루프가 없으므로 배포 환경에 `CCDB_PI_ALLOW_UNSANDBOXED=1`를 설정할 때까지 턴을 거부합니다(스레드별 설정은 Discord 사용자가 스스로 허용할 수 있어 금지). `CCDB_PI_APPROVE_PROJECT=1`가 아니면 프로젝트 로컬 `.pi/` 설정, 스킬과 확장도 거부합니다. [docs/pi-backend.md](../../pi-backend.md) 참조
 - **`/ask` — 명시적 에스컬레이션**(선택 사항) — 익명화한 독립적인 질문 하나를 프로젝트 맥락, 파일, 도구 없이 강력한 외부 모델에 보내고 답변에서 실제 이름을 복원합니다. CLI가 도구를 추가할 때마다 다시 써야 하는 거부 목록 대신 빈 *허용* 목록(`--tools ""`)을 쓰고 실행 전마다 격리를 검증합니다. 먼저 로컬 판정기가 치환으로 질문 주제 자체가 가려졌는지 확인해 그렇다면 전송을 보류합니다(“`org-002`의 장단점”은 완벽히 익명화됐지만 답할 수 없음, `force: true`으로 재정의). [docs/escalation.md](../../escalation.md) 참조
 - **익명화 게이트웨이**(선택 사항) — 프롬프트가 Claude나 Codex에 도달하기 전에 조직 식별 용어를 일관된 별칭으로 바꾸고 답에서 복원합니다. 로컬 모델이 치환 누락을 검사해 발견하면 기본으로 전송을 차단합니다. `CCDB_ANONYMIZE_POLICY=adopt`는 대신 보고된 용어의 별칭을 매핑 테이블에 만들어 전송하므로 새 고객 이름 때문에 사람이 규칙 파일을 수정할 때까지 명령이 멈추지 않습니다. 규칙 파일 작성 전까지 꺼져 있습니다. [docs/anonymization.md](../../anonymization.md) 참조
+- **익명화된 대화**(선택 사항) — 로컬 릴레이가 파일, 명령 출력, 도구 인수를 포함해 Claude Code가 보내는 모든 내용의 이름을 바꾸고 답변에서 복원합니다. `ccdb anonymize install` 후 CPU에서 이름을 찾으며, 보호할 수 없는 것은 거부합니다. Console에서 컨텍스트나 프로젝트별로 켜거나 `/anonymize on`으로 대화 하나에만 켤 수 있습니다. [docs/anonymize-contexts.md](../../anonymize-contexts.md) 및 [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation) 참조
 
 ---
 

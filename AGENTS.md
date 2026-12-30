@@ -69,6 +69,8 @@ Verify standalone use, opt-in integration and upgrade behavior. Distinguish a qu
 
 20. **The relay's secrets are kept from the agent by uid, not by a list** (`claude_code_core/execution/agent_user.py`): removing variables from the child environment cannot hide the relay's start-up environment (`/proc/<relay>/environ`, `/proc/1/environ` in a container) or the relay user's credential files from a process with the same uid. `CCDB_AGENT_USER` (off by default) makes `prepare_launch()` filter the environment to an allowlist and set the agent's `HOME` *before* the execution mode runs, then wrap the result in `setpriv` (own uid/gid, no groups, no inheritable caps, `no_new_privs`) *after* it, so it composes with every mode instead of being one. A container runtime is not wrapped (the container gets `--user` instead); ssh is not wrapped. It fails closed: a bad value refuses every turn, and a per-spawn probe run *as the agent* refuses a layout it could see through (relay home enterable, unwritable working directory, CLI under the relay's home). `tests/test_secret_isolation_e2e.py` proves it as root in CI, with a control run that must see the secrets. git push on the agent's behalf (`POST /api/git/push`, `claude_code_core/git_push.py`) never runs git as the relay inside the agent's repository: the branch is bundled *as the agent*, fetched into a relay-owned mirror with fsck, and pushed from there without force to an allowlisted remote. See `docs/secret-isolation.md` and ADR-0031.
 
+21. **Whole conversations are anonymized on the API path, or not at all** (`claude_code_core/privacy/session.py`, ADR-0055): `runner.anonymize` puts a loopback relay between Claude Code and its endpoint, so files, command output and tool arguments are covered, not only the prompt. Every runner has the switch, and one that cannot honour it refuses the turn (`anonymization_refusal`): a new backend must do the same. Text already sent is sent again byte for byte, even when a name in it is found later; "fixing" that breaks the prompt cache and signed reasoning and protects nothing. Any new way for a CLI to reach a model or the network has to be closed or refused in `session.py` and listed in `docs/anonymization.md`.
+
 ### Why REST API over stdout markers for Claude→ccdb communication
 
 Alternative considered: Claude embeds `<!-- ccdb:schedule {...} -->` in response text; ccdb parses stdout.
@@ -261,6 +263,7 @@ disagrees with the cell.
 claude_discord/          # Installable Python package
   __init__.py            # Public API exports
   cli.py                 # CLI entry point (ccdb setup/start commands)
+  listening.py           # Opens a listening port; names the port and the setting when it is taken
   main.py                # Standalone entry point (setup_bridge + custom cog loader)
   setup.py               # setup_bridge() — one-call Cog wiring
   cog_loader.py          # Dynamic custom Cog loader (CUSTOM_COGS_DIR / --cogs-dir)
@@ -374,6 +377,24 @@ Teams or CLI frontend gets it for free):
   audit.py               # JSONL trail of what actually left the machine
   gateway.py             # Policy (block/warn/off) + process-wide accessor
   backend.py             # AnonymizingBackend — SessionBackend decorator
+```
+
+The same package anonymizes whole conversations on the API path (ADR-0055):
+
+```
+  session.py             # Entry points: anonymization_availability(), anonymized_launch()
+  relay.py               # Loopback relay between the CLI and the model endpoint. Fails closed
+  anthropic_messages.py  # The Messages format: which parts are text, restoring streams
+  conversation.py        # What was sent stays as sent; what was read is not read again
+  names.py               # Alias table of one namespace (customer): find, replace, restore
+  terms.py               # From a detector's report to the terms worth hiding; fixed forms
+  public_terms.py        # Product names and ordinary words that hide nobody (vocabulary/)
+  chunks.py              # Cuts text by content, so an edit re-reads little
+  detector.py            # Detector protocol, the CPU worker's client, the second stage
+  detector_worker.py     # Runs in the detector's own venv. Imports nothing from here
+  detector_setup.py      # `ccdb anonymize install`; every file pinned (requirements/)
+  session_config.py      # CCDB_ANONYMIZE_* for this mode, pinned model revisions
+  cli_settings.py        # Claude settings files that could lead around the relay
 ```
 
 ### Adding a New Cog

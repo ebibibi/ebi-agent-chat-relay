@@ -35,7 +35,8 @@ concurrency:
 
 jobs:
   version-bump:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: read

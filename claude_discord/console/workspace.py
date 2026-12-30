@@ -6,12 +6,18 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 import threading
 import time
+from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
+
+from . import milestone_table
+from .vault import move_dates
 
 MAX_DOCUMENT_BYTES = 2_000_000
 # How long a parsed entry is reused at most, even when its file looks unchanged.
@@ -38,7 +44,6 @@ _DUE = re.compile(
     r"📅\s*(\d{4}-\d{2}-\d{2})|期限[:：\s]*\**(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})/(\d{1,2}))\**"
 )
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-_MILESTONES = "マイルストーン"
 
 
 def due_on(text: str, today: date) -> date | None:
@@ -121,13 +126,12 @@ def _milestones(content: str) -> list[dict[str, Any]]:
     row's due date is edited here, not on its next action.
     """
     found = []
-    inside = False
-    for number, line in enumerate(content.splitlines(), 1):
-        if line.startswith("## "):
-            inside = line[3:].strip() == _MILESTONES
+    lines = content.splitlines()
+    for row in milestone_table.rows(content):
+        line = lines[row.line - 1]
+        if "⬜" not in line and "🟡" not in line:
             continue
-        if not inside or ("⬜" not in line and "🟡" not in line):
-            continue
+        # The first date of the line is the one change_due() replaces.
         match = _ISO_DATE.search(line)
         if match is None:
             continue
@@ -135,8 +139,7 @@ def _milestones(content: str) -> list[dict[str, Any]]:
             when = date.fromisoformat(match[0])
         except ValueError:
             continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        found.append({"line": number, "name": cells[0] or match[0], "date": when.isoformat()})
+        found.append({"line": row.line, "name": row.name, "date": when.isoformat()})
     return found
 
 
@@ -173,13 +176,67 @@ def _copy_entry(entry: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _fingerprint(file: Path) -> tuple[int, int, int]:
+@dataclass(frozen=True)
+class _Folder:
+    """What the walk needs to know about one directory."""
+
+    fingerprint: tuple[int, int, int]
+    expires: float
+    #: Folders to visit, sorted.
+    dirs: tuple[str, ...] = ()
+    #: The file with this entry's tasks; None when the folder is no entry.
+    tasks: str | None = None
+
+
+def _folder(directory: str, held: _Folder | None) -> _Folder:
+    """List *directory*, unless it is the one listed before.
+
+    Adding, removing or replacing anything in a directory moves its own modification time,
+    so one ``stat`` answers for the listing. The short lifetime bounds a change that falls
+    into the same clock tick as the listing.
+    """
+    fingerprint, now = _fingerprint(directory), time.monotonic()
+    if held is not None and held.fingerprint == fingerprint and held.expires > now:
+        return held
+    dirs, files = [], set()
+    try:
+        with os.scandir(directory) as found:
+            for entry in found:
+                if not entry.is_dir():
+                    files.add(entry.name)
+                elif not entry.name.startswith((".", "_")) and not entry.is_symlink():
+                    dirs.append(entry.name)
+    except OSError:
+        return _Folder(fingerprint, 0.0)  # skipped this time, tried again on the next walk
+    tasks = "status.md" if "status.md" in files else None
+    if tasks is None and "AGENTS.md" in files:
+        tasks = "single-actions.md"
+    return _Folder(fingerprint, now + ENTRY_CACHE_SECONDS, tuple(sorted(dirs)), tasks)
+
+
+def _modified(file: str) -> float | None:
+    """When *file* last changed; None when it is not a regular file of its own."""
+    try:
+        found = os.lstat(file)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    return found.st_mtime if stat.S_ISREG(found.st_mode) else None
+
+
+def _record(entry: dict[str, Any], stamps: list[float]) -> dict[str, Any]:
+    updated = (
+        datetime.fromtimestamp(max(stamps), UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if stamps else None
+    )
+    return {"tasks": entry["tasks"], "updated_at": updated}
+
+
+def _fingerprint(file: str | Path) -> tuple[int, int, int]:
     """What changes when *file* is edited or replaced; zeros when it does not exist."""
     try:
-        stat = file.stat()
+        found = os.stat(file)
     except (FileNotFoundError, NotADirectoryError):
         return (0, 0, 0)
-    return (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    return (found.st_mtime_ns, found.st_size, found.st_ino)
 
 
 def _revision(content: str) -> str:
@@ -274,38 +331,90 @@ def _log_tail(content: str, limit: int = MAX_CONTEXT_CHARS) -> str:
     return (text[fitting[0] :] if fitting else "…" + text[-limit:]).strip()
 
 
+def _configured_folder() -> tuple[str | None, str]:
+    """The configured notes folder and where it is set; raises when a file is unreadable."""
+    for name in ("EBI_WORKSPACE_NOTES_FOLDER", "CLAUDE_WORKSPACE_NOTES_FOLDER"):
+        if os.environ.get(name):
+            return os.environ[name], name
+    config = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+    file = config / "ebi-workspace" / "notes-folder"
+    settings = Path.home() / ".claude" / "settings.local.json"
+    source = file
+    try:
+        if file.is_file():
+            value = file.read_text(encoding="utf-8").splitlines()[0].strip()
+            if value:
+                return value, str(file)
+        source = settings
+        if settings.is_file():
+            env = json.loads(settings.read_text(encoding="utf-8")).get("env", {})
+            value = env.get("EBI_WORKSPACE_NOTES_FOLDER") or env.get(
+                "CLAUDE_WORKSPACE_NOTES_FOLDER"
+            )
+            if isinstance(value, str) and value:
+                return value, str(settings)
+    except (OSError, ValueError, IndexError, TypeError, AttributeError) as exc:
+        raise WorkspaceError(str(source)) from exc
+    return None, ""
+
+
+def _folder_problem(path: Path) -> str | None:
+    """Why *path* cannot be used as a Workspace, or None when it can."""
+    if not path.is_absolute():
+        return "not_absolute"
+    try:
+        if not path.is_dir():
+            return "missing_folder"
+        return None if (path / "02_Contexts").is_dir() else "not_a_workspace"
+    except OSError:
+        return "unreadable"
+
+
 class Workspace:
     def __init__(self, root: Path | None) -> None:
         self.root = root.resolve() if root and (root / "02_Contexts").is_dir() else None
+        #: Why discovery found no usable folder: ``reason``, and where to look.
+        self.problem: dict[str, str] | None = None
         self._lock = threading.RLock()
         # path -> (file fingerprint, expires at, parsed entry); see _cached_entry.
         self._entries: dict[str, tuple[tuple[int, int, int], float, dict[str, Any]]] = {}
         # path -> (overview.md fingerprint, expires at, repository); see _repository.
         self._repositories: dict[str, tuple[tuple[int, int, int], float, Path | None]] = {}
+        # directory -> what it holds, reused while the directory is unchanged; see _folder.
+        self._folders: dict[str, _Folder] = {}
 
     @classmethod
     def discover(cls) -> Workspace:
         """Use shared configuration, never a guessed default vault or plugin cache."""
-        value = os.environ.get("EBI_WORKSPACE_NOTES_FOLDER") or os.environ.get(
-            "CLAUDE_WORKSPACE_NOTES_FOLDER"
-        )
-        config = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
         try:
-            if not value:
-                file = config / "ebi-workspace" / "notes-folder"
-                if file.is_file():
-                    value = file.read_text(encoding="utf-8").splitlines()[0].strip()
-            if not value:
-                settings = Path.home() / ".claude" / "settings.local.json"
-                if settings.is_file():
-                    env = json.loads(settings.read_text(encoding="utf-8")).get("env", {})
-                    value = env.get("EBI_WORKSPACE_NOTES_FOLDER") or env.get(
-                        "CLAUDE_WORKSPACE_NOTES_FOLDER"
-                    )
-            path = Path(value).expanduser() if isinstance(value, str) and value else None
-            return cls(path if path and path.is_absolute() else None)
-        except (OSError, ValueError, IndexError, TypeError):
-            return cls(None)
+            value, source = _configured_folder()
+        except WorkspaceError as exc:
+            return cls._unusable(reason="unreadable", source=str(exc))
+        if value is None:
+            return cls._unusable(reason="not_configured")
+        path = Path(value).expanduser()
+        reason = _folder_problem(path)
+        if reason is not None:
+            return cls._unusable(reason=reason, source=source, folder=str(path))
+        return cls(path)
+
+    @classmethod
+    def _unusable(cls, **problem: str) -> Workspace:
+        workspace = cls(None)
+        workspace.problem = problem
+        return workspace
+
+    def reconnect(self) -> bool:
+        """Look for the folder again unless connected; whether there is one now.
+
+        Changes this object rather than replacing it, because other parts hold it.
+        """
+        with self._lock:
+            if self.root is None:
+                found = Workspace.discover()
+                self.problem = found.problem
+                self.root = found.root
+            return self.root is not None
 
     def _directory(self, path: str) -> Path:
         if self.root is None:
@@ -355,26 +464,44 @@ class Workspace:
     def snapshot(self) -> dict[str, Any]:
         if self.root is None:
             return {"available": False, "entries": []}
-        entries = []
-        base = self.root / "02_Contexts"
-        for directory, dirs, files in os.walk(base, followlinks=False):
-            dirs[:] = sorted(
-                d
-                for d in dirs
-                if not d.startswith((".", "_")) and not (Path(directory) / d).is_symlink()
-            )
-            if Path(directory) == base or not {"status.md", "AGENTS.md"}.intersection(files):
+        entries = [entry for entry, _ in self._walk(self.root)]
+        return {"available": True, "name": self.root.name, "entries": entries}
+
+    def state(self) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+        """The entries and their :meth:`records`, from one pass over the folders."""
+        if self.root is None:
+            return [], {}
+        entries, records = [], {}
+        for entry, directory in self._walk(self.root):
+            entries.append(entry)
+            stamps = [_modified(f"{directory}/{name}") for name in (entry["file"], "log.md")]
+            records[entry["path"]] = _record(entry, [s for s in stamps if s is not None])
+        return entries, records
+
+    def _walk(self, root: Path) -> Iterator[tuple[dict[str, Any], str]]:
+        """Each readable entry with its directory, in path order.
+
+        Every board refresh comes through here, so it works on strings: building a ``Path``
+        for each of the hundreds of folders cost more than reading them.
+        """
+        base = f"{root}/02_Contexts"
+        before, now = self._folders, {}
+        waiting = [base]
+        while waiting:
+            directory = waiting.pop()
+            folder = now[directory] = _folder(directory, before.get(directory))
+            waiting.extend(f"{directory}/{d}" for d in reversed(folder.dirs))
+            if directory == base or folder.tasks is None:
                 continue
-            path = Path(directory).relative_to(base).as_posix()
-            name = "status.md" if "status.md" in files else "single-actions.md"
+            path, name = directory[len(base) + 1 :], folder.tasks
             try:
-                entries.append(self._cached_entry(path, Path(directory) / name))
+                yield self._cached_entry(path, f"{directory}/{name}"), directory
             except (WorkspaceError, OSError, UnicodeError):
                 # One unreadable entry must not expose its target or hide the others.
                 continue
-        return {"available": True, "name": self.root.name, "entries": entries}
+        self._folders = now
 
-    def _cached_entry(self, path: str, file: Path) -> dict[str, Any]:
+    def _cached_entry(self, path: str, file: str) -> dict[str, Any]:
         """``entry(path)``, reused while its file is unchanged and for at most a minute.
 
         The board reads the snapshot on every poll; parsing every project's Markdown each
@@ -500,12 +627,7 @@ class Workspace:
         directory = self._directory(path)
         entry = self.entry(path)
         today = datetime.now().astimezone().date().isoformat()
-        content = re.sub(r"(?m)^(最終更新:\s*\**)[0-9-]{10}", rf"\g<1>{today}", content)
-        if content.startswith("---\n"):
-            end = content.find("\n---", 4)
-            if end >= 0:
-                front = re.sub(r"(?m)^updated:.*$", f"updated: {today}", content[:end])
-                content = front + content[end:]
+        content = move_dates(content, today)
         self._check_records(path)
         self._save(directory / entry["file"], content, revision)
         self._record(path, action)
@@ -689,11 +811,8 @@ class Workspace:
         ``overview.md`` each time cost more than the rest of the binding. The answer is
         reused while the file is unchanged, for at most ``ENTRY_CACHE_SECONDS``.
         """
-        try:
-            file = self._directory(path) / "overview.md"
-        except (WorkspaceError, OSError):
-            return None
-        fingerprint = _fingerprint(file)
+        # Only looked at here; _read_repository checks the path before it reads the file.
+        fingerprint = _fingerprint(f"{self.root}/02_Contexts/{path}/overview.md")
         now = time.monotonic()
         with self._lock:
             cached = self._repositories.get(path)
@@ -815,12 +934,7 @@ class Workspace:
                 ]
             except (WorkspaceError, OSError):
                 continue
-            updated = (
-                datetime.fromtimestamp(max(stamps), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-                if stamps
-                else None
-            )
-            out[entry["path"]] = {"tasks": entry["tasks"], "updated_at": updated}
+            out[entry["path"]] = _record(entry, stamps)
         return out
 
     def prompt(self, path: str, text: str) -> str:

@@ -48,7 +48,7 @@ for (const target of ['#list .stop', '#d-head .stop', '.live-stop']) {
     // A failed request makes all entry points retryable and reports the error.
     await stopRoute.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"Stop failed"}' });
     await page.waitForFunction(() => [...document.querySelectorAll('.stop, .live-stop')].every(b => !b.disabled));
-    assert.match(await page.locator('.toast').last().textContent(), /Stop failed/);
+    assert.match(await page.locator('.press-status .press-fail').textContent(), /Stop failed/);
     await page.locator(target).click();
     await assertStopping();
     await page.waitForFunction(() => true);

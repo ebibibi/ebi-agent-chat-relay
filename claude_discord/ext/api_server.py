@@ -39,13 +39,15 @@ from aiohttp import web
 from claude_code_core.thread_search import run_thread_search
 from claude_code_core.transcript_search import default_transcripts_root
 
-from .. import question_nudge
+from .. import anonymize_policy, question_nudge
 from ..automation_ai import AutomationAIPolicy, entry_ai, valid_job_id
 from ..automation_routes import ControlPlaneRoutes
 from ..backend_settings import ALL_BACKENDS
 from ..decision_accept import Fallback, built_card
-from ..decision_request import BARE_MARK_NOTE, NO_CARD_WARNING
+from ..decision_request import BARE_MARK_NOTE, NO_CARD_WARNING, WAITING_ON_PROBE_NOTE
 from ..discord_ui.file_sender import send_file_blobs
+from ..goal_session import SPAWN_REFUSAL, is_session
+from ..listening import start_listener
 from ..lounge import length_hint
 from ..notice_kinds import Notice, NoticeError, parse_notice
 from ..relay import MODE_INTERRUPT, MODE_QUEUE, VALID_MODES, RelayGuard, build_relay_prompt
@@ -431,6 +433,7 @@ class ApiServer:
         self.max_body_bytes = max_body_bytes or _DEFAULT_MAX_BODY_BYTES
         self.working_dir = working_dir
         self.task_repo = task_repo
+        self._task_create_lock = asyncio.Lock()
         self.lounge_repo = lounge_repo
         self.resume_repo = resume_repo
         self.session_repo = session_repo
@@ -756,8 +759,9 @@ class ApiServer:
         """Start the API server."""
         self._runner = web.AppRunner(self.app, shutdown_timeout=STOP_GRACE_SECONDS)
         await self._runner.setup()
-        site = web.TCPSite(self._runner, self.host, self.port, reuse_address=True)
-        await site.start()
+        await start_listener(
+            self._runner, self.host, self.port, name="the REST API", setting="API_PORT"
+        )
         logger.info("REST API started: http://%s:%d", self.host, self.port)
         await self._start_external_listener()
         # Ebi AI Console: its own listener, off unless CCDB_CONSOLE_PORT is set.
@@ -788,10 +792,13 @@ class ApiServer:
             return
         self._ext_runner = web.AppRunner(self.external_app, shutdown_timeout=STOP_GRACE_SECONDS)
         await self._ext_runner.setup()
-        ext_site = web.TCPSite(
-            self._ext_runner, self.ingest_host, self.ingest_port, reuse_address=True
+        await start_listener(
+            self._ext_runner,
+            self.ingest_host,
+            self.ingest_port,
+            name="the external ingest API",
+            setting="CCDB_INGEST_PORT",
         )
-        await ext_site.start()
         logger.info(
             "External ingest API started: http://%s:%d (ingest-only, token-gated)",
             self.ingest_host,
@@ -1234,6 +1241,8 @@ class ApiServer:
                 instead of creating a new one.
             one_shot: (optional, default false) If true, auto-disable after
                 a single execution.
+            anonymize: (optional, default false) If true, the task's conversations are
+                anonymized (ADR-0056). Leaving it out never turns the mode off.
             backend: (optional) Pin the task to one backend — one of
                 ``claude``, ``codex``, ``local``, ``agui``, ``pi``. Omit it and
                 the task keeps following whatever backend is active for its
@@ -1266,6 +1275,9 @@ class ApiServer:
                 thread_id = int(raw_thread_id)
 
         one_shot = bool(data.get("one_shot", False))
+        # "true" as text must not quietly mean off.
+        if not isinstance(data.get("anonymize", False), bool):
+            return web.json_response({"error": "anonymize must be a boolean"}, status=400)
 
         raw_backend = data.get("backend")
         backend = None if raw_backend is None else str(raw_backend)
@@ -1289,26 +1301,39 @@ class ApiServer:
         except (TypeError, ValueError):
             return web.json_response({"error": "interval_seconds must be an integer"}, status=400)
 
-        try:
-            task_id = await self.task_repo.create(
-                name=str(data["name"]),
-                prompt=str(data["prompt"]),
-                interval_seconds=interval_seconds,
-                channel_id=channel_id,
-                working_dir=data.get("working_dir"),
-                run_immediately=bool(data.get("run_immediately", True)),
-                anchor_hour=anchor_hour,
-                anchor_minute=anchor_minute,
-                thread_id=thread_id,
-                one_shot=one_shot,
-                backend=backend,
-                model=model,
-            )
-        except Exception as exc:
-            # Most likely a UNIQUE constraint violation on name
-            logger.warning("Failed to create task: %s", exc)
-            return web.json_response({"error": "Task name already exists"}, status=409)
+        # Stored before the task exists: it may run the moment it does.
+        # One at a time: a refused second task of this name must not take back the first's setting.
+        async with self._task_create_lock:
+            name = str(data["name"])
+            policy = anonymize_policy.current()
+            protect = data.get("anonymize") is True
+            had = policy is not None and await policy.task_on(name)
+            if policy is not None and protect:
+                await policy.set_task(name, True)
+            try:
+                task_id = await self.task_repo.create(
+                    name=name,
+                    prompt=str(data["prompt"]),
+                    interval_seconds=interval_seconds,
+                    channel_id=channel_id,
+                    working_dir=data.get("working_dir"),
+                    run_immediately=bool(data.get("run_immediately", True)),
+                    anchor_hour=anchor_hour,
+                    anchor_minute=anchor_minute,
+                    thread_id=thread_id,
+                    one_shot=one_shot,
+                    backend=backend,
+                    model=model,
+                )
+            except Exception as exc:
+                # Most likely a UNIQUE constraint violation on name
+                logger.warning("Failed to create task: %s", exc)
+                if policy is not None and protect and not had:
+                    await policy.set_task(name, False)
+                return web.json_response({"error": "Task name already exists"}, status=409)
 
+            if policy is not None and not protect:
+                await policy.set_task(name, False)  # a deleted task of this name may have had it
         logger.info("Task registered via API: id=%d, name=%s", task_id, _sanitize_log(data["name"]))
         return web.json_response({"status": "created", "id": task_id}, status=201)
 
@@ -1670,6 +1695,8 @@ class ApiServer:
     ) -> web.Response:
         if prompt is None:
             prompt = build_relay_prompt(text=text, from_thread=from_thread, hop=hop)
+        # The message carries the sender's text, so an anonymized sender's value comes along.
+        await anonymize_policy.carry(from_thread, thread_id)
 
         # A Console or Teams conversation shares the thread-key space but has no
         # Discord channel behind it: looking one up would fail with "Unknown Channel".
@@ -2492,7 +2519,15 @@ class ApiServer:
         )
         spec = read.spec
         built = False
-        if read.bare and outcome in OUTCOME_KINDS and not await self.open_card_titles(thread_id):
+        cardless = (
+            read.bare and outcome in OUTCOME_KINDS and not await self.open_card_titles(thread_id)
+        )
+        if cardless and outcome == OUTCOME_WAITING and await self._has_active_wait(thread_id):
+            # The next move is the probe's, not the person's: a card here would ask nothing.
+            logger.info("bare waiting mark of thread %d skipped: a wait is active", thread_id)
+            question_nudge.note_withheld(thread_id)
+            return web.json_response({"status": "skipped", "warning": WAITING_ON_PROBE_NOTE})
+        if cardless:
             # A bare ❓/📋/👀 on a thread with no open card leaves the person nothing to
             # answer: the relay writes the card the agent did not (#1946).
             spec = built_card(OUTCOME_KINDS[outcome], fallback)
@@ -2524,6 +2559,16 @@ class ApiServer:
             return response
         body = json.loads(cast(bytes, response.body))
         return web.json_response({**body, **extra}, status=response.status)
+
+    async def _has_active_wait(self, thread_id: int) -> bool:
+        """Whether a registered wait will resume *thread_id*. Unreadable counts as no."""
+        if self.wait_repo is None:
+            return False
+        try:
+            return thread_id in await self.wait_repo.active_thread_ids()
+        except Exception:
+            logger.exception("waits of thread %d could not be read", thread_id)
+            return False
 
     async def _card_fallback(self, thread_id: int) -> Fallback:
         """The thread's name and the agent's last words, for a card the agent did not write."""
@@ -2755,6 +2800,8 @@ class ApiServer:
         if notify_opt_in and parent_thread_id is None:
             return web.json_response({"error": "notify_parent needs parent_thread_id"}, status=400)
         if parent_thread_id is not None:
+            if await self._is_goal_session(parent_thread_id):
+                return web.json_response({"error": SPAWN_REFUSAL}, status=409)
             gate = await self._parent_mode_gate(parent_thread_id)
             if gate is not None and gate.refusal is not None:
                 return web.json_response(
@@ -2983,6 +3030,17 @@ class ApiServer:
 
     def _backend_settings(self) -> Any:
         return getattr(self.components, "backend_settings", None)
+
+    async def _is_goal_session(self, thread_id: int) -> bool:
+        """Whether *thread_id* is a goal session, which starts no other work (#2517)."""
+        settings_owner = self._backend_settings()
+        if settings_owner is None:
+            return False
+        try:
+            return await is_session(settings_owner.repo, thread_id)
+        except Exception:
+            logger.warning("Goal session check failed for thread %s", thread_id, exc_info=True)
+            return False
 
     async def _parent_mode_gate(self, parent_thread_id: int) -> Any:
         """Parent mode's verdict on a spawn from *parent_thread_id* (#1489).

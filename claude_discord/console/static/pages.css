@@ -57,7 +57,7 @@
 .page-row.is-open:not(.is-auto) .page-row-status { color:inherit; }
 .page-row-result { font-size:13px; }
 .page-row-actions { margin-top:6px; padding-left:calc(1.4em + 8px); }
-.page-row.faded { opacity:.55; }
+.page-row.faded { color: var(--dim); }
 .page-row-detail { margin-top:6px; padding-left:calc(1.4em + 8px); }
 .page-row-detail > summary { display:flex; gap:10px; align-items:baseline; cursor:pointer; font-size:13px; color:var(--dim); }
 .page-row-detail > .page-item-body { margin-top:6px; }
@@ -101,8 +101,8 @@
 
 /* Development preview (devpreview.js, #1895): opt-in features, marked so nobody mistakes them for finished ones. */
 .nav-devpreview-btn { border:1px dashed #d97706 !important; border-radius:8px; }
-.dp-badge { flex:none; display:inline-block; padding:1px 8px; border-radius:999px; background:#d97706; color:#fff; font-size:11px; font-weight:700; letter-spacing:.02em; white-space:nowrap; }
+.dp-badge { flex:none; display:inline-block; padding:1px 8px; border-radius:999px; background:var(--me); color:var(--bg); font-size:11px; font-weight:700; letter-spacing:.02em; white-space:nowrap; }
 .dp-warn { display:flex; gap:8px; align-items:flex-start; margin:12px 0 4px; padding:10px 12px; border:2px dashed #d97706; border-radius:10px; background:rgba(217,119,6,.10); font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
 .dp-row { border:2px solid rgba(217,119,6,.55); border-radius:10px; padding:12px; margin-top:10px; }
 .dp-writes { margin-top:6px; }
-.dp-note { color:#b45309; font-weight:600; }
+.dp-note { color:var(--me); font-weight:600; }

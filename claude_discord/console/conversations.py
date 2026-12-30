@@ -18,6 +18,7 @@ from typing import Any
 import aiosqlite
 
 from claude_code_core import sqlite_pool
+from claude_code_core.row_cache import RowCache
 
 from ..timestamps import now_timestamp
 
@@ -93,6 +94,7 @@ class ConversationRepository:
 
     def __init__(self, db_path: str) -> None:
         self._db_path = db_path
+        self._rows = RowCache[Conversation]("thread_key", row_to_conversation)
 
     @property
     def db_path(self) -> str:
@@ -141,7 +143,7 @@ class ConversationRepository:
 
     async def list_all(self) -> list[Conversation]:
         rows = await sqlite_pool.fetch_rows(self._db_path, "SELECT * FROM console_conversations")
-        return [row_to_conversation(r) for r in rows]
+        return list(self._rows.objects(rows).values())
 
     async def set_name(self, thread_key: int, name: str) -> None:
         async with sqlite_pool.write(self._db_path) as db:
@@ -214,6 +216,15 @@ class ConversationRepository:
                 for key, author, is_bot, text in rows:
                     out.setdefault(int(key), []).append((str(author), bool(is_bot), str(text)))
         return out
+
+    async def beginning(self, thread_key: int, limit: int) -> list[ConsoleMessage]:
+        """The first *limit* messages, oldest first (ordered like :meth:`history`)."""
+        rows = await sqlite_pool.fetch_rows(
+            self._db_path,
+            "SELECT * FROM console_messages WHERE thread_key = ? ORDER BY created_at, id LIMIT ?",
+            (thread_key, limit),
+        )
+        return [_to_message(r) for r in rows]
 
     async def history(self, thread_key: int, limit: int) -> list[ConsoleMessage]:
         """The latest *limit* messages, oldest first."""
