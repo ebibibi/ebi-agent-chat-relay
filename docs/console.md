@@ -117,13 +117,16 @@ AI details (below) are folded or open.
 
 Open **Settings** at the bottom of the menu and choose **List updates: on** to keep incoming
 changes from reordering the list. It then reads **List updates: paused**, and the Settings entry
-shows ⏸ while it is folded. It also shows 🧪 while a development preview is on. A notice above the list tells you when changes are waiting.
+shows ⏸ while it is folded. A notice above the list tells you when changes are waiting.
 
 - The open conversation still receives messages.
 - This tab's chimes and desktop notifications for new work wait until the list refreshes.
 - Your own edits and changes of view can refresh the list. It stays paused afterwards.
 - Choosing it again fetches the current list immediately.
 - Pausing is off by default, affects only this tab and ends on reload.
+
+**🧪 Development preview** is under **⚙️ Settings** in the menu; while any preview is on, the
+Settings entry shows **🧪 On** even when it is folded.
 
 ### Kanban layout (development preview)
 

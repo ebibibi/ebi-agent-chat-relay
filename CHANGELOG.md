@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shortcuts; switches, development preview and social destinations; passkeys; and
   About last. The ▸ beside Settings is larger so it reads on a phone. It is closed
   by default and remembered per browser. **List updates** now says its state (**on** / **paused**),
-  and a folded Settings entry shows ⏸ while the list is paused and 🧪 while a development preview
+  and a folded Settings entry shows ⏸ while the list is paused and 🧪 On while a development preview
   is on. Contributed by @hanaseleb (#2727, #2704).
 - **Pause list updates**, in the Console's menu, keeps the list from reordering while you
   read it. A notice says when changes are waiting, and the open conversation still receives messages.

@@ -94,7 +94,7 @@ question first: **"what do I do now?"**
 - **Workspace goals** — Enter a request in the same box you use in Focus. Select a goal to link
   the task to it. Check **AI starts right away** to start work on submission, or leave
   it unchecked to save a to-do.
-  Choose **Social destinations** in the sidebar or with the gear next to **Post to social networks**.
+  Choose **Social destinations** under **⚙️ Settings** in the sidebar or with the gear next to **Post to social networks**.
   For each network, choose one language or two in one post (such as **English → Japanese**),
   and add your own instructions with ✏️. The Console remembers the settings on every device.
   Check the box for one request and confirm the original text, attachment count,
