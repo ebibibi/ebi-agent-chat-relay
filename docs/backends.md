@@ -49,7 +49,7 @@ its own model and reasoning setting.
 
 ## Manager and child AI in Console
 
-The sidebar's **Default** picker selects the AI for new conversations. **Default child AI**
+The **Default** picker under **⚙️ Settings** in the sidebar selects the AI for new conversations. **Default child AI**
 selects a separate backend, model and effort for delegated child threads. Both preferences
 persist across restarts.
 
