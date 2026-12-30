@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **On a phone, a decision card's answer field stays in sight with the keyboard up.** The thread's
+  head, family list, notes and composer filled the visible height, so the conversation and the
+  card's field in it shrank to nothing. They now step aside while the field is typed in, and the
+  card's own buttons keep the focus so a tap lands. Contributed by @hanaseleb (#2730).
 - **The Console bearer token no longer reaches the agents.** A relay with `CCDB_CONSOLE_TOKEN` set
   passed it on in the environment of every CLI it started, so an agent could act in the Console as
   a signed-in person. It is now removed like the relay's other credentials.
