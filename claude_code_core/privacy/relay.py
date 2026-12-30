@@ -24,6 +24,7 @@ from .anthropic_messages import (
     StreamRestorer,
     restore_message,
 )
+from .codex_responses import Events, Responses
 from .conversation import Conversation
 from .detector import DetectorError
 
@@ -79,6 +80,7 @@ class AnonymizingRelay:
 
     conversation: Conversation
     upstream: str
+    codex_key: str | None = field(default=None, repr=False, kw_only=True)
     on_request: Callable[[RelayStats], None] = lambda _stats: None
     stats: RelayStats = field(default_factory=RelayStats)
     #: Why the relay stopped a request, for the caller to show.
@@ -103,7 +105,7 @@ class AnonymizingRelay:
             timeout=ClientTimeout(
                 total=None, sock_connect=_CONNECT_SECONDS, sock_read=_READ_SECONDS
             ),
-            trust_env=True,
+            trust_env=self.codex_key is None,
             auto_decompress=False,
         )
         self._runner = web.AppRunner(
@@ -140,7 +142,8 @@ class AnonymizingRelay:
         if not secrets.compare_digest(path[: len(prefix)].encode(), prefix.encode()):
             return web.Response(status=404)
         path = path[len(prefix) :]
-        target = next((known for known in _FORWARDED_PATHS if known == path), None)
+        paths = ("/responses",) if self.codex_key else _FORWARDED_PATHS
+        target = next((known for known in paths if known == path), None)
         if request.method != "POST" or target is None:
             # Start-up probes and discovery. The CLI works without an answer.
             return web.Response(status=404)
@@ -169,7 +172,9 @@ class AnonymizingRelay:
             raise _StoppedError("its body is not JSON") from exc
         if not isinstance(body, dict):
             raise _StoppedError("its body has an unknown shape")
-        rewriter = RequestRewriter(self.conversation)
+        rewriter = (
+            Responses(self.conversation) if self.codex_key else RequestRewriter(self.conversation)
+        )
         names = self.conversation.names
         known = names.version
         try:
@@ -205,17 +210,25 @@ class AnonymizingRelay:
 
         assert self._client is not None
         headers = [(k, v) for k, v in request.headers.items() if k.lower() not in _HOP_HEADERS]
+        if self.codex_key:
+            headers = [
+                ("Content-Type", "application/json"),
+                ("Authorization", f"Bearer {self.codex_key}"),
+                ("Accept", "text/event-stream"),
+            ]
         headers.append(("Accept-Encoding", "identity"))
         # Built from what is known here only: neither the request's path nor an
         # unknown query parameter goes out, since nothing has inspected them.
         url = self.upstream.rstrip("/") + path
-        if request.query.get("beta") == "true":
+        if not self.codex_key and request.query.get("beta") == "true":
             url += "?beta=true"
         async with self._client.post(
             url, data=body, headers=headers, allow_redirects=False
         ) as answer:
             passed = [(k, v) for k, v in answer.headers.items() if k.lower() not in _HOP_HEADERS]
             is_stream = answer.content_type == "text/event-stream"
+            if self.codex_key and not is_stream and answer.status == 200:
+                return self._refuse("expected a Codex event stream")
             if not is_stream:
                 content = await answer.read()
                 if answer.status == 200 and path == _MESSAGES:
@@ -227,8 +240,11 @@ class AnonymizingRelay:
             response = web.StreamResponse(status=answer.status, headers=passed)
             await response.prepare(request)
             restorer = StreamRestorer(self.conversation)
+            events = Events(self.conversation) if self.codex_key else None
             async for frame in _frames(answer.content.iter_any()):
-                await response.write(_restored_frame(frame, restorer))
+                await response.write(
+                    events.frame(frame) if events else _restored_frame(frame, restorer)
+                )
             self.conversation.save()
             await response.write_eof()
             return response

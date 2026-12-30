@@ -23,7 +23,7 @@
 - **Mais do que a mensagem.** Os arquivos que o agente lê, a saída dos comandos e os argumentos das ferramentas também são cobertos. Seus arquivos, seus comandos e o Console mantêm os nomes reais.
 - **Na sua CPU.** Sem GPU e sem nenhum outro serviço. Instale o detector uma única vez com `ccdb anonymize install` (cerca de 3 GB).
 - **On, Off ou Inherit em cada contexto.** Você vê o estado e o motivo antes de enviar. Se não for possível executar a anonimização, nada é enviado. [Guia](../anonymize-contexts.md).
-- **Conheça os limites.** A detecção pode deixar passar nomes, então adicione ao dicionário os que você conhece. Imagens, arquivos PDF, busca na web, servidores MCP e outros backends não ficam disponíveis nessas conversas; o suporte ao Codex está previsto para a 6.2. [O que ela não protege](../anonymization.md#what-it-does-not-protect-1).
+- **Conheça os limites.** A detecção pode deixar passar nomes, então adicione ao dicionário os que você conhece. Imagens, arquivos PDF, busca na web, servidores MCP e outros backends não ficam disponíveis nessas conversas; o Codex exige uma chave de API dedicada com cobrança à parte. [O que ela não protege](../anonymization.md#what-it-does-not-protect-1).
 
 ## Novidades da [6.0](../releases/v6.0.0.md)
 

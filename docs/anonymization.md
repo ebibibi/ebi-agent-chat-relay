@@ -381,7 +381,7 @@ stopped, and the message says that names may have been sent.
 | Images and PDF files | Refused in a message. Read by the agent: the model gets a note instead |
 | Reasoning from before anonymization was on | Left out of the request |
 | Tools that run at the provider | The request is refused |
-| Codex, pi, Antigravity, AG-UI and local backends | The turn is refused |
+| pi, Antigravity, AG-UI and local backends | The turn is refused |
 | Container, `bwrap`, `native` and `ssh` execution, `CCDB_AGENT_USER` | The turn is refused |
 | Bedrock, Vertex, Foundry | The turn is refused |
 | Endpoint, proxy or telemetry set by managed or project settings | The turn is refused |
@@ -389,9 +389,17 @@ stopped, and the message says that names may have been sent.
 An endpoint in your own `~/.claude/settings.json` or in `ANTHROPIC_BASE_URL` is used, behind the
 relay, if it is reached over HTTPS or on this computer.
 
-**Codex.** codex-cli 0.180.0 did work with its endpoint replaced and a ChatGPT login. But its
-requests use another format, with the arguments of a tool as program text and with metadata of the
-turn in headers. The relay does not rewrite those, so Codex is refused rather than half covered.
+### Codex
+
+For text conversations with the default connection on the host, set
+`CCDB_ANONYMIZE_CODEX_API_KEY` on the relay only. This opts in to separately billed OpenAI
+API requests, independent of a ChatGPT login. Without this key the turn stops. Start a fresh
+conversation. Anonymous Codex uses its own local history and ignores user configuration.
+It uses `codex exec` (tested with 0.180.0), including when app-server is preferred.
+Project configuration, alternate accounts, images and unknown request formats are refused.
+The relay rebuilds Responses requests with fresh headers, omits opaque reasoning and metadata,
+and offers only command, stdin and patch tools. Commands themselves can still access the network.
+Use fictional data first. The detector can miss names. Add known terms to the dictionary.
 
 ## What it costs
 

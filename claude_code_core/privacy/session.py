@@ -26,6 +26,7 @@ from urllib.parse import urlparse
 
 from ..execution.config import HOST, ExecutionConfig
 from ..types import MessageType, StreamEvent
+from . import codex_responses
 from .audit import AuditLog
 from .cli_settings import CLOSED_PATHS, OTHER_PROVIDERS, effective_environment, routing_conflict
 from .config import PrivacyConfig
@@ -52,7 +53,7 @@ __all__ = [
 DEFAULT_UPSTREAM = "https://api.anthropic.com"
 #: A second stage may have to load its model first.
 _REVIEW_SECONDS = 120.0
-SUPPORTED_BACKENDS = ("claude",)
+SUPPORTED_BACKENDS = ("claude", "codex")
 
 #: Tools that reach the network from the provider's side or around the relay.
 BLOCKED_TOOLS = (
@@ -121,9 +122,15 @@ def _check(
             f"{where} is not supported together with anonymization.",
             "Run this conversation in the host execution environment.",
         )
-    if problem := _provider_problem(env):
+    if backend == "codex" and not os.environ.get(codex_responses.KEY, "").strip():
+        return _unavailable(
+            "codex_key_missing",
+            "Codex needs an API key for anonymous conversations.",
+            "Set CCDB_ANONYMIZE_CODEX_API_KEY on the relay.",
+        )
+    if backend == "claude" and (problem := _provider_problem(env)):
         return _unavailable("unsupported_provider", problem, "Use the Claude subscription or API.")
-    if problem := routing_conflict(env, cwd):
+    if backend == "claude" and (problem := routing_conflict(env, cwd)):
         return _unavailable("settings_conflict", problem, "Remove it there to use anonymization.")
     if importlib.util.find_spec("aiohttp") is None:
         return _unavailable(
@@ -358,7 +365,7 @@ async def anonymized_launch(
     ``conversation`` identifies the conversation across launches, so that a
     resumed one sends the same bytes again.
     """
-    seen = effective_environment(env, argv)
+    seen = dict(env) if backend == "codex" else effective_environment(env, argv)
     availability = await asyncio.to_thread(_check, backend, execution_mode, seen, cwd)
     if not availability.available:
         raise AnonymizationRefusedError(
@@ -374,16 +381,60 @@ async def anonymized_launch(
     upstream = seen.get("ANTHROPIC_BASE_URL") or DEFAULT_UPSTREAM
     folder = Path(tempfile.mkdtemp(prefix="ccdb-anonymize-"))  # 0700
     try:
-        async with AnonymizingRelay(state, upstream) as relay:
-            settings = folder / "settings.json"
-            overrides = _cli_overrides(relay.base_url, seen)
-            write_private(settings, json.dumps({"env": overrides, **_CLI_SETTINGS}))
-            launch = AnonymizedLaunch(
-                argv=_anonymized_argv(argv, settings),
-                env=_anonymized_env(env, overrides),
-                cwd=cwd,
-                relay=relay,
-            )
+        key = os.environ[codex_responses.KEY] if backend == "codex" else None
+        if backend == "codex":
+            upstream = codex_responses.UPSTREAM
+            if not key or len(argv) < 2 or argv[1] != "exec":
+                raise AnonymizationRefusedError("Only Codex exec supports anonymization.")
+        async with AnonymizingRelay(state, upstream, codex_key=key) as relay:
+            if key:
+                home = (
+                    config.namespace_dir(f"codex:{namespace}:{conversation}") / "cli"
+                    if conversation
+                    else folder
+                )
+                home.mkdir(mode=0o700, parents=True, exist_ok=True)
+                overrides = {"CODEX_HOME": str(home), "OPENAI_BASE_URL": relay.base_url}
+                child = {
+                    k: v
+                    for k, v in env.items()
+                    if not k.startswith(("OPENAI_", "CODEX_")) and k != codex_responses.KEY
+                }
+                provider = (
+                    'model_providers.masked={name="Masked",wire_api="responses",base_url="'
+                    + relay.base_url
+                    + '"}'
+                )
+                flags = (
+                    "--ignore-user-config",
+                    "-c",
+                    'model_provider="masked"',
+                    "-c",
+                    provider,
+                    "-c",
+                    'web_search="disabled"',
+                    "-c",
+                    "analytics.enabled=false",
+                    "-c",
+                    "features.multi_agent=false",
+                    "-c",
+                    "features.apps=false",
+                    "-c",
+                    "check_for_update_on_startup=false",
+                )
+                launch = AnonymizedLaunch(
+                    (argv[0], "exec", *flags, *argv[2:]), {**child, **overrides}, cwd, relay
+                )
+            else:
+                settings = folder / "settings.json"
+                overrides = _cli_overrides(relay.base_url, seen)
+                write_private(settings, json.dumps({"env": overrides, **_CLI_SETTINGS}))
+                launch = AnonymizedLaunch(
+                    argv=_anonymized_argv(argv, settings),
+                    env=_anonymized_env(env, overrides),
+                    cwd=cwd,
+                    relay=relay,
+                )
             try:
                 yield launch
             finally:
