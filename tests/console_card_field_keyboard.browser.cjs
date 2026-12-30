@@ -53,3 +53,20 @@ test('a card field in the conversation stays visible with the keyboard up', asyn
   assert.match(sent.at(-1).body.text, /別の答えです/);
   assert.deepEqual(errors, []);
 });
+
+// mobile.js keeps the focus in the field while the card's own button is pressed, as Safari does.
+test('on a phone, a card button opens its field while the note has the focus', async (t) => {
+  const browser = await launchBrowser(t);
+  const {page, errors, card: childCard, secretary} = await openDecisionPanel(browser);
+  secretary.decide.push({...childCard, request_id: 31, id: 'p', thread_id: 'p', parent_id: null});
+  await page.setViewportSize({width: 390, height: 844});
+  await page.evaluate(() => openItem('p'));
+  const card = page.locator('#chat-cards .sec-card');
+  const note = card.locator('.sec-comment').first();
+  await note.fill('補足です');
+  await note.focus();
+  await card.getByRole('button', {name: '✏️ 別の答え'}).first().click();
+  await card.locator('.sec-reply').first().waitFor({timeout: 3000});
+  assert.equal(await note.inputValue(), '補足です', 'the note survives the redraw');
+  assert.deepEqual(errors, []);
+});
