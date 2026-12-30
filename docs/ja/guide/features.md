@@ -20,11 +20,13 @@ Discord が動く場所ならどこでも Claude Code _または_ OpenAI Codex �
 
 ### スケジュールタスク（SchedulerCog）
 
-コード変更なし、再デプロイなしで、Discord の会話または REST API から定期的な Claude Code タスクを登録。タスクは SQLite に保存され、設定可能なスケジュールで実行されます。Claude はセッション中に `POST /api/tasks` で自己登録できます。
+定期的な作業や一度きりの作業は、会話で頼むか（「平日の毎朝9時に、新しい Issue をまとめて」など）、REST API で登録します。コード変更も再デプロイも不要です。エージェントには `POST /api/tasks` での登録方法が伝えられており、次にいつ実行されるかも教えてくれます。タスクは SQLite に保存されます。
+
+実行ごとに、状態、会話、失敗した場合はその理由が結果として残ります。結果は `GET /api/tasks/{id}/runs` で確認できます。一度きりの作業は開始した時点で使用済みになるため、失敗したり中断されたりした実行が誤って繰り返されることはありません。[スケジュール](../../schedules.md)を参照してください。
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 

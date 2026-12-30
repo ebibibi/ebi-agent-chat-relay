@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import secrets
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
@@ -24,6 +25,7 @@ from .anthropic_messages import (
     StreamRestorer,
     restore_message,
 )
+from .codex_responses import Events, Responses, forwarded_headers
 from .conversation import Conversation
 from .detector import DetectorError
 
@@ -36,6 +38,11 @@ __all__ = ["AnonymizingRelay", "RelayStats"]
 
 _MESSAGES = "/v1/messages"
 _FORWARDED_PATHS = (_MESSAGES, "/v1/messages/count_tokens")
+_RESPONSES = "/responses"
+_MODELS = "/models"
+#: Keeps the requests of one turn on the server that holds their prompt cache.
+_TURN_STATE = "x-codex-turn-state"
+_VERSION = re.compile(r"\d{1,4}(?:\.\d{1,4}){1,3}")
 _HOP_HEADERS = frozenset(
     {
         "connection",
@@ -79,11 +86,14 @@ class AnonymizingRelay:
 
     conversation: Conversation
     upstream: str
+    #: Speak the Responses format of Codex instead of the Messages format.
+    codex: bool = field(default=False, kw_only=True)
     on_request: Callable[[RelayStats], None] = lambda _stats: None
     stats: RelayStats = field(default_factory=RelayStats)
     #: Why the relay stopped a request, for the caller to show.
     failure: str | None = None
     _token: str = field(default_factory=lambda: secrets.token_urlsafe(24), repr=False)
+    _turn_states: set[str] = field(default_factory=set, repr=False)
     _port: int = 0
     _runner: Any = None
     _client: ClientSession | None = None
@@ -140,7 +150,10 @@ class AnonymizingRelay:
         if not secrets.compare_digest(path[: len(prefix)].encode(), prefix.encode()):
             return web.Response(status=404)
         path = path[len(prefix) :]
-        target = next((known for known in _FORWARDED_PATHS if known == path), None)
+        if self.codex and request.method == "GET" and path == _MODELS:
+            return await self._models(request)
+        paths = (_RESPONSES,) if self.codex else _FORWARDED_PATHS
+        target = next((known for known in paths if known == path), None)
         if request.method != "POST" or target is None:
             # Start-up probes and discovery. The CLI works without an answer.
             return web.Response(status=404)
@@ -156,6 +169,8 @@ class AnonymizingRelay:
             return self._refuse(f"it could not be anonymized ({type(exc).__name__})")
         try:
             return await self._forward(request, target, body)
+        except RequestRefusedError as exc:
+            return self._refuse(str(exc))
         except (ClientError, TimeoutError) as exc:
             logger.warning("Model endpoint unreachable: %s", type(exc).__name__)
             return _error_response(502, "api_error", f"Model endpoint: {type(exc).__name__}")
@@ -169,7 +184,7 @@ class AnonymizingRelay:
             raise _StoppedError("its body is not JSON") from exc
         if not isinstance(body, dict):
             raise _StoppedError("its body has an unknown shape")
-        rewriter = RequestRewriter(self.conversation)
+        rewriter = (Responses if self.codex else RequestRewriter)(self.conversation)
         names = self.conversation.names
         known = names.version
         try:
@@ -204,18 +219,36 @@ class AnonymizingRelay:
         from aiohttp import web
 
         assert self._client is not None
-        headers = [(k, v) for k, v in request.headers.items() if k.lower() not in _HOP_HEADERS]
+        if self.codex:
+            headers = [
+                *forwarded_headers(request.headers),
+                ("Content-Type", "application/json"),
+                ("Accept", "text/event-stream"),
+            ]
+            # Only what the endpoint itself handed out during this launch.
+            if (state := request.headers.get(_TURN_STATE)) in self._turn_states:
+                headers.append((_TURN_STATE, str(state)))
+        else:
+            headers = [(k, v) for k, v in request.headers.items() if k.lower() not in _HOP_HEADERS]
         headers.append(("Accept-Encoding", "identity"))
         # Built from what is known here only: neither the request's path nor an
         # unknown query parameter goes out, since nothing has inspected them.
         url = self.upstream.rstrip("/") + path
-        if request.query.get("beta") == "true":
+        if not self.codex and request.query.get("beta") == "true":
             url += "?beta=true"
         async with self._client.post(
             url, data=body, headers=headers, allow_redirects=False
         ) as answer:
             passed = [(k, v) for k, v in answer.headers.items() if k.lower() not in _HOP_HEADERS]
             is_stream = answer.content_type == "text/event-stream"
+            if state := answer.headers.get(_TURN_STATE):
+                self._turn_states.add(state)
+            if self.codex and answer.status == 200 and "Content-Type" not in answer.headers:
+                # The ChatGPT endpoint streams without saying so.
+                is_stream = True
+                passed.append(("Content-Type", "text/event-stream"))
+            if self.codex and not is_stream and answer.status == 200:
+                return self._refuse("the answer to the last one had an unknown form")
             if not is_stream:
                 content = await answer.read()
                 if answer.status == 200 and path == _MESSAGES:
@@ -227,11 +260,36 @@ class AnonymizingRelay:
             response = web.StreamResponse(status=answer.status, headers=passed)
             await response.prepare(request)
             restorer = StreamRestorer(self.conversation)
+            events = Events(self.conversation) if self.codex else None
             async for frame in _frames(answer.content.iter_any()):
-                await response.write(_restored_frame(frame, restorer))
+                await response.write(
+                    events.frame(frame) if events else _restored_frame(frame, restorer)
+                )
             self.conversation.save()
             await response.write_eof()
             return response
+
+    async def _models(self, request: web.Request) -> web.Response:
+        """The model catalog of Codex. The question holds the CLI's version, no text."""
+        from aiohttp import ClientError, web
+
+        assert self._client is not None
+        version = request.query.get("client_version", "")
+        if not _VERSION.fullmatch(version):
+            return web.Response(status=404)
+        try:
+            async with self._client.get(
+                f"{self.upstream.rstrip('/')}{_MODELS}?client_version={version}",
+                headers=[*forwarded_headers(request.headers), ("Accept-Encoding", "identity")],
+                allow_redirects=False,
+            ) as answer:
+                passed = [
+                    (k, v) for k, v in answer.headers.items() if k.lower() not in _HOP_HEADERS
+                ]
+                return web.Response(status=answer.status, body=await answer.read(), headers=passed)
+        except (RequestRefusedError, ClientError, TimeoutError) as exc:
+            logger.warning("Model catalog not available: %s", type(exc).__name__)
+            return web.Response(status=404)
 
 
 def _error_response(status: int, kind: str, message: str) -> web.Response:

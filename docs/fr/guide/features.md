@@ -18,11 +18,13 @@ Ouvrez plusieurs fils simultanément. Chacun constitue une session IA indépenda
 
 ### Tâches planifiées (SchedulerCog)
 
-Enregistrez des tâches Claude Code périodiques depuis une conversation Discord ou via l’API REST sans modifier le code ni redéployer. Elles sont conservées dans SQLite et suivent un calendrier configurable. Claude peut enregistrer lui-même des tâches en session via `POST /api/tasks`.
+Demandez un travail récurrent ou ponctuel dans une conversation (« chaque jour ouvré à 9 h, résume les nouvelles issues ») ou enregistrez-le via l’API REST, sans modifier le code ni redéployer. L’agent sait comment l’enregistrer avec `POST /api/tasks` et vous indique la date de la prochaine exécution. Les tâches sont conservées dans SQLite.
+
+Chaque exécution conserve un résultat : son état, sa conversation et, en cas d’échec, la raison. Consultez-les avec `GET /api/tasks/{id}/runs`. Un travail ponctuel est considéré comme consommé dès son démarrage : une exécution échouée ou interrompue n’est donc pas répétée par accident. Voir [Planifications](../../schedules.md).
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 

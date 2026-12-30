@@ -111,7 +111,7 @@ auto-merge を有効化した主体が、後で完了するマージの主体に
 
 ## スケジュールタスク
 
-コード変更なし、再デプロイなしで、ランタイムに定期的な Claude Code タスクを登録。
+コード変更なし、再デプロイなしで、ランタイムに定期的な Claude Code タスクを登録。曜日の指定、一度きりの作業、実行結果については、[スケジュール](../../schedules.md)を参照してください。
 
 Discord セッション内から Claude がタスクを登録:
 
@@ -119,7 +119,7 @@ Discord セッション内から Claude がタスクを登録:
 # Claude calls this inside a session:
 curl -X POST "$CCDB_API_URL/api/tasks" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
+  -d '{"name": "outdated-deps", "prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
 ```
 
 または独自のスクリプトから登録:
@@ -128,7 +128,7 @@ curl -X POST "$CCDB_API_URL/api/tasks" \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Weekly security scan", "interval_seconds": 604800}'
+  -d '{"name": "security-scan", "prompt": "Weekly security scan", "interval_seconds": 604800}'
 ```
 
 30 秒マスターループが期限のタスクを検出し、Claude Code セッションを自動起動します。
@@ -155,7 +155,9 @@ curl -X POST http://localhost:8080/api/tasks \
 
 ### タスクを匿名化する
 
-タスクの登録時に `"anonymize": true` を送ると、その会話は[匿名化](../../anonymize-contexts.md)されます。値は真偽値でなければならず、それ以外は `400` になります。省略しても、コンテキストまたはデフォルトの設定でオンになっている匿名化がオフになることはありません。`PATCH` では変更できないため、タスクを削除して登録し直してください。匿名化して実行できるのは `claude` バックエンドだけで、ほかのバックエンドでは実行を拒否します。
+タスクの登録時に `"anonymize": true` を送ると、その会話は[匿名化](../../anonymize-contexts.md)されます。値は真偽値でなければならず、それ以外は `400` になります。省略しても、コンテキストまたはデフォルトの設定でオンになっている匿名化がオフになることはありません。`PATCH` は `anonymize` を無視するため、変更するにはタスクを削除して登録し直してください。匿名化して実行できるのは `claude` バックエンドだけで、ほかのバックエンドでは実行を拒否します。
+
+登録時に `from_thread` または `thread_id` で匿名化された会話を指定した場合も、`"anonymize": false` を送っていてもタスクは匿名化されます。`PATCH` でタスクを変更するときの `from_thread` も同じ働きをします。
 
 ## 自動アップグレード
 
@@ -219,8 +221,9 @@ uv sync --extra api
 | POST | `/api/schedule` | 通知のスケジュール |
 | GET | `/api/scheduled` | 保留中の通知一覧 |
 | DELETE | `/api/scheduled/{id}` | スケジュール済み通知のキャンセル |
-| POST | `/api/tasks` | 定期的な Claude Code タスクを登録。`anonymize: true` で[その会話を匿名化](#タスクを匿名化する) |
+| POST | `/api/tasks` | スケジュールされた Claude Code タスクを登録。繰り返し、特定の曜日（`weekdays`）、または `run_at` で一度だけ実行できる（[フィールド](../../schedules.md#register-through-the-api)）。`anonymize: true` で[その会話を匿名化](#タスクを匿名化する) |
 | GET | `/api/tasks` | 登録済みタスクの一覧 |
+| GET | `/api/tasks/{id}/runs` | タスクの最新 20 件の実行を新しい順に一覧表示。[状態](../../schedules.md#results)、会話、エラーを含む |
 | DELETE | `/api/tasks/{id}` | タスクの削除 |
 | PATCH | `/api/tasks/{id}` | タスクの更新（有効/無効、スケジュール変更、バックエンド/モデルの固定） |
 | POST | `/api/spawn` | 新しい Discord スレッドを作成し Claude Code セッションを起動（非ブロッキング）。`auto_start: false` を指定するとユーザーの最初の返信までエージェントの起動を延期でき（返信は[最初の投稿を背景情報として添えて](features.md#プログラム的なセッション作成)届く）、`user_id` を指定するとリクエスト元をスレッドに追加できる。`ai`（`{backend, model, effort, connection}`）でスレッドの全ターンに使う AI を固定できる（[バックエンド](../../backends.md#choosing-the-ai-per-spawn)を参照）。`parent_thread_id` が[目標と向き合う会話](../goals.md#目標とじっくり向き合う)なら、ほかの作業を始めない会話なので 409 を返す |
@@ -299,7 +302,7 @@ curl -X POST http://localhost:8080/api/notify \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Daily standup summary", "interval_seconds": 86400}'
+  -d '{"name": "daily-standup", "prompt": "Daily standup summary", "interval_seconds": 86400}'
 ```
 
 ---

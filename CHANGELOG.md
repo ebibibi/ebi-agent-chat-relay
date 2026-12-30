@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.3.0] - 2026-12-30
+
+The main addition is the 🗓 Schedules screen. See the [release notes](docs/releases/v6.3.0.md) for
+what behaves differently, upgrade and rollback.
+
 ### Added
 
 - **A skill for schedules comes with the relay**: `/relay-schedules` teaches an agent to register,
@@ -20,6 +25,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   AI from a template or from a conversation, edit, pause, resume, run it once or delete it. The menu
   counts failures nobody has checked. Built-in routines and an external scheduler's jobs are in the
   same list. **⚙️ Automation** moved there from the menu. See [Schedules](docs/schedules.md) (#2751).
+
+## [6.2.0] - 2026-12-30
+
+The main addition is anonymized conversations with Codex. See the
+[release notes](docs/releases/v6.2.0.md) for limits, upgrade and rollback. This version also collects
+the changes of the 6.1.x releases.
+
+### Added
+
+- **Anonymized conversations with Codex**: anonymization now covers Codex as well as Claude Code. It
+  uses your ordinary ChatGPT sign-in; no API key is needed. Files, command output and program calls
+  are covered, and real names are put back in the answer. Images, subagents, plugins and other
+  connections are off in these conversations. See [Codex](docs/anonymization.md#codex) (#2597).
 - **Results of scheduled AI tasks**: every run is recorded with its status, duration and
   conversation, and `GET /api/tasks/{id}/runs` lists them. `/api/tasks` also accepts `weekdays` and
   `run_at` (once, at a date and time), and `channel_id` is optional. Agents are now told how to
