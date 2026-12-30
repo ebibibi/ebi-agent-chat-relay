@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
+### Fixed
+
+- **On a phone, a decision card's answer field stays in sight with the keyboard up.** The thread's
+  head, family list, notes and composer filled the visible height, so the conversation and the
+  card's field in it shrank to nothing. They now step aside while the field is typed in, and the
+  card's own buttons keep the focus so a tap lands. Contributed by @hanaseleb (#2731, #2730).
+- **On a phone, the note field under a decision card's opened detail no longer touches the buttons.**
+  Contributed by @hanaseleb (#2723).
+- **A note typed on a decision card is the value a choice asks for.** Typing in the note field and
+  then tapping a choice that asks for text or a number opened a second field for the same text.
+  One tap now sends the note as that value; date and time choices, and a number choice whose note
+  is not a number, still open their field. Contributed by @hanaseleb (#2733, #2732).
+- **A decision card's own buttons work while its note field has the focus.** In Safari, tapping
+  **✏️ Another answer**, a choice marked ✎ or **More ▾** after typing in (or just tapping) the
+  card's note field showed nothing: the card was kept as it was to protect the field being typed in.
+  The tap now releases that field first, and the note's text stays.
+  Contributed by @hanaseleb (#2755, #2754).
+
 ## [6.2.0] - 2026-12-30
 
 The main addition is anonymized conversations with Codex. See the
