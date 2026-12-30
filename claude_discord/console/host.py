@@ -67,6 +67,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: The author a scheduled follow-up's instruction is stored under.
+SCHEDULE_AUTHOR = "schedule"
+
 #: Marks that need the person even after they pressed Done.
 _NEEDS_PERSON = frozenset({OUTCOME_WAITING, OUTCOME_REVIEW, OUTCOME_ACTION, OUTCOME_ERROR})
 
@@ -552,6 +555,38 @@ class ConsoleSessionHost(SessionTurns):
             self._running.discard(thread_key)
             if self._inflight is not None:
                 await self._inflight.end(thread_key)
+
+    @asynccontextmanager
+    async def scheduled_turn(
+        self, thread_key: int, prompt: str, *, opened: bool
+    ) -> AsyncIterator[None]:
+        """Hold the conversation while the scheduler runs *prompt* in it (#2751).
+
+        The scheduler builds its own runner (a task can pin the backend and the folder), but
+        the conversation is this host's: the turn waits behind one already running, its
+        instruction is in the transcript, a restart finds it on record, and nothing stays
+        "live" after it. *opened*: the conversation was created for this run.
+        """
+        surface = await self.frontend.resolve_surface(thread_key)
+        if surface is None:
+            raise LookupError(f"unknown console conversation {thread_key}")
+        release = live_runs.hold(thread_key)
+        try:
+            async with self._lock(thread_key):
+                release()
+                await self.frontend.repo.append(
+                    thread_key,
+                    author=SPAWN_AUTHOR if opened else SCHEDULE_AUTHOR,
+                    is_bot=False,
+                    content=prompt,
+                )
+                async with self._recorded(thread_key, prompt):
+                    try:
+                        yield
+                    finally:
+                        self.frontend.live.clear(thread_key)
+        finally:
+            release()
 
     async def _run_locked(
         self,

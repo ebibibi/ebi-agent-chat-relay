@@ -109,7 +109,8 @@ holding this job open in a polling loop. See the measurement and trade-offs in
 
 ## Scheduled Tasks
 
-Register periodic Claude Code tasks at runtime — no code changes, no redeploys.
+Register periodic Claude Code tasks at runtime — no code changes, no redeploys. For days of the
+week, one-time work and run results, see [Schedules](../schedules.md).
 
 From within a Discord session, Claude can register a task:
 
@@ -117,7 +118,7 @@ From within a Discord session, Claude can register a task:
 # Claude calls this inside a session:
 curl -X POST "$CCDB_API_URL/api/tasks" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
+  -d '{"name": "outdated-deps", "prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
 ```
 
 Or register from your own scripts:
@@ -126,7 +127,7 @@ Or register from your own scripts:
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Weekly security scan", "interval_seconds": 604800}'
+  -d '{"name": "security-scan", "prompt": "Weekly security scan", "interval_seconds": 604800}'
 ```
 
 The 30-second master loop picks up due tasks and spawns Claude Code sessions automatically.
