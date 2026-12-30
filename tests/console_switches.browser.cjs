@@ -1,5 +1,5 @@
 // Switches registered as data show in the menu, flip with one tap, and their text stays text.
-const {runBrowser} = require('./console_browser.cjs');
+const {runBrowser, stableBox} = require('./console_browser.cjs');
 const {routeConsole} = require('./console_static.cjs');
 const assert = require('node:assert/strict');
 const hostile = '<img src=x onerror="window.pwned=1">配信方法';
@@ -38,7 +38,8 @@ runBrowser(async browser => {
     assert.equal(await page.evaluate(() => window.pwned), undefined);
     const toggle = page.locator('.switch-toggle').nth(1);
     assert.equal(await toggle.getAttribute('aria-checked'), 'false');
-    const box = await toggle.boundingBox();
+    // Opening the screen draws it twice (known groups, then the fresh ones).
+    const box = await stableBox(page, '.switch-row:nth-child(2) .switch-toggle');
     assert.ok(box.height >= 40, 'a thumb can hit the toggle');
     await toggle.click();
     await page.waitForFunction(() => document.querySelectorAll('.switch-toggle')[1].getAttribute('aria-checked') === 'true');
