@@ -48,9 +48,9 @@ button { cursor: pointer; }
   .app.nav-collapsed .col-resize-nav { display: none; }
   .app.nav-collapsed #nav-toggle { display: inline-block; }
 }
-.nav .brand { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.nav .brand { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
 .nav button.nav-fold { flex: none; display: inline-block; width: auto; background: none; border: 1px solid transparent;
-  border-radius: 6px; color: var(--dim); padding: 0 6px; font-size: 15px; font-weight: 400; line-height: 22px; }
+  border-radius: 6px; color: var(--dim); padding: 0 4px; font-size: 15px; font-weight: 400; line-height: 22px; }
 .nav button.nav-fold:hover, .nav button.nav-fold:focus-visible { color: var(--text); border-color: var(--line); background: none; }
 /* On a phone it closes the drawer (navfold.js): ✕ with a full-size tap target. */
 @media (max-width: 900px) {
@@ -74,12 +74,15 @@ button { cursor: pointer; }
 .app.resizing { cursor: col-resize; user-select: none; }
 
 .nav { background: var(--panel); border-right: 1px solid var(--line); padding: 12px 8px; overflow-y: auto; }
-.nav .brand { font-weight: 700; padding: 4px 10px 12px; letter-spacing: .02em; }
-/* At the bottom of the menu since ADR-0036: chosen once, rarely changed. */
+.nav .brand { font-weight: 700; padding: 4px 0 12px 10px; letter-spacing: .02em; }
+.nav .brand-name { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0; }
+/* JA | EN beside the name: the current language is filled, the other one tap away. */
+.nav .lang-toggle { display: inline-flex; flex: none; border: 1px solid var(--accent); border-radius: 999px; overflow: hidden; }
+.nav .lang-toggle button { display: inline-flex; align-items: center; justify-content: center; width: auto; min-width: 24px; min-height: 24px; padding: 0 3px;
+  border: 0; border-radius: 0; background: none; color: var(--dim); font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+#lang-toggle [aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.nav .lang-toggle button:not([aria-pressed="true"]):hover { color: var(--text); }
 .shortcut-setting { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; }
-.language-picker { display: flex; flex-direction: column; gap: 6px; padding: 12px 10px; margin-top: 12px;
-  border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); }
-.language-picker select { width: 100%; min-height: 32px; }
 .nav button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px;
   background: none; border: 0; border-radius: 6px; padding: 7px 10px; text-align: left; }
 .nav button:hover { background: var(--raise); }

@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The Console language is switched at the top of the menu.** A **JA | EN** toggle beside the name
+  shows the current language and replaces the selector at the bottom, which was out of sight on a
+  phone. Contributed by @hanaseleb (#2711, #2708).
 - **The reply buttons on a phone sit together on the right**: 📎 🌙 📄 and **Send** form a 2×2 block
   beside the text box, and 📄 is now available there. The box is wider (210 to 258 px on a 390 px
   phone), and **Send** keeps its size while sending. A phone in landscape keeps the single row.
