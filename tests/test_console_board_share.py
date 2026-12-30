@@ -18,7 +18,7 @@ async def test_board_share(tmp_path, monkeypatch):
         ConsoleAuthConfig(passkeys=True, token="x" * 40),
         sessions=AsyncMock(session_identity=AsyncMock(return_value="passkey:test")),
     )
-    console = ConsoleServer(api, MagicMock(), auth, port=0)
+    console = ConsoleServer(api, MagicMock(db_path=":memory:"), auth, port=0)
     item = {"title": "One", "thread_id": "42", "id": "t42", "summary": "private"}
     monkeypatch.setattr(
         console, "_board_payload", AsyncMock(return_value=({"items": [item]}, "sig"))
