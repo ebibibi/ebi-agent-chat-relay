@@ -13,6 +13,7 @@ to finish. A reply never interrupts.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -144,11 +145,13 @@ class ConsoleSessionHost(SessionTurns):
         """Conversations with a turn under way, for the shutdown and crash records."""
         return frozenset(self._running)
 
-    async def post_notice(self, thread_key: int, text: str) -> None:
-        """Tell a conversation something without starting a turn."""
+    async def post_notice(self, thread_key: int, text: str, *, outcome: str | None = None) -> None:
+        """Tell a conversation something without starting a turn, and mark it if *outcome*."""
         surface = await self.frontend.resolve_surface(thread_key)
         if surface is not None:
             await surface.send_text(text)
+            if outcome is not None:
+                await surface.set_outcome(outcome)
 
     async def stop(self, thread_key: int, who: str) -> StopResult:
         """Press Stop and report transcript persistence separately from interruption."""
@@ -340,8 +343,12 @@ class ConsoleSessionHost(SessionTurns):
         brief: str | None = None,
         metered: bool = False,
         ai: TurnAI | None = None,
+        automatic: bool = False,
     ) -> bool:
-        """Continue a conversation with the human's message.
+        """Continue a conversation with *prompt*, by default a person's message.
+
+        *automatic*: no person is behind it (a wait result, a restart, another session's
+        message), so what the conversation said about whose move it is still stands (#2789).
 
         *ai* — the AI chosen on the screen that sent it — runs this turn only; nothing is
         stored, so the thread's next turn uses its own settings again.
@@ -353,8 +360,11 @@ class ConsoleSessionHost(SessionTurns):
         surface = await self.frontend.resolve_surface(thread_key)
         if surface is None:
             raise LookupError(f"unknown console conversation {thread_key}")
-        # A reply answers whatever the marker asked; clear it like a chat reply would.
-        await apply_outcome(self.frontend.repo, thread_key, None)
+        if automatic:
+            await self._begin_automatic(thread_key)
+        else:
+            # A reply answers whatever the marker asked; clear it like a chat reply would.
+            await apply_outcome(self.frontend.repo, thread_key, None)
         return await self._submit(
             surface,
             prompt,
@@ -364,6 +374,15 @@ class ConsoleSessionHost(SessionTurns):
             metered=metered,
             ai=ai,
         )
+
+    async def _begin_automatic(self, thread_key: int) -> None:
+        """Keep the marker for a turn no person started, except a failure it now retries."""
+        from ..ext.auto_complete_api import cancel_completion
+
+        cancel_completion(thread_key)
+        conversation = await self.frontend.repo.get(thread_key)
+        if conversation is not None and thread_outcome(conversation.name) == OUTCOME_ERROR:
+            await apply_outcome(self.frontend.repo, thread_key, None)
 
     async def relay(self, thread_key: int, prompt: str, author: str, *, interrupt: bool) -> str:
         """Deliver another session's message, with the relay API's queue/interrupt meaning.
@@ -375,15 +394,18 @@ class ConsoleSessionHost(SessionTurns):
         """
         if await self.frontend.resolve_surface(thread_key) is None:
             raise LookupError(f"unknown console conversation {thread_key}")
-        stopped = interrupt and await self.frontend.live.stop(thread_key)
-        if stopped:
-            await self.frontend.repo.append(
-                thread_key,
-                author=AGENT_AUTHOR,
-                is_bot=True,
-                content="⚡ Interrupted by another session's message",
-            )
-        await self.reply(thread_key, prompt, author)
+        # Held from before the stop: the turn it ends must see that this message follows,
+        # or it would ask the person what to do with the stopped work.
+        with live_runs.queued(thread_key) if interrupt else contextlib.nullcontext():
+            stopped = interrupt and await self.frontend.live.stop(thread_key)
+            if stopped:
+                await self.frontend.repo.append(
+                    thread_key,
+                    author=AGENT_AUTHOR,
+                    is_bot=True,
+                    content="⚡ Interrupted by another session's message",
+                )
+            await self.reply(thread_key, prompt, author, automatic=True)
         return "interrupted" if stopped else "queued"
 
     async def inject(self, thread_key: int, prompt: str, *, author: str, interrupt: bool) -> str:

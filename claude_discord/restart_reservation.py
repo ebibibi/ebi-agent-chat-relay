@@ -31,6 +31,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from . import turn_settlement
 from .human_activity import last_human_activity
 from .session_slots import SessionSlotScheduler, get_session_slots
 
@@ -212,6 +213,7 @@ class RestartReservation:
         self._deadline: float | None = None
         self._last_error: str | None = None
         self._resumes: dict[int, str | None] = {}
+        self._leaving: set[asyncio.Task[None]] = set()
         self._idle_only = False
         self._urgent = False
         self._not_before: float | None = None
@@ -222,6 +224,11 @@ class RestartReservation:
     @property
     def reserved(self) -> bool:
         return self._task is not None and not self._task.done()
+
+    @property
+    def resuming_threads(self) -> frozenset[int]:
+        """Conversations the pending restart continues afterwards; none when nothing is pending."""
+        return frozenset(self._resumes) if self.reserved else frozenset()
 
     @property
     def quiet_seconds(self) -> float:
@@ -415,6 +422,15 @@ class RestartReservation:
         self._last_error = error
         self._drain_started = None
         self._slots.unhold()
+        self._leave_resumes()
+
+    def _leave_resumes(self) -> None:
+        """The restart is not coming: whoever wanted to continue after it needs a next step."""
+        left, self._resumes = list(self._resumes), {}
+        if left:
+            task = asyncio.create_task(turn_settlement.settle_left(left))
+            self._leaving.add(task)
+            task.add_done_callback(self._leaving.discard)
 
     def _timed_out(self) -> bool:
         if self._deadline is None or self._clock() < self._deadline:

@@ -123,6 +123,16 @@ class ThreadLineageRepository:
             count=int(count or 0),
         )
 
+    async def reporting_links(self, max_reports: int) -> dict[int, int]:
+        """child → parent for every child that still reports back to its parent."""
+        async with sqlite_pool.connect(self._db_path) as db:
+            rows = await db.execute_fetchall(
+                "SELECT thread_id, parent_thread_id FROM thread_lineage "
+                "WHERE notify_parent = 1 AND COALESCE(notified_count, 0) < ?",
+                (int(max_reports),),
+            )
+        return {int(child): int(parent) for child, parent in rows}
+
     async def record_notified(self, thread_id: int, outcome: str, at: float) -> None:
         """Remember that the parent was told *thread_id* reached *outcome*."""
         async with sqlite_pool.write(self._db_path) as db:

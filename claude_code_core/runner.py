@@ -173,6 +173,7 @@ class ClaudeRunner:
         # stays in _outstanding until the CLI echoes its uuid back.
         self._accepting = False
         self._outstanding: dict[str, InjectedMessage] = {}
+        self._interrupt_requested = False
         # Tool input of each can_use_tool request not answered yet.
         self._pending_permissions: dict[str, dict] = {}
 
@@ -438,9 +439,15 @@ class ClaudeRunner:
         }
         return (json.dumps(message) + "\n").encode()
 
+    @property
+    def interrupt_requested(self) -> bool:
+        """True once somebody stopped this run; its process may then end without a result."""
+        return self._interrupt_requested
+
     async def interrupt(self) -> None:
         """Interrupt the subprocess with SIGINT (graceful stop)."""
         self._accepting = False
+        self._interrupt_requested = True
         if self._process and self._process.returncode is None:
             if os.name == "nt":
                 self._process.terminate()
