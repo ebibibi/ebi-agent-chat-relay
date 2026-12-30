@@ -113,7 +113,8 @@ not know yet (`CLI_SESSIONS_PATH`, filtered by `/sync-settings`); it starts when
 For Codex, type **/compact** and press **Enter** to run native compaction. A partial name
 still completes with Enter or Tab; Shift+Enter still inserts a newline. The progress message
 stays beside the reply box until the operation finishes or reports an error, and a failed
-command remains available for retry. Compaction is refused while a turn is running.
+command remains available for retry. Compaction is refused while a turn is running,
+and in an [anonymized conversation](anonymize-contexts.md#the-relays-own-model-calls).
 
 After a successful manual compaction, the old context badge is cleared until the next reply
 measures the new history. An unknown measurement is not shown as zero. App-server turns
