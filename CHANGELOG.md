@@ -16,6 +16,10 @@ behavior, upgrade and rollback. This version also collects the changes of the 6.
 
 ### Added
 
+- **A skill for schedules comes with the relay**: `/relay-schedules` teaches an agent to register,
+  change and pause scheduled work, to write a prompt that works without the earlier conversation, and
+  to find out why a run failed. Claude Code and pi load it at every start without touching your own
+  skill folders; other backends read it at `GET /api/skills/relay-schedules` (#2778).
 - **🗓 Schedules in the Console's menu**: one screen for everything that runs by itself, with what
   runs next, every schedule, and all results with a link to their conversation. Create work for the
   AI from a template or from a conversation, edit, pause, resume, run it once or delete it. The menu

@@ -25,8 +25,13 @@ Say it in a conversation:
 
 > Every weekday at 9, sum up the new issues in this repository.
 
-The agent registers the schedule and tells you when it runs next. It knows how because the relay
-tells it so in every conversation while the scheduler is on.
+The agent registers the schedule and tells you when it runs next. It can also change or pause one and
+find out why a run failed. It knows how because the relay tells it so in every conversation while the
+scheduler is on, and comes with a skill for the details. There is nothing to install.
+
+You can start the skill yourself with `/relay-schedules`. Claude Code and pi load it at every start;
+your own skill folders are not touched, and a skill of yours with the same name comes first in the
+list. Codex and the others read the same text from the relay (`GET /api/skills/relay-schedules`).
 
 ## Three kinds, one list
 

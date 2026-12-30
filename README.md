@@ -26,7 +26,7 @@ what runs next, what failed and every result on one screen, one press from its c
 ![The Schedules screen: a failure to check, what runs next, the schedules and their results](docs/images/schedules/schedules.png)
 
 - **Start from a template, or just ask.** Say "every weekday at 9, sum up the new issues" in a
-  conversation, or turn one that went well into a schedule.
+  conversation, or turn one that went well into a schedule. Agents know how: the skill is included.
 - **Every day, chosen days, every few hours or once.** Edit, pause, run once now or delete it there.
 - **Failures do not hide.** The menu counts the ones nobody has checked.
 - **One list.** Built-in checks and the jobs of your own scheduler are in it too.

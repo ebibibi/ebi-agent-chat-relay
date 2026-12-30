@@ -31,5 +31,7 @@ def build_schedule_section(thread_key: int, frontend: str) -> str:
         "List: `GET /api/tasks`; results: `GET /api/tasks/<id>/runs`; change: "
         "`PATCH /api/tasks/<id>` (always with `from_thread`); remove: `DELETE /api/tasks/<id>`. "
         "Register one only when the user asked for it. To wait for a job to finish, "
-        "register a wait instead."
+        "register a wait instead. More, such as writing a good prompt or finding out why a run "
+        "failed: the relay-schedules skill, or "
+        '`curl -s "$CCDB_API_URL/api/skills/relay-schedules"`.'
     )

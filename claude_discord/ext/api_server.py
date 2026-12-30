@@ -36,6 +36,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 
+from claude_code_core.bundled_skills import read_skill, skill_names
 from claude_code_core.thread_search import run_thread_search
 from claude_code_core.transcript_search import default_transcripts_root
 
@@ -579,6 +580,7 @@ class ApiServer:
         self.app.router.add_get("/api/claims", self.list_claims)
         self.app.router.add_delete("/api/claims", self.delete_claim)
         # Waits — end the turn, resume when a probe says done (requires wait_repo)
+        self.app.router.add_get("/api/skills/{name}", self.get_skill)
         self.app.router.add_post("/api/waits", self.create_wait)
         self.app.router.add_get("/api/waits", self.list_waits)
         self.app.router.add_delete("/api/waits/{id}", self.cancel_wait)
@@ -1430,6 +1432,15 @@ class ApiServer:
             return int(raw)  # type: ignore[call-overload]
         except (TypeError, ValueError):
             return None
+
+    async def get_skill(self, request: web.Request) -> web.Response:
+        """GET /api/skills/{name} — a shipped skill, for agents that cannot load it."""
+        text = read_skill(request.match_info["name"])
+        if text is None:
+            return web.json_response(
+                {"error": "No such skill", "skills": skill_names()}, status=404
+            )
+        return web.Response(text=text, content_type="text/markdown")
 
     async def list_tasks(self, request: web.Request) -> web.Response:
         """GET /api/tasks — list all registered tasks."""

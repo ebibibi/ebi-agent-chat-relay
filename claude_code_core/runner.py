@@ -25,6 +25,7 @@ from pathlib import Path
 from .account_pool import AccountBinding
 from .api_provider import detect_api_provider
 from .approvals import permission_timeout_seconds
+from .bundled_skills import PLUGIN_DIR
 from .child_env import add_turn_context, cli_environment
 from .connections import Connection, apply_claude_env
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
@@ -504,6 +505,9 @@ class ClaudeRunner:
             if self.setting_sources not in ("", "user", "project", "local"):
                 raise ValueError(f"Invalid setting_sources: {self.setting_sources!r}")
             args.extend(["--setting-sources", self.setting_sources])
+        elif self.api_port is not None and PLUGIN_DIR.is_dir():
+            # The shipped skills are about the relay, so only a session that can reach it gets them.
+            args.extend(["--plugin-dir", str(PLUGIN_DIR)])
 
         if session_id:
             if not re.match(r"^[a-f0-9\-]+$", session_id):

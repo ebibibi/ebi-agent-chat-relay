@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from claude_code_core.bundled_skills import skill_names
 from claude_code_core.child_env import cli_environment
 from claude_code_core.connections import SUBSCRIPTION, Connection, connections_for, resolve
 
@@ -185,7 +186,10 @@ def skill_prompt(backend: str, name: str, args: str) -> str:
     args = args.strip()
     if backend == "claude":
         return f"/{name} {args}".rstrip()
-    return f'Use the "{name}" skill.' + (f"\n\n{args}" if args else "")
+    text = f'Use the "{name}" skill.'
+    if name in skill_names():
+        text += f' If you do not have it, read it: `curl -s "$CCDB_API_URL/api/skills/{name}"`.'
+    return text + (f"\n\n{args}" if args else "")
 
 
 def default_skill_loader(skill_cog: Any = None, home: Path | None = None) -> SkillLoader:
@@ -195,7 +199,7 @@ def default_skill_loader(skill_cog: Any = None, home: Path | None = None) -> Ski
     reloaded the way that command reloads it. Codex and the others: Codex reads
     ``~/.codex/skills`` and ``~/.claude/skills`` both, so offer the union.
     """
-    from ..cogs.skill_command import _collect_skills, _get_plugin_skill_dirs, _load_skills
+    from ..cogs.skill_command import _collect_skills, _extra_skill_dirs, _load_skills
 
     base = home or Path.home()
 
@@ -205,7 +209,7 @@ def default_skill_loader(skill_cog: Any = None, home: Path | None = None) -> Ski
             if callable(reload):
                 reload()
             return list(skill_cog._skills)
-        return _collect_skills(base / ".claude" / "skills", _get_plugin_skill_dirs())
+        return _collect_skills(base / ".claude" / "skills", _extra_skill_dirs())
 
     def load(backend: str) -> list[dict[str, str]]:
         try:
