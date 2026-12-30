@@ -67,6 +67,8 @@ curl -s -X DELETE "$CCDB_API_URL/api/restart"                     # cancel; the 
 
 Requests made while one is pending join it (`200`, `"status": "already_reserved"`): several
 deploys in a row cost one restart, and every requester's `resume_thread_id` is resumed.
+If the restart is cancelled or fails, each of those conversations gets a
+[card](turn-endings.md#when-a-turn-ends-in-none-of-them) unless something else already decides what comes next.
 
 `"urgent": true` skips the quiet wait and is not sent back by human activity; running turns still
 finish first. It is for a security fix or a broken bot only (ADR-0026). A pending reservation

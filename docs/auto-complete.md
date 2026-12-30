@@ -58,6 +58,10 @@ the turn to end, checks that the 🏁 is still there (a human reply removes it),
 again, posts a note with the deliverables, the verification and "reply to reopen", and then marks
 the thread done exactly like the Console's Done button.
 
+New work that reaches the thread first, such as a wait's result or another session's message, cancels
+the pending completion. The thread stays a candidate for a person to confirm. A new wait or wakeup
+[takes the 🏁 off](turn-endings.md#turns-nobody-started).
+
 A human reply afterwards reopens the thread as usual. A restart while a completion is pending drops
 it: the thread simply stays a candidate.
 
