@@ -63,8 +63,10 @@
 - **Canal de coordinación** — La variable de entorno `COORDINATION_CHANNEL_ID` sirve como alternativa predeterminada para el canal AI Lounge (sin eventos separados de ciclo de vida en el bot)
 
 ### Tareas programadas
-- **SchedulerCog** — Ejecutor de tareas periódicas con SQLite y bucle principal de 30 segundos
-- **Registro autónomo** — Claude registra tareas mediante `POST /api/tasks` durante una sesión de chat
+- **SchedulerCog** — Ejecutor de tareas con SQLite y bucle principal de 30 segundos
+- **Registro autónomo** — Pide una programación en una conversación y el agente la registra mediante `POST /api/tasks`
+- **Días y fechas** — Ejecuta a intervalos, en los `weekdays` elegidos o una sola vez en `run_at`; un trabajo puntual se da por consumido al empezar y no se repite tras un fallo
+- **Resultados por ejecución** — `GET /api/tasks/{id}/runs` enumera cómo terminaron las últimas ejecuciones, con sus conversaciones (consulta [Programaciones](../../schedules.md))
 - **Sin cambios de código** — Añade, elimina o modifica tareas durante la ejecución
 - **Activar/desactivar** — Pausa tareas sin borrarlas (`PATCH /api/tasks/{id}`)
 - **Backend y modelo por tarea** — Fija un backend y opcionalmente un modelo mediante `backend` / `model`. Las tareas sin asignación fija siguen los valores activos de `/backend` y `/model`

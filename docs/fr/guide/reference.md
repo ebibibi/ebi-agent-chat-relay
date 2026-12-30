@@ -63,8 +63,10 @@
 - **Salon de coordination** — La variable d’environnement `COORDINATION_CHANNEL_ID` fournit le salon de repli d’AI Lounge, sans événements de cycle de vie distincts côté bot.
 
 ### Tâches planifiées
-- **SchedulerCog** — Exécuteur périodique sur SQLite avec boucle principale de 30 secondes.
-- **Enregistrement autonome** — Claude enregistre les tâches via `POST /api/tasks` pendant une discussion.
+- **SchedulerCog** — Exécuteur de tâches sur SQLite avec boucle principale de 30 secondes.
+- **Enregistrement autonome** — Demandez une planification dans une conversation et l’agent l’enregistre via `POST /api/tasks`.
+- **Jours et dates** — Exécution à intervalle régulier, aux `weekdays` choisis ou une seule fois à `run_at` ; un travail ponctuel est considéré comme consommé dès son démarrage et n’est pas répété après un échec.
+- **Résultats par exécution** — `GET /api/tasks/{id}/runs` indique comment les dernières exécutions se sont terminées, avec leurs conversations (voir [Planifications](../../schedules.md)).
 - **Sans modification du code** — Ajout, retrait et modification à chaud.
 - **Activation et désactivation** — Suspendez les tâches sans les supprimer (`PATCH /api/tasks/{id}`).
 - **Moteur et modèle par tâche** — Imposez un moteur et éventuellement un modèle via `backend` / `model`. Les autres tâches suivent les valeurs actives de `/backend` et `/model`.

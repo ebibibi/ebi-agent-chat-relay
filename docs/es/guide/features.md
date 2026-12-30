@@ -18,11 +18,13 @@ Abre varios hilos simultáneos. Cada uno es una sesión de IA independiente de C
 
 ### Tareas programadas (SchedulerCog)
 
-Registra tareas periódicas de Claude Code desde una conversación de Discord o por la API REST sin cambiar código ni volver a desplegar. Se guardan en SQLite y siguen un horario configurable. Claude puede registrar tareas por sí mismo durante una sesión con `POST /api/tasks`.
+Pide un trabajo periódico o puntual en una conversación («todos los días laborables a las 9, resume las incidencias nuevas») o regístralo por la API REST, sin cambiar código ni volver a desplegar. El agente recibe instrucciones para registrarlo con `POST /api/tasks` y te dice cuándo se ejecutará la próxima vez. Las tareas se guardan en SQLite.
+
+Cada ejecución conserva un resultado: su estado, su conversación y, si falló, el motivo. Consúltalos con `GET /api/tasks/{id}/runs`. Un trabajo puntual se da por consumido al empezar, así que una ejecución fallida o interrumpida no se repite por accidente. Consulta [Programaciones](../../schedules.md).
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 
