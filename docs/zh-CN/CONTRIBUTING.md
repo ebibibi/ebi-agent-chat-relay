@@ -70,6 +70,8 @@ make setup   # register git hooks (one-time per clone)
 >
 > 随时运行 `make check-setup` 可确认环境就绪。
 
+如果在 Claude Code 中打开该检出目录，`.claude/settings.json` 中的项目钩子也会在你发送提示词时将 `core.hooksPath` 设为 `.githooks`，并在 Claude 编辑检出目录中的 Python 文件后格式化该文件。格式化程序需要 `PATH` 中有 `python3`，以及 `uv sync --dev` 在该检出目录中创建的环境；缺少时它不会执行任何操作。每个新的 worktree 中也要运行 `uv sync --dev`。
+
 ## 运行测试
 
 ```bash

@@ -143,6 +143,8 @@
   作業の一覧を状態・セクション・プロジェクト・目標ごとの列で表示し、カードから作業を完了したりスヌーズしたりできます。
 - **[スマホ向けコンパクトヘッダー](../console.md#compact-phone-header-development-preview)** — **🧪 Development preview → 📱 Compact phone header** をオンにすると、
   スマートフォンの画面で一覧を表示できる範囲が広がります。
+- **[Fluent 2 の外観](../console.md#fluent-2-appearance-development-preview)** — **🧪 Development preview → Fluent 2 appearance**（日本語表示では「Fluent 2 の外観」）をオンにすると、
+  選択中の項目が見分けやすい、落ち着いた無彩色のダーク配色を試せます。
 - **[AIに質問](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — **🧪 Development preview → Ask AI**（日本語表示では「AIに質問」）をオンにして **Alt+Q** を押すと、
   スレッドを作らずに短い質問ができます。
 - **[draw.io の図](../drawio.md)** — 自分で用意した draw.io エディターを接続すると、Console で `.drawio` ファイルを編集し、

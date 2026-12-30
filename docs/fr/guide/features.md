@@ -405,6 +405,10 @@ Pour afficher une liste de travail en colonnes par statut, section, projet ou ob
 
 Pour donner à la liste plus de place sur l’écran du téléphone, activez **🧪 Development preview → 📱 Compact phone header**. L’utilisation de l’IA, la recherche de messages et le filtre deviennent des icônes sur une seule ligne d’en-tête, et la zone de saisie rapide n’affiche qu’une ligne tant qu’on ne la touche pas. L’option est désactivée par défaut et l’affichage sur grand écran ne change pas. Voir [En-tête compact pour téléphone](../../console.md#compact-phone-header-development-preview).
 
+Pour essayer une palette sombre neutre avec des angles Fluent et une sélection plus visible, activez **🧪 Development preview → Fluent 2 appearance**. La disposition reste la même. L’option est désactivée par défaut et s’applique à toutes les personnes qui utilisent le serveur. Voir [Apparence Fluent 2](../../console.md#fluent-2-appearance-development-preview).
+
+Pour basculer la Console entre le japonais et l’anglais, utilisez le sélecteur **JA | EN** à côté du nom, en haut du menu. Le navigateur mémorise ce choix.
+
 Pour poser une question courte sans démarrer de fil, activez **🧪 Development preview → Ask AI**, puis appuyez sur **Alt+Q** ou sur le bouton **Ask AI**. Claude, Codex, pi ou agy répond dans une petite fenêtre. Rien n’est enregistré, sauf si vous choisissez **Continue in a thread**. L’option est désactivée par défaut. Voir [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
 
 Pour modifier des fichiers `.drawio` dans la Console, définissez `CONSOLE_DRAWIO_ORIGIN` sur un éditeur draw.io que vous hébergez et activez **🧪 Development preview → draw.io diagrams**. L’enregistrement vérifie que personne d’autre n’a modifié le fichier, et vous pouvez demander à l’IA du fil de changer une seule forme ou tout le diagramme. L’option est désactivée par défaut. Voir [Modifier des diagrammes draw.io dans la Console](../../drawio.md).
@@ -441,7 +445,7 @@ Avec un Workspace configuré, `#note/<vault path>` ou **📝 Find a note** ouvre
 
 ![La visionneuse de notes affichant une note des objectifs](../../images/guide/en/note-viewer.png)
 
-Le bouton 📄 près de la réponse préremplit une demande de synthèse du fil en une page HTML à joindre. Comme 🌙, il n’envoie rien. Il disparaît sur les écrans d’une largeur de 700 px ou moins pour laisser la largeur à la saisie. `CCDB_HTML_BRIEF_TEMPLATE_FILE` remplace le texte intégré et `{{project}}` y prend la valeur du projet Ebi Workspace du fil.
+Le bouton 📄 près de la réponse préremplit une demande de synthèse du fil en une page HTML à joindre. Comme 🌙, il n’envoie rien. Sur les écrans d’une largeur de 700 px ou moins, il se place avec 📎, 🌙 et **Send** dans un bloc 2×2 à droite de la zone de saisie ; il n’est masqué que si un tel écran a aussi une hauteur de 500 px ou moins, comme un petit téléphone en mode paysage. `CCDB_HTML_BRIEF_TEMPLATE_FILE` remplace le texte intégré et `{{project}}` y prend la valeur du projet Ebi Workspace du fil.
 
 Les conversations parentes affichent un panneau repliable **Delegated work** indiquant l’état des enfants et petits-enfants, les derniers rapports et les nombres de tâches actives, à examiner et terminées. Ouvrez un enfant pour l’inspecter. Utilisez **Back to parent** pour le parent direct ou **Main conversation** pour la racine. Adressez normalement demandes et décisions au parent. La possibilité de répondre aux enfants reste masquée jusqu’au choix de **Reply directly to this child**. Voir le [guide de la console](../../console.md#parent-conversations-and-delegated-work).
 

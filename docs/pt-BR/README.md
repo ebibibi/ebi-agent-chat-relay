@@ -75,6 +75,7 @@ Executar vários agentes é fácil. O difícil é acompanhar todos eles. A prime
 - **[Páginas do quadro](../console-pages.md#board-pages-development-preview)** — ative **🧪 Development preview → 🧩 Board pages** para ver números, árvores, texto e links que agentes ou scripts publicam como JSON via `PUT /api/pages/{slug}/board`.
 - **[Layout Kanban](../console.md#kanban-layout-development-preview)** — ative **🧪 Development preview → Kanban** para ver uma lista de trabalho em colunas por status, seção, projeto ou objetivo, e concluir ou adiar trabalhos direto no cartão.
 - **[Cabeçalho compacto para celular](../console.md#compact-phone-header-development-preview)** — ative **🧪 Development preview → 📱 Compact phone header** para dar à lista mais espaço na tela do celular.
+- **[Aparência Fluent 2](../console.md#fluent-2-appearance-development-preview)** — ative **🧪 Development preview → Fluent 2 appearance** para experimentar uma paleta escura neutra com seleção mais visível.
 - **[Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — ative **🧪 Development preview → Ask AI** e pressione **Alt+Q** para fazer uma pergunta curta sem iniciar uma thread.
 - **[Diagramas do draw.io](../drawio.md)** — conecte um editor draw.io hospedado por você para editar arquivos `.drawio` no console e pedir alterações à IA da thread (prévia de desenvolvimento).
 

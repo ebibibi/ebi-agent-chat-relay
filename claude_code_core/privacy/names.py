@@ -114,6 +114,10 @@ class NameTable:
         self._take_over()
         self._patterns: OrderedDict[tuple[str, ...], re.Pattern[str]] = OrderedDict()
 
+    def __contains__(self, value: object) -> bool:
+        with self._lock:
+            return value in self._known
+
     @property
     def version(self) -> int:
         """How many entries the table has."""

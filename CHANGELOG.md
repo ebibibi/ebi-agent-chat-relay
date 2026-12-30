@@ -58,6 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also when a restart cuts it off (#2764).
 - `POST /api/tasks` refuses an interval of zero or less, which could stall the scheduler, and
   times that are out of range (#2764).
+- **An anonymized conversation counts a known person once in an approval line.** When the detector
+  reported `決裁は` together with a name the table already had, the whole phrase got an alias of its
+  own, so the model saw one more person. The name now keeps its alias and `決裁は` stays readable.
+  Contributed by @ivan-magda (#2734, #2598).
 - **The Console bearer token no longer reaches the agents.** A relay with `CCDB_CONSOLE_TOKEN` set
   passed it on in the environment of every CLI it started, so an agent could act in the Console as
   a signed-in person. It is now removed like the relay's other credentials.
