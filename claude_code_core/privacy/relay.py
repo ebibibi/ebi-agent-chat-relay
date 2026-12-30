@@ -1,7 +1,7 @@
 """The local relay between an agent CLI and its model endpoint.
 
 One relay serves one launch of the CLI. It listens on the loopback interface
-only, under a path nobody can guess, and forwards the two endpoints inference
+only, answers only who knows the secret of this launch, and forwards the two endpoints inference
 needs. Everything it cannot anonymize it answers itself, with an error the CLI
 does not retry: there is no code path that forwards a body it did not rewrite.
 
@@ -25,6 +25,7 @@ from .anthropic_messages import (
     StreamRestorer,
     restore_message,
 )
+from .codex_cli import KEY_HEADER
 from .codex_responses import Events, Responses, forwarded_headers
 from .conversation import Conversation
 from .detector import DetectorError
@@ -100,7 +101,18 @@ class AnonymizingRelay:
 
     @property
     def base_url(self) -> str:
-        return f"http://127.0.0.1:{self._port}/{self._token}"
+        """Where the CLI sends its requests. For Codex it is no secret: see ``key``."""
+        address = f"http://127.0.0.1:{self._port}"
+        return address if self.codex else f"{address}/{self._token}"
+
+    @property
+    def key(self) -> str:
+        """What Codex has to send in ``KEY_HEADER``.
+
+        Codex takes its endpoint from an argument, and every user of the computer
+        can read arguments. Whoever reaches the relay can ask for the real names.
+        """
+        return self._token
 
     # ------------------------------------------------------------ lifetime
 
@@ -145,11 +157,9 @@ class AnonymizingRelay:
     async def _handle(self, request: web.Request) -> web.StreamResponse:
         from aiohttp import ClientError, web
 
-        prefix = f"/{self._token}"
-        path = request.path
-        if not secrets.compare_digest(path[: len(prefix)].encode(), prefix.encode()):
+        path = self._path_of(request)
+        if path is None:
             return web.Response(status=404)
-        path = path[len(prefix) :]
         if self.codex and request.method == "GET" and path == _MODELS:
             return await self._models(request)
         paths = (_RESPONSES,) if self.codex else _FORWARDED_PATHS
@@ -174,6 +184,16 @@ class AnonymizingRelay:
         except (ClientError, TimeoutError) as exc:
             logger.warning("Model endpoint unreachable: %s", type(exc).__name__)
             return _error_response(502, "api_error", f"Model endpoint: {type(exc).__name__}")
+
+    def _path_of(self, request: web.Request) -> str | None:
+        """The requested path, or None from someone who does not know the secret."""
+        prefix = "" if self.codex else f"/{self._token}"
+        given = request.headers.get(KEY_HEADER, "") if self.codex else request.path[: len(prefix)]
+        expected = self._token if self.codex else prefix
+        # A header can hold bytes that are not text; they must not raise here.
+        if not secrets.compare_digest(given.encode("utf-8", "surrogateescape"), expected.encode()):
+            return None
+        return request.path[len(prefix) :]
 
     async def _anonymized(self, request: web.Request) -> bytes:
         if request.headers.get("content-encoding", "identity") != "identity":
