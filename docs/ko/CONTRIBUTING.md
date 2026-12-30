@@ -73,6 +73,11 @@ make setup   # register git hooks (one-time per clone)
 >
 > 언제든 `make check-setup`로 환경 준비 상태를 확인하세요.
 
+체크아웃을 Claude Code에서 열면 `.claude/settings.json`의 프로젝트 훅도 프롬프트를 보낼 때
+`core.hooksPath`를 `.githooks`로 설정하고, Claude가 체크아웃의 Python 파일을 편집할 때마다 해당 파일을 포맷합니다.
+포매터에는 `PATH`에 있는 `python3`와 해당 체크아웃에서 `uv sync --dev`가 만드는 환경이 필요하며,
+없으면 아무 작업도 하지 않습니다. 새 워크트리마다 `uv sync --dev`도 실행하세요.
+
 ## 테스트 실행
 
 ```bash

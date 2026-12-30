@@ -102,7 +102,7 @@ jobs:
 
 ## 定时任务
 
-在运行时注册周期性 Claude Code 任务，无需改代码或重新部署。
+在运行时注册周期性 Claude Code 任务，无需改代码或重新部署。关于按星期运行、一次性工作和运行结果，请参见[计划](../../schedules.md)。
 
 在 Discord 会话中，Claude 可注册任务：
 
@@ -110,7 +110,7 @@ jobs:
 # Claude calls this inside a session:
 curl -X POST "$CCDB_API_URL/api/tasks" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
+  -d '{"name": "outdated-deps", "prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
 ```
 
 或从自己的脚本注册：
@@ -119,7 +119,7 @@ curl -X POST "$CCDB_API_URL/api/tasks" \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Weekly security scan", "interval_seconds": 604800}'
+  -d '{"name": "security-scan", "prompt": "Weekly security scan", "interval_seconds": 604800}'
 ```
 
 每 30 秒运行一次的主循环拾取到期任务，自动启动 Claude Code 会话。
@@ -146,7 +146,9 @@ curl -X POST http://localhost:8080/api/tasks \
 
 ### 将任务匿名化
 
-注册任务时发送 `"anonymize": true`，其对话就会被[匿名化](../../anonymize-contexts.md)。该值必须是布尔值，其他值一律返回 `400`。如果上下文或默认设置已开启匿名化，省略该字段并不会将其关闭。`PATCH` 不会更改它：请删除任务后重新注册。只有 `claude` 后端可以匿名运行；在其他后端上，运行会被拒绝。
+注册任务时发送 `"anonymize": true`，其对话就会被[匿名化](../../anonymize-contexts.md)。该值必须是布尔值，其他值一律返回 `400`。如果上下文或默认设置已开启匿名化，省略该字段并不会将其关闭。`PATCH` 会忽略 `anonymize`：如需更改，请删除任务后重新注册。只有 `claude` 后端可以匿名运行；在其他后端上，运行会被拒绝。
+
+如果注册时 `from_thread` 或 `thread_id` 指向已匿名化的对话，即使发送了 `"anonymize": false`，任务也会被匿名化。用 `PATCH` 更改任务时，`from_thread` 的作用相同。
 
 ## 自动升级
 
@@ -210,10 +212,11 @@ uv sync --extra api
 | POST | `/api/schedule` | 安排一条通知 |
 | GET | `/api/scheduled` | 列出待处理通知 |
 | DELETE | `/api/scheduled/{id}` | 取消一条通知 |
-| POST | `/api/tasks` | 注册一个定时 Claude Code 任务；`anonymize: true` 会[将其对话匿名化](#将任务匿名化) |
+| POST | `/api/tasks` | 注册一个定时 Claude Code 任务，可重复运行、在某些 `weekdays` 运行，或用 `run_at` 运行一次（[字段](../../schedules.md#register-through-the-api)）；`anonymize: true` 会[将其对话匿名化](#将任务匿名化) |
 | GET | `/api/tasks` | 列出已注册任务 |
+| GET | `/api/tasks/{id}/runs` | 列出该任务最近 20 次运行，最新的在前，包含[状态](../../schedules.md#results)、对话和错误 |
 | DELETE | `/api/tasks/{id}` | 删除一个任务 |
-| PATCH | `/api/tasks/{id}` | 更新一个任务（启用/禁用，更改计划） |
+| PATCH | `/api/tasks/{id}` | 更新一个任务（启用/禁用，更改计划，固定后端/模型） |
 | POST | `/api/spawn` | 创建 Discord 新线程并启动 Claude Code 会话（非阻塞）。传 `auto_start: false` 可将代理推迟到用户首次回复时启动，该回复会[附带开场帖子作为背景](features.md#程序化会话创建)送达代理；`user_id` 将请求者加入线程，`ai`（`{backend, model, effort, connection}`）为该线程全部轮次指定 AI（见[后端](../../backends.md#choosing-the-ai-per-spawn)）。当 `parent_thread_id` 是不启动其他工作的[目标会话](../goals.md#花时间审视自己的目标)时返回 409 |
 | POST | `/api/ingest` | 认证的外部派生（浏览器扩展 / webhook），支持 base64 附件；配置结果检索时返回 `result_id` |
 | GET | `/api/ingest/{result_id}` | 轮询派生会话的最终回复（`status`/`result`/`error`/`thread_id`） |
@@ -290,7 +293,7 @@ curl -X POST http://localhost:8080/api/notify \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Daily standup summary", "interval_seconds": 86400}'
+  -d '{"name": "daily-standup", "prompt": "Daily standup summary", "interval_seconds": 86400}'
 ```
 
 ---

@@ -9,9 +9,11 @@ from __future__ import annotations
 import logging
 import sqlite3
 import time
-from datetime import datetime, timedelta, timezone
 
 from claude_code_core import sqlite_pool
+
+from ..schedule_rules import Timing, next_occurrence
+from .task_run_repo import RUN_SCHEMA, TaskRunRepository
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +62,9 @@ ALTER TABLE scheduled_tasks ADD COLUMN backend TEXT;
 ALTER TABLE scheduled_tasks ADD COLUMN model TEXT;
 """
 
+# Migration: run only on some days of the week ("mon,wed"). NULL means every day.
+_MIGRATION_WEEKDAYS = "ALTER TABLE scheduled_tasks ADD COLUMN weekdays TEXT"
+
 
 def _task(row: sqlite3.Row) -> dict:
     task = dict(row)
@@ -73,11 +78,13 @@ class TaskRepository:
 
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
+        #: What each run did; the same database, so no extra wiring (#2751).
+        self.runs = TaskRunRepository(db_path)
 
     async def init_db(self) -> None:
         """Initialize the task schema and run migrations."""
         async with sqlite_pool.write(self.db_path) as db:
-            await db.executescript(TASK_SCHEMA)
+            await db.executescript(TASK_SCHEMA + RUN_SCHEMA)
             # Migration: add anchor columns if they don't exist yet
             cursor = await db.execute("PRAGMA table_info(scheduled_tasks)")
             columns = {row[1] for row in await cursor.fetchall()}
@@ -99,27 +106,14 @@ class TaskRepository:
                     if stmt:
                         await db.execute(stmt)
                 logger.info("Migrated scheduled_tasks: added backend, model")
+            if "weekdays" not in columns:
+                await db.execute(_MIGRATION_WEEKDAYS)
+                logger.info("Migrated scheduled_tasks: added weekdays")
         logger.info("Task DB initialized at %s", self.db_path)
 
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
-
-    @staticmethod
-    def _next_anchor(anchor_hour: int, anchor_minute: int, interval_seconds: int) -> float:
-        """Calculate the next future wall-clock occurrence of anchor_hour:anchor_minute.
-
-        Advances by ``interval_seconds`` from the anchor time until the result
-        is strictly in the future.  This prevents drift — the schedule always
-        snaps to the anchor regardless of how long the previous run took.
-        """
-        local_tz = datetime.now(timezone.utc).astimezone().tzinfo  # noqa: UP017
-        now = datetime.now(local_tz)
-        candidate = now.replace(hour=anchor_hour, minute=anchor_minute, second=0, microsecond=0)
-        interval = timedelta(seconds=interval_seconds)
-        while candidate <= now:
-            candidate += interval
-        return candidate.timestamp()
 
     async def _db_execute(self, sql: str, params: tuple = ()) -> None:
         """Execute a DML statement (for tests and internal use)."""
@@ -176,6 +170,8 @@ class TaskRepository:
         one_shot: bool = False,
         backend: str | None = None,
         model: str | None = None,
+        weekdays: str | None = None,
+        next_run_at: float | None = None,
     ) -> int:
         """Create a new scheduled task. Returns the created ID.
 
@@ -198,10 +194,20 @@ class TaskRepository:
             model: Optional model id to pin, meaningful only alongside
                 ``backend`` — a model id belongs to one backend. The caller is
                 responsible for that pairing; the repository only stores it.
+            weekdays: Optional days to run on (``"mon,wed"``); needs an anchor.
+            next_run_at: Optional first run (epoch time); wins over the rules above.
         """
         now = time.time()
-        if anchor_hour is not None and not run_immediately:
-            next_run = self._next_anchor(anchor_hour, anchor_minute or 0, interval_seconds)
+        if next_run_at is not None:
+            next_run = next_run_at
+        elif anchor_hour is not None and not run_immediately:
+            next_run = next_occurrence(
+                anchor_hour,
+                anchor_minute or 0,
+                interval_seconds=interval_seconds,
+                weekdays=weekdays,
+                now=now,
+            )
         elif run_immediately:
             next_run = now
         else:
@@ -211,8 +217,8 @@ class TaskRepository:
                 """INSERT INTO scheduled_tasks
                    (name, prompt, interval_seconds, channel_id, working_dir,
                     enabled, next_run_at, created_at, anchor_hour, anchor_minute,
-                    thread_id, one_shot, backend, model)
-                   VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    thread_id, one_shot, backend, model, weekdays)
+                   VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     name,
                     prompt,
@@ -227,6 +233,7 @@ class TaskRepository:
                     1 if one_shot else 0,
                     backend,
                     model,
+                    weekdays,
                 ),
             )
             await db.commit()
@@ -247,13 +254,17 @@ class TaskRepository:
         # Check if this task has an anchor
         async with sqlite_pool.connect_rows(self.db_path) as db:
             cursor = await db.execute(
-                "SELECT anchor_hour, anchor_minute FROM scheduled_tasks WHERE id = ?",
+                "SELECT anchor_hour, anchor_minute, weekdays FROM scheduled_tasks WHERE id = ?",
                 (task_id,),
             )
             row = await cursor.fetchone()
             if row is not None and row["anchor_hour"] is not None:
-                next_run = self._next_anchor(
-                    row["anchor_hour"], row["anchor_minute"] or 0, interval_seconds
+                next_run = next_occurrence(
+                    row["anchor_hour"],
+                    row["anchor_minute"] or 0,
+                    interval_seconds=interval_seconds,
+                    weekdays=row["weekdays"],
+                    now=now,
                 )
             else:
                 next_run = now + interval_seconds
@@ -288,10 +299,102 @@ class TaskRepository:
         )
         return changed > 0
 
+    async def claim_one_shot(self, task_id: int) -> bool:
+        """Use up a one-time task. True only for the caller that turned it off.
+
+        Done before the run, not after it: a run that fails, finds no conversation or is cut
+        off by a restart has still been the one time.
+        """
+        changed = await sqlite_pool.execute_write(
+            self.db_path,
+            "UPDATE scheduled_tasks SET enabled = 0, last_run_at = ?"
+            " WHERE id = ? AND one_shot = 1 AND enabled = 1",
+            (time.time(), task_id),
+        )
+        return changed > 0
+
+    async def mark_run(self, task_id: int) -> None:
+        """Record a run started by hand; the schedule itself does not move."""
+        await sqlite_pool.execute_write(
+            self.db_path,
+            "UPDATE scheduled_tasks SET last_run_at = ? WHERE id = ?",
+            (time.time(), task_id),
+        )
+
+    async def set_timing(self, task_id: int, timing: Timing) -> bool:
+        """Replace when a task runs, as a whole, leaving on or off as it is."""
+        changed = await sqlite_pool.execute_write(
+            self.db_path,
+            "UPDATE scheduled_tasks SET interval_seconds = ?, next_run_at = ?, anchor_hour = ?,"
+            " anchor_minute = ?, weekdays = ?, one_shot = ?, last_run_at ="
+            " CASE WHEN ? THEN NULL ELSE last_run_at END WHERE id = ?",
+            (
+                timing.interval_seconds,
+                timing.next_run_at,
+                timing.anchor_hour,
+                timing.anchor_minute,
+                timing.weekdays,
+                1 if timing.one_shot else 0,
+                timing.one_shot,  # a new date: it has not run yet
+                task_id,
+            ),
+        )
+        return changed > 0
+
+    async def set_weekdays(self, task_id: int, weekdays: str | None) -> bool:
+        """Change the days an anchored task runs on; its next run follows."""
+        task = await self.get(task_id)
+        if task is None:
+            return False
+        due = task["next_run_at"]
+        if task["anchor_hour"] is not None:
+            due = next_occurrence(
+                task["anchor_hour"],
+                task["anchor_minute"] or 0,
+                interval_seconds=task["interval_seconds"],
+                weekdays=weekdays,
+            )
+        changed = await sqlite_pool.execute_write(
+            self.db_path,
+            "UPDATE scheduled_tasks SET weekdays = ?, next_run_at = ? WHERE id = ?",
+            (weekdays, due, task_id),
+        )
+        return changed > 0
+
+    async def resume(self, task_id: int) -> bool:
+        """Turn a paused recurring task on from its next regular time.
+
+        The time it was due while paused has passed; running it the moment someone presses
+        Resume would be a surprise.
+        """
+        task = await self.get(task_id)
+        if task is None:
+            return False
+        now = time.time()
+        due = task["next_run_at"]
+        if due <= now:
+            if task.get("anchor_hour") is not None:
+                due = next_occurrence(
+                    task["anchor_hour"],
+                    task.get("anchor_minute") or 0,
+                    interval_seconds=task["interval_seconds"],
+                    weekdays=task.get("weekdays"),
+                    now=now,
+                )
+            else:
+                due = now + task["interval_seconds"]
+        changed = await sqlite_pool.execute_write(
+            self.db_path,
+            "UPDATE scheduled_tasks SET enabled = 1, next_run_at = ? WHERE id = ?",
+            (due, task_id),
+        )
+        return changed > 0
+
     async def update(
         self,
         task_id: int,
         *,
+        name: str | None = None,
         prompt: str | None = None,
         interval_seconds: int | None = None,
         working_dir: str | None = None,
@@ -310,6 +413,9 @@ class TaskRepository:
         """
         fields: list[str] = []
         values: list[object] = []
+        if name is not None:
+            fields.append("name = ?")
+            values.append(name)
         if prompt is not None:
             fields.append("prompt = ?")
             values.append(prompt)
@@ -318,7 +424,7 @@ class TaskRepository:
             values.append(interval_seconds)
         if working_dir is not None:
             fields.append("working_dir = ?")
-            values.append(working_dir)
+            values.append(working_dir or None)
         if anchor_hour is not None:
             if anchor_hour < 0:
                 # Sentinel: clear anchor

@@ -36,6 +36,10 @@ JOBS_URL_ENV = "CCDB_AUTOMATION_JOBS_URL"
 #: The backends the Console offers for automation; the scheduler reads only these two.
 AUTOMATION_BACKENDS = ("codex", "claude")
 _JOBS_TIMEOUT_SECONDS = 3
+#: Run statuses an external scheduler may report.
+EXTERNAL_STATUSES = ("running", "success", "failed", "timeout", "cancelled", "interrupted")
+MAX_EXTERNAL_RUNS = 20
+MAX_THREAD_ID_DIGITS = 20
 
 
 def _clean_job(raw: Any) -> dict[str, Any] | None:
@@ -70,6 +74,45 @@ def _clean_job(raw: Any) -> dict[str, Any] | None:
         # What the scheduler itself logged for its last run: covers jobs that never spawn.
         "scheduler_last_ai": _optional_text(raw.get("last_ai"), 200),
         "scheduler_last_run_at": _optional_text(raw.get("last_run_at"), 40),
+        # Optional: what the Schedules screen can show beyond that (docs/schedules.md).
+        "scheduler_next_run_at": _optional_text(raw.get("next_run_at"), 40),
+        "scheduler_runs": _clean_runs(raw),
+    }
+
+
+def _clean_runs(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    """The job's runs the scheduler reported, newest first; empty when it reports none.
+
+    ``runs`` is the full form. ``last_status`` beside ``last_run_at`` describes one run. A
+    status that is not one of ours becomes ``unknown``: never a guess that the run was fine.
+    """
+    runs = raw.get("runs")
+    if not isinstance(runs, list):
+        started = raw.get("last_run_at")
+        runs = [
+            {
+                "started_at": started,
+                "status": raw.get("last_status"),
+                "finished_at": raw.get("last_finished_at"),
+                "thread_id": raw.get("last_thread_id"),
+                "error": raw.get("last_error"),
+            }
+        ]
+    cleaned = [_clean_run(run) for run in runs[:MAX_EXTERNAL_RUNS]]
+    return [run for run in cleaned if run is not None]
+
+
+def _clean_run(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict) or not _optional_text(raw.get("started_at"), 40):
+        return None
+    status = raw.get("status")
+    thread = str(raw.get("thread_id") or "")
+    return {
+        "started_at": _optional_text(raw.get("started_at"), 40),
+        "finished_at": _optional_text(raw.get("finished_at"), 40),
+        "status": status if status in EXTERNAL_STATUSES else "unknown",
+        "thread_id": thread if thread.isdecimal() and len(thread) <= MAX_THREAD_ID_DIGITS else None,
+        "error": _optional_text(raw.get("error"), 500),
     }
 
 

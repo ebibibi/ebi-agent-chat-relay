@@ -102,7 +102,7 @@ Pour `ADMIN_PAT`, utilisez un jeton du propriétaire aux droits strictement limi
 
 ## Tâches planifiées
 
-Enregistrez des tâches périodiques Claude Code pendant l’exécution, sans modification du code ni redéploiement.
+Enregistrez des tâches périodiques Claude Code pendant l’exécution, sans modification du code ni redéploiement. Pour les jours de la semaine, les travaux ponctuels et les résultats d’exécution, voir [Planifications](../../schedules.md).
 
 Claude peut enregistrer une tâche depuis une session Discord.
 
@@ -110,7 +110,7 @@ Claude peut enregistrer une tâche depuis une session Discord.
 # Claude calls this inside a session:
 curl -X POST "$CCDB_API_URL/api/tasks" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
+  -d '{"name": "outdated-deps", "prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
 ```
 
 Vous pouvez aussi l’enregistrer depuis vos propres scripts.
@@ -119,7 +119,7 @@ Vous pouvez aussi l’enregistrer depuis vos propres scripts.
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Weekly security scan", "interval_seconds": 604800}'
+  -d '{"name": "security-scan", "prompt": "Weekly security scan", "interval_seconds": 604800}'
 ```
 
 Toutes les 30 secondes, la boucle principale repère les tâches arrivées à échéance et lance automatiquement les sessions Claude Code.
@@ -146,7 +146,9 @@ curl -X POST http://localhost:8080/api/tasks \
 
 ### Anonymiser une tâche
 
-Envoyez `"anonymize": true` lors de l’enregistrement d’une tâche pour que ses conversations soient [anonymisées](../../anonymize-contexts.md). La valeur doit être un booléen ; toute autre valeur renvoie `400`. L’omettre ne désactive pas l’anonymisation lorsqu’un contexte ou le réglage par défaut l’active. `PATCH` ne la modifie pas : supprimez la tâche et enregistrez-la de nouveau. Seul le moteur `claude` peut s’exécuter avec anonymisation ; avec tout autre moteur, l’exécution est refusée.
+Envoyez `"anonymize": true` lors de l’enregistrement d’une tâche pour que ses conversations soient [anonymisées](../../anonymize-contexts.md). La valeur doit être un booléen ; toute autre valeur renvoie `400`. L’omettre ne désactive pas l’anonymisation lorsqu’un contexte ou le réglage par défaut l’active. `PATCH` ignore `anonymize` : pour modifier cette valeur, supprimez la tâche et enregistrez-la de nouveau. Seul le moteur `claude` peut s’exécuter avec anonymisation ; avec tout autre moteur, l’exécution est refusée.
+
+Une tâche est également anonymisée lorsque `from_thread` ou `thread_id` désigne une conversation anonymisée lors de l’enregistrement, même avec `"anonymize": false`. `from_thread` a le même effet lorsque vous modifiez une tâche avec `PATCH`.
 
 ## Mise à niveau automatique
 
@@ -210,8 +212,9 @@ uv sync --extra api
 | POST | `/api/schedule` | Planifier une notification |
 | GET | `/api/scheduled` | Lister les notifications en attente |
 | DELETE | `/api/scheduled/{id}` | Annuler une notification |
-| POST | `/api/tasks` | Enregistrer une tâche Claude Code planifiée ; `anonymize: true` [anonymise ses conversations](#anonymiser-une-tâche) |
+| POST | `/api/tasks` | Enregistrer une tâche Claude Code planifiée, récurrente, certains `weekdays` ou une seule fois avec `run_at` ([champs](../../schedules.md#register-through-the-api)) ; `anonymize: true` [anonymise ses conversations](#anonymiser-une-tâche) |
 | GET | `/api/tasks` | Lister les tâches enregistrées |
+| GET | `/api/tasks/{id}/runs` | Lister les 20 dernières exécutions de la tâche, de la plus récente à la plus ancienne, avec [état](../../schedules.md#results), conversation et erreur |
 | DELETE | `/api/tasks/{id}` | Supprimer une tâche |
 | PATCH | `/api/tasks/{id}` | Modifier une tâche (activation, désactivation, calendrier, moteur et modèle imposés) |
 | POST | `/api/spawn` | Créer un fil Discord et démarrer une session Claude Code sans bloquer. Utiliser `auto_start: false` pour attendre, avant de lancer l’agent, la première réponse de l’utilisateur, qui lui parvient [avec la publication initiale comme contexte](features.md#création-programmatique-de-sessions), `user_id` pour ajouter le demandeur au fil ou `ai` (`{backend, model, effort, connection}`) pour fixer l’IA pour tous les tours du fil (voir [moteurs](../../backends.md#choosing-the-ai-per-spawn)). Renvoie 409 lorsque `parent_thread_id` est une [session sur les objectifs](../goals.md#prendre-le-temps-de-réfléchir-à-vos-objectifs), qui ne lance aucun autre travail |
@@ -290,7 +293,7 @@ curl -X POST http://localhost:8080/api/notify \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Daily standup summary", "interval_seconds": 86400}'
+  -d '{"name": "daily-standup", "prompt": "Daily standup summary", "interval_seconds": 86400}'
 ```
 
 ---
