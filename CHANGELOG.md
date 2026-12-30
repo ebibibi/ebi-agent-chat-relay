@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ccdb start` without a `.env` file now also shows how to start only the Console
   (`ccdb start --mode console`), which needs no `.env`. A missing `--env` file is reported as a
   wrong path (#2369).
+- **The menu on a phone can be closed**: it has a ✕ button, and a tap on the dimmed area beside it
+  closes it instead of opening the thread underneath. Contributed by @hanaseleb (#2690, #2689).
 - **The capture row on a phone**: the 🛡️ anonymize button under the capture box is now an icon
   (its name stays in the tooltip and for screen readers), and the options beside the buttons
   never get narrower than their widest label. On a 390 px phone the 📎 button used to cover

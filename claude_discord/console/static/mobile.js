@@ -213,6 +213,17 @@ window.ConsoleMobile = (() => {
   // After app.js has set the page language.
   if (filterToggle) { document.addEventListener('DOMContentLoaded', filterLabel); window.addEventListener('console-language-change', filterLabel); }
   document.addEventListener('pointerdown', captureFold);
+  // A tap on the dimmed list beside the open menu closes the menu and does nothing else: the
+  // dimming is only a shadow, so the tap would otherwise open the row under it. Dialogs opened
+  // from the menu sit outside #app and keep their taps.
+  document.addEventListener('click', (e) => {
+    const nav = document.getElementById('nav');
+    if (!matchMedia('(max-width: 900px)').matches) return;  // no drawer: a tablet turned to landscape
+    if (!nav.classList.contains('open') || nav.contains(e.target) || !e.target.closest?.('#app')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    nav.classList.remove('open');
+  }, true);
   viewport();
   return {layout};
 })();
