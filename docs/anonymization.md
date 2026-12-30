@@ -275,6 +275,10 @@ words around a name stay readable, and the same name has the same alias in every
 | `桜庭ロジ向けの報告書 report.md` | `org-002向けの報告書 report.md` |
 | `sbrfile03` | `host-001` |
 
+- If the table already knows `諸星` as `person-003`, it sends `決裁は諸星さん` as
+  `決裁はperson-003さん` even when the detector includes `決裁は` in the name.
+  If both `はすみ` and `すみ` are known, the `は` in `決裁はすみ` could belong to the
+  name, so the whole finding stays hidden.
 - **When the family and given names are known separately**, each has its own alias. People of one
   family share the first and differ in the second.
 - If a Japanese full name first gets a single person alias, adding a space can keep its number.

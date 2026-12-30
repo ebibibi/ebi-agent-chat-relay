@@ -9,10 +9,10 @@ text, and it calls no model.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Container, Iterable, Iterator
 from dataclasses import dataclass
 
-from .japanese import TITLES, names_in, ordinary_words_with, without_title
+from .japanese import BEFORE_KNOWN_NAME, TITLES, names_in, ordinary_words_with, without_title
 from .public_terms import is_public
 from .rules import BUILTIN_PATTERNS, Category
 
@@ -52,6 +52,7 @@ _BREAKS = re.compile(r"[\\/\"'`<>{}\[\]|;=*\x00-\x1f\u3000「」『』【】]+")
 # What ends a phrase around a name. The full-width space is not here: it may be inside one.
 _PHRASES = re.compile(r"[、，,。・:：@#()（）「」『』【】\"'\x00-\x1f]+")
 _LETTER = r"[^\W\d_A-Za-zＡ-Ｚａ-ｚ]"  # also ``﨑`` and ``𠮷``, outside the usual range of kanji
+_KNOWN_NAME = re.compile(rf"{BEFORE_KNOWN_NAME}({_LETTER}{{2,}})")
 _SINGLE_CHARACTER_NAME = re.compile(rf"{_LETTER}　{_LETTER}{{1,8}}|{_LETTER}{{1,8}}　{_LETTER}")
 # What surrounds names in logs and listings. It separates; it never swallows what
 # follows, because that may be the name.
@@ -144,7 +145,9 @@ def refine(value: str, category: str, context: str) -> Iterator[Term]:
                 yield from _single_character_name(form.value, context)
 
 
-def refine_all(found: Iterable[tuple[str, str]], context: str) -> list[Term]:
+def refine_all(
+    found: Iterable[tuple[str, str]], context: str, *, known: Container[str] = ()
+) -> list[Term]:
     """The terms for everything reported in ``context``, each once.
 
     Categories are compared here, and cut-off pieces dropped: a detector reports
@@ -157,6 +160,7 @@ def refine_all(found: Iterable[tuple[str, str]], context: str) -> list[Term]:
         if value in machines and re.search(r"\d", value):
             category = Category.HOST
         terms += refine(value, category, context)
+    terms = [_known_name(term, known, context) for term in terms]
     terms = [
         Term(term.value, Category.PERSON)
         if term.category == Category.ORG and _is_called_like_a_person(term.value, context)
@@ -165,6 +169,16 @@ def refine_all(found: Iterable[tuple[str, str]], context: str) -> list[Term]:
     ]
     values = [term.value for term in terms]
     return [term for term in terms if not _is_fragment(term.value, values, context)]
+
+
+def _known_name(term: Term, known: Container[str], context: str) -> Term:
+    """Reuse an exact name unless the particle could start a longer known name."""
+    match = _KNOWN_NAME.fullmatch(term.value)
+    if match and f"「{term.value}」" not in context:
+        particle, name = match.groups()
+        if name in known and particle + name not in known:
+            return Term(name, term.category)
+    return term
 
 
 def _is_called_like_a_person(value: str, context: str) -> bool:
