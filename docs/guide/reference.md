@@ -150,7 +150,13 @@ the background. Discord uses the opening message. The Console uses the first-lin
 label from the capture box, even when Discord is disabled. An explicit API title
 stays fixed unless the client marks the label as provisional with `auto_title: true`
 when creating the capture. Editing the title in the Console stops automatic updates.
-An observed manual Discord rename also stops updates. Existing labels are preserved.
+An observed manual Discord rename also stops updates. Existing labels are preserved:
+on Discord, only threads the relay opens from a person's message while the setting is
+on are eligible.
+
+Discord allows a thread two renames per ten minutes, and titles share that limit with the
+status markers. When it is used up, a suggested title is skipped, while a marker waits
+and is applied later.
 
 The first human reply starts a 15-minute window. After at least three human replies
 and 15 minutes, a reply triggers a check for a change of subject. The relay keeps
