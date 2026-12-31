@@ -169,6 +169,9 @@ class RunConfig:
     # Filled in with how the run ended, for a caller that records it.
     report: RunReport | None = None
 
+    # Report startup stages until the backend responds. None hands Stop to the runner.
+    startup: Callable[[str | None], None] | None = None
+
     # Prevent accidental field mutation — RunConfig is a value object.
     # Use dataclasses.replace() to create modified copies.
     def __post_init__(self) -> None:

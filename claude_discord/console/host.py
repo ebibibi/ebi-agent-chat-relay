@@ -50,6 +50,7 @@ from ..thread_marker import (
 from ..turn_ai import TurnAI
 from .attention import console_activity
 from .conversations import CONSOLE_FRONTEND
+from .live import LiveActivity
 from .starter import (
     BRIEF_AUTHOR,
     SPAWN_AUTHOR,
@@ -67,6 +68,8 @@ if TYPE_CHECKING:
     from .work_repo import WorkItemRepository
 
 logger = logging.getLogger(__name__)
+
+STARTUP_TIMEOUT_SECONDS = 300
 
 #: The author a scheduled follow-up's instruction is stored under.
 SCHEDULE_AUTHOR = "schedule"
@@ -559,8 +562,7 @@ class ConsoleSessionHost(SessionTurns):
         try:
             async with lock:
                 release()
-                async with self._recorded(surface.thread_key, prompt):
-                    await self._run_locked(surface, prompt, result_sink=result_sink, ai=ai)
+                await self._run_locked(surface, prompt, result_sink=result_sink, ai=ai)
         finally:
             release()
 
@@ -618,16 +620,57 @@ class ConsoleSessionHost(SessionTurns):
         result_sink: ResultSink | None = None,
         ai: TurnAI | None = None,
     ) -> None:
-        done_before = await self._done_at(surface.thread_key)
+        # The deadline belongs to the lock holder, never a reply queued behind it.
+        key = surface.thread_key
+        task = asyncio.current_task()
+        assert task is not None
+        live = surface.live
+        activity = LiveActivity("Preparing conversation")
+        live.activities.append(activity)
+        deadline = asyncio.timeout(STARTUP_TIMEOUT_SECONDS)
+        stopped = False
+
+        async def stop() -> None:
+            nonlocal stopped
+            stopped = True
+            task.cancel()
+
+        def startup(stage: str | None) -> None:
+            if activity.done:
+                return
+            if stage is None:
+                deadline.reschedule(None)
+                activity.done = True
+                if live.stop is stop:
+                    live.stop = None
+            else:
+                activity.title = stage
+                logger.info("console: turn %d: %s", key, stage)
+            live.touch()
+
+        live.stop = stop
         try:
-            prompt = await self._with_opening(surface.thread_key, prompt)
-            await self._run(surface, prompt, result_sink=result_sink, ai=ai)
-            await self._keep_done(surface.thread_key, done_before)
-        except Exception:
+            async with deadline, self._recorded(key, prompt):
+                startup("Preparing conversation history")
+                done_before = await self._done_at(key)
+                prompt = await self._with_opening(key, prompt)
+                startup("Preparing backend and account")
+                await self._run(surface, prompt, result_sink=result_sink, ai=ai, startup=startup)
+                startup(None)
+                await self._keep_done(key, done_before)
+        except asyncio.CancelledError:
+            if not stopped or task.uncancel():
+                raise
             if result_sink is not None:
-                await result_sink(None, "Console turn failed")
-            logger.exception("console: turn for %d failed", surface.thread_key)
-            await surface.send_text(TURN_FAILED_TEXT)
+                await result_sink(None, "Console turn stopped before startup")
+        except Exception:
+            message = TURN_FAILED_TEXT
+            if deadline.expired():
+                message = f"Agent startup timed out ({activity.title}). Please try again."
+            if result_sink is not None:
+                await result_sink(None, message if deadline.expired() else "Console turn failed")
+            logger.exception("console: turn for %d failed during %s", key, activity.title)
+            await surface.send_text(message)
             await surface.set_outcome(OUTCOME_ERROR)
         finally:
             # What was live is in the transcript now.
@@ -668,6 +711,7 @@ class ConsoleSessionHost(SessionTurns):
         prompt: str,
         *,
         _account_retry: bool = False,
+        startup: Callable[[str | None], None] | None = None,
         result_sink: ResultSink | None = None,
         ai: TurnAI | None = None,
     ) -> None:
@@ -689,6 +733,7 @@ class ConsoleSessionHost(SessionTurns):
             surface,
             turn,
             origin=CONSOLE_FRONTEND,
+            startup=startup,
             account_turn=account_turn,
             result_sink=result_sink,
         )

@@ -830,7 +830,7 @@ class EventProcessor:
             self._state.partial_text = ""
             self._state.accumulated_text = event.text
             self._assistant_text_sent = True
-            await self._bump_stop()
+            await self.bump_stop()
 
     def _record_file_activity(self, tool_use: ToolUseEvent) -> None:
         """Note a file write for cross-session collision detection (no-op when unwired)."""
@@ -868,7 +868,7 @@ class EventProcessor:
             return
         self._state.active_tools[event.tool_use.tool_id] = activity
 
-        await self._bump_stop()
+        await self.bump_stop()
 
     async def _handle_plan_approval(self, event: StreamEvent) -> None:
         """Ask whether the finished plan may be executed (ExitPlanMode)."""
@@ -1100,7 +1100,7 @@ class EventProcessor:
 
         await self._config.surface.send_notice(Notice(level=NoticeLevel.SUBTLE, body=label))
 
-    async def _bump_stop(self) -> None:
+    async def bump_stop(self) -> None:
         """Move the surface's interrupt affordance back into view."""
         if self._interrupt is None:
             self._interrupt = await self._config.surface.offer_interrupt(

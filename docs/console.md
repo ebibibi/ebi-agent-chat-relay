@@ -785,6 +785,11 @@ Stop and Pause work for chat threads and console conversations alike: every run 
 interrupt with the slot it holds (`POST /console/api/items/{id}/stop`, `/pause`, `/resume`,
 `/queue` with `action: first|later`). The pause mark is stored on the item (`paused_at`).
 
+When a Console reply takes its turn, the live view shows what it is preparing. You can
+press **Stop** or send an interrupting relay even before the agent responds. If the backend
+has sent no event after five minutes of startup, the conversation records the stage that
+timed out and lets the next reply run. Time queued behind an earlier reply does not count.
+
 📌 in the detail header (or `p`) pins a thread as what you are working on now. Pinned threads
 open every list but Done and Recent under a highlighted "📌 Working on now" strip, and
 bring their family with them rather than duplicating it in the tree. In Focus, the "Next move"
