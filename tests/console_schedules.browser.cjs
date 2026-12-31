@@ -34,9 +34,9 @@ async function open(t, { lang = 'en', width = 1280, schedules = [], runs = [], h
       if (rest === '/summary') return reply({ attention });
       if (rest === '/preview') { asked.push(JSON.parse(url.searchParams.get('rule'))); return reply({ next_runs: [LATER] }); }
       if (rest === '/runs') {
-        const bad = url.searchParams.get('status') === 'failed', only = url.searchParams.get('schedule');
+        const bad = url.searchParams.get('status') === 'failed', only = url.searchParams.get('schedule'), source = url.searchParams.get('source');
         const before = Number(url.searchParams.get('before') || 0);
-        const found = db.runs.filter((run) => (!bad || run.status !== 'success') && (!only || run.schedule === only)).slice(before);
+        const found = db.runs.filter((run) => (!bad || run.status !== 'success') && (!only || run.schedule === only) && (!source || run.source === source)).slice(before);
         return reply({ runs: found.slice(0, 20), next: found.length > 20 ? before + 20 : null });
       }
       if (rest === '/ack') { db.schedules = db.schedules.map((row) => row.key === body.schedule ? { ...row, attention: false } : row); return reply({ ok: true }); }
@@ -108,6 +108,44 @@ test('failures are counted in the menu until they are checked', async (t) => {
   await card.waitFor({ state: 'detached' });
   assert.deepEqual(writes, [['POST', '/ack', { schedule: key, ref: bad.ref }]]);
   assert.equal(await count.textContent(), '');
+});
+
+for (const [lang, width, words] of [
+  ['en', 1280, { all: 'All', ai: 'AI schedules', jobs: 'External jobs', bad: 'Failures only', history: 'Results: Nightly export' }],
+  ['ja', 390, { all: 'すべて', ai: 'AIの予定', jobs: '外部ジョブ', bad: '失敗だけ', history: '結果を見る: Nightly export' }],
+]) test(`results can be narrowed to the AI's own or to external jobs (${lang} ${width})`, async (t) => {
+  const good = ran('task:1', 'Digest', 'success'), bad = ran('task:1', 'Digest', 'failed'), other = ran('job:nightly', 'Nightly export', 'success');
+  const job = { ...task('nightly', 'Nightly export'), key: 'job:nightly', source: 'job', rule: { type: 'external', text: [] }, last_run: other };
+  const { page, screen } = await open(t, { lang, width, schedules: [task(1, 'Digest'), job], runs: [other, good, bad] });
+  const chip = (name) => screen.locator('.sch-filter').getByRole('button', { name, exact: true });
+  const shows = (n) => page.waitForFunction((want) => document.querySelectorAll('.sch-results .sch-row').length === want, n);
+  await shows(3);
+  assert.ok(await noSideScroll(page));
+  await chip(words.ai).click();
+  await shows(2);
+  assert.equal(await chip(words.ai).getAttribute('aria-pressed'), 'true');
+  assert.equal(await chip(words.all).getAttribute('aria-pressed'), 'false');
+  await chip(words.bad).click();
+  await shows(1);
+  await chip(words.jobs).click();
+  await shows(0);
+  await chip(words.all).click();
+  await shows(3);
+  // One schedule's results are never emptied by a kind chosen before.
+  await chip(words.ai).click();
+  await shows(2);
+  await screen.getByRole('button', { name: words.history }).click();
+  await shows(1);
+  assert.match(await screen.locator('.sch-results .sch-row').textContent(), /Nightly export/);
+  await chip(words.ai).click();
+  await shows(2);
+  assert.equal(await screen.locator('.sch-only').count(), 0);
+});
+
+test('without external jobs there is no kind to choose', async (t) => {
+  const { screen } = await open(t, { schedules: [task(1, 'Digest')], runs: [ran('task:1', 'Digest', 'success')] });
+  await screen.locator('.sch-results .sch-row').waitFor();
+  assert.deepEqual(await screen.locator('.sch-filter .chip').allTextContents(), ['All', 'Failures only']);
 });
 
 test('edit, pause, resume, run once and delete by keyboard', async (t) => {

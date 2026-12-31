@@ -19,7 +19,7 @@ window.ConsoleSchedules = (() => {
     next: "次に動くもの", nothing_next: "これから動く予定はありません。",
     repeating: "くり返しの予定", once: "1回だけの予定", finished: (n) => `終わった1回だけの予定（${n}件）`,
     routines: "内蔵の点検（AIを使いません）", jobs: "外部スケジューラのジョブ（見るだけ）",
-    results: "実行の結果", all: "すべて", only_failed: "失敗だけ", only_one: (n) => `「${n}」だけ表示中`, show_all: "すべて表示",
+    results: "実行の結果", all: "すべて", only_ai: "AIの予定", only_jobs: "外部ジョブ", only_failed: "失敗だけ", only_one: (n) => `「${n}」だけ表示中`, show_all: "すべて表示",
     no_results: "まだ結果はありません。予定が動くと、ここに並びます。", no_failures: "失敗はありません。", more: "もっと見る",
     welcome: "決まった時刻に、AIへ仕事を頼めます", lead: "結果は会話として残るので、読んで続きを頼めます。ひな形を選ぶと、内容を直してから作れます。会話の中で「毎朝9時にやって」と頼んでも作れます。",
     run: "今すぐ1回", pause: "停止", resume: "再開", edit: "編集", history: "結果を見る", new_date: "日時を選び直す",
@@ -46,7 +46,7 @@ window.ConsoleSchedules = (() => {
     next: "Next", nothing_next: "Nothing is due to run.",
     repeating: "Repeating", once: "One time", finished: (n) => `Finished one-time work (${n})`,
     routines: "Built-in checks (no AI)", jobs: "Jobs of the external scheduler (read only)",
-    results: "Results", all: "All", only_failed: "Failures only", only_one: (n) => `Only “${n}”`, show_all: "Show all",
+    results: "Results", all: "All", only_ai: "AI schedules", only_jobs: "External jobs", only_failed: "Failures only", only_one: (n) => `Only “${n}”`, show_all: "Show all",
     no_results: "No results yet. They appear here once a schedule has run.", no_failures: "No failures.", more: "Show more",
     welcome: "Give the AI work at set times", lead: "Each result is a conversation: read it and ask for more. Pick a template and change it before you create it. You can also ask in any conversation: “do this every morning at 9”.",
     run: "Run once now", pause: "Pause", resume: "Resume", edit: "Edit", history: "Results", new_date: "Choose a new date",
@@ -65,7 +65,7 @@ window.ConsoleSchedules = (() => {
   const BAD = new Set(["failed", "interrupted", "timeout"]);
 
   let data = null, error = "", attention = 0;
-  let runs = [], next = null, only = "", failed = false;
+  let runs = [], next = null, only = "", kind = "", failed = false; // only: one schedule, kind: one source
   let box = null, drawn = "", timer = 0, badgeTimer = 0, asked = 0;
   const busy = new Set(); // schedules an action of this browser is under way for
   const folds = new Map(); // which groups this person opened or closed
@@ -120,6 +120,7 @@ window.ConsoleSchedules = (() => {
   const query = (before) => {
     const q = new URLSearchParams({ limit: "20" });
     if (failed) q.set("status", "failed");
+    if (kind) q.set("source", kind);
     if (only) q.set("schedule", only);
     if (before) q.set("before", String(before));
     return `/schedules/runs?${q}`;
@@ -196,7 +197,7 @@ window.ConsoleSchedules = (() => {
   const split = (key) => [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
   const toResults = () => $("sch-h-results").scrollIntoView({ block: "start" });
   function filter(change) {
-    ({ only, failed } = { only, failed, ...change });
+    ({ only, kind, failed } = { only, kind, failed, ...change });
     runs = []; next = null;
     load();
   }
@@ -263,7 +264,7 @@ window.ConsoleSchedules = (() => {
         h("div", { class: "sch-line" }, h("span", { text: rule(row.rule) }), dueText ? h("span", { class: row.running ? "sch-live" : "", text: dueText }) : null),
         h("div", { class: "sch-line" }, lastLine(row), task && row.item_id && !/^wakeup-/.test(row.name) ? h("span", { class: "dim", text: t.continues(threadTitle(row.item_id) || t.conversation) }) : null)),
       h("div", { class: "sch-actions" }, ...actions,
-        row.last_run ? button(`hist-${row.key}`, t.history, () => { filter({ only: row.key, failed: false }); toResults(); }, labelled(t.history)) : null));
+        row.last_run ? button(`hist-${row.key}`, t.history, () => { filter({ only: row.key, kind: "", failed: false }); toResults(); }, labelled(t.history)) : null));
   }
   function group(key, title, rows, open) {
     if (!rows.length) return null;
@@ -298,8 +299,12 @@ window.ConsoleSchedules = (() => {
     const t = L(), chip = (k, text, on, change) => h("button", { type: "button", class: `chip${on ? " on" : ""}`, "data-k": k,
       "aria-pressed": on ? "true" : "false", text, onclick: () => filter(change) });
     const chosen = only && refOf(rows, only);
+    // Frequent external jobs bury the AI's answers. Without such jobs there is nothing to tell apart.
+    const kindChip = (k, text, source) => chip(k, text, kind === source, { kind: kind === source ? "" : source, only: "" });
+    const kinds = rows.some((row) => row.source === "job") ? [kindChip("f-ai", t.only_ai, "task"), kindChip("f-jobs", t.only_jobs, "job")] : [];
     return h("section", { class: "sch-part sch-results", "aria-labelledby": "sch-h-results" }, h("h2", { id: "sch-h-results", text: t.results }),
-      h("div", { class: "sch-filter" }, chip("f-all", t.all, !failed, { failed: false }), chip("f-bad", t.only_failed, failed, { failed: true }),
+      h("div", { class: "sch-filter" }, chip("f-all", t.all, !failed && !kind, { failed: false, kind: "" }), ...kinds,
+        chip("f-bad", t.only_failed, failed, { failed: !failed }),
         only ? h("span", { class: "sch-only" }, t.only_one(chosen ? nameOf(chosen) : only), " ",
           button("f-one", t.show_all, () => filter({ only: "" }))) : null),
       runs.length ? h("ul", { class: "sch-list" }, runs.map(resultRow)) : h("p", { class: "dim", text: failed ? t.no_failures : t.no_results }),
@@ -347,7 +352,7 @@ window.ConsoleSchedules = (() => {
     if (box.hidden) { box.hidden = false; drawn = ""; load(); }
     // Minutes pass without news: "tomorrow" becomes "today" on the next refresh.
     const titles = (data?.schedules || []).map((row) => threadTitle(row.item_id));
-    const sig = JSON.stringify([data && { ...data, now: 0 }, error, runs, next, only, failed, [...busy], titles, document.documentElement.lang, new Date().toDateString()]);
+    const sig = JSON.stringify([data && { ...data, now: 0 }, error, runs, next, only, kind, failed, [...busy], titles, document.documentElement.lang, new Date().toDateString()]);
     if (sig === drawn) return;
     drawn = sig;
     const focused = box.contains(document.activeElement) && document.activeElement.dataset.k;

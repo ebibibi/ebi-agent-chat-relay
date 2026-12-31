@@ -81,6 +81,10 @@ The relay records every run of an AI task: when it started and ended, its conver
 of the answer and, if it failed, why. It keeps the latest 50 runs of each task and about 2,000 in
 all. Results stay when a task is renamed or deleted.
 
+Narrow the list with **AI schedules**, **External jobs** and **Failures only**; press one again, or
+**All**, to widen it. The first two appear when an external scheduler's jobs are listed, whose frequent
+runs would otherwise bury the AI's answers.
+
 | Status | Meaning |
 | --- | --- |
 | `running` | Still working |
@@ -156,7 +160,7 @@ required. What a job does not send is shown as unknown, never as a success.
   `success`, `failed`, `timeout`, `cancelled` or `interrupted`; anything else becomes `unknown`.
 - A scheduler that keeps only the last run can send `last_run_at` with any of `last_status`,
   `last_finished_at`, `last_error` and `last_thread_id` instead of `runs`.
-- A job that runs every few minutes would fill **Results** with successes. Send its latest run and
+- A job that runs every few minutes fills **Results** with successes. Send its latest run and
   its recent failures only. `error` is shown as it is: keep secrets and long logs out of it.
 - Times are ISO 8601. Without an offset they are read in the relay's time zone. Send `thread_id`
   as text: it is too long for a JSON number in a browser.

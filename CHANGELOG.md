@@ -32,8 +32,9 @@ releases.
 - **🗓 Schedules in the Console's menu**: one screen for everything that runs by itself, with what
   runs next, every schedule, and all results with a link to their conversation. Create work for the
   AI from a template or from a conversation, edit, pause, resume, run it once or delete it. The menu
-  counts failures nobody has checked. Built-in routines and an external scheduler's jobs are in the
-  same list. **⚙️ Automation** moved there from the menu. See [Schedules](docs/schedules.md) (#2751).
+  counts failures nobody has checked, and the results can be narrowed to the AI's own, to external
+  jobs or to failures. Built-in routines and an external scheduler's jobs are in the same list.
+  **⚙️ Automation** moved there from the menu. See [Schedules](docs/schedules.md) (#2751).
 - **No conversation is left without a next step.** When a turn ends without a card, a completion
   candidate or anything that resumes the conversation, the relay asks the agent once what is next,
   and then sends you a card. It never completes a conversation by itself, and it does not touch

@@ -390,6 +390,14 @@ async def test_external_jobs_are_read_only_and_never_guessed_fine(env, monkeypat
     assert [r["status"] for r in await runs(env, "?schedule=job:report")] == ["failed", "unknown"]
     assert fetch.await_count == 1, "one request a minute, whatever the tabs ask"
 
+    ident = (await create(env))["id"]
+    await run_now(env, ident)
+    assert {r["source"] for r in await runs(env)} == {"task", "job"}
+    assert [r["schedule"] for r in await runs(env, "?source=task")] == [f"task:{ident}"]
+    assert {r["source"] for r in await runs(env, "?source=job")} == {"job"}
+    assert await runs(env, "?source=task&status=failed") == []
+    assert await runs(env, "?source=task&schedule=job:report") == []
+
 
 async def test_an_external_scheduler_that_is_down_does_not_hide_the_rest(env, monkeypatch):
     monkeypatch.setattr(
@@ -417,7 +425,7 @@ async def test_results_load_in_parts(env):
     rest = await (await env.client.get(f"{URL}/runs{query}", headers=AUTH)).json()
     assert (len(rest["runs"]), rest["next"]) == (1, None)
     assert rest["runs"][0]["ref"] not in {run["ref"] for run in first["runs"]}
-    for query in ("?limit=x", "?before=x", "?status=odd"):
+    for query in ("?limit=x", "?before=x", "?status=odd", "?source=odd"):
         assert (await env.client.get(f"{URL}/runs{query}", headers=AUTH)).status == 400
 
 

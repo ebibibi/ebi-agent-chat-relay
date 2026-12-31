@@ -304,7 +304,7 @@ class ScheduleRoutes:
         return web.json_response({"attention": sum(row["attention"] for row in rows)})
 
     async def runs(self, request: web.Request) -> web.Response:
-        """Results of every schedule, newest first: ``?status=failed&schedule=<key>&before=``."""
+        """Results, newest first: ``?status=failed&source=task&schedule=<key>&before=``."""
         query = request.query
         try:
             limit = min(max(int(query.get("limit", RUNS_DEFAULT)), 1), RUNS_MAX)
@@ -317,7 +317,10 @@ class ScheduleRoutes:
         status, key = query.get("status"), query.get("schedule")
         if status not in (None, "", "failed"):
             return error_response("status must be failed", 400)
-        found = await self._runs(key, bool(status), before, limit + 1)
+        source = query.get("source") or ""
+        if source not in ("", SOURCE_TASK, SOURCE_ROUTINE, SOURCE_JOB):
+            return error_response("source must be task, routine or job", 400)
+        found = await self._runs(source, key, bool(status), before, limit + 1)
         found.sort(key=lambda run: run["at"], reverse=True)
         return web.json_response(
             {
@@ -328,9 +331,11 @@ class ScheduleRoutes:
         )
 
     async def _runs(
-        self, key: str | None, failed: bool, before: float | None, limit: int
+        self, only: str, key: str | None, failed: bool, before: float | None, limit: int
     ) -> list[dict[str, Any]]:
-        source, _, ident = (key or "").partition(":")
+        source, _, ident = (key or only).partition(":")
+        if only and source != only:
+            return []
         found: list[dict[str, Any]] = []
         repo = self._repo()
         if repo is not None and source in ("", SOURCE_TASK):
