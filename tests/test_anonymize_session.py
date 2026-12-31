@@ -469,3 +469,17 @@ async def test_the_same_namespace_is_the_same_table_for_every_conversation_and_a
             seen.append(launch.relay.conversation.render("Nightjar of Thornbury"))
             assert launch.restore(seen[0]) == "Nightjar of Thornbury"
     assert len(set(seen)) == 1
+
+
+async def test_parallel_inspections_share_clean_chunks_but_keep_names_scoped(detector):
+    cfg = SessionConfig.from_env()
+    conversations = [
+        session._open_conversation(cfg, scope, str(i)) for i, scope in enumerate(("A", "A", "B"))
+    ]
+    common = "An ordinary instruction without names."
+    named = "We discussed Nightjar yesterday."
+    await asyncio.gather(*(c.inspect([common, named]) for c in conversations))
+    assert detector.read.count(common) == 1
+    assert detector.read.count(named) == 2
+    for conversation in conversations:
+        assert "Nightjar" not in conversation.render(named)
