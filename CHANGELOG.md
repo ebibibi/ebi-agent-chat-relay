@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Open the shield in a local anonymized conversation to inspect the last accepted request
+  for up to ten minutes. Add names to a context dictionary in the local Workspace panel.
+- Claude Code shows when the first local inspection takes time. Concurrent starts reuse
+  completed checks, and the first inspection gets extra time before the turn times out.
+
 - **No conversation is left without a next step.** When a turn ends without a card, a completion
   candidate or anything that resumes the conversation, the relay asks the agent once what is next,
   and then sends you a card. It never completes a conversation by itself, and it does not touch

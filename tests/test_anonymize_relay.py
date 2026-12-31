@@ -153,3 +153,58 @@ async def test_an_unreachable_endpoint_is_an_error_not_a_hang():
     ) as relay:
         status, text, _ = await asyncio.wait_for(post(f"{relay.base_url}/v1/messages"), 10)
     assert status == 502 and "Nightjar" not in text
+
+
+async def test_latest_body_is_the_rewritten_request():
+    from claude_code_core.privacy.sent import latest
+
+    async with (
+        ScriptedModel(say("ok")) as model,
+        AnonymizingRelay(make_conversation(ListDetector(NAMES)), model.url, thread="321") as relay,
+    ):
+        assert (await post(relay.base_url + "/v1/messages"))[0] == 200
+        assert latest("321") == model.bodies[0]
+        assert "Nightjar" not in latest("321")
+        assert latest("322") is None
+
+
+async def test_first_inspection_outlasts_silence_budget(monkeypatch):
+    from types import SimpleNamespace
+
+    from claude_code_core.runner import ClaudeRunner
+    from claude_code_core.types import MessageType
+
+    monkeypatch.setattr("claude_code_core.runner._PREP_NOTICE", 0.005)
+    runner = ClaudeRunner()
+    runner.timeout_seconds = 0.04
+    stream = asyncio.StreamReader()
+    runner._process = SimpleNamespace(stdout=stream, returncode=0)
+    relay = SimpleNamespace(preparing=True, prepared=asyncio.Event())
+    runner._launch = SimpleNamespace(relay=relay)
+    runner._prep_notice = False
+    events = runner._read_stream()
+    assert (await anext(events)).message_type == MessageType.SYSTEM
+
+    async def finish():
+        await asyncio.sleep(0.07)
+        relay.preparing = False
+        relay.prepared_at = asyncio.get_running_loop().time()
+        relay.prepared.set()
+        stream.feed_eof()
+
+    task = asyncio.create_task(finish())
+    assert [item async for item in events] == []
+    await task
+
+
+async def test_dictionary_added_after_history_blocks_stale_text():
+    from claude_code_core.privacy.rules import AnonymizationRules
+
+    state = make_conversation(ListDetector({}))
+    async with ScriptedModel(say("ok")) as model, AnonymizingRelay(state, model.url) as relay:
+        url = relay.base_url + "/v1/messages"
+        assert (await post(url))[0] == 200
+        assert "Nightjar" in model.sent
+        state.names.use_rules(AnonymizationRules.from_dict({"terms": ["Nightjar"]}))
+        assert (await post(url))[0] == 400
+        assert len(model.bodies) == 1

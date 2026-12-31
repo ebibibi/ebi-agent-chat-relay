@@ -50,6 +50,8 @@ class AnonymizeRoutes:
         self._identity = identity
 
     def register(self, router: web.UrlDispatcher, prefix: str) -> None:
+        router.add_post(f"{prefix}{PATH}/dictionary", self._with_policy(self._dictionary))
+        router.add_get(f"{prefix}{PATH}/sent/{{item_id}}", self._with_policy(self._sent))
         router.add_get(f"{prefix}{PATH}", self.read)
         router.add_patch(f"{prefix}{PATH}", self._with_policy(self._change))
         router.add_get(f"{prefix}{PATH}/preview", self._with_policy(self._preview))
@@ -69,6 +71,48 @@ class AnonymizeRoutes:
                 return _error(str(exc), 400)
 
         return run
+
+    @staticmethod
+    def _local(request: web.Request) -> bool:
+        peer = request.transport.get_extra_info("peername") if request.transport else None
+        return bool(
+            peer
+            and peer[0] in ("127.0.0.1", "::1")
+            and request.url.host in ("localhost", "127.0.0.1", "::1")
+            and not any(
+                k.lower().startswith(("forwarded", "x-forwarded", "x-real-ip", "cf-"))
+                for k in request.headers
+            )
+        )
+
+    async def _sent(self, request: web.Request, policy: AnonymizePolicy) -> web.Response:
+        from claude_code_core.privacy.sent import latest
+
+        item = request.match_info["item_id"]
+        if not self._local(request) or not re.fullmatch(r"t[1-9][0-9]{0,18}", item):
+            return _error("local conversation required", 403)
+        if not (await policy.for_item(item)).on:
+            return _error("anonymization is off", 404)
+        return web.json_response({"body": latest(item[1:])}, headers={"Cache-Control": "no-store"})
+
+    async def _dictionary(self, request: web.Request, policy: AnonymizePolicy) -> web.Response:
+        from claude_code_core.privacy.dictionary import add_name
+
+        if not self._local(request):
+            return _error("local console required", 403)
+        body, error = await json_object(request)
+        if error is not None:
+            return error
+        path = anonymize_policy.clean_path(body.get("path"))
+        await asyncio.to_thread(self._server.workspace.entry, path)
+        name, category = body.get("name"), body.get("category")
+        if not isinstance(name, str) or not isinstance(category, str):
+            return _error("name and category required", 400)
+        try:
+            await asyncio.to_thread(add_name, path, name, category)
+        except (OSError, TypeError, ValueError, AttributeError):
+            return _error("cannot add name; check dictionary and duplicates", 400)
+        return web.json_response({"added": True})
 
     async def backend(self, item_id: str | None = None, chosen: str | None = None) -> str:
         """The backend whose support matters: the one chosen, else the conversation's own."""

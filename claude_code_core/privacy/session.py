@@ -384,7 +384,7 @@ async def anonymized_launch(
     upstream = CODEX_UPSTREAM if codex else seen.get("ANTHROPIC_BASE_URL") or DEFAULT_UPSTREAM
     folder = Path(tempfile.mkdtemp(prefix="ccdb-anonymize-"))  # 0700
     try:
-        async with AnonymizingRelay(state, upstream, codex=codex) as relay:
+        async with AnonymizingRelay(state, upstream, codex=codex, thread=conversation) as relay:
             if codex:
                 launch = AnonymizedLaunch(
                     argv=codex_argv(argv, relay.base_url, ALIAS_NOTE),

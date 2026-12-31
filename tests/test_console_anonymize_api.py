@@ -205,3 +205,25 @@ async def test_title_suggestion_uses_the_captures_anonymization_choice(on_env, r
     await settle(on_env.host)
     await asyncio.gather(*on_env.console._tasks)
     assert choices == [True]
+
+
+async def test_local_dictionary_and_sent(on_env, relay, monkeypatch, tmp_path):
+    from claude_code_core.privacy.rules import AnonymizationRules
+    from claude_code_core.privacy.sent import remember
+    from claude_code_core.privacy.session_config import SessionConfig
+
+    monkeypatch.setenv("CCDB_ANONYMIZE_STATE_DIR", str(tmp_path))
+    body = {"path": "Acme", "name": "Nightjar", "category": "org"}
+    route = "/anonymize/dictionary"
+    await send(
+        on_env, "POST", route, body, headers={**WRITE, "X-Forwarded-For": "192.0.2.1"}, status=403
+    )
+    await send(on_env, "POST", route, body)
+    path = SessionConfig.from_env().namespace_dir("Acme") / "rules.json"
+    assert AnonymizationRules.load(path).matchers[0].literal == "Nightjar"
+    await send(on_env, "POST", route, body, status=400)
+    await on_env.policy.protect(123, "parent")
+    remember("123", b'{"text":"org-001"}')
+    url = "/anonymize/sent/t123"
+    assert (await send(on_env, "GET", url, headers=AUTH))["body"] == '{"text":"org-001"}'
+    await send(on_env, "GET", url, headers={**AUTH, "Forwarded": "for=proxy"}, status=403)
