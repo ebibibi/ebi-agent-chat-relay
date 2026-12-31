@@ -6,7 +6,7 @@ Discord frontend for Claude Code CLI. **This is a framework (OSS library), not a
 
 ## Product boundaries — check before design and release
 
-Read [ADR-0049](docs/adr/0049-goals-and-scheduled-work-in-console-6.md).
+Read [ADR-0049](docs/adr/0049-goals-and-scheduled-work-in-console-6.md) and, for scheduled jobs, [ADR-0061](docs/adr/0061-run-every-local-job-on-one-engine.md).
 A new user must be able to work toward a goal without a paid plugin or an external scheduler.
 
 - **Open-source Relay and Console** own goals, conversations, parallel work, scheduling, job controls, history, failure notifications, retries and optional adapters.
