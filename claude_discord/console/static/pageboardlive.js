@@ -41,7 +41,7 @@ window.ConsoleBoardLive = (() => {
     const title = text.split("\n")[0].slice(0, 200) || lang("添付ファイル", "Attachments");
     const data = await api("/items", {
       method: "POST",
-      body: { title, note: prepared.text, files: prepared.files, start: true },
+      body: { title, auto_title: true, note: prepared.text, files: prepared.files, start: true },
     });
     toast(window.ConsoleAnonymize?.refused(data) || data.start_error || (data.item.thread_id ? T.started : T.captured));
     await refresh();

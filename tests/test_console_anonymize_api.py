@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -178,3 +179,29 @@ async def test_the_check_looks_at_the_folder_the_conversation_runs_in(on_env, re
     await send(on_env, "GET", "/anonymize/items/t7", headers=AUTH)
     await send(on_env, "POST", "/anonymize/items/t7", {"value": "on"})
     assert relay.folders[1:] == ["/w/acme", "/w/acme"]
+
+
+async def test_title_suggestion_uses_the_captures_anonymization_choice(on_env, relay, monkeypatch):
+    from claude_discord.console import auto_titles
+
+    api = on_env.console.api
+    api.bot.auto_rename_threads = True
+    api.components.backend_factory = SimpleNamespace(working_dir=None, claude_command="claude")
+    api.session_repo = on_env.host._session_repo
+    choices = []
+
+    async def suggestion(text, **kwargs):
+        choices.append((await anonymize_policy.own_call()).on)
+        return None
+
+    monkeypatch.setattr(auto_titles, "suggest_title", suggestion)
+    await send(
+        on_env,
+        "POST",
+        "/items",
+        {"title": "Plan", "start": True, "anonymize": True, "auto_title": True},
+        status=201,
+    )
+    await settle(on_env.host)
+    await asyncio.gather(*on_env.console._tasks)
+    assert choices == [True]

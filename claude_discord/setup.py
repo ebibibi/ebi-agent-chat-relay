@@ -441,6 +441,14 @@ async def setup_bridge(
 
     # Attach repos to bot so generic cogs (e.g. AutoUpgradeCog) can discover them
     # without a hard import dependency on ccdb internals.
+    from claude_code_core import sqlite_pool
+
+    from . import title_state
+
+    async with sqlite_pool.write(session_repo.db_path) as db:
+        await db.executescript(title_state.SCHEMA)
+    bot.title_database = str(session_repo.db_path)  # type: ignore[attr-defined]
+    bot.auto_rename_threads = auto_rename_threads  # type: ignore[attr-defined]
     bot.session_repo = session_repo  # type: ignore[attr-defined]
     bot.resume_repo = resume_repo  # type: ignore[attr-defined]
     bot.settings_repo = settings_repo  # type: ignore[attr-defined]

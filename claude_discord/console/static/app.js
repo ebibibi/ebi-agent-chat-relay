@@ -1702,7 +1702,7 @@ async function capture(text) {
     const start = autostart();
     // First line is the title; anything after it is the note.
     const [first, ...rest] = text.split("\n");
-    const body = { title: first.trim().slice(0, 200), start };
+    const body = { title: first.trim().slice(0, 200), auto_title: true, start };
     const goal = $("capture-goal")?.value;
     if (goal) body.tags = ["goal:" + goal];
     if ($("capture-pin").checked) body.pinned = true;

@@ -174,7 +174,17 @@ async def _ask_for_a_line(
     # interpolated into its middle, but the separator is not optional for that reason: it is
     # what makes "could this argument ever start with a dash?" a question nobody has to
     # re-answer when the template changes.
-    argv = [claude_command, "-p", "--model", "haiku", "--", prompt]
+    argv = [
+        claude_command,
+        "-p",
+        "--model",
+        "haiku",
+        "--tools",
+        "",
+        "--no-session-persistence",
+        "--",
+        prompt,
+    ]
     try:
         async with anonymize_link.launching("claude", argv, env=env) as launch:
             return await _first_line(launch)
@@ -198,17 +208,17 @@ async def _first_line(launch: anonymize_link.Launch) -> str | None:
         except TimeoutError:
             proc.kill()
             await proc.communicate()
-            logger.warning("thread title renamer timed out after %ds", _TIMEOUT_SECONDS)
+            logger.debug("thread title renamer timed out after %ds", _TIMEOUT_SECONDS)
             return None
 
         if proc.returncode != 0:
-            logger.warning("thread title renamer exited with code %d", proc.returncode)
+            logger.debug("thread title renamer exited with code %d", proc.returncode)
             return None
 
         raw = stdout.decode(errors="replace")
         stderr_text = _stderr.decode(errors="replace").strip()
         if stderr_text:
-            logger.warning("thread title renamer stderr: %s", stderr_text[:500])
+            logger.debug("thread title renamer wrote diagnostics")
 
         title = _clean_title(raw)
 
@@ -219,9 +229,9 @@ async def _first_line(launch: anonymize_link.Launch) -> str | None:
         if len(title) > _MAX_TITLE_LENGTH:
             title = title[:_MAX_TITLE_LENGTH]
 
-        logger.debug("thread title suggestion: %r", title)
+        logger.debug("thread title suggestion received")
         return title
 
     except Exception:
-        logger.warning("thread title renamer failed", exc_info=True)
+        logger.debug("thread title renamer failed", exc_info=True)
         return None

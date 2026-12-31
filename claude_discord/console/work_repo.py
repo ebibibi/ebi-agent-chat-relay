@@ -22,6 +22,7 @@ import aiosqlite
 from claude_code_core import sqlite_pool
 from claude_code_core.row_cache import RowCache
 
+from .. import title_state
 from ..timestamps import now_timestamp, precise_timestamp
 
 #: Priorities run from 0 (drop everything) to 3 (whenever). New work is 2.
@@ -346,7 +347,7 @@ class WorkItemRepository:
 
     async def init_db(self) -> None:
         async with sqlite_pool.write(self._db_path) as db:
-            await db.executescript(_SCHEMA)
+            await db.executescript(_SCHEMA + title_state.SCHEMA)
             have = {row[1] for row in await db.execute_fetchall("PRAGMA table_info(work_items)")}
             if "place" not in have:
                 # Added after the first release; existing rows mean "anywhere".
@@ -388,6 +389,10 @@ class WorkItemRepository:
 
     async def create_capture(self, changes: dict[str, Any]) -> WorkItem:
         """Write down work that has no thread yet."""
+        changes = dict(changes)
+        automatic = changes.pop("auto_title", False)
+        if not isinstance(automatic, bool):
+            raise WorkItemError("auto_title must be a boolean")
         clean = validate_changes(changes)
         if not clean.get("title"):
             raise WorkItemError("title is required")
@@ -413,7 +418,14 @@ class WorkItemRepository:
             tags=clean.get("tags", ()),
         )
         await self._check_parent(item.id, item.parent_id)
-        await self._write(item)
+        async with sqlite_pool.write(self._db_path) as db:
+            await self._upsert(db, item)
+            if automatic:
+                await db.execute(
+                    "INSERT INTO conversation_titles(item,source,original,expected)"
+                    " VALUES (?, 'capture', ?, ?)",
+                    (item.id, item.title, title_state.body(item.title or "")),
+                )
         return item
 
     async def update(
@@ -436,7 +448,15 @@ class WorkItemRepository:
         if "parent_id" in clean:
             await self._check_parent(item_id, clean["parent_id"], implicit_parents)
         updated = replace(current, **clean, updated_at=now_timestamp())
-        await self._write(updated)
+        async with sqlite_pool.write(self._db_path) as db:
+            await self._upsert(db, updated, edit_title="title" in clean)
+            if "title" in clean:
+                await db.execute(
+                    "INSERT INTO conversation_titles(item,source,original,expected)"
+                    " VALUES (?,'manual','','') ON CONFLICT(item) DO UPDATE"
+                    " SET source='manual',recent='[]'",
+                    (item_id,),
+                )
         return updated
 
     async def done_at(self, thread_id: int) -> str | None:
@@ -569,6 +589,24 @@ class WorkItemRepository:
         )
         # One transaction: a crash halfway must not lose the capture.
         async with sqlite_pool.write(self._db_path) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "SELECT w.title, t.source FROM work_items w"
+                " LEFT JOIN conversation_titles t ON t.item=w.id WHERE w.id=?",
+                (item_id,),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise WorkItemError("unknown item")
+            if row[1] is not None:
+                await db.execute(
+                    "UPDATE conversation_titles SET item=?,"
+                    " source=CASE WHEN source='capture' THEN 'console' ELSE source END"
+                    " WHERE item=?",
+                    (overlay.id, item_id),
+                )
+            # Only a provisional capture delegates display to the live conversation.
+            overlay = replace(overlay, title=None if row[1] == "capture" else row[0])
             await db.execute("DELETE FROM work_items WHERE id = ?", (item_id,))
             await db.execute(
                 "UPDATE work_items SET parent_id = ? WHERE parent_id = ?", (overlay.id, item_id)
@@ -619,17 +657,18 @@ class WorkItemRepository:
 
     async def _write(self, item: WorkItem) -> None:
         async with sqlite_pool.write(self._db_path) as db:
-            await self._upsert(db, item)
+            await self._upsert(db, item, edit_title=False)
 
     @staticmethod
-    async def _upsert(db: aiosqlite.Connection, item: WorkItem) -> None:
+    async def _upsert(db: aiosqlite.Connection, item: WorkItem, *, edit_title: bool = True) -> None:
         await db.execute(
             "INSERT INTO work_items (id, thread_id, title, note, parent_id, priority, due_at,"
             " snoozed_until, project, state, created_at, updated_at, place, pinned_at,"
             " paused_at, workspace_path, workspace_source, workspace_reason, readiness,"
             " readiness_at, tags, pin_position, later_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-            " ON CONFLICT(id) DO UPDATE SET title = excluded.title, note = excluded.note,"
+            " ON CONFLICT(id) DO UPDATE SET title = CASE WHEN ? THEN excluded.title"
+            " ELSE work_items.title END, note = excluded.note,"
             " parent_id = excluded.parent_id, priority = excluded.priority,"
             " due_at = excluded.due_at, snoozed_until = excluded.snoozed_until,"
             " project = excluded.project, state = excluded.state,"
@@ -666,5 +705,6 @@ class WorkItemRepository:
                 json.dumps(list(item.tags)) if item.tags else None,
                 item.pin_position,
                 item.later_at,
+                edit_title,
             ),
         )

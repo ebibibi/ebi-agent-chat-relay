@@ -26,8 +26,10 @@ from discord.ext import commands
 from claude_code_core.account_pool import AccountTurn
 from claude_code_core.attention_repo import AttentionRecorder
 from claude_code_core.backend import SessionBackend
+from claude_code_core.child_env import cli_environment
+from claude_code_core.runner import ClaudeRunner
 
-from .. import anonymize_policy, live_runs
+from .. import anonymize_policy, discord_names, live_runs, title_state
 from ..account_turns import (
     failover_notice,
     history_reader_at,
@@ -73,7 +75,6 @@ from ..thread_marker import (
     family_code,
     mark_parent_thread_name,
     mark_spawned_thread_name,
-    retag_thread_name,
     set_outcome_thread_name,
 )
 from ..thread_policy import THREAD_AUTO_ARCHIVE_MINUTES, initial_thread_name
@@ -265,6 +266,8 @@ class ClaudeChatCog(commands.Cog):
         self._auto_rename_threads = auto_rename_threads
         # Drift accounting for keeping that title true as the thread's work moves on
         self._retitle_tracker = RetitleTracker()
+        path = getattr(bot, "title_database", None)
+        self._titles = path if isinstance(path, str) else None
 
     @property
     def active_session_count(self) -> int:
@@ -316,6 +319,26 @@ class ClaudeChatCog(commands.Cog):
         if stored is None:
             return None
         return parse_tool_list(stored)
+
+    @commands.Cog.listener()
+    async def on_audit_log_entry_create(self, entry: discord.AuditLogEntry) -> None:
+        """When available, author evidence also catches edits that reverted to the same text."""
+        if (
+            self._titles
+            and entry.action == discord.AuditLogAction.thread_update
+            and self.bot.user
+            and entry.user_id != self.bot.user.id
+            and entry.target
+            and hasattr(entry.after, "name")
+        ):
+            await title_state.pin(self._titles, int(entry.target.id))
+
+    @commands.Cog.listener()
+    async def on_raw_thread_update(self, event: discord.RawThreadUpdateEvent) -> None:
+        # The cached thread object can already reflect a later update.
+        name = event.data.get("name")
+        if self._titles and name is not None:
+            await discord_names.observe(self._titles, event.thread_id, name)
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:
@@ -674,6 +697,8 @@ class ClaudeChatCog(commands.Cog):
         # that no longer exists — keeping it would judge the new subject against
         # the old one's messages.
         self._retitle_tracker.forget(thread.id)
+        if self._titles:
+            await title_state.reset(self._titles, thread.id)
 
         deleted = await self.repo.delete(thread.id)
         if deleted:
@@ -880,7 +905,7 @@ class ClaudeChatCog(commands.Cog):
                 auto_archive_duration=THREAD_AUTO_ARCHIVE_MINUTES,
             )
             if self._auto_rename_threads and message.content:
-                asyncio.create_task(self._background_rename_thread(thread, message.content))
+                self._spawn_background(self._background_rename_thread(thread, message.content))
             await self._run_claude(
                 message,
                 thread,
@@ -900,19 +925,40 @@ class ClaudeChatCog(commands.Cog):
         Runs as a background asyncio task so it does not block the main session.
         Silently no-ops on any error so the thread name is never left in a bad state.
         """
+        try:
+            if self._titles:
+                await title_state.register(
+                    self._titles, thread.id, initial_thread_name(user_message)
+                )
+            await self._suggest_name(thread, user_message, ())
+        except Exception:
+            logger.debug("Initial title unavailable for %d", thread.id, exc_info=True)
+
+    async def _suggest_name(
+        self, thread: discord.Thread, first: str, messages: tuple[str, ...]
+    ) -> None:
+        current = thread.name if isinstance(thread.name, str) else ""
+        if self._titles and not await title_state.allowed(
+            self._titles, thread.id, "discord", current
+        ):
+            return
         folder = await self._title_folder(thread.id)
         async with anonymize_policy.deciding_for_thread(thread.id, folder):
-            title = await suggest_title(
-                user_message,
-                claude_command=self.runner.command,
-                env=self.runner._build_env(),
-            )
+            command = self._factory.claude_command if self._factory else "claude"
+            env = cli_environment()
+            if isinstance(self.runner, ClaudeRunner):
+                command = self.runner.command
+                env = self.runner._build_env()
+            if messages:
+                title = await suggest_retitle(
+                    title_state.body(current), messages, claude_command=command, env=env
+                )
+            else:
+                title = await suggest_title(first, claude_command=command, env=env)
         if title:
-            try:
-                await thread.edit(name=title)
-                logger.debug("thread %d renamed to %r", thread.id, title)
-            except Exception:
-                logger.warning("Failed to rename thread %d to %r", thread.id, title, exc_info=True)
+            await discord_names.edit(
+                thread, lambda name: title_state.replacement(name, title), automatic=True
+            )
 
     def _schedule_clear_done_marker(self, thread: discord.Thread) -> None:
         """Drop the outcome marker (✅/❓/⚠️) once a human talks in the thread again.
@@ -930,16 +976,16 @@ class ClaudeChatCog(commands.Cog):
     def _schedule_retitle(self, thread: discord.Thread, text: str) -> None:
         """Note a reply, and start a re-title when the thread has drifted enough.
 
-        Synchronous on purpose: the tracker's claim has to happen before any
-        await, or two fast replies both see the same slot as free and each
-        start a rename. Only threads ccdb opened are renamed — a thread a human
-        started is theirs, and quietly retitling it is the sort of "help" nobody
-        asked for.
+        The database claims a window atomically across concurrent deliveries.
+        Only threads created by this bot are eligible.
         """
         if not self._auto_rename_threads or not text.strip():
             return
         bot_user = self.bot.user
         if bot_user is None or thread.owner_id != bot_user.id:
+            return
+        if self._titles:
+            self._spawn_background(self._record_reply(self._titles, thread, text))
             return
         self._retitle_tracker.record(thread.id, text)
         messages = self._retitle_tracker.claim(thread.id)
@@ -947,37 +993,23 @@ class ClaudeChatCog(commands.Cog):
             return
         asyncio.create_task(self._background_retitle_thread(thread, messages))
 
+    async def _record_reply(self, path: str, thread: discord.Thread, text: str) -> None:
+        try:
+            messages = await title_state.claim(path, thread.id, "discord", text)
+            if messages:
+                await self._background_retitle_thread(thread, messages)
+        except Exception:
+            logger.debug("Title tracking unavailable for %d", thread.id, exc_info=True)
+
     async def _background_retitle_thread(
         self,
         thread: discord.Thread,
         recent_messages: tuple[str, ...],
     ) -> None:
-        """Replace *thread*'s title when its subject has moved on.
-
-        Every outcome that is not a confident new title leaves the thread
-        untouched, so a slow CLI, a rate-limited rename or a model that answered
-        KEEP all look the same from Discord: nothing happened.
-        """
-        current = thread.name or ""
-        folder = await self._title_folder(thread.id)
-        async with anonymize_policy.deciding_for_thread(thread.id, folder):
-            title = await suggest_retitle(
-                current,
-                recent_messages,
-                claude_command=self.runner.command,
-                env=self.runner._build_env(),
-            )
-        if not title:
-            return
-        new_name = retag_thread_name(current, title)
-        if new_name == current:
-            return
         try:
-            await thread.edit(name=new_name)
-            logger.info("thread %d retitled %r -> %r", thread.id, current, new_name)
+            await self._suggest_name(thread, "", recent_messages)
         except Exception:
-            # Discord allows two renames per ten minutes; losing one is fine.
-            logger.warning("Failed to retitle thread %d to %r", thread.id, new_name, exc_info=True)
+            logger.debug("Retitle unavailable for %d", thread.id, exc_info=True)
 
     async def _link_to_parent_thread(
         self,
@@ -1008,7 +1040,9 @@ class ClaudeChatCog(commands.Cog):
         tagged = mark_parent_thread_name(parent.name, parent_thread_id)
         if tagged != parent.name:
             with contextlib.suppress(Exception):
-                await parent.edit(name=tagged)
+                await discord_names.edit(
+                    parent, lambda name: mark_parent_thread_name(name, parent_thread_id)
+                )
         code = family_code(parent_thread_id)
         with contextlib.suppress(Exception):
             await parent.send(f"-# \u2937 spawned {thread.mention}")
