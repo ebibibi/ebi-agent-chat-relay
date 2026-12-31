@@ -519,3 +519,41 @@ test('the controls repeat under the unfolded detail and share what was typed', {
   assert.deepEqual(replyOf(posted).body.choice, {options: [0], value: '', comment: 'after reading: tag 5.3.1'});
   assert.deepEqual(errors, []);
 });
+
+test('an answer of one\'s own is written under the unfolded detail, where its button was tapped', {timeout: 30000}, async (t) => {
+  const long = {...detail, materials: Array.from({length: 80}, (_, i) => `Paragraph ${i + 1} of the draft.`).join('\n\n')};
+  const {page, posted, errors} = await openWith(t, [card(26, 't1', 'waiting', 'Publish release 5.3 now?', [
+    {label: 'A Merge', effect: 'Ships today', recommended: true}, {label: 'B Wait', effect: 'Monday'}], {detail: long})]);
+  await page.setViewportSize({width: 390, height: 800});
+  const c = page.locator('.sec-card').first();
+  const own = (root) => root.getByRole('button', {name: '✏️ 別の答え'});
+  await c.locator('.sec-detail summary').click();
+  const below = c.locator('.sec-controls-below');
+  await own(below).click();
+  const box = below.locator('.sec-reply');
+  await box.waitFor();
+  assert.equal(await c.locator('.sec-reply').count(), 1, 'one box, next to the tapped button');
+  assert.ok(await box.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return document.activeElement === el && r.top >= 0 && r.bottom <= innerHeight;
+  }), 'ready to type in, without scrolling');
+  assert.equal(await own(below).getAttribute('aria-expanded'), 'true');
+  assert.equal(await own(c).first().getAttribute('aria-expanded'), 'false');
+
+  // The draft follows the box: to the top when the detail is folded or the top button is tapped.
+  await box.fill('split it in two');
+  await c.locator('.sec-detail summary').click();
+  await below.waitFor({state: 'detached'});
+  assert.equal(await c.locator('.sec-reply').inputValue(), 'split it in two');
+  await c.locator('.sec-detail summary').click();
+  await own(c).first().click();
+  assert.equal(await below.locator('.sec-reply').count(), 0);
+  assert.equal(await c.locator('.sec-reply').inputValue(), 'split it in two');
+  await own(below).click();
+  assert.equal(await box.inputValue(), 'split it in two');
+
+  await below.getByRole('button', {name: '送る', exact: true}).click();
+  await page.locator('.sec-card.sent').waitFor();
+  assert.deepEqual(replyOf(posted).body, {text: '「Publish release 5.3 now?」への回答: split it in two', request_id: 26});
+  assert.deepEqual(errors, []);
+});

@@ -404,6 +404,8 @@ Deadline: before the deletion on 11/17
   request: what it is about, what is happening and why now, what to decide, the choices and
   their results, the recommendation and why, the material to decide with (the draft, the
   diff, the numbers, rendered as Markdown), and the deadline.
+  The buttons repeat under the unfolded request, and **✏️ Another answer** there opens its box
+  right below them, so an answer can be typed without scrolling back up.
 - **👀 To review** — the same cards for deliverables (👀).
 - **⏱️ When nobody answers a card in time** — the last block, folded; its summary line says
   what proceeds (`Off` until the owner turns something on). Unfolded, it switches the kinds of

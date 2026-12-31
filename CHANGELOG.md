@@ -54,6 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **✏️ Another answer** under a decision card's unfolded **More** opens its box right there, ready
+  to type in. It used to open above the detail, out of sight.
 - **Automatic conversation titles** now follow new Console captures even without Discord.
   Manual titles stay protected and retitle progress survives restarts. On Discord, only threads the
   relay opens from a person's message after this upgrade are retitled; existing titles stay as they
