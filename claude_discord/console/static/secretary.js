@@ -93,7 +93,9 @@ window.ConsoleSecretary = (() => {
   const drafts = {};
   // Per request: the detail is unfolded, the person is writing an answer of their own.
   const openDetail = new Set();
-  const writingOwn = new Set();
+  // Request id -> where its box is drawn: "top" under the card's buttons, "below" under the
+  // detail's repeated ones. One box at a time, next to the button that asked for it.
+  const writingOwn = new Map();
   // What the person typed into a card's own controls (#1946), per request: the note sent with
   // a tap, the value a field or a value-asking choice takes, the boxes of a multi-select card,
   // and which value-asking choice is open.
@@ -120,8 +122,8 @@ window.ConsoleSecretary = (() => {
     // Once a sent card has left "decide now", nothing needs to remember it.
     const live = new Set([...((next && next.decide) || []), ...((next && next.review) || [])].map((c) => c.request_id));
     for (const id of [...sent.keys()]) if (!live.has(id)) sent.delete(id);
-    for (const set of [openDetail, writingOwn]) for (const id of [...set]) if (!live.has(id)) set.delete(id);
-    for (const map of [checked, asking]) for (const id of [...map.keys()]) if (!live.has(id)) map.delete(id);
+    for (const id of [...openDetail]) if (!live.has(id)) openDetail.delete(id);
+    for (const map of [writingOwn, checked, asking]) for (const id of [...map.keys()]) if (!live.has(id)) map.delete(id);
     for (const id of [...openFiles.keys()]) if (!live.has(id)) openFiles.delete(id);
   }
 
@@ -462,13 +464,29 @@ window.ConsoleSecretary = (() => {
         redraw();
       } });
   }
-  function ownButton(card) {
-    const writing = writingOwn.has(card.request_id);
+  // Where the card's own-answer box is: null, "top" or "below". A folded detail has no "below".
+  function ownPlace(card) {
+    const place = writingOwn.get(card.request_id);
+    return place ? (place === "below" && openDetail.has(card.request_id) ? "below" : "top") : null;
+  }
+  function ownButton(card, place) {
+    const writing = ownPlace(card) === place;
     return h("button", { type: "button", class: "chip", "aria-expanded": writing ? "true" : "false",
-      onclick: () => { if (writing) writingOwn.delete(card.request_id); else writingOwn.add(card.request_id); release(card); redraw(); },
+      onclick: (e) => {
+        if (writing) writingOwn.delete(card.request_id); else writingOwn.set(card.request_id, place);
+        // The same card may be on screen more than once (chat, panel, list): stay on this one.
+        const cards = () => [...document.querySelectorAll(`.sec-card[data-request-id="${card.request_id}"]`)];
+        const at = cards().indexOf(e.currentTarget.closest(".sec-card"));
+        release(card);
+        redraw();
+        // Under a long detail the box must be in view and ready to type in.
+        if (!writing && place === "below") {
+          cards()[at]?.querySelector(".sec-controls-below .sec-reply")?.focus();
+        }
+      },
       text: S().own_answer });
   }
-  function multiControls(card) {
+  function multiControls(card, place) {
     const s = S();
     const c = card.card;
     const rid = card.request_id;
@@ -486,7 +504,7 @@ window.ConsoleSecretary = (() => {
       if (!picked.length) { toast(s.pick_one); return; }
       choose(card, picked, e.currentTarget);
     } });
-    return [boxes, commentField(card), h("div", { class: "sec-buttons" }, send, ownButton(card))];
+    return [boxes, commentField(card), h("div", { class: "sec-buttons" }, send, ownButton(card, place))];
   }
   function inputControls(card) {
     const c = card.card;
@@ -498,20 +516,20 @@ window.ConsoleSecretary = (() => {
       chips.length ? h("div", { class: "sec-chips" }, ...chips) : null,
       c.options.length ? h("div", { class: "sec-buttons" }, ...c.options.map((o, i) => optionButton(card, o, i))) : null];
   }
-  function choiceControls(card) {
+  function choiceControls(card, place) {
     const c = card.card;
     const out = [commentField(card),
-      h("div", { class: "sec-buttons" }, ...c.options.map((o, i) => optionButton(card, o, i)), ownButton(card))];
+      h("div", { class: "sec-buttons" }, ...c.options.map((o, i) => optionButton(card, o, i)), ownButton(card, place))];
     const i = asking.get(card.request_id);
     const o = i === undefined ? null : c.options[i];
     if (o) out.push(valueRow(card, valueField(card, o.input), (button) => choose(card, [i], button), `${o.label}${S().sep}`));
     return out;
   }
-  function controls(card) {
+  function controls(card, place) {
     const type = card.card.type || "choice";
-    if (type === "multi") return multiControls(card);
+    if (type === "multi") return multiControls(card, place);
     if (type === "input") return inputControls(card);
-    return choiceControls(card);
+    return choiceControls(card, place);
   }
 
   // Why the card ranks here (ADR-0041): a code, or a function of the card's rank facts.
@@ -576,11 +594,12 @@ window.ConsoleSecretary = (() => {
         h("div", { class: "sec-buttons" }, h("button", { type: "button", class: "btn primary",
           onclick: () => openItem(card.id), text: S().open_to_check })));
     }
-    const writing = writingOwn.has(card.request_id);
+    const own = ownPlace(card);
     return h("li", { class: "sec-card", "data-item-id": card.id, "data-request-id": String(card.request_id) }, head, ...body,
-      ...controls(card), writing ? replyForm(card) : null, detailBlock(card),
+      ...controls(card, "top"), own === "top" ? replyForm(card) : null, detailBlock(card),
       // Read to the end of the detail, answer there: no scrolling back up (#1952).
-      openDetail.has(card.request_id) ? h("div", { class: "sec-controls-below" }, ...controls(card).filter(Boolean)) : null);
+      openDetail.has(card.request_id) ? h("div", { class: "sec-controls-below" },
+        ...controls(card, "below").filter(Boolean), own === "below" ? replyForm(card) : null) : null);
   }
 
   function line(entry, extra) {
