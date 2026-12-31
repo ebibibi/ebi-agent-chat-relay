@@ -4,6 +4,9 @@
 Codex backend reset it when a stdout line arrives. AG-UI resets its socket
 read deadline when data arrives. Active streams may outlive the configured
 duration; a silent tool still needs an appropriately generous idle budget.
+In an [anonymized](anonymization.md#what-it-costs) Claude Code turn, the first local
+check of the text may run up to 15 minutes past the deadline; the idle budget
+then starts again when that check ends.
 Set the value to `0` to disable the deadline explicitly. Timeout handling
 terminates the runner using its existing cleanup path.
 
