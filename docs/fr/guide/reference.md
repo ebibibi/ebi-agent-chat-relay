@@ -71,6 +71,7 @@
 - **Activation et désactivation** — Suspendez les tâches sans les supprimer (`PATCH /api/tasks/{id}`).
 - **Moteur et modèle par tâche** — Imposez un moteur et éventuellement un modèle via `backend` / `model`. Les autres tâches suivent les valeurs actives de `/backend` et `/model`.
 - **Attentes** — `POST /api/waits` permet de terminer le tour pendant la CI. ccdb interroge la commande de vérification et reprend le fil à la fin. L’attente survit aux redémarrages (voir `docs/waits.md`).
+- **Une prochaine étape après chaque tour** — Un tour qui se termine sans carte, sans candidature à la clôture et sans rien qui relance le fil donne lieu à une seule relance automatique, puis, si cela ne suffit pas, à une carte pour vous (voir [Comment un tour se termine](../../turn-endings.md)).
 
 ### Automatisation CI/CD
 - **Déclencheurs webhook** — Lancez des tâches Claude Code depuis GitHub Actions ou tout système CI/CD.

@@ -40,7 +40,7 @@ from claude_code_core.bundled_skills import read_skill, skill_names
 from claude_code_core.thread_search import run_thread_search
 from claude_code_core.transcript_search import default_transcripts_root
 
-from .. import anonymize_policy, question_nudge, schedule_rules
+from .. import anonymize_policy, question_nudge, schedule_rules, turn_settlement
 from ..automation_ai import AutomationAIPolicy, entry_ai, valid_job_id
 from ..automation_routes import ControlPlaneRoutes
 from ..backend_settings import ALL_BACKENDS
@@ -113,6 +113,7 @@ from .switches_api import (
 from .teams_store import MAX_ATTACHMENT_BYTES as TEAMS_MAX_ATTACHMENT_BYTES
 from .teams_store import TeamsVaultStore
 from .teams_sync import ThreadRef
+from .turn_settlement_api import ThreadSettler
 from .wait_api import handle_cancel_wait, handle_create_wait, handle_list_waits
 
 if TYPE_CHECKING:
@@ -124,7 +125,7 @@ if TYPE_CHECKING:
 
     from ..cogs.claude_chat import ClaudeChatCog
     from ..database.claims_repo import ClaimRepository
-    from ..database.decision_repo import DecisionRequestRepository
+    from ..database.decision_repo import DecisionRequest, DecisionRequestRepository
     from ..database.ingest_repo import IngestResultRepository
     from ..database.lineage_repo import ThreadLineageRepository
     from ..database.lounge_repo import LoungeRepository
@@ -139,6 +140,7 @@ if TYPE_CHECKING:
     from ..database.switches_repo import SwitchRepository
     from ..database.task_repo import TaskRepository
     from ..database.wait_repo import WaitRepository
+    from ..decision_request import DecisionRequestSpec
 
 # /api/ingest — authenticated spawn for untrusted external clients (browser
 # extensions, mobile shortcuts, webhooks) that may carry file attachments.
@@ -504,6 +506,9 @@ class ApiServer:
         set_turn_end_reporter(self.report_turn_end)
         # The end-of-turn ping names an open card instead of firing every turn (#1926).
         question_nudge.set_open_card_probe(self.open_card_titles)
+        # A turn that ends with nobody's move gets one (#2789).
+        self.thread_settler = ThreadSettler(self)
+        turn_settlement.set_settler(self.thread_settler)
         self.attention_params: AttentionParams | None = None
         # Where Claude Code transcripts live, for /api/search?body=1. Falls back
         # to the standard ~/.claude/projects location so body search is
@@ -837,6 +842,7 @@ class ApiServer:
         clear_system_closer(self.auto_closer.close)
         clear_turn_end_reporter(self.report_turn_end)
         question_nudge.clear_open_card_probe(self.open_card_titles)
+        turn_settlement.clear_settler(self.thread_settler)
         await self.notice_router.stop()
         if self._runner:
             await self._runner.cleanup()
@@ -1619,7 +1625,12 @@ class ApiServer:
         """POST /api/waits — resume this thread when a probe says done (see wait_api)."""
         if self.wait_repo is None:
             return _unavailable(_WAIT_REPO_UNAVAILABLE)
-        return await handle_create_wait(request, self.wait_repo, self.session_repo)
+        return await handle_create_wait(
+            request,
+            self.wait_repo,
+            self.session_repo,
+            on_created=self.thread_settler.work_continues,
+        )
 
     async def list_waits(self, request: web.Request) -> web.Response:
         """GET /api/waits — active waits, optionally for one thread."""
@@ -2679,16 +2690,9 @@ class ApiServer:
             # answer: the relay writes the card the agent did not (#1946).
             spec = built_card(OUTCOME_KINDS[outcome], fallback)
             built = True
-        response = await self._apply_thread_outcome(thread_id, outcome)
+        response, stored = await self._mark_and_remember(thread_id, outcome, spec)
         if response.status not in (200, 202):
             return response
-        question_nudge.note_marked(thread_id)
-        await self._report_to_parent(thread_id, outcome, response)
-        try:
-            stored = await remember_mark(self.decision_repo, thread_id, outcome, spec)
-        except Exception:
-            logger.exception("decision request of thread %d was not stored", thread_id)
-            stored = None
         extra: dict[str, Any] = {}
         if stored is not None:
             extra["request_id"] = stored.id
@@ -2706,6 +2710,28 @@ class ApiServer:
             return response
         body = json.loads(cast(bytes, response.body))
         return web.json_response({**body, **extra}, status=response.status)
+
+    async def _mark_and_remember(
+        self, thread_id: int, outcome: str, spec: DecisionRequestSpec | None
+    ) -> tuple[web.Response, DecisionRequest | None]:
+        """Mark the thread, tell its parent, and keep *spec* as its open card."""
+        response = await self._apply_thread_outcome(thread_id, outcome)
+        if response.status not in (200, 202):
+            return response, None
+        question_nudge.note_marked(thread_id)
+        await self._report_to_parent(thread_id, outcome, response)
+        try:
+            return response, await remember_mark(self.decision_repo, thread_id, outcome, spec)
+        except Exception:
+            logger.exception("decision request of thread %d was not stored", thread_id)
+            return response, None
+
+    async def mark_with_card(
+        self, thread_id: int, outcome: str, spec: DecisionRequestSpec
+    ) -> web.Response:
+        """Mark a thread with a card the relay wrote (:mod:`claude_discord.turn_settlement`)."""
+        response, _ = await self._mark_and_remember(thread_id, outcome, spec)
+        return response
 
     async def _has_active_wait(self, thread_id: int) -> bool:
         """Whether a registered wait will resume *thread_id*. Unreadable counts as no."""
@@ -2822,7 +2848,7 @@ class ApiServer:
         title = await ApiCompletionHost(self).thread_title(thread_id)
         return await notifier.on_turn_end(thread_id, thread_name=title or "")
 
-    async def _apply_thread_outcome(self, thread_id: int, outcome: str) -> web.Response:
+    async def _apply_thread_outcome(self, thread_id: int, outcome: str | None) -> web.Response:
         conversations = self.console_conversations
         if conversations is not None and await conversations.get(thread_id) is not None:
             from ..console.surface import apply_outcome
@@ -3027,6 +3053,7 @@ class ApiServer:
                 name,
                 parent_thread_id,
                 notify_parent,
+                started=auto_start,
                 frontend=owner if owner is not None else "console",
             )
             if policy is not None:
@@ -3071,7 +3098,9 @@ class ApiServer:
         if policy is not None:
             await self._record_job_run(policy, job_id, thread.id, ai)
         logger.info("Spawned new Claude session in thread %s (%s)", thread.id, thread.name)
-        return await self._spawn_response(thread.id, thread.name, parent_thread_id, notify_parent)
+        return await self._spawn_response(
+            thread.id, thread.name, parent_thread_id, notify_parent, started=auto_start
+        )
 
     async def _discord_spawn_target(
         self, raw_channel_id: Any
@@ -3152,9 +3181,14 @@ class ApiServer:
         parent_thread_id: int | None,
         notify_parent: bool,
         *,
+        started: bool = True,
         frontend: str | None = None,
     ) -> web.Response:
-        """Serialize once, after recording the actual notification opt-in for a child."""
+        """Serialize once, after recording the actual notification opt-in for a child.
+
+        *started*: its agent is running. A conversation opened without one has no turn
+        whose end would say whose move it is, so the person gets a card now (#2789).
+        """
         body: dict[str, str | bool] = {
             "status": "spawned",
             "thread_id": str(key),
@@ -3173,7 +3207,17 @@ class ApiServer:
                 except Exception:
                     logger.exception("Could not store notify_parent for thread %s", key)
             body["notify_parent"] = stored
+        if not started:
+            await self._settle_unstarted(key)
         return web.json_response(body, status=201)
+
+    async def _settle_unstarted(self, key: int) -> None:
+        if not turn_settlement.enabled():
+            return
+        try:
+            await self.thread_settler.settle_with_card(key, turn_settlement.REASON_NOT_STARTED)
+        except Exception:
+            logger.exception("No card could be sent for the unstarted thread %s", key)
 
     def _backend_settings(self) -> Any:
         return getattr(self.components, "backend_settings", None)
@@ -3822,6 +3866,8 @@ class ApiServer:
         if reply_draft:
             ingest_tags.append(TEAMS_EXPORTER_TAG)
         await self._label_ingest_thread(thread_id, ingest_tags, reply_draft=reply_draft)
+        if not auto_start:
+            await self._settle_unstarted(thread_id)
 
         # Pull the owner into the thread and ping them on start, so the
         # unattended session is visible and they're notified again on completion

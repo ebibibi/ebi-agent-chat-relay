@@ -47,7 +47,7 @@ class NightRoutes:
         night = self._shift()
         if night is None:
             return self._off()
-        return web.json_response({"shift": await night.current(), "grace_seconds": GRACE_SECONDS})
+        return web.json_response({"shift": await night.view(), "grace_seconds": GRACE_SECONDS})
 
     async def start_shift(self, request: web.Request) -> web.Response:
         """🌙: pick tonight's threads and hold them for the grace period (#1511)."""
@@ -61,10 +61,12 @@ class NightRoutes:
                 return err
         lang = "en" if body.get("lang") == "en" else "ja"
         try:
-            shift = await night.plan(body.get("note"), request[self._identity], lang=lang)
+            await night.plan(body.get("note"), request[self._identity], lang=lang)
         except NightShiftError as exc:
             return _error(str(exc), 400)
-        return web.json_response({"shift": shift, "grace_seconds": GRACE_SECONDS}, status=201)
+        return web.json_response(
+            {"shift": await night.view(), "grace_seconds": GRACE_SECONDS}, status=201
+        )
 
     async def cancel_shift(self, request: web.Request) -> web.Response:
         """Take one planned thread (``?item=t123``) or all of them out before they are sent."""
@@ -72,4 +74,5 @@ class NightRoutes:
         if night is None:
             return self._off()
         item = request.rel_url.query.get("item") or None
-        return web.json_response({"shift": await night.cancel(item)})
+        await night.cancel(item)
+        return web.json_response({"shift": await night.view()})

@@ -173,7 +173,7 @@ await bot.add_cog(AutoUpgradeCog(bot, config))
 
 Quando `slash_command_enabled=True`, qualquer usuário autorizado pode rodar `/upgrade` diretamente no Discord para disparar o mesmo pipeline de atualização — sem necessidade de webhook. O comando funciona tanto em canais de texto quanto em threads (rodá-lo dentro de uma thread cria a thread de atualização no canal pai). Ele respeita as barreiras `upgrade_approval` e `restart_approval`, cria uma thread de progresso e lida graciosamente com execuções concorrentes (responde de forma efêmera se uma atualização já estiver em andamento).
 
-O título da thread de atualização usa o mesmo marcador de resultado das threads de agentes: 📋 enquanto espera aprovação, ✅ ao iniciar a reinicialização (ou concluir a atualização sem reiniciar) e ⚠️ se alguma etapa falhar. Se o bot reiniciar antes que alguém aprove a solicitação, ela é encerrada com ✅ — A próxima versão abre um novo thread. Então, o Console lista apenas a atualização que realmente espera por você.
+O título da thread de atualização usa o mesmo marcador de resultado das threads de agentes: 📋 enquanto espera aprovação, ✅ ao iniciar a reinicialização (ou concluir a atualização sem reiniciar) e ⚠️ se alguma etapa falhar. Uma atualização que apenas reservou uma reinicialização continua aberta e passa a ✅ depois dessa reinicialização. As conversas de atualização no Console trazem os mesmos marcadores. Se o bot reiniciar antes que alguém aprove a solicitação, ela é encerrada com ✅ — A próxima versão abre um novo thread. Então, o Console lista apenas a atualização que realmente espera por você.
 
 Antes de reiniciar, o `AutoUpgradeCog`:
 
@@ -217,7 +217,7 @@ uv sync --extra api
 | GET | `/api/tasks/{id}/runs` | Listar as 20 execuções mais recentes da tarefa, da mais nova para a mais antiga, com [status](../../schedules.md#results), conversa e erro |
 | DELETE | `/api/tasks/{id}` | Remover uma tarefa |
 | PATCH | `/api/tasks/{id}` | Atualizar uma tarefa (ativar/desativar, mudar agendamento, fixar backend/modelo) |
-| POST | `/api/spawn` | Crie uma thread no Discord e inicie uma sessão do Claude Code sem bloquear. Use `auto_start: false` para adiar o agente até a primeira resposta do usuário, que chega a ele [com a postagem inicial como contexto](features.md#criação-de-sessão-programática), `user_id` para incluir o solicitante ou `ai` (`{backend, model, effort, connection}`) para fixar a IA em todos os turnos da thread (veja [backends](../../backends.md#choosing-the-ai-per-spawn)). Retorna 409 quando `parent_thread_id` é uma [sessão de metas](../goals.md#dedicar-tempo-às-suas-metas), que não inicia nenhum outro trabalho |
+| POST | `/api/spawn` | Crie uma thread no Discord e inicie uma sessão do Claude Code sem bloquear. Use `auto_start: false` para adiar o agente até a primeira resposta do usuário, que chega a ele [com a postagem inicial como contexto](features.md#criação-de-sessão-programática) (um cartão pergunta se deve começar), `user_id` para incluir o solicitante ou `ai` (`{backend, model, effort, connection}`) para fixar a IA em todos os turnos da thread (veja [backends](../../backends.md#choosing-the-ai-per-spawn)). Retorna 409 quando `parent_thread_id` é uma [sessão de metas](../goals.md#dedicar-tempo-às-suas-metas), que não inicia nenhum outro trabalho |
 | POST | `/api/ingest` | Spawn externo autenticado (extensão de navegador / webhook) com anexos base64; retorna um `result_id` quando a recuperação de resultados está configurada |
 | GET | `/api/ingest/{result_id}` | Fazer polling da resposta final da sessão criada (`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | Leia o resumo acumulado e o `marker` de uma thread longa de ingestão por `key` (exige token de ingestão) para que o cliente exporte apenas as diferenças |
@@ -236,7 +236,7 @@ uv sync --extra api
 | GET | `/api/slots` | Fila de slot de sessão: `max_slots`, threads segurando uma vaga (`running`) e a fila em ordem de início (`waiting`) |
 | GET | `/api/restart` | Estado de reinício reservado: `reserved`, `phase` (`idle` / `draining` / `restarting`), contagem de execução e espera, `last_error` |
 | POST | `/api/restart` | Reserve uma reinicialização. Suspenda a fila, reinicie quando não houver mais tarefas em execução e processe tudo que ficou na fila (202 ou 200 se já reservado) |
-| DELETE | `/api/restart` | Cancelar a reserva; a fila retoma (404 nenhuma, 409 já reiniciando) |
+| DELETE | `/api/restart` | Cancelar a reserva; a fila retoma, e uma conversa que continuaria após a reinicialização recebe um cartão se nada mais a fizer avançar (404 nenhuma, 409 já reiniciando) |
 | POST | `/api/slots/{thread_id}/{action}` | Alinhar a fila — `prioritize` / `defer` uma thread de espera, `pause` um corredor um (404 estado errado, 409 conflito, como `nothing_waiting`, 503 sem limite configurado) |
 | GET | `/api/search` | Encontrar uma thread anterior por palavra-chave — `LIKE` no resumo e no diretório de trabalho. Adicione `body=1` para incluir as transcrições locais do Claude (cada resultado inclui `snippet` e `source`). Cada ocorrência inclui Discord `deep_link` (`q` obrigatório, `origin` opcional, `limit` limitado a 50) |
 | GET | `/api/threads/{thread_id}/messages` | Ler a conversa de outra thread, das mais antigas primeiro (`limit`) |

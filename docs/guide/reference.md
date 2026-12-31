@@ -71,6 +71,7 @@
 - **Enable/disable** — Pause tasks without deleting them (`PATCH /api/tasks/{id}`)
 - **Per-task backend and model** — pin a task to one backend (and optionally one model) with `backend` / `model`; unpinned tasks keep following the active `/backend` and `/model`
 - **Waits** — `POST /api/waits` lets a session end its turn while CI runs; ccdb polls the probe and resumes the thread when it is done (persistent across restarts, see `docs/waits.md`)
+- **A next step after every turn** — A turn that ends without a card, a completion candidate or anything that resumes the thread gets one automatic follow-up, then a card for you (see [How a turn ends](../turn-endings.md))
 
 ### CI/CD Automation
 - **Webhook triggers** — Trigger Claude Code tasks from GitHub Actions or any CI/CD system

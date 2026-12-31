@@ -68,6 +68,11 @@ def get(thread_key: int) -> LiveRun | None:
     return _live.get(thread_key)
 
 
+def has_queued(thread_key: int) -> bool:
+    """Whether a message already waits to run as the conversation's next turn."""
+    return _waiting.get(thread_key, 0) > 0
+
+
 def hold(thread_key: int) -> Callable[[], None]:
     """Hold later messages back while a message waits to run as its own turn.
 

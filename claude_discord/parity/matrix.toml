@@ -232,6 +232,15 @@ console = { status = "yes", via = "conversation marker" }
 teams = { status = "yes", via = "one line in the conversation; the label keeps the marker" }
 
 [[capability]]
+id = "turn-settlement"
+title = "Every ended turn needs you, is finished, or resumes by itself (one follow-up, then a card)"
+area = "automation"
+scenario = "turn_settlement"
+discord = { status = "yes", via = "automatic; the thread title shows the state" }
+console = { status = "yes", via = "automatic; a card, or \"waiting to resume\" with the reason and time" }
+teams = { status = "yes", via = "automatic; one line in the conversation; the label keeps the marker" }
+
+[[capability]]
 id = "complete-archive"
 title = "Complete and archive a conversation"
 area = "automation"

@@ -12,8 +12,10 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import time
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
 from aiohttp import web
@@ -27,6 +29,8 @@ if TYPE_CHECKING:
 
     from ..database.wait_repo import WaitRepository
 
+logger = logging.getLogger(__name__)
+
 __all__ = ["handle_cancel_wait", "handle_create_wait", "handle_list_waits"]
 
 
@@ -34,7 +38,10 @@ async def handle_create_wait(
     request: web.Request,
     repo: WaitRepository,
     session_repo: SessionRepository | None,
+    *,
+    on_created: Callable[[int], Awaitable[None]] | None = None,
 ) -> web.Response:
+    """``POST /api/waits``. *on_created* hears the thread of a wait that is really new."""
     body, json_error = await read_json(request)
     if json_error is not None:
         return json_error
@@ -48,6 +55,11 @@ async def handle_create_wait(
         wait, created = await repo.create(spec, now=time.time())
     except WaitLimitError as exc:
         return web.json_response({"error": str(exc)}, status=429)
+    if created and on_created is not None:
+        try:
+            await on_created(wait.thread_id)
+        except Exception:
+            logger.exception("wait %d is registered; its thread's marker was not updated", wait.id)
     return web.json_response(
         {"status": "waiting" if created else "already_waiting", "wait": wait.to_dict()},
         status=201 if created else 200,

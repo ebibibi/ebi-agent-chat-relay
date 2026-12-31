@@ -198,7 +198,7 @@ await bot.add_cog(AutoUpgradeCog(bot, config))
 
 When `slash_command_enabled=True`, any authorised user can run `/upgrade` directly in Discord to trigger the same upgrade pipeline — no webhook required. The command works from both text channels and threads (running it inside a thread creates the upgrade thread in the parent channel). It respects `upgrade_approval` and `restart_approval` gates, creates a progress thread, and gracefully handles concurrent runs (replies ephemerally if an upgrade is already in progress).
 
-The upgrade thread's title carries the same outcome marker as agent threads: 📋 while it waits for an approval, ✅ once the restart starts (or the upgrade completes without one), ⚠️ when a step fails. A prompt left behind because the bot restarted before anyone approved it is closed as ✅ — the next release opens a new thread. So the Console lists only the upgrade that actually waits for you.
+The upgrade thread's title carries the same outcome marker as agent threads: 📋 while it waits for an approval, ✅ once the restart starts (or the upgrade completes without one), ⚠️ when a step fails. An upgrade that only reserved a restart stays open and becomes ✅ after that restart. Upgrade conversations in the Console carry the same markers. A prompt left behind because the bot restarted before anyone approved it is closed as ✅ — the next release opens a new thread. So the Console lists only the upgrade that actually waits for you.
 
 Before restarting, `AutoUpgradeCog`:
 
@@ -243,7 +243,7 @@ uv sync --extra api
 | DELETE | `/api/tasks/{id}` | Remove a task |
 | PATCH | `/api/tasks/{id}` | Update a task (enable/disable, change schedule, pin backend/model) |
 | GET | `/api/skills/{name}` | A skill that comes with the relay, as Markdown |
-| POST | `/api/spawn` | Create a new Discord thread and start a Claude Code session (non-blocking); pass `auto_start: false` to defer the agent until the first user reply, which reaches it [with the opening post as background](features.md#programmatic-session-creation), `user_id` to add the requester to the thread, or `ai` (`{backend, model, effort, connection}`) to pin the thread's AI for all its turns (see [backends](../backends.md#choosing-the-ai-per-spawn)). 409 when `parent_thread_id` is a [goal session](../goals.md#take-time-with-your-goals), which starts no other work |
+| POST | `/api/spawn` | Create a new Discord thread and start a Claude Code session (non-blocking); pass `auto_start: false` to defer the agent until the first user reply, which reaches it [with the opening post as background](features.md#programmatic-session-creation) (a card asks whether to start), `user_id` to add the requester to the thread, or `ai` (`{backend, model, effort, connection}`) to pin the thread's AI for all its turns (see [backends](../backends.md#choosing-the-ai-per-spawn)). 409 when `parent_thread_id` is a [goal session](../goals.md#take-time-with-your-goals), which starts no other work |
 | POST | `/api/ingest` | Authenticated external spawn (browser extension / webhook) with base64 attachments; returns a `result_id` when result retrieval is configured |
 | GET | `/api/ingest/{result_id}` | Poll the spawned session's final reply (`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | Read the running summary + `marker` for a long ingest thread by `key` (ingest-token gated) so the client can export only the diff |
@@ -262,7 +262,7 @@ uv sync --extra api
 | GET | `/api/slots` | Session slot queue: `max_slots`, threads holding a slot (`running`) and the queue in start order (`waiting`) |
 | GET | `/api/restart` | Reserved restart state: `reserved`, `phase` (`idle` / `draining` / `restarting`), running and waiting counts, `last_error` |
 | POST | `/api/restart` | Reserve a restart: hold the queue, restart once nothing runs, then replay everything queued (202; 200 if already reserved) |
-| DELETE | `/api/restart` | Cancel the reservation; the queue resumes (404 none, 409 already restarting) |
+| DELETE | `/api/restart` | Cancel the reservation; the queue resumes, and a conversation that was to continue after the restart gets a card if nothing else moves it on (404 none, 409 already restarting) |
 | POST | `/api/slots/{thread_id}/{action}` | Steer the queue — `prioritize` / `defer` a waiting thread, `pause` a running one (404 wrong state, 409 conflict such as `nothing_waiting`, 503 no limit configured) |
 | GET | `/api/search` | Find a past thread by keyword — `LIKE` over summary and working dir; add `body=1` to also grep local Claude transcripts (each hit then carries a `snippet` and `source`); returns each hit with a Discord `deep_link` (`q` required, optional `origin`, `limit` max 50) |
 | GET | `/api/threads/{thread_id}/messages` | Read another thread's conversation, oldest first (`limit`) |

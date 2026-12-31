@@ -34,6 +34,13 @@ releases.
   AI from a template or from a conversation, edit, pause, resume, run it once or delete it. The menu
   counts failures nobody has checked. Built-in routines and an external scheduler's jobs are in the
   same list. **⚙️ Automation** moved there from the menu. See [Schedules](docs/schedules.md) (#2751).
+- **No conversation is left without a next step.** When a turn ends without a card, a completion
+  candidate or anything that resumes the conversation, the relay asks the agent once what is next,
+  and then sends you a card. It never completes a conversation by itself, and it does not touch
+  conversations that stopped before the upgrade. Works on Discord, Teams and the Console;
+  `CCDB_SETTLE_TURNS=0` turns it off. See [How a turn ends](docs/turn-endings.md) (#2789).
+- **⏳ Waiting to resume automatically says why, and when.** Conversations with an enabled scheduled
+  task show its next run. Reserved restarts and child threads that will report count too (#2789).
 - **Fluent icons and clearer messages** in the Fluent 2 appearance preview: the Console's own menu and
   status symbols are drawn as bundled one-colour icons, chat names carry a person or robot icon, and
   your own messages have a yellow bar at the left. Emoji in titles and messages stay as written.
@@ -48,8 +55,29 @@ releases.
   and a folded Settings entry shows ⏸ while the list is paused and 🧪 On while a development preview
   is on. Contributed by @hanaseleb (#2727, #2704).
 
+### Changed
+
+- **The reply box's night-instruction template button is now 🌃, not 🌙.** The 🌙 beside the capture
+  box starts the night shift and sends after a grace period; the one beside a reply box only fills in
+  a template. Both looked the same; now only the one that sends is a moon. Contributed by @hanaseleb (#2812, #2813).
+
 ### Fixed
 
+- **Opening Settings no longer narrows the Console's menu** where scrollbars take room, as on
+  Windows. The menu keeps a thin scrollbar gutter, and the product name stays whole beside it.
+  Contributed by @hanaseleb (#2811, #2810).
+- **Night shift panel**: it no longer lists every thread ever handed over. The countdown and the
+  cancel button stay in view, each row shows how its thread is doing now, and tapping 🌙 again with
+  an empty box shows the current shift instead of handing over more (#2802).
+- **Console setting pickers close when you dismiss them right after opening.** Escape or a click
+  outside was ignored for a moment, and a picker closed in that moment left Escape blocked in the
+  rest of the Console (#2768).
+- **A completion candidate or an open question survives turns nobody started** on the Console: a
+  wait's result, another session's message and a restart no longer clear it. Your reply does (#2789).
+- **A turn that broke off is shown as failed.** An agent process that went away without a result left
+  the conversation looking finished, and a scheduled run was recorded as a success (#2789).
+- **Upgrade notices are finished after their restart**, on every frontend, instead of staying open
+  on the Console (#2789).
 - **On a phone, a decision card's answer field stays in sight with the keyboard up.** The thread's
   head, family list, notes and composer filled the visible height, so the conversation and the
   card's field in it shrank to nothing. They now step aside while the field is typed in, and the

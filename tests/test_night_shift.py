@@ -186,6 +186,28 @@ async def test_a_second_tap_does_not_hand_the_same_thread_over_again(night, worl
     assert [e["state"] for e in again["items"]] == ["sent", "sent"]
 
 
+async def test_old_hand_overs_leave_the_panel_and_then_the_store(night, world) -> None:
+    await night.plan(None, "ebi")
+    world.now += timedelta(seconds=GRACE_SECONDS)
+    await night.tick()
+    world.items = [_item(1, "running")]
+    seen = await night.view()
+    assert seen["active"] is True
+    assert {e["id"]: e["status"] for e in seen["items"]} == {"t1": "running", "t2": None}
+    world.now += timedelta(hours=13)
+    assert (await night.view())["active"] is False  # a tap hands over again
+    world.now += timedelta(hours=12)
+    assert (await night.view())["items"] == []
+    world.items = []
+    assert len((await night.plan(None, "ebi"))["items"]) == 2  # the morning brief can read them
+    world.now += timedelta(days=7)
+    assert (await night.plan(None, "ebi"))["items"] == []
+
+
+async def test_no_shift_yet_shows_nothing(night) -> None:
+    assert await night.view() is None
+
+
 async def test_a_long_note_is_refused(night) -> None:
     with pytest.raises(NightShiftError):
         await night.plan("x" * 1001, "ebi")

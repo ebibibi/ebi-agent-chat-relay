@@ -143,9 +143,18 @@ def wants_human(text: str | None) -> bool:
     )
 
 
-def build_nudge_prompt(final_text: str) -> str:
-    """The one automatic follow-up. Framed so it is never mistaken for the human."""
+def build_nudge_prompt(final_text: str, *, next_step: str | None = None) -> str:
+    """The one automatic follow-up. Framed so it is never mistaken for the human.
+
+    *next_step*: the choices of :mod:`claude_discord.turn_settlement` when the turn also
+    left the conversation without one, so that both are asked in this single follow-up.
+    """
     quoted = closing_line(final_text)[:QUOTE_CHARS]
+    otherwise = (
+        "send nothing and end the turn with one short line.\n"
+        if next_step is None
+        else f"say what happens next instead, by setting exactly one of these:\n{next_step}\n"
+    )
     return (
         f"{NUDGE_HEADER}\n"
         "This is NOT from your human; the relay sends it once and never again for this turn.\n"
@@ -156,8 +165,7 @@ def build_nudge_prompt(final_text: str) -> str:
         'now as a decision request on the matching marker (waiting / review / action, see "'
         'Asking the user") and end the turn with one short line.\n'
         "- If nothing is needed from them (the question was rhetorical, you already have the "
-        "answer, or a card for it is already open), send nothing and end the turn with one "
-        "short line.\n"
+        f"answer, or a card for it is already open), {otherwise}"
         "Do not repeat your previous reply and do not start new work."
     )
 

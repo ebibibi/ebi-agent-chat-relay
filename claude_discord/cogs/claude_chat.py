@@ -62,12 +62,14 @@ from ..discord_ui.thread_renamer import suggest_retitle, suggest_title
 from ..discord_ui.thread_retitle import RetitleTracker
 from ..discord_ui.views import RewindSelectView, StopView
 from ..execution_settings import apply_thread_execution_mode, thread_execution_mode
+from ..ext.auto_complete_api import cancel_completion
 from ..human_activity import note_human_activity
 from ..opening_material import with_opening
 from ..restart_reservation import QUEUED_RESTART_REASON, persist_queued_runs
 from ..session_slots import get_session_slots
 from ..thread_marker import (
     MAX_THREAD_NAME_LENGTH,
+    OUTCOME_ERROR,
     family_code,
     mark_parent_thread_name,
     mark_spawned_thread_name,
@@ -1184,6 +1186,7 @@ class ClaudeChatCog(commands.Cog):
             ai: The AI chosen on the Console screen that sent it, for this turn only.
                 Never stored; a turn already running keeps its own AI.
         """
+        cancel_completion(thread.id)
         try:
             if len(text) > DISCORD_MAX_CHARS:
                 # A long URL must remain a single value, including in the visible transcript.
@@ -1424,7 +1427,9 @@ class ClaudeChatCog(commands.Cog):
         for notice in plan.notices:
             try:
                 if console is not None and await console.owns(notice.thread_id):
-                    await console.post_notice(notice.thread_id, crash_notice_text(notice))
+                    await console.post_notice(
+                        notice.thread_id, crash_notice_text(notice), outcome=OUTCOME_ERROR
+                    )
                     continue
                 if getattr(self.bot, "headless", False) is True:
                     continue
@@ -1433,6 +1438,7 @@ class ClaudeChatCog(commands.Cog):
                 )
                 if isinstance(raw, discord.Thread):
                     await raw.send(crash_notice_text(notice))
+                    schedule_thread_outcome(raw, OUTCOME_ERROR)
             except Exception:
                 logger.warning(
                     "Crash notice: thread %d not reachable", notice.thread_id, exc_info=True
@@ -1462,7 +1468,9 @@ class ClaudeChatCog(commands.Cog):
             if not await console.owns(thread_id):
                 return False
             logger.info("Resuming console conversation %d after restart", thread_id)
-            await console.reply(thread_id, f"🔄 Bot restarted.\n{prompt}", "restart")
+            await console.inject(
+                thread_id, f"🔄 Bot restarted.\n{prompt}", author="restart", interrupt=False
+            )
         except Exception:
             logger.error("Failed to resume console conversation %d", thread_id, exc_info=True)
         return True

@@ -405,6 +405,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_REVIEW_THREAD_MARKER` | ターンが成果物の確認待ちで終わったとき（`POST /api/threads/{id}/review`）にタイトル先頭に付けるマーカー。次に人間が返信すると外れる。空文字で無効化 | `👀` |
 | `CCDB_ACTION_THREAD_MARKER` | ターンが人間の作業待ち（Todo）で終わったとき（`POST /api/threads/{id}/action`）にタイトル先頭に付けるマーカー。次に人間が返信すると外れる。空文字で無効化 | `📋` |
 | `CCDB_ERROR_THREAD_MARKER` | ターンがエラーで終わったときにタイトル先頭に付けるマーカー。次に人間が返信すると外れる。空文字で無効化 | `⚠️` |
+| `CCDB_SETTLE_TURNS` | カードも完了候補も、会話を再開させるものもないままターンが終わったとき、次に何をするかをエージェントに一度だけ尋ね、それでも決まらなければ人にカードを送る。`0` で無効化。[ターンの終わり方](../../turn-endings.md)を参照 | `1` |
 | `CCDB_SCHEDULED_THREAD_MARKER` | スケジュールされたタスクの投稿を待っているスレッドのタイトル先頭に付けるマーカー（発火・無効化・削除で外れる）。空文字で無効化 | `⏰` |
 | `CCDB_WAIT_CWD_ROOTS` | wait プローブの `cwd` が配下になければならないディレクトリ（`os.pathsep` 区切り、`realpath` 後に判定） | relay ユーザーのホーム |
 | `THREAD_INBOX_ENABLED` | 永続スレッドインボックスを有効化（`claude -p` でセッションを `waiting`/`done`/`ambiguous` に分類し、スレッドダッシュボードに表示） | `false` |

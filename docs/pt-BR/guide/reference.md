@@ -71,6 +71,7 @@
 - **Ativar/desativar** — Pause tarefas sem excluí-las (`PATCH /api/tasks/{id}`)
 - **Backend e modelo por tarefa** — uma tarefa para um backend (e opcionalmente um modelo) com `backend` / `model`; tarefas não fixas continuam seguindo o `/backend` e `/model` ativos
 - **Esperas** — `POST /api/waits` permite que uma sessão termine sua vez enquanto CI corre; ccdb sonda a sonda e retoma a thread quando é feito (persistente em reinicializações, veja `docs/waits.md`)
+- **Um próximo passo após cada turno** — Um turno que termina sem cartão, sem candidato a conclusão e sem nada que retome a thread recebe um único acompanhamento automático e, se isso não resolver, você recebe um cartão (veja [Como um turno termina](../../turn-endings.md))
 
 ### Automação CI/CD
 - **Gatilhos de webhook** — Dispare tarefas do Claude Code a partir do GitHub Actions ou de qualquer sistema CI/CD

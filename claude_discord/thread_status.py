@@ -17,7 +17,7 @@ import logging
 
 import discord
 
-from .thread_marker import set_outcome_thread_name
+from .thread_marker import set_outcome_thread_name, thread_outcome
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +58,15 @@ async def _rename(thread: discord.Thread, outcome: str | None) -> Exception | No
 # more rename to the latest state instead of a queue of stale ones.
 _wanted: dict[int, str | None] = {}
 _workers: dict[int, asyncio.Task[Exception | None]] = {}
+#: The outcome last asked for while a worker is still renaming (also once taken off _wanted).
+_latest: dict[int, str | None] = {}
+
+
+def current_outcome(thread: discord.Thread) -> str | None:
+    """The outcome *thread* shows, or will once a rename held back by the rate limit lands."""
+    if thread.id in _latest:
+        return _latest[thread.id]
+    return thread_outcome(thread.name or "")
 
 
 def request_thread_outcome(
@@ -69,6 +78,7 @@ def request_thread_outcome(
     outcome, to the last rename's failure or ``None``.
     """
     _wanted[thread.id] = outcome
+    _latest[thread.id] = outcome
     worker = _workers.get(thread.id)
     if worker is None or worker.done():
         worker = asyncio.create_task(_drain(thread))
@@ -83,6 +93,7 @@ async def _drain(thread: discord.Thread) -> Exception | None:
             error = await _rename(thread, _wanted.pop(thread.id))
     finally:
         _workers.pop(thread.id, None)
+        _latest.pop(thread.id, None)
     return error
 
 

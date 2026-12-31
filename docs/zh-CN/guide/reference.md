@@ -71,6 +71,7 @@
 - **启用/禁用** — 无需删除即可暂停任务（`PATCH /api/tasks/{id}`）
 - **逐任务指定后端和模型** — 用 `backend` / `model` 固定后端及可选模型，未固定任务仍跟随当前 `/backend` 和 `/model`
 - **等待** — `POST /api/waits` 允许会话在 CI 运行时结束本轮，ccdb 轮询探针，完成时恢复线程（跨重启持久化，见 `docs/waits.md`）
+- **每一轮之后都有下一步** — 如果一轮结束时既没有卡片、完成候选，也没有任何会恢复线程的事项，会自动追问一次，仍无结果则向你发送卡片（见[一轮如何结束](../../turn-endings.md)）
 
 ### CI/CD 自动化
 - **Webhook 触发** — 从 GitHub Actions 或任何 CI/CD 系统触发 Claude Code 任务

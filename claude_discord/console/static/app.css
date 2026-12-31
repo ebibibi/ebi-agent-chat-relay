@@ -48,7 +48,8 @@ button { cursor: pointer; }
   .app.nav-collapsed .col-resize-nav { display: none; }
   .app.nav-collapsed #nav-toggle { display: inline-block; }
 }
-.nav .brand { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
+/* The row takes the menu's right padding back so the name fits beside the scrollbar gutter. */
+.nav .brand { display: flex; align-items: center; justify-content: space-between; gap: 0; margin-right: -8px; }
 .nav button.nav-fold { flex: none; display: inline-block; width: auto; background: none; border: 1px solid transparent;
   border-radius: 6px; color: var(--dim); padding: 0 4px; font-size: 15px; font-weight: 400; line-height: 22px; }
 .nav button.nav-fold:hover, .nav button.nav-fold:focus-visible { color: var(--text); border-color: var(--line); background: none; }
@@ -73,7 +74,9 @@ button { cursor: pointer; }
 .app.no-detail .col-resize-detail { display: none; }
 .app.resizing { cursor: col-resize; user-select: none; }
 
-.nav { background: var(--panel); border-right: 1px solid var(--line); padding: 12px 8px; overflow-y: auto; }
+/* The gutter is kept so opening Settings, which makes the menu scroll, does not narrow its rows
+   where scrollbars take room (Windows). */
+.nav { background: var(--panel); border-right: 1px solid var(--line); padding: 12px 8px; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; }
 .nav .brand { font-weight: 700; padding: 4px 0 12px 10px; letter-spacing: .02em; }
 .nav .brand-name { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0; }
 /* JA | EN beside the name: the current language is filled, the other one tap away. */
@@ -644,7 +647,12 @@ label > input[type=checkbox] { min-width: 0; min-height: 0; width: 18px; height:
 /* The night shift's answer under the capture box (#1511). */
 .night-panel { margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .night-panel .night-head { display: flex; justify-content: space-between; align-items: center; }
-.night-panel .night-list { margin: 6px 0; padding-left: 18px; }
+.night-panel .night-scroll { max-height: min(40vh, 360px); overflow-y: auto; }
+.night-panel .night-list { margin: 6px 0; padding: 0; list-style: none; }
+.night-panel .night-item { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+.night-panel .night-item a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.night-panel .night-state { flex: none; }
+.night-panel .night-earlier summary { cursor: pointer; color: var(--dim); }
 .night-panel .night-item.cancelled, .night-panel .night-item.skipped { color: var(--dim); }
 .night-panel .night-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 

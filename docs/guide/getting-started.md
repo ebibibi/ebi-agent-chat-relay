@@ -405,6 +405,7 @@ for idle deadlines, attachment retries, credentials and startup rollback.
 | `CCDB_REVIEW_THREAD_MARKER` | Marker prepended when a turn ends on a deliverable for the human to review (`POST /api/threads/{id}/review`). Removed on the next human reply. Set to an empty string to disable | `👀` |
 | `CCDB_ACTION_THREAD_MARKER` | Marker prepended when a turn ends on a task the human must do outside the chat — a todo (`POST /api/threads/{id}/action`). Removed on the next human reply. Set to an empty string to disable | `📋` |
 | `CCDB_ERROR_THREAD_MARKER` | Marker prepended when a turn ends in an error. Removed on the next human reply. Set to an empty string to disable | `⚠️` |
+| `CCDB_SETTLE_TURNS` | When a turn ends without a card, a completion candidate or anything that resumes the conversation, ask the agent once what is next, then send the person a card. `0` turns it off. See [How a turn ends](../turn-endings.md) | `1` |
 | `CCDB_SCHEDULED_THREAD_MARKER` | Marker prepended to a thread while a scheduled task is waiting to post into it (removed when it fires, or the task is disabled or deleted). Set to an empty string to disable | `⏰` |
 | `CCDB_WAIT_CWD_ROOTS` | Directories a wait probe's `cwd` must sit under (`os.pathsep`-separated, checked after `realpath`) | relay user's home |
 | `THREAD_INBOX_ENABLED` | Enable the persistent thread inbox (classifies sessions as `waiting`/`done`/`ambiguous` via `claude -p`; shown in thread dashboard) | `false` |

@@ -91,6 +91,11 @@ class SinglePromptProcess:
         self._process: asyncio.subprocess.Process | None = None
         self._interrupt_requested = False
 
+    @property
+    def interrupt_requested(self) -> bool:
+        """True once somebody stopped this run; its process may then end without a result."""
+        return self._interrupt_requested
+
     def _clone_options(
         self, model: str | None, working_dir: object, thread_id: int | None, effort: object
     ) -> _CloneOptions:

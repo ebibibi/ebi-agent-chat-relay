@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import weakref
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
@@ -54,11 +55,22 @@ _FINISHED_OUTCOMES = frozenset({OUTCOME_CANDIDATE, OUTCOME_DONE})
 #: Threads with a completion scheduled, across completers: the turn-end owner
 #: ping reads it so a thread about to close itself does not ask for a reply.
 _PENDING_IDS: set[int] = set()
+_completers: weakref.WeakSet[AutoCompleter] = weakref.WeakSet()
 
 
 def auto_completion_pending(thread_id: int) -> bool:
     """Whether *thread_id* is waiting for its turn to end to complete itself."""
     return thread_id in _PENDING_IDS
+
+
+def cancel_completion(thread_id: int) -> None:
+    """New work reached *thread_id*: its evidence no longer covers what happens next.
+
+    The thread keeps its 🏁, so without this the completion scheduled for the earlier
+    turn would close work it never saw. It stays a candidate for a person to confirm.
+    """
+    for completer in list(_completers):
+        completer.cancel(thread_id)
 
 
 class CompletionHost(Protocol):
@@ -112,6 +124,7 @@ class AutoCompleter:
         self._idle_timeout = idle_timeout_seconds
         self._title_timeout = title_timeout_seconds
         self._pending: dict[int, asyncio.Task[None]] = {}
+        _completers.add(self)
 
     def policy(self) -> AutoCompletePolicy:
         return self._policy()
@@ -179,6 +192,12 @@ class AutoCompleter:
         while self._pending:
             await asyncio.gather(*self._pending.values(), return_exceptions=True)
             await asyncio.sleep(0)  # gather may not yield; let the done callbacks run
+
+    def cancel(self, thread_id: int) -> None:
+        task = self._pending.get(thread_id)
+        if task is not None:
+            logger.info("auto-complete: thread %d got more work; cancelled", thread_id)
+            task.cancel()
 
     def cancel_all(self) -> None:
         for task in self._pending.values():

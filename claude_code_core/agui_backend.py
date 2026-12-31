@@ -401,6 +401,11 @@ class AgUiBackend:
         if not terminal_seen and not self._interrupted:
             yield _terminal_error("AG-UI stream ended without a terminal event")
 
+    @property
+    def interrupt_requested(self) -> bool:
+        """True once somebody stopped this run; it then ends without a result."""
+        return self._interrupted
+
     async def interrupt(self) -> None:
         """Stop reading the active remote stream."""
         self._interrupted = True

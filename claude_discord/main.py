@@ -12,7 +12,7 @@ import logging
 import os
 import signal
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +24,7 @@ from .cog_loader import load_custom_cogs
 from .deployment import DataLayout
 from .ext.entra_auth import EntraTokenVerifier
 from .listening import PortInUseError
+from .server_shutdown import note_stopping
 from .setup import parse_channel_ids, setup_bridge
 from .teams_integration import FrontendRouter, build_teams_runtime, parse_frontends
 from .utils.logger import setup_logging
@@ -141,6 +142,12 @@ async def _save_running_turns(bot: ClaudeDiscordBot) -> None:
         await cog.save_running_turns()
     except Exception:
         logger.warning("Could not save running turns before shutdown", exc_info=True)
+
+
+def _begin_stop(stop: Callable[[], object]) -> None:
+    """A stop signal arrived. Noted first: agents ending from now on were ended with us."""
+    note_stopping()
+    stop()
 
 
 async def _run_headless(stop: asyncio.Event) -> None:
@@ -269,7 +276,7 @@ async def main() -> None:
         if headless and handles_signals:
             # Before anything is served: a signal during startup must still run the cleanup below.
             for sig in (signal.SIGINT, signal.SIGTERM):
-                asyncio.get_running_loop().add_signal_handler(sig, stop.set)
+                asyncio.get_running_loop().add_signal_handler(sig, _begin_stop, stop.set)
 
         teams_runtime = None
         try:
@@ -312,7 +319,9 @@ async def main() -> None:
                 if handles_signals:
                     loop = asyncio.get_running_loop()
                     for sig in (signal.SIGINT, signal.SIGTERM):
-                        loop.add_signal_handler(sig, lambda: asyncio.create_task(bot.close()))
+                        loop.add_signal_handler(
+                            sig, _begin_stop, lambda: asyncio.create_task(bot.close())
+                        )
                 await bot.start(config["token"])
         finally:
             try:

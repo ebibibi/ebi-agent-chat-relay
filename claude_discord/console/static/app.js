@@ -936,6 +936,8 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
     meta.push(h("span", { class: "tag", title: T.series_hint(item.series), text: T.series(item.series) }));
   }
   meta.push(h("span", { class: item.running ? "live" : "", text: T.st[item.status] || item.status }));
+  const resumes = window.ConsoleResume.note(item);
+  if (resumes) meta.push(h("span", { text: resumes }));
   if (item.queued) meta.push(h("span", { text: T.queued }));
   if (item.paused_at && !item.running) meta.push(h("span", { class: "tag paused", text: `⏸ ${T.paused}` }));
   if (item.last_activity_at) meta.push(h("span", { text: rel(item.last_activity_at) }));

@@ -122,7 +122,7 @@ class Accepted:
     built: bool = False
 
 
-def _ja(*texts: Any) -> bool:
+def is_japanese(*texts: Any) -> bool:
     return any(isinstance(t, str) and _JA.search(t) for t in texts)
 
 
@@ -336,7 +336,9 @@ def _coerce(
 ) -> dict[str, Any]:
     raw_detail = body.get("detail")
     detail: dict[str, Any] = raw_detail if isinstance(raw_detail, dict) else {}
-    ja = _ja(body.get("title"), body.get("context"), *detail.values(), fallback.last_message)
+    ja = is_japanese(
+        body.get("title"), body.get("context"), *detail.values(), fallback.last_message
+    )
     words = _words(ja)
     out = dict(body)
     out["title"] = _fill_line(
@@ -431,7 +433,7 @@ def _coerce_options(
         effect = " ".join(str(option.get("effect") or "").split()) or label
         label, effect = trim(label, MAX_LABEL), trim(effect, MAX_EFFECT)
         if len(effect) < MIN_EFFECT:
-            effect = f"{label}{'。' if _ja(label) else '.'}"[:MAX_EFFECT]
+            effect = f"{label}{'。' if is_japanese(label) else '.'}"[:MAX_EFFECT]
         base, number = label, 2
         while label in seen:  # ends: each pass tries a new number, cut to fit
             suffix = f" ({number})"
@@ -523,7 +525,7 @@ def _invalid_optional(
 # -- 5. the card nobody wrote -------------------------------------------------------------
 def built_card(kind: str, fallback: Fallback) -> DecisionRequestSpec:
     """A free-answer card from what the relay knows of the thread. Always valid."""
-    ja = _ja(fallback.last_message, fallback.thread_name) or not fallback.last_message
+    ja = is_japanese(fallback.last_message, fallback.thread_name) or not fallback.last_message
     words = _words(ja)
     name = " ".join(fallback.thread_name.split())
     title = trim(name, MAX_TITLE) if len(name) >= MIN_TITLE else words["title"]

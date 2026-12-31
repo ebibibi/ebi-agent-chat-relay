@@ -7,11 +7,12 @@ can pin it down without either.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from ..resumption import BY_CHILD, BY_WAIT, Resume, parents_awaiting
 from ..thread_marker import (
     OUTCOME_ACTION,
     OUTCOME_CANDIDATE,
@@ -171,10 +172,10 @@ def break_cycles(parents: dict[str, str | None]) -> dict[str, str | None]:
 def derive_bucket(status: str, *, snoozed: bool, awaiting_job: bool = False) -> str:
     """Which list *status* belongs in.
 
-    *awaiting_job*: the thread registered a wait (CI, a deploy) and ended its
-    turn; the relay wakes it with the result. An unmarked thread in that state
-    did say whose move it is (the job's, then the agent's), so it is the AI's
-    ball rather than a thread that stopped.
+    *awaiting_job*: something wakes the thread without anyone (:mod:`..resumption`: a
+    wait, a scheduled task, a restart, a child's report). An unmarked thread in that
+    state did say whose move it is, so it is the AI's ball rather than a thread that
+    stopped.
     """
     if status == STATUS_RUNNING:
         return BUCKET_AI
@@ -248,7 +249,8 @@ def build_board(
     lineage: dict[int, int],
     running: set[int],
     sessions: dict[int, SessionInfo] | None = None,
-    waiting: set[int] | None = None,
+    waiting: Mapping[int, Resume] | Collection[int] | None = None,
+    reports: Mapping[int, int] | None = None,
     now: datetime | None = None,
     built: BuiltItems | None = None,
 ) -> list[dict[str, Any]]:
@@ -260,7 +262,9 @@ def build_board(
         lineage: child thread id → parent thread id, from ``thread_lineage``.
         running: Threads with a turn in flight.
         sessions: Per-thread session details, when known.
-        waiting: Threads with an active registered wait (CI, deploy, ...).
+        waiting: Threads that resume by themselves, with why and when; a plain
+            collection means registered waits (CI, deploy, ...).
+        reports: child → parent for the children that report back when they finish.
         now: Injected for tests.
         built: The items of the board before this one, to reuse what did not change.
 
@@ -270,7 +274,11 @@ def build_board(
     """
     now = now or datetime.now(UTC)
     sessions = sessions or {}
-    waiting = waiting or set()
+    resumes = (
+        waiting
+        if isinstance(waiting, Mapping)
+        else {thread_id: Resume(BY_WAIT) for thread_id in waiting or ()}
+    )
     built = built or BuiltItems()
     by_id = {o.id: o for o in overlays}
     snapshots = {t.thread_id: t for t in threads}
@@ -291,7 +299,7 @@ def build_board(
                 overlay=overlay,
                 parent_id=parent,
                 running=thread_id in running,
-                awaiting_job=thread_id in waiting,
+                resume=resumes.get(thread_id),
                 created_at=snap.created_at,
                 last_activity_at=snap.last_activity_at,
                 url=snap.url,
@@ -314,7 +322,7 @@ def build_board(
                 overlay=overlay,
                 parent_id=overlay.parent_id,
                 running=False,
-                awaiting_job=False,
+                resume=None,
                 created_at=overlay.created_at,
                 last_activity_at=overlay.updated_at,
                 url=None,
@@ -325,6 +333,7 @@ def build_board(
             )
         )
     built.finish()
+    _await_children(items, reports or {})
 
     present = {i["id"] for i in items}
     parents = {i["id"]: (i["parent_id"] if i["parent_id"] in present else None) for i in items}
@@ -333,6 +342,29 @@ def build_board(
         item["parent_id"] = parents[item["id"]]
     items.sort(key=triage_key)
     return items
+
+
+def _await_children(items: list[dict[str, Any]], reports: Mapping[int, int]) -> None:
+    """Show a parent as resuming by itself while a child still has to report to it."""
+    if not reports:
+        return
+    unfinished = {
+        int(i["thread_id"])
+        for i in items
+        if i["thread_id"]
+        and (i["status"] == STATUS_RUNNING or i["status"] in _ME_STATUSES or i["awaiting_job"])
+    }
+    awaiting = parents_awaiting(reports, unfinished)
+    for item in items:
+        if (
+            item["status"] == STATUS_IDLE
+            and not item["awaiting_job"]
+            and item["snoozed_until"] is None
+            and int(item["thread_id"]) in awaiting
+        ):
+            item["awaiting_job"] = True
+            item["resume"] = Resume(BY_CHILD).as_dict()
+            item["bucket"] = BUCKET_AI
 
 
 def _item(
@@ -344,7 +376,7 @@ def _item(
     overlay: WorkItem | None,
     parent_id: str | None,
     running: bool,
-    awaiting_job: bool,
+    resume: Resume | None,
     created_at: str | None,
     last_activity_at: str | None,
     url: str | None,
@@ -368,6 +400,9 @@ def _item(
     snoozed_until = overlay.snoozed_until if overlay and not standing else None
     snooze_end = parse_timestamp(snoozed_until)
     snoozed = snooze_end is not None and snooze_end > now
+    # A snooze is the person's own word on when to see it again; only a registered wait,
+    # which was always shown while snoozed, goes before it.
+    awaiting_job = resume is not None and (resume.by == BY_WAIT or not snoozed)
     due_at = overlay.due_at if overlay else None
     due = parse_timestamp(due_at)
     return {
@@ -382,6 +417,7 @@ def _item(
             else derive_bucket(status, snoozed=snoozed, awaiting_job=awaiting_job)
         ),
         "awaiting_job": awaiting_job,
+        "resume": resume.as_dict() if resume is not None and awaiting_job else None,
         "standing": standing,
         "priority": overlay.priority if overlay else DEFAULT_PRIORITY,
         "due_at": due_at,

@@ -30,7 +30,7 @@ The conversation keeps its composer at the bottom while earlier messages scroll 
 Its height follows the visible viewport when the software keyboard opens. Long drafts scroll
 inside the input, leaving room to read the conversation.
 
-On screens 700 pixels wide or narrower, 📎, 🌙, 📄 and **Send** form a 2×2 block to the right of the
+On screens 700 pixels wide or narrower, 📎, 🌃, 📄 and **Send** form a 2×2 block to the right of the
 reply box. If the screen is also 500 pixels tall or less, such as a small phone in landscape, they
 stay in a single row without 📄.
 
@@ -84,9 +84,9 @@ if it is among the browser's languages and English otherwise.
 | **🧭 Goals** | Check whether daily work serves your long-term goals, and plan with AI. An optional [Workspace](#optional-ebi-workspace) note adds due dates, milestones and project tasks. See [Goals](#goals). Reachable with `g o` |
 | **Inbox** | The ball is on you: ❓ waiting for an answer, 👀 something to review, 📋 a task only you can do, ⚠️ a failed turn |
 | **Done?** | 🏁 Completion candidates: the agent believes the work is finished. Confirm it with Done (`e`), or [let the AI check](#letting-the-ai-check-and-complete) the list and complete what is finished; until then it stays listed and is never hidden by "✅ Done hidden". **🃏 Confirm one by one** goes [through them in a row](#confirming-completion-candidates-one-by-one). Reachable with `g c` |
-| **Running / waiting** | Turns in progress, turns queued for a slot and threads waiting to resume automatically after a [registered wait](waits.md) |
+| **Running / waiting** | Turns in progress, turns queued for a slot and threads [waiting to resume automatically](turn-endings.md#what-resumes-by-itself), with the reason and the next run time |
 | **To do** | Work you wrote down that no agent has yet |
-| **Idle** | The agent stopped without saying whose move it is. [**🤖 Let the AI check and complete**](#letting-the-ai-check-and-complete) reads the listed threads and completes the finished ones |
+| **Idle** | The agent stopped without saying whose move it is. New turns [no longer end like this](turn-endings.md); older threads stay until their next turn. [**🤖 Let the AI check and complete**](#letting-the-ai-check-and-complete) reads the listed threads and completes the finished ones |
 | **Tree** | Everything open, grouped by project (or Workspace folder when none is typed in), children under their parent |
 | **Recent** | Every item, finished ones included, newest activity first, grouped by day. Rows in Running / waiting show their specific status without a second list label |
 | **Snoozed / Done** | Hidden until the snooze ends / finished — by you: an agent's marker never moves an item here |
@@ -1585,7 +1585,8 @@ going), `GET` returns `{available, run}` and `DELETE` stops it.
 
 Use `status:auto_resume` to find **⏳ Waiting to resume automatically** threads.
 The Console derives this status from a board item with `status: "idle"` and
-`awaiting_job: true` when the thread is neither running, queued nor paused.
+`awaiting_job: true` when the thread is neither running, queued nor paused. `resume` says
+[why and when](turn-endings.md#what-resumes-by-itself).
 The board API keeps the original status.
 
 The filter box (`/`) reads rules, not only words. Terms are ANDed; a comma inside a value means OR;

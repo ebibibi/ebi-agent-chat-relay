@@ -71,6 +71,7 @@
 - **Activar/desactivar** — Pausa tareas sin borrarlas (`PATCH /api/tasks/{id}`)
 - **Backend y modelo por tarea** — Fija un backend y opcionalmente un modelo mediante `backend` / `model`. Las tareas sin asignación fija siguen los valores activos de `/backend` y `/model`
 - **Esperas** — `POST /api/waits` permite finalizar el turno mientras se ejecuta la CI. ccdb repite la comprobación y reanuda el hilo al terminar (persiste tras reinicios, consulta `docs/waits.md`)
+- **Un siguiente paso tras cada turno** — Un turno que termina sin tarjeta, sin candidato a finalización y sin nada que reanude el hilo recibe un único seguimiento automático y, si no basta, te llega una tarjeta (consulta [Cómo termina un turno](../../turn-endings.md))
 
 ### Automatización de CI/CD
 - **Disparadores webhook** — Activa tareas de Claude Code desde GitHub Actions o cualquier sistema de CI/CD

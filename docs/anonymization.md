@@ -233,6 +233,9 @@ Claude Code ──► relay on 127.0.0.1 ──► detector on your CPU ──�
 A detector only points at names. The table replaces them, as in the message gateway, so every
 replacement can be undone exactly.
 
+The relay answers only requests that carry a secret made for that one launch. The CLI gets it in
+its environment, not in its arguments, which other users of the computer can read.
+
 ## Setting it up
 
 The default installer needs Python's `venv` and `ensurepip` modules. On Debian or Ubuntu,
@@ -307,6 +310,10 @@ Limits:
 - The relation is found when a name first gets its alias. A login that a conversation has already
   sent keeps the alias it had. Unusual readings, logins without a separator (`ksato`) and logins from
   a given name are not related at all.
+- When a name that was found overlaps the edge of a mail address, the whole stretch gets one address
+  alias. If `Contact sakura` was reported, `Contact sakura@tidepool.example` is sent as a single alias
+  such as `person-002@example.invalid`. No part of it stays readable, but the model does not see the
+  extra word either. Restoring the alias brings back the full original text.
 - A family name of one character is hidden together with its title (`林さん`), because the character
   alone is part of many words. It is not related to the full name.
 - A Japanese full name whose family or given name has one character (`林 太郎`, `佐藤 翔`) gets a new
