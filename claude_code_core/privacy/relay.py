@@ -224,6 +224,11 @@ class AnonymizingRelay:
             texts = rewriter.texts(body)
             chunks = await self.conversation.inspect(texts)
             sent = await asyncio.to_thread(rewriter.rewrite, body)
+            if await asyncio.to_thread(names.contains_literal, sent):
+                raise _StoppedError(
+                    "a dictionary name remains in the request. Start a new conversation "
+                    "or check the dictionary for overly broad entries"
+                )
         except RequestRefusedError as exc:
             raise _StoppedError(str(exc)) from exc
         except DetectorError as exc:

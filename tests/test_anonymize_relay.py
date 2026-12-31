@@ -195,3 +195,16 @@ async def test_first_inspection_outlasts_silence_budget(monkeypatch):
     task = asyncio.create_task(finish())
     assert [item async for item in events] == []
     await task
+
+
+async def test_dictionary_added_after_history_blocks_stale_text():
+    from claude_code_core.privacy.rules import AnonymizationRules
+
+    state = make_conversation(ListDetector({}))
+    async with ScriptedModel(say("ok")) as model, AnonymizingRelay(state, model.url) as relay:
+        url = relay.base_url + "/v1/messages"
+        assert (await post(url))[0] == 200
+        assert "Nightjar" in model.sent
+        state.names.use_rules(AnonymizationRules.from_dict({"terms": ["Nightjar"]}))
+        assert (await post(url))[0] == 400
+        assert len(model.bodies) == 1
