@@ -30,7 +30,7 @@ The conversation keeps its composer at the bottom while earlier messages scroll 
 Its height follows the visible viewport when the software keyboard opens. Long drafts scroll
 inside the input, leaving room to read the conversation.
 
-On screens 700 pixels wide or narrower, 📎, 🌙, 📄 and **Send** form a 2×2 block to the right of the
+On screens 700 pixels wide or narrower, 📎, 🌃, 📄 and **Send** form a 2×2 block to the right of the
 reply box. If the screen is also 500 pixels tall or less, such as a small phone in landscape, they
 stay in a single row without 📄.
 

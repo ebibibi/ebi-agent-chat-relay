@@ -3,7 +3,7 @@
 Two small pieces of the "work through the night" flow live here; the morning brief itself is
 :mod:`.morning`.
 
-* :func:`night_template` — the text the Console's 🌙 button puts into the capture or reply box:
+* :func:`night_template` — the text the Console's 🌃 button puts into a reply box:
   what to reach by morning, what the agent may do alone, what it must never do (send, publish,
   pay, change production), when to stop, and that the morning gets one message. A deployment
   replaces the built-in text with its own file (``CCDB_NIGHT_TEMPLATE_FILE``).

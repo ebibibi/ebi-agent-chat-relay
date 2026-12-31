@@ -2,7 +2,7 @@
 // picks the threads whose next move is the agent's own and hands them the night instruction
 // after a short grace period; what the box holds goes along as the top-priority line, and the
 // panel under the box lets the person take threads out before they are sent, then shows how each
-// is doing. With an empty box and a recent shift the 🌙 only shows that panel (#2802). The 🌙 beside a
+// is doing. With an empty box and a recent shift the 🌙 only shows that panel (#2802). The 🌃 beside a
 // reply box puts the night-instruction template into that box (#1476), sending nothing. The
 // person's quiet hours tell notify.js when to stay silent. Quiet hours are off unless
 // the person set them (GET /console/api/night). Loaded before notify.js and app.js.
@@ -35,7 +35,7 @@ window.ConsoleNight = (() => {
   function button(box) {
     const label = templateLanguage() === "ja" ? "夜の指示テンプレートを入れる（送信はしません）" : "Insert the night-instruction template (does not send)";
     return h("button", { class: "btn night", type: "button", title: label, "aria-label": label,
-      onclick: (e) => { e.preventDefault(); insert(typeof box === "function" ? box() : box); }, text: "🌙" });
+      onclick: (e) => { e.preventDefault(); insert(typeof box === "function" ? box() : box); }, text: "🌃" });
   }
 
   const minutes = (hhmm) => { const [a, b] = hhmm.split(":").map(Number); return a * 60 + b; };

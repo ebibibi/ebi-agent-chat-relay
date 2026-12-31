@@ -462,7 +462,7 @@ With a Workspace configured, `#note/<vault path>` or **📝 Find a note** opens 
 
 ![The note viewer showing a goals note](../images/guide/en/note-viewer.png)
 
-The 📄 beside a reply box fills it with a request to summarize the thread as one HTML page and attach it; like 🌙 it sends nothing. On screens 700px wide or narrower it sits with 📎, 🌙 and **Send** in a 2×2 block to the right of the box; it is hidden only when such a screen is also 500px tall or less, such as a small phone in landscape. `CCDB_HTML_BRIEF_TEMPLATE_FILE` replaces the built-in text, and `{{project}}` in it becomes the thread's Ebi Workspace project.
+The 📄 beside a reply box fills it with a request to summarize the thread as one HTML page and attach it; like 🌃 it sends nothing. On screens 700px wide or narrower it sits with 📎, 🌃 and **Send** in a 2×2 block to the right of the box; it is hidden only when such a screen is also 500px tall or less, such as a small phone in landscape. `CCDB_HTML_BRIEF_TEMPLATE_FILE` replaces the built-in text, and `{{project}}` in it becomes the thread's Ebi Workspace project.
 
 Parent conversations show a collapsible **Delegated work** panel with child and grandchild
 status, latest agent reports, and counts of running, attention-needed and completed tasks.

@@ -450,7 +450,7 @@ Com um Workspace configurado, `#note/<vault path>` ou **📝 Find a note** abre 
 
 ![O visualizador de notas mostrando uma nota de metas](../../images/guide/en/note-viewer.png)
 
-O botão 📄 ao lado da caixa de resposta insere um pedido para resumir a thread em uma página HTML e anexá-la. Assim como 🌙, não envia nada. Em telas com 700px de largura ou menos, ele fica com 📎, 🌙 e **Send** em um bloco 2×2 à direita da caixa; só é ocultado quando uma tela assim também tem 500px de altura ou menos, como um celular pequeno na horizontal. `CCDB_HTML_BRIEF_TEMPLATE_FILE` substitui o texto embutido, e `{{project}}` nele se torna o projeto de espaço de trabalho Ebi da thread.
+O botão 📄 ao lado da caixa de resposta insere um pedido para resumir a thread em uma página HTML e anexá-la. Assim como 🌃, não envia nada. Em telas com 700px de largura ou menos, ele fica com 📎, 🌃 e **Send** em um bloco 2×2 à direita da caixa; só é ocultado quando uma tela assim também tem 500px de altura ou menos, como um celular pequeno na horizontal. `CCDB_HTML_BRIEF_TEMPLATE_FILE` substitui o texto embutido, e `{{project}}` nele se torna o projeto de espaço de trabalho Ebi da thread.
 
 As conversas principais mostram um painel recolhível **Delegated work** com o estado das threads filhas e netas, os relatórios mais recentes dos agentes e a contagem de tarefas em execução, que precisam de atenção e concluídas. Abra uma thread filha para inspecioná-la, use **Back to parent** para ir à thread pai imediata ou **Main conversation** para ir à raiz, e envie pedidos e decisões normais à thread pai. As respostas das threads filhas ficam ocultas até você escolher **Reply directly to this child**. Veja o [guia do console](../../console.md#parent-conversations-and-delegated-work).
 

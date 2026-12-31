@@ -450,7 +450,7 @@ Console 服务器会记住你选择的发布平台，以及每个平台的语言
 
 ![显示目标笔记的笔记查看器](../../images/guide/en/note-viewer.png)
 
-回复框旁的 📄 填入请求，要求把线程总结成单页 HTML 并附上，与 🌙 一样不会直接发送。屏幕宽度不超过 700px 时，它与 📎、🌙 和 **Send** 以 2×2 排列在回复框右侧；只有当这类屏幕的高度也不超过 500px 时（例如横屏的小型手机）才会隐藏。`CCDB_HTML_BRIEF_TEMPLATE_FILE` 替换内置文本，其中的 `{{project}}` 会替换为线程的 Ebi Workspace 项目。
+回复框旁的 📄 填入请求，要求把线程总结成单页 HTML 并附上，与 🌃 一样不会直接发送。屏幕宽度不超过 700px 时，它与 📎、🌃 和 **Send** 以 2×2 排列在回复框右侧；只有当这类屏幕的高度也不超过 500px 时（例如横屏的小型手机）才会隐藏。`CCDB_HTML_BRIEF_TEMPLATE_FILE` 替换内置文本，其中的 `{{project}}` 会替换为线程的 Ebi Workspace 项目。
 
 父对话显示可折叠的 **Delegated work** 面板，展示子孙线程状态、最新代理报告和运行中、需关注、已完成的任务数。打开子线程查看，用 **Back to parent** 返回直接父线程或 **Main conversation** 返回根线程。常规请求和决策发给父线程。选择 **Reply directly to this child** 后才显示子线程回复入口。见[控制台指南](../../console.md#parent-conversations-and-delegated-work)。
 

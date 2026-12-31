@@ -29,9 +29,9 @@ in the last 24 hours are folded below. Tapping 🌙 again within 12 hours with a
 only shows this panel; **Hand over more** or a written instruction starts another shift. Routes: `GET/POST/DELETE /console/api/night/shift`
 (`POST {"note": "...", "lang": "ja"}`, `DELETE ?item=t123` or all).
 
-## 🌙 Night-instruction template (reply box)
+## 🌃 Night-instruction template (reply box)
 
-The 🌙 beside every reply box puts the night-instruction template into that box (the first
+The 🌃 beside every reply box puts the night-instruction template into that box (the first
 `［…］` blank is selected) and sends nothing. Replace the built-in text with your own:
 `CCDB_NIGHT_TEMPLATE_FILE=/path/to/night.md` (read on every request, at most 4000 characters).
 

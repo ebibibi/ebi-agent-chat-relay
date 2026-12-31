@@ -449,7 +449,7 @@ Con un Workspace configurado, `#note/<vault path>` o **📝 Find a note** abre c
 
 ![El visor de notas mostrando una nota de objetivos](../../images/guide/en/note-viewer.png)
 
-El 📄 junto al cuadro de respuesta lo rellena con una petición para resumir el hilo en una página HTML y adjuntarla. Como 🌙, no envía nada. En pantallas de 700 px de ancho o menos, se coloca con 📎, 🌙 y **Send** en un bloque de 2×2 a la derecha del cuadro; solo se oculta cuando una pantalla así tiene además 500 px de alto o menos, como un móvil pequeño en horizontal. `CCDB_HTML_BRIEF_TEMPLATE_FILE` sustituye el texto integrado y `{{project}}` se convierte en el proyecto de Ebi Workspace del hilo.
+El 📄 junto al cuadro de respuesta lo rellena con una petición para resumir el hilo en una página HTML y adjuntarla. Como 🌃, no envía nada. En pantallas de 700 px de ancho o menos, se coloca con 📎, 🌃 y **Send** en un bloque de 2×2 a la derecha del cuadro; solo se oculta cuando una pantalla así tiene además 500 px de alto o menos, como un móvil pequeño en horizontal. `CCDB_HTML_BRIEF_TEMPLATE_FILE` sustituye el texto integrado y `{{project}}` se convierte en el proyecto de Ebi Workspace del hilo.
 
 Las conversaciones principales muestran un panel plegable **Delegated work** con el estado de hijos y nietos, últimos informes de agentes y cantidades de tareas activas, pendientes de atención y terminadas. Abre un secundario para inspeccionarlo, usa **Back to parent** para volver al superior inmediato o **Main conversation** para la raíz y envía solicitudes y decisiones normales al principal. La respuesta al secundario permanece oculta hasta elegir **Reply directly to this child**. Consulta la [guía de consola](../../console.md#parent-conversations-and-delegated-work).
 

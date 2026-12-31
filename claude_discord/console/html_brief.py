@@ -1,6 +1,6 @@
 """The text the Console's 📄 button puts into a reply box: "summarize this thread as HTML".
 
-Like the 🌙 night template (:mod:`.night`), the button only fills the box; the person edits and
+Like the 🌃 night template (:mod:`.night`), the button only fills the box; the person edits and
 sends. A deployment replaces the built-in text with its own file
 (``CCDB_HTML_BRIEF_TEMPLATE_FILE``), for example to name its own style rules or checker.
 ``{{project}}`` in the text becomes the thread's Ebi Workspace project in the browser.

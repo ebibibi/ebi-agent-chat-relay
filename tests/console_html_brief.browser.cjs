@@ -1,7 +1,7 @@
 // The reply-side 📄 opens a panel with one row of buttons per blank that lists its options
 // (［A／B］ or [A / B]); Insert fills the box with the picks, the thread's project in place of
 // {{project}}, the first blank left selected, and sends nothing. A template without such blanks
-// goes in straight away. It fits beside 🌙 and Send; on a phone 📎 🌙 📄 and Send form one 2×2 block
+// goes in straight away. It fits beside 🌃 and Send; on a phone 📎 🌃 📄 and Send form one 2×2 block
 // right of the box, except on short screens (landscape phones), which keep the single row without 📄.
 // NODE_PATH=<playwright node_modules> node --test tests/console_html_brief.browser.cjs
 const {test} = require('node:test');
@@ -121,7 +121,7 @@ const rect = (page, sel) => page.locator(sel).first().evaluate((el) => el.getBou
 const CONTROLS = ['.reply-side .attach', '.reply-side .night', '.reply-side .html-brief', '.reply-send'];
 
 for (const width of [390, 360]) {
-  test(`on a ${width}px phone 📎 🌙 📄 and Send form a 2×2 block right of the reply box`, {timeout: 30000}, async (t) => {
+  test(`on a ${width}px phone 📎 🌃 📄 and Send form a 2×2 block right of the reply box`, {timeout: 30000}, async (t) => {
     const {page, button, pop} = await openThread(t, {width});
     assert.equal(await button.isVisible(), true, '📄 is shown on a phone');
     const reply = await rect(page, '#reply');

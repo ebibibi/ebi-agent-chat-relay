@@ -48,7 +48,8 @@ button { cursor: pointer; }
   .app.nav-collapsed .col-resize-nav { display: none; }
   .app.nav-collapsed #nav-toggle { display: inline-block; }
 }
-.nav .brand { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
+/* The row takes the menu's right padding back so the name fits beside the scrollbar gutter. */
+.nav .brand { display: flex; align-items: center; justify-content: space-between; gap: 0; margin-right: -8px; }
 .nav button.nav-fold { flex: none; display: inline-block; width: auto; background: none; border: 1px solid transparent;
   border-radius: 6px; color: var(--dim); padding: 0 4px; font-size: 15px; font-weight: 400; line-height: 22px; }
 .nav button.nav-fold:hover, .nav button.nav-fold:focus-visible { color: var(--text); border-color: var(--line); background: none; }
@@ -73,7 +74,9 @@ button { cursor: pointer; }
 .app.no-detail .col-resize-detail { display: none; }
 .app.resizing { cursor: col-resize; user-select: none; }
 
-.nav { background: var(--panel); border-right: 1px solid var(--line); padding: 12px 8px; overflow-y: auto; }
+/* The gutter is kept so opening Settings, which makes the menu scroll, does not narrow its rows
+   where scrollbars take room (Windows). */
+.nav { background: var(--panel); border-right: 1px solid var(--line); padding: 12px 8px; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; }
 .nav .brand { font-weight: 700; padding: 4px 0 12px 10px; letter-spacing: .02em; }
 .nav .brand-name { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0; }
 /* JA | EN beside the name: the current language is filled, the other one tap away. */

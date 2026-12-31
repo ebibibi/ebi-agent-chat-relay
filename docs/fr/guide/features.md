@@ -449,7 +449,7 @@ Avec un Workspace configuré, `#note/<vault path>` ou **📝 Find a note** ouvre
 
 ![La visionneuse de notes affichant une note des objectifs](../../images/guide/en/note-viewer.png)
 
-Le bouton 📄 près de la réponse préremplit une demande de synthèse du fil en une page HTML à joindre. Comme 🌙, il n’envoie rien. Sur les écrans d’une largeur de 700 px ou moins, il se place avec 📎, 🌙 et **Send** dans un bloc 2×2 à droite de la zone de saisie ; il n’est masqué que si un tel écran a aussi une hauteur de 500 px ou moins, comme un petit téléphone en mode paysage. `CCDB_HTML_BRIEF_TEMPLATE_FILE` remplace le texte intégré et `{{project}}` y prend la valeur du projet Ebi Workspace du fil.
+Le bouton 📄 près de la réponse préremplit une demande de synthèse du fil en une page HTML à joindre. Comme 🌃, il n’envoie rien. Sur les écrans d’une largeur de 700 px ou moins, il se place avec 📎, 🌃 et **Send** dans un bloc 2×2 à droite de la zone de saisie ; il n’est masqué que si un tel écran a aussi une hauteur de 500 px ou moins, comme un petit téléphone en mode paysage. `CCDB_HTML_BRIEF_TEMPLATE_FILE` remplace le texte intégré et `{{project}}` y prend la valeur du projet Ebi Workspace du fil.
 
 Les conversations parentes affichent un panneau repliable **Delegated work** indiquant l’état des enfants et petits-enfants, les derniers rapports et les nombres de tâches actives, à examiner et terminées. Ouvrez un enfant pour l’inspecter. Utilisez **Back to parent** pour le parent direct ou **Main conversation** pour la racine. Adressez normalement demandes et décisions au parent. La possibilité de répondre aux enfants reste masquée jusqu’au choix de **Reply directly to this child**. Voir le [guide de la console](../../console.md#parent-conversations-and-delegated-work).
 
