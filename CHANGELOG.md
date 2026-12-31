@@ -51,7 +51,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Goals screen: a mouse click on the capture box keeps the Ebi Workspace picker open.** It
   unfolded above the box and folded right back, because the box moved under the pointer and the
-  click landed outside it. Contributed by @hanaseleb (#2824).
+  click landed outside it. Contributed by @hanaseleb (#2825, #2824).
+- **A Console turn that hangs before its agent starts no longer blocks the conversation.** The live
+  view shows which step it is on, **Stop** and interrupting relays work before the agent responds,
+  and a start with no answer for five minutes ends as failed so the next reply runs. Waiting for a
+  free session slot or a reserved restart does not count. Contributed by @ivan-magda (#2823, #2628).
 - **Opening Settings no longer narrows the Console's menu** where scrollbars take room, as on
   Windows. The menu keeps a thin scrollbar gutter, and the product name stays whole beside it.
   Contributed by @hanaseleb (#2811, #2810).

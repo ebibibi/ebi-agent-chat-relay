@@ -31,7 +31,7 @@ from ..account_turns import (
     refresh_codex_usage,
 )
 from ..cogs._run_helper import run_claude_with_config
-from ..cogs.run_config import RunConfig
+from ..cogs.run_config import SLOT_QUEUE_STAGE, RunConfig
 from ..conversation_reach import ResumeSession
 from ..cross_backend_handoff import ConversationHistoryReader
 from ..execution_settings import thread_execution_mode
@@ -644,6 +644,10 @@ class ConsoleSessionHost(SessionTurns):
                 if live.stop is stop:
                     live.stop = None
             else:
+                if stage == SLOT_QUEUE_STAGE:
+                    deadline.reschedule(None)  # busy slots or a reserved restart, not a stall
+                elif deadline.when() is None:
+                    deadline.reschedule(asyncio.get_running_loop().time() + STARTUP_TIMEOUT_SECONDS)
                 activity.title = stage
                 logger.info("console: turn %d: %s", key, stage)
             live.touch()
@@ -741,7 +745,14 @@ class ConsoleSessionHost(SessionTurns):
         # Opt-in failover (retry_on_exhaustion): rerun the same message once on
         # the next profile, as a Discord thread does. A second rejection just reports.
         if failover is not None and failover.retry and not _account_retry:
-            await self._run(surface, prompt, _account_retry=True, result_sink=result_sink, ai=ai)
+            await self._run(
+                surface,
+                prompt,
+                _account_retry=True,
+                startup=startup,
+                result_sink=result_sink,
+                ai=ai,
+            )
 
     async def _plan_account(
         self,

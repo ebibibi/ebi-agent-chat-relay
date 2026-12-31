@@ -53,7 +53,7 @@ from . import _turn_settlement
 from .event_processor import TOOL_RESULT_MAX_CHARS as TOOL_RESULT_MAX_CHARS
 from .event_processor import EventProcessor, _backend_name_from_runner
 from .event_processor import _truncate_result as _truncate_result
-from .run_config import RunConfig
+from .run_config import SLOT_QUEUE_STAGE, RunConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -959,7 +959,7 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     try:
         if slots is not None:
             if config.startup:
-                config.startup("Waiting for a session slot")
+                config.startup(SLOT_QUEUE_STAGE)
             slot = await _acquire_slot(config, slots)
         if config.startup:
             config.startup("Preparing turn context and checking launch settings")

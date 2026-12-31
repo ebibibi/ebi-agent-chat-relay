@@ -788,7 +788,8 @@ interrupt with the slot it holds (`POST /console/api/items/{id}/stop`, `/pause`,
 When a Console reply takes its turn, the live view shows what it is preparing. You can
 press **Stop** or send an interrupting relay even before the agent responds. If the backend
 has sent no event after five minutes of startup, the conversation records the stage that
-timed out and lets the next reply run. Time queued behind an earlier reply does not count.
+timed out and lets the next reply run. Time queued behind an earlier reply, for a free session
+slot or for a reserved restart does not count.
 
 📌 in the detail header (or `p`) pins a thread as what you are working on now. Pinned threads
 open every list but Done and Recent under a highlighted "📌 Working on now" strip, and
