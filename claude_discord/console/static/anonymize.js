@@ -278,7 +278,10 @@ window.ConsoleAnonymize = (() => {
     return { on: data.default, source: "default", path: null };
   }
 
+  const localConsole = () => ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+
   function sentView(id) {
+    if (!localConsole()) return null;
     const out = h("pre", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: "16rem", overflow: "auto" } });
     const details = h("details", {}, h("summary", { text: ja() ? "直近の送信本文（この端末・10分間）" : "Latest sent body (local, 10 min)" }), out);
     details.ontoggle = async () => {
@@ -293,6 +296,7 @@ window.ConsoleAnonymize = (() => {
   }
 
   function dictionary(path) {
+    if (!localConsole()) return null;
     const name = h("input", { placeholder: ja() ? "登録する名前" : "Name", autocomplete: "off", maxlength: "160" });
     const category = h("select", {}, h("option", { value: "person", text: ja() ? "人名" : "Person" }), h("option", { value: "org", text: ja() ? "組織名" : "Organization" }));
     const result = h("span", { role: "status" });

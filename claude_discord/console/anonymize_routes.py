@@ -105,10 +105,11 @@ class AnonymizeRoutes:
             return error
         path = anonymize_policy.clean_path(body.get("path"))
         await asyncio.to_thread(self._server.workspace.entry, path)
-        if not isinstance(body.get("name"), str):
-            return _error("name required", 400)
+        name, category = body.get("name"), body.get("category")
+        if not isinstance(name, str) or not isinstance(category, str):
+            return _error("name and category required", 400)
         try:
-            await asyncio.to_thread(add_name, path, body["name"], body.get("category"))
+            await asyncio.to_thread(add_name, path, name, category)
         except (OSError, TypeError, ValueError, AttributeError):
             return _error("cannot add name; check dictionary and duplicates", 400)
         return web.json_response({"added": True})

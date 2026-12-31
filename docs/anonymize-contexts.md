@@ -21,6 +21,21 @@ It is off until you turn something on.
   registers from an anonymized conversation, or that continues one, is anonymized
   [without it](guide/automation.md#anonymizing-a-task).
 
+## Check the outgoing text and add a name
+
+On the computer running the Console, open it directly on localhost and sign in.
+In an anonymized conversation, open the shield and choose **Latest sent body**.
+This shows the latest request body accepted by the model endpoint, including instructions
+and tool data. Keep the screen private. Detectors can miss names. The process keeps up to
+eight such bodies in memory for ten minutes each, up to 4 MiB per body. Closing the view
+clears the displayed text. Restarting clears the records. Forwarded requests are rejected.
+
+In the Workspace entry for a context or project, open **Local dictionary for this location**.
+Choose Person or Organization and add the exact name. The next launch reads the updated
+dictionary for that location. If a registered name still appears in a request, including
+replayed history, the relay stops it before sending. Try a fresh conversation and check
+the dictionary for short or common words that could also occur in tool data.
+
 ## See what applies
 
 - **Before you send**, the line above the capture box says on or off and why. While nothing is on
