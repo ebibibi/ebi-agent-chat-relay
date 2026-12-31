@@ -58,6 +58,7 @@ from claude_code_core.frontend import (
 from claude_code_core.rendering import render_for, wrap_tables_in_fences
 from claude_code_core.types import ToolCategory
 
+from . import discord_names
 from .discord_ui.chunker import DISCORD_CAPABILITIES
 from .discord_ui.embeds import (
     CATEGORY_ICON,
@@ -429,8 +430,8 @@ class DiscordSurface:
     async def rename(self, title: str) -> None:
         if not isinstance(self._thread, discord.Thread):
             return  # a channel is not ours to rename
-        with contextlib.suppress(discord.HTTPException):
-            await self._thread.edit(name=title[:100])
+        with contextlib.suppress(discord.HTTPException, TimeoutError):
+            await discord_names.edit(self._thread, lambda _: title[:100])
 
     async def recent_transcript(self, days: int) -> str | None:
         from .discord_ui.thread_context import build_recent_transcript

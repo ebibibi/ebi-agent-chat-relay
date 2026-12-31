@@ -53,7 +53,7 @@ from . import _turn_settlement
 from .event_processor import TOOL_RESULT_MAX_CHARS as TOOL_RESULT_MAX_CHARS
 from .event_processor import EventProcessor, _backend_name_from_runner
 from .event_processor import _truncate_result as _truncate_result
-from .run_config import RunConfig
+from .run_config import SLOT_QUEUE_STAGE, RunConfig
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -903,12 +903,20 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     person (reruns, AskUserQuestion): a held queue or an unanswered question
     must not keep a reserved restart waiting forever.
     """
+    if config.startup:
+        config.startup("Checking anonymization policy")
     anonymized = await _anonymize_turn(config)
     if anonymized is None:
         return config.session_id
     note_turn_start(config.surface.thread_key, config.prompt, fresh=config.session_id is None)
-    await vault_followup.note_turn_start(config.surface.thread_key)
-    system_context = await _build_system_context(config)
+    try:
+        await vault_followup.note_turn_start(config.surface.thread_key)
+        if config.startup:
+            config.startup("Preparing relay context")
+        system_context = await _build_system_context(config)
+    except asyncio.CancelledError:
+        forget_turn(config.surface.thread_key)
+        raise
     if config.registry is not None:  # other sessions see this one while it is still queued
         config.registry.register(
             config.surface.thread_key, config.prompt[:100], config.runner.working_dir
@@ -946,9 +954,15 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
 
     # --- Session slot limiter (reorderable queue) ---
     slots = get_session_slots()
-    slot = await _acquire_slot(config, slots) if slots is not None else None
+    slot = None
     ready: tuple[anonymize_policy.Decision, str] | None = None
     try:
+        if slots is not None:
+            if config.startup:
+                config.startup(SLOT_QUEUE_STAGE)
+            slot = await _acquire_slot(config, slots)
+        if config.startup:
+            config.startup("Preparing turn context and checking launch settings")
         ready = await _after_waiting(config, runner, anonymized)
     finally:
         if ready is None:  # refused, failed or cancelled: the next in the queue may go
@@ -973,7 +987,14 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     )
     live_runs.register(config.surface.thread_key, live)
     try:
+        startup = config.startup
+        if startup:
+            startup("Waiting for the agent to start")
         async for event in runner.run(run_prompt, session_id=config.session_id):
+            if startup:
+                startup(None)
+                await processor.bump_stop()
+                startup = None
             if processor.should_drain and not event.is_complete:
                 continue
             await processor.process(event)
@@ -1315,34 +1336,40 @@ async def _acquire_slot(config: RunConfig, slots: SessionSlotScheduler) -> SlotE
         return await acquire_coro
 
     acquire = asyncio.ensure_future(acquire_coro)
-    # Let the entry join the queue first so the message shows its position.
-    await asyncio.sleep(0)
-
     view: SlotWaitView | None = None
     message: discord.Message | None = None
-    if isinstance(config.thread, discord.abc.Messageable):
-        view = SlotWaitView(slots, thread_key)
-        with contextlib.suppress(Exception):
-            message = await config.thread.send(
-                embed=waiting_embed(slots, thread_key, resumed=config.resumed_from_pause),
-                view=view,
-            )
-    else:
-        with contextlib.suppress(Exception):
-            await config.surface.send_notice(
-                Notice(
-                    level=NoticeLevel.SUBTLE,
-                    body=(
-                        "\U0001f504 A bot restart is reserved \u2014 this run starts "
-                        "right after the restart."
-                        if slots.held
-                        else f"\u23f3 Waiting for a free session slot\u2026 "
-                        f"({slots.max_slots} max sessions running)"
-                    ),
-                )
-            )
     try:
+        # Let the entry join the queue first so the message shows its position.
+        await asyncio.sleep(0)
+
+        if isinstance(config.thread, discord.abc.Messageable):
+            view = SlotWaitView(slots, thread_key)
+            with contextlib.suppress(Exception):
+                message = await config.thread.send(
+                    embed=waiting_embed(slots, thread_key, resumed=config.resumed_from_pause),
+                    view=view,
+                )
+        else:
+            with contextlib.suppress(Exception):
+                await config.surface.send_notice(
+                    Notice(
+                        level=NoticeLevel.SUBTLE,
+                        body=(
+                            "\U0001f504 A bot restart is reserved \u2014 this run starts "
+                            "right after the restart."
+                            if slots.held
+                            else f"\u23f3 Waiting for a free session slot\u2026 "
+                            f"({slots.max_slots} max sessions running)"
+                        ),
+                    )
+                )
         return await acquire
+    except asyncio.CancelledError:
+        # Stop can arrive while posting the notice, even after the slot was granted.
+        acquire.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            slots.release(await acquire)
+        raise
     finally:
         if view is not None:
             await view.close(message, resumed=config.resumed_from_pause)

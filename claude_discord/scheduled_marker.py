@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 import discord
 
+from . import discord_names
 from .thread_marker import (
     mark_scheduled_thread_name,
     scheduled_marker,
@@ -77,7 +78,7 @@ class ScheduledThreadMarker:
         if renamed == current:
             return True
         try:
-            await thread.edit(name=renamed)
+            await discord_names.edit(thread, transform)
         except Exception:  # rate limited, archived, missing permission
             logger.warning(
                 "Failed to update scheduled marker on thread %d", thread_id, exc_info=True

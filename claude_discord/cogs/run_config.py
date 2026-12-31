@@ -36,6 +36,10 @@ if TYPE_CHECKING:
     from ..worktree import WorktreeManager
 
 
+#: The startup stage of a turn that is ready but queued for a session slot or a restart.
+SLOT_QUEUE_STAGE = "Waiting for a session slot"
+
+
 @dataclass
 class RunReport:
     """How a run ended, for a caller that keeps a record of it (scheduled tasks, #2751).
@@ -168,6 +172,11 @@ class RunConfig:
 
     # Filled in with how the run ended, for a caller that records it.
     report: RunReport | None = None
+
+    # Report startup stages until the backend responds. SLOT_QUEUE_STAGE is a healthy wait
+    # with no upper bound, so a caller that limits startup must not count it.
+    # None hands Stop to the runner.
+    startup: Callable[[str | None], None] | None = None
 
     # Prevent accidental field mutation — RunConfig is a value object.
     # Use dataclasses.replace() to create modified copies.

@@ -36,7 +36,6 @@ from claude_code_core.frontend import (
     ThreadKey,
 )
 
-from ..thread_marker import set_outcome_thread_name
 from .conversations import CONSOLE_FRONTEND, ConversationRepository
 from .live import LiveActivity, LiveBoard, LiveState
 
@@ -79,13 +78,7 @@ _TOOL_ICONS = {"read": "📖", "edit": "✏️", "command": "⌨️", "web": "�
 
 async def apply_outcome(repo: ConversationRepository, thread_key: int, outcome: str | None) -> str:
     """Set (or clear, with ``None``) the outcome marker on a conversation's name."""
-    conversation = await repo.get(thread_key)
-    if conversation is None:
-        raise LookupError(f"unknown console conversation {thread_key}")
-    marked = set_outcome_thread_name(conversation.name, outcome)
-    if marked != conversation.name:
-        await repo.set_name(thread_key, marked)
-    return marked
+    return await repo.mark(thread_key, outcome)
 
 
 def _notice_text(notice: Notice) -> str:

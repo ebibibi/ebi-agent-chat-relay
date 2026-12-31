@@ -168,7 +168,9 @@ def _split_status(name: str) -> tuple[str | None, bool, str]:
             return outcome, scheduled, rest
 
 
-def _join_status(outcome: str | None, scheduled: bool, rest: str) -> str:
+def _join_status(
+    outcome: str | None, scheduled: bool, rest: str, *, limit: int | None = MAX_THREAD_NAME_LENGTH
+) -> str:
     """Rebuild a name from its status: outcome first, then scheduled.
 
     The outcome leads because "is this waiting on me?" is the question a human
@@ -180,17 +182,19 @@ def _join_status(outcome: str | None, scheduled: bool, rest: str) -> str:
         scheduled_marker() if scheduled else "",
     ]
     prefix = " ".join(tag for tag in tags if tag)
-    return _fit(f"{prefix} {rest}".strip() if prefix else rest)
+    return (f"{prefix} {rest}".strip() if prefix else rest)[:limit]
 
 
-def set_outcome_thread_name(name: str, outcome: str | None) -> str:
+def set_outcome_thread_name(
+    name: str, outcome: str | None, *, limit: int | None = MAX_THREAD_NAME_LENGTH
+) -> str:
     """Return *name* showing *outcome* (``None`` clears it), idempotent.
 
     A new outcome replaces the old one: a thread that failed and was then
     finished is finished, not both.  The scheduled marker is left as it is.
     """
     _, scheduled, rest = _split_status(name)
-    return _join_status(outcome, scheduled, rest)
+    return _join_status(outcome, scheduled, rest, limit=limit)
 
 
 def thread_outcome(name: str) -> str | None:
