@@ -49,6 +49,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Goals screen: a mouse click on the capture box keeps the Ebi Workspace picker open.** It
+  unfolded above the box and folded right back, because the box moved under the pointer and the
+  click landed outside it. Contributed by @hanaseleb (#2824).
 - **Opening Settings no longer narrows the Console's menu** where scrollbars take room, as on
   Windows. The menu keeps a thin scrollbar gutter, and the product name stays whole beside it.
   Contributed by @hanaseleb (#2811, #2810).
