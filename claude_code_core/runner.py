@@ -112,6 +112,8 @@ def resolve_cli_argv(command: str) -> list[str] | None:
 # was delivered into the turn. Measured: it starts the next turn within ~1s.
 _ACK_AFTER_RESULT_SECONDS = 60
 _RELAY_CHECK_SECONDS = 0.5
+_PREP_LIMIT = 900
+_PREP_NOTICE = 10
 
 
 class ClaudeRunner:
@@ -123,6 +125,7 @@ class ClaudeRunner:
     execution_served: str | None = None
     #: Anonymize the whole session (:mod:`.privacy.session`). A backend that cannot
     #: refuses the turn. The namespace keeps one customer's names apart from another's.
+    _launch: AnonymizedLaunch | None = None
     anonymize: bool = False
     anonymize_namespace: str | None = None
 
@@ -249,10 +252,13 @@ class ClaudeRunner:
                 await asyncio.sleep(_RELAY_CHECK_SECONDS)
             await self.kill()
 
+        self._launch = launch
+        self._prep_notice = False
         watcher = asyncio.create_task(watch())
         try:
             yield
         finally:
+            self._launch = None
             watcher.cancel()
             await asyncio.gather(watcher, return_exceptions=True)
 
@@ -304,7 +310,12 @@ class ClaudeRunner:
                 raw={},
                 message_type=MessageType.RESULT,
                 is_complete=True,
-                error=f"Timed out after {self.timeout_seconds} seconds",
+                error=(
+                    "Local anonymization preparation timed out. "
+                    "Wait for other conversations to finish, then retry this message."
+                    if self._launch and self._launch.relay.preparing
+                    else f"Timed out after {self.timeout_seconds} seconds"
+                ),
             )
         finally:
             self._accepting = False
@@ -584,7 +595,35 @@ class ClaudeRunner:
                 # input; silence means it never will.
                 timeout = min(timeout or _ACK_AFTER_RESULT_SECONDS, _ACK_AFTER_RESULT_SECONDS)
             try:
-                line = await asyncio.wait_for(self._process.stdout.readline(), timeout=timeout)
+                relay = self._launch.relay if self._launch else None
+                if relay and timeout and not after_result and not relay.prepared.is_set():
+                    # Keep the same read alive. Only the first local inspection can
+                    # borrow extra time, never a silent upstream or subsequent turn.
+                    read = asyncio.create_task(self._process.stdout.readline())
+                    try:
+                        start = asyncio.get_running_loop().time()
+                        if not self._prep_notice:
+                            await asyncio.wait({read}, timeout=min(timeout, _PREP_NOTICE))
+                            if not read.done() and relay.preparing:
+                                self._prep_notice = True
+                                yield StreamEvent(
+                                    message_type=MessageType.SYSTEM,
+                                    text="Preparing local anonymization. "
+                                    "The first check can take several minutes.",
+                                )
+                        left = timeout - (asyncio.get_running_loop().time() - start)
+                        await asyncio.wait({read}, timeout=max(0, left))
+                        if not read.done() and relay.preparing:
+                            await asyncio.wait_for(relay.prepared.wait(), _PREP_LIMIT)
+                        # Preparation may have ended just before the ordinary deadline.
+                        # Count silence from that point, including time already elapsed.
+                        remaining = relay.prepared_at + timeout - asyncio.get_running_loop().time()
+                        line = await asyncio.wait_for(read, max(0, remaining))
+                    finally:
+                        read.cancel()
+                        await asyncio.gather(read, return_exceptions=True)
+                else:
+                    line = await asyncio.wait_for(self._process.stdout.readline(), timeout=timeout)
             except TimeoutError:
                 if not after_result:
                     raise
