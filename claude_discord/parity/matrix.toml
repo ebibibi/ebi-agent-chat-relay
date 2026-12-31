@@ -286,7 +286,7 @@ id = "scheduled-routines"
 title = "Run, pause and retry registered routines and inspect run history"
 area = "automation"
 discord = { status = "gap", issue = 1838, reason = "The chat scheduler handles prompts. Routine controls require Console access." }
-console = { status = "yes", via = "Schedules → Built-in checks, including the goal check and optional Workspace delivery" }
+console = { status = "yes", via = "Schedules → Standard jobs: the goal check, and note filing with an optional Ebi Workspace" }
 teams = { status = "gap", issue = 1838, reason = "Routine controls and history require Console access." }
 
 [[capability]]

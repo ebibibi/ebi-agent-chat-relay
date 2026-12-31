@@ -25,6 +25,7 @@
 .sch-row.off strong { color: var(--dim); }
 .sch-main { flex: 1 1 240px; min-width: 0; }
 .sch-line { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13px; margin-top: 2px; }
+.sch-about { margin: 4px 0 0; font-size: 13px; max-width: 70ch; }
 .sch-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .sch-status { white-space: nowrap; }
 .s-success { color: var(--ai); }

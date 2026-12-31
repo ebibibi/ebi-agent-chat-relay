@@ -7,10 +7,32 @@ uses Bash, Python 3 and Git. No AI session or separate scheduling service
 is involved. The installation and the notes repository (including Git
 configuration and hooks) must be trusted by the service account.
 
+## Switch it on from the screen
+
+In **🗓 Schedules → Standard jobs → File notes**, press **Switch on**. The Console offers this when
+
+- `CCDB_WORKSPACE_CONSUMER` is not set,
+- Claude Code (user scope) or Codex has the plugin installed and enabled, outside the notes folder,
+  and only the Console's user and root can change its files,
+- the plugin answers that it supports this and that the notes folder is ready, and
+- no other consumer finished a run in the last 15 minutes.
+
+The Console asks by running the plugin's `scripts/deliver.sh readiness`, which only reads. An
+installation that does not know the question, or lacks the `consume` feature, counts as an older
+version. Each run then calls `deliver.sh consume`, with the same results as `drain` below. Only known codes from the answer reach the
+browser, never its text or a path, and the browser never sends one. The installation is looked up for
+every run, so a plugin update needs no restart.
+
+The job files what conversations submit. Whether they submit is decided by the plugin; see its
+SAVE.md. Switching the job on does not change how conversations save.
+
+The rest of this page is for administrators who name the installation themselves.
+
 ## Choose one owner
 
-1. Leave `CCDB_WORKSPACE_CONSUMER` unset (or set it to `external`) for
-   independent operation. No Console routine or manual run is registered.
+1. Set `CCDB_WORKSPACE_CONSUMER=external` when something else files the notes.
+   The Console then offers no switch and no manual run. When the variable is not
+   set, nothing runs until the owner switches the job on.
 2. For a handover, stop new submissions, finish existing deliveries with
    their original owner, then stop that writer and check that it is idle.
    Use one Console instance per repository. Console refuses to drain while
@@ -76,8 +98,9 @@ Service logs record changes of state only, omitting paths and plugin output.
 | drained | Check each submitted tip and the actual note contents. |
 
 Pausing in Console stops automatic runs. Manual runs remain possible.
-Remove the owner setting and restart Console before handing off to another
-writer. After cancellation, timeout or interruption inspect repository
+Set `CCDB_WORKSPACE_CONSUMER=external` and restart Console before handing off to
+another writer. Removing the setting also stops the job: the switch on the screen is
+separate and starts off. After cancellation, timeout or interruption inspect repository
 state and the plugin lock before resuming. Never clear a lock automatically.
 
 ## Bound each wait

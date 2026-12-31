@@ -38,7 +38,7 @@ list. Codex and the others read the same text from the relay (`GET /api/skills/r
 | Kind | What runs | Who changes it |
 | --- | --- | --- |
 | **AI task** | A prompt, in a conversation | You or an agent |
-| **[Built-in routine](routines.md)** | A function the administrator installed; no AI | Run once, on or off |
+| **[Built-in routine](routines.md)** | A [standard job](#standard-jobs), or a function the administrator installed; no AI | Run once, on or off |
 | **External job** | A job of your own scheduler | Read only here |
 
 The relay's own clock and time zone decide when a task runs. "9:00" stays 9:00 when daylight saving
@@ -63,6 +63,28 @@ new date.
 - **AI for external jobs, and check details** at the bottom opens the
   [per-job AI choice](console.md#automation-ai) and the settings of the built-in checks.
 
+### Standard jobs
+
+These come with the Console and use no AI. Everyone has the same list.
+
+| Job | What it does | Needs |
+| --- | --- | --- |
+| **Goal consistency check** | Looks for work left on achieved goals and records that disagree | Nothing |
+| **File notes** | Files the records the AI writes in each conversation into your notes, every minute | Ebi Workspace, optional, on macOS or Linux |
+
+The Console finds Ebi Workspace by itself where Claude Code or Codex installed it for you, and looks
+again about once a minute. There is no path to enter.
+
+| The screen says | Meaning |
+| --- | --- |
+| What it needs, and a link | Ebi Workspace is not installed. Nothing is wrong, and nothing is counted as a failure |
+| Your version cannot be switched on from here | It is installed, but too old for this. Update the plugin |
+| What is in the way | For example, the notes folder is not under Git |
+| **Switch on** | Ready. The choice survives restarts; **Pause** switches it off |
+
+Filing notes is planned for Ebi Workspace 2.5 and is in preview. If something else already files your
+notes, stop that first. [How it works, and the setting for administrators](workspace-delivery.md).
+
 ### Rules
 
 The Console's API and the [demo scenarios](demo.md) write a rule like this:
@@ -83,7 +105,8 @@ all. Results stay when a task is renamed or deleted.
 
 Narrow the list with **AI schedules**, **External jobs** and **Failures only**; press one again, or
 **All**, to widen it. The first two appear when an external scheduler's jobs are listed, whose frequent
-runs would otherwise bury the AI's answers.
+runs would otherwise bury the AI's answers. For the same reason a built-in routine shows consecutive
+runs with the same outcome once; **Results** on its own row shows them all.
 
 | Status | Meaning |
 | --- | --- |

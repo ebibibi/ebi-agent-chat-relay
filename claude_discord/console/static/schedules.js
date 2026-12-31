@@ -18,7 +18,7 @@ window.ConsoleSchedules = (() => {
     attention: (n) => `確認が必要な失敗 ${n}件`, checked: "確認した", again: "もう一度実行", open: "会話を開く",
     next: "次に動くもの", nothing_next: "これから動く予定はありません。",
     repeating: "くり返しの予定", once: "1回だけの予定", finished: (n) => `終わった1回だけの予定（${n}件）`,
-    routines: "内蔵の点検（AIを使いません）", jobs: "外部スケジューラのジョブ（見るだけ）",
+    routines: "管理者が追加した処理（AIを使いません）", jobs: "外部スケジューラのジョブ（見るだけ）",
     results: "実行の結果", all: "すべて", only_ai: "AIの予定", only_jobs: "外部ジョブ", only_failed: "失敗だけ", only_one: (n) => `「${n}」だけ表示中`, show_all: "すべて表示",
     no_results: "まだ結果はありません。予定が動くと、ここに並びます。", no_failures: "失敗はありません。", more: "もっと見る",
     welcome: "決まった時刻に、AIへ仕事を頼めます", lead: "結果は会話として残るので、読んで続きを頼めます。ひな形を選ぶと、内容を直してから作れます。会話の中で「毎朝9時にやって」と頼んでも作れます。",
@@ -34,7 +34,28 @@ window.ConsoleSchedules = (() => {
     problems: { "The external scheduler's job list could not be read.": "外部スケジューラのジョブ一覧を読めませんでした。",
       "Another Console process runs the built-in routines.": "内蔵の点検は、別のConsoleが動かしています。",
       "The built-in routines could not be read.": "内蔵の点検を読めませんでした。" },
-    routine: { "goal-check": "目標と作業の整合性チェック", "workspace-delivery": "Workspaceの記録取り込み" },
+    routine: { "goal-check": "目標と作業の整合性チェック", "workspace-delivery": "ノートの取り込み", "note-filing": "ノートの取り込み" },
+    standard: "標準ジョブ（Consoleに付属・AIを使いません）", enable: "有効にする", refused: "いまは有効にできません。表示を更新しました。",
+    about: { "goal-check": "達成した目標に残っている作業や、記録の食い違いを調べます。",
+      filing: "AIが会話ごとに書いた記録を、普段のノートへ1分ごとに取り込みます。手で写す必要がなくなり、編集中のノートは上書きしません。" },
+    filing: {
+      missing: "使うには、別のソフト Ebi Workspace（任意）が必要です。無くても、Consoleのほかの機能はすべて使えます。",
+      preview: "この取り込みはEbi Workspace 2.5で追加する予定で、いまは試用版です。", windows: "Windowsではまだ使えません。",
+      details: "Ebi Workspaceの内容を見る",
+      outdated: (v) => `導入済みのEbi Workspace${v ? `（${v}）` : ""}は、ここからの有効化に対応していません。`,
+      update: "2.5以降に更新すると、ここで有効にできます。更新は、Claude CodeかCodexのプラグイン更新で行います。",
+      wait: "対応する2.5の正式版は準備中です。公開後にClaude CodeかCodexでプラグインを更新すると、ここで有効にできます。",
+      ready: (v) => `Ebi Workspace${v ? ` ${v}` : ""} を確認しました。ほかの仕組みで取り込んでいる場合は、先にそちらを止めてください。`,
+      external: "管理者の設定により、別の仕組みが取り込みを担当しています。", on: "有効になっていますが、いまは取り込めません。",
+      platform: "このコンピューターのOSでは、まだ使えません。", tools: "GitかPython 3が無いか、古すぎます。新しくすると有効にできます。",
+      not_git: "ノートのフォルダーがGitで管理されていないか、まだコミットがありません。Gitで管理すると有効にできます。", branch: "ノートのフォルダーで、正本のブランチを確かめられません。正本のブランチに切り替えてください。",
+      identity: "ノートのフォルダーで、Gitの名前とメールアドレスが未設定です。設定すると有効にできます。", busy: "ノートのフォルダーで、Gitの操作か競合の解消が途中です。終わると有効にできます。",
+      folder: "ノートのフォルダーが、専用のGitリポジトリの一番上ではありません。一番上のフォルダーを、保存先に設定してください。", stale_lock: "前回の取り込みが途中で止まった跡が残っています。動いている処理がないことを確かめてから、Ebi WorkspaceのSAVE.mdの手順で片付けてください。",
+      legacy: "以前の方式の取り込み待ちが残っています。先にそちらを終わらせてください。", untrusted: "Ebi Workspaceのフォルダーを、ほかの利用者が書き換えられる状態です。権限を直すと有効にできます。",
+      notes_folder: "ノートのフォルダーがまだ決まっていません。Claude CodeかCodexで「セットアップして」と頼んでください。", newer: "Ebi Workspaceのほうが新しいため、確認できません。Consoleを更新してください。",
+      no_answer: "Ebi Workspaceの対応状況を確認できませんでした。1分ほどで、もう一度確認します。", other_consumer: "別の仕組みが、少し前に取り込みを動かしました。そちらを止めて15分ほどたつと、ここで有効にできます。",
+      setting: "管理者が起動時に指定したEbi Workspaceを使えません。設定を確認してください。", unknown: "Ebi Workspaceの準備がまだできていません。",
+    },
     make: "🗓 定期実行にする",
   };
   const EN = {
@@ -45,7 +66,7 @@ window.ConsoleSchedules = (() => {
     attention: (n) => n === 1 ? "1 failure to check" : `${n} failures to check`, checked: "Checked", again: "Run again", open: "Open conversation",
     next: "Next", nothing_next: "Nothing is due to run.",
     repeating: "Repeating", once: "One time", finished: (n) => `Finished one-time work (${n})`,
-    routines: "Built-in checks (no AI)", jobs: "Jobs of the external scheduler (read only)",
+    routines: "Added by the administrator (no AI)", jobs: "Jobs of the external scheduler (read only)",
     results: "Results", all: "All", only_ai: "AI schedules", only_jobs: "External jobs", only_failed: "Failures only", only_one: (n) => `Only “${n}”`, show_all: "Show all",
     no_results: "No results yet. They appear here once a schedule has run.", no_failures: "No failures.", more: "Show more",
     welcome: "Give the AI work at set times", lead: "Each result is a conversation: read it and ask for more. Pick a template and change it before you create it. You can also ask in any conversation: “do this every morning at 9”.",
@@ -58,9 +79,32 @@ window.ConsoleSchedules = (() => {
     today: "today", tomorrow: "tomorrow", yesterday: "yesterday", days: { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" }, day_sep: ", ",
     s: { running: "Running", success: "Finished", waiting: "Waiting for you", failed: "Failed", cancelled: "Cancelled", interrupted: "Cut off", timeout: "Timed out", pending: "Needs a look", unknown: "Result unknown" },
     interrupted: "A restart or crash stopped it partway.", pending: "Check Goals or the records.",
-    problems: {}, routine: {}, make: "🗓 Make this a schedule",
+    problems: {}, routine: {},
+    standard: "Standard jobs (come with the Console, no AI)", enable: "Switch on", refused: "It cannot be switched on right now. The screen is up to date again.",
+    about: { "goal-check": "Looks for work left on achieved goals and records that disagree.",
+      filing: "Files the records the AI writes in each conversation into your notes, every minute. Nothing to copy by hand, and a note you are editing is never overwritten." },
+    filing: {
+      missing: "It needs Ebi Workspace, a separate and optional product. Everything else in the Console works without it.",
+      preview: "This filing is planned for Ebi Workspace 2.5 and is in preview now.", windows: "It does not work on Windows yet.",
+      details: "About Ebi Workspace",
+      outdated: (v) => `Your Ebi Workspace${v ? ` (${v})` : ""} cannot be switched on from here yet.`,
+      update: "Update it to 2.5 or later, with the plugin update of Claude Code or Codex. Then switch this on here.",
+      wait: "The 2.5 release that can is being prepared. Once it is out, update the plugin in Claude Code or Codex, then switch this on here.",
+      ready: (v) => `Ebi Workspace${v ? ` ${v}` : ""} is ready. If something else files your notes, stop that first.`,
+      external: "The administrator's setting gives this work to something else.", on: "It is on, but cannot file notes right now.",
+      platform: "It does not work on this computer's system yet.", tools: "Git or Python 3 is missing or too old. Install a current one to switch this on.",
+      not_git: "Your notes folder is not under Git, or has no commit yet. Put it under Git to switch this on.", branch: "The main branch of your notes folder is not clear or not checked out. Switch the folder to it.",
+      identity: "Git has no name and mail address for your notes folder. Set them to switch this on.", busy: "A Git operation or conflict in your notes folder is not finished. Finish it to switch this on.",
+      folder: "Your notes folder is not the top of a Git repository of its own. Set the top folder as the notes folder.", stale_lock: "An earlier run stopped partway and left its lock. Make sure nothing is running, then clear it as SAVE.md of Ebi Workspace describes.",
+      legacy: "Notes queued the earlier way are still waiting. Finish those first.", untrusted: "Other users can change the Ebi Workspace folder. Correct its permissions to switch this on.",
+      notes_folder: "No notes folder is set yet. Ask Claude Code or Codex to set up Ebi Workspace.", newer: "Ebi Workspace is newer than this Console understands. Update the Console.",
+      no_answer: "Ebi Workspace did not say whether it is ready. The Console asks again in about a minute.", other_consumer: "Something else filed notes a moment ago. Stop it, and about 15 minutes later you can switch this on.",
+      setting: "The Ebi Workspace chosen at startup cannot be used. Check the administrator's setting.", unknown: "Ebi Workspace is not ready yet.",
+    },
+    make: "🗓 Make this a schedule",
   };
   const L = () => ja() ? JA : EN;
+  const NOT_USABLE = "This job cannot be used here at the moment."; // routines.py
   const ICON = { running: "⚙️", success: "✅", waiting: "❓", failed: "⚠️", cancelled: "⏹", interrupted: "⚠️", timeout: "⚠️", pending: "👀", unknown: "❔" };
   const BAD = new Set(["failed", "interrupted", "timeout"]);
 
@@ -181,7 +225,7 @@ window.ConsoleSchedules = (() => {
     if (busy.has(key)) return;
     busy.add(key); paint();
     try { await api(path, options); if (done) toast(done); }
-    catch (err) { toast(err.message); }
+    catch (err) { toast(err.message === NOT_USABLE ? L().refused : err.message); }
     busy.delete(key);
     await load();
   }
@@ -248,21 +292,41 @@ window.ConsoleSchedules = (() => {
       : row.source === "job" ? L().unknown_last : L().never);
     return h("span", {}, `${L().last} `, statusChip(run.status), " ", stamp(run.started_at));
   }
+  // What a job that needs Ebi Workspace is waiting for. An offer, never a warning: without the
+  // product nothing is wrong.
+  function providerLines(row) {
+    const f = L().filing, { state: found, reason: why, version } = row.provider, on = row.state === "active";
+    const { url, filingReleased } = window.ConsoleWorkspace.intro();
+    const line = (...text) => h("p", { class: "sch-about dim", text: text.filter(Boolean).join(ja() ? "" : " ") });
+    if (found === "ready") return on || row.id === "workspace-delivery" ? [] : [line(f.ready(version))];
+    if (found === "missing") return [line(on && f.on, f.missing, !filingReleased && f.preview, why === "platform" && f.windows),
+      h("p", { class: "sch-about" }, h("a", { href: url, target: "_blank", rel: "noopener noreferrer", "data-k": `about-${row.key}`, text: f.details }))];
+    if (found === "outdated") return [line(on && f.on, f.outdated(version), filingReleased ? f.update : f.wait, why === "platform" && f.windows)];
+    return [line(on && f.on, found === "external" ? f.external : f[why] || f.unknown)];
+  }
+  function standardAbout(row) {
+    const about = L().about[row.provider ? "filing" : row.id];
+    return [about ? h("p", { class: "sch-about", text: about }) : null, ...(row.provider ? providerLines(row) : [])];
+  }
+  // A job that cannot run here has no switch, unless it is on and can be switched off.
+  const usable = (row) => !row.provider || row.provider.state === "ready";
+
   function scheduleRow(row) {
     const t = L(), task = row.source === "task", name = nameOf(row), off = busy.has(row.key);
     const labelled = (text) => ({ "aria-label": `${text}: ${name}`, wait: off });
     const dueText = row.running ? `⚙️ ${t.running}` : row.state === "paused" ? `⏸ ${t.paused}`
       : row.next_run_at ? t.next_at(when(row.next_run_at)) : row.state === "active" ? t.unknown_next : "";
     const over = row.state === "finished";
-    const actions = row.source === "job" ? [] : [
-      button(`run-${row.key}`, t.run, () => runNow(row.key), { ...labelled(t.run), wait: off || row.running }),
+    const can = usable(row), offer = Boolean(row.provider) && row.state !== "active";
+    const actions = row.source === "job" || (!can && offer) ? [] : [
+      !can || (offer && !row.last_run) ? null : button(`run-${row.key}`, t.run, () => runNow(row.key), { ...labelled(t.run), wait: off || row.running }),
       over ? null : row.state === "active" ? button(`off-${row.key}`, t.pause, () => enable(row, false), labelled(t.pause))
-        : button(`on-${row.key}`, t.resume, () => row.once && row.rule.at && new Date(row.rule.at) <= new Date() ? edit(row) : enable(row, true), labelled(t.resume)),
+        : button(`on-${row.key}`, offer ? t.enable : t.resume, () => row.once && row.rule.at && new Date(row.rule.at) <= new Date() ? edit(row) : enable(row, true), labelled(offer ? t.enable : t.resume)),
       task ? button(`edit-${row.key}`, over ? t.new_date : t.edit, () => edit(row), labelled(over ? t.new_date : t.edit)) : null];
     return h("li", { class: `sch-row${row.state === "active" ? "" : " off"}` },
-      h("div", { class: "sch-main" }, h("strong", { text: name }),
-        h("div", { class: "sch-line" }, h("span", { text: rule(row.rule) }), dueText ? h("span", { class: row.running ? "sch-live" : "", text: dueText }) : null),
-        h("div", { class: "sch-line" }, lastLine(row), task && row.item_id && !/^wakeup-/.test(row.name) ? h("span", { class: "dim", text: t.continues(threadTitle(row.item_id) || t.conversation) }) : null)),
+      h("div", { class: "sch-main" }, h("strong", { text: name }), ...(row.standard ? standardAbout(row) : []),
+        !can && offer && !row.last_run ? null : h("div", { class: "sch-line" }, h("span", { text: rule(row.rule) }), dueText ? h("span", { class: row.running ? "sch-live" : "", text: dueText }) : null),
+        !can && offer && !row.last_run ? null : h("div", { class: "sch-line" }, lastLine(row), task && row.item_id && !/^wakeup-/.test(row.name) ? h("span", { class: "dim", text: t.continues(threadTitle(row.item_id) || t.conversation) }) : null)),
       h("div", { class: "sch-actions" }, ...actions,
         row.last_run ? button(`hist-${row.key}`, t.history, () => { filter({ only: row.key, kind: "", failed: false }); toResults(); }, labelled(t.history)) : null));
   }
@@ -276,11 +340,12 @@ window.ConsoleSchedules = (() => {
   function schedulesPart(rows) {
     const t = L(), of = (source, test = () => true) => rows.filter((row) => row.source === source && test(row));
     const repeating = of("task", (row) => !row.once), once = of("task", (row) => row.once && row.state !== "finished");
-    const over = of("task", (row) => row.state === "finished"), routines = of("routine"), jobs = of("job");
+    const over = of("task", (row) => row.state === "finished"), standard = of("routine", (row) => row.standard), routines = of("routine", (row) => !row.standard), jobs = of("job");
     return h("section", { class: "sch-part sch-schedules", "aria-label": t.title },
       group("repeating", `${t.repeating} (${repeating.length})`, repeating, true),
       group("once", `${t.once} (${once.length})`, once, once.length <= FOLD_OVER),
       group("jobs", `${t.jobs} (${jobs.length})`, jobs, jobs.length <= FOLD_OVER),
+      group("standard", `${t.standard} (${standard.length})`, standard, true),
       group("routines", `${t.routines} (${routines.length})`, routines, routines.some((row) => row.state === "active" || row.last_run)),
       group("finished", t.finished(data.finished_total), over, false));
   }

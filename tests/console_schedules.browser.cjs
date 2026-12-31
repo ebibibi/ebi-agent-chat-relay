@@ -53,6 +53,14 @@ async function open(t, { lang = 'en', width = 1280, schedules = [], runs = [], h
       return reply({ available, schedules: db.schedules, attention, problems: [], finished_total: db.schedules.filter((r) => r.state === 'finished').length,
         zone: { name: 'JST', offset_minutes: 540 }, now: RAN, backends: ['claude', 'codex'], can_anonymize: true });
     }
+    const routine = pathname.match(/\/automation\/routines\/([\w-]+)$/);
+    if (routine && request.method() === 'PUT') {
+      const { enabled } = request.postDataJSON();
+      writes.push(['PUT', routine[1], { enabled }]);
+      if (refuse.PUT) return reply({ error: refuse.PUT }, 409);
+      db.schedules = db.schedules.map((row) => row.id === routine[1] ? { ...row, state: enabled ? 'active' : 'paused', next_run_at: enabled ? LATER : null } : row);
+      return reply({ ok: true });
+    }
     if (pathname.endsWith('/board')) return reply({ items: [item], slots: {}, places: [] });
     if (pathname.endsWith('/usage')) return reply({ now: 1, backends: [] });
     if (pathname.endsWith('/messages')) return reply({ messages: [
@@ -227,7 +235,7 @@ test('one-time work and other timers are kept apart, and nothing unknown looks f
   const check = { ...task('goal-check', 'Goal consistency check'), key: 'routine:goal-check', source: 'routine', state: 'paused',
     rule: { type: 'hours', hours: 24 }, next_run_at: null };
   const over = task(9, 'wakeup-thread-501', { once: true, state: 'finished', item_id: 't501', rule: { type: 'once', at: RAN }, next_run_at: null });
-  const { screen } = await open(t, { schedules: [task(1, 'Daily'), over, job, check] });
+  const { screen } = await open(t, { schedules: [task(1, 'Daily'), over, job, check] }); // registered by an administrator
   const group = (name) => screen.locator('details', { has: screen.page().getByRole('heading', { name, exact: false }) });
   assert.equal(await group('Repeating (1)').locator('.sch-row').count(), 1);
   assert.equal(await group('Finished one-time work (1)').getAttribute('open'), null);
@@ -235,7 +243,7 @@ test('one-time work and other timers are kept apart, and nothing unknown looks f
   const row = group('Jobs of the external scheduler').locator('.sch-row');
   assert.match(await row.textContent(), /Timed by its own scheduler.*Next run unknown.*Last run unknown/);
   assert.equal(await row.getByRole('button').count(), 0);
-  assert.equal(await group('Built-in checks').getAttribute('open'), null);
+  assert.equal(await group('Added by the administrator').getAttribute('open'), null);
 });
 
 test('what runs next is not hidden by a job that runs every few minutes', async (t) => {
@@ -265,9 +273,67 @@ test('a relay without the scheduler says so', async (t) => {
   assert.equal(await screen.locator('[data-k=create], .sch-template').count(), 0);
 });
 
+const filing = (provider, more = {}) => ({ ...task('note-filing', 'File notes'), key: 'routine:note-filing', source: 'routine', standard: true,
+  rule: { type: 'interval', seconds: 60 }, state: 'paused', next_run_at: null, provider: { reason: null, version: null, ...provider }, ...more });
+
+for (const [lang, width, words] of [
+  ['en', 1280, { group: 'Standard jobs', name: 'File notes', what: /Files the records.*every minute/, needs: /needs Ebi Workspace.*optional.*in preview now/, link: 'About Ebi Workspace',
+    old: /2\.4\.0.*being prepared/, on: 'Switch on: File notes', off: 'Pause: File notes', blocked: /not under Git/ }],
+  ['ja', 390, { group: '標準ジョブ', name: 'ノートの取り込み', what: /記録を.*1分ごとに/, needs: /Ebi Workspace（任意）.*いまは試用版/, link: 'Ebi Workspaceの内容を見る',
+    old: /2\.4\.0.*準備中/, on: '有効にする: ノートの取り込み', off: '停止: ノートの取り込み', blocked: /Gitで管理されていません/ }],
+]) test(`the note filing job is explained, and switched on once it can be (${lang} ${width})`, async (t) => {
+  const { page, screen, writes, db } = await open(t, { lang, width, schedules: [filing({ state: 'missing' })] });
+  const group = screen.locator('details', { has: page.getByRole('heading', { name: words.group }) });
+  const row = group.locator('.sch-row');
+  const show = async (provider, more) => { db.schedules = [filing(provider, more)]; await page.evaluate(() => window.ConsoleSchedules.load()); };
+  await row.waitFor();
+  assert.match(await row.textContent(), words.what);
+  assert.match(await row.textContent(), words.needs);
+  const link = row.getByRole('link', { name: words.link });
+  assert.equal(await link.getAttribute('href'), await page.evaluate(() => window.ConsoleWorkspace.intro().url));
+  assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+  assert.equal(await row.getByRole('button').count(), 0, 'no switch that cannot work');
+  assert.equal(await screen.locator('.sch-attention').count(), 0);
+  assert.equal(await page.locator('.nav-schedules .count').textContent(), '');
+  assert.ok(await noSideScroll(page));
+
+  await show({ state: 'outdated', version: '2.4.0' });
+  assert.match(await row.textContent(), words.old);
+  assert.equal(await row.locator('button, a').count(), 0);
+  await show({ state: 'blocked', reason: 'not_git', version: '2.5.0' });
+  assert.match(await row.textContent(), words.blocked);
+  assert.equal(await row.getByRole('button').count(), 0);
+
+  await show({ state: 'ready', version: '2.5.0' });
+  await row.getByRole('button', { name: words.on }).focus();
+  await page.keyboard.press('Enter');
+  await row.getByRole('button', { name: words.off }).waitFor();
+  assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY', 'the keyboard keeps its place');
+  await row.getByRole('button', { name: words.off }).focus();
+  await page.keyboard.press('Space');
+  await row.getByRole('button', { name: words.on }).waitFor();
+  assert.deepEqual(writes, [['PUT', 'note-filing', { enabled: true }], ['PUT', 'note-filing', { enabled: false }]]);
+  assert.ok(await noSideScroll(page));
+});
+
+test('a switched-on job whose product is gone says so and can be switched off', async (t) => {
+  const { screen } = await open(t, { schedules: [filing({ state: 'missing' }, { state: 'active', next_run_at: LATER })] });
+  const row = screen.locator('.sch-row');
+  await row.waitFor();
+  assert.match(await row.textContent(), /It is on, but cannot file notes right now/);
+  assert.deepEqual(await row.getByRole('button').allTextContents(), ['Pause']);
+});
+
+test('a job that stopped being ready in the meantime says so in the reader\'s language', async (t) => {
+  const { page, screen } = await open(t, { lang: 'ja', refuse: { PUT: 'This job cannot be used here at the moment.' }, schedules: [filing({ state: 'ready' })] });
+  await screen.getByRole('button', { name: '有効にする' }).click();
+  await page.getByText('いまは有効にできません').waitFor();
+});
+
 for (const width of [1280, 390]) test(`the screen and the form pass accessibility checks at ${width}`, async (t) => {
   const bad = ran('task:7', 'Backup check', 'failed', { error: 'Offline' });
-  const { page, screen, form } = await open(t, { width, schedules: [task(7, 'Backup check', { attention: true, last_run: bad })], runs: [bad] });
+  const { page, screen, form } = await open(t, { width, runs: [bad],
+    schedules: [task(7, 'Backup check', { attention: true, last_run: bad }), filing({ state: 'missing' })] });
   await screen.locator('.sch-attention').waitFor();
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
   const check = async (root) => assert.deepEqual(await page.evaluate(async (css) => (await axe.run(css)).violations

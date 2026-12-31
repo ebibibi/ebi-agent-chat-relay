@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Standard jobs on the Schedules screen**: the jobs that come with the Console have a group of
+  their own. **File notes** is listed for everybody. With a version of Ebi Workspace that supports
+  it, switch it on right there, without environment variables or a restart; without one, the screen
+  says what the job does and what it needs. See
+  [Standard jobs](docs/schedules.md#standard-jobs) (#2848).
+
+### Changed
+
+- **A job that repeats every minute no longer fills Results.** Without a filter for one schedule,
+  consecutive runs of a built-in routine with the same outcome are shown once, as the latest (#2848).
+
 ## [6.3.0] - 2026-12-30
 
 The main addition is the 🗓 Schedules screen. See the [release notes](docs/releases/v6.3.0.md) for

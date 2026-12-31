@@ -1,4 +1,8 @@
-"""Optional, administrator-selected Workspace consumer. No discovery or shell input."""
+"""Optional Workspace consumer: runs one trusted plugin's delivery. No shell input.
+
+Here the administrator names the plugin at startup. ``console/note_filing.py`` finds an installed
+one and lets the owner switch it on; both run it through :func:`consumer`.
+"""
 
 from __future__ import annotations
 
@@ -7,16 +11,20 @@ import json
 import logging
 import os
 import signal
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 logger = logging.getLogger(__name__)
+#: The routine an administrator's startup setting registers.
+CONFIGURED_ID = "workspace-delivery"
+TIMING: dict[str, Any] = {"interval_seconds": 60, "timeout_seconds": 300, "retries": 0}
+Handler = Callable[[], Awaitable[Literal["success", "pending", "failed"]]]
 DRAIN_SECONDS = 290  # Leave cancellation cleanup time before the routine deadline.
 
 
-async def _run(env: dict[str, str], cwd: Path, *argv: str) -> tuple[int, bytes]:
+async def run(env: dict[str, str], cwd: Path, *argv: str) -> tuple[int, bytes]:
     proc = await asyncio.create_subprocess_exec(
         *argv,
         env=env,
@@ -37,7 +45,7 @@ async def _run(env: dict[str, str], cwd: Path, *argv: str) -> tuple[int, bytes]:
 
 
 async def _requests(env: dict[str, str], vault: Path) -> set[bytes]:
-    rc, raw = await _run(
+    rc, raw = await run(
         env,
         vault,
         "git",
@@ -62,12 +70,18 @@ def _entrypoint(plugin: Path, vault: Path) -> Path:
     return script
 
 
-async def _drain(plugin: Path, vault: Path, env: dict[str, str]) -> str:
+async def legacy_requests(env: dict[str, str], vault: Path) -> bool:
+    """Whether notes queued the earlier way wait for the service that owns them."""
+    return any(ref.startswith(b"refs/vault-ready/") for ref in await _requests(env, vault))
+
+
+async def _drain(plugin: Path, vault: Path, command: str) -> str:
+    env = {**environment(vault), "EBI_WORKSPACE_DELIVERY": "consumer"}
     script = _entrypoint(plugin, vault)
     before = await _requests(env, vault)
     if any(ref.startswith(b"refs/vault-ready/") for ref in before):
         return "stopped"
-    code, raw = await _run(env, plugin, "bash", str(script), "drain")
+    code, raw = await run(env, plugin, "bash", str(script), command)
     data = json.loads(raw)
     status = data.get("status") if isinstance(data, dict) else None
     if code == 0 and status == "drained":
@@ -89,6 +103,43 @@ async def _drain(plugin: Path, vault: Path, env: dict[str, str]) -> str:
     return "unavailable"
 
 
+def environment(vault: Path) -> dict[str, str]:
+    """What the plugin sees: no relay secret and no conversation."""
+    env = {k: os.environ[k] for k in ("HOME", "PATH", "EBI_WORKSPACE_BRANCH") if k in os.environ}
+    return {
+        **env,
+        "EBI_WORKSPACE_NOTES_FOLDER": str(vault),
+        "PYTHONNOUSERSITE": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+
+
+def consumer(
+    locate: Callable[[], Awaitable[tuple[Path, Path] | None]], command: str = "drain"
+) -> Handler:
+    """The routine's handler. *locate* gives the plugin and the notes folder of each run, or
+    None when there is no usable plugin at the moment, which is not a failure."""
+    previous = None
+
+    async def deliver() -> Literal["success", "pending", "failed"]:
+        nonlocal previous
+        try:
+            async with asyncio.timeout(DRAIN_SECONDS):
+                found = await locate()
+                state = await _drain(*found, command) if found else "stopped"
+        except (OSError, ValueError, RuntimeError):
+            state = "unavailable"
+        if state != previous:
+            log = logger.info if state == "drained" else logger.warning
+            log("Workspace delivery: %s", state)
+            previous = state
+        if state == "unavailable":
+            return "failed"
+        return "success" if state == "drained" else "pending"
+
+    return deliver
+
+
 def register_workspace_delivery(register: Callable[..., None]) -> None:
     """Capture trusted startup configuration. External owners get no Run button."""
     if os.getenv("CCDB_WORKSPACE_CONSUMER") != "console":
@@ -100,36 +151,8 @@ def register_workspace_delivery(register: Callable[..., None]) -> None:
     except (OSError, RuntimeError, ValueError):
         logger.warning("Workspace delivery: unavailable at startup, skipping registration")
         return
-    env = {k: os.environ[k] for k in ("HOME", "PATH", "EBI_WORKSPACE_BRANCH") if k in os.environ}
-    env.update(
-        EBI_WORKSPACE_DELIVERY="consumer",
-        EBI_WORKSPACE_NOTES_FOLDER=str(vault),
-        PYTHONNOUSERSITE="1",
-        GIT_TERMINAL_PROMPT="0",
-    )
-    previous = None
 
-    async def deliver() -> Literal["success", "pending", "failed"]:
-        nonlocal previous
-        try:
-            async with asyncio.timeout(DRAIN_SECONDS):
-                state = await _drain(plugin, vault, env)
-        except (OSError, ValueError, RuntimeError):
-            state = "unavailable"
-        if state != previous:
-            log = logger.info if state == "drained" else logger.warning
-            log("Workspace delivery: %s", state)
-            previous = state
-        if state == "unavailable":
-            return "failed"
-        return "success" if state == "drained" else "pending"
+    async def configured() -> tuple[Path, Path]:
+        return plugin, vault
 
-    register(
-        "workspace-delivery",
-        deliver,
-        name="Workspace delivery",
-        interval_seconds=60,
-        timeout_seconds=300,
-        retries=0,
-        enabled=True,
-    )
+    register(CONFIGURED_ID, consumer(configured), name="Workspace delivery", enabled=True, **TIMING)

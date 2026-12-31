@@ -10,6 +10,8 @@ window.ConsoleWorkspace = (() => {
   let panel;
   let busy = false;
   let loaded = false;
+  // Whether a released Ebi Workspace files notes on its own. Say "in preview" until one does.
+  const FILING_RELEASED = false;
   const SALES_URL = "https://note.com/ebibibi/n/n300772aeac93";
   const SALES_URL_EN = "https://note.com/ebibibi/n/nc327ab1de017";
   const lang = () => document.documentElement.lang === "ja";
@@ -121,12 +123,14 @@ window.ConsoleWorkspace = (() => {
       "会話をコンテキストやプロジェクトに紐づけ、前回の続きから仕事を再開。",
       "ObsidianのタスクをConsoleで確認・更新し、そのままAIに実行を依頼。",
       "計画・記録・知識を手元のMarkdownに蓄積。人間とAIで同じ情報を使えます。",
+      `AIが会話ごとに書いた記録を、普段のノートへ自動で取り込み${FILING_RELEASED ? "（2.5以降、macOS・Linux）。" : "。2.5で追加する予定の機能で、いまは試用版です（macOS・Linux）。"}`,
     ] : [
       "Link conversations to contexts and projects, then resume where you left off.",
       "Review and update Obsidian tasks in Console and ask AI to carry them out.",
       "Keep plans, work logs and knowledge in local Markdown shared by you and your AI.",
+      `File the records the AI writes in each conversation into your notes automatically${FILING_RELEASED ? " (2.5 or later, macOS and Linux)." : ". Planned for 2.5 and in preview now (macOS and Linux)."}`,
     ];
-    return {features,url:ja?SALES_URL:SALES_URL_EN,description:ja?"Claude Code / CodexとObsidianをつなぐ、買い切りの有料プラグインです。Consoleとの連携で、会話と仕事の文脈を一緒に扱えます。":"A paid, one-time-purchase plugin connecting Claude Code / Codex with Obsidian. Console integration brings your conversations and work context together."};
+    return {features,filingReleased:FILING_RELEASED,url:ja?SALES_URL:SALES_URL_EN,description:ja?"Claude Code / CodexとObsidianをつなぐ、買い切りの有料プラグインです。Consoleとの連携で、会話と仕事の文脈を一緒に扱えます。":"A paid, one-time-purchase plugin connecting Claude Code / Codex with Obsidian. Console integration brings your conversations and work context together."};
   }
   function onboarding() {
     const ja=lang(), {features,description}=intro();

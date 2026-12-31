@@ -29,7 +29,7 @@ what runs next, what failed and every result on one screen, one press from its c
   conversation, or turn one that went well into a schedule. Agents know how: the skill is included.
 - **Every day, chosen days, every few hours or once.** Edit, pause, run once now or delete it there.
 - **Failures do not hide.** The menu counts the ones nobody has checked.
-- **One list.** Built-in checks and the jobs of your own scheduler are in it too.
+- **One list.** Standard jobs and the jobs of your own scheduler are in it too.
   [Guide](docs/schedules.md).
 
 ## New in [6.2](docs/releases/v6.2.0.md)
@@ -78,7 +78,7 @@ in your life, and check whether your days move toward it. A single task needs no
   [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort conversations under your goals,
   see the 7- and 30-day shares and spot goals that got none. **Review goals with AI** proposes
   what to focus on or drop this week. You decide.
-- **⚙️ Built-in checks.** Under **Schedules**, run the
+- **⚙️ Standard jobs.** Under **Schedules**, run the
   [goal consistency check](docs/routines.md) once or every day. It uses no model calls.
   Operators can register trusted jobs; you can run, pause and retry them.
   [Guide](docs/guide/automation.md#built-in-schedules-in-console).

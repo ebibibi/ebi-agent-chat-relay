@@ -8,7 +8,7 @@ a job. The engine cannot deduplicate work started elsewhere.
 
 ## Check a goal without starting AI
 
-In **🗓 Schedules → Built-in checks**, choose **Goal consistency check → Run once now**.
+In **🗓 Schedules → Standard jobs**, choose **Goal consistency check → Run once now**.
 The outcome appears under **Results**. **Needs a look** means a completed Console
 goal still has open work, or a connected Workspace tree has discrepancies.
 Inspect linked conversations in Goals and use the tree's discrepancy list if present.
@@ -49,7 +49,7 @@ if __name__ == "__main__":
 
 Run `python launch.py`, sign in, open Schedules and run Disk space once.
 Check its result before enabling the hourly timer. Reserve the IDs
-`goal-check` and `workspace-delivery` for Console features.
+`goal-check`, `workspace-delivery` and `note-filing` for Console features.
 
 ## Trust and scheduling
 
@@ -102,7 +102,8 @@ Under `/console/api/automation/routines`:
 | POST /{id}/run with `{}` | Start immediately, even while paused |
 
 Writes return `{"ok":true}` on acceptance. Refresh GET for results. Invalid payloads
-return 400, unknown IDs 404 and overlapping starts 409. Each history entry has
+return 400, unknown IDs 404 and overlapping starts 409. Starting or enabling a standard job
+whose optional provider is not ready also returns 409, and GET leaves it out while it is off. Each history entry has
 `attempt` (one-based), `started_at`, `finished_at` and `status` (running, success,
 pending, failed, timeout, cancelled or interrupted), newest first. Times are UTC
 ISO 8601 strings or null. The API accepts no function names, paths or arguments.

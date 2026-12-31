@@ -190,6 +190,8 @@ class ScheduleRoutes:
                     "source": SOURCE_ROUTINE,
                     "id": job["id"],
                     "name": job["name"],
+                    # Comes with the Console, unlike what an administrator registered.
+                    "standard": job["id"] in engine.builtins,
                     "once": False,
                     "rule": schedule_rules.describe({"interval_seconds": job["interval_seconds"]}),
                     "state": STATE_ACTIVE if job["enabled"] else STATE_PAUSED,
@@ -269,9 +271,37 @@ class ScheduleRoutes:
         rows = await self._flag([*tasks, *routines, *jobs])
         return rows, [error for error in (routine_error, job_error) if error]
 
+    async def _with_provider(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Say what the note filing job needs, and list it even where it cannot run (#2848)."""
+        if self._server.routines.unavailable:
+            return rows
+        filing = self._server.note_filing
+        key = f"{SOURCE_ROUTINE}:{filing.job_id}"
+        provider = (await filing.status()).as_dict()
+        if any(row["key"] == key for row in rows):
+            return [{**row, "provider": provider} if row["key"] == key else row for row in rows]
+        absent = {
+            "key": key,
+            "source": SOURCE_ROUTINE,
+            "id": filing.job_id,
+            "name": "File notes",
+            "standard": True,
+            "once": False,
+            "rule": None,
+            "state": STATE_PAUSED,
+            "running": False,
+            "next_run_at": None,
+            "last_run": None,
+            "last_run_at": None,
+            "attention": False,
+            "provider": provider,
+        }
+        return [*rows, absent]
+
     async def read(self, request: web.Request) -> web.Response:
         """Every schedule. Results have their own endpoint, so a long history loads in parts."""
         rows, problems = await self._all()
+        rows = await self._with_provider(rows)
         finished = [row for row in rows if row["state"] == STATE_FINISHED]
         dropped = {row["key"] for row in finished[FINISHED_SHOWN:] if not row["attention"]}
         return web.json_response(
@@ -359,7 +389,8 @@ class ScheduleRoutes:
                 )
         others: list[dict[str, Any]] = []
         if source in ("", SOURCE_ROUTINE):
-            others.extend((await self._routines())[1])
+            history = (await self._routines())[1]
+            others.extend(history if key else _changes(history))
         if source in ("", SOURCE_JOB):
             others.extend((await self._jobs())[1])
         found.extend(
@@ -596,6 +627,20 @@ def _boolean(body: dict[str, Any], field: str) -> bool:
     if not isinstance(value, bool):
         raise ValueError(f"{field} must be true or false")
     return value
+
+
+def _changes(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each routine's latest run, and the earlier ones that ended differently from the next.
+
+    A routine that runs every minute would otherwise bury every other result. Its own results
+    (``?schedule=``) are complete.
+    """
+    kept, newer = [], {}
+    for run in history:  # newest first within a schedule
+        if newer.get(run["schedule"]) != run["status"]:
+            kept.append(run)
+        newer[run["schedule"]] = run["status"]
+    return kept
 
 
 def _with_conversation(

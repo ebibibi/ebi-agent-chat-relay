@@ -40,6 +40,7 @@ async def env(tmp_path, monkeypatch):
     """A Console-only relay: the real scheduler, host and routes; only the agent is a fake."""
     monkeypatch.delenv(automation_routes.JOBS_URL_ENV, raising=False)
     monkeypatch.setenv("EBI_WORKSPACE_NOTES_FOLDER", "")
+    monkeypatch.setenv("HOME", str(tmp_path))  # no plugin of the person running the tests
     db, work, conversations, frontend = await console_storage(tmp_path)
     tasks = TaskRepository(db)
     await tasks.init_db()

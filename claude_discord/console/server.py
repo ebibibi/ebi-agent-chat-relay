@@ -35,7 +35,7 @@ from claude_code_core.account_pool import HOME_ENV_VAR
 from claude_code_core.async_tasks import cancel_and_wait
 from claude_code_core.attention_repo import AttentionRecorder
 
-from .. import anonymize_policy, workspace_adapter
+from .. import anonymize_policy
 from ..account_turns import session_home
 from ..auto_close import AutoClosePolicy
 from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
@@ -106,6 +106,7 @@ from .night_routes import NightRoutes
 from .night_shift import NightShift
 from .note_ask import NoteAskRoutes
 from .note_delivery import NoteDelivery
+from .note_filing import NoteFiling
 from .oidc import OidcClient, OidcConfig, provider_name
 from .page_loads import PageLoadLog, TimingRoutes
 from .pages import PageRoutes, register_actions
@@ -652,7 +653,8 @@ class ConsoleServer:
             name="Goal consistency check",
             interval_seconds=86400,
         )
-        workspace_adapter.register_workspace_delivery(self.routines.add)
+        self.note_filing = NoteFiling(self.workspace, self.routines)
+        self.note_filing.register()
         self.routines.register(app, API_PREFIX)
         ScheduleRoutes(self, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
