@@ -579,7 +579,7 @@ ccdb anonymize status    # can it run here, and if not, why
 
 그런 다음 Console에서 컨텍스트나 프로젝트를 **On**으로 설정하거나 대화 하나에서 `/anonymize on`을 입력하세요(Discord, Teams 또는 Console). `/anonymize`만 입력하면 상태와 이유를 보여 줍니다. 실행할 수 없으면 아무것도 보내지 않습니다.
 
-탐지가 이름을 놓칠 수 있으므로 알고 있는 이름은 [사전](../../anonymization.md#give-it-a-dictionary)에 추가하세요. 이런 대화에는 `claude` 백엔드 또는 [ChatGPT 로그인](../../anonymization.md#codex)을 사용하는 `codex` 백엔드와 `host` 실행 환경이 필요하며 이미지, PDF 파일, 웹 검색, MCP 서버를 사용할 수 없습니다. 가이드: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · 한계: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
+탐지가 이름을 놓칠 수 있으므로 알고 있는 이름은 [사전](../../anonymization.md#give-it-a-dictionary)에 추가하세요. Console을 실행하는 컴퓨터에서 직접 연 Console에서는 이름을 추가하고 [가장 최근에 전송된 텍스트를 확인](../../anonymize-contexts.md#check-the-outgoing-text-and-add-a-name)할 수 있습니다. 이런 대화에는 `claude` 백엔드 또는 [ChatGPT 로그인](../../anonymization.md#codex)을 사용하는 `codex` 백엔드와 `host` 실행 환경이 필요하며 이미지, PDF 파일, 웹 검색, MCP 서버를 사용할 수 없습니다. 가이드: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · 한계: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

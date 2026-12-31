@@ -607,7 +607,7 @@ ccdb anonymize status    # can it run here, and if not, why
 
 その後、Console でコンテキストまたはプロジェクトを **オン** にするか、1 つの会話で `/anonymize on` と入力します（Discord・Teams・Console）。`/anonymize` だけを入力すると、状態と理由を表示します。動かせないときは何も送りません。
 
-検出は名前を見落とすことがあるため、知っている名前は[辞書](../../anonymization.md#give-it-a-dictionary)に追加してください。この会話には、`claude` バックエンドまたは [ChatGPT のログイン](../../anonymization.md#codex)で使う `codex` バックエンドと、`host` 実行環境が必要です。画像、PDF ファイル、Web 検索、MCP サーバーは使えません。ガイド: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · 制限: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1)。
+検出は名前を見落とすことがあるため、知っている名前は[辞書](../../anonymization.md#give-it-a-dictionary)に追加してください。Console を動かしているコンピューター自身で開いた Console では、名前を追加したり、[実際に送信された最新のテキストを確認](../../anonymize-contexts.md#check-the-outgoing-text-and-add-a-name)したりできます。この会話には、`claude` バックエンドまたは [ChatGPT のログイン](../../anonymization.md#codex)で使う `codex` バックエンドと、`host` 実行環境が必要です。画像、PDF ファイル、Web 検索、MCP サーバーは使えません。ガイド: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · 制限: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1)。
 
 ---
 
