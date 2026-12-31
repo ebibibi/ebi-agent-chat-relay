@@ -580,7 +580,7 @@ ccdb anonymize status    # can it run here, and if not, why
 
 然后在 Console 中将某个上下文或项目设为 **On**，或在单个对话中输入 `/anonymize on`（Discord、Teams 或 Console）。只输入 `/anonymize` 会显示状态和原因。无法运行时，不会发送任何内容。
 
-检测可能漏掉名称，因此请把你知道的名称加入[词典](../../anonymization.md#give-it-a-dictionary)。这些对话需要 `claude` 后端，或使用 [ChatGPT 登录](../../anonymization.md#codex)的 `codex` 后端，并需要 `host` 执行环境，且不能使用图片、PDF 文件、网页搜索或 MCP 服务器。指南：[docs/anonymize-contexts.md](../../anonymize-contexts.md) · 局限：[docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1)。
+检测可能漏掉名称，因此请把你知道的名称加入[词典](../../anonymization.md#give-it-a-dictionary)。在运行 Console 的那台电脑上打开 Console 时，你可以添加名称，并[查看最近一次实际发送的文本](../../anonymize-contexts.md#check-the-outgoing-text-and-add-a-name)。这些对话需要 `claude` 后端，或使用 [ChatGPT 登录](../../anonymization.md#codex)的 `codex` 后端，并需要 `host` 执行环境，且不能使用图片、PDF 文件、网页搜索或 MCP 服务器。指南：[docs/anonymize-contexts.md](../../anonymize-contexts.md) · 局限：[docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1)。
 
 ---
 

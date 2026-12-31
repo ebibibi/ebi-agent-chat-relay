@@ -141,7 +141,7 @@ window.ConsoleQuickAsk = (() => {
       const note = exchangeNote(t, turns);
       let data;
       try {
-        data = await api("/items", {method:"POST", body:{title, note, start:true, ai}});
+        data = await api("/items", {method:"POST", body:{title, note, auto_title:true, start:true, ai}});
       } catch {
         dialog.oncancel = null;
         close.disabled = false;

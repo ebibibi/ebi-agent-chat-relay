@@ -405,7 +405,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_SCHEDULED_THREAD_MARKER` | 예약 작업이 스레드에 게시하기를 기다리는 동안 붙이는 접두사(실행, 비활성화 또는 삭제 시 제거). 빈 문자열로 끔 | `⏰` |
 | `CCDB_WAIT_CWD_ROOTS` | 대기 검사의 `cwd`가 속해야 할 디렉터리(`os.pathsep`로 구분, `realpath` 후 확인) | 릴레이 사용자 홈 |
 | `THREAD_INBOX_ENABLED` | 영구 스레드 받은편지함 활성화(`claude -p`로 세션을 `waiting`/`done`/`ambiguous`으로 분류, 스레드 대시보드에 표시) | `false` |
-| `THREAD_AUTO_RENAME` | Claude AI로 새 스레드 제목 자동 변경. 첫 사용자 메시지를 바탕으로 백그라운드 `claude -p` 호출로 짧고 구체적인 제목을 생성하고(세션 시작 지연 없음) 이후 주제가 명확히 바뀌면 다시 제목을 정합니다(15분당 한 번, 계통 태그 유지). | `false` |
+| `THREAD_AUTO_RENAME` | 새 Discord 스레드와 Console 빠른 등록으로 만든 대화에 짧은 제목을 제안합니다(Console 전용 모드 포함). 사람의 답장이 세 개 이상이고 15분이 지나면 백그라운드 Claude CLI 호출로 제목을 다시 검토할 수 있습니다. 명시적으로 지정한 제목과 기존 라벨은 계속 보호됩니다. [대화 제목 자동 지정](reference.md#대화-제목-자동-지정)을 참조하세요. | `false` |
 | `CCDB_ACCOUNT_POOLS_FILE` | 백엔드별로 미리 로그인한 Claude Code / Codex 프로필 디렉터리와 세션 또는 턴마다 선택할 전략을 나열한 TOML 파일 경로. 시작 시 검증하며 미설정 시 백엔드마다 암묵적 로그인 하나 유지. [계정 풀](../../account-pools.md) 참조 | (선택 사항) |
 | `CCDB_CLI_ENV_FILE` | 매 호출마다 변수를 CLI 서브프로세스 환경에 병합하는 `KEY=VALUE` 파일 경로. 봇을 재시작하지 않고 즉시 적용됨. 임시 API 라우팅(예: Azure Foundry)에 유용 | (선택) |
 | `CCDB_LOG_FILE` | 로그 파일 경로. 설정 시 기본 stdout 핸들러에 더해 순환 파일 핸들러(10 MB × 5 백업)가 추가됨. 모니터링 및 알림에 유용. | (선택) |

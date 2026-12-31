@@ -18,7 +18,7 @@
 - **File des sessions pilotable** — Quand toutes les places de `MAX_CONCURRENT_SESSIONS` sont occupées, le message d’attente propose **⏫ Run this next** et **⏬ Let others go first**. Depuis tout salon, `/queue` liste les fils actifs et en attente et permet de **⏸ suspendre** un fil actif. La place libérée, la même session reprend automatiquement via `--resume` après les fils auxquels elle a cédé sa place. Sans attente, la pause est refusée. Mêmes commandes sur `GET /api/slots` et `POST /api/slots/{thread_id}/{prioritize|defer|pause}`. Voir [docs/session-queue.md](../../session-queue.md).
 - **Arrêt sans effacement** — `/stop` arrête la session tout en permettant sa reprise.
 - **Interruption** — Un nouveau message dans un fil actif envoie SIGINT à la session en cours et relance le travail avec la nouvelle instruction sans `/stop` manuel.
-- **Renommage automatique** — Lorsque `THREAD_AUTO_RENAME=true`, Claude génère pour chaque nouveau fil un titre tiré du premier message, en arrière-plan sans retarder le démarrage. Si le sujet change nettement, le titre suit, au plus une fois par tranche de 15 minutes et uniquement pour les fils ouverts par ccdb.
+- **[Titres automatiques des conversations](#titres-automatiques-des-conversations)** — Activez-les avec `THREAD_AUTO_RENAME=true` pour les nouveaux fils Discord et les conversations créées par la saisie rapide de la Console.
 
 #### 📡 Retour en temps réel
 - **État en direct** — Réactions emoji 🧠 réflexion, 🛠️ lecture de fichiers, 💻 modification, 🌐 recherche web.
@@ -142,3 +142,11 @@
 ---
 
 [Possibilités](features.md) · **Référence des fonctionnalités** · [Prise en main](getting-started.md) · [Automatisation, planificateur et API REST](automation.md) · [Architecture et historique du projet](architecture.md)
+
+## Titres automatiques des conversations
+
+Avec `THREAD_AUTO_RENAME=true`, le relais demande un titre court à la CLI Claude en arrière-plan. Discord utilise le message d’ouverture. La Console utilise le libellé tiré de la première ligne de la zone de saisie rapide, même lorsque Discord est désactivé. Un titre explicite transmis par l’API reste fixe, sauf si le client marque le libellé comme provisoire avec `auto_title: true` lors de la création de la saisie. Modifier le titre dans la Console arrête les mises à jour automatiques. Un renommage manuel détecté dans Discord les arrête également. Les libellés existants sont conservés : sur Discord, seuls les fils que le relais ouvre à partir du message d’une personne pendant que l’option est activée peuvent recevoir un titre automatique.
+
+Discord autorise deux renommages par fil toutes les dix minutes, et les titres partagent cette limite avec les marqueurs d’état. Une fois la limite atteinte, le titre suggéré est ignoré, tandis qu’un marqueur attend et est appliqué plus tard.
+
+La première réponse humaine ouvre une période de 15 minutes. Après au moins trois réponses humaines et 15 minutes, une réponse déclenche la recherche d’un changement de sujet. Le relais conserve jusqu’à cinq extraits de 400 caractères dans sa base de données locale de sessions, même après un redémarrage. Chaque vérification réinitialise la période. Si la CLI est absente, si la requête échoue ou si le sujet n’a pas changé, le nom reste tel quel. Les demandes de titre suivent la politique d’anonymisation de la conversation. Teams conserve sa carte de session.

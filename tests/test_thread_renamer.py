@@ -68,6 +68,8 @@ class TestSuggestTitleNormal:
         assert "please help me with authentication" in prompt_arg
         # The prompt is the argument after `--`, so a template that ever starts
         # with a dash cannot be read as a flag.
+        assert argv[argv.index("--tools") + 1] == ""
+        assert "--no-session-persistence" in argv
         assert argv[-2] == "--"
 
 

@@ -146,6 +146,7 @@ class SessionTurns:
         origin: str,
         account_turn: AccountTurn | None = None,
         result_sink: ResultSink | None = None,
+        startup: Callable[[str | None], None] | None = None,
     ) -> None:
         await self._run_session(
             RunConfig(
@@ -165,5 +166,6 @@ class SessionTurns:
                 session_origin=origin,
                 account_turn=account_turn,
                 result_sink=result_sink,
+                startup=startup,
             )
         )

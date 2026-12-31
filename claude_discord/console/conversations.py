@@ -145,6 +145,25 @@ class ConversationRepository:
         rows = await sqlite_pool.fetch_rows(self._db_path, "SELECT * FROM console_conversations")
         return list(self._rows.objects(rows).values())
 
+    async def mark(self, key: int, outcome: str | None) -> str:
+        from ..thread_marker import set_outcome_thread_name
+
+        def work(db: sqlite3.Connection) -> str:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT name FROM console_conversations WHERE thread_key=?", (key,)
+            ).fetchone()
+            if not row:
+                raise LookupError(f"unknown console conversation {key}")
+            name = set_outcome_thread_name(row[0], outcome, limit=None)
+            if name != row[0]:
+                db.execute(
+                    "UPDATE console_conversations SET name=? WHERE thread_key=?", (name, key)
+                )
+            return name
+
+        return await sqlite_pool.run_transaction(self._db_path, work)
+
     async def set_name(self, thread_key: int, name: str) -> None:
         async with sqlite_pool.write(self._db_path) as db:
             await db.execute(

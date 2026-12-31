@@ -1654,8 +1654,12 @@ document.addEventListener("focusin", e => {
     e.target.closest(".goal-capture").classList.add("goal-writing");
   }
 });
+// Unfolding moves the box under the pointer, so the click lands on a common ancestor: judge by the press.
+let pressedAt = null;
+document.addEventListener("pointerdown", e => { pressedAt = e.target; }, true);
 document.addEventListener("click", e => {
-  if (!e.target.closest?.("#capture,#workspace-capture,#anonymize-capture,.anon-pop")) {
+  const inside = "#capture,#workspace-capture,#anonymize-capture,.anon-pop";
+  if (!e.target.closest?.(inside) && !pressedAt?.closest?.(inside)) {
     document.querySelector(".goal-writing")?.classList.remove("goal-writing");
   }
 });
@@ -1704,7 +1708,7 @@ async function capture(text) {
     const start = autostart();
     // First line is the title; anything after it is the note.
     const [first, ...rest] = text.split("\n");
-    const body = { title: first.trim().slice(0, 200), start };
+    const body = { title: first.trim().slice(0, 200), auto_title: true, start };
     const goal = $("capture-goal")?.value;
     if (goal) body.tags = ["goal:" + goal];
     if ($("capture-pin").checked) body.pinned = true;

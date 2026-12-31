@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -178,3 +179,51 @@ async def test_the_check_looks_at_the_folder_the_conversation_runs_in(on_env, re
     await send(on_env, "GET", "/anonymize/items/t7", headers=AUTH)
     await send(on_env, "POST", "/anonymize/items/t7", {"value": "on"})
     assert relay.folders[1:] == ["/w/acme", "/w/acme"]
+
+
+async def test_title_suggestion_uses_the_captures_anonymization_choice(on_env, relay, monkeypatch):
+    from claude_discord.console import auto_titles
+
+    api = on_env.console.api
+    api.bot.auto_rename_threads = True
+    api.components.backend_factory = SimpleNamespace(working_dir=None, claude_command="claude")
+    api.session_repo = on_env.host._session_repo
+    choices = []
+
+    async def suggestion(text, **kwargs):
+        choices.append((await anonymize_policy.own_call()).on)
+        return None
+
+    monkeypatch.setattr(auto_titles, "suggest_title", suggestion)
+    await send(
+        on_env,
+        "POST",
+        "/items",
+        {"title": "Plan", "start": True, "anonymize": True, "auto_title": True},
+        status=201,
+    )
+    await settle(on_env.host)
+    await asyncio.gather(*on_env.console._tasks)
+    assert choices == [True]
+
+
+async def test_local_dictionary_and_sent(on_env, relay, monkeypatch, tmp_path):
+    from claude_code_core.privacy.rules import AnonymizationRules
+    from claude_code_core.privacy.sent import remember
+    from claude_code_core.privacy.session_config import SessionConfig
+
+    monkeypatch.setenv("CCDB_ANONYMIZE_STATE_DIR", str(tmp_path))
+    body = {"path": "Acme", "name": "Nightjar", "category": "org"}
+    route = "/anonymize/dictionary"
+    await send(
+        on_env, "POST", route, body, headers={**WRITE, "X-Forwarded-For": "192.0.2.1"}, status=403
+    )
+    await send(on_env, "POST", route, body)
+    path = SessionConfig.from_env().namespace_dir("Acme") / "rules.json"
+    assert AnonymizationRules.load(path).matchers[0].literal == "Nightjar"
+    await send(on_env, "POST", route, body, status=400)
+    await on_env.policy.protect(123, "parent")
+    remember("123", b'{"text":"org-001"}')
+    url = "/anonymize/sent/t123"
+    assert (await send(on_env, "GET", url, headers=AUTH))["body"] == '{"text":"org-001"}'
+    await send(on_env, "GET", url, headers={**AUTH, "Forwarded": "for=proxy"}, status=403)

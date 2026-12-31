@@ -35,6 +35,10 @@ releases.
   counts failures nobody has checked, and the results can be narrowed to the AI's own, to external
   jobs or to failures. Built-in routines and an external scheduler's jobs are in the same list.
   **⚙️ Automation** moved there from the menu. See [Schedules](docs/schedules.md) (#2751).
+- Open the shield in a local anonymized conversation to inspect the last accepted request
+  for up to ten minutes. Add names to a context dictionary in the local Workspace panel.
+- Claude Code shows when the first local inspection takes time. Concurrent starts reuse
+  completed checks, and the first inspection gets extra time before the turn times out.
 - **No conversation is left without a next step.** When a turn ends without a card, a completion
   candidate or anything that resumes the conversation, the relay asks the agent once what is next,
   and then sends you a card. It never completes a conversation by itself, and it does not touch
@@ -64,6 +68,19 @@ releases.
 
 ### Fixed
 
+- **✏️ Another answer** under a decision card's unfolded **More** opens its box right there, ready
+  to type in. It used to open above the detail, out of sight.
+- **Automatic conversation titles** now follow new Console captures even without Discord.
+  Manual titles stay protected and retitle progress survives restarts. On Discord, only threads the
+  relay opens from a person's message after this upgrade are retitled; existing titles stay as they
+  are. Contributed by @hanaseleb (#2822, #2821).
+- **Goals screen: a mouse click on the capture box keeps the Ebi Workspace picker open.** It
+  unfolded above the box and folded right back, because the box moved under the pointer and the
+  click landed outside it. Contributed by @hanaseleb (#2825, #2824).
+- **A Console turn that hangs before its agent starts no longer blocks the conversation.** The live
+  view shows which step it is on, **Stop** and interrupting relays work before the agent responds,
+  and a start with no answer for five minutes ends as failed so the next reply runs. Waiting for a
+  free session slot or a reserved restart does not count. Contributed by @ivan-magda (#2823, #2628).
 - **Opening Settings no longer narrows the Console's menu** where scrollbars take room, as on
   Windows. The menu keeps a thin scrollbar gutter, and the product name stays whole beside it.
   Contributed by @hanaseleb (#2811, #2810).

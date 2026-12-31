@@ -276,7 +276,7 @@ window.ConsoleFocusWorkspace = (() => {
         : { path: ranked.path, line: ranked.line, revision: ranked.revision };
       result = await api("/workspace/run", { method: "POST", body });
     } else {
-      const body = { title: (own || plain(line)).trim().slice(0, 200), note: `${L().delegate_note}\n${line}`, start: true };
+      const body = { auto_title: true, title: (own || plain(line)).trim().slice(0, 200), note: `${L().delegate_note}\n${line}`, start: true };
       if (entry) body.workspace_path = entry.path;
       result = await api("/items", { method: "POST", body });
       if (result.start_error) toast(window.ConsoleAnonymize?.refused(result) || result.start_error);

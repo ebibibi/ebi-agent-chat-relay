@@ -404,6 +404,8 @@ Deadline: before the deletion on 11/17
   request: what it is about, what is happening and why now, what to decide, the choices and
   their results, the recommendation and why, the material to decide with (the draft, the
   diff, the numbers, rendered as Markdown), and the deadline.
+  The buttons repeat under the unfolded request, and **✏️ Another answer** there opens its box
+  right below them, so an answer can be typed without scrolling back up.
 - **👀 To review** — the same cards for deliverables (👀).
 - **⏱️ When nobody answers a card in time** — the last block, folded; its summary line says
   what proceeds (`Off` until the owner turns something on). Unfolded, it switches the kinds of
@@ -784,6 +786,12 @@ as using the bot. The board carries the same state as `restart`.
 Stop and Pause work for chat threads and console conversations alike: every run registers an
 interrupt with the slot it holds (`POST /console/api/items/{id}/stop`, `/pause`, `/resume`,
 `/queue` with `action: first|later`). The pause mark is stored on the item (`paused_at`).
+
+When a Console reply takes its turn, the live view shows what it is preparing. You can
+press **Stop** or send an interrupting relay even before the agent responds. If the backend
+has sent no event after five minutes of startup, the conversation records the stage that
+timed out and lets the next reply run. Time queued behind an earlier reply, for a free session
+slot or for a reserved restart does not count.
 
 📌 in the detail header (or `p`) pins a thread as what you are working on now. Pinned threads
 open every list but Done and Recent under a highlighted "📌 Working on now" strip, and
@@ -1257,7 +1265,7 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET | `/console/api/cli-login` | Per CLI: `logged_in` (`null` when unknown), `method`, and the sign-in in progress (`flow`: `state`, `url`, `user_code`, `needs_code`, `message`, `expires_at`) — never a credential |
 | POST | `/console/api/cli-login/{backend}` | `{action: "start" \| "cancel"}` or `{action: "code", code}` (Claude's pasted code) for `claude` / `codex`; 409 when the attempt cannot take it |
 | GET | `/console/api/items/{id}/messages?limit=50` | The conversation's recent messages (max 100), each with `kind`, `embeds` and `attachments` |
-| POST | `/console/api/items` | Write down work: `{title, note?, priority?, due_at?, parent_id?, project?, start?, ai?, anonymize?}`. `anonymize` (`true` or `false`) is the person's own choice for this conversation; leave it out to follow [its context](anonymize-contexts.md). With `start: true` it is handed to an agent in the same request, on `ai` (`{backend, model?, effort?}`) when given; if that fails the item is kept and the response carries `start_error` |
+| POST | `/console/api/items` | Write down work: `{title, note?, priority?, due_at?, parent_id?, project?, start?, ai?, anonymize?, auto_title?}`. `auto_title: true` marks `title` as provisional, so [automatic titles](guide/reference.md#automatic-conversation-titles) may replace it; it is ignored while they are off. `anonymize` (`true` or `false`) is the person's own choice for this conversation; leave it out to follow [its context](anonymize-contexts.md). With `start: true` it is handed to an agent in the same request, on `ai` (`{backend, model?, effort?}`) when given; if that fails the item is kept and the response carries `start_error` |
 | PATCH | `/console/api/items/{id}` | Change `title`, `note`, `priority` (0–3), `due_at`, `snoozed_until`, `project`, `parent_id`, `state`, `readiness` (`now`, `waiting`, `null` = the AI's guess), `later` (`true` moves its [secretary](#secretary-mode) card to the end of its list until new activity, `false` puts it back) |
 | POST | `/console/api/items/{id}/decisions/{request_id}/later` | Move a decision card to the end of its list — see [Later and Hold](#putting-a-decision-off-later-and-hold) |
 | POST | `/console/api/items/{id}/decisions/{request_id}/defer` | `{deferred: true \| false}` — put a decision card on hold, or restore it |
@@ -1280,6 +1288,8 @@ Endpoints need authentication unless marked *(no sign-in)*. Every method except 
 | GET / PATCH | `/console/api/anonymize` | [Anonymization](anonymize-contexts.md): `default`, `unplaced`, `scopes`, the `threads` that are on and `relay` (whether it can run; `code`, `reason`, `fix`). `PATCH` takes `{"path", "value": "on"\|"off"\|"inherit"}`, `{"default": bool}` or `{"unplaced": "protect"\|"default"}` |
 | GET | `/console/api/anonymize/preview?path=<entry>` | What a conversation started now would be: `on`, `source`, `path`, `late`, `relay` |
 | GET / POST | `/console/api/anonymize/items/{id}` | The same for one item; `{"value": "on"\|"off"}` is the person's own choice |
+| GET | `/console/api/anonymize/sent/t<thread_id>` | [The latest request body](anonymize-contexts.md#check-the-outgoing-text-and-add-a-name) the model endpoint accepted, as `body`; `null` without a recent record, 404 when anonymization is off for the conversation. Only on the computer running the Console: a remote or forwarded request gets 403 |
+| POST | `/console/api/anonymize/dictionary` | Add a name to the dictionary of one entry: `{"path", "name", "category": "person"\|"org"}`. Names have up to 160 characters; a duplicate is a 400. The same local-only rule applies |
 | GET / POST | `/console/api/preview/quick-ask` | Whether [Ask AI](#ask-ai-a-short-question-without-a-thread-development-preview) is offered; `{"enabled": true}` turns it on |
 | GET / POST | `/console/api/preview/drawio` | Whether [draw.io diagrams](drawio.md) are offered; `{"enabled": true}` turns them on. Exists only with a valid `CONSOLE_DRAWIO_ORIGIN` |
 | GET / POST | `/console/api/drawio` | Read a diagram with `?path=` (`since=<revision>` returns only the revision when unchanged), or save `{path, xml, revision}`; 409 when the file changed since that revision, 404 while the preview is off |

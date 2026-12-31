@@ -18,7 +18,7 @@
 - **Cola de sesiones ajustable** — Si todas las plazas de `MAX_CONCURRENT_SESSIONS` están ocupadas, el mensaje de espera ofrece **⏫ Run this next** / **⏬ Let others go first**. `/queue` enumera hilos activos y en espera desde cualquier canal y permite **⏸ pausar** un hilo activo para liberar su plaza. Se reanuda automáticamente (misma sesión mediante `--resume`) al terminar los hilos a los que cedió el turno. Se rechaza la pausa si no hay nada en espera. Los mismos controles están en `GET /api/slots` y `POST /api/slots/{thread_id}/{prioritize|defer|pause}`. Consulta [docs/session-queue.md](../../session-queue.md)
 - **Detener sin borrar** — `/stop` detiene una sesión y la conserva para reanudarla
 - **Interrupción de sesión** — Enviar un mensaje nuevo a un hilo activo manda SIGINT a la sesión en curso y empieza de nuevo con la nueva instrucción sin necesidad de `/stop` manual
-- **Cambio automático de nombre** — Cuando `THREAD_AUTO_RENAME=true`, cada hilo nuevo recibe un título generado por Claude a partir del primer mensaje (tarea en segundo plano que nunca retrasa el inicio). Si cambia claramente el tema, el título se actualiza como máximo una vez cada 15 minutos y solo en hilos abiertos por ccdb
+- **[Títulos automáticos de las conversaciones](#títulos-automáticos-de-las-conversaciones)** — Actívalos con `THREAD_AUTO_RENAME=true` para los hilos nuevos de Discord y las conversaciones creadas con la captura rápida de la Console.
 
 #### 📡 Información en tiempo real
 - **Estado en tiempo real** — Reacciones con emojis 🧠 pensando, 🛠️ leyendo archivos, 💻 editando, 🌐 buscando en la web
@@ -142,3 +142,11 @@
 ---
 
 [Qué puedes hacer](features.md) · **Referencia de funciones** · [Primeros pasos](getting-started.md) · [Automatización, programador y API REST](automation.md) · [Arquitectura y contexto del proyecto](architecture.md)
+
+## Títulos automáticos de las conversaciones
+
+Con `THREAD_AUTO_RENAME=true`, el relay pide a la CLI de Claude un título breve en segundo plano. Discord usa el mensaje inicial. La Console usa la etiqueta obtenida de la primera línea del cuadro de captura rápida, incluso cuando Discord está desactivado. Un título explícito enviado por la API permanece fijo, salvo que el cliente marque la etiqueta como provisional con `auto_title: true` al crear la captura. Editar el título en la Console detiene las actualizaciones automáticas. También las detiene un cambio de nombre manual detectado en Discord. Las etiquetas existentes se conservan: en Discord, solo pueden recibir un título automático los hilos que el relay abre a partir del mensaje de una persona mientras la opción está activada.
+
+Discord permite cambiar el nombre de un hilo dos veces cada diez minutos, y los títulos comparten ese límite con los indicadores de estado. Cuando se agota, el título sugerido se omite, mientras que un indicador espera y se aplica más tarde.
+
+La primera respuesta humana inicia un intervalo de 15 minutos. Después de al menos tres respuestas humanas y 15 minutos, una respuesta activa la comprobación de si ha cambiado el tema. El relay guarda hasta cinco extractos de 400 caracteres en su base de datos local de sesiones y los conserva tras los reinicios. Cada comprobación reinicia el intervalo. Si falta la CLI, falla la solicitud o el tema no ha cambiado, el nombre se deja como está. Las solicitudes de título siguen la política de anonimización de la conversación. Teams conserva su tarjeta de sesión.

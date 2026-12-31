@@ -329,15 +329,18 @@ Limits:
 
 The detector does not find every name. On 28 fictional documents (logs, code, mail, tickets) it
 and the fixed patterns hid 77 of 79 names. It missed a company and a project code name that are
-ordinary words. Write the names you know into a rules file, in the
-[format above](#turning-it-on):
+ordinary words. Add people and organizations in the
+[Console on this computer](anonymize-contexts.md#check-the-outgoing-text-and-add-a-name), or write the
+names you know into a rules file, in the [format above](#turning-it-on):
 
 - `~/.ccdb/anonymize/namespaces/<name>-<digest>/rules.json` for one namespace. The folder appears
-  with the first conversation.
+  with the first conversation, or when you add a name in the Console, which writes to this file.
 - `CCDB_ANONYMIZE_RULES` (`~/.ccdb/anonymize-rules.json`) for all of them. This file also turns on
   the message gateway for `/ask`.
 
-What the rules name is always replaced, even a word the detector would leave alone.
+What the rules name is always replaced, even a word the detector would leave alone. If a literal
+name from `terms` is still in the finished request, the request is
+[stopped](#when-something-fails-nothing-is-sent).
 
 Also found by form, without the detector: mail and IPv4 addresses, `*.onmicrosoft.com` and
 SharePoint tenants, Azure resource endpoints, names in `「」` after words such as 基盤 or システム, internal zones such as `.local`, UNC servers, the
@@ -361,7 +364,8 @@ them, and use HTTPS outside your own network. When it does not answer, nothing i
 
 There is no path from the relay to the endpoint that skips the replacement. The turn ends with the
 reason when the detector is missing, crashes or does not answer; when a request has a form the
-relay does not know; and when the relay itself stops, which also stops Claude Code. A model answer
+relay does not know; when a literal dictionary name is still in the request after the replacement,
+for example in replayed history; and when the relay itself stops, which also stops Claude Code. A model answer
 that appears before any request passed the relay means Claude Code found another way: it is
 stopped, and the message says that names may have been sent.
 
@@ -374,7 +378,8 @@ stopped, and the message says that names may have been sent.
   model's signed reasoning. New text and new conversations use the full table. The audit entry
   counts these as `leftovers`. The number is not a number of leaked names: ordinary words the
   detector reported by mistake are in the table too and are counted. It does mean that a real name
-  can have been among them.
+  can have been among them. A literal name you add to the dictionary is the exception:
+  a request that would repeat it is stopped, so continue in a new conversation.
 - **What the agent does itself.** A command such as `curl`, `git push` or `gh` talks to the network
   with real names. The relay sees requests to the model, not other traffic.
 - **The meaning.** Names are replaced, the sentences are not. A rare incident or a role that only
@@ -435,8 +440,14 @@ Measured on a 16-thread x86-64 computer without a GPU, 8 threads for the detecto
 | New text | about 0.7 seconds per 700 characters |
 | Four conversations starting together | 18 to 39 seconds each |
 
-What was read once is remembered as a keyed digest, without its text, and is not read again. An
-update of the CLI changes its instructions, and those parts are read again.
+What was read once is remembered as a keyed digest, without its text, and is not read again.
+Conversations that start together share this too. An update of the CLI changes its instructions, and
+those parts are read again.
+
+When the first check of a Claude Code turn takes more than about 10 seconds, the conversation says
+that local anonymization is being prepared. That check may also run past the
+[idle timeout](runtime-reliability.md), by up to 15 minutes. If it still does not finish, the turn ends
+with a message that asks you to retry once other conversations have finished.
 
 ## Settings
 

@@ -18,7 +18,7 @@
 - **Steerable session queue** — When every `MAX_CONCURRENT_SESSIONS` slot is busy, the waiting message carries **⏫ Run this next** / **⏬ Let others go first** buttons; `/queue` lists running and waiting threads from any channel and can **⏸ pause** a running thread, which frees its slot and resumes automatically (same session, via `--resume`) once the threads it yielded to are through. Pause is refused when nothing is waiting. Same controls on `GET /api/slots` and `POST /api/slots/{thread_id}/{prioritize|defer|pause}`. See [docs/session-queue.md](../session-queue.md)
 - **Stop without clearing** — `/stop` halts a session while preserving it for resume
 - **Session interrupt** — Sending a new message to an active thread sends SIGINT to the running session and starts fresh with the new instruction; no manual `/stop` needed
-- **Auto-rename threads** — When `THREAD_AUTO_RENAME=true`, each new thread is automatically renamed with a Claude-generated title derived from the first message (background task, never delays session start). The title is kept honest as the thread goes on: once the work has clearly moved to a different subject, it is re-titled — at most once every 15 minutes, and only for threads ccdb opened
+- **[Automatic conversation titles](#automatic-conversation-titles)** — Enable with `THREAD_AUTO_RENAME=true` for new Discord threads and Console captures.
 
 #### 📡 Real-time Feedback
 - **Real-time status** — Emoji reactions: 🧠 thinking, 🛠️ reading files, 💻 editing, 🌐 web search
@@ -142,3 +142,25 @@
 ---
 
 [What You Can Do](features.md) · **Feature Reference** · [Getting Started](getting-started.md) · [Automation, Scheduler & REST API](automation.md) · [Architecture & Project Background](architecture.md)
+
+## Automatic conversation titles
+
+With `THREAD_AUTO_RENAME=true`, the relay asks the Claude CLI for a short title in
+the background. Discord uses the opening message. The Console uses the first-line
+label from the capture box, even when Discord is disabled. An explicit API title
+stays fixed unless the client marks the label as provisional with `auto_title: true`
+when creating the capture. Editing the title in the Console stops automatic updates.
+An observed manual Discord rename also stops updates. Existing labels are preserved:
+on Discord, only threads the relay opens from a person's message while the setting is
+on are eligible.
+
+Discord allows a thread two renames per ten minutes, and titles share that limit with the
+status markers. When it is used up, a suggested title is skipped, while a marker waits
+and is applied later.
+
+The first human reply starts a 15-minute window. After at least three human replies
+and 15 minutes, a reply triggers a check for a change of subject. The relay keeps
+up to five 400-character excerpts in its local session database across restarts.
+Each check resets the window. A missing CLI, failed request or unchanged subject
+leaves the name alone. Title requests follow the conversation's anonymization policy.
+Teams retains its session card.

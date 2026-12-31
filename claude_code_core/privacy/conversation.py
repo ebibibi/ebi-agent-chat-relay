@@ -72,6 +72,9 @@ class InspectionMemory:
     def __init__(self, path: Path | None) -> None:
         self._path = path
         self._lock = threading.Lock()
+        # Concurrent launches share this memory and a single detector worker.
+        # Let the next batch see the previous batch's completed inspection.
+        self.batch_lock = asyncio.Lock()
         self._seen: dict[str, None] = {}
         if path is not None and path.exists():
             lines = path.read_text(encoding="ascii", errors="ignore").split()
@@ -149,11 +152,15 @@ class Conversation:
                     pending[digest] = chunk.text
         read = 0
         for batch in itertools.batched(pending.items(), _REMEMBER_EVERY):
-            # Another conversation may have read the same boilerplate meanwhile.
-            still = [(d, c) for d, c in batch if d not in self._clean]
-            if still:
-                await self._detect_batch(still)
-                read += len(still)
+            async with self._clean.batch_lock:
+                # Names are only reusable within the same namespace. Clean
+                # chunks can be shared across namespaces as before.
+                still = [
+                    (d, c) for d, c in batch if d not in self._clean and d not in self._inspected
+                ]
+                if still:
+                    await self._detect_batch(still)
+                    read += len(still)
         return read
 
     async def _detect_batch(self, batch: list[tuple[str, str]]) -> None:

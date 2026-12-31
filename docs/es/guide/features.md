@@ -579,7 +579,7 @@ ccdb anonymize status    # can it run here, and if not, why
 
 Después, pon un contexto o proyecto en **On** en la Console, o escribe `/anonymize on` en una conversación (Discord, Teams o la Console). `/anonymize` sin argumentos muestra el estado y el motivo. Si no puede funcionar, no se envía nada.
 
-La detección puede pasar por alto algún nombre, así que añade los que conozcas al [diccionario](../../anonymization.md#give-it-a-dictionary). Estas conversaciones necesitan el backend `claude`, o `codex` con su [inicio de sesión de ChatGPT](../../anonymization.md#codex), y el entorno de ejecución `host`, y no admiten imágenes, archivos PDF, búsqueda web ni servidores MCP. Guía: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · límites: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
+La detección puede pasar por alto algún nombre, así que añade los que conozcas al [diccionario](../../anonymization.md#give-it-a-dictionary). En una Console abierta en el mismo ordenador que la ejecuta, puedes añadir nombres y [ver el último texto que se envió](../../anonymize-contexts.md#check-the-outgoing-text-and-add-a-name). Estas conversaciones necesitan el backend `claude`, o `codex` con su [inicio de sesión de ChatGPT](../../anonymization.md#codex), y el entorno de ejecución `host`, y no admiten imágenes, archivos PDF, búsqueda web ni servidores MCP. Guía: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · límites: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

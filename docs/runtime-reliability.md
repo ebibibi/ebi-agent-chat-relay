@@ -4,8 +4,17 @@
 Codex backend reset it when a stdout line arrives. AG-UI resets its socket
 read deadline when data arrives. Active streams may outlive the configured
 duration; a silent tool still needs an appropriately generous idle budget.
+In an [anonymized](anonymization.md#what-it-costs) Claude Code turn, the first local
+check of the text may run up to 15 minutes past the deadline; the idle budget
+then starts again when that check ends.
 Set the value to `0` to disable the deadline explicitly. Timeout handling
 terminates the runner using its existing cleanup path.
+
+Console turns also have a fixed five-minute limit on **startup**, separate from
+`SESSION_TIMEOUT_SECONDS`. It runs from the moment the turn begins until the backend
+sends its first event. A turn that reaches the limit ends as failed, names the stage it
+was in and lets the next reply run. Time spent waiting for an earlier reply, a free
+session slot or a reserved restart does not count.
 
 Relay-owned inbound credentials are stripped from CLI environments, including
 after a Claude environment overlay. Provider API credentials remain available;
