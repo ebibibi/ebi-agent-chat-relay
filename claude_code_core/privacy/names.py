@@ -128,6 +128,23 @@ class NameTable:
         """Follow an edited rules file. What was sent before stays as it was."""
         self._rules = rules
 
+    def contains_literal(self, payload: object) -> bool:
+        """Detect dictionary names still present in replayed history or tool data."""
+        patterns = [m.pattern for m in self._rules.matchers if m.literal]
+        if not patterns:
+            return False
+
+        def matches(value: object) -> bool:
+            if isinstance(value, str):
+                return any(pattern.search(value) for pattern in patterns)
+            if isinstance(value, list):
+                return any(matches(item) for item in value)
+            if isinstance(value, dict):
+                return any(matches(k) or matches(v) for k, v in value.items())
+            return False
+
+        return matches(payload)
+
     def refresh(self) -> None:
         """Take over names another process has learned for this namespace."""
         with self._lock:

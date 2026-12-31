@@ -87,6 +87,10 @@ class AnonymizingRelay:
 
     conversation: Conversation
     upstream: str
+    thread: str | None = field(default=None, kw_only=True)
+    prepared_at: float = field(default=0, init=False)
+    preparing: bool = field(default=False, init=False)
+    prepared: asyncio.Event = field(default_factory=asyncio.Event, init=False)
     #: Speak the Responses format of Codex instead of the Messages format.
     codex: bool = field(default=False, kw_only=True)
     on_request: Callable[[RelayStats], None] = lambda _stats: None
@@ -168,7 +172,16 @@ class AnonymizingRelay:
             # Start-up probes and discovery. The CLI works without an answer.
             return web.Response(status=404)
         try:
-            body = await self._anonymized(request)
+            first = not self.preparing and not self.prepared.is_set()
+            if first:
+                self.preparing = True
+            try:
+                body = await self._anonymized(request)
+            finally:
+                if first:
+                    self.preparing = False
+                    self.prepared_at = asyncio.get_running_loop().time()
+                    self.prepared.set()
         except _StoppedError as exc:
             return self._refuse(str(exc))
         except asyncio.CancelledError:
@@ -211,6 +224,11 @@ class AnonymizingRelay:
             texts = rewriter.texts(body)
             chunks = await self.conversation.inspect(texts)
             sent = await asyncio.to_thread(rewriter.rewrite, body)
+            if await asyncio.to_thread(names.contains_literal, sent):
+                raise _StoppedError(
+                    "a dictionary name remains in the request. Start a new conversation "
+                    "or check the dictionary for overly broad entries"
+                )
         except RequestRefusedError as exc:
             raise _StoppedError(str(exc)) from exc
         except DetectorError as exc:
@@ -259,6 +277,10 @@ class AnonymizingRelay:
         async with self._client.post(
             url, data=body, headers=headers, allow_redirects=False
         ) as answer:
+            if self.thread and 200 <= answer.status < 300:
+                from .sent import remember
+
+                remember(self.thread, body)
             passed = [(k, v) for k, v in answer.headers.items() if k.lower() not in _HOP_HEADERS]
             is_stream = answer.content_type == "text/event-stream"
             if state := answer.headers.get(_TURN_STATE):

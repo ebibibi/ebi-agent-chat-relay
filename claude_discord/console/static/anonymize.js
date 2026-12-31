@@ -234,6 +234,7 @@ window.ConsoleAnonymize = (() => {
       value?.on && !value.relay.ok ? note(`⛔ ${relayText(value.relay)}`, "anon-warn") : null,
       value?.on && value.late ? note(`⚠️ ${l.late}`, "anon-warn") : null,
       started && value && !value.on ? note(l.beforeOn) : null,
+      started && value?.on ? sentView(id) : null,
       value?.on ? note(l.sticky) : null,
       h("h3", { text: l.all }),
       h("span", { text: l.byDefault }),
@@ -277,6 +278,41 @@ window.ConsoleAnonymize = (() => {
     return { on: data.default, source: "default", path: null };
   }
 
+  const localConsole = () => ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+
+  function sentView(id) {
+    if (!localConsole()) return null;
+    const out = h("pre", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: "16rem", overflow: "auto" } });
+    const details = h("details", {}, h("summary", { text: ja() ? "直近の送信本文（この端末・10分間）" : "Latest sent body (local, 10 min)" }), out);
+    details.ontoggle = async () => {
+      out.textContent = "";
+      if (!details.open) return;
+      try {
+        const result = await api("/anonymize/sent/" + encodeURIComponent(id));
+        if (details.open) out.textContent = result.body || (ja() ? "表示できる記録はありません" : "No recent record");
+      } catch { out.textContent = ja() ? "端末上のConsoleで開いてください" : "Open the Console locally"; }
+    };
+    return details;
+  }
+
+  function dictionary(path) {
+    if (!localConsole()) return null;
+    const name = h("input", { placeholder: ja() ? "登録する名前" : "Name", autocomplete: "off", maxlength: "160" });
+    const category = h("select", {}, h("option", { value: "person", text: ja() ? "人名" : "Person" }), h("option", { value: "org", text: ja() ? "組織名" : "Organization" }));
+    const result = h("span", { role: "status" });
+    const add = button(ja() ? "辞書に追加" : "Add to dictionary", async () => {
+      if (!name.value.trim()) return;
+      add.disabled = true;
+      try {
+        await api("/anonymize/dictionary", { method: "POST", body: { path, name: name.value.trim(), category: category.value } });
+        name.value = "";
+        result.textContent = ja() ? "登録しました。次の起動から有効です" : "Added for the next launch";
+      } catch { result.textContent = ja() ? "追加できません。端末上で重複や入力を確認してください" : "Check local access, input and duplicates"; }
+      finally { add.disabled = false; }
+    });
+    return h("details", {}, h("summary", { text: ja() ? "この場所の匿名化辞書（端末内）" : "Local dictionary for this location" }), name, category, add, result);
+  }
+
   function scope(path, redraw) {
     if (!data.available) return null;
     const l = L();
@@ -291,7 +327,7 @@ window.ConsoleAnonymize = (() => {
       h("strong", { text: `🛡️ ${l.name}` }),
       segments(l.name, [["on", l.on], ["off", l.off], ["inherit", l.inherit]], own, change),
       h("span", { class: "anon-now", text: l.effective(now.on, why(now)) }),
-      h("p", { class: "dim", text: l.scopeHint }));
+      h("p", { class: "dim", text: l.scopeHint }), dictionary(path));
   }
   const mark = (path) => data.available && effective(path).on ? "🛡️ " : "";
 
