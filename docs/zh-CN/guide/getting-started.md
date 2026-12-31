@@ -405,7 +405,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_SCHEDULED_THREAD_MARKER` | 有定时任务等待向线程发布时添加的前缀（触发、禁用或删除任务时移除）。空字符串禁用 | `⏰` |
 | `CCDB_WAIT_CWD_ROOTS` | 等待探针的 `cwd` 必须位于这些目录下（用 `os.pathsep` 分隔，经 `realpath` 解析后检查） | 中继用户主目录 |
 | `THREAD_INBOX_ENABLED` | 启用持久线程收件箱（将会话分类为 `waiting`/`done`/`ambiguous`，通过 `claude -p` 执行，显示在线程仪表板） | `false` |
-| `THREAD_AUTO_RENAME` | 用 Claude AI 自动重命名新线程，后台调用 `claude -p` 根据首条用户消息生成简短描述性标题（不延迟会话启动），主题明显改变后再改名（每 15 分钟最多一次，保留亲缘标签） | `false` |
+| `THREAD_AUTO_RENAME` | 为新的 Discord 线程和通过 Console 快速记录创建的对话建议简短标题，仅使用 Console 的模式也支持。收到三条人工回复且经过 15 分钟后，后台 Claude CLI 调用可重新考虑标题。明确指定的标题和现有标签始终受到保护。参见[自动生成对话标题](reference.md#自动生成对话标题)。 | `false` |
 | `CCDB_ACCOUNT_POOLS_FILE` | TOML 文件路径，按后端列出已登录的 Claude Code / Codex 配置目录及每会话或每轮选择策略。启动时验证，未设置则每个后端保留一个隐式登录。见[账号池](../../account-pools.md) | （可选） |
 | `CCDB_CLI_ENV_FILE` | 一个 `KEY=VALUE` 文件的路径，其变量在每次调用时合并到 CLI 子进程环境中。更改立即生效，无需重启 Bot。对临时 API 路由（如 Azure Foundry）很有用 | （可选） |
 | `CCDB_LOG_FILE` | 日志文件路径。设置后，将在默认 stdout 处理器旁边添加一个轮转文件处理器（10 MB × 5 个备份）。对监控和告警很有用。 | （可选） |
