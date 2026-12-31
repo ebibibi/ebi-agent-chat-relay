@@ -183,3 +183,57 @@ async def test_console_replies_retitle_only_after_both_thresholds(env, monkeypat
 @pytest.mark.parametrize("prefix", ["✅", "❓", "🏁", "⚠️"])
 def test_preserve_outcome_and_lineage(prefix):
     assert title_state.replacement(f"{prefix} 🤖K2 Old", "New") == f"{prefix} 🤖K2 New"
+
+
+async def test_a_name_discord_trimmed_can_still_be_retitled(tmp_path):
+    """The opening line is cut at a fixed length, and Discord trims the space left at the end."""
+    from unittest.mock import MagicMock
+
+    from claude_discord.cogs.claude_chat import ClaudeChatCog
+
+    path = str(tmp_path / "state.db")
+    cog = MagicMock(_titles=path, _suggest_name=AsyncMock())
+    thread = SimpleNamespace(id=42, name="word " * 19 + "word")
+    await ClaudeChatCog._background_rename_thread(cog, thread, "word " * 40)
+    assert await title_state.allowed(path, 42, "discord", thread.name)
+
+
+async def test_a_marker_survives_a_rate_limit_the_relay_did_not_count(tmp_path):
+    """Discord can refuse an edit our own budget allowed, for example just after an upgrade."""
+    path = str(tmp_path / "state.db")
+    thread, fresh = discord_thread(path)
+    await title_state.register(path, 42, "start")
+    apply = fresh.edit.side_effect
+    calls = 0
+
+    async def flaky(*, name):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise TimeoutError
+        return await apply(name=name)
+
+    fresh.edit.side_effect = flaky
+    await discord_names.edit(thread, lambda n: set_outcome_thread_name(n, "waiting"))
+    assert fresh.name == "❓ start"
+
+
+async def test_a_marker_gives_up_when_discord_never_answers(tmp_path, monkeypatch):
+    path = str(tmp_path / "state.db")
+    thread, fresh = discord_thread(path)
+    fresh.edit.side_effect = TimeoutError
+    monkeypatch.setattr(discord_names.asyncio, "sleep", AsyncMock())
+    monkeypatch.setattr(discord_names, "reserve", AsyncMock(return_value=0))
+    with pytest.raises(TimeoutError):
+        await discord_names.edit(thread, lambda n: set_outcome_thread_name(n, "waiting"))
+    assert fresh.edit.await_count == 3
+
+
+async def test_a_failing_title_command_is_visible_in_the_log(caplog):
+    from claude_discord.discord_ui.thread_renamer import suggest_title
+
+    with caplog.at_level("WARNING"):
+        assert await suggest_title("private words", claude_command="false") is None
+        assert await suggest_title("private words", claude_command="/no/such/cli") is None
+    assert len(caplog.records) == 2
+    assert "private words" not in caplog.text

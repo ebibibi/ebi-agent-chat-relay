@@ -50,8 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Automatic conversation titles** now follow new Console captures even without Discord.
-  Manual titles stay protected and retitle progress survives restarts (#2821).
-
+  Manual titles stay protected and retitle progress survives restarts. On Discord, only threads the
+  relay opens from a person's message after this upgrade are retitled; existing titles stay as they
+  are. Contributed by @hanaseleb (#2822, #2821).
 - **Opening Settings no longer narrows the Console's menu** where scrollbars take room, as on
   Windows. The menu keeps a thin scrollbar gutter, and the product name stays whole beside it.
   Contributed by @hanaseleb (#2811, #2810).

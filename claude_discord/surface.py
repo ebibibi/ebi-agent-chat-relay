@@ -430,7 +430,7 @@ class DiscordSurface:
     async def rename(self, title: str) -> None:
         if not isinstance(self._thread, discord.Thread):
             return  # a channel is not ours to rename
-        with contextlib.suppress(discord.HTTPException):
+        with contextlib.suppress(discord.HTTPException, TimeoutError):
             await discord_names.edit(self._thread, lambda _: title[:100])
 
     async def recent_transcript(self, days: int) -> str | None:

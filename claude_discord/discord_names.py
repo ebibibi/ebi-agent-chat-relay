@@ -13,6 +13,9 @@ from claude_code_core import sqlite_pool
 
 from . import title_state
 
+#: How often a status change is sent again when Discord does not answer in time.
+_MAX_ATTEMPTS = 3
+
 _locks: WeakValueDictionary[int, asyncio.Lock] = WeakValueDictionary()
 
 
@@ -62,6 +65,7 @@ async def edit(thread: Any, transform: Callable[[str], str], *, automatic: bool 
             await thread.edit(name=name)
         return
     key = thread.id
+    attempts = 0
     while True:
         async with lock(key):
             fresh = await client.fetch_channel(key)
@@ -78,8 +82,16 @@ async def edit(thread: Any, transform: Callable[[str], str], *, automatic: bool 
             delay = await reserve(path, key)
             if not delay:
                 # Avoid a stale retry if discord.py encounters a remote rate limit.
-                async with asyncio.timeout(15):
-                    result = await fresh.edit(name=name)
+                attempts += 1
+                try:
+                    async with asyncio.timeout(15):
+                        result = await fresh.edit(name=name)
+                except TimeoutError:
+                    # Discord may count edits we do not know of. A status must still land:
+                    # read the name again and retry within the budget.
+                    if automatic or attempts >= _MAX_ATTEMPTS:
+                        raise
+                    continue
                 await sqlite_pool.execute_write(
                     path,
                     "UPDATE conversation_titles SET expected=? WHERE item=?"

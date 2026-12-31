@@ -208,11 +208,11 @@ async def _first_line(launch: anonymize_link.Launch) -> str | None:
         except TimeoutError:
             proc.kill()
             await proc.communicate()
-            logger.debug("thread title renamer timed out after %ds", _TIMEOUT_SECONDS)
+            logger.warning("thread title renamer timed out after %ds", _TIMEOUT_SECONDS)
             return None
 
         if proc.returncode != 0:
-            logger.debug("thread title renamer exited with code %d", proc.returncode)
+            logger.warning("thread title renamer exited with code %d", proc.returncode)
             return None
 
         raw = stdout.decode(errors="replace")
@@ -233,5 +233,5 @@ async def _first_line(launch: anonymize_link.Launch) -> str | None:
         return title
 
     except Exception:
-        logger.debug("thread title renamer failed", exc_info=True)
+        logger.warning("thread title renamer failed", exc_info=True)
         return None

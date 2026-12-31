@@ -41,7 +41,7 @@ async def suggest(api: Any, path: str, key: int, text: str, *, first: bool) -> N
         if title:
             await apply(path, key, current, title)
     except Exception:
-        logger.debug("Console title unavailable for %d", key, exc_info=True)
+        logger.warning("Console title unavailable for %d", key, exc_info=True)
 
 
 async def apply(path: str, key: int, expected: str, title: str) -> None:

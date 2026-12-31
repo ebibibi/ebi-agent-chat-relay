@@ -927,12 +927,11 @@ class ClaudeChatCog(commands.Cog):
         """
         try:
             if self._titles:
-                await title_state.register(
-                    self._titles, thread.id, initial_thread_name(user_message)
-                )
+                # The name Discord stored, not the one we sent: it trims what it is given.
+                await title_state.register(self._titles, thread.id, thread.name)
             await self._suggest_name(thread, user_message, ())
         except Exception:
-            logger.debug("Initial title unavailable for %d", thread.id, exc_info=True)
+            logger.warning("Initial title unavailable for %d", thread.id, exc_info=True)
 
     async def _suggest_name(
         self, thread: discord.Thread, first: str, messages: tuple[str, ...]
@@ -999,7 +998,7 @@ class ClaudeChatCog(commands.Cog):
             if messages:
                 await self._background_retitle_thread(thread, messages)
         except Exception:
-            logger.debug("Title tracking unavailable for %d", thread.id, exc_info=True)
+            logger.warning("Title tracking unavailable for %d", thread.id, exc_info=True)
 
     async def _background_retitle_thread(
         self,
@@ -1009,7 +1008,7 @@ class ClaudeChatCog(commands.Cog):
         try:
             await self._suggest_name(thread, "", recent_messages)
         except Exception:
-            logger.debug("Retitle unavailable for %d", thread.id, exc_info=True)
+            logger.warning("Retitle unavailable for %d", thread.id, exc_info=True)
 
     async def _link_to_parent_thread(
         self,

@@ -1,6 +1,6 @@
 # ADR-0060: Record who controls each conversation title
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-31
 
 ## Context
