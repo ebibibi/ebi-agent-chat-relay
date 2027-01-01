@@ -18,8 +18,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 52 | 61 | 48 |
-| ❌ gap | 10 | 1 | 13 |
+| ✅ works | 52 | 62 | 48 |
+| ❌ gap | 11 | 1 | 14 |
 | ➖ n/a | 0 | 0 | 1 |
 
 **Discord only** (0): .
@@ -77,6 +77,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | See without AI which goals stopped or passed a date, and start the next step (ADR-0051) | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Review and rethink the goals in a quiet conversation that starts no other work (ADR-0052) | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Run, pause and retry registered routines and inspect run history | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
+| Run an operator's own commands on time, and pause, run, stop and read them by ID (ADR-0061) | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Bring a goal tree scope's notes up to date, one project at a time (ADR-0047) | ✅ | ✅ | ✅ |
 | Receive upgrades after a merge (`/upgrade`) 🧪 | ✅ | ✅ | ✅ |
 | React to an external event (docs-sync, docs-translate) 🧪 | ✅ | ✅ | ✅ |
@@ -94,6 +95,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 - **Review and rethink the goals in a quiet conversation that starts no other work (ADR-0052)** on Teams: A goal session is opened from the Goals screen.
 - **Run, pause and retry registered routines and inspect run history** on Discord: The chat scheduler handles prompts. Routine controls require Console access.
 - **Run, pause and retry registered routines and inspect run history** on Teams: Routine controls and history require Console access.
+- **Run an operator's own commands on time, and pause, run, stop and read them by ID (ADR-0061)** on Discord: ccdb jobs serve runs them without the Console. Controls and results require Console access.
+- **Run an operator's own commands on time, and pause, run, stop and read them by ID (ADR-0061)** on Teams: ccdb jobs serve runs them without the Console. Controls and results require Console access.
 - **Post project links when a conversation starts** on Teams: A Teams conversation has no title to match a project against, so no conversation.started event is raised for it.
 - **Answer a decision request card** on Discord: Cards are shown and answered in the Console only; Discord shows the marker.
 - **Answer a decision request card** on Teams: Cards are shown and answered in the Console only.
