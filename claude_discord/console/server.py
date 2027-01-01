@@ -98,6 +98,7 @@ from .guide import build_guide
 from .html_brief import html_brief_template
 from .http_helpers import error_response as _error
 from .http_helpers import json_object
+from .job_events import JobFailureEvents
 from .job_routes import JobRoutes
 from .logsafe import q as _q
 from .memo import Memo
@@ -651,7 +652,7 @@ class ConsoleServer:
             if self.push is not None:
                 await self.push.job_notice(key, name, status)
 
-        self.jobs = ConsoleJobs(self.work_repo.db_path, job_notice)
+        self.jobs = ConsoleJobs(self.work_repo.db_path, job_notice, JobFailureEvents(self.api.bot))
         self.routines = RoutineEngine(self.work_repo.db_path, routine_alert)
         self.routines.add(
             "goal-check",

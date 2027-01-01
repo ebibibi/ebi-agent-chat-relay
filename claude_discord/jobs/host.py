@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from .engine import BEAT_SECONDS, JobEngine
 from .store import JobStore
@@ -194,12 +194,21 @@ async def status(store: JobStore, now: float | None = None) -> dict[str, Any]:
 Tell = Callable[[str | None, str, str], Awaitable[None]]
 
 
+class FailureEvents(Protocol):
+    """Where a job's failure goes besides the notification."""
+
+    async def ready(self) -> bool: ...
+
+    def publish(self, run: dict[str, Any]) -> None: ...
+
+
 class ConsoleJobs:
     """The Console's side: run the jobs when nobody else should, show and control them always."""
 
-    def __init__(self, relay_db: str, tell: Tell) -> None:
+    def __init__(self, relay_db: str, tell: Tell, events: FailureEvents | None = None) -> None:
         self.paths = JobPaths.beside(relay_db) if relay_db != ":memory:" else None
         self._tell = tell
+        self._events = events
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         #: Why this Console does not run the jobs, when nobody does.
@@ -235,8 +244,10 @@ class ConsoleJobs:
                 if self.paths is not None and self.paths.used():
                     await self._host_or_look(self.paths)
             except HostError as exc:
+                if self.reason != str(exc):  # Asked again every few seconds.
+                    logger.info("jobs: %s", exc)
                 self.reason = str(exc)
-                logger.info("jobs: %s", exc)
+                await self._tell_for_another()
             except Exception:
                 self.reason = "The private jobs could not be started. The relay's log says why."
                 logger.exception("jobs: the engine could not run in the Console")
@@ -288,7 +299,30 @@ class ConsoleJobs:
                 logger.exception("jobs: the notifications could not be sent")
             await self._pause()
 
+    async def _tell_for_another(self) -> None:
+        """Another process runs the jobs although this Console should: still report for it."""
+        try:
+            async with self.store() as store:
+                if store is not None:
+                    await self._tell_new(store)
+        except Exception:
+            logger.exception("jobs: the notifications could not be sent")
+
+    async def _raise_failures(self, store: JobStore) -> None:
+        if self._events is None:
+            return
+        failures = await store.failures()
+        if not failures or not await self._events.ready():
+            return
+        for run in failures:
+            await store.raised(run["job_id"], run["id"])  # First the mark, as below.
+            try:
+                self._events.publish(run)
+            except Exception:
+                logger.exception("jobs: the failure of %s could not be raised", run["job_id"])
+
     async def _tell_new(self, store: JobStore) -> None:
+        await self._raise_failures(store)
         for run in await store.notices():
             # First the mark: a notification that is lost is better than one every few seconds.
             await store.noticed(run["id"])
