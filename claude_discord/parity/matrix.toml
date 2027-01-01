@@ -290,6 +290,14 @@ console = { status = "yes", via = "Schedules → Standard jobs: the goal check, 
 teams = { status = "gap", issue = 1838, reason = "Routine controls and history require Console access." }
 
 [[capability]]
+id = "private-jobs"
+title = "Run an operator's own commands on time, and pause, run, stop and read them by ID (ADR-0061)"
+area = "automation"
+discord = { status = "gap", issue = 1838, reason = "ccdb jobs serve runs them without the Console. Controls and results require Console access." }
+console = { status = "yes", via = "/console/api/schedules and /console/api/schedules/commands/{id}" }
+teams = { status = "gap", issue = 1838, reason = "ccdb jobs serve runs them without the Console. Controls and results require Console access." }
+
+[[capability]]
 id = "goal-tree-refresh"
 title = "Bring a goal tree scope's notes up to date, one project at a time (ADR-0047)"
 area = "automation"

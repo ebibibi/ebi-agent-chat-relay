@@ -7,6 +7,8 @@ Usage:
                  — record past human messages for the attention estimate
     ccdb attention-backfill-console --since YYYY-MM-DD
                  — the same for Ebi AI Console conversations
+    ccdb jobs serve | health | check
+                 — run private command jobs outside the Console, or look after them
     ccdb         — show help
 
 Install via:
@@ -655,9 +657,16 @@ def main() -> None:
         "--env", default=".env", metavar="PATH", help="Read CCDB_ANONYMIZE_* from this .env"
     )
 
+    from .jobs.cli import add_parser as add_jobs_parser
+    from .jobs.cli import main as jobs_main
+
+    add_jobs_parser(sub)
+
     args = parser.parse_args()
 
-    if args.command == "anonymize":
+    if args.command == "jobs":
+        sys.exit(jobs_main(args))
+    elif args.command == "anonymize":
         cmd_anonymize(args)
     elif args.command == "attention-backfill":
         cmd_attention_backfill(args)

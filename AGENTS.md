@@ -6,7 +6,7 @@ Discord frontend for Claude Code CLI. **This is a framework (OSS library), not a
 
 ## Product boundaries — check before design and release
 
-Read [ADR-0049](docs/adr/0049-goals-and-scheduled-work-in-console-6.md).
+Read [ADR-0049](docs/adr/0049-goals-and-scheduled-work-in-console-6.md) and, for scheduled jobs, [ADR-0061](docs/adr/0061-run-every-local-job-on-one-engine.md).
 A new user must be able to work toward a goal without a paid plugin or an external scheduler.
 
 - **Open-source Relay and Console** own goals, conversations, parallel work, scheduling, job controls, history, failure notifications, retries and optional adapters.
@@ -269,6 +269,7 @@ claude_discord/          # Installable Python package
   cog_loader.py          # Dynamic custom Cog loader (CUSTOM_COGS_DIR / --cogs-dir)
   bot.py                 # Discord Bot class
   protocols.py           # Shared protocols (DrainAware)
+  jobs/                  # Private command jobs (ADR-0061): files, timing, process, engine, `ccdb jobs`
   core_events.py         # Core events (ADR-0040): the bus triggers/upgrades are raised on
   frontend.py            # DiscordFrontend — resolve/create a conversation by key
   stores.py              # build_session_stores() — every repo, no frontend

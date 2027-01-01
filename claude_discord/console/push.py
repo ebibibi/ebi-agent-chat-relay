@@ -260,6 +260,7 @@ class PushEvent:
     status: str = ""  # the item's board status, for the quiet-hours rule
     text: str = ""  # an alert's own line
     urgent: bool = False
+    url: str = ""  # where it leads, when that is not an item
 
 
 @dataclass
@@ -331,7 +332,7 @@ def payload(event: PushEvent, lang: str) -> str:
         body = f"{icon} {event.text[:MAX_ALERT_CHARS]}"
     else:
         body = f"{icon} {labels.get(event.kind, event.kind)}"
-    url = f"/#focus/{event.item_id}" if event.item_id else "/"
+    url = event.url or (f"/#focus/{event.item_id}" if event.item_id else "/")
     tag = f"relay-{event.item_id}" if event.item_id else "relay-test"
     return json.dumps({"title": title, "body": body, "tag": tag, "url": url}, ensure_ascii=False)
 
@@ -431,6 +432,20 @@ class PushNotifier(BackgroundWorker):
     async def routine_failure(self, key: str, status: str) -> int:
         """The engine already deduplicates incidents across runs and restarts."""
         event = PushEvent(f"routine-{key}", "Routine failed", EVENT_ALERT, text=f"{key} ({status})")
+        return await self._deliver(audible([event], await self._quiet(), self._clock()))
+
+    async def job_notice(self, key: str | None, name: str, status: str) -> int:
+        """How a private job ended, or (without a *key*) that nothing runs them any more.
+
+        The job's name and status only: its output may hold anything.
+        """
+        event = PushEvent(
+            f"job-{key}" if key else "jobs-engine",
+            name if key else "Private jobs",
+            EVENT_ALERT,
+            text=status if key else f"The engine is {status}. No private job starts.",
+            url="/#schedules",
+        )
         return await self._deliver(audible([event], await self._quiet(), self._clock()))
 
     async def test(self, who: str) -> int:

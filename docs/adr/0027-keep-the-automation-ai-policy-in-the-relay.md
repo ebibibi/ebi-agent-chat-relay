@@ -8,6 +8,7 @@ date: 2026-11-16
 decided_by: human+ai
 deciders: [Masahiko Ebisuda, Claude]
 scope: repository
+amended_by: [ADR-0061]
 ---
 
 # ADR-0027: Keep the automation AI policy in the relay; the scheduler's file only seeds it

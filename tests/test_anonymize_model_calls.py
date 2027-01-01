@@ -156,6 +156,7 @@ NOT_MODELS = {
     "claude_discord/cross_backend_handoff.py",  # loads a saved session; no prompt
     "claude_discord/discord_ui/engine_status.py",  # version and account
     "claude_discord/discord_ui/statusline.py",  # the person's status line script
+    "claude_discord/jobs/process.py",  # the operator's own commands, from their own files
     "claude_discord/model_catalog.py",  # model names
     "claude_discord/restart_reservation.py",  # service manager
     "claude_discord/waits.py",  # CI probes

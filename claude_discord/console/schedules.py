@@ -1,10 +1,11 @@
 """``/console/api/schedules``: everything that runs by itself, in one list (#2751).
 
-Three things run on a timer: AI tasks (``scheduled_tasks``), the Console's built-in routines
-and, where the operator has one, an external scheduler's jobs. A person should not need to
-know the difference to answer "what runs next?" and "did last night's run work?", so they are
-read into one shape here. Only AI tasks are created and edited through these routes. Routines
-keep their own endpoints, and external jobs are read-only.
+Four things run on a timer: AI tasks (``scheduled_tasks``), the Console's built-in routines, the
+operator's private commands (ADR-0061) and, where there is one, an external scheduler's jobs. A
+person should not need to know the difference to answer "what runs next?" and "did last night's
+run work?", so they are read into one shape here. Only AI tasks are created and edited
+through these routes. Routines and private commands keep their own endpoints, and external jobs are
+read-only.
 
 Every route sits behind the Console's sign-in, and every write behind its CSRF header.
 Nothing here accepts a command to execute: a schedule holds a prompt for an agent.
@@ -31,6 +32,7 @@ from ..schedule_rules import RuleError
 from ..turn_ai import TurnAIError, parse_turn_ai
 from .conversations import CONSOLE_FRONTEND
 from .http_helpers import error_response, json_object
+from .job_routes import command_runs, command_state, problem_lines
 
 if TYPE_CHECKING:
     from ..cogs.scheduler import SchedulerCog
@@ -40,6 +42,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 SOURCE_TASK, SOURCE_ROUTINE, SOURCE_JOB = "task", "routine", "job"
+#: A private command. ``job`` was taken by the external scheduler, whose rows are read-only.
+SOURCE_COMMAND = "command"
+SOURCES = (SOURCE_TASK, SOURCE_ROUTINE, SOURCE_JOB, SOURCE_COMMAND)
 MAX_NAME = 120
 MAX_PROMPT = 50_000
 MAX_PATH = 1_000
@@ -87,6 +92,17 @@ def _run(key: str, source: str, name: str, ref: str, raw: dict[str, Any]) -> dic
         "summary": raw.get("summary"),
         "attempt": raw.get("attempt"),
         "at": started or 0.0,
+    }
+
+
+def _command_run(run: dict[str, Any]) -> dict[str, Any]:
+    key = f"{SOURCE_COMMAND}:{run['job_id']}"
+    shown = _run(key, SOURCE_COMMAND, run["job_name"], str(run["id"]), run)
+    return {
+        **shown,
+        "trigger": run["cause"],
+        "exit_code": run["exit_code"],
+        "has_log": run.get("has_log", False),
     }
 
 
@@ -204,6 +220,48 @@ class ScheduleRoutes:
             )
         return rows, runs, None
 
+    async def _commands(self) -> tuple[list[dict[str, Any]], dict[str, Any] | None, list[str]]:
+        """The operator's private jobs, the state of their engine and what is wrong with either."""
+        try:
+            views, engine = await command_state(self._server.jobs)
+        except Exception:
+            logger.exception("console: the private jobs could not be read")
+            return [], None, ["The private jobs could not be read."]
+        rows = []
+        for view in views:
+            last = _command_run(view["last"]) if view["last"] else None
+            rows.append(
+                {
+                    "key": f"{SOURCE_COMMAND}:{view['id']}",
+                    "source": SOURCE_COMMAND,
+                    "id": view["id"],
+                    "name": view["name"],
+                    "group": view["group"],
+                    "file": view["file"],
+                    "once": False,
+                    "rule": view["rule"],
+                    "schedules": view["schedules"],
+                    "state": STATE_ACTIVE if view["enabled"] else STATE_PAUSED,
+                    "running": view["running"],
+                    # Due, but its concurrency group is busy or the engine has not got to it yet.
+                    "waiting": view["waiting"],
+                    "next_run_at": schedule_rules.iso(view["due"]) if view["enabled"] else None,
+                    "last_run": last,
+                    "last_run_at": last["started_at"] if last else None,
+                    "timeout_seconds": view["timeout_seconds"],
+                    "retries": view["retries"],
+                }
+            )
+        return rows, engine, problem_lines(engine)
+
+    async def _command_runs(self, job_id: str | None, **query: Any) -> list[dict[str, Any]]:
+        try:
+            runs = await command_runs(self._server.jobs, job_id=job_id, **query)
+        except Exception:
+            logger.exception("console: the results of the private jobs could not be read")
+            return []
+        return [_command_run(run) for run in runs]
+
     async def _listed_jobs(self) -> tuple[list[dict[str, Any]], str | None]:
         """The external scheduler's jobs, asked for at most once a minute."""
         now = time.monotonic()
@@ -265,12 +323,14 @@ class ScheduleRoutes:
         return flagged
 
     # -- reading -------------------------------------------------------------------------------
-    async def _all(self) -> tuple[list[dict[str, Any]], list[str]]:
+    async def _all(self) -> tuple[list[dict[str, Any]], list[str], dict[str, Any] | None]:
         tasks = await self._tasks()
         routines, _, routine_error = await self._routines()
         jobs, _, job_error = await self._jobs()
-        rows = await self._flag([*tasks, *routines, *jobs])
-        return rows, [error for error in (routine_error, job_error) if error]
+        commands, engine, command_errors = await self._commands()
+        rows = await self._flag([*tasks, *routines, *commands, *jobs])
+        errors = [error for error in (routine_error, *command_errors, job_error) if error]
+        return rows, errors, engine
 
     async def _with_provider(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Say what the note filing job needs, and list it even where it cannot run (#2848)."""
@@ -301,7 +361,7 @@ class ScheduleRoutes:
 
     async def read(self, request: web.Request) -> web.Response:
         """Every schedule. Results have their own endpoint, so a long history loads in parts."""
-        rows, problems = await self._all()
+        rows, problems, engine = await self._all()
         rows = await self._with_provider(rows)
         finished = [row for row in rows if row["state"] == STATE_FINISHED]
         dropped = {row["key"] for row in finished[FINISHED_SHOWN:] if not row["attention"]}
@@ -316,6 +376,7 @@ class ScheduleRoutes:
                 "finished_total": len(finished),
                 "attention": sum(row["attention"] for row in rows),
                 "problems": problems,
+                "command_engine": engine,
                 "zone": schedule_rules.local_zone(),
                 "now": schedule_rules.iso(time.time()),
                 "backends": self._backends(),
@@ -331,7 +392,7 @@ class ScheduleRoutes:
 
     async def summary(self, request: web.Request) -> web.Response:
         """How many schedules need a look, for the menu."""
-        rows, _ = await self._all()
+        rows, _, _ = await self._all()
         return web.json_response({"attention": sum(row["attention"] for row in rows)})
 
     async def runs(self, request: web.Request) -> web.Response:
@@ -349,8 +410,8 @@ class ScheduleRoutes:
         if status not in (None, "", "failed"):
             return error_response("status must be failed", 400)
         source = query.get("source") or ""
-        if source not in ("", SOURCE_TASK, SOURCE_ROUTINE, SOURCE_JOB):
-            return error_response("source must be task, routine or job", 400)
+        if source and source not in SOURCES:
+            return error_response(f"source must be one of {', '.join(SOURCES)}", 400)
         found = await self._runs(source, key, bool(status), before, limit + 1)
         found.sort(key=lambda run: run["at"], reverse=True)
         return web.json_response(
@@ -394,6 +455,10 @@ class ScheduleRoutes:
             others.extend(history if key else _changes(history))
         if source in ("", SOURCE_JOB):
             others.extend((await self._jobs())[1])
+        if source in ("", SOURCE_COMMAND):
+            found.extend(
+                await self._command_runs(ident or None, failed=failed, before=before, limit=limit)
+            )
         found.extend(
             run
             for run in others
@@ -628,7 +693,7 @@ class ScheduleRoutes:
             return err
         key, ref = body.get("schedule"), body.get("ref")
         source, _, ident = key.partition(":") if isinstance(key, str) else ("", "", "")
-        known = source in (SOURCE_TASK, SOURCE_ROUTINE, SOURCE_JOB) and valid_job_id(ident)
+        known = source in SOURCES and valid_job_id(ident)
         if not known or not isinstance(ref, str) or not 0 < len(ref) <= 60:
             return error_response("schedule and ref are required", 400)
         await repo.runs.acknowledge(str(key), ref)

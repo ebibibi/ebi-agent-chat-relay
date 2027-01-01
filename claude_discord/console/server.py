@@ -46,6 +46,7 @@ from ..decision_answer import COMPLETE_ANSWER_NOTE, compose_answer, read_choice
 from ..decision_default import DefaultPolicy, resolve_policy
 from ..decision_request import card_closed_note
 from ..human_activity import note_human_activity
+from ..jobs.host import ConsoleJobs
 from ..listening import PortInUseError, start_listener
 from ..message_actions import message_actions
 from ..notice_kinds import NOTICE_ORIGIN
@@ -97,6 +98,7 @@ from .guide import build_guide
 from .html_brief import html_brief_template
 from .http_helpers import error_response as _error
 from .http_helpers import json_object
+from .job_routes import JobRoutes
 from .logsafe import q as _q
 from .memo import Memo
 from .messages import KIND_ACTIVITY, serialize_message, with_kind
@@ -646,6 +648,11 @@ class ConsoleServer:
             if self.push is not None:
                 await self.push.routine_failure(key, status)
 
+        async def job_notice(key: str | None, name: str, status: str) -> None:
+            if self.push is not None:
+                await self.push.job_notice(key, name, status)
+
+        self.jobs = ConsoleJobs(self.work_repo.db_path, job_notice)
         self.routines = RoutineEngine(self.work_repo.db_path, routine_alert)
         self.routines.add(
             "goal-check",
@@ -657,6 +664,7 @@ class ConsoleServer:
         self.note_filing.register()
         self.routines.register(app, API_PREFIX)
         ScheduleRoutes(self, lambda req: req[IDENTITY]).register(r, API_PREFIX)
+        JobRoutes(self.jobs, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
@@ -829,6 +837,7 @@ class ConsoleServer:
             if self.push is not None:
                 self.push.start()
             self.routines.start_timer()
+            self.jobs.start()
             self._warm_task = asyncio.create_task(self._warm())
         except BaseException:
             # AppRunner.setup may already hold the routine database lock.
@@ -1017,6 +1026,7 @@ class ConsoleServer:
         return written.as_dict() if written else None
 
     async def stop(self) -> None:
+        await self.jobs.stop()
         await self.tidy.stop()
         if self.push is not None:
             await self.push.stop()

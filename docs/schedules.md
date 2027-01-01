@@ -33,12 +33,13 @@ You can start the skill yourself with `/relay-schedules`. Claude Code and pi loa
 your own skill folders are not touched, and a skill of yours with the same name comes first in the
 list. Codex and the others read the same text from the relay (`GET /api/skills/relay-schedules`).
 
-## Three kinds, one list
+## Four kinds, one list
 
 | Kind | What runs | Who changes it |
 | --- | --- | --- |
 | **AI task** | A prompt, in a conversation | You or an agent |
 | **[Built-in routine](routines.md)** | A [standard job](#standard-jobs), or a function the administrator installed; no AI | Run once, on or off |
+| **[Private job](private-jobs.md)** | A command of yours, from a file on this machine | Run once, stop, on or off. What it does: only the file |
 | **External job** | A job of your own scheduler | Read only here |
 
 The relay's own clock and time zone decide when a task runs. "9:00" stays 9:00 when daylight saving
@@ -120,8 +121,8 @@ runs with the same outcome once; **Results** on its own row shows them all.
 | `failed` | It ended with an error, or never said how it ended |
 | `cancelled` | Someone stopped it |
 | `interrupted` | A restart or crash cut it off |
-| `timeout`, `pending` | Only routines and external jobs: too slow; needs a look |
-| `unknown` | An external job that did not report a result |
+| `timeout`, `pending` | Not for AI tasks: too slow; needs a look |
+| `unknown` | An external job that did not report a result, or a private job whose engine stopped |
 
 `failed`, `interrupted` and `timeout` **need attention** until you check them or a later run of the
 same schedule ends well. Runs from before this history existed have a time but no result.
