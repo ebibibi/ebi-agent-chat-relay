@@ -18,8 +18,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 52 | 62 | 48 |
-| ❌ gap | 11 | 1 | 14 |
+| ✅ works | 52 | 63 | 48 |
+| ❌ gap | 12 | 1 | 15 |
 | ➖ n/a | 0 | 0 | 1 |
 
 **Discord only** (0): .
