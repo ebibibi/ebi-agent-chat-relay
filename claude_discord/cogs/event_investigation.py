@@ -60,6 +60,8 @@ class Investigation:
         discord_mention: Prefix for the notice on Discord only (e.g. an owner
             mention), which would show as raw markup elsewhere.
         defaults: Values used when the event does not carry them.
+        prompts: Prompt templates that replace ``prompt`` for events of one
+            ``CoreEvent.source``, when what to look at depends on who raised it.
     """
 
     kind: str
@@ -68,6 +70,7 @@ class Investigation:
     notice: str = ""
     discord_mention: str = ""
     defaults: Mapping[str, str] = field(default_factory=dict)
+    prompts: Mapping[str, str] = field(default_factory=dict)
 
 
 class _Values(dict[str, Any]):
@@ -221,7 +224,9 @@ class EventInvestigationCog(commands.Cog):
                 thread=thread,
                 surface=surface,
                 runner=runner,
-                prompt=_render(investigation.prompt, values),
+                prompt=_render(
+                    investigation.prompts.get(event.source, investigation.prompt), values
+                ),
                 session_id=None,
                 repo=getattr(self.components, "session_repo", None),
                 registry=getattr(self.bot, "session_registry", None),

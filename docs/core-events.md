@@ -80,7 +80,8 @@ docs-sync pull request.
 `EventInvestigationCog` starts an agent run for each configured kind. An
 `Investigation` (kind, title, prompt, opening notice) is server-side; the event only fills
 in `{text}`, `{name}` and the keys of `data`, and missing values read `unknown`. Values are
-inserted once and never read as a template. The same event is not investigated twice at
+inserted once and never read as a template. `prompts` can give events of one source (`api`,
+`discord`, `private-jobs`, ...) a prompt of their own. The same event is not investigated twice at
 the same time. A consumer adds kinds with `register_investigation(bot, runner, components,
 Investigation(...))`; the ebibot examples register `alert` and `job.failed` and keep
 their Discord channel watchers as one more way to raise them:
