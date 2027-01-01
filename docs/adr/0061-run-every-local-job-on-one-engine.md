@@ -42,7 +42,7 @@ others and is no longer how this project expects to be run.
   relay's database. A missing or empty directory means no private jobs.
 - A command is an argument list started without a shell. Someone who wants a shell writes
   `["bash", "-c", "..."]`.
-- The Console and the HTTP API may list, pause, resume, run and read a job by its ID. They never
+- The Console and the HTTP API may list, pause, resume, run, stop and read a job by its ID. They never
   accept a command, path, environment value or schedule for one.
 - A file or directory that another user can write to is refused.
 - An invalid file is reported in the Console and leaves the last valid version of its jobs in
@@ -58,6 +58,8 @@ retries = 1
 notify_on = "failure"            # or "all"
 concurrency_group = "reports"    # one at a time within a group
 group = "Reports"                # heading in the list
+enabled = true                   # only the first state; afterwards pause and resume decide
+pass_env = ["REPORT_WEBHOOK"]    # names only: relay settings this job may see
 
 [[jobs.nightly_report.schedules]]
 id = "nightly"
@@ -67,10 +69,12 @@ every_days = 3                   # optional: at least this many days since the l
 from = 2027-01-01                # optional, inclusive
 until = 2027-12-31               # optional, inclusive
 jitter_minutes = 10              # optional, random delay
+max_delay_minutes = 60           # optional: later than this, record it as skipped
 on_startup = false
 ```
 
-A job may have several schedules. Clock times use the machine's time zone, as in `schedule_rules`.
+Relay credentials are not passed to a job unless its file names them. A job may have several
+schedules. Clock times use the machine's time zone, as in `schedule_rules`.
 
 ### Long jobs must survive a Console update
 
@@ -82,6 +86,11 @@ hosted in two ways, with the same code, files, database and Console screen:
 - **In a process of its own** (`ccdb jobs serve`): recommended for long jobs. Restarting the Console
   does not touch it. The Console reads and controls it.
 
+Standard jobs are functions of the running Console and stay in it; the separate process owns the
+private jobs. `CCDB_JOBS_HOST` says which host is meant to own them, because a lock alone cannot
+tell an owner that is restarting from one that is gone. Asked to stop, the process starts nothing
+new and lets running jobs finish, up to a limit.
+
 An exclusive lock decides the owner. A second host does not run anything and says who does. There is
 never a moment in which both dispatch.
 
@@ -92,7 +101,10 @@ never a moment in which both dispatch.
 - Output goes to a private log file per run, with a size and age limit. The Console shows its end
   to the signed-in owner. Notifications carry the job's name and status, never its output.
 - A timeout or cancellation ends the whole process group.
-- A time missed while the engine was off runs once, not once per missed time.
+- A time missed while the engine was off runs once, not once per missed time. That suits a backup
+  and not a reminder, so a schedule can set `max_delay_minutes`.
+- `ccdb jobs status --json` says what is running, for anything that must not interrupt it, such as
+  a script that restarts the machine.
 - The engine writes a heartbeat. `ccdb jobs health` exits non-zero when it is stale, so something
   *outside* the engine can notice that it stopped. The Console shows the same state.
 
