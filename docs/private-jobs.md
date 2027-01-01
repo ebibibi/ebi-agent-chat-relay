@@ -23,8 +23,8 @@ it is [ADR-0061](adr/0061-run-every-local-job-on-one-engine.md).
 
 3. Run `ccdb jobs check`. It validates the files and prints the next runs, without running anything.
 
-A running Console picks the file up within seconds. `GET /console/api/schedules` lists the job with
-your other [schedules](schedules.md).
+A running Console picks the file up within seconds and lists the job under
+[**🗓 Schedules**](schedules.md#private-jobs-on-the-screen).
 
 ## Settings of a job
 

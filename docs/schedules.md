@@ -64,6 +64,23 @@ new date.
 - **AI for external jobs, and check details** at the bottom opens the
   [per-job AI choice](console.md#automation-ai) and the settings of the built-in checks.
 
+### Private jobs on the screen
+
+They appear as soon as there is a [job file](private-jobs.md). Without one, the screen does not mention
+them.
+
+- They are listed by their `group`. Each heading counts what failed last time, what is running and what
+  is paused, so a folded group does not hide a failure. Inside, failed jobs come first.
+- **Run once now**, **Pause** and **Resume** work as above. **Stop this run** ends the run and
+  everything it started, after a question.
+- **Show log** opens the end of the run's output, and follows it while the job runs.
+- When more than five jobs need a look, the latest five are at the top, with the rest one press away.
+- The screen says what runs the jobs: the Console, or `ccdb jobs serve`. If that has stopped, or a file
+  has a mistake, it says so at the top, with the file's name.
+
+Nothing here adds a job or changes what one does. That is only possible in the files. Mistakes in a file
+are described in English, in the words of `ccdb jobs check`.
+
 ### Standard jobs
 
 These come with the Console and use no AI. Everyone has the same list.

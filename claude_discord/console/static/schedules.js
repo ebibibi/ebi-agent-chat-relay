@@ -1,7 +1,7 @@
 // 🗓 Schedules (#2751): everything that runs by itself. What needs a look, what runs next, every
-// schedule, and the results of all of them, newest first. AI tasks, built-in routines and an
-// external scheduler's jobs come from /schedules in one shape, so nobody has to know which is
-// which. The form is scheduleform.js. Loaded before app.js, which asks nav(), title(), active()
+// schedule, and the results of all of them, newest first. AI tasks, built-in routines, private
+// jobs and an external scheduler's jobs come from /schedules in one shape, so nobody has to know
+// which is which. The form is scheduleform.js, private jobs are schedulecommands.js. Loaded before app.js, which asks nav(), title(), active()
 // and paint(). Times are shown in the relay's time zone: that is the clock schedules follow.
 "use strict";
 
@@ -19,21 +19,22 @@ window.ConsoleSchedules = (() => {
     next: "次に動くもの", nothing_next: "これから動く予定はありません。",
     repeating: "くり返しの予定", once: "1回だけの予定", finished: (n) => `終わった1回だけの予定（${n}件）`,
     routines: "管理者が追加した処理（AIを使いません）", jobs: "外部スケジューラのジョブ（見るだけ）",
-    results: "実行の結果", all: "すべて", only_ai: "AIの予定", only_jobs: "外部ジョブ", only_failed: "失敗だけ", only_one: (n) => `「${n}」だけ表示中`, show_all: "すべて表示",
+    results: "実行の結果", all: "すべて", only_ai: "AIの予定", only_jobs: "外部ジョブ", only_commands: "専用ジョブ", rest: (n) => `残り${n}件も表示`, only_failed: "失敗だけ", only_one: (n) => `「${n}」だけ表示中`, show_all: "すべて表示",
     no_results: "まだ結果はありません。予定が動くと、ここに並びます。", no_failures: "失敗はありません。", more: "もっと見る",
     welcome: "決まった時刻に、AIへ仕事を頼めます", lead: "結果は会話として残るので、読んで続きを頼めます。ひな形を選ぶと、内容を直してから作れます。会話の中で「毎朝9時にやって」と頼んでも作れます。",
     run: "今すぐ1回", pause: "停止", resume: "再開", edit: "編集", history: "結果を見る", new_date: "日時を選び直す",
     paused: "停止中", running: "実行中", next_at: (t) => `次回 ${t}`, last: "前回", never: "まだ実行なし", unknown_next: "次回は不明", unknown_last: "前回は不明",
-    started: "実行を始めました", saved: "保存しました", removed: "削除しました", manual: "手動", attempt: (n) => `試行${n}回目`,
+    started: "実行を始めました", saved: "保存しました", removed: "削除しました", manual: "手動", startup: "起動時", attempt: (n) => `試行${n}回目`,
     continues: (t) => `「${t}」の続き`, conversation: "会話", took: (d) => `所要 ${d}`,
     daily: (t) => `毎日 ${t}`, weekdays: (t) => `平日 ${t}`, weekly: (d, t) => `毎週 ${d} ${t}`, hours: (n) => `${n}時間ごと`,
     minutes: (n) => `${n}分ごと`, seconds: (n) => `${n}秒ごと`, days_at: (n, t) => `${n}日ごと ${t}`, once_at: (t) => `1回だけ ${t}`, choose: "日時を選ぶ", by_job: "予定は外部で管理",
     today: "今日", tomorrow: "明日", yesterday: "昨日", days: { mon: "月", tue: "火", wed: "水", thu: "木", fri: "金", sat: "土", sun: "日" }, day_sep: "・",
-    s: { running: "実行中", success: "完了", waiting: "返事待ち", failed: "失敗", cancelled: "取り消し", interrupted: "中断", timeout: "時間切れ", pending: "要確認", unknown: "結果不明" },
+    s: { running: "実行中", success: "完了", waiting: "返事待ち", failed: "失敗", cancelled: "取り消し", interrupted: "中断", timeout: "時間切れ", pending: "要確認", skipped: "見送り", unknown: "結果不明" },
     interrupted: "Consoleの再起動などで途中で止まりました。", pending: "目標画面や記録を確認してください。",
     problems: { "The external scheduler's job list could not be read.": "外部スケジューラのジョブ一覧を読めませんでした。",
       "Another Console process runs the built-in routines.": "内蔵の点検は、別のConsoleが動かしています。",
-      "The built-in routines could not be read.": "内蔵の点検を読めませんでした。" },
+      "The built-in routines could not be read.": "内蔵の点検を読めませんでした。",
+      "The private jobs could not be read.": "専用ジョブを読めませんでした。" },
     routine: { "goal-check": "目標と作業の整合性チェック", "workspace-delivery": "ノートの取り込み", "note-filing": "ノートの取り込み" },
     standard: "標準ジョブ（Consoleに付属・AIを使いません）", enable: "有効にする", refused: "いまは有効にできません。表示を更新しました。",
     about: { "goal-check": "達成した目標に残っている作業や、記録の食い違いを調べます。",
@@ -68,17 +69,17 @@ window.ConsoleSchedules = (() => {
     next: "Next", nothing_next: "Nothing is due to run.",
     repeating: "Repeating", once: "One time", finished: (n) => `Finished one-time work (${n})`,
     routines: "Added by the administrator (no AI)", jobs: "Jobs of the external scheduler (read only)",
-    results: "Results", all: "All", only_ai: "AI schedules", only_jobs: "External jobs", only_failed: "Failures only", only_one: (n) => `Only “${n}”`, show_all: "Show all",
+    results: "Results", all: "All", only_ai: "AI schedules", only_jobs: "External jobs", only_commands: "Private jobs", rest: (n) => `Show ${n} more`, only_failed: "Failures only", only_one: (n) => `Only “${n}”`, show_all: "Show all",
     no_results: "No results yet. They appear here once a schedule has run.", no_failures: "No failures.", more: "Show more",
     welcome: "Give the AI work at set times", lead: "Each result is a conversation: read it and ask for more. Pick a template and change it before you create it. You can also ask in any conversation: “do this every morning at 9”.",
     run: "Run once now", pause: "Pause", resume: "Resume", edit: "Edit", history: "Results", new_date: "Choose a new date",
     paused: "Paused", running: "Running", next_at: (t) => `Next ${t}`, last: "Last", never: "Not run yet", unknown_next: "Next run unknown", unknown_last: "Last run unknown",
-    started: "Started", saved: "Saved", removed: "Deleted", manual: "by hand", attempt: (n) => `attempt ${n}`,
+    started: "Started", saved: "Saved", removed: "Deleted", manual: "by hand", startup: "at engine start", attempt: (n) => `attempt ${n}`,
     continues: (t) => `Continues “${t}”`, conversation: "conversation", took: (d) => `took ${d}`,
     daily: (t) => `Every day at ${t}`, weekdays: (t) => `Weekdays at ${t}`, weekly: (d, t) => `Every ${d} at ${t}`, hours: (n) => n === 1 ? "Every hour" : `Every ${n} hours`,
     minutes: (n) => `Every ${n} min`, seconds: (n) => `Every ${n} s`, days_at: (n, t) => `Every ${n} days at ${t}`, once_at: (t) => `Once, ${t}`, choose: "you choose when", by_job: "Timed by its own scheduler",
     today: "today", tomorrow: "tomorrow", yesterday: "yesterday", days: { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" }, day_sep: ", ",
-    s: { running: "Running", success: "Finished", waiting: "Waiting for you", failed: "Failed", cancelled: "Cancelled", interrupted: "Cut off", timeout: "Timed out", pending: "Needs a look", unknown: "Result unknown" },
+    s: { running: "Running", success: "Finished", waiting: "Waiting for you", failed: "Failed", cancelled: "Cancelled", interrupted: "Cut off", timeout: "Timed out", pending: "Needs a look", skipped: "Skipped", unknown: "Result unknown" },
     interrupted: "A restart or crash stopped it partway.", pending: "Check Goals or the records.",
     problems: {}, routine: {},
     standard: "Standard jobs (come with the Console, no AI)", enable: "Switch on", refused: "It cannot be switched on right now. The screen is up to date again.",
@@ -107,11 +108,13 @@ window.ConsoleSchedules = (() => {
   };
   const L = () => ja() ? JA : EN;
   const NOT_USABLE = "This job cannot be used here at the moment."; // routines.py
-  const ICON = { running: "⚙️", success: "✅", waiting: "❓", failed: "⚠️", cancelled: "⏹", interrupted: "⚠️", timeout: "⚠️", pending: "👀", unknown: "❔" };
+  const ICON = { running: "⚙️", success: "✅", waiting: "❓", failed: "⚠️", cancelled: "⏹", interrupted: "⚠️", timeout: "⚠️", pending: "👀", skipped: "⏭️", unknown: "❔" };
   const BAD = new Set(["failed", "interrupted", "timeout"]);
+  const commands = window.ConsoleScheduleCommands;
 
   let data = null, error = "", attention = 0;
   let runs = [], next = null, only = "", kind = "", failed = false; // only: one schedule, kind: one source
+  let allBad = false; // show every failure, not only the latest
   let box = null, drawn = "", timer = 0, badgeTimer = 0, asked = 0;
   const busy = new Set(); // schedules an action of this browser is under way for
   const folds = new Map(); // which groups this person opened or closed
@@ -160,7 +163,7 @@ window.ConsoleSchedules = (() => {
     if (!/^wakeup-thread-\d+$/.test(row.name)) return row.name;
     return L().continues(threadTitle(row.item_id) || L().conversation);
   }
-  const reason = (run) => run.error || (run.status === "interrupted" ? L().interrupted : run.status === "pending" ? L().pending : "");
+  const reason = (run) => (commands.is(run) ? commands.said(run.error) : run.error) || (run.status === "interrupted" ? L().interrupted : run.status === "pending" ? L().pending : "");
 
   // -- loading ---------------------------------------------------------------------------------
   const query = (before) => {
@@ -196,7 +199,7 @@ window.ConsoleSchedules = (() => {
   function schedule() {
     clearTimeout(timer);
     if (!active()) return;
-    const working = data?.schedules?.some((row) => row.running);
+    const working = data?.schedules?.some((row) => row.running || row.waiting);
     timer = setTimeout(() => document.hidden ? schedule() : load(), working ? BUSY_MS : IDLE_MS);
   }
   async function more() {
@@ -227,18 +230,24 @@ window.ConsoleSchedules = (() => {
     if (busy.has(key)) return;
     busy.add(key); paint();
     try { await api(path, options); if (done) toast(done); }
-    catch (err) { toast(err.message === NOT_USABLE ? L().refused : err.message); }
+    catch (err) { toast(err.message === NOT_USABLE ? L().refused : commands.said(err.message)); }
     busy.delete(key);
     await load();
   }
   function runNow(key) {
     const [source, ident] = split(key);
+    if (source === "command") return act(key, commands.path(ident, "run"), { method: "POST", body: {} }, commands.words().asked);
     const path = source === "task" ? `/schedules/${ident}/run` : `/automation/routines/${encodeURIComponent(ident)}/run`;
     return act(key, path, { method: "POST", body: {} }, L().started);
   }
   function enable(row, on) {
+    if (commands.is(row)) return act(row.key, commands.path(row.id), { method: "PATCH", body: { enabled: on } });
     if (row.source === "task") return act(row.key, `/schedules/${row.id}`, { method: "PATCH", body: { enabled: on } });
     return act(row.key, `/automation/routines/${encodeURIComponent(row.id)}`, { method: "PUT", body: { enabled: on } });
+  }
+  function stop(row) {
+    const t = commands.words();
+    if (confirm(t.sure(nameOf(row)))) act(row.key, commands.path(row.id, "stop"), { method: "POST", body: {} }, t.stopping);
   }
   const split = (key) => [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
   const toResults = () => $("sch-h-results").scrollIntoView({ block: "start" });
@@ -257,25 +266,33 @@ window.ConsoleSchedules = (() => {
     h("span", { "aria-hidden": "true", text: `${ICON[status] || "❔"} ` }), L().s[status] || L().s.unknown);
   const openButton = (k, run) => run?.item_id
     ? button(k, L().open, () => openItem(run.item_id), { "aria-label": `${L().open}: ${nameOf(run)}` }) : null;
+  // A job's latest result does not say whether its log is still there; the log itself does.
+  const logButton = (k, run) => !run || !commands.is(run) || run.status === "skipped" ? null
+    : button(k, commands.words().log, () => commands.openLog(run, nameOf(run), { statusChip, stamp }, () =>
+      [...runs, ...(data?.schedules || []).map((row) => row.last_run)].findLast((one) => one && id(one) === id(run))), { "aria-label": `${commands.words().log}: ${nameOf(run)}` });
   const refOf = (rows, key) => rows.find((row) => row.key === key);
 
   function attentionPart(rows) {
     const bad = rows.filter((row) => row.attention);
     if (!bad.length) return null;
+    // After an outage hundreds of private jobs can fail at once. The rest of the screen stays in reach.
+    const few = !allBad && bad.length > BAD_SHOWN && rows.some(commands.is);
+    const shown = few ? bad.toSorted((a, b) => new Date(b.last_run.started_at) - new Date(a.last_run.started_at)).slice(0, BAD_SHOWN) : bad;
     return h("section", { class: "sch-part sch-attention", "aria-labelledby": "sch-h-attention" },
       h("h2", { id: "sch-h-attention", text: `⚠️ ${L().attention(bad.length)}` }),
-      h("ul", { class: "sch-list" }, bad.map((row) => h("li", { class: "sch-row" },
+      h("ul", { class: "sch-list" }, shown.map((row) => h("li", { class: "sch-row" },
         h("div", { class: "sch-main" }, h("strong", { text: nameOf(row) }),
           h("div", { class: "sch-line" }, statusChip(row.last_run.status), " ", stamp(row.last_run.started_at)),
           reason(row.last_run) ? h("p", { class: "sch-error", text: reason(row.last_run) }) : null),
-        h("div", { class: "sch-actions" }, openButton(`a-open-${row.key}`, row.last_run),
+        h("div", { class: "sch-actions" }, openButton(`a-open-${row.key}`, row.last_run), logButton(`a-log-${row.key}`, row.last_run),
           row.source === "job" ? null
-            : button(`a-run-${row.key}`, L().again, () => runNow(row.key), { wait: row.running || busy.has(row.key) }),
+            : button(`a-run-${row.key}`, L().again, () => runNow(row.key), { wait: row.running || row.waiting || busy.has(row.key) }),
           button(`a-ok-${row.key}`, L().checked, () => act(row.key, "/schedules/ack",
-            { method: "POST", body: { schedule: row.key, ref: row.last_run.ref } })))))));
+            { method: "POST", body: { schedule: row.key, ref: row.last_run.ref } })))))),
+      few ? button("a-rest", L().rest(bad.length - shown.length), () => { allBad = true; paint(); }) : null);
   }
 
-  const NEXT_SHOWN = 3, OFTEN_MS = 2 * 60 * 60 * 1000;
+  const BAD_SHOWN = 5, NEXT_SHOWN = 3, OFTEN_MS = 2 * 60 * 60 * 1000;
   // A job that checks something every five minutes is always the next one: it would hide the rest.
   const often = (row) => Boolean(row.last_run_at) && new Date(row.next_run_at) - new Date(row.last_run_at) <= OFTEN_MS;
   const isDue = (row) => row.state === "active" && Boolean(row.next_run_at);
@@ -322,31 +339,32 @@ window.ConsoleSchedules = (() => {
   const usable = (row) => !row.provider || row.provider.state === "ready";
 
   function scheduleRow(row) {
-    const t = L(), task = row.source === "task", name = nameOf(row), off = busy.has(row.key);
+    const t = L(), task = row.source === "task", command = commands.is(row), c = commands.words(), name = nameOf(row), off = busy.has(row.key);
     const labelled = (text) => ({ "aria-label": `${text}: ${name}`, wait: off });
-    const dueText = row.running ? `⚙️ ${t.running}` : row.state === "paused" ? `⏸ ${t.paused}`
-      : row.next_run_at ? t.next_at(when(row.next_run_at)) : row.state === "active" ? t.unknown_next : "";
+    const dueText = row.running ? `⚙️ ${t.running}` : row.waiting ? `⏳ ${c.waiting}` : row.state === "paused" ? `⏸ ${t.paused}`
+      : row.next_run_at ? t.next_at(when(row.next_run_at)) : row.state !== "active" ? "" : !command ? t.unknown_next : row.schedules?.length ? c.no_next : "";
     const over = row.state === "finished";
     const can = usable(row), offer = Boolean(row.provider) && row.state !== "active";
     const actions = row.source === "job" || (!can && offer) ? [] : [
-      !can || (offer && !row.last_run) ? null : button(`run-${row.key}`, t.run, () => runNow(row.key), { ...labelled(t.run), wait: off || row.running }),
-      over ? null : row.state === "active" ? button(`off-${row.key}`, t.pause, () => enable(row, false), labelled(t.pause))
+      command && row.running ? button(`stop-${row.key}`, c.stop, () => stop(row), labelled(c.stop))
+        : !can || (offer && !row.last_run) || (command && !commands.ready(data.command_engine)) ? null : button(`run-${row.key}`, t.run, () => runNow(row.key), { ...labelled(t.run), wait: off || row.running || row.waiting }),
+      over ? null : row.state === "active" ? button(`off-${row.key}`, command ? c.pause : t.pause, () => enable(row, false), labelled(command ? c.pause : t.pause))
         : button(`on-${row.key}`, offer ? t.enable : t.resume, () => row.once && row.rule.at && new Date(row.rule.at) <= new Date() ? edit(row) : enable(row, true), labelled(offer ? t.enable : t.resume)),
       task ? button(`edit-${row.key}`, over ? t.new_date : t.edit, () => edit(row), labelled(over ? t.new_date : t.edit)) : null];
     return h("li", { class: `sch-row${row.state === "active" ? "" : " off"}` },
       h("div", { class: "sch-main" }, h("strong", { text: name }), ...(row.standard ? standardAbout(row) : []),
-        !can && offer && !row.last_run ? null : h("div", { class: "sch-line" }, h("span", { text: rule(row.rule) }), dueText ? h("span", { class: row.running ? "sch-live" : "", text: dueText }) : null),
-        !can && offer && !row.last_run ? null : h("div", { class: "sch-line" }, lastLine(row), task && row.item_id && !/^wakeup-/.test(row.name) ? h("span", { class: "dim", text: t.continues(threadTitle(row.item_id) || t.conversation) }) : null)),
-      h("div", { class: "sch-actions" }, ...actions,
+        !can && offer && !row.last_run ? null : h("div", { class: "sch-line" }, h("span", { text: command ? commands.timing(row, rule) : rule(row.rule) }), dueText ? h("span", { class: row.running || row.waiting ? "sch-live" : "", text: dueText }) : null),
+        !can && offer && !row.last_run ? null : h("div", { class: "sch-line" }, lastLine(row), command && commands.skippedAt(row) ? h("span", { class: "dim" }, `⏭️ ${c.skipped_at} `, stamp(row.skipped_at)) : null, task && row.item_id && !/^wakeup-/.test(row.name) ? h("span", { class: "dim", text: t.continues(threadTitle(row.item_id) || t.conversation) }) : null)),
+      h("div", { class: "sch-actions" }, ...actions, logButton(`log-${row.key}`, row.last_run),
         row.last_run ? button(`hist-${row.key}`, t.history, () => { filter({ only: row.key, kind: "", failed: false }); toResults(); }, labelled(t.history)) : null));
   }
-  function group(key, title, rows, open) {
-    if (!rows.length) return null;
-    const fold = h("details", { class: "sch-group", open: folds.has(key) ? folds.get(key) : open },
-      h("summary", { "data-k": `fold-${key}` }, h("h3", { text: title })), h("ul", { class: "sch-list" }, rows.map(scheduleRow)));
-    fold.addEventListener("toggle", () => folds.set(key, fold.open));
-    return fold;
+  function fold(key, summary, content, open) {
+    const box = h("details", { class: "sch-group", open: folds.has(key) ? folds.get(key) : open }, h("summary", { "data-k": `fold-${key}` }, summary), content);
+    box.addEventListener("toggle", () => folds.set(key, box.open));
+    return box;
   }
+  const group = (key, title, rows, open) => rows.length
+    ? fold(key, h("h3", { text: title }), h("ul", { class: "sch-list" }, rows.map(scheduleRow)), open) : null;
   function schedulesPart(rows) {
     const t = L(), of = (source, test = () => true) => rows.filter((row) => row.source === source && test(row));
     const repeating = of("task", (row) => !row.once), once = of("task", (row) => row.once && row.state !== "finished");
@@ -354,6 +372,7 @@ window.ConsoleSchedules = (() => {
     return h("section", { class: "sch-part sch-schedules", "aria-label": t.title },
       group("repeating", `${t.repeating} (${repeating.length})`, repeating, true),
       group("once", `${t.once} (${once.length})`, once, once.length <= FOLD_OVER),
+      commands.part(of("command"), data.command_engine, { row: scheduleRow, fold }),
       group("jobs", `${t.jobs} (${jobs.length})`, jobs, jobs.length <= FOLD_OVER),
       group("standard", `${t.standard} (${standard.length})`, standard, true),
       group("routines", `${t.routines} (${routines.length})`, routines, routines.some((row) => row.state === "active" || row.last_run)),
@@ -366,9 +385,9 @@ window.ConsoleSchedules = (() => {
       h("div", { class: "sch-line" }, statusChip(run.status), h("strong", { text: nameOf(run) })),
       h("div", { class: "sch-line dim" }, stamp(run.started_at),
         run.duration_seconds === null || run.duration_seconds === undefined ? null : h("span", { text: t.took(took(run.duration_seconds)) }),
-        run.trigger === "manual" ? h("span", { text: t.manual }) : null, run.attempt > 1 ? h("span", { text: t.attempt(run.attempt) }) : null),
+        run.trigger === "manual" ? h("span", { text: t.manual }) : run.trigger === "startup" ? h("span", { text: t.startup }) : null, run.attempt > 1 ? h("span", { text: t.attempt(run.attempt) }) : null),
       why ? h("p", { class: BAD.has(run.status) ? "sch-error" : "sch-said", text: why }) : said ? h("p", { class: "sch-said", text: said }) : null),
-    h("div", { class: "sch-actions" }, openButton(`r-open-${id(run)}`, run)));
+    h("div", { class: "sch-actions" }, openButton(`r-open-${id(run)}`, run), run.has_log ? logButton(`r-log-${id(run)}`, run) : null));
   }
   function resultsPart(rows) {
     const t = L(), chip = (k, text, on, change) => h("button", { type: "button", class: `chip${on ? " on" : ""}`, "data-k": k,
@@ -376,7 +395,9 @@ window.ConsoleSchedules = (() => {
     const chosen = only && refOf(rows, only);
     // Frequent external jobs bury the AI's answers. Without such jobs there is nothing to tell apart.
     const kindChip = (k, text, source) => chip(k, text, kind === source, { kind: kind === source ? "" : source, only: "" });
-    const kinds = rows.some((row) => row.source === "job") ? [kindChip("f-ai", t.only_ai, "task"), kindChip("f-jobs", t.only_jobs, "job")] : [];
+    const has = (source) => rows.some((row) => row.source === source);
+    const kinds = has("job") || has("command") ? [kindChip("f-ai", t.only_ai, "task"), has("command") ? kindChip("f-commands", t.only_commands, "command") : null,
+      has("job") ? kindChip("f-jobs", t.only_jobs, "job") : null] : [];
     return h("section", { class: "sch-part sch-results", "aria-labelledby": "sch-h-results" }, h("h2", { id: "sch-h-results", text: t.results }),
       h("div", { class: "sch-filter" }, chip("f-all", t.all, !failed && !kind, { failed: false, kind: "" }), ...kinds,
         chip("f-bad", t.only_failed, failed, { failed: !failed }),
@@ -405,11 +426,12 @@ window.ConsoleSchedules = (() => {
         runs.length ? button("down", t.down, toResults, { class: "btn sch-down" }) : null),
       error ? h("p", { class: "sch-problem" }, t.failed_load, " ", error) : null,
       data.available ? null : h("p", { class: "sch-problem", text: t.unavailable }),
-      ...(data.problems || []).map((text) => h("p", { class: "sch-problem", text: t.problems[text] || text })),
+      ...commands.notices(data.command_engine, { stamp, fold }),
+      ...commands.others(data.problems || [], data.command_engine).map((text) => h("p", { class: "sch-problem", text: t.problems[text] || text })),
       elsewhere ? h("p", { class: "dim", text: t.zone(data.zone.name) }) : null,
       attentionPart(rows),
       none && data.available ? welcome() : null,
-      h("div", { class: "sch-columns" }, h("div", {}, none && !rows.some((row) => row.source === "job" && isDue(row)) ? null : nextPart(rows), schedulesPart(rows)), resultsPart(rows)),
+      h("div", { class: "sch-columns" }, h("div", {}, none && !rows.some((row) => ["job", "command"].includes(row.source) && isDue(row)) ? null : nextPart(rows), schedulesPart(rows)), resultsPart(rows)),
       window.ConsoleAutomation ? button("ai", t.ai, (e) => { e.stopPropagation(); window.ConsoleAutomation.show(); }, { class: "btn nav-automation" }) : null,
     ].filter(Boolean);
   }
@@ -427,7 +449,7 @@ window.ConsoleSchedules = (() => {
     if (box.hidden) { box.hidden = false; drawn = ""; load(); }
     // Minutes pass without news: "tomorrow" becomes "today" on the next refresh.
     const titles = (data?.schedules || []).map((row) => threadTitle(row.item_id));
-    const sig = JSON.stringify([data && { ...data, now: 0 }, error, runs, next, only, kind, failed, [...busy], titles, document.documentElement.lang, new Date().toDateString()]);
+    const sig = JSON.stringify([data && { ...data, now: 0 }, error, runs, next, only, kind, failed, allBad, [...busy], titles, document.documentElement.lang, new Date().toDateString()]);
     if (sig === drawn) return;
     drawn = sig;
     const focused = box.contains(document.activeElement) && document.activeElement.dataset.k;

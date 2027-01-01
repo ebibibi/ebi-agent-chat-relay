@@ -40,6 +40,17 @@
 .sch-group { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); margin-bottom: 12px; padding: 0 12px; }
 .sch-group > summary { cursor: pointer; padding: 10px 0; min-height: 36px; }
 .sch-group > .sch-list { border-top: 1px solid var(--line); }
+.sch-commands { margin-bottom: 12px; }
+.sch-commands > .sch-about { margin-bottom: 8px; }
+.page-schedules h4 { display: inline; font-size: 14px; margin: 0; }
+.sch-mark { display: inline-block; margin-left: 12px; font-size: 13px; color: var(--dim); }
+.sch-mark.failed { color: var(--err); }
+.sch-mark.running { color: var(--accent); }
+.sch-files { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
+.sch-engine .sch-group { margin: 0; padding: 0; border: 0; background: none; }
+.sch-log-dialog { width: min(900px, 95vw); }
+.sch-log-dialog h2 { margin: 0 0 8px; font-size: 17px; overflow-wrap: anywhere; }
+.sch-log { box-sizing: border-box; max-height: 60vh; overflow: auto; margin: 8px 0 12px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sch-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
 .sch-filter .chip { min-height: 30px; padding: 2px 14px; }
 .sch-only { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }

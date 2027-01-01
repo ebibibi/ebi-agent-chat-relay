@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Private jobs on 🗓 Schedules**: your own commands are listed by group, with failures, running and
+  paused jobs counted in each heading. Pause, resume, run or stop one, and read the log of a run while
+  it goes on. A broken job file or a stopped engine is explained at the top. What a job runs is still
+  decided only by your files (#2853).
 - **Standard jobs on the Schedules screen**: the jobs that come with the Console have a group of
   their own. **File notes** is listed for everybody. With a version of Ebi Workspace that supports
   it, switch it on right there, without environment variables or a restart; without one, the screen
