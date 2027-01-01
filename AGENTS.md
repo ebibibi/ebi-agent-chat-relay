@@ -269,6 +269,7 @@ claude_discord/          # Installable Python package
   cog_loader.py          # Dynamic custom Cog loader (CUSTOM_COGS_DIR / --cogs-dir)
   bot.py                 # Discord Bot class
   protocols.py           # Shared protocols (DrainAware)
+  jobs/                  # Private command jobs (ADR-0061): files, timing, process, engine, `ccdb jobs`
   core_events.py         # Core events (ADR-0040): the bus triggers/upgrades are raised on
   frontend.py            # DiscordFrontend — resolve/create a conversation by key
   stores.py              # build_session_stores() — every repo, no frontend
