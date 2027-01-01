@@ -183,6 +183,8 @@ async def status(store: JobStore, now: float | None = None) -> dict[str, Any]:
         "state": STATE_RUNNING if alive else STATE_STOPPED,
         "host": owner["host"] if owner else None,
         "since": owner["since"] if owner and alive else None,
+        # Asked to stop: it starts nothing more and waits for what runs.
+        "stopping": bool(alive and owner and owner.get("stopping")),
         "beat": beat or None,
         "problems": await store.meta("problems") or [],
     }

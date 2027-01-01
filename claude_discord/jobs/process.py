@@ -35,9 +35,10 @@ class Outcome:
     error: str | None = None
 
 
-def environment(mark: str) -> dict[str, str]:
-    """The engine's environment without the relay's own credentials."""
-    return {**strip_transport_credentials(os.environ), RUN_MARK: mark}
+def environment(mark: str, allowed: Sequence[str] = ()) -> dict[str, str]:
+    """The engine's environment without the relay's own settings, except the *allowed* ones."""
+    chosen = {name: os.environ[name] for name in allowed if name in os.environ}
+    return {**strip_transport_credentials(os.environ), **chosen, RUN_MARK: mark}
 
 
 async def _spawn(

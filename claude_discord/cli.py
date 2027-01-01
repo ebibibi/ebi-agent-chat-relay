@@ -7,7 +7,7 @@ Usage:
                  — record past human messages for the attention estimate
     ccdb attention-backfill-console --since YYYY-MM-DD
                  — the same for Ebi AI Console conversations
-    ccdb jobs serve | health | check
+    ccdb jobs serve | status | health | check
                  — run private command jobs outside the Console, or look after them
     ccdb         — show help
 

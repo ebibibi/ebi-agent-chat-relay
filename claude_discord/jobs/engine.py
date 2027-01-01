@@ -14,7 +14,8 @@ import random
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from contextlib import suppress
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -55,6 +56,22 @@ class _Active:
     run_id: int
     #: Why it is being ended, when it is.
     stopping: str | None = None
+
+
+@dataclass
+class _Look:
+    """What the clock says about one job."""
+
+    plan: dict[str, Any]
+    #: Since when a run is due; ``None`` when none is.
+    due: float | None = None
+    #: The latest useful start of that run and of its retries.
+    deadline: float | None = None
+    skipped: list[str] = field(default_factory=list)
+
+
+def _minutes(schedule: timing.Schedule) -> str:
+    return f"Not run: more than {schedule.max_delay_minutes} minutes late."
 
 
 def view_of(spec: JobSpec) -> dict[str, Any]:
@@ -137,6 +154,25 @@ class JobEngine:
             ended = min(max(beat, run["started_at"]), now)
             await self.store.finish(run["id"], INTERRUPTED, now=ended, error=_LOST)
 
+    async def drain(self, seconds: float, hurry: asyncio.Event) -> None:
+        """Start nothing more and let what runs finish, for *seconds* or until *hurry*.
+
+        Stopping a job by its ID still works. What is left afterwards :meth:`close` interrupts.
+        """
+        self._closing = True
+        owner = await self.store.meta("owner") or {}
+        await self.store.set_meta("owner", {**owner, "stopping": True})
+        loop = asyncio.get_running_loop()
+        end = loop.time() + seconds
+        while self.active and not hurry.is_set() and loop.time() < end:
+            try:
+                await self._requests()
+                await self.beat(time.time())
+            except Exception:
+                logger.exception("jobs: the engine could not do its round while stopping")
+            with suppress(TimeoutError):
+                await asyncio.wait_for(hurry.wait(), min(1, max(end - loop.time(), 0)))
+
     async def close(self) -> None:
         """End every run and record it as interrupted."""
         self._closing = True
@@ -201,6 +237,7 @@ class JobEngine:
             {job_id: view_of(spec) for job_id, spec in loaded.jobs.items()},
             loaded.texts,
             problems,
+            paused=[job_id for job_id, spec in loaded.jobs.items() if not spec.enabled],
         )
         self.specs, self._texts = loaded.jobs, loaded.texts
         for problem in loaded.problems:
@@ -221,26 +258,35 @@ class JobEngine:
 
     def _plan(
         self, spec: JobSpec, state: dict[str, Any], now: float, *, used: bool = False
-    ) -> tuple[dict[str, Any], bool]:
+    ) -> _Look:
         """The next run per schedule and whether one is due. *used* starts it: plan beyond it."""
-        plan, ready = {}, False
+        look, limits = _Look({}), []
         for schedule in spec.schedules:
             entry = state["plan"].get(schedule.id)
             if entry is None or entry["rule"] != schedule.fingerprint:
                 entry = self._planned(schedule, now, state["last_success"])
             elif entry["due"] is not None and entry["due"] <= now:
                 today = datetime.fromtimestamp(now).date()
-                late = timing.expired(schedule, entry["due"], now)
+                over = timing.expired(schedule, entry["due"], now)
+                limit = timing.deadline(schedule, entry["due"])
+                late = limit is not None and now > limit
                 # Asked again now: a run by hand may have succeeded since this was planned.
                 soon = schedule.every_days is not None and not timing.allowed_on(
                     _only_count(schedule), today, state["last_success"]
                 )
-                if used or late or soon:
+                if used or over or late or soon:
+                    if not used and not soon:
+                        look.skipped.append(
+                            "Not run: its last day is over." if over else _minutes(schedule)
+                        )
                     entry = self._planned(schedule, now, state["last_success"])
                 else:
-                    ready = True
-            plan[schedule.id] = entry
-        return plan, ready
+                    look.due = min(look.due or entry["due"], entry["due"])
+                    limits.append(limit)
+            look.plan[schedule.id] = entry
+        if limits and None not in limits:
+            look.deadline = max(limits)
+        return look
 
     # -- one look at the clock -----------------------------------------------------------------
     async def tick(self, now: float) -> None:
@@ -255,6 +301,7 @@ class JobEngine:
         states = await self.store.states()
         asked = await self._requests()
         ready: list[tuple[float, str, str, int]] = []
+        limits: dict[str, float | None] = {}
         for job_id, spec in self.specs.items():
             state = states.get(job_id)
             if state is None:
@@ -265,24 +312,33 @@ class JobEngine:
             if not state["enabled"]:
                 self._starting.discard(job_id)
                 continue
-            plan, due = self._plan(spec, state, now)
+            look = self._plan(spec, state, now)
+            limits[job_id], skipped = look.deadline, look.skipped
             if job_id in self._starting and job_id not in self.active:
                 ready.append((0.0, job_id, CAUSE_STARTUP, 1))
             elif job_id in self.active:
                 # A time that passes during the job's own run is skipped, not queued.
-                if due:
-                    plan, _ = self._plan(spec, state, now, used=True)
-            elif due:
-                since = min(e["due"] for e in plan.values() if e["due"] is not None)
-                ready.append((since, job_id, CAUSE_SCHEDULE, 1))
+                if look.due is not None:
+                    look = self._plan(spec, state, now, used=True)
+            elif look.due is not None:
+                ready.append((look.due, job_id, CAUSE_SCHEDULE, 1))
             elif state["retry_at"] is not None and state["retry_at"] <= now:
-                ready.append((state["retry_at"], job_id, CAUSE_RETRY, state["attempt"]))
-            if plan != state["plan"]:
-                await self.store.set_plan(job_id, plan)
-                state["plan"] = plan
+                limits[job_id] = state["deadline"]
+                if state["deadline"] is not None and now > state["deadline"]:
+                    await self.store.skip_retry(
+                        job_id, spec.name, "Not tried again: too late.", now
+                    )
+                else:
+                    ready.append((state["retry_at"], job_id, CAUSE_RETRY, state["attempt"]))
+            if look.plan != state["plan"]:
+                await self.store.set_plan(
+                    job_id, look.plan, name=spec.name, skipped=skipped, now=now
+                )
+                state["plan"] = look.plan
         # The longest waiting first, so nobody starves in a concurrency group.
         for _, job_id, cause, attempt in sorted(ready):
-            await self._begin(self.specs[job_id], states[job_id], cause, attempt, now)
+            limit = limits.get(job_id) if cause in (CAUSE_SCHEDULE, CAUSE_RETRY) else None
+            await self._begin(self.specs[job_id], states[job_id], cause, attempt, now, limit)
 
     async def _requests(self) -> set[str]:
         asked = set()
@@ -299,13 +355,19 @@ class JobEngine:
         return asked
 
     async def _begin(
-        self, spec: JobSpec, state: dict[str, Any], cause: str, attempt: int, now: float
+        self,
+        spec: JobSpec,
+        state: dict[str, Any],
+        cause: str,
+        attempt: int,
+        now: float,
+        deadline: float | None,
     ) -> None:
         busy = {active.group for active in self.active.values() if active.group is not None}
         if self._closing or spec.id in self.active or spec.concurrency_group in busy:
             return
         by_hand = cause == CAUSE_HAND
-        plan = None if by_hand else self._plan(spec, state, now, used=True)[0]
+        plan = None if by_hand else self._plan(spec, state, now, used=True).plan
         run_id = await self.store.begin(
             spec.id, spec.name, cause, attempt=attempt, now=now, plan=plan, by_hand=by_hand
         )
@@ -314,17 +376,22 @@ class JobEngine:
             return
         # A job run by hand while it is paused gets one attempt, like a paused routine.
         retries = spec.retries if state["enabled"] else 0
-        task = asyncio.create_task(self._run(spec, run_id, attempt, retries))
+        for name in spec.pass_env:
+            if name not in os.environ:
+                logger.warning("jobs: %s: pass_env names %s, which is not set", spec.id, name)
+        task = asyncio.create_task(self._run(spec, run_id, attempt, retries, deadline))
         self.active[spec.id] = _Active(task, spec.concurrency_group, run_id)
 
-    async def _run(self, spec: JobSpec, run_id: int, attempt: int, retries: int) -> None:
+    async def _run(
+        self, spec: JobSpec, run_id: int, attempt: int, retries: int, deadline: float | None
+    ) -> None:
         finish = partial(self.store.finish, run_id, notify_all=spec.notify_on == NOTIFY_ALL)
         try:
             try:
                 outcome = await process.execute(
                     spec.command,
                     cwd=spec.working_dir,
-                    env=process.environment(self._run_mark(run_id)),
+                    env=process.environment(self._run_mark(run_id), spec.pass_env),
                     log_file=logs.log_path(self.log_folder, run_id),
                     timeout_seconds=spec.timeout_seconds,
                     grace=self._grace,
@@ -341,13 +408,17 @@ class JobEngine:
                 logger.exception("jobs: %s could not be run", spec.id)
                 outcome = Outcome(FAILED, error=f"The engine failed: {type(exc).__name__}.")
             now = time.time()
+            retry_at = now + RETRY_SECONDS * 2 ** (attempt - 1)
             again = outcome.status != SUCCESS and attempt <= retries
+            if deadline is not None and retry_at > deadline:
+                again = False  # Too late to be of use: this failure is the final one.
             await finish(
                 outcome.status,
                 now=now,
                 exit_code=outcome.exit_code,
                 error=outcome.error,
-                retry_at=now + RETRY_SECONDS * 2 ** (attempt - 1) if again else None,
+                retry_at=retry_at if again else None,
+                deadline=deadline,
             )
             if outcome.status == SUCCESS:
                 await self._replan(spec, now)
@@ -364,8 +435,8 @@ class JobEngine:
         if not counted or state is None:
             return
         kept = {key: entry for key, entry in state["plan"].items() if key not in counted}
-        plan, _ = self._plan(spec, {**state, "plan": kept}, now)
-        await self.store.set_plan(spec.id, plan)
+        look = self._plan(spec, {**state, "plan": kept}, now)
+        await self.store.set_plan(spec.id, look.plan, name=spec.name, skipped=look.skipped, now=now)
 
     # -- the loop ------------------------------------------------------------------------------
     async def beat(self, now: float) -> None:

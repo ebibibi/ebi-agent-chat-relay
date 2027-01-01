@@ -21,6 +21,14 @@ LONG = f"command = ['{sys.executable}', '-c', 'import time; time.sleep(300)']\n"
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="paths in TOML are written for POSIX")
 
 
+@pytest.fixture(autouse=True)
+def own_home(tmp_path, monkeypatch):
+    """Jobs start in the home folder by default, and a build machine may have none."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+
+
 class Rig:
     def __init__(self, store: JobStore, engine: JobEngine) -> None:
         self.store, self.engine = store, engine
@@ -113,7 +121,7 @@ async def test_missed_times_run_once_after_a_break(rig, folder):
         assert await r.due("a") == clock(now, days=5, minutes=10)
 
 
-async def test_a_missed_run_is_dropped_after_its_last_day(rig, folder):
+async def test_a_missed_run_is_skipped_after_its_last_day(rig, folder):
     now = noon()
     today = datetime.fromtimestamp(now).date()
     put(folder, job("a", QUICK, f"time = '13:00'\nuntil = {today}"))
@@ -123,7 +131,7 @@ async def test_a_missed_run_is_dropped_after_its_last_day(rig, folder):
     later = clock(now, days=2)
     async with rig(later) as r:
         await r.tick(later)
-        assert await r.runs() == [] and await r.due("a") is None
+        assert await r.runs() == [("schedule", "skipped", 1)] and await r.due("a") is None
 
 
 async def test_a_new_or_changed_schedule_does_not_catch_up(rig, folder):
@@ -363,3 +371,107 @@ async def test_old_results_go(rig, folder, monkeypatch):
             await r.store.finish(run_id, "success", now=now + number)
         await r.store.prune()
         assert [run["started_at"] for run in await r.store.recent(limit=9)] == [now + 3, now + 2]
+
+
+async def test_a_start_that_is_too_late_is_skipped_and_recorded(rig, folder):
+    put(
+        folder,
+        job("a", QUICK, "time = '13:00'\nmax_delay_minutes = 30")
+        + job("b", QUICK, "time = '13:00'"),
+    )
+    now = noon()
+    async with rig(now) as r:
+        await r.tick(now)
+    late = clock(now, hours=1, minutes=31)
+    async with rig(late) as r:
+        await r.tick(late)
+        await r.settle()
+        await r.tick(late + 1)
+        assert await r.runs("a") == [("schedule", "skipped", 1)]
+        assert await r.runs("b") == [("schedule", "success", 1)]
+        assert "30 minutes late" in (await r.store.recent(limit=1, job_id="a"))[0]["error"]
+        assert await r.store.notices() == []
+        assert await r.due("a") == clock(now, days=1, hours=1)
+
+
+async def test_a_start_within_the_limit_still_happens(rig, folder):
+    put(folder, job("a", QUICK, "time = '13:00'\nmax_delay_minutes = 30"))
+    now = noon()
+    async with rig(now) as r:
+        await r.tick(now)
+    async with rig(clock(now, hours=1, minutes=29)) as r:
+        await r.tick(clock(now, hours=1, minutes=29))
+        await r.settle()
+        assert await r.runs() == [("schedule", "success", 1)]
+
+
+async def test_waiting_for_a_group_counts_as_delay(rig, folder):
+    group = "concurrency_group = 'g'\n"
+    put(
+        folder,
+        job("a", LONG, "on_startup = true", extra=group)
+        + job("b", QUICK, "time = '13:00'\nmax_delay_minutes = 30", extra=group),
+    )
+    now = noon()
+    async with rig(now) as r:
+        await r.tick(now)
+        await r.tick(clock(now, hours=1))
+        assert await r.runs("b") == []
+        await r.tick(clock(now, hours=1, minutes=31))
+        assert await r.runs("b") == [("schedule", "skipped", 1)]
+
+
+async def test_a_retry_after_the_limit_is_given_up_and_reported(rig, folder):
+    body = job("a", FAILS, "time = '13:00'\nmax_delay_minutes = 30", extra="retries = 3\n")
+    put(folder, body)
+    now = clock(noon(), days=1)  # the wait before a retry follows the real clock
+    async with rig(now) as r:
+        await r.tick(now)
+        await r.tick(clock(now, hours=1))
+        await r.settle()
+        assert await r.store.notices() == []
+    async with rig(clock(now, hours=3)) as r:
+        await r.tick(clock(now, hours=3))
+        await r.tick(clock(now, hours=3, minutes=1))
+        assert await r.runs() == [("retry", "skipped", 2), ("schedule", "failed", 1)]
+        assert len(await r.store.notices()) == 1
+        # The failure stays what the job last did; the skipped time is told apart.
+        view = (await r.store.views())[0]
+        assert view["last"]["status"] == "failed" and view["skipped_at"]
+
+
+async def test_enabled_in_the_file_is_the_first_state_only(rig, folder):
+    put(folder, job("a", QUICK, "every_minutes = 1", extra="enabled = false\n"))
+    now = time.time()
+    async with rig(now) as r:
+        await r.tick(now)
+        await r.tick(now + 120)
+        assert await r.runs() == [] and not (await r.store.views())[0]["enabled"]
+        await r.store.enable("a", True)
+    async with rig(now + 200) as r:
+        put(folder, job("a", QUICK, "every_minutes = 2", extra="enabled = false\n"))
+        await r.tick(now + 200)
+        assert (await r.store.views())[0]["enabled"]
+        await r.store.enable("a", False)
+        put(folder, job("a", QUICK, "every_minutes = 1", extra="enabled = true\n"))
+        await r.tick(now + 210)
+        assert not (await r.store.views())[0]["enabled"]
+
+
+async def test_draining_starts_nothing_and_lets_runs_finish(rig, folder):
+    slow = f"command = ['{sys.executable}', '-c', 'import time; time.sleep(1)']\n"
+    put(folder, job("a", slow) + job("b", QUICK) + job("c", LONG))
+    now = time.time()
+    async with rig(now) as r:
+        for job_id in ("a", "c"):
+            await r.store.request(job_id, REQUEST_RUN)
+        await r.tick(now)
+        draining = asyncio.create_task(r.engine.drain(30, asyncio.Event()))
+        await asyncio.sleep(0.1)
+        await r.store.request("b", REQUEST_RUN)
+        await r.tick(now + 1)
+        await r.store.request("c", REQUEST_STOP)  # still possible
+        await asyncio.wait_for(draining, 10)
+        assert await r.runs("a") == [("manual", "success", 1)]
+        assert await r.runs("b") == []
+        assert await r.runs("c") == [("manual", "cancelled", 1)]

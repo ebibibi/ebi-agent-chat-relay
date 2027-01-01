@@ -43,6 +43,7 @@ all. Results stay when a task is renamed or deleted.
 | `failed` | It ended with an error, or never said how it ended |
 | `cancelled` | Someone stopped it |
 | `interrupted` | A restart or crash cut it off |
+| `skipped` | A private job that would have started later than it allows |
 | `timeout`, `pending` | Not for AI tasks: too slow; needs a look |
 | `unknown` | An external job that did not report a result, or a private job whose engine stopped |
 

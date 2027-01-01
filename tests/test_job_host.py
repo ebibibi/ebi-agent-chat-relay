@@ -80,7 +80,7 @@ async def said(home, *args, **env) -> tuple[int, str]:
 
 @asynccontextmanager
 async def serving(home):
-    proc = await ccdb(home, "serve")
+    proc = await ccdb(home, "serve", "--wait", "0")
     try:
         yield proc
     finally:
@@ -117,7 +117,7 @@ async def test_a_long_job_survives_console_restarts(home):
 
 
 async def test_of_two_engines_only_one_runs(home):
-    procs = [await ccdb(home, "serve") for _ in range(2)]
+    procs = [await ccdb(home, "serve", "--wait", "0") for _ in range(2)]
     try:
         done, waiting = await asyncio.wait(
             [asyncio.ensure_future(proc.wait()) for proc in procs],
@@ -283,3 +283,66 @@ async def test_run_now_reaches_the_other_process(home):
         async with JobStore(paths(home).database).open() as store:
             assert await store.request("long", REQUEST_RUN)
         await until(lambda: starts(home))
+
+
+def timed_job(home, seconds):
+    return (
+        "[jobs.long]\n"
+        f'command = ["bash", "-c", "echo $$ >> starts; sleep {seconds}; echo ok > finished"]\n'
+        f'working_dir = "{home}"\n[[jobs.long.schedules]]\non_startup = true\n'
+    )
+
+
+async def test_asked_to_stop_it_lets_the_job_finish(home):
+    write(home, timed_job(home, 4))
+    proc = await ccdb(home, "serve", "--wait", "30")
+    await until(lambda: starts(home), 20)
+    proc.terminate()
+    await asyncio.sleep(1)
+    code, text = await said(home, "status", "--json")
+    found = json.loads(text)
+    assert code == 0 and found["engine"] == {
+        "state": "running",
+        "host": "process",
+        "stopping": True,
+    }
+    assert [run["id"] for run in found["running"]] == ["long"]
+    assert found["running"][0]["started_at"]
+    await asyncio.wait_for(proc.communicate(), 20)
+    assert proc.returncode == 0 and (home / "finished").exists()
+    assert await runs(home) == ["success"]
+    found = json.loads((await said(home, "status", "--json"))[1])
+    assert found == {
+        "engine": {"state": "stopped", "host": "process", "stopping": False},
+        "running": [],
+    }
+
+
+@pytest.mark.parametrize("again", [False, True])
+async def test_waiting_has_an_end(home, again):
+    """The limit, or being asked a second time."""
+    proc = await ccdb(home, "serve", "--wait", "60" if again else "1")
+    await until(lambda: starts(home), 20)
+    began = time.monotonic()
+    proc.terminate()
+    await asyncio.sleep(0.5)
+    if again:
+        proc.terminate()
+    await asyncio.wait_for(proc.communicate(), 20)
+    assert time.monotonic() - began < 12
+    assert await runs(home) == ["interrupted"] and not alive(starts(home)[0])
+
+
+async def test_status_without_any_job_and_after_a_crash(home):
+    found = json.loads((await said(home, "status", "--json"))[1])
+    assert found["engine"]["state"] == "unused" and found["running"] == []
+    assert not paths(home).database.exists()
+    proc = await ccdb(home, "serve")
+    await until(lambda: starts(home), 20)
+    proc.kill()
+    await proc.communicate()
+    try:
+        found = json.loads((await said(home, "status", "--json"))[1])
+        assert [run["id"] for run in found["running"]] == ["long"]
+    finally:
+        os.killpg(starts(home)[0], signal.SIGKILL)

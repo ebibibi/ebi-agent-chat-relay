@@ -36,6 +36,7 @@ class Schedule:
     first: date | None = None
     last: date | None = None
     jitter_minutes: int = 0
+    max_delay_minutes: int | None = None
     on_startup: bool = False
 
     @property
@@ -109,6 +110,13 @@ def next_run(schedule: Schedule, after: float, last_success: float | None = None
     return None
 
 
+def deadline(schedule: Schedule, due: float) -> float | None:
+    """The latest useful start of a run that was due at *due*; ``None`` for no limit."""
+    if schedule.max_delay_minutes is None:
+        return None
+    return due + schedule.max_delay_minutes * MINUTE_SECONDS
+
+
 def expired(schedule: Schedule, due: float, now: float) -> bool:
     """Whether a missed run comes too late: its last day ended before it could start."""
     if schedule.last is None:
@@ -149,6 +157,8 @@ def describe(schedule: Schedule) -> str:
         text += f", until {schedule.last}"
     if schedule.jitter_minutes:
         text += f", up to {schedule.jitter_minutes} min later"
+    if schedule.max_delay_minutes is not None:
+        text += f", skipped when more than {schedule.max_delay_minutes} min late"
     if schedule.on_startup and schedule.repeats:
         text += ", and when the engine starts"
     return text

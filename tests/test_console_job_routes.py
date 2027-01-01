@@ -24,6 +24,15 @@ URL = "/console/api/schedules"
 COMMANDS = f"{URL}/commands"
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="the example commands use a shell")
 
+
+@pytest.fixture(autouse=True)
+def own_home(tmp_path, monkeypatch):
+    """Jobs start in the home folder by default, and a build machine may have none."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+
+
 JOBS = """
 [jobs.report]
 name = "Example report"

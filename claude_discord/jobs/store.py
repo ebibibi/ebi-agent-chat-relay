@@ -20,6 +20,8 @@ import aiosqlite
 
 RUNNING, SUCCESS, FAILED = "running", "success", "failed"
 TIMEOUT, CANCELLED, INTERRUPTED = "timeout", "cancelled", "interrupted"
+#: Never started: its time had passed by more than its schedule allows.
+SKIPPED = "skipped"
 FAILURES = (FAILED, TIMEOUT, INTERRUPTED)
 
 REQUEST_RUN, REQUEST_STOP = "run", "stop"
@@ -38,6 +40,7 @@ CREATE TABLE IF NOT EXISTS jobs(
     plan TEXT NOT NULL DEFAULT '{}',
     retry_at REAL,
     attempt INTEGER NOT NULL DEFAULT 1,
+    deadline REAL,
     last_success REAL,
     alerted INTEGER NOT NULL DEFAULT 0
 );
@@ -140,17 +143,26 @@ class JobStore:
         return {row["name"]: row["content"] for row in rows}
 
     async def set_definitions(
-        self, views: Mapping[str, dict[str, Any]], texts: Mapping[str, str], problems: list[Any]
+        self,
+        views: Mapping[str, dict[str, Any]],
+        texts: Mapping[str, str],
+        problems: list[Any],
+        *,
+        paused: Iterable[str] = (),
     ) -> None:
-        """What is in force now. A job that is gone keeps its state and its results."""
+        """What is in force now. A job that is gone keeps its state and its results.
+
+        *paused* only matters for a job seen for the first time. Later a person decides.
+        """
+        off = set(paused)
         async with self._write() as db:
             await db.execute("DELETE FROM files")
             await db.executemany("INSERT INTO files VALUES (?,?)", list(texts.items()))
             await db.execute("UPDATE jobs SET in_force=0")
             await db.executemany(
-                "INSERT INTO jobs(id, view) VALUES (?,?) "
+                "INSERT INTO jobs(id, view, enabled) VALUES (?,?,?) "
                 "ON CONFLICT(id) DO UPDATE SET in_force=1, view=excluded.view",
-                [(job_id, json.dumps(view)) for job_id, view in views.items()],
+                [(key, json.dumps(view), int(key not in off)) for key, view in views.items()],
             )
             await db.execute(
                 "INSERT OR REPLACE INTO meta VALUES ('problems',?)", (json.dumps(problems),)
@@ -158,16 +170,68 @@ class JobStore:
 
     async def states(self) -> dict[str, dict[str, Any]]:
         rows = await self._rows(
-            "SELECT id, enabled, plan, retry_at, attempt, last_success, alerted "
+            "SELECT id, enabled, plan, retry_at, attempt, deadline, last_success "
             "FROM jobs WHERE in_force=1"
         )
         return {row["id"]: {**row, "plan": json.loads(row["plan"])} for row in rows}
 
-    async def set_plan(self, job_id: str, plan: Mapping[str, Any]) -> None:
-        """Ignored for a job that was paused in the meantime: its plan stays empty."""
+    async def set_plan(
+        self,
+        job_id: str,
+        plan: Mapping[str, Any],
+        *,
+        name: str = "",
+        skipped: Iterable[str] = (),
+        now: float = 0.0,
+    ) -> None:
+        """Ignored for a job that was paused in the meantime: its plan stays empty.
+
+        *skipped* has a reason for every time that passed too long ago to run now.
+        """
         async with self._write() as db:
-            await db.execute(
+            changed = await db.execute(
                 "UPDATE jobs SET plan=? WHERE id=? AND enabled=1", (json.dumps(plan), job_id)
+            )
+            if changed.rowcount == 1:
+                for reason in skipped:
+                    await self._skip(db, job_id, name, reason, now)
+
+    @staticmethod
+    async def _skip(
+        db: aiosqlite.Connection,
+        job_id: str,
+        name: str,
+        reason: str,
+        now: float,
+        *,
+        cause: str = "schedule",
+        attempt: int = 1,
+        notice: int = NOTICE_NONE,
+    ) -> None:
+        await db.execute(
+            "INSERT INTO runs(job_id, job_name, cause, attempt, status, started_at, finished_at, "
+            "error, notice) VALUES (?,?,?,?,?,?,?,?,?)",
+            (job_id, name, cause, attempt, SKIPPED, now, now, reason, notice),
+        )
+
+    async def skip_retry(self, job_id: str, name: str, reason: str, now: float) -> None:
+        """Give up a retry that comes too late, and report the failure it was meant to mend."""
+        async with self._write() as db:
+            found = list(
+                await db.execute_fetchall(
+                    "SELECT attempt, alerted FROM jobs WHERE id=? AND retry_at IS NOT NULL",
+                    (job_id,),
+                )
+            )
+            if not found:
+                return
+            attempt, alerted = found[0]
+            await db.execute(
+                "UPDATE jobs SET retry_at=NULL, attempt=1, alerted=1 WHERE id=?", (job_id,)
+            )
+            notice = NOTICE_NONE if alerted else NOTICE_PENDING
+            await self._skip(
+                db, job_id, name, reason, now, cause="retry", attempt=attempt, notice=notice
             )
 
     async def begin(
@@ -211,6 +275,7 @@ class JobStore:
         exit_code: int | None = None,
         error: str | None = None,
         retry_at: float | None = None,
+        deadline: float | None = None,
         notify_all: bool = False,
     ) -> None:
         """Store how a run ended, and whether somebody has to hear about it.
@@ -250,8 +315,8 @@ class JobStore:
                 await db.execute("UPDATE jobs SET alerted=1 WHERE id=?", (job_id,))
             if retry_at is not None:
                 await db.execute(
-                    "UPDATE jobs SET retry_at=?, attempt=? WHERE id=? AND enabled=1",
-                    (retry_at, attempt + 1, job_id),
+                    "UPDATE jobs SET retry_at=?, attempt=?, deadline=? WHERE id=? AND enabled=1",
+                    (retry_at, attempt + 1, deadline, job_id),
                 )
 
     async def unfinished(self) -> list[dict[str, Any]]:
@@ -318,7 +383,10 @@ class JobStore:
         rows = await self._rows(
             "SELECT j.id, j.view, j.enabled, j.plan, j.retry_at, "
             "EXISTS(SELECT 1 FROM requests q WHERE q.job_id=j.id AND q.action='run') AS asked, "
-            "(SELECT MAX(r.id) FROM runs r WHERE r.job_id=j.id) AS last_id "
+            # A skipped time is no result: it must not hide that the last real run failed.
+            f"(SELECT MAX(r.id) FROM runs r WHERE r.job_id=j.id AND r.status<>'{SKIPPED}') "
+            "AS last_id, (SELECT MAX(r.started_at) FROM runs r WHERE r.job_id=j.id "
+            f"AND r.status='{SKIPPED}') AS skipped_at "
             "FROM jobs j WHERE j.in_force=1 ORDER BY j.id"
         )
         ids = [row["last_id"] for row in rows if row["last_id"] is not None]
@@ -339,6 +407,7 @@ class JobStore:
                     "enabled": bool(row["enabled"]),
                     "due": min(dues, default=None),
                     "asked": bool(row["asked"]),
+                    "skipped_at": row["skipped_at"],
                     "last": latest.get(row["id"]),
                 }
             )
