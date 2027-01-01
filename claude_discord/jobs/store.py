@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS runs(
     finished_at REAL,
     exit_code INTEGER,
     error TEXT,
-    notice INTEGER NOT NULL DEFAULT 0
+    notice INTEGER NOT NULL DEFAULT 0,
+    event INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS runs_by_job ON runs(job_id, id);
 CREATE INDEX IF NOT EXISTS runs_by_start ON runs(started_at);
@@ -230,6 +231,12 @@ class JobStore:
                 "UPDATE jobs SET retry_at=NULL, attempt=1, alerted=1 WHERE id=?", (job_id,)
             )
             notice = NOTICE_NONE if alerted else NOTICE_PENDING
+            marks = ",".join("?" * len(FAILURES))
+            await db.execute(
+                "UPDATE runs SET event=? WHERE id=(SELECT MAX(id) FROM runs "
+                f"WHERE job_id=? AND status IN ({marks}))",
+                (notice, job_id, *FAILURES),
+            )
             await self._skip(
                 db, job_id, name, reason, now, cause="retry", attempt=attempt, notice=notice
             )
@@ -296,7 +303,7 @@ class JobStore:
             failed = status in FAILURES and retry_at is None
             tell = (failed and (notify_all or not alerted)) or (notify_all and status == SUCCESS)
             await db.execute(
-                "UPDATE runs SET status=?, finished_at=?, exit_code=?, error=?, notice=? "
+                "UPDATE runs SET status=?, finished_at=?, exit_code=?, error=?, notice=?, event=? "
                 "WHERE id=?",
                 (
                     status,
@@ -304,6 +311,7 @@ class JobStore:
                     exit_code,
                     error,
                     NOTICE_PENDING if tell else NOTICE_NONE,
+                    NOTICE_PENDING if failed and not alerted else NOTICE_NONE,
                     run_id,
                 ),
             )
@@ -327,8 +335,10 @@ class JobStore:
             await db.execute(
                 "DELETE FROM runs WHERE id IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER "
                 "(PARTITION BY job_id ORDER BY id DESC) AS place FROM runs WHERE status<>?) "
-                "WHERE place>?)",
-                (RUNNING, KEEP_RUNS),
+                "WHERE place>?) "
+                # The Console may be off for long; what it has to report waits for it.
+                "AND id NOT IN (SELECT MAX(id) FROM runs WHERE event=? GROUP BY job_id)",
+                (RUNNING, KEEP_RUNS, NOTICE_PENDING),
             )
 
     # -- what a person asks for ----------------------------------------------------------------
@@ -452,3 +462,26 @@ class JobStore:
     async def noticed(self, run_id: int) -> None:
         async with self._write() as db:
             await db.execute("UPDATE runs SET notice=? WHERE id=?", (NOTICE_SENT, run_id))
+
+    async def failures(self) -> list[dict[str, Any]]:
+        """Per job the latest failure that is still to be raised as an event.
+
+        One for each time a job begins to fail, whatever ``notify_on`` says.
+        """
+        rows = await self._rows(
+            "SELECT r.id, r.job_id, r.job_name, r.cause, r.status, r.exit_code, r.error, j.view "
+            "FROM runs r LEFT JOIN jobs j ON j.id=r.job_id WHERE r.id IN "
+            "(SELECT MAX(id) FROM runs WHERE event=? GROUP BY job_id) ORDER BY r.id",
+            (NOTICE_PENDING,),
+        )
+        for row in rows:
+            row["schedules"] = json.loads(row.pop("view") or "{}").get("schedules", [])
+        return rows
+
+    async def raised(self, job_id: str, run_id: int) -> None:
+        """Also settles earlier failures: the job had recovered from them."""
+        async with self._write() as db:
+            await db.execute(
+                "UPDATE runs SET event=? WHERE job_id=? AND id<=? AND event=?",
+                (NOTICE_SENT, job_id, run_id, NOTICE_PENDING),
+            )
