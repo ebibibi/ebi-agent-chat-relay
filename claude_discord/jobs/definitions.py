@@ -19,6 +19,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from ..file_trust import private_group
 from ..schedule_rules import WEEKDAYS, RuleError, parse_time
 from .timing import LAST_DAY, Schedule
 
@@ -30,9 +31,11 @@ DEFAULT_TIMEOUT_SECONDS = 3_600
 MAX_RETRIES = 5
 MAX_MINUTES = 24 * 60
 MAX_EVERY_DAYS = 366
+MAX_DELAY_MINUTES = 7 * 24 * 60
 NOTIFY_FAILURE, NOTIFY_ALL = "failure", "all"
 #: A file changed this recently may still be being written; it is read on a later look.
 SETTLE_SECONDS = 2.0
+_VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _ORDINAL = re.compile(r"([1-9]|[12]\d|3[01])(st|nd|rd|th)")
 
 _JOB_KEYS = frozenset(
@@ -45,6 +48,8 @@ _JOB_KEYS = frozenset(
         "notify_on",
         "concurrency_group",
         "group",
+        "enabled",
+        "pass_env",
         "schedules",
     }
 )
@@ -58,6 +63,7 @@ _SCHEDULE_KEYS = frozenset(
         "from",
         "until",
         "jitter_minutes",
+        "max_delay_minutes",
         "on_startup",
     }
 )
@@ -78,6 +84,10 @@ class JobSpec:
     notify_on: str = NOTIFY_FAILURE
     concurrency_group: str | None = None
     group: str | None = None
+    #: Only the state a job begins with; afterwards pausing and resuming decide.
+    enabled: bool = True
+    #: Names of variables the job gets although the relay keeps them from its children.
+    pass_env: tuple[str, ...] = ()
     schedules: tuple[Schedule, ...] = ()
     file: str = ""
 
@@ -198,6 +208,7 @@ def _schedule(raw: Any, position: int, where: str) -> Schedule:
         first=_day(raw, "from", where),
         last=_day(raw, "until", where),
         jitter_minutes=_whole(raw, "jitter_minutes", 0, MAX_MINUTES, 0, where),
+        max_delay_minutes=_whole(raw, "max_delay_minutes", 1, MAX_DELAY_MINUTES, None, where),
         on_startup=startup,
     )
     if schedule.time is not None and schedule.every_minutes is not None:
@@ -234,6 +245,15 @@ def _job(job_id: str, raw: Any, file: str) -> JobSpec:
     notify = raw.get("notify_on", NOTIFY_FAILURE)
     if notify not in (NOTIFY_FAILURE, NOTIFY_ALL):
         raise DefinitionError(f'{where}: notify_on must be "failure" or "all"')
+    enabled = raw.get("enabled", True)
+    if type(enabled) is not bool:
+        raise DefinitionError(f"{where}: enabled must be true or false")
+    names = raw.get("pass_env", [])
+    if not isinstance(names, list) or any(
+        not isinstance(name, str) or not _VARIABLE.fullmatch(name) for name in names
+    ):
+        # Not repeated: somebody may have written NAME=value.
+        raise DefinitionError(f"{where}: pass_env must be a list of variable names, without values")
     entries = raw.get("schedules", [])
     if not isinstance(entries, list):
         raise DefinitionError(f"{where}: schedules must be written as [[jobs.<id>.schedules]]")
@@ -252,6 +272,8 @@ def _job(job_id: str, raw: Any, file: str) -> JobSpec:
         notify_on=notify,
         concurrency_group=_text(raw, "concurrency_group", None, where),
         group=_text(raw, "group", None, where),
+        enabled=enabled,
+        pass_env=tuple(names),
         schedules=schedules,
         file=file,
     )
@@ -278,7 +300,8 @@ def _owned(info: os.stat_result) -> bool:
 def _check_private(info: os.stat_result, path: Path) -> None:
     if not _owned(info):
         raise DefinitionError(f"{path} belongs to another user")
-    if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+    by_group = info.st_mode & stat.S_IWGRP and not private_group(info.st_gid)
+    if by_group or info.st_mode & stat.S_IWOTH:
         raise DefinitionError(f"other users can write to {path}; run: chmod go-w {path}")
 
 

@@ -7,6 +7,8 @@ from datetime import date
 
 import pytest
 
+from claude_discord import file_trust
+from claude_discord.jobs import definitions
 from claude_discord.jobs.definitions import DefinitionError, load, parse
 from claude_discord.jobs.timing import LAST_DAY
 
@@ -22,6 +24,8 @@ retries = 1
 notify_on = "all"
 concurrency_group = "reports"
 group = "Reports"
+enabled = false
+pass_env = ["REPORT_WEBHOOK"]
 
 [[jobs.nightly_report.schedules]]
 id = "nightly"
@@ -31,6 +35,7 @@ every_days = 3
 from = 2027-01-01
 until = 2027-12-31
 jitter_minutes = 10
+max_delay_minutes = 60
 on_startup = false
 
 [[jobs.nightly_report.schedules]]
@@ -75,6 +80,8 @@ def test_every_setting():
     assert (nightly.first, nightly.last) == (date(2027, 1, 1), date(2027, 12, 31))
     assert (nightly.every_days, nightly.jitter_minutes) == (3, 10)
     assert (often.id, often.every_minutes) == ("schedule-2", 10)
+    assert (nightly.max_delay_minutes, often.max_delay_minutes) == (60, None)
+    assert (spec.enabled, spec.pass_env) == (False, ("REPORT_WEBHOOK",))
     assert "report.sh" not in repr(spec)
 
 
@@ -96,6 +103,10 @@ def test_every_setting():
         (job("x", "timeout_seconds = true"), "timeout_seconds"),
         (job("x", "retries = 6"), "retries"),
         (job("x", "notify_on = 'never'"), "notify_on"),
+        (job("x", "enabled = 1"), "enabled"),
+        (job("x", "pass_env = 'NAME'"), "pass_env"),
+        (job("x", "pass_env = ['NAME=echo hello']"), "without values"),
+        (job("x", "[[jobs.x.schedules]]\ntime='09:00'\nmax_delay_minutes=0"), "max_delay"),
         (job("x", "name = ''"), "name must be text"),
         (job("x", "schedules = 'daily'"), "[[jobs.<id>.schedules]]"),
         (job("x", "[[jobs.x.schedule]]\ntime='09:00'"), "unknown setting schedule"),
@@ -215,7 +226,8 @@ def test_hidden_and_other_files_are_not_read(folder):
 
 @posix
 @pytest.mark.parametrize("mode", [0o620, 0o602, 0o666])
-def test_a_file_others_can_write_is_refused(folder, mode):
+def test_a_file_others_can_write_is_refused(folder, mode, monkeypatch):
+    monkeypatch.setattr(definitions, "private_group", lambda _gid: False)
     put(folder, "a.toml", job("one"))
     before = load(folder, {})
     put(folder, "a.toml", job("one", "retries = 5"), mode)
@@ -260,3 +272,36 @@ def test_a_link_is_judged_by_where_it_leads(folder, tmp_path):
 def test_a_pipe_does_not_hold_up_the_engine(folder):
     os.mkfifo(folder / "a.toml", 0o600)
     assert "regular file" in load(folder, {}).problems[0].message
+
+
+@posix
+def test_the_users_own_group_may_write(folder, monkeypatch):
+    monkeypatch.setattr(definitions, "private_group", lambda _gid: True)
+    put(folder, "a.toml", job("one"), 0o664)
+    folder.chmod(0o775)
+    assert set(load(folder, {}).jobs) == {"one"}
+    folder.chmod(0o777)
+    assert not load(folder, {}).jobs
+
+
+@posix
+def test_a_group_is_private_only_when_nobody_else_is_in_it(monkeypatch):
+    import grp
+    import pwd
+    from types import SimpleNamespace as Entry
+
+    me = Entry(pw_name="alice", pw_uid=os.geteuid(), pw_gid=4242)
+    accounts, members, name = [me], [], "alice"
+    monkeypatch.setattr(pwd, "getpwuid", lambda _uid: me)
+    monkeypatch.setattr(pwd, "getpwall", lambda: accounts)
+    monkeypatch.setattr(grp, "getgrgid", lambda _gid: Entry(gr_name=name, gr_mem=members))
+    assert file_trust.private_group(4242)
+    assert not file_trust.private_group(100)
+    members.append("bob")
+    assert not file_trust.private_group(4242)
+    members.clear()
+    accounts.append(Entry(pw_name="bob", pw_uid=1, pw_gid=4242))
+    assert not file_trust.private_group(4242)
+    accounts.pop()
+    name = "users"
+    assert not file_trust.private_group(4242)

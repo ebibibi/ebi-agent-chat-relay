@@ -248,6 +248,7 @@ class ScheduleRoutes:
                     "next_run_at": schedule_rules.iso(view["due"]) if view["enabled"] else None,
                     "last_run": last,
                     "last_run_at": last["started_at"] if last else None,
+                    "skipped_at": schedule_rules.iso(view["skipped_at"]),
                     "timeout_seconds": view["timeout_seconds"],
                     "retries": view["retries"],
                 }

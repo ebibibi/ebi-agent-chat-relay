@@ -32,12 +32,13 @@ _STOPPED = "Nothing runs the private jobs at the moment, so this cannot start."
 def _engine_view(jobs: ConsoleJobs, found: dict[str, Any] | None) -> dict[str, Any]:
     if found is None:
         problems, state = [], STATE_UNUSED
-        found = {"host": None, "since": None, "beat": None}
+        found = {"host": None, "since": None, "beat": None, "stopping": False}
     else:
         problems, state = found["problems"], found["state"]
     return {
         "state": state,
         "host": found["host"],
+        "stopping": found["stopping"],
         "since": iso(found["since"]),
         "last_seen_at": iso(found["beat"]),
         "reason": None if state == STATE_RUNNING else jobs.reason,
@@ -145,7 +146,9 @@ class JobRoutes:
         async with self._jobs.store() as store:
             if store is None or not await self._known(store, job_id):
                 return error_response(_UNKNOWN, 404)
-            if (await status(store))["state"] != STATE_RUNNING:
+            engine = await status(store)
+            # A stopping engine still ends a run, but starts none.
+            if engine["state"] != STATE_RUNNING or (engine["stopping"] and action == REQUEST_RUN):
                 return error_response(_STOPPED, 503)
             if not await store.request(job_id, action):
                 return error_response(refused, 409)

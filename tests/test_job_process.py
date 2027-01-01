@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from claude_code_core.child_env import STRIPPED_ENV_KEYS
 from claude_discord.jobs import logs, process
 from claude_discord.jobs.process import execute
 
@@ -182,3 +183,17 @@ def test_old_logs_and_too_many_go_first(tmp_path, monkeypatch):
     logs.prune(tmp_path, {5}, now)
     left = {path.name for path in tmp_path.iterdir()}
     assert left == {"3.log", "4.log", "5.log", "notes.log"}
+
+
+async def test_a_job_gets_only_the_relay_settings_it_names(tmp_path, monkeypatch):
+    monkeypatch.setenv("CCDB_API_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", "https://example.invalid/hook")
+    env = process.environment("m", ["CCDB_API_URL", "NOT_SET_ANYWHERE", process.RUN_MARK])
+    assert env["CCDB_API_URL"] == "http://127.0.0.1:1"
+    assert "DISCORD_WEBHOOK_URL" not in env and "NOT_SET_ANYWHERE" not in env
+    assert env[process.RUN_MARK] == "m"
+
+
+def test_the_guide_names_every_setting_that_is_kept_back():
+    guide = (Path(__file__).parents[1] / "docs" / "private-jobs.md").read_text(encoding="utf-8")
+    assert [name for name in STRIPPED_ENV_KEYS if f"`{name}`" not in guide] == []

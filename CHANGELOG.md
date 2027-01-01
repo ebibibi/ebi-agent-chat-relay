@@ -52,7 +52,9 @@ releases.
   at clock times, on weekdays or days of the month, every few minutes or days, with a time limit,
   retries and one log per run. `ccdb jobs serve` runs them outside the Console, so updating it does
   not stop a long job; `ccdb jobs health` tells a monitor when nothing runs them, and
-  `ccdb jobs check` prints the next runs without running anything. Nothing changes until you add a
+  `ccdb jobs check` prints the next runs without running anything. `ccdb jobs status --json` says
+  what is running before you restart the machine, and a stopping `ccdb jobs serve` lets jobs finish
+  first. A run that would start too late can be skipped. Nothing changes until you add a
   file ([private jobs](docs/private-jobs.md), ADR-0061, #2847).
 - Open the shield in a local anonymized conversation to inspect the last accepted request
   for up to ten minutes. Add names to a context dictionary in the local Workspace panel.
