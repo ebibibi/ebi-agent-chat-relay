@@ -43,6 +43,8 @@ _NEXT = {
 _DUE = re.compile(
     r"📅\s*(\d{4}-\d{2}-\d{2})|期限[:：\s]*\**(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})/(\d{1,2}))\**"
 )
+#: How long after New Year a short date such as 12/30 still means the year before.
+_LATE_DAYS = 60
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -54,11 +56,14 @@ def due_on(text: str, today: date) -> date | None:
             if iso:
                 return date.fromisoformat(iso)
             candidate = date(today.year, int(match[3]), int(match[4]))
+            # A short date far in the past means next year. Just after New Year, one of the last
+            # weeks means the year that ended: 12/30 is late on 1 January, not a year ahead.
+            if (today - candidate).days > 180:
+                candidate = candidate.replace(year=today.year + 1)
+            elif (candidate - today).days >= 365 - _LATE_DAYS:
+                candidate = candidate.replace(year=today.year - 1)
         except ValueError:
             continue
-        # A short date far in the past means next year, as goodmorning reads it.
-        if (today - candidate).days > 180:
-            candidate = candidate.replace(year=today.year + 1)
         return candidate
     return None
 

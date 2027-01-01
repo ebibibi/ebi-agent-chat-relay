@@ -492,6 +492,9 @@ def test_real_scanner_follow_up_date(notes, plugin):
 )
 def test_real_scanner_single_action_in_every_notation(notes, plugin, task):
     past = date.fromordinal(date.today().toordinal() - 2)
+    if "{md}" in task and past.year != date.today().year:
+        # Released scanners read 12/30 on 1 January as the coming December (#2854).
+        pytest.skip("a date without a year is ambiguous across New Year")
     line = task.format(d=past.isoformat(), md=f"{past.month}/{past.day}")
     workspace, plan = _real_plan(
         notes, _real_status(f"| Check | {_iso(30)} | ⬜ |\n"), f"# Tasks\n- [ ] {line}\n"
