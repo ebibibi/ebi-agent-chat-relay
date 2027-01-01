@@ -280,7 +280,7 @@ for (const [lang, width, words] of [
   ['en', 1280, { group: 'Standard jobs', name: 'File notes', what: /Files the records.*every minute/, needs: /needs Ebi Workspace.*optional.*in preview now/, link: 'About Ebi Workspace',
     old: /2\.4\.0.*being prepared/, on: 'Switch on: File notes', off: 'Pause: File notes', blocked: /not under Git/ }],
   ['ja', 390, { group: '標準ジョブ', name: 'ノートの取り込み', what: /記録を.*1分ごとに/, needs: /Ebi Workspace（任意）.*いまは試用版/, link: 'Ebi Workspaceの内容を見る',
-    old: /2\.4\.0.*準備中/, on: '有効にする: ノートの取り込み', off: '停止: ノートの取り込み', blocked: /Gitで管理されていません/ }],
+    old: /2\.4\.0.*準備中/, on: '有効にする: ノートの取り込み', off: '停止: ノートの取り込み', blocked: /Gitで管理されていないか/ }],
 ]) test(`the note filing job is explained, and switched on once it can be (${lang} ${width})`, async (t) => {
   const { page, screen, writes, db } = await open(t, { lang, width, schedules: [filing({ state: 'missing' })] });
   const group = screen.locator('details', { has: page.getByRole('heading', { name: words.group }) });
