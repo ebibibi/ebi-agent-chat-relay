@@ -402,8 +402,8 @@ async def test_installed_product(home, monkeypatch):
         assert await run(client) == "success"
         git(home.vault, "worktree", "add", "-b", "session/demo", str(source))
         # No delivery setting: the plugin sees that a consumer runs.
-        env = {k: v for k, v in os.environ.items() if k != "DISCORD_THREAD_ID"}
-        assert "EBI_WORKSPACE_DELIVERY" not in env
+        unset = ("DISCORD_THREAD_ID", "EBI_WORKSPACE_DELIVERY")
+        env = {k: v for k, v in os.environ.items() if k not in unset}
 
         def submit():
             command = ["bash", str(home.path / "installed/real/scripts/deliver.sh")]
