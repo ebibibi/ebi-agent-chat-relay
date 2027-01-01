@@ -13,6 +13,7 @@ import os
 import signal
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
@@ -75,13 +76,13 @@ async def legacy_requests(env: dict[str, str], vault: Path) -> bool:
     return any(ref.startswith(b"refs/vault-ready/") for ref in await _requests(env, vault))
 
 
-async def _drain(plugin: Path, vault: Path, command: str) -> str:
+async def _drain(plugin: Path, vault: Path, *command: str) -> str:
     env = {**environment(vault), "EBI_WORKSPACE_DELIVERY": "consumer"}
     script = _entrypoint(plugin, vault)
     before = await _requests(env, vault)
     if any(ref.startswith(b"refs/vault-ready/") for ref in before):
         return "stopped"
-    code, raw = await run(env, plugin, "bash", str(script), command)
+    code, raw = await run(env, plugin, "bash", str(script), *command)
     data = json.loads(raw)
     status = data.get("status") if isinstance(data, dict) else None
     if code == 0 and status == "drained":
@@ -114,11 +115,18 @@ def environment(vault: Path) -> dict[str, str]:
     }
 
 
-def consumer(
-    locate: Callable[[], Awaitable[tuple[Path, Path] | None]], command: str = "drain"
-) -> Handler:
-    """The routine's handler. *locate* gives the plugin and the notes folder of each run, or
-    None when there is no usable plugin at the moment, which is not a failure."""
+@dataclass(frozen=True)
+class Pass:
+    """One filing pass: whose plugin, which notes folder, and what the plugin is told to do."""
+
+    plugin: Path
+    vault: Path
+    command: tuple[str, ...] = ("drain",)
+
+
+def consumer(locate: Callable[[], Awaitable[Pass | None]]) -> Handler:
+    """The routine's handler. *locate* gives each run its pass, or None when there is no usable
+    plugin at the moment, which is not a failure."""
     previous = None
 
     async def deliver() -> Literal["success", "pending", "failed"]:
@@ -126,7 +134,9 @@ def consumer(
         try:
             async with asyncio.timeout(DRAIN_SECONDS):
                 found = await locate()
-                state = await _drain(*found, command) if found else "stopped"
+                state = (
+                    await _drain(found.plugin, found.vault, *found.command) if found else "stopped"
+                )
         except (OSError, ValueError, RuntimeError):
             state = "unavailable"
         if state != previous:
@@ -152,7 +162,7 @@ def register_workspace_delivery(register: Callable[..., None]) -> None:
         logger.warning("Workspace delivery: unavailable at startup, skipping registration")
         return
 
-    async def configured() -> tuple[Path, Path]:
-        return plugin, vault
+    async def configured() -> Pass:
+        return Pass(plugin, vault)
 
     register(CONFIGURED_ID, consumer(configured), name="Workspace delivery", enabled=True, **TIMING)

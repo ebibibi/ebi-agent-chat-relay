@@ -10,7 +10,6 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 import pytest
 
@@ -19,6 +18,8 @@ from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.schedules import _changes
 from claude_discord.console.server import ConsoleServer
 from claude_discord.console.work_repo import WorkItemRepository
+from claude_discord.database.models import init_db
+from claude_discord.database.settings_repo import SettingsRepository
 from tests.console_http import console_api, console_http
 
 TOKEN = "G" * 40
@@ -26,6 +27,7 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 WRITE = {**AUTH, "X-Console-Request": "1"}
 ROUTINES = "/console/api/automation/routines"
 JOB = f"{ROUTINES}/note-filing"
+CHOICE = "/console/api/schedules/note-filing"
 posix = pytest.mark.skipif(os.name != "posix", reason="the job runs on POSIX only")
 
 
@@ -50,9 +52,12 @@ async def home(tmp_path, monkeypatch):
     db = WorkItemRepository(str(tmp_path / "console.db"))
     await db.init_db()
 
+    await init_db(str(tmp_path / "settings.db"))
+    settings = SettingsRepository(str(tmp_path / "settings.db"))
+
     def console():
         api = console_api()
-        api.components.backend_settings = SimpleNamespace(repo=AsyncMock())
+        api.components.backend_settings = SimpleNamespace(repo=settings)
         auth = ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN))
         return console_http(ConsoleServer(api, db, auth, port=0))
 
@@ -81,11 +86,11 @@ def script(plugin, said, before=""):
     ready = isinstance(said, dict) and said.get("status") == "ready"
     (plugin / "scripts/deliver.sh").write_text(
         f"""{before}
-test "$#" = 1 || exit 9
 if test "$1" = readiness; then
   test -z "${{EBI_WORKSPACE_DELIVERY-}}" || exit 9
   echo '{json.dumps(said)}'; exit {0 if ready else 1}
 fi
+echo "$*" >> "{plugin}/asked"
 test "$1" = consume && test "$EBI_WORKSPACE_DELIVERY" = consumer || exit 9
 echo '{{"status":"drained"}}'
 """
@@ -138,7 +143,12 @@ async def test_an_older_version_is_not_a_missing_one(home):
     async with home.console() as client:
         install(home, version="2.4.0")
         found = (await row(client))["provider"]
-        assert found == {"state": "outdated", "reason": None, "version": "2.4.0"}
+        assert found == {
+            "state": "outdated",
+            "reason": None,
+            "version": "2.4.0",
+            "contexts": None,
+        }
         assert await switch(client) == 409
 
 
@@ -283,6 +293,46 @@ async def test_two_consumers_are_not_offered(home):
         assert await provider(client) == ("ready", None)
 
 
+async def run(client):
+    assert (await client.post(f"{JOB}/run", headers=WRITE, json={})).status == 200
+    async with asyncio.timeout(20):
+        while (found := await row(client))["running"]:
+            await asyncio.sleep(0.02)
+    return found["last_run"]["status"]
+
+
+async def contexts(client, on):
+    body = {"contexts": on}
+    return (await client.put(CHOICE, headers=WRITE, json=body)).status
+
+
+@posix
+async def test_new_contexts_come_in_only_by_the_owners_choice(home):
+    plugin = install(home, answer=answer(features=["consume", "contexts"]))
+    asked = plugin / "asked"
+    async with home.console() as client:
+        assert (await row(client))["provider"]["contexts"] is False
+        assert await run(client) == "success"
+        assert (await client.put(CHOICE, headers=AUTH, json={"contexts": True})).status == 403
+        for bad in ({}, {"contexts": "yes"}, {"contexts": True, "path": "/x"}):
+            assert (await client.put(CHOICE, headers=WRITE, json=bad)).status == 400
+        assert await contexts(client, True) == 200
+        assert await run(client) == "success"
+    async with home.console() as client:
+        assert (await row(client))["provider"]["contexts"] is True, "kept across restarts"
+        assert await run(client) == "success"
+        # A version without the feature never gets the option, whatever was chosen before.
+        script(plugin, answer())
+        assert (await row(client))["provider"]["contexts"] is None
+        assert await contexts(client, True) == 409
+        assert await run(client) == "success"
+        script(plugin, answer(features=["consume", "contexts"]))
+        assert await contexts(client, False) == 200
+        assert await run(client) == "success"
+    option = "consume --contexts"
+    assert asked.read_text().splitlines() == ["consume", option, option, "consume", "consume"]
+
+
 @posix
 async def test_notes_queued_the_earlier_way_belong_to_their_service(home):
     install(home, answer=answer())
@@ -349,19 +399,44 @@ async def test_installed_product(home, monkeypatch):
         git(home.vault, "add", ".")
         git(home.vault, "commit", "-m", "base")
         assert await switch(client) == 200
+        assert await run(client) == "success"
         git(home.vault, "worktree", "add", "-b", "session/demo", str(source))
+        # No delivery setting: the plugin sees that a consumer runs.
+        env = {k: v for k, v in os.environ.items() if k != "DISCORD_THREAD_ID"}
+        assert "EBI_WORKSPACE_DELIVERY" not in env
+
+        def submit():
+            command = ["bash", str(home.path / "installed/real/scripts/deliver.sh")]
+            tip = git(source, "rev-parse", "HEAD")
+            done = subprocess.run([*command, tip], cwd=source, env=env, capture_output=True)
+            assert json.loads(done.stdout)["status"] == "queued"
+
         (source / note).write_text("change\n")
         git(source, "commit", "-am", "change")
-        submit = ["bash", str(home.path / "installed/real/scripts/deliver.sh")]
-        env = {**os.environ, "EBI_WORKSPACE_DELIVERY": "queue"}
-        env.pop("DISCORD_THREAD_ID", None)
-        subprocess.run([*submit, git(source, "rev-parse", "HEAD")], cwd=source, env=env, check=True)
-        assert (await client.post(f"{JOB}/run", headers=WRITE, json={})).status == 200
-        async with asyncio.timeout(20):
-            while (await row(client))["running"]:
-                await asyncio.sleep(0.05)
-        assert (await row(client))["last_run"]["status"] == "success"
+        submit()
+        assert await run(client) == "success"
         assert (home.vault / note).read_text() == "change\n"
+
+        def context(name):
+            git(source, "checkout", "-q", "-b", f"session/{name}", "main")
+            new = source / "02_Contexts" / name
+            for file in ("AGENTS.md", "log.md", "single-actions.md"):
+                new.mkdir(exist_ok=True)
+                (new / file).write_text(f"# {name}\n")
+            for folder in ("_archive", "_someday"):
+                (new / folder).mkdir()
+                (new / folder / ".gitkeep").touch()
+            git(source, "add", ".")
+            git(source, "commit", "-m", name)
+            submit()
+
+        context("reviewed")
+        assert await run(client) == "pending"
+        assert not (home.vault / "02_Contexts/reviewed").exists()
+        assert await contexts(client, True) == 200
+        context("accepted")
+        assert await run(client) == "success"
+        assert (home.vault / "02_Contexts/accepted/AGENTS.md").read_text() == "# accepted\n"
 
 
 def test_a_job_that_runs_every_minute_does_not_bury_the_other_results():

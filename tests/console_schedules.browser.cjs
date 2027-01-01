@@ -40,6 +40,10 @@ async function open(t, { lang = 'en', width = 1280, schedules = [], runs = [], h
         return reply({ runs: found.slice(0, 20), next: found.length > 20 ? before + 20 : null });
       }
       if (rest === '/ack') { db.schedules = db.schedules.map((row) => row.key === body.schedule ? { ...row, attention: false } : row); return reply({ ok: true }); }
+      if (rest === '/note-filing') {
+        db.schedules = db.schedules.map((row) => row.provider ? { ...row, provider: { ...row.provider, contexts: body.contexts } } : row);
+        return reply({ ok: true });
+      }
       const id = Number(rest.split('/')[1]);
       if (method === 'POST' && !rest) {
         db.schedules = [...db.schedules, task(1, body.name, { rule: body.rule, prompt: body.prompt })];
@@ -314,6 +318,25 @@ for (const [lang, width, words] of [
   await row.getByRole('button', { name: words.on }).waitFor();
   assert.deepEqual(writes, [['PUT', 'note-filing', { enabled: true }], ['PUT', 'note-filing', { enabled: false }]]);
   assert.ok(await noSideScroll(page));
+});
+
+for (const [lang, width, name, why] of [['en', 1280, 'Also bring in new contexts without a review', /AGENTS\.md.*wait for a person/],
+  ['ja', 390, '新しいコンテキストも、確認なしで取り込む', /AGENTS\.md.*人の確認待ち/]]) test(`new contexts are the owner's choice (${lang} ${width})`, async (t) => {
+  const { page, screen, writes, db } = await open(t, { lang, width, schedules: [filing({ state: 'ready', contexts: false })] });
+  const box = screen.getByRole('checkbox', { name });
+  assert.equal(await box.isChecked(), false);
+  assert.match(await screen.locator('.sch-choice').textContent(), why);
+  await box.focus();
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => document.querySelector('.sch-choice input').checked);
+  assert.equal(await page.evaluate(() => document.activeElement.type), 'checkbox', 'the keyboard keeps its place');
+  assert.deepEqual(writes, [['PUT', '/note-filing', { contexts: true }]]);
+  assert.ok(await noSideScroll(page));
+  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+  assert.deepEqual(await page.evaluate(async () => (await axe.run('#page-schedules')).violations.map((rule) => rule.id)), []);
+  db.schedules = [filing({ state: 'ready', contexts: null })];
+  await page.evaluate(() => window.ConsoleSchedules.load());
+  await box.waitFor({ state: 'detached' });
 });
 
 test('a switched-on job whose product is gone says so and can be switched off', async (t) => {

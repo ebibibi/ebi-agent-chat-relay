@@ -104,6 +104,7 @@ class ScheduleRoutes:
         router.add_get(f"{url}/preview", self.preview)
         router.add_post(url, self.create)
         router.add_post(f"{url}/ack", self.acknowledge)
+        router.add_put(f"{url}/note-filing", self.note_filing)
         router.add_patch(f"{url}/{{task_id:\\d+}}", self.change)
         router.add_delete(f"{url}/{{task_id:\\d+}}", self.delete)
         router.add_post(f"{url}/{{task_id:\\d+}}/run", self.run_now)
@@ -419,6 +420,18 @@ class ScheduleRoutes:
         except (ValueError, RecursionError):
             return error_response("rule must be JSON", 400)
         return web.json_response({"next_runs": times})
+
+    async def note_filing(self, request: web.Request) -> web.Response:
+        """``{contexts}``: whether the note filing job brings in new contexts without a review."""
+        body, err = await json_object(request)
+        if err:
+            return err
+        if set(body) != {"contexts"} or not isinstance(body["contexts"], bool):
+            return error_response("contexts must be true or false", 400)
+        if not await self._server.note_filing.choose_contexts(body["contexts"]):
+            return error_response("The installed version has no such choice.", 409)
+        logger.info("console: %s set new contexts to %s", self._who(request), body["contexts"])
+        return web.json_response({"ok": True})
 
     # -- changing AI tasks ---------------------------------------------------------------------
     async def _fields(self, body: dict[str, Any]) -> dict[str, Any]:

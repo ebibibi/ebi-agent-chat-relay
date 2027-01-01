@@ -82,6 +82,10 @@ again about once a minute. There is no path to enter.
 | What is in the way | For example, the notes folder is not under Git |
 | **Switch on** | Ready. The choice survives restarts; **Pause** switches it off |
 
+**Also bring in new contexts without a review** is off. A new context holds `AGENTS.md`, which instructs
+agents, so it waits for a person to check it. Switch this on only if you trust everyone who can write to
+your notes. The choice appears when the installed version offers it.
+
 Filing notes is planned for Ebi Workspace 2.5 and is in preview. If something else already files your
 notes, stop that first. [How it works, and the setting for administrators](workspace-delivery.md).
 

@@ -653,7 +653,7 @@ class ConsoleServer:
             name="Goal consistency check",
             interval_seconds=86400,
         )
-        self.note_filing = NoteFiling(self.workspace, self.routines)
+        self.note_filing = NoteFiling(self.workspace, self.routines, self._settings_repo)
         self.note_filing.register()
         self.routines.register(app, API_PREFIX)
         ScheduleRoutes(self, lambda req: req[IDENTITY]).register(r, API_PREFIX)

@@ -24,6 +24,7 @@ import re
 import stat
 import time
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -49,6 +50,10 @@ MANIFEST = Path(".claude-plugin") / "plugin.json"
 DELIVER = Path("scripts") / "deliver.sh"
 #: One filing pass, and the feature a version needs to be offered.
 COMMAND = "consume"
+#: Also bring in new contexts without a person's review. They hold AGENTS.md, which instructs
+#: agents, so the owner decides. Off until then.
+CONTEXTS, CONTEXTS_OPTION = "contexts", "--contexts"
+CONTEXTS_SETTING = "note_filing_contexts"
 SUPPORT_SECONDS = 15
 MAX_ANSWER = 64 * 1024
 CACHE_SECONDS = 60
@@ -104,10 +109,17 @@ class Found:
     plugin: Path | None = None
     vault: Path | None = None
     consumed_at: float | None = None
+    #: Whether new contexts may come in too; None when this version has no such choice.
+    contexts: bool | None = None
 
-    def as_dict(self) -> dict[str, str | None]:
+    def as_dict(self) -> dict[str, str | bool | None]:
         """For the browser: no path."""
-        return {"state": self.state, "reason": self.reason, "version": self.version}
+        return {
+            "state": self.state,
+            "reason": self.reason,
+            "version": self.version,
+            "contexts": self.contexts,
+        }
 
 
 def _codex_installs() -> list[Path]:
@@ -219,15 +231,18 @@ def read_answer(raw: bytes, version: str | None, plugin: Path, vault: Path) -> F
     # An older version answers any question it does not know with a status and no schema.
     if schema != SCHEMA or not isinstance(features, list) or COMMAND not in features:
         return Found(OUTDATED, None, version)
+    choice = False if CONTEXTS in features else None
     if answer.get("status") == "ready":
         last = answer.get("last_pass")
-        return Found(READY, None, version, plugin, vault, last if type(last) is int else None)
+        at = last if type(last) is int else None
+        return Found(READY, None, version, plugin, vault, at, choice)
     # It can run here: a passing obstacle is the consumer's to report, not a reason to stop it.
-    return Found(BLOCKED, reason, version, plugin, vault)
+    return Found(BLOCKED, reason, version, plugin, vault, contexts=choice)
 
 
 class NoteFiling:
-    def __init__(self, workspace: Workspace, engine: Engine) -> None:
+    def __init__(self, workspace: Workspace, engine: Engine, settings: Callable[[], Any]) -> None:
+        self._settings = settings
         self._workspace = workspace
         self._engine = engine
         self._lock = asyncio.Lock()
@@ -245,7 +260,7 @@ class NoteFiling:
         if self._configured:
             workspace_adapter.register_workspace_delivery(self._engine.add)
         elif not self._external:
-            handler = workspace_adapter.consumer(self._locate, COMMAND)
+            handler = workspace_adapter.consumer(self._locate)
             self._engine.add(JOB_ID, handler, name="File notes", **workspace_adapter.TIMING)
             self._engine.guards[JOB_ID] = self._usable
 
@@ -260,16 +275,31 @@ class NoteFiling:
             if self._cached is None or time.monotonic() - self._cached[0] >= CACHE_SECONDS:
                 self._cached = (time.monotonic(), await self._look())
             found = self._cached[1]
-        return Found(BLOCKED, "other_consumer", found.version) if self._other(found) else found
+        if found.contexts is not None:
+            repo = self._settings()
+            chosen = await repo.get(CONTEXTS_SETTING) if repo is not None else None
+            found = replace(found, contexts=chosen == "1")
+        if self._other(found):
+            return Found(BLOCKED, "other_consumer", found.version, contexts=found.contexts)
+        return found
+
+    async def choose_contexts(self, on: bool) -> bool:
+        """Store the owner's choice; False when there is nothing to choose here."""
+        repo = self._settings()
+        if repo is None or (await self.status()).contexts is None:
+            return False
+        await repo.set(CONTEXTS_SETTING, "1" if on else "0")
+        return True
 
     async def _usable(self) -> bool:
         return (await self.status()).state == READY
 
-    async def _locate(self) -> tuple[Path, Path] | None:
+    async def _locate(self) -> workspace_adapter.Pass | None:
         found = await self.status()
         if found.plugin is None or found.vault is None:
             return None
-        return found.plugin, found.vault
+        command = (COMMAND, CONTEXTS_OPTION) if found.contexts else (COMMAND,)
+        return workspace_adapter.Pass(found.plugin, found.vault, command)
 
     def _other(self, found: Found) -> bool:
         """Whether something else files the notes: a recent run that is not one of ours."""

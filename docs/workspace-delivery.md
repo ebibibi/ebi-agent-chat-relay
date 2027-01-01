@@ -19,12 +19,14 @@ In **🗓 Schedules → Standard jobs → File notes**, press **Switch on**. The
 
 The Console asks by running the plugin's `scripts/deliver.sh readiness`, which only reads. An
 installation that does not know the question, or lacks the `consume` feature, counts as an older
-version. Each run then calls `deliver.sh consume`, with the same results as `drain` below. Only known codes from the answer reach the
+version. Each run then calls `deliver.sh consume`, with the same results as `drain` below. With a plugin that lists the
+`contexts` feature, the owner can choose `consume --contexts`, which also brings in new contexts and their
+`AGENTS.md`; otherwise those wait for review. Only known codes from the answer reach the
 browser, never its text or a path, and the browser never sends one. The installation is looked up for
 every run, so a plugin update needs no restart.
 
-The job files what conversations submit. Whether they submit is decided by the plugin; see its
-SAVE.md. Switching the job on does not change how conversations save.
+The job files what conversations submit. Whether they submit is decided by the plugin, which can tell
+that a consumer is running; see its SAVE.md. The Console passes them no setting.
 
 The rest of this page is for administrators who name the installation themselves.
 

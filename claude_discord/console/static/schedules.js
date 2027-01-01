@@ -46,6 +46,7 @@ window.ConsoleSchedules = (() => {
       update: "2.5以降に更新すると、ここで有効にできます。更新は、Claude CodeかCodexのプラグイン更新で行います。",
       wait: "対応する2.5の正式版は準備中です。公開後にClaude CodeかCodexでプラグインを更新すると、ここで有効にできます。",
       ready: (v) => `Ebi Workspace${v ? ` ${v}` : ""} を確認しました。ほかの仕組みで取り込んでいる場合は、先にそちらを止めてください。`,
+      contexts: "新しいコンテキストも、確認なしで取り込む", contexts_about: "AIへの指示書（AGENTS.md）も自動で入ります。オフのときは、人の確認待ちになります。",
       external: "管理者の設定により、別の仕組みが取り込みを担当しています。", on: "有効になっていますが、いまは取り込めません。",
       platform: "このコンピューターのOSでは、まだ使えません。", tools: "GitかPython 3が無いか、古すぎます。新しくすると有効にできます。",
       not_git: "ノートのフォルダーがGitで管理されていないか、まだコミットがありません。Gitで管理すると有効にできます。", branch: "ノートのフォルダーで、正本のブランチを確かめられません。正本のブランチに切り替えてください。",
@@ -91,6 +92,7 @@ window.ConsoleSchedules = (() => {
       update: "Update it to 2.5 or later, with the plugin update of Claude Code or Codex. Then switch this on here.",
       wait: "The 2.5 release that can is being prepared. Once it is out, update the plugin in Claude Code or Codex, then switch this on here.",
       ready: (v) => `Ebi Workspace${v ? ` ${v}` : ""} is ready. If something else files your notes, stop that first.`,
+      contexts: "Also bring in new contexts without a review", contexts_about: "Their instructions for the AI (AGENTS.md) come in automatically too. While this is off, they wait for a person to check them.",
       external: "The administrator's setting gives this work to something else.", on: "It is on, but cannot file notes right now.",
       platform: "It does not work on this computer's system yet.", tools: "Git or Python 3 is missing or too old. Install a current one to switch this on.",
       not_git: "Your notes folder is not under Git, or has no commit yet. Put it under Git to switch this on.", branch: "The main branch of your notes folder is not clear or not checked out. Switch the folder to it.",
@@ -306,7 +308,15 @@ window.ConsoleSchedules = (() => {
   }
   function standardAbout(row) {
     const about = L().about[row.provider ? "filing" : row.id];
-    return [about ? h("p", { class: "sch-about", text: about }) : null, ...(row.provider ? providerLines(row) : [])];
+    return [about ? h("p", { class: "sch-about", text: about }) : null, ...(row.provider ? providerLines(row) : []),
+      row.provider && typeof row.provider.contexts === "boolean" && (usable(row) || row.state === "active") ? contextsChoice(row) : null];
+  }
+  // aria-disabled like the buttons: a disabled box would drop the keyboard focus.
+  function contextsChoice(row) {
+    const f = L().filing, on = row.provider.contexts, wait = busy.has(row.key), hint = `sch-hint-${row.id}`;
+    return h("div", { class: "sch-choice" }, h("label", {}, h("input", { type: "checkbox", checked: on, "data-k": `ctx-${row.key}`, "aria-describedby": hint, "aria-disabled": wait ? "true" : null,
+      onclick: (e) => { e.preventDefault(); if (!wait) act(row.key, "/schedules/note-filing", { method: "PUT", body: { contexts: !on } }, L().saved); } }), f.contexts),
+    h("p", { id: hint, class: "sch-about dim", text: f.contexts_about }));
   }
   // A job that cannot run here has no switch, unless it is on and can be switched off.
   const usable = (row) => !row.provider || row.provider.state === "ready";
