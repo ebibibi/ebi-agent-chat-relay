@@ -94,6 +94,8 @@ releases.
 
 ### Fixed
 
+- **A deadline without a year, such as 12/30, is late just after New Year** instead of a year ahead,
+  on the Console's task and goal lists (#2854).
 - **✏️ Another answer** under a decision card's unfolded **More** opens its box right there, ready
   to type in. It used to open above the detail, out of sight.
 - **Automatic conversation titles** now follow new Console captures even without Discord.
