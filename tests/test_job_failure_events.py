@@ -59,6 +59,7 @@ working_dir = "{self.folder.parent}"
 time = "04:00"
 [jobs.long]
 command = ["{sys.executable}", "-c", "import time; time.sleep(300)"]
+working_dir = "{self.folder.parent}"
 """
         file = self.folder / "jobs.toml"
         file.write_text(text, encoding="utf-8")
