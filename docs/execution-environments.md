@@ -32,7 +32,8 @@ do not apply to it.
   either value.
 - `/sandbox` is restricted to the same users as `/skill` (`allowed_user_ids`, wired from
   `DISCORD_OWNER_ID`). Anyone else is refused, including for showing the current mode. `/backend`,
-  `/model`, `/effort`, `/engine-status` and `/ollama pull|rm|use` follow the same rule.
+  `/model`, `/effort`, `/engine-status`, `/ollama pull|rm|use`, `/tools-*` and `/worktree-*` follow
+  the same rule.
 - A user can choose a mode for one thread with `/sandbox`, but **only from the allowlist**. If you
   ask for a mode that is not allowed, the command refuses and stores nothing. The runner checks the
   allowlist again at spawn time, so a custom Cog that sets `runner.execution_mode` directly cannot

@@ -35,6 +35,7 @@ from ..session_sync import (
     sync_limits,
 )
 from ..worktree import WorktreeManager
+from ._restricted_command import RestrictedCommandMixin
 from ._session_command import require_thread
 from .session_sync import sync_cli_sessions
 
@@ -145,8 +146,14 @@ def _format_countdown(resets_at: int) -> str:
     return f"resets in {minutes}m"
 
 
-class SessionManageCog(commands.Cog):
-    """Cog for session listing, resume info, and CLI sync commands."""
+class SessionManageCog(RestrictedCommandMixin, commands.Cog):
+    """Cog for session listing, resume info, and CLI sync commands.
+
+    The ``/tools-*`` and ``/worktree-*`` commands act on the whole deployment, so
+    they obey ``allowed_user_ids`` like their Console and Teams versions.
+    """
+
+    bot: ClaudeDiscordBot
 
     def __init__(
         self,
@@ -157,8 +164,9 @@ class SessionManageCog(commands.Cog):
         runner: object | None = None,
         usage_repo: UsageStatsRepository | None = None,
         account_router: AccountRouter | None = None,
+        allowed_user_ids: set[int] | None = None,
     ) -> None:
-        self.bot = bot
+        super().__init__(bot, allowed_user_ids)
         self.repo = repo
         self.cli_sessions_path = cli_sessions_path
         self.settings_repo = settings_repo
@@ -215,6 +223,8 @@ class SessionManageCog(commands.Cog):
     @app_commands.command(name="tools-show", description="Show current allowed tools")
     async def tools_show(self, interaction: discord.Interaction) -> None:
         """Display the current tool whitelist."""
+        if await self._refuse_unauthorized(interaction):
+            return
         tools = await self._get_effective_tools()
 
         embed = discord.Embed(
@@ -245,6 +255,8 @@ class SessionManageCog(commands.Cog):
     @app_commands.command(name="tools-set", description="Change allowed tools via select menu")
     async def tools_set(self, interaction: discord.Interaction) -> None:
         """Show a multi-select menu to pick which tools to enable."""
+        if await self._refuse_unauthorized(interaction):
+            return
         if self.settings_repo is None:
             await interaction.response.send_message(
                 "❌ Settings repository is unavailable — tools cannot be persisted.",
@@ -266,6 +278,8 @@ class SessionManageCog(commands.Cog):
     @app_commands.command(name="tools-reset", description="Reset allowed tools to .env default")
     async def tools_reset(self, interaction: discord.Interaction) -> None:
         """Remove the settings_repo override, reverting to .env default."""
+        if await self._refuse_unauthorized(interaction):
+            return
         if self.settings_repo is None:
             await interaction.response.send_message(
                 "❌ Settings repository is unavailable.", ephemeral=True
@@ -641,6 +655,8 @@ class SessionManageCog(commands.Cog):
     )
     async def worktree_list(self, interaction: discord.Interaction) -> None:
         """Show all session worktrees (branch ``session/\\d+``) and their status."""
+        if await self._refuse_unauthorized(interaction):
+            return
         wm = self._get_worktree_manager()
         if wm is None:
             await interaction.response.send_message(
@@ -692,6 +708,8 @@ class SessionManageCog(commands.Cog):
         dry_run: bool = False,
     ) -> None:
         """Remove session worktrees that have no active session and are clean."""
+        if await self._refuse_unauthorized(interaction):
+            return
         wm = self._get_worktree_manager()
         if wm is None:
             await interaction.response.send_message(
