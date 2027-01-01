@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Run your own commands on time.** Put a command in a private `*.toml` file and the relay runs it
+  at clock times, on weekdays or days of the month, every few minutes or days, with a time limit,
+  retries and one log per run. `ccdb jobs serve` runs them outside the Console, so updating it does
+  not stop a long job; `ccdb jobs health` tells a monitor when nothing runs them, and
+  `ccdb jobs check` prints the next runs without running anything. `ccdb jobs status --json` says
+  what is running before you restart the machine, and a stopping `ccdb jobs serve` lets jobs finish
+  first. A run that would start too late can be skipped. Nothing changes until you add a
+  file ([private jobs](docs/private-jobs.md), ADR-0061, #2847).
 - **Private jobs on 🗓 Schedules**: your own commands are listed by group, with failures, running and
   paused jobs counted in each heading. Pause, resume, run or stop one, and read the log of a run while
   it goes on. A broken job file or a stopped engine is explained at the top. What a job runs is still
@@ -52,14 +60,6 @@ releases.
   counts failures nobody has checked, and the results can be narrowed to the AI's own, to external
   jobs or to failures. Built-in routines and an external scheduler's jobs are in the same list.
   **⚙️ Automation** moved there from the menu. See [Schedules](docs/schedules.md) (#2751).
-- **Run your own commands on time.** Put a command in a private `*.toml` file and the relay runs it
-  at clock times, on weekdays or days of the month, every few minutes or days, with a time limit,
-  retries and one log per run. `ccdb jobs serve` runs them outside the Console, so updating it does
-  not stop a long job; `ccdb jobs health` tells a monitor when nothing runs them, and
-  `ccdb jobs check` prints the next runs without running anything. `ccdb jobs status --json` says
-  what is running before you restart the machine, and a stopping `ccdb jobs serve` lets jobs finish
-  first. A run that would start too late can be skipped. Nothing changes until you add a
-  file ([private jobs](docs/private-jobs.md), ADR-0061, #2847).
 - Open the shield in a local anonymized conversation to inspect the last accepted request
   for up to ten minutes. Add names to a context dictionary in the local Workspace panel.
 - Claude Code shows when the first local inspection takes time. Concurrent starts reuse
