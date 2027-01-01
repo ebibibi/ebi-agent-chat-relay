@@ -17,8 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not stop a long job; `ccdb jobs health` tells a monitor when nothing runs them, and
   `ccdb jobs check` prints the next runs without running anything. `ccdb jobs status --json` says
   what is running before you restart the machine, and a stopping `ccdb jobs serve` lets jobs finish
-  first. A run that would start too late can be skipped. Nothing changes until you add a
-  file ([private jobs](docs/private-jobs.md), ADR-0061, #2847).
+  first. A run that would start too late can be skipped. A failure also raises the core event
+  `job.failed`, so an agent can investigate it. Nothing changes until you add a file
+  ([private jobs](docs/private-jobs.md), ADR-0061, #2847).
 - **Standard jobs on the Schedules screen**: the jobs that come with the Console have a group of
   their own. **File notes** is listed for everybody. With a version of Ebi Workspace that supports
   it, switch it on right there, without environment variables or a restart; without one, the screen

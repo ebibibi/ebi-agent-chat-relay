@@ -35,7 +35,7 @@ your other [schedules](schedules.md).
 | `working_dir` | Absolute path, or `~/...` | Your home folder |
 | `timeout_seconds` | 1 second to 7 days. Then the command and everything it started are ended | 3600 |
 | `retries` | 0–5, after 10, 20, 40, 80 and 160 seconds | 0 |
-| `notify_on` | `"failure"`: once, until the job succeeds again. `"all"`: after every run | `"failure"` |
+| `notify_on` | `"failure"`: once, until the job succeeds again. `"all"`: after every run. It concerns push notifications only | `"failure"` |
 | `concurrency_group` | Jobs with the same text run one at a time; the others wait. The time limit starts with the command, not with the wait | None |
 | `enabled` | `false`: the job begins paused. Only its **first** state; afterwards pausing and resuming in the Console decide, whatever the file says | `true` |
 | `pass_env` | Names of variables the job may see although the relay keeps them back: `["CCDB_API_URL"]`. See [Environment](#environment) | None |
@@ -153,12 +153,32 @@ and with a push notification when it sees `ccdb jobs serve` go silent.
 
 The latest 500 results of each job are kept. The output of each run, both streams together, goes to
 a file only your account can read, beside the database. A log keeps its last 10 MB, for 30 days, and
-all logs together at most 1 GB. Notifications carry the job's name and status, never its output.
+all logs together at most 1 GB.
 
 When a command has ended but left something running in the background (`nohup ... &`), the run is
 over and the background process is left alone; no time limit applies to it. As a systemd service, it
 ends with the service. After a crash of the engine, Linux systems end what an interrupted
 run left behind before anything starts again. Elsewhere, check for it yourself.
+
+## When a job fails
+
+The Console reports it, whichever process runs the jobs. What happened while it was off it reports
+when it is back.
+
+- **Push notification** to the devices that asked for them: the job's name and status. `notify_on`
+  decides how often. News older than a day is left out.
+- **The core event `job.failed`**, for a deployment that handles it, for example to have an agent
+  [investigate](core-events.md#alerts-and-failed-jobs). It needs no push notifications and does not
+  depend on `notify_on`: it comes once when a job begins to fail, after its retries, and again only
+  after a success in between. `failed`, `timeout` and `interrupted` count; `success`, `cancelled` and
+  `skipped` do not. After a break there is one event per job, for its latest trouble. Without a
+  handler nothing happens.
+
+The event has `job_id`, `job_name`, `status`, `error` (the relay's own words, such as
+`Exit code 3.`), `exit_code` if there is one, `schedule`, `trigger` and `run`, the number of the run.
+Neither it nor the notification ever has the command, its environment or its output. The log of run
+42 is `42.log` in the folder `<relay database>.job-logs`, or
+`GET /console/api/schedules/commands/runs/42/log`.
 
 ## When a file is wrong
 
