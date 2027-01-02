@@ -92,8 +92,9 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .capture :is(.attach, .night, .anon-small) { min-width: 44px; min-height: 44px; }
   .capture textarea { font-size: 16px; }
   .jump { min-height: 44px; right: 10px; bottom: 8px; }
-  /* 44px to tap without making the line it sits in taller. */
-  .md a.thread-chip::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+  /* 44px to tap: the margin makes room in the line, so stacked chips never share a band. */
+  a.thread-chip { margin: 12px 0; }
+  a.thread-chip::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
   /* Swiping a row: the row slides over a fixed band that names what letting go will do. */
   .list { position: relative; overflow-x: hidden; }
   .list[data-swipe]:not([data-swipe=""])::before { content: attr(data-swipe-label); position: absolute; left: 0; right: 0;

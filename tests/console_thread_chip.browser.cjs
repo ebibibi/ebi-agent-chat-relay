@@ -15,15 +15,18 @@ const board=()=>[
   item('t500','done','Old migration'),
   item('t600','review','Draft reply to the customer'),
   item('t700','action','Sign in to the portal'),
+  item('t800','idle','表の中に置かれたとても長いタイトルのスレッドでも画面の幅を押し広げないことを確かめるための項目'),
 ];
 const content=[
   'Child threads: [review this](/#focus/t200) and [Pick a release date](/#focus/t300).',
   'Absolute: http://console.test/#focus/t400 and <http://console.test/#focus/t500>',
-  '- In a list: [t600](/#focus/t600)',
+  '- [t600](/#focus/t600)',
+  '- [sign in](/#focus/t700)',
+  '- [Parent thread](/#focus/t100)',
   '',
   '| Thread | Note |',
   '|---|---|',
-  '| [sign in](/#focus/t700) | table cell |',
+  '| [long](/#focus/t800) | table cell |',
   '',
   'Missing: [gone thread](/#focus/t404). Code stays code: `[x](/#focus/t200)`',
   '```',
@@ -52,7 +55,7 @@ async function open(t,{width=1440,height=900,lang='en'}={}){
 
 test('links to board threads become chips; missing threads and code stay as they were',async t=>{
   const app=await open(t);
-  assert.equal(await app.page.locator('#msgs a.thread-chip').count(),6);
+  assert.equal(await app.page.locator('#msgs a.thread-chip').count(),8);
   assert.deepEqual(await app.read('t200'),{chip:true,text:'⚙️コンソールのスマホ表示で使用量バーとヘッダーが重なる不具合の修正と回帰テストの追加running',
     title:'review this',icon:'⚙️',name:'コンソールのスマホ表示で使用量バーとヘッダーが重なる不具合の修正と回帰テストの追加',status:'running'});
   const icons={t300:['❓','waiting for you'],t400:['🏁','done? (AI thinks so)'],t500:['✅','done'],t600:['👀','to review'],t700:['📋','your task']};
@@ -98,14 +101,17 @@ for(const [width,height,lang] of [[390,844,'ja'],[1440,900,'en']])test(`chips fi
   assert.ok(fit.right<=fit.width,`every chip on screen: ${JSON.stringify(fit)}`);
   if(width<900){
     assert.ok(fit.long,'the long title is cut with an ellipsis on a phone');
-    // 44px to tap, without a taller line: probe 20px above and below the chip's middle.
-    const hit=await page.evaluate(()=>{
-      const a=document.querySelector('#msgs a[data-thread-id="t600"]'),r=a.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
-      return {up:document.elementFromPoint(x,y-20)?.closest('a')===a,down:document.elementFromPoint(x,y+20)?.closest('a')===a,
-        line:a.closest('li').getBoundingClientRect().height};
-    });
-    assert.ok(hit.up&&hit.down,`44px touch target: ${JSON.stringify(hit)}`);
-    assert.ok(hit.line<32,`the list line keeps its height: ${JSON.stringify(hit)}`);
+    // 44px to tap, and chips on consecutive lines never take each other's taps.
+    const hits=await page.evaluate(()=>[...document.querySelectorAll('#msgs li a.thread-chip')].map(a=>{
+      const r=a.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      const own=dy=>document.elementFromPoint(x,y+dy)?.closest('a')===a;
+      return {id:a.dataset.threadId,hits:[-21,-r.height/2+1,0,r.height/2-1,21].map(own),line:a.closest('li').getBoundingClientRect().height};
+    }));
+    assert.equal(hits.length,3);
+    for(const h of hits){
+      assert.ok(h.hits.every(Boolean),`44px touch target of its own: ${JSON.stringify(h)}`);
+      assert.ok(h.line<=50,`a chip line stays about one tap high: ${JSON.stringify(h)}`);
+    }
   }
   if(process.env.SHOT_DIR){
     fs.mkdirSync(process.env.SHOT_DIR,{recursive:true});

@@ -392,8 +392,10 @@ a.btn { text-decoration: none; display: inline-block; }
 .md .spoiler { background: var(--dim); color: transparent; border-radius: 3px; cursor: pointer; }
 .md .spoiler.shown { background: var(--raise); color: inherit; }
 /* A link to a thread on the board: the .chip pill on one line; a long title is cut, never the line. */
-.md a.thread-chip { position: relative; display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 0 8px; color: var(--text); text-decoration: none; }
-.md a.thread-chip:hover { border-color: var(--accent); }
+a.thread-chip { position: relative; display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 0 8px; color: var(--text); text-decoration: none; }
+a.thread-chip:hover { border-color: var(--accent); }
+/* A table cell sizes to its content, so 100% does not hold a long title there. */
+td a.thread-chip { max-width: 60vw; }
 .thread-chip-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thread-chip-icon, .thread-chip-status { flex: none; }
 .thread-chip-status { color: var(--dim); }

@@ -44,11 +44,15 @@ window.ConsoleLinks = (() => {
     for (const a of root.matches?.('a[data-thread-id]') ? [root] : root.querySelectorAll('a[data-thread-id]')) {
       a.label ??= [...a.childNodes];
       const item=items?.get(a.dataset.threadId);
-      if (!item) { a.classList.remove('chip','thread-chip'); a.removeAttribute('title'); a.replaceChildren(...a.label); continue; }
+      if (!item) { if (a.dataset.painted) { delete a.dataset.painted; a.classList.remove('chip','thread-chip'); a.removeAttribute('title'); a.replaceChildren(...a.label); } continue; }
       const title=item.title || item.thread_name || item.id, status=T.st[item.status] || item.status || '';
+      const icon=STATUS_ICON[item.status] || '·', painted=`${icon}\n${title}\n${status}`;
+      // Unchanged chips keep their nodes: a poll between press and click must not detach the target.
+      if (a.dataset.painted===painted) continue;
+      a.dataset.painted=painted;
       a.classList.add('chip','thread-chip');
       a.title=a.label.map(n => n.textContent).join('');
-      a.replaceChildren(h('span',{class:'thread-chip-icon','aria-hidden':'true',text:STATUS_ICON[item.status] || '·'}),
+      a.replaceChildren(h('span',{class:'thread-chip-icon','aria-hidden':'true',text:icon}),
         h('span',{class:'thread-chip-title',text:title}), h('span',{class:'thread-chip-status',text:status}));
     }
   }
