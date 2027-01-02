@@ -51,7 +51,7 @@ Only if the subject has clearly moved on, output a better short title (max 80 ch
 Rules: single line only, no prefix like "Title:", no quotes, no markdown, no explanation.
 """
 
-_TIMEOUT_SECONDS = 30
+_TIMEOUT_SECONDS = 90  # a cold `claude -p` start exceeds 30s when the host is busy
 _MAX_TITLE_LENGTH = 90  # Discord thread name limit is 100; leave a small margin
 
 # Prefixes that models sometimes add before the actual title
