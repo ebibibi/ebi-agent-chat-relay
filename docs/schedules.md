@@ -53,11 +53,17 @@ same schedule ends well. Runs from before this history existed have a time but n
 When the last three runs of a recurring AI task all failed, the Console asks once whether to pause
 it. The card says what the task does and why each run failed, and links to the runs.
 
-- **Pause** turns the task off. Turn it on again in Schedules.
-- **Keep running** changes nothing.
+- **Pause** turns the task off. Turn it on again in Schedules; its failures are then counted from
+  zero.
+- **Keep running** changes nothing, and you are not asked about that task for 14 days.
 
-The relay never pauses a task by itself. After asking, it does not ask about that task again for
-14 days, and a run that ends well takes the card away. Runs that a restart cut off or someone
+The relay carries out the tap itself, without starting an agent. A note you add to the tap goes to
+the agent in that conversation. A typed answer instead of a tap also goes to the agent, and the
+relay does not change the task.
+
+The relay never pauses a task by itself. If you do not answer, the task keeps running and the relay
+does not ask about it again for 14 days. A run that ends well, or stops to ask you something, takes
+the card away. Runs that a restart cut off or someone
 stopped do not count. Without a conversation to put the card in, the task only shows as needing
 attention. Built-in routines and external jobs are not asked about.
 

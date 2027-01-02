@@ -67,6 +67,7 @@
 - **Self-registration** — Ask for a schedule in a conversation and the agent registers it via `POST /api/tasks`
 - **Days and dates** — Run at an interval, on chosen `weekdays`, or once at `run_at`; one-time work is used up when it starts and is not repeated after a failure
 - **Results per run** — `GET /api/tasks/{id}/runs` lists how the latest runs ended, with their conversations (see [Schedules](../schedules.md))
+- **Pause offer** — After three failed runs in a row, a card in the Console asks whether to pause a recurring task; nothing is paused without your tap (see [A task that keeps failing](../schedules.md#a-task-that-keeps-failing))
 - **No code changes** — Add, remove, or modify tasks at runtime
 - **Enable/disable** — Pause tasks without deleting them (`PATCH /api/tasks/{id}`)
 - **Per-task backend and model** — pin a task to one backend (and optionally one model) with `backend` / `model`; unpinned tasks keep following the active `/backend` and `/model`
