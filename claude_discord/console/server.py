@@ -42,13 +42,14 @@ from ..automation_routes import ConsoleRoutes as AutomationConsoleRoutes
 from ..commands import CONSOLE, CommandContext, CommandRegistry, default_registry
 from ..database.pages_repo import PageRepository
 from ..database.review_repo import ReviewDeckRepository
-from ..decision_answer import COMPLETE_ANSWER_NOTE, compose_answer, read_choice
+from ..decision_answer import COMPLETE_ANSWER_NOTE, Choice, compose_answer, read_choice
 from ..decision_default import DefaultPolicy, resolve_policy
 from ..decision_request import card_closed_note
 from ..human_activity import note_human_activity
 from ..listening import PortInUseError, start_listener
 from ..message_actions import message_actions
 from ..notice_kinds import NOTICE_ORIGIN
+from ..pause_offer import PAUSE_DONE_NOTE, PAUSE_ORIGIN, PauseOffers
 from ..resumption import Resume, own_resumes, reporting_links
 from ..routines import Engine as RoutineEngine
 from ..server_shutdown import STOP_GRACE_SECONDS
@@ -2315,6 +2316,11 @@ class ConsoleServer:
         note = await self._card_closed_note(item_id, request_id)
         if note is not None and answered is not None:
             note += COMPLETE_ANSWER_NOTE
+        choice = await self._carry_out_pause(item_id, request_id, body.get("choice"))
+        if choice is not None:
+            if not choice.comment:
+                return web.json_response({"status": "closed", "closed": 1})
+            note = PAUSE_DONE_NOTE  # the tap is done; what the person added is for the agent
         response = await self._deliver(
             item_id,
             text,
@@ -2349,6 +2355,27 @@ class ConsoleServer:
             logger.exception("console: notice card %s not closed", request_id)
             return False
         return True
+
+    async def _carry_out_pause(
+        self, item_id: str, request_id: Any, raw_choice: Any
+    ) -> Choice | None:
+        """Carry out a tap on "pause this failing task?" (#2861); None for anything else.
+
+        No agent is needed to turn a task off, and the card sits in a conversation whose agent
+        has just failed. A typed answer is not a tap: it goes to the conversation as usual.
+        """
+        card = await self._reply_card(item_id, request_id, "pausing its task")
+        if card is None or card.origin != PAUSE_ORIGIN:
+            return None
+        choice = read_choice(raw_choice, card.as_dict()["card"])
+        tasks, decisions = self.api.task_repo, self.api.decision_repo
+        if choice is None or not choice.options or tasks is None or decisions is None:
+            return None
+        still_open = await decisions.get_open(card.thread_id, card.key)
+        if still_open is not None and still_open.id == card.id:  # else: answered elsewhere
+            await PauseOffers(tasks, decisions).answer(card, choice.options[0])
+            await decisions.close(card.thread_id, reason="answered", request_id=card.id)
+        return choice
 
     async def _reply_card(
         self, item_id: str, request_id: Any, purpose: str
