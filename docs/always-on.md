@@ -10,6 +10,9 @@ runs, while it is awake and the Console is running. Keep a computer on only if w
 | Costs | Nothing more | Electricity | A monthly fee, set by the provider |
 | After a restart | You start the Console, or set it to [start by itself](#start-by-itself) | Linux: by itself. macOS and Windows: when you sign in | By itself |
 
+On any of them, work that runs while you are away must not wait for a permission:
+[settle that first](schedules.md#permissions-when-nobody-is-there).
+
 Begin with 1. Move to 2 or 3 when a missed morning starts to matter.
 
 Whichever you choose, each AI schedule uses the AI plan you already have, like any conversation.

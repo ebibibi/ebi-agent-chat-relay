@@ -57,6 +57,10 @@ upgrade and rollback. This version also collects the changes of the 6.2.x releas
   stays on and a cloud server, with commands to start the Console by itself on Linux, macOS and
   Windows, and to stop it again. The Schedules screen says that work runs only while the computer
   is awake, and links there (#2751).
+- **What happens to a permission question when nobody is there** is now explained for
+  [schedules](docs/schedules.md#permissions-when-nobody-is-there), with the setting for Claude Code and
+  the write access Codex needs for File notes. The guide to permission modes wrongly said that
+  commands are always rejected; they are asked about first (#2751).
 - **A scheduled task that keeps failing asks whether to pause it.** After three failed runs in a row
   the Console shows one card with what the task does and why each run failed. Only your tap pauses
   it, and no agent runs for the answer. See [Schedules](docs/schedules.md#a-task-that-keeps-failing).

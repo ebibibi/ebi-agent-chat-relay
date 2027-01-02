@@ -17,6 +17,9 @@ It then runs at its time while your computer is awake and the Console is running
 meanwhile runs once, when they are back. You need no server to start;
 [Keep schedules running](always-on.md) helps when work has to start on time.
 
+**Nobody is there to answer a permission question.** See that the trial run reaches the end without asking
+for one, or [settle the permissions first](#permissions-when-nobody-is-there).
+
 From a conversation that went well, choose **▾ Details → 🗓 Make this a schedule**. Its title and your
 first message are filled in. Each run can open a new conversation or continue that one.
 
@@ -82,6 +85,20 @@ them.
 Nothing here adds a job or changes what one does. That is only possible in the files. Mistakes in a file
 are described in English, in the words of `ccdb jobs check`.
 
+### Permissions when nobody is there
+
+With the standard settings Claude Code asks before it runs most commands. The question waits two minutes.
+Without an answer that step is refused, the agent goes on without it, and the run can still say that it
+finished. Commands of your own and standard jobs never ask.
+
+- **Claude Code**: put `CCDB_PERMISSION_MODE=auto` in the file `.env` in the Console's folder (create it if there
+  is none) and restart the Console. Claude Code then allows what it judges safe and can still refuse the rest. This applies to every conversation, not
+  only to schedules. To go back, remove the line and restart.
+  [All permission modes](guide/getting-started.md#permission-modes--what-works-in--p-mode).
+- **Codex** never asks. Its sandbox decides what it can write, so a step outside it fails.
+
+Then press **Run once now** and read the conversation.
+
 ### Standard jobs
 
 These come with the Console and use no AI. Everyone has the same list.
@@ -104,6 +121,21 @@ again about once a minute. There is no path to enter.
 **Also bring in new contexts without a review** is off. A new context holds `AGENTS.md`, which instructs
 agents, so it waits for a person to check it. Switch this on only if you trust everyone who can write to
 your notes. The choice appears when the installed version offers it.
+
+**File notes** files only what a conversation finished writing. If the agent may not write to your notes, there
+is nothing to file. For Claude Code, see [permissions](#permissions-when-nobody-is-there). Codex's standard
+sandbox does not let it write to the Git data of your notes. Allow your notes folder and its `.git` in
+`~/.codex/config.toml`, with your own paths; if an entry is already there, change it instead of adding a
+second one:
+
+```toml
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+writable_roots = ["/home/you/notes", "/home/you/notes/.git"]
+```
+
+This was checked on Linux, not with Codex on macOS.
 
 Ebi Workspace is a separate product; everything else on this screen works without it. If something else
 already files your notes, stop that first. [How it works, and the setting for administrators](workspace-delivery.md).
