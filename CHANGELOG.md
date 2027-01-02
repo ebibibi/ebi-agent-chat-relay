@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **README in Traditional Chinese (Taiwan)**, now one of the languages kept in step with English.
+  Contributed by @applemilk84 (#2883, #2873).
+
 ### Fixed
 
 - **Automatic conversation titles on a busy computer**: the title helper now gets 90 seconds instead

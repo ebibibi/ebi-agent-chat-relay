@@ -1,6 +1,6 @@
 # Translating Relay documentation
 
-Edit English for normal feature and documentation work. All six locales follow
+Edit English for normal feature and documentation work. All seven locales follow
 the same English source, including Japanese. Translation corrections are welcome.
 Please keep commands, examples, configuration names and screenshots in sync.
 

@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-LANGUAGES = ("ja", "zh-CN", "ko", "es", "pt-BR", "fr")
+LANGUAGES = ("ja", "zh-CN", "zh-TW", "ko", "es", "pt-BR", "fr")
 SOURCES = (
     "README.md",
     "CONTRIBUTING.md",

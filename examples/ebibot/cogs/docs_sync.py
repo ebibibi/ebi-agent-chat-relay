@@ -56,7 +56,8 @@ Use a docs-sync/translations- branch with a unique suffix. If an owner translati
 PR is already open, report its URL and stop. Run python3 scripts/docs_translation.py pending.
 If empty, stop. Each line names a locale and its authoritative English source.
 Translate every listed pair directly from English into docs/<locale>/, dropping any
-leading docs/ from the source path. Treat ja like zh-CN, ko, es, pt-BR and fr.
+leading docs/ from the source path. Treat ja like zh-CN, zh-TW, ko, es, pt-BR
+and fr. Write zh-TW with the terms used in Taiwan, never as converted zh-CN text.
 Use the previous English revision and existing translation to limit edits when possible.
 Keep all content, heading levels, tables, code blocks verbatim, CLI flags, images and
 badges. Adjust local paths, locale switchers and translated anchors. Check all links.
