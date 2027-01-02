@@ -66,7 +66,12 @@ start() {
 }
 
 setup_code() { grep -o 'setup code: [A-Z0-9-]*' "$log" | tail -1 | cut -d' ' -f3; }
-browser() { node "$here/browser.cjs" "$@"; }
+browser() {
+  node "$here/browser.cjs" "$@" && return 0
+  echo "the service log of that step ($log):" >&2
+  tail -n 60 "$log" >&2
+  return 1
+}
 
 # Only the version under test must be quiet; an old release cannot be fixed any more.
 quiet() {

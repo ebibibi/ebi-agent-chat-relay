@@ -5,6 +5,7 @@ The count proves that a conversation really continued: a lost session answers "t
 """
 
 import json
+import os
 import sys
 import uuid
 from pathlib import Path
@@ -32,7 +33,10 @@ def main(args: list[str]) -> int:
              errors=[error], session_id=session)  # fmt: skip
         return 1
     turn = int(counter.read_text()) + 1 if counter.exists() else 1
-    counter.write_text(str(turn))
+    # The relay may stop this process at any moment; the next one must not find an empty file.
+    written = store / f"{session}.{os.getpid()}"
+    written.write_text(str(turn))
+    written.replace(counter)
     prompt = sys.stdin.readline().strip()
     text = f"Stand-in reply, turn {turn}."
     emit(type="system", subtype="init", session_id=session, model="stand-in", tools=[])
