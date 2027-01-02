@@ -181,6 +181,7 @@ Discord는 스레드 생성 시 기간을 확정하며 기본값이 짧습니다
 - `claude_discord/database/` — SQLite 세션 및 알림 영구 저장
 - `claude_discord/discord_ui/` — Discord UI 구성 요소(상태, 분할기, 임베드)
 - `claude_discord/console/` — 인증된 콘솔 API, 대화 저장, 메시지 검색 및 선택적 Workspace 연동. `static/`에 웹 클라이언트 포함. [콘솔 가이드](../console.md) 참조
+- `claude_discord/jobs/` — 비공개 명령 작업과 `ccdb jobs` 명령. [비공개 작업](../private-jobs.md) 참조
 - `claude_discord/ext/` — 선택적 확장(REST API 서버, aiohttp 필요)
 - `tests/` — pytest 테스트 모음
 

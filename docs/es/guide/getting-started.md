@@ -12,7 +12,7 @@
    - [CLI de OpenAI Codex](https://github.com/openai/codex) — `npm install -g @openai/codex` y luego `codex login`. Usa tu suscripción actual a ChatGPT Plus/Pro/Business.
 - Puedes instalar ambas y alternar durante la ejecución con `/backend` (consulta [Cambio de backend](features.md#cambio-de-backend--claude--codex--local--ag-ui--pi-bajo-demanda)).
 
-**Plataformas compatibles** — Desarrollado, probado y ejecutado en producción en **Linux**. La CI solo se ejecuta en Linux. Se espera que funcione en macOS y Windows (los envoltorios `.cmd` de npm en Windows para las CLI de Claude y Codex se resuelven como `node` + script), pero apenas se ha probado en situaciones reales. Se agradecen informes de errores.
+**Plataformas compatibles** — Desarrollado, probado y ejecutado en producción en **Linux**, donde se ejecuta el conjunto completo de pruebas. En **macOS** y **Windows**, la CI instala la Console, ejecuta programaciones y la inicia automáticamente, con un sustituto de la CLI de IA. Ambos tienen poco uso real. Se agradecen informes de errores.
 
 ### Paso 1 — Crear un bot de Discord (una vez, unos 2 minutos)
 
@@ -91,6 +91,7 @@ Si `ccdb start` se detiene de inmediato, el mensaje indica qué hacer:
 ### Ejecución como servicio systemd (producción)
 
 En producción ejecuta el bot con systemd para que arranque con el sistema y se reinicie automáticamente si falla.
+Para usar solo la Console, o en macOS o Windows, consulta [Mantener las programaciones en marcha](../../always-on.md#start-by-itself).
 
 El repositorio incluye una plantilla adaptable (`discord-bot.service`) y un script previo al arranque (`scripts/pre-start.sh`). Cópialos y personalízalos.
 
@@ -370,6 +371,7 @@ Consulta [recuperación durante la ejecución y límites del plano de control](.
 | `CCDB_MODEL_DISCOVERY` | Asigna `0` para impedir que el autocompletado de `/model` consulte al endpoint de modelos de Anthropic cuáles ven tus credenciales (y lea los catálogos locales de las CLI de Codex y pi), usando siempre la lista estática de sugerencias. El descubrimiento es de solo lectura, reutiliza la autenticación de la CLI de Claude Code y ya recurre automáticamente a la lista sin conexión, sin autenticar o en Bedrock/Vertex/Foundry | `1` |
 | `CCDB_PERMISSION_MODE` | Modo de permisos de la CLI (anula `CLAUDE_PERMISSION_MODE`) | `acceptEdits` |
 | `CCDB_STATUS_LANG` | Idioma de las etiquetas de estado de Codex (`週次` / `クレジット` / `上限到達`). `en` las muestra como `7d` / `credits` / `limit reached` en consonancia con el inglés del resto de la interfaz. Los valores desconocidos vuelven a `ja`. Solo afecta a estas etiquetas, sin cambiar instrucciones japonesas ni coincidencias de frases. | `ja` |
+| `CCDB_PERMISSION_TIMEOUT_SECONDS` | Cuánto espera respuesta una pregunta de permiso antes de darse por denegada. Consulta [Modos de permisos](#modos-de-permisos--qué-funciona-en-modo--p) | `120` |
 | `CCDB_DANGEROUSLY_SKIP_PERMISSIONS` | Omitir todas las comprobaciones de permisos, anula `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS` | `false` |
 | `CCDB_WORKING_DIR` | Directorio de trabajo de la CLI (anula `CLAUDE_WORKING_DIR`) | directorio actual |
 | `CCDB_ALLOWED_TOOLS` | Lista de herramientas permitidas separadas por comas (anula `CLAUDE_ALLOWED_TOOLS`) | (opcional) |
@@ -403,6 +405,9 @@ Consulta [recuperación durante la ejecución y límites del plano de control](.
 | `CCDB_ERROR_THREAD_MARKER` | Marcador antepuesto si un turno termina con error. Se borra en la siguiente respuesta humana. Una cadena vacía lo desactiva | `⚠️` |
 | `CCDB_SETTLE_TURNS` | Cuando un turno termina sin tarjeta, sin candidato a finalización y sin nada que reanude la conversación, pregunta una vez al agente qué sigue y, si no basta, envía una tarjeta a la persona. `0` lo desactiva. Consulta [Cómo termina un turno](../../turn-endings.md) | `1` |
 | `CCDB_SCHEDULED_THREAD_MARKER` | Marcador antepuesto a un hilo mientras una tarea programada espera para publicar en él (se borra al ejecutarse, desactivarse o eliminarse la tarea). Una cadena vacía lo desactiva | `⏰` |
+| `CCDB_JOBS_DIR` | Carpeta de los archivos `*.toml` que definen tus [trabajos privados](../../private-jobs.md) | `jobs.d` junto a la base de datos del relay |
+| `CCDB_JOBS_HOST` | Qué ejecuta los trabajos privados: `console`, o `process` cuando lo hace `ccdb jobs serve`. Consulta [Trabajos largos](../../private-jobs.md#long-jobs-run-them-outside-the-console) | la Console, hasta que `ccdb jobs serve` los haya ejecutado una vez |
+| `CCDB_AUTOMATION_JOBS_URL` | Dirección de una lista JSON con los trabajos de un programador externo, que se muestra en la pantalla Schedules. Consulta [el formato](../../schedules.md#show-the-jobs-of-your-own-scheduler) | (opcional) |
 | `CCDB_WAIT_CWD_ROOTS` | Directorios bajo los que debe estar `cwd` de una comprobación de espera (separados por `os.pathsep`, verificados tras `realpath`) | directorio personal del usuario del relay |
 | `THREAD_INBOX_ENABLED` | Activar la bandeja persistente de hilos (clasifica sesiones como `waiting`/`done`/`ambiguous` mediante `claude -p` y aparece en el panel de hilos) | `false` |
 | `THREAD_AUTO_RENAME` | Sugiere títulos breves para los hilos nuevos de Discord y las conversaciones creadas con la captura rápida de la Console, incluso en el modo de solo Console. Una llamada en segundo plano a la CLI de Claude puede reconsiderar el título tras tres respuestas humanas y 15 minutos. Los títulos explícitos y las etiquetas existentes quedan protegidos. Consulta [títulos automáticos](reference.md#títulos-automáticos-de-las-conversaciones). | `false` |
@@ -438,12 +443,12 @@ Consulta [recuperación durante la ejecución y límites del plano de control](.
 
 ### Modos de permisos — qué funciona en modo `-p`
 
-Al usarla mediante ccdb, la CLI de Claude Code se ejecuta en **modo `-p` (no interactivo)**. En este modo la CLI **no puede pedir permiso** y rechaza inmediatamente herramientas que requieren aprobación. Es una [restricción de diseño de la CLI](https://code.claude.com/docs/en/headless) ajena a ccdb.
+Al usarla mediante ccdb, la CLI de Claude Code se ejecuta en **modo `-p` (no interactivo)**. La CLI no tiene un terminal en el que preguntar, así que ccdb traslada sus preguntas de permiso a la Console, Discord o Teams, donde las permites o deniegas. Una pregunta que nadie responde en dos minutos (`CCDB_PERMISSION_TIMEOUT_SECONDS`) se da por denegada y Claude continúa sin ese paso. Para el trabajo que se ejecuta mientras no estás, elige un modo que no pregunte. Consulta [Programaciones](../../schedules.md#permissions-when-nobody-is-there).
 
 | Modo | Comportamiento en modo `-p` | Recomendación |
 |------|----------------------|----------------|
-| `default` | ❌ **Todas las herramientas rechazadas** — inutilizable | No usar |
-| `acceptEdits` | ⚠️ Edit/Write se aprueban automáticamente, Bash se rechaza (Claude recurre a Write para operaciones de archivos) | Opción mínima viable |
+| `default` | ⚠️ Pregunta antes de las ediciones y de la mayoría de los comandos | Cuando quieres decidir cada paso y estás presente para responder |
+| `acceptEdits` | ⚠️ Edit/Write se aprueban automáticamente, pregunta antes de la mayoría de los comandos Bash | El valor predeterminado. Adecuado mientras estés presente para responder |
 | `bypassPermissions` | ✅ Todas las herramientas aprobadas | Funciona, pero se prefiere la opción inferior |
 | **`auto`** | ✅ **Seguridad clasificada por IA** — aprueba automáticamente operaciones seguras y bloquea las peligrosas | **Recomendado** por su equilibrio entre seguridad y facilidad de uso |
 | `plan` | ✅ Clasificación por IA (preferencia por solo lectura), similar a auto pero más conservadora | Para flujos con mucha lectura |
@@ -469,7 +474,7 @@ Nombres habituales de herramientas: `Bash`, `Read`, `Write`, `Edit`, `Glob`, `Gr
 
 **Cambios desde Discord durante la ejecución** — Usa `/tools-set` para cambiar las herramientas permitidas sin reiniciar el bot. El ajuste se guarda y se aplica inmediatamente a todas las sesiones nuevas. Usa `/tools-show` para ver la configuración actual o `/tools-reset` para recuperar el valor predeterminado de `.env`.
 
-> **Botones de permisos en Discord** — Cuando `CLAUDE_PERMISSION_MODE=default`, Claude emite eventos `permission_request` y ccdb muestra botones Allow/Deny en el hilo. stdin permanece siempre abierto (modo de entrada stream-json) para que el bot envíe respuestas a Claude. En modo `auto` o `plan`, Claude gestiona los permisos automáticamente sin intervención del usuario. Cuando `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=true` (modo yolo), ccdb **aprueba automáticamente** de inmediato todos los eventos `permission_request` sin mostrar botones Allow/Deny. Es una solución provisional para una regresión de la CLI (v2.1.78+, incidencia original [#35895](https://github.com/anthropics/claude-code/issues/35895)) en la que `--dangerously-skip-permissions` no omite la comprobación de rutas sensibles a nivel de archivo.
+> **Botones de permisos en Discord** — Cuando un modo pregunta, como `default` o `acceptEdits`, Claude emite eventos `permission_request` y ccdb muestra botones Allow/Deny en el hilo. stdin permanece siempre abierto (modo de entrada stream-json) para que el bot envíe respuestas a Claude. En modo `auto` o `plan`, Claude decide por sí mismo la mayoría de los permisos. Cuando `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=true` (modo yolo), ccdb **aprueba automáticamente** de inmediato todos los eventos `permission_request` sin mostrar botones Allow/Deny. Es una solución provisional para una regresión de la CLI (v2.1.78+, incidencia original [#35895](https://github.com/anthropics/claude-code/issues/35895)) en la que `--dangerously-skip-permissions` no omite la comprobación de rutas sensibles a nivel de archivo.
 
 ## Configuración del bot de Discord
 

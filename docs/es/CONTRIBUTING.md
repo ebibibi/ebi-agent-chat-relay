@@ -182,6 +182,7 @@ Si una función realmente necesita las convenciones de alguien, haz referencia a
 - `claude_discord/database/` — Persistencia de sesiones y notificaciones en SQLite
 - `claude_discord/discord_ui/` — Componentes de interfaz de Discord (estado, divisor de mensajes, tarjetas)
 - `claude_discord/console/` — API autenticada de consola, almacenamiento de conversaciones, búsqueda de mensajes e integración opcional con Workspace. `static/` contiene el cliente web. Consulta la [guía de consola](../console.md)
+- `claude_discord/jobs/` — Trabajos de comandos privados y el comando `ccdb jobs`. Consulta [trabajos privados](../private-jobs.md)
 - `claude_discord/ext/` — Extensiones opcionales (servidor de API REST, requiere aiohttp)
 - `tests/` — Conjunto de pruebas pytest
 

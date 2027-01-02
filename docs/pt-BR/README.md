@@ -14,6 +14,19 @@
 
 <sub>Todas as capturas de tela deste README usam dados fictícios. Gere-as novamente com [`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs).</sub>
 
+## Novidades da [6.3](../releases/v6.3.0.md)
+
+**Toda manhã você pede a mesma coisa à IA. Deixe que ela comece sem você.** **🗓 Schedules** mostra em uma única tela o que será executado a seguir, o que falhou e todos os resultados, cada um a um toque da sua conversa.
+
+![A tela Schedules: uma falha a verificar, o que será executado a seguir, os agendamentos e seus resultados](../images/schedules/schedules.png)
+
+- **Comece com um modelo ou simplesmente peça.** Diga "todo dia útil às 9h, resuma as novas issues" em uma conversa, ou transforme em agendamento uma que deu certo. Os agentes sabem como fazer: a habilidade já vem incluída.
+- **Todos os dias, em dias escolhidos, a cada poucas horas ou uma única vez.** Edite, pause, execute uma vez agora ou exclua ali mesmo.
+- **As falhas não ficam escondidas.** O menu conta as que ninguém verificou.
+- **Seus próprios comandos também.** Execute um script na hora certa, com limite de tempo, novas tentativas e log, sem IA. [Tarefas privadas](../private-jobs.md).
+- **Tarefas padrão.** Ative a verificação de metas, ou **File notes** se você tiver o [Ebi Workspace](../console.md#optional-ebi-workspace) 2.5, que é opcional.
+- **Não é preciso um servidor para começar.** Os agendamentos são executados enquanto seu computador está ativo, e o trabalho perdido é executado uma vez mais tarde. Para ser pontual todos os dias, [mantenha um computador ligado](../always-on.md). [Guia](../schedules.md).
+
 ## Novidades da [6.2](../releases/v6.2.0.md)
 
 **As conversas anonimizadas agora funcionam com o Codex, com o login do ChatGPT que você já tem.** Sem chave de API e sem cobrança separada. Os nomes nos arquivos, na saída dos comandos e nos programas que o Codex escreve são substituídos no seu computador e restaurados na resposta. [Como funciona e quais são os limites](../anonymization.md#codex).
@@ -39,7 +52,7 @@
 - **Veja quais metas precisam de você agora.** A tela Goals e a página inicial do Secretary mostram até três metas que pararam, passaram de uma data ou têm algo faltando, cada uma com o motivo e um próximo passo. Regras fixas as encontram, sem IA. [Como funciona](goals.md#ver-o-que-precisa-de-você-agora).
 - **🧭 Dedique tempo às suas metas.** Repense as próprias metas com a IA em uma tela tranquila. Ela faz uma pergunta por vez e é instruída a não iniciar nenhum outro trabalho. [Como funciona](goals.md#dedicar-tempo-às-suas-metas).
 - **Veja para onde foi sua atenção.** Conecte uma nota de metas, como a do [Ebi Workspace](../console.md#optional-ebi-workspace) opcional, para organizar as conversas sob suas metas, ver as proporções de 7 e 30 dias e identificar metas que não receberam nenhuma. **Review goals with AI** propõe no que focar ou o que deixar de lado nesta semana. Quem decide é você.
-- **⚙️ Agendamentos integrados.** Abra **Automation** para executar a [verificação de consistência das metas](../routines.md) uma vez ou todos os dias. Ela não faz chamadas a modelos. Os operadores podem registrar tarefas confiáveis; você pode executá-las, pausá-las, revisar o histórico e tentar de novo. [Guia](guide/automation.md#agendamentos-integrados-no-console).
+- **⚙️ Tarefas padrão.** Em **Schedules**, execute a [verificação de consistência das metas](../routines.md) uma vez ou todos os dias. Ela não faz chamadas a modelos. Os operadores podem registrar tarefas confiáveis; você pode executá-las, pausá-las e tentar de novo. [Guia](guide/automation.md#agendamentos-integrados-no-console).
 - **📣 Destinos sociais por rede.** Escolha um idioma ou dois na mesma publicação e adicione suas próprias instruções para cada rede. [Guia](guide/features.md#publicar-em-redes-sociais-pela-captura-rápida).
 - **ℹ️ About this Console** mostra a versão em execução, as notas de lançamento, o guia e o formulário de issues.
   Nele, **⏱ Load times** mostra quanto tempo o console leva para abrir e quais rotas da API estão lentas. [Guia](../console.md#how-long-the-console-takes).
@@ -194,6 +207,7 @@ Abra <http://localhost:8100>, digite o código de configuração de uso único e
 | **[O que você pode fazer](guide/features.md)** | Sessões paralelas, AI Lounge, reservas, comunicação entre sessões, ingestão API, troca de backend, pools de contas e sandboxes |
 | **[Referência de recursos](guide/reference.md)** | Visão geral de todos os recursos — chat, coordenação, agendador, CI/CD, sessões, segurança |
 | **[Automação, agendador e API REST](guide/automation.md)** | Receitas GitHub Actions, tarefas agendadas, auto-atualização, REST API |
+| **[Agendamentos](../schedules.md)** · [Mantê-los em execução](../always-on.md) · [Tarefas privadas](../private-jobs.md) | Trabalho que começa sozinho: para a IA, seus próprios comandos e se você precisa de um computador sempre ligado |
 | **[Arquitetura e contexto](guide/architecture.md)** | Integração dos componentes, filosofia de design, testes e histórico do projeto |
 | [Ebi AI Console](../console.md) · [Backends](../backends.md) · [Configuração Teams](../teams-setup.md) | guias detalhados |
 | [Segurança](../SECURITY.md) · [Ambientes de execução](../execution-environments.md) · [ADRs](../adr) | Por que as coisas são como são |
@@ -232,7 +246,7 @@ Se o relay poupar tempo, uma estrela ajuda outras pessoas a encontrá-lo.
 
 [![Gráfico do histórico de estrelas](https://api.star-history.com/svg?repos=ebibibi/ebi-agent-chat-relay&type=Date)](https://star-history.com/#ebibibi/ebi-agent-chat-relay&Date)
 
-*Antes Claude Code Discord Bridge e depois Claude & Codex Discord Bridge — Ver [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md). Cada identificador existente ainda funciona: o pacote é `claude-code-discord-bridge` e o comando é `ccdb`. Notas de lançamento: [v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md).*
+*Antes Claude Code Discord Bridge e depois Claude & Codex Discord Bridge — Ver [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md). Cada identificador existente ainda funciona: o pacote é `claude-code-discord-bridge` e o comando é `ccdb`. Notas de lançamento: [v6.3.0](../releases/v6.3.0.md) · [v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md).*
 
 > **Aviso:** Este projeto não é afiliado, endossado ou oficialmente conectado à Anthropic ou OpenAI. "Claude" e "Claude Code" são marcas registradas da Anthropic, PBC; "OpenAI", "Codex" e "ChatGPT" são marcas registradas da OpenAI. Esta é uma ferramenta de código aberto independente que faz interface com o Claude Code CLI e o OpenAI Codex CLI.
 

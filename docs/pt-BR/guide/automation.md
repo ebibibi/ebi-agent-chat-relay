@@ -4,7 +4,7 @@
 
 ## Agendamentos integrados no Console
 
-Abra **⚙️ Automation → Built-in schedules**. Um administrador registra as tarefas confiáveis na inicialização. Não é preciso agendador externo nem Workspace. Não é possível digitar um comando ou caminho aqui. As configurações de IA abaixo da lista valem separadamente para as tarefas externas.
+Abra **🗓 Schedules → ⚙️ AI for external jobs, and check details**; os agendamentos integrados ficam no topo. Um administrador registra as tarefas confiáveis na inicialização. Não é preciso agendador externo nem Workspace. Não é possível digitar um comando ou caminho aqui. As configurações de IA abaixo da lista valem separadamente para as tarefas externas.
 
 Todo Console inclui a **Goal consistency check**. Ela procura trabalho pendente em metas já alcançadas e registros que não batem entre si, sem IA e sem editar nada. Ela começa pausada: escolha **Run once** para experimentá-la e depois **Enable** para executá-la a cada 24 horas.
 
@@ -102,7 +102,7 @@ Use um token de proprietário com escopo estreito para `ADMIN_PAT`, armazene-o c
 
 ## Tarefas Agendadas
 
-Registre tarefas periódicas do Claude Code em tempo de execução — sem alterações de código, sem redeploys. Para dias da semana, trabalhos únicos, resultados das execuções e a [pergunta sobre uma tarefa que continua falhando](../../schedules.md#a-task-that-keeps-failing), veja [Agendamentos](../../schedules.md).
+Registre tarefas periódicas do Claude Code em tempo de execução — sem alterações de código, sem redeploys. Para dias da semana, trabalhos únicos, resultados das execuções e a [pergunta sobre uma tarefa que continua falhando](../../schedules.md#a-task-that-keeps-failing), veja [Agendamentos](../../schedules.md). Para executar um comando seu na hora certa, sem IA, use uma [tarefa privada](../../private-jobs.md).
 
 De dentro de uma sessão do Discord, o Claude pode registrar uma tarefa:
 
@@ -217,6 +217,7 @@ uv sync --extra api
 | GET | `/api/tasks/{id}/runs` | Listar as 20 execuções mais recentes da tarefa, da mais nova para a mais antiga, com [status](../../schedules.md#results), conversa e erro |
 | DELETE | `/api/tasks/{id}` | Remover uma tarefa |
 | PATCH | `/api/tasks/{id}` | Atualizar uma tarefa (ativar/desativar, mudar agendamento, fixar backend/modelo) |
+| GET | `/api/skills/{name}` | Uma habilidade que acompanha o relay, em Markdown |
 | POST | `/api/spawn` | Crie uma thread no Discord e inicie uma sessão do Claude Code sem bloquear. Use `auto_start: false` para adiar o agente até a primeira resposta do usuário, que chega a ele [com a postagem inicial como contexto](features.md#criação-de-sessão-programática) (um cartão pergunta se deve começar), `user_id` para incluir o solicitante ou `ai` (`{backend, model, effort, connection}`) para fixar a IA em todos os turnos da thread (veja [backends](../../backends.md#choosing-the-ai-per-spawn)). Retorna 409 quando `parent_thread_id` é uma [sessão de metas](../goals.md#dedicar-tempo-às-suas-metas), que não inicia nenhum outro trabalho |
 | POST | `/api/ingest` | Spawn externo autenticado (extensão de navegador / webhook) com anexos base64; retorna um `result_id` quando a recuperação de resultados está configurada |
 | GET | `/api/ingest/{result_id}` | Fazer polling da resposta final da sessão criada (`status`/`result`/`error`/`thread_id`) |

@@ -22,6 +22,8 @@ Demandez un travail récurrent ou ponctuel dans une conversation (« chaque jour
 
 Chaque exécution conserve un résultat : son état, sa conversation et, en cas d’échec, la raison. Consultez-les avec `GET /api/tasks/{id}/runs`. Un travail ponctuel est considéré comme consommé dès son démarrage : une exécution échouée ou interrompue n’est donc pas répétée par accident. Voir [Planifications](../../schedules.md).
 
+Dans la Console, **🗓 Schedules** montre sur un seul écran ce qui va s’exécuter, ce qui a échoué et tous les résultats. Créez-y du travail pour l’IA à partir d’un modèle ou d’une conversation qui s’est bien passée. Vos propres commandes peuvent aussi s’exécuter à l’heure, sans IA : voir [Tâches privées](../../private-jobs.md). Le travail ne s’exécute que si l’ordinateur est actif et le relais en marche : voir [Garder les planifications actives](../../always-on.md).
+
 Lorsqu’une tâche récurrente échoue trois fois de suite, la Console affiche une seule carte qui demande s’il faut la suspendre. Seul votre appui suspend la tâche. Discord et Teams n’affichent pas cette carte. Voir [Une tâche qui échoue sans cesse](../../schedules.md#a-task-that-keeps-failing).
 
 ```
@@ -427,7 +429,7 @@ Pour traiter les fils à l’arrêt et les candidats à la clôture sans les ouv
 
 ![Objectifs de la Console avec Talk to AI et Plan with AI](../../images/guide/en/goals-console.png)
 
-Sous **⚙️ Automation → Built-in schedules**, lancez la **Goal consistency check** une fois ou chaque jour, et lancez, suspendez ou relancez les tâches qu’un opérateur a [enregistrées](../../routines.md). Voir [Planifications intégrées](automation.md#planifications-intégrées-dans-la-console).
+Sous **🗓 Schedules → Standard jobs**, lancez la **Goal consistency check** une fois ou chaque jour, et lancez, suspendez ou relancez les tâches qu’un opérateur a [enregistrées](../../routines.md). Voir [Planifications intégrées](automation.md#planifications-intégrées-dans-la-console).
 
 #### Publier sur les réseaux sociaux depuis la saisie rapide
 

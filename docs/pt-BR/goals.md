@@ -81,7 +81,7 @@ Escolha **🧭 Goals** no topo do menu, pressione **g → o** ou acesse `/#goals
 O quadro aceita 100 metas do Console, incluindo as concluídas, com títulos de até 160 caracteres e critérios de até 480. Cada meta mostra até dez conversas vinculadas. Mantenha o banco de dados de configurações ao atualizar. Não é preciso Workspace, cofre, agendador nem a prévia de Board pages.
 
 Para verificar se ainda há trabalho pendente depois de marcar metas como alcançadas, execute a
-[verificação de consistência das metas](../routines.md#check-a-goal-without-starting-ai) em Automation.
+[verificação de consistência das metas](../routines.md#check-a-goal-without-starting-ai) em Schedules.
 
 ### Conectar um Workspace opcional
 

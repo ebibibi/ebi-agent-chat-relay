@@ -4,7 +4,7 @@
 
 ## Console 中的内置定时任务
 
-打开 **⚙️ Automation → Built-in schedules**。管理员在启动时注册受信任的任务。不需要外部调度器或 Workspace。这里不能输入命令或路径。列表下方的 AI 设置单独适用于外部任务。
+打开 **🗓 Schedules → ⚙️ AI for external jobs, and check details**；内置定时任务位于顶部。管理员在启动时注册受信任的任务。不需要外部调度器或 Workspace。这里不能输入命令或路径。列表下方的 AI 设置单独适用于外部任务。
 
 每个 Console 都包含 **Goal consistency check**。它会查找已达成目标上仍未完成的工作以及相互矛盾的记录，不使用 AI，也不编辑任何内容。它初始为暂停状态：先选择 **Run once** 试运行，再选择 **Enable** 让它每 24 小时运行一次。
 
@@ -102,7 +102,7 @@ jobs:
 
 ## 定时任务
 
-在运行时注册周期性 Claude Code 任务，无需改代码或重新部署。关于按星期运行、一次性工作、运行结果以及[针对持续失败任务的询问](../../schedules.md#a-task-that-keeps-failing)，请参见[计划](../../schedules.md)。
+在运行时注册周期性 Claude Code 任务，无需改代码或重新部署。关于按星期运行、一次性工作、运行结果以及[针对持续失败任务的询问](../../schedules.md#a-task-that-keeps-failing)，请参见[计划](../../schedules.md)。若要按时运行你自己的命令而不使用 AI，请使用[私有任务](../../private-jobs.md)。
 
 在 Discord 会话中，Claude 可注册任务：
 
@@ -217,6 +217,7 @@ uv sync --extra api
 | GET | `/api/tasks/{id}/runs` | 列出该任务最近 20 次运行，最新的在前，包含[状态](../../schedules.md#results)、对话和错误 |
 | DELETE | `/api/tasks/{id}` | 删除一个任务 |
 | PATCH | `/api/tasks/{id}` | 更新一个任务（启用/禁用，更改计划，固定后端/模型） |
+| GET | `/api/skills/{name}` | 中继随附的技能，以 Markdown 返回 |
 | POST | `/api/spawn` | 创建 Discord 新线程并启动 Claude Code 会话（非阻塞）。传 `auto_start: false` 可将代理推迟到用户首次回复时启动，该回复会[附带开场帖子作为背景](features.md#程序化会话创建)送达代理（会有卡片询问是否开始）；`user_id` 将请求者加入线程，`ai`（`{backend, model, effort, connection}`）为该线程全部轮次指定 AI（见[后端](../../backends.md#choosing-the-ai-per-spawn)）。当 `parent_thread_id` 是不启动其他工作的[目标会话](../goals.md#花时间审视自己的目标)时返回 409 |
 | POST | `/api/ingest` | 认证的外部派生（浏览器扩展 / webhook），支持 base64 附件；配置结果检索时返回 `result_id` |
 | GET | `/api/ingest/{result_id}` | 轮询派生会话的最终回复（`status`/`result`/`error`/`thread_id`） |

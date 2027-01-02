@@ -14,6 +14,19 @@
 
 <sub>이 README의 모든 스크린샷은 가상 예시 데이터를 사용합니다. [`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs)로 다시 생성할 수 있습니다.</sub>
 
+## [6.3](../releases/v6.3.0.md)의 새로운 기능
+
+**매일 아침 AI에게 같은 일을 부탁하고 있나요? 이제 부탁하지 않아도 시작되게 하세요.** **🗓 Schedules**는 다음에 실행될 작업, 실패한 작업과 모든 결과를 한 화면에 보여 줍니다. 결과에서 한 번만 누르면 해당 대화가 열립니다.
+
+![Schedules 화면: 확인할 실패, 다음에 실행될 작업, 일정과 그 결과](../images/schedules/schedules.png)
+
+- **템플릿으로 시작하거나 그냥 부탁하세요.** 대화에서 "평일 9시마다 새 이슈를 요약해 줘"라고 말하거나 잘 진행된 대화를 일정으로 만드세요. 필요한 스킬이 포함되어 있어 에이전트가 방법을 알고 있습니다.
+- **매일, 선택한 요일, 몇 시간마다 또는 한 번만.** 같은 화면에서 편집, 일시 정지, 지금 한 번 실행, 삭제를 할 수 있습니다.
+- **실패가 묻히지 않습니다.** 아직 아무도 확인하지 않은 실패 수가 메뉴에 표시됩니다.
+- **직접 만든 명령도 실행합니다.** 시간 제한, 재시도와 로그를 갖춰 스크립트를 제시간에 AI 없이 실행하세요. [비공개 작업](../private-jobs.md).
+- **표준 작업.** 목표 확인을 켜거나, 선택 사항인 [Ebi Workspace](../console.md#optional-ebi-workspace) 2.5가 있다면 **File notes**를 켜세요.
+- **서버 없이 시작할 수 있습니다.** 일정은 컴퓨터가 깨어 있는 동안 실행되고 놓친 작업은 나중에 한 번 실행됩니다. 매일 제시간에 실행하려면 [컴퓨터를 켜 두세요](../always-on.md). [가이드](../schedules.md).
+
 ## [6.2](../releases/v6.2.0.md)의 새로운 기능
 
 **이제 익명화된 대화를 Codex에서도 쓸 수 있습니다. 이미 사용 중인 ChatGPT 로그인 그대로 작동합니다.** API 키도 별도 청구도 없습니다. 파일, 명령 출력, Codex가 작성하는 프로그램에 있는 이름을 내 컴퓨터에서 바꾸고 답변에서는 원래 이름으로 되돌립니다. [작동 방식과 한계](../anonymization.md#codex).
@@ -39,7 +52,7 @@
 - **지금 챙겨야 할 목표 확인.** 목표 화면과 Secretary 홈에 멈췄거나 날짜가 지났거나 빠진 항목이 있는 목표를 최대 세 개까지 이유와 다음 단계 하나와 함께 보여 줍니다. AI 없이 정해진 규칙으로 찾습니다. [작동 방식](goals.md#지금-내가-챙겨야-할-목표-확인하기).
 - **🧭 목표와 차분히 마주하기.** 조용한 화면에서 목표 자체를 AI와 다시 생각해 보세요. AI는 한 번에 하나씩 질문하며 다른 작업을 시작하지 말라는 지시를 받습니다. [작동 방식](goals.md#목표와-차분히-마주하기).
 - **관심이 어디로 향했는지 확인.** 선택 사항인 [Ebi Workspace](../console.md#optional-ebi-workspace)의 노트 같은 목표 노트를 연결하면 대화를 목표별로 분류하고 7일·30일 비율을 보며 관심을 전혀 받지 못한 목표를 찾을 수 있습니다. **Review goals with AI**는 이번 주에 집중할 일과 그만둘 일을 제안합니다. 결정은 직접 내립니다.
-- **⚙️ 기본 제공 일정.** **Automation**을 열어 [목표 정합성 확인](../routines.md)을 한 번 또는 매일 실행하세요. 모델 호출은 사용하지 않습니다. 운영자는 신뢰할 수 있는 작업을 등록할 수 있고 사용자는 이를 실행, 일시 정지하고 기록을 검토하며 재시도할 수 있습니다. [가이드](guide/automation.md#console의-기본-제공-일정).
+- **⚙️ 표준 작업.** **Schedules**에서 [목표 정합성 확인](../routines.md)을 한 번 또는 매일 실행하세요. 모델 호출은 사용하지 않습니다. 운영자는 신뢰할 수 있는 작업을 등록할 수 있고 사용자는 이를 실행, 일시 정지, 재시도할 수 있습니다. [가이드](guide/automation.md#console의-기본-제공-일정).
 - **📣 네트워크별 소셜 게시 대상.** 네트워크마다 언어 하나 또는 한 게시물에 두 언어를 고르고 직접 작성한 지시를 추가하세요. [가이드](guide/features.md#빠른-등록에서-소셜-네트워크에-게시).
 - **ℹ️ About this Console**은 실행 중인 버전, 릴리스 노트, 가이드와 이슈 양식을 보여 줍니다.
   그 안의 **⏱ Load times**는 콘솔을 여는 데 걸리는 시간과 느린 API 경로를 보여 줍니다. [가이드](../console.md#how-long-the-console-takes).
@@ -194,6 +207,7 @@ uv run ccdb start
 | **[할 수 있는 일](guide/features.md)** | 병렬 세션, AI Lounge, 선점, 세션 간 릴레이, 인제스트 API, 백엔드 전환, 계정 풀, 샌드박스 |
 | **[기능 참조](guide/reference.md)** | 채팅, 조율, 스케줄러, CI/CD, 세션, 보안 등 모든 기능을 한눈에 확인 |
 | **[자동화, 스케줄러 및 REST API](guide/automation.md)** | GitHub Actions 활용법, 예약 작업, 자동 업그레이드, REST API |
+| **[일정](../schedules.md)** · [계속 실행하기](../always-on.md) · [비공개 작업](../private-jobs.md) | 저절로 시작되는 작업: AI에게 맡기는 일, 직접 만든 명령, 그리고 항상 켜 두는 컴퓨터가 필요한지 여부 |
 | **[아키텍처와 배경](guide/architecture.md)** | 구성 요소의 연결 방식, 설계 철학, 테스트, 프로젝트 구축 과정 |
 | [Ebi AI Console](../console.md) · [백엔드](../backends.md) · [Teams 설정](../teams-setup.md) | 심층 설명 |
 | [보안](../SECURITY.md) · [실행 환경](../execution-environments.md) · [ADR](../adr) | 설계 결정의 이유 |
@@ -232,7 +246,7 @@ Discord 기반 인제스트 실행은 `ccdb-answer.md`를 정식 답변 첨부 �
 
 [![Star History Chart](https://api.star-history.com/svg?repos=ebibibi/ebi-agent-chat-relay&type=Date)](https://star-history.com/#ebibibi/ebi-agent-chat-relay&Date)
 
-*이전 이름은 Claude Code Discord Bridge, 이후 Claude & Codex Discord Bridge였습니다. [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)을 참조하세요. 기존 식별자는 모두 계속 작동합니다. 패키지는 `claude-code-discord-bridge`, 명령은 `ccdb`입니다. 릴리스 노트는 [v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md)에 있습니다.*
+*이전 이름은 Claude Code Discord Bridge, 이후 Claude & Codex Discord Bridge였습니다. [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)을 참조하세요. 기존 식별자는 모두 계속 작동합니다. 패키지는 `claude-code-discord-bridge`, 명령은 `ccdb`입니다. 릴리스 노트는 [v6.3.0](../releases/v6.3.0.md) · [v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md)에 있습니다.*
 
 > **면책 조항:** 이 프로젝트는 Anthropic 또는 OpenAI와 제휴하거나 공식적으로 연결되어 있지 않으며 양사의 보증을 받지 않습니다. “Claude”와 “Claude Code”는 Anthropic, PBC의 상표이며 “OpenAI”, “Codex”, “ChatGPT”는 OpenAI의 상표입니다. 이 도구는 Claude Code CLI와 OpenAI Codex CLI에 연결되는 독립 오픈 소스 도구입니다.
 

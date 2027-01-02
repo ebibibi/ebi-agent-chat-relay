@@ -9,6 +9,7 @@ claude_code_core/          # Shared core library (backend-agnostic)
   backend.py               # SessionBackend protocol + create_backend() factory
   codex_runner.py          # OpenAI Codex CLI backend
   runner.py                # Claude CLI subprocess manager
+  bundled_skills.py        # Skills that ship with the package; the files are in agent_plugin/
   parser.py                # stream-json event parser
   types.py                 # Type definitions for SDK messages
   models.py                # SQLite schema
@@ -23,7 +24,7 @@ claude_code_core/          # Shared core library (backend-agnostic)
                            # for whole Claude Code and Codex conversations (ADR-0055, ADR-0058)
 claude_discord/
   main.py                  # Standalone entry point (setup_bridge + custom cog loader)
-  cli.py                   # CLI entry point (ccdb setup/start/anonymize commands)
+  cli.py                   # CLI entry point (ccdb setup/start/anonymize/jobs commands)
   listening.py             # Opens a listening port; names the port and the setting when it is taken
   setup.py                 # setup_bridge() — one-call Cog wiring
   cog_loader.py            # Dynamic custom Cog loader (CUSTOM_COGS_DIR)
@@ -42,6 +43,7 @@ claude_discord/
   session_slots.py         # Steerable session slot queue (prioritize / defer / pause + auto-resume)
   pause_offer.py           # Asks whether to pause a recurring task that keeps failing
   relay.py                 # RelayGuard + relay prompt wrapper (hop/duplicate/burst limits)
+  jobs/                    # Private command jobs: files, timing, process, engine, `ccdb jobs` (ADR-0061)
   session_sync.py          # CLI session discovery and import
   worktree.py              # WorktreeManager — safe git worktree lifecycle
   cogs/

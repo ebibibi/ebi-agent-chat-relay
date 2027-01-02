@@ -12,7 +12,7 @@
   - [OpenAI Codex CLI](https://github.com/openai/codex) — `npm install -g @openai/codex` 然后 `codex login`。使用你现有的 ChatGPT Plus/Pro/Business 订阅。
 - 两者可同时安装。运行时用 `/backend` 在它们之间切换（见[后端切换](features.md#后端切换--按需使用-claude--codex--本地--ag-ui--pi)）。
 
-**平台支持：** 在 **Linux** 上开发、测试和生产运行，CI 仅在 Linux 上运行。预计 macOS 和 Windows 也可用（Claude 和 Codex CLI 的 Windows npm `.cmd` 包装程序会解析为 `node` 加脚本），实际测试较少，欢迎报告错误。
+**平台支持：** 在 **Linux** 上开发、测试和生产运行，完整的测试套件也在 Linux 上运行。在 **macOS** 和 **Windows** 上，CI 会安装 Console、运行计划并让其自动启动，其中 AI CLI 由替代程序代替。这两个平台的实际使用较少，欢迎报告错误。
 
 ### 第一步 — 创建 Discord Bot（一次性，约 2 分钟）
 
@@ -91,6 +91,7 @@ ccdb start --mode console        # web console only: no Discord, no .env needed
 ### 作为 systemd 服务运行（生产环境）
 
 对于生产部署，在 systemd 下运行 Bot，使其开机自启并在失败时自动重启。
+如果只运行 Console，或使用 macOS 或 Windows，请参见[让计划持续运行](../../always-on.md#start-by-itself)。
 
 仓库附带了一个可直接改用的模板（`discord-bot.service`）和一个预启动脚本（`scripts/pre-start.sh`）。复制并自定义它们：
 
@@ -370,6 +371,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_MODEL_DISCOVERY` | 设为 `0` 使 `/model` 自动补全停止查询 Anthropic 模型端点以获取凭据可见模型，也停止读取 Codex 和 pi CLI 的本地模型目录，始终使用静态建议列表。发现过程只读，复用 Claude Code CLI 身份验证，离线、未认证或使用 Bedrock/Vertex/Foundry 时自动回退 | `1` |
 | `CCDB_PERMISSION_MODE` | CLI 权限模式（覆盖 `CLAUDE_PERMISSION_MODE`） | `acceptEdits` |
 | `CCDB_STATUS_LANG` | Codex 状态栏标签（`週次` / `クレジット` / `上限到達`）的语言。`en` 将其显示为 `7d` / `credits` / `limit reached`，与其他界面英文一致。未知值回退 `ja`。只影响标签，不影响日文提示和短语匹配。 | `ja` |
+| `CCDB_PERMISSION_TIMEOUT_SECONDS` | 权限询问等待回答多久后视为拒绝。参见[权限模式](#权限模式--在--p-模式下哪些有效) | `120` |
 | `CCDB_DANGEROUSLY_SKIP_PERMISSIONS` | 跳过所有权限检查——覆盖 `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS` | `false` |
 | `CCDB_WORKING_DIR` | CLI 工作目录（覆盖 `CLAUDE_WORKING_DIR`） | 当前目录 |
 | `CCDB_ALLOWED_TOOLS` | 允许工具的逗号分隔列表（覆盖 `CLAUDE_ALLOWED_TOOLS`） | （可选） |
@@ -403,6 +405,9 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_ERROR_THREAD_MARKER` | 本轮出错结束时添加的前缀。下次人工回复时移除。空字符串禁用 | `⚠️` |
 | `CCDB_SETTLE_TURNS` | 当一轮结束时既没有卡片、完成候选，也没有任何会恢复对话的事项，先向代理询问一次下一步是什么，仍无结果则向人发送卡片。`0` 关闭此功能。见[一轮如何结束](../../turn-endings.md) | `1` |
 | `CCDB_SCHEDULED_THREAD_MARKER` | 有定时任务等待向线程发布时添加的前缀（触发、禁用或删除任务时移除）。空字符串禁用 | `⏰` |
+| `CCDB_JOBS_DIR` | 存放定义[私有任务](../../private-jobs.md)的 `*.toml` 文件的文件夹 | 中继数据库旁的 `jobs.d` |
+| `CCDB_JOBS_HOST` | 由谁运行私有任务：`console`；若由 `ccdb jobs serve` 运行则为 `process`。参见[长时间任务](../../private-jobs.md#long-jobs-run-them-outside-the-console) | Console，直到 `ccdb jobs serve` 运行过一次私有任务 |
+| `CCDB_AUTOMATION_JOBS_URL` | 外部调度器任务 JSON 列表的地址，显示在 Schedules 界面上。参见[格式](../../schedules.md#show-the-jobs-of-your-own-scheduler) | （可选） |
 | `CCDB_WAIT_CWD_ROOTS` | 等待探针的 `cwd` 必须位于这些目录下（用 `os.pathsep` 分隔，经 `realpath` 解析后检查） | 中继用户主目录 |
 | `THREAD_INBOX_ENABLED` | 启用持久线程收件箱（将会话分类为 `waiting`/`done`/`ambiguous`，通过 `claude -p` 执行，显示在线程仪表板） | `false` |
 | `THREAD_AUTO_RENAME` | 为新的 Discord 线程和通过 Console 快速记录创建的对话建议简短标题，仅使用 Console 的模式也支持。收到三条人工回复且经过 15 分钟后，后台 Claude CLI 调用可重新考虑标题。明确指定的标题和现有标签始终受到保护。参见[自动生成对话标题](reference.md#自动生成对话标题)。 | `false` |
@@ -438,12 +443,12 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 
 ### 权限模式 — 在 `-p` 模式下哪些有效
 
-通过 ccdb 使用时，Claude Code CLI 运行在 **`-p`（非交互）模式**下。在此模式下，CLI **无法弹出权限请求**——需要审批的工具会被立即拒绝。这是一个 [CLI 设计约束](https://code.claude.com/docs/en/headless)，而非 ccdb 的限制。
+通过 ccdb 使用时，Claude Code CLI 运行在 **`-p`（非交互）模式**下。CLI 没有可供询问的终端，因此 ccdb 会把它的权限询问转到 Console、Discord 或 Teams，由你在那里允许或拒绝。两分钟内（`CCDB_PERMISSION_TIMEOUT_SECONDS`）无人回答的询问视为拒绝，Claude 会跳过该步骤继续工作。对于你不在时运行的工作，请选择不会询问的模式；参见[计划](../../schedules.md#permissions-when-nobody-is-there)。
 
 | 模式 | 在 `-p` 模式下的行为 | 建议 |
 |------|----------------------|------|
-| `default` | ❌ **所有工具被拒绝**——不可用 | 不要使用 |
-| `acceptEdits` | ⚠️ Edit/Write 自动批准，Bash 被拒绝（Claude 对文件操作回退到 Write） | 最低可用选项 |
+| `default` | ⚠️ 编辑和大多数命令执行前会询问 | 当你想逐步决定，并且能在场回答时 |
+| `acceptEdits` | ⚠️ Edit/Write 自动批准，大多数 Bash 命令执行前会询问 | 默认值。你能在场回答时适用 |
 | `bypassPermissions` | ✅ 所有工具批准 | 可用，但更推荐下面的标志 |
 | **`auto`** | ✅ **AI 分类的安全性**——安全操作自动批准，危险操作被阻止 | **推荐**——安全性与可用性的最佳平衡 |
 | `plan` | ✅ AI 分类（偏向只读）——类似 auto 但更保守 | 适合读取密集的工作流 |
@@ -469,7 +474,7 @@ CLAUDE_ALLOWED_TOOLS=Read,Glob,Grep
 
 **通过 Discord 运行时更改：** 使用 `/tools-set` 在运行时更改允许的工具而无需重启 Bot。该设置会被持久化，并立即对所有新会话生效。使用 `/tools-show` 查看当前配置，或用 `/tools-reset` 恢复到 `.env` 默认值。
 
-> **Discord 中的权限按钮：** 当 `CLAUDE_PERMISSION_MODE=default` 时，Claude 发出 `permission_request` 事件，ccdb 在线程中显示允许/拒绝按钮。stdin 始终保持打开（stream-json 输入模式），以便 Bot 能把响应发回给 Claude。如果你使用 `auto` 或 `plan` 模式，Claude 会自动处理权限而无需用户交互。当 `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=true`（yolo 模式）时，ccdb 会**立即自动批准**任何 `permission_request` 事件——不显示允许/拒绝按钮。这是针对一个 CLI 回归（v2.1.78+，上游 [#35895](https://github.com/anthropics/claude-code/issues/35895)）的变通方案，该回归导致 `--dangerously-skip-permissions` 无法绕过文件级敏感路径检查。
+> **Discord 中的权限按钮：** 当所用模式会询问时（如 `default` 或 `acceptEdits`），Claude 发出 `permission_request` 事件，ccdb 在线程中显示允许/拒绝按钮。stdin 始终保持打开（stream-json 输入模式），以便 Bot 能把响应发回给 Claude。如果你使用 `auto` 或 `plan` 模式，Claude 会自行决定大多数权限。当 `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=true`（yolo 模式）时，ccdb 会**立即自动批准**任何 `permission_request` 事件——不显示允许/拒绝按钮。这是针对一个 CLI 回归（v2.1.78+，上游 [#35895](https://github.com/anthropics/claude-code/issues/35895)）的变通方案，该回归导致 `--dangerously-skip-permissions` 无法绕过文件级敏感路径检查。
 
 ## Discord Bot 设置
 

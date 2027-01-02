@@ -22,6 +22,8 @@
 
 每次运行都会保留结果：状态、对话，以及失败时的原因。可通过 `GET /api/tasks/{id}/runs` 读取。一次性工作在启动时即视为已用掉，因此失败或中断的运行不会被意外重复。参见[计划](../../schedules.md)。
 
+在 Console 中，**🗓 Schedules** 在一个界面上显示接下来要运行什么、什么失败了以及所有结果。你可以在那里用模板或进行得顺利的对话为 AI 创建工作。你自己的命令也可以按时运行，不使用 AI：参见[私有任务](../../private-jobs.md)。只有在电脑处于唤醒状态且中继正在运行时，工作才会运行：参见[让计划持续运行](../../always-on.md)。
+
 当定期任务连续失败三次时，Console 会显示一张卡片，询问是否暂停该任务。只有你点按后，任务才会暂停。Discord 和 Teams 不显示此卡片。参见[持续失败的任务](../../schedules.md#a-task-that-keeps-failing)。
 
 ```
@@ -428,7 +430,7 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 ![带有 Talk to AI 和 Plan with AI 的 Console 目标](../../images/guide/en/goals-console.png)
 
-在 **⚙️ Automation → Built-in schedules** 下，可运行一次或每天运行 **Goal consistency check**，也可运行、暂停或重试运维人员[注册](../../routines.md)的任务。见[内置定时任务](automation.md#console-中的内置定时任务)。
+在 **🗓 Schedules → Standard jobs** 下，可运行一次或每天运行 **Goal consistency check**，也可运行、暂停或重试运维人员[注册](../../routines.md)的任务。见[内置定时任务](automation.md#console-中的内置定时任务)。
 
 #### 通过快速记录发布到社交网络
 

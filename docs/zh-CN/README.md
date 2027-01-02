@@ -14,6 +14,19 @@
 
 <sub>本 README 中的截图使用虚构示例数据。可运行 [`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs) 重新生成。</sub>
 
+## [6.3](../releases/v6.3.0.md) 新功能
+
+**你每天早上都向 AI 提出同样的请求。让它自己开始吧。** **🗓 Schedules** 在一个界面上显示接下来要运行什么、什么失败了以及所有结果，从结果按一下即可打开对应的对话。
+
+![Schedules 界面：需要检查的失败、接下来运行的内容、各项计划及其结果](../images/schedules/schedules.png)
+
+- **从模板开始，或者直接开口。** 在对话中说“每个工作日 9 点汇总新的 issue”，或者把一次进行得顺利的对话变成计划。代理知道怎么做：相应的技能已随附。
+- **每天、指定日期、每隔几小时或只运行一次。** 可在同一界面编辑、暂停、立即运行一次或删除。
+- **失败不会被埋没。** 菜单会显示尚无人检查的失败数量。
+- **也能运行你自己的命令。** 按时运行脚本，带有时间限制、重试和日志，不使用 AI。[私有任务](../private-jobs.md)。
+- **标准任务。** 开启目标检查；如果你拥有可选的 [Ebi Workspace](../console.md#optional-ebi-workspace) 2.5，还可以开启 **File notes**。
+- **开始使用无需服务器。** 计划在你的电脑处于唤醒状态时运行，错过的工作会在之后运行一次。如果需要每天准时运行，请[让一台电脑保持开机](../always-on.md)。[指南](../schedules.md)。
+
 ## [6.2](../releases/v6.2.0.md) 新功能
 
 **匿名化对话现在也支持 Codex，直接使用你已有的 ChatGPT 登录即可。** 无需 API 密钥，也没有单独的账单。文件、命令输出以及 Codex 编写的程序中的名称，会在你的电脑上被替换，并在答复中还原。[工作原理与局限](../anonymization.md#codex)。
@@ -39,7 +52,7 @@
 - **看清哪些目标现在需要你处理。** Goals 画面和 Secretary 主页最多显示三个停滞、已过日期或缺少内容的目标，并为每个目标给出原因和一个下一步。它们由固定规则找出，不使用 AI。[工作原理](goals.md#查看现在需要你处理的目标)。
 - **🧭 花时间审视自己的目标。** 在安静的画面中与 AI 一起重新思考目标本身。它一次只问一个问题，并且被要求不启动任何其他工作。[工作原理](goals.md#花时间审视自己的目标)。
 - **看清注意力花在了哪里。** 连接目标笔记（例如可选的 [Ebi Workspace](../console.md#optional-ebi-workspace) 提供的笔记），即可把对话归到各目标下，查看 7 天和 30 天占比，并发现完全没有得到关注的目标。**Review goals with AI** 会建议本周专注或放下哪些事项。由你决定。
-- **⚙️ 内置定时任务。** 打开 **Automation**，运行一次或每天运行[目标一致性检查](../routines.md)。它不调用任何模型。运维人员可以注册受信任的任务；你可以运行、暂停、查看历史并重试。[指南](guide/automation.md#console-中的内置定时任务)。
+- **⚙️ 标准任务。** 在 **Schedules** 下，运行一次或每天运行[目标一致性检查](../routines.md)。它不调用任何模型。运维人员可以注册受信任的任务；你可以运行、暂停和重试。[指南](guide/automation.md#console-中的内置定时任务)。
 - **📣 按平台设置社交发布目标。** 为每个平台选择一种语言或在一条帖子中使用两种语言，并添加你自己的指示。[指南](guide/features.md#通过快速记录发布到社交网络)。
 - **ℹ️ About this Console** 显示正在运行的版本、发布说明、指南和问题反馈表单。
   其中的 **⏱ Load times** 显示打开控制台需要多长时间，以及哪些 API 路由较慢。[指南](../console.md#how-long-the-console-takes)。
@@ -194,6 +207,7 @@ uv run ccdb start
 | **[功能指南](guide/features.md)** | 并行会话、AI Lounge、资源占用、会话转发、摄取 API、后端切换、账号池与沙箱 |
 | **[功能参考](guide/reference.md)** | 聊天、协作、定时任务、CI/CD、会话管理和安全功能 |
 | **[自动化、调度器与 REST API](guide/automation.md)** | GitHub Actions 示例、定时任务、自动升级和 REST API |
+| **[计划](../schedules.md)** · [保持运行](../always-on.md) · [私有任务](../private-jobs.md) | 自动开始的工作：交给 AI 的工作、你自己的命令，以及是否需要一台一直开机的电脑 |
 | **[架构与项目背景](guide/architecture.md)** | 架构组成、设计理念、测试、本项目的构建方式 |
 | [控制台](../console.md) · [后端](../backends.md) · [Teams 设置](../teams-setup.md) | 深入指南 |
 | [安全](../SECURITY.md) · [执行环境](../execution-environments.md) · [ADR](../adr/) | 设计决策与安全信息 |
@@ -232,7 +246,7 @@ uv run ccdb start
 
 [![Star History Chart](https://api.star-history.com/svg?repos=ebibibi/ebi-agent-chat-relay&type=Date)](https://star-history.com/#ebibibi/ebi-agent-chat-relay&Date)
 
-*项目曾名 Claude Code Discord Bridge，后改为 Claude & Codex Discord Bridge，详见 [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)。兼容标识仍为 `claude-code-discord-bridge` 包名和 `ccdb` 命令。发布记录：[v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md)。*
+*项目曾名 Claude Code Discord Bridge，后改为 Claude & Codex Discord Bridge，详见 [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)。兼容标识仍为 `claude-code-discord-bridge` 包名和 `ccdb` 命令。发布记录：[v6.3.0](../releases/v6.3.0.md) · [v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md)。*
 
 > **免责声明：** 本项目与 Anthropic 或 OpenAI 无隶属或官方关联，也未获其认可。“Claude”和“Claude Code”是 Anthropic, PBC 的商标，“OpenAI”、“Codex”和“ChatGPT”是 OpenAI 的商标。本项目是对接 Claude Code CLI 和 OpenAI Codex CLI 的独立开源工具。
 

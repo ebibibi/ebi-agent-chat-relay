@@ -182,6 +182,7 @@ Lorsqu’une fonctionnalité dépend vraiment des conventions d’une personne, 
 - `claude_discord/database/` — Persistance SQLite des sessions et notifications
 - `claude_discord/discord_ui/` — Composants d’interface Discord (état, découpage, encarts)
 - `claude_discord/console/` — API authentifiée de la console, stockage des conversations, recherche de messages et intégration facultative à Workspace. `static/` contient le client web. Voir le [guide de la console](../console.md)
+- `claude_discord/jobs/` — Tâches de commande privées et commande `ccdb jobs`. Voir [tâches privées](../private-jobs.md)
 - `claude_discord/ext/` — Extensions facultatives (serveur API REST nécessitant aiohttp)
 - `tests/` — Suite de tests pytest
 

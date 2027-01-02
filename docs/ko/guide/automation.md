@@ -4,7 +4,7 @@
 
 ## Console의 기본 제공 일정
 
-**⚙️ Automation → Built-in schedules**를 엽니다. 관리자가 시작 시 신뢰할 수 있는 작업을 등록합니다. 외부 스케줄러나 Workspace는 필요하지 않습니다. 여기에서는 명령이나 경로를 입력할 수 없습니다. 목록 아래의 AI 설정은 외부 작업에 따로 적용됩니다.
+**🗓 Schedules → ⚙️ AI for external jobs, and check details**를 엽니다. 기본 제공 일정은 맨 위에 있습니다. 관리자가 시작 시 신뢰할 수 있는 작업을 등록합니다. 외부 스케줄러나 Workspace는 필요하지 않습니다. 여기에서는 명령이나 경로를 입력할 수 없습니다. 목록 아래의 AI 설정은 외부 작업에 따로 적용됩니다.
 
 모든 Console에는 **Goal consistency check**가 들어 있습니다. AI를 사용하지 않고 아무것도 편집하지 않으면서 달성한 목표에 남은 작업과 서로 맞지 않는 기록을 찾습니다. 처음에는 일시 정지 상태입니다. **Run once**로 시험해 본 뒤 **Enable**을 선택하면 24시간마다 실행됩니다.
 
@@ -102,7 +102,7 @@ jobs:
 
 ## 예약 작업
 
-코드 변경, 재배포 없이 런타임에 주기적인 Claude Code 작업을 등록하세요. 요일 지정, 일회성 작업, 실행 결과, [계속 실패하는 작업에 대한 질문](../../schedules.md#a-task-that-keeps-failing)은 [일정](../../schedules.md)을 참조하세요.
+코드 변경, 재배포 없이 런타임에 주기적인 Claude Code 작업을 등록하세요. 요일 지정, 일회성 작업, 실행 결과, [계속 실패하는 작업에 대한 질문](../../schedules.md#a-task-that-keeps-failing)은 [일정](../../schedules.md)을 참조하세요. 직접 만든 명령을 AI 없이 제시간에 실행하려면 [비공개 작업](../../private-jobs.md)을 사용하세요.
 
 Discord 세션 안에서 Claude가 작업을 등록할 수 있습니다:
 
@@ -217,6 +217,7 @@ uv sync --extra api
 | GET | `/api/tasks/{id}/runs` | 작업의 최근 실행 20건을 최신순으로 나열. [상태](../../schedules.md#results), 대화, 오류 포함 |
 | DELETE | `/api/tasks/{id}` | 작업 삭제 |
 | PATCH | `/api/tasks/{id}` | 작업 업데이트(활성화/비활성화, 일정 변경, 백엔드/모델 고정) |
+| GET | `/api/skills/{name}` | 릴레이에 포함된 스킬을 Markdown으로 반환 |
 | POST | `/api/spawn` | 새 Discord 스레드를 만들고 Claude Code 세션을 비차단 방식으로 시작합니다. `auto_start: false`로 첫 사용자 답장까지 에이전트를 보류하고(답장은 [첫 게시물을 배경 정보로 덧붙여](features.md#프로그래밍-방식-세션-생성) 전달됨, 시작 여부를 묻는 카드가 표시됨) `user_id`로 요청자를 스레드에 추가하거나 `ai`(`{backend, model, effort, connection}`)으로 모든 턴의 AI를 고정합니다([백엔드](../../backends.md#choosing-the-ai-per-spawn) 참조). `parent_thread_id`가 다른 작업을 시작하지 않는 [목표 세션](../goals.md#목표와-차분히-마주하기)이면 409를 반환합니다. |
 | POST | `/api/ingest` | base64 첨부 파일이 있는 인증된 외부 스폰(브라우저 확장 / webhook); 결과 조회가 구성된 경우 `result_id` 반환 |
 | GET | `/api/ingest/{result_id}` | 스폰된 세션의 최종 답변 폴링(`status`/`result`/`error`/`thread_id`) |

@@ -22,6 +22,8 @@ Pide un trabajo periódico o puntual en una conversación («todos los días lab
 
 Cada ejecución conserva un resultado: su estado, su conversación y, si falló, el motivo. Consúltalos con `GET /api/tasks/{id}/runs`. Un trabajo puntual se da por consumido al empezar, así que una ejecución fallida o interrumpida no se repite por accidente. Consulta [Programaciones](../../schedules.md).
 
+En la Console, **🗓 Schedules** muestra en una sola pantalla qué se ejecuta a continuación, qué ha fallado y todos los resultados. Crea allí trabajo para la IA a partir de una plantilla o de una conversación que haya ido bien. Tus propios comandos también pueden ejecutarse a su hora, sin IA: consulta [Trabajos privados](../../private-jobs.md). El trabajo solo se ejecuta mientras el ordenador está activo y el relay en marcha: consulta [Mantener las programaciones en marcha](../../always-on.md).
+
 Cuando una tarea periódica falla tres veces seguidas, la Console muestra una sola tarjeta que pregunta si quieres pausarla. La tarea solo se pausa si tú lo confirmas con un toque. Discord y Teams no muestran esta tarjeta. Consulta [Una tarea que sigue fallando](../../schedules.md#a-task-that-keeps-failing).
 
 ```
@@ -427,7 +429,7 @@ Para despejar los hilos detenidos y los candidatos a finalización sin abrirlos 
 
 ![Objetivos en la Console con Talk to AI y Plan with AI](../../images/guide/en/goals-console.png)
 
-En **⚙️ Automation → Built-in schedules**, ejecuta **Goal consistency check** una vez o a diario, y ejecuta, pausa o reintenta los trabajos que un operador haya [registrado](../../routines.md). Consulta [Programaciones integradas](automation.md#programaciones-integradas-en-la-console).
+En **🗓 Schedules → Standard jobs**, ejecuta **Goal consistency check** una vez o a diario, y ejecuta, pausa o reintenta los trabajos que un operador haya [registrado](../../routines.md). Consulta [Programaciones integradas](automation.md#programaciones-integradas-en-la-console).
 
 #### Publicar en redes sociales desde la captura rápida
 

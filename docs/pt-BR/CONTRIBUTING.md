@@ -182,6 +182,7 @@ Quando um recurso realmente precisa de convenções de uma pessoa, aponte para e
 - `claude_discord/database/` — Persistência de sessão e notificação SQLite
 - `claude_discord/discord_ui/` — Componentes de interface do usuário Discord (status, chunker, embeds)
 - `claude_discord/console/` — API autenticada do Console, armazenamento de conversas, pesquisa de mensagens e integração opcional do Workspace; `static/` contém o cliente web. Veja o [Guia console](../console.md)
+- `claude_discord/jobs/` — Tarefas de comando privadas e o comando `ccdb jobs`. Veja [tarefas privadas](../private-jobs.md)
 - `claude_discord/ext/` — Extensões opcionais (servidor REST API — requer aiohttp)
 - `tests/` — suíte de teste pytest
 

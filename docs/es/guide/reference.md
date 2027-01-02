@@ -47,7 +47,7 @@
 #### 🔌 Entrada y habilidades
 - **Adjuntos** — Se añade automáticamente texto a las instrucciones (hasta 5 archivos, 200 KB cada uno / 500 KB en total, los demasiado grandes se recortan con aviso sin omitirlos). Las imágenes se envían como URL de la CDN de Discord mediante `--input-format stream-json` (hasta 4 × 5 MB). Se detectan por extensión los mensajes largos pegados que Discord convierte automáticamente en adjuntos (sin `content_type`)
 - **Entrega de archivos bajo demanda** — Pide a Claude que te «envíe» o «adjunte» un archivo y escribirá la ruta en `.ccdb-attachments`. El bot la lee y entrega el archivo como adjunto de Discord al terminar la sesión. Las instrucciones locales también pueden exigir guardar como Markdown y adjuntar entregas escritas de cierta extensión.
-- **Ejecución de habilidades** — Comando `/skill` con autocompletado, argumentos opcionales y reanudación en el hilo. También se descubren automáticamente habilidades de complementos instalados
+- **Ejecución de habilidades** — Comando `/skill` con autocompletado, argumentos opcionales y reanudación en el hilo. También se descubren automáticamente las habilidades de complementos instalados y la que incluye el relay
 - **Recarga en caliente** — Las habilidades nuevas de `~/.claude/skills/` se detectan automáticamente (actualización cada 60 s sin reiniciar)
 
 ### Concurrencia y coordinación
@@ -64,10 +64,14 @@
 
 ### Tareas programadas
 - **SchedulerCog** — Ejecutor de tareas con SQLite y bucle principal de 30 segundos
+- **Pantalla de programaciones** — **🗓 Schedules**, en la Console, muestra qué se ejecuta a continuación, todas las programaciones y todos los resultados con sus conversaciones. Allí puedes crear, editar, pausar, ejecutar una vez o eliminar trabajo para la IA (consulta [Programaciones](../../schedules.md))
 - **Registro autónomo** — Pide una programación en una conversación y el agente la registra mediante `POST /api/tasks`
 - **Días y fechas** — Ejecuta a intervalos, en los `weekdays` elegidos o una sola vez en `run_at`; un trabajo puntual se da por consumido al empezar y no se repite tras un fallo
 - **Resultados por ejecución** — `GET /api/tasks/{id}/runs` enumera cómo terminaron las últimas ejecuciones, con sus conversaciones (consulta [Programaciones](../../schedules.md))
 - **Propuesta de pausa** — Tras tres ejecuciones fallidas seguidas, una tarjeta en la Console pregunta si quieres pausar una tarea periódica; no se pausa nada sin tu toque (consulta [Una tarea que sigue fallando](../../schedules.md#a-task-that-keeps-failing))
+- **Habilidad incluida** — `/relay-schedules` enseña a un agente a registrar y cambiar programaciones y a averiguar por qué falló una ejecución. Los backends que no pueden cargarla leen `GET /api/skills/relay-schedules`
+- **Trabajos privados** — Ejecuta tus propios comandos a su hora desde archivos `*.toml` privados, sin IA, con límites de tiempo, reintentos y un registro por ejecución. `ccdb jobs serve` los ejecuta fuera de la Console (consulta [Trabajos privados](../../private-jobs.md))
+- **Trabajos estándar** — Activa en la pantalla Schedules la comprobación de coherencia de objetivos, o **File notes** con el Ebi Workspace opcional (consulta [Trabajos estándar](../../schedules.md#standard-jobs))
 - **Sin cambios de código** — Añade, elimina o modifica tareas durante la ejecución
 - **Activar/desactivar** — Pausa tareas sin borrarlas (`PATCH /api/tasks/{id}`)
 - **Backend y modelo por tarea** — Fija un backend y opcionalmente un modelo mediante `backend` / `model`. Las tareas sin asignación fija siguen los valores activos de `/backend` y `/model`

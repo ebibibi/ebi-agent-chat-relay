@@ -4,7 +4,7 @@
 
 ## Programaciones integradas en la Console
 
-Abre **⚙️ Automation → Built-in schedules**. Un administrador registra trabajos de confianza al arrancar. No necesitas un programador externo ni Workspace. Aquí no puedes introducir comandos ni rutas. Los ajustes de IA bajo la lista se aplican por separado a los trabajos externos.
+Abre **🗓 Schedules → ⚙️ AI for external jobs, and check details**; las programaciones integradas están arriba. Un administrador registra trabajos de confianza al arrancar. No necesitas un programador externo ni Workspace. Aquí no puedes introducir comandos ni rutas. Los ajustes de IA bajo la lista se aplican por separado a los trabajos externos.
 
 Toda Console incluye **Goal consistency check**. Busca trabajo abierto en objetivos ya alcanzados y registros que se contradicen, sin IA y sin editar nada. Empieza en pausa: elige **Run once** para probarla y después **Enable** para ejecutarla cada 24 horas.
 
@@ -102,7 +102,7 @@ Usa un token del propietario con permisos limitados para `ADMIN_PAT`, guárdalo 
 
 ## Tareas programadas
 
-Registra tareas periódicas de Claude Code durante la ejecución sin cambiar código ni volver a desplegar. Para los días de la semana, los trabajos puntuales, los resultados de las ejecuciones y la [pregunta sobre una tarea que sigue fallando](../../schedules.md#a-task-that-keeps-failing), consulta [Programaciones](../../schedules.md).
+Registra tareas periódicas de Claude Code durante la ejecución sin cambiar código ni volver a desplegar. Para los días de la semana, los trabajos puntuales, los resultados de las ejecuciones y la [pregunta sobre una tarea que sigue fallando](../../schedules.md#a-task-that-keeps-failing), consulta [Programaciones](../../schedules.md). Para ejecutar a su hora un comando propio sin IA, usa un [trabajo privado](../../private-jobs.md).
 
 Claude puede registrar una tarea desde una sesión de Discord.
 
@@ -217,6 +217,7 @@ uv sync --extra api
 | GET | `/api/tasks/{id}/runs` | Enumerar las últimas 20 ejecuciones de la tarea, de la más reciente a la más antigua, con [estado](../../schedules.md#results), conversación y error |
 | DELETE | `/api/tasks/{id}` | Eliminar una tarea |
 | PATCH | `/api/tasks/{id}` | Actualizar una tarea (activar/desactivar, cambiar horario, fijar backend/modelo) |
+| GET | `/api/skills/{name}` | Una habilidad incluida con el relay, en Markdown |
 | POST | `/api/spawn` | Crear un hilo de Discord e iniciar una sesión de Claude Code sin bloquear. Pasa `auto_start: false` para aplazar el agente hasta la primera respuesta del usuario, que le llega [con la publicación inicial como contexto](features.md#creación-programática-de-sesiones) (una tarjeta pregunta si se debe empezar), `user_id` para añadir al solicitante al hilo o `ai` (`{backend, model, effort, connection}`) para fijar la IA del hilo en todos sus turnos (consulta [backends](../../backends.md#choosing-the-ai-per-spawn)). Devuelve 409 cuando `parent_thread_id` es una [sesión de objetivos](../goals.md#dedicar-tiempo-a-tus-objetivos), que no inicia ningún otro trabajo |
 | POST | `/api/ingest` | Crear una sesión externa autenticada (extensión del navegador / webhook) con adjuntos en base64. Devuelve `result_id` si está configurada la recuperación de resultados |
 | GET | `/api/ingest/{result_id}` | Consultar periódicamente la respuesta final de la sesión creada (`status`/`result`/`error`/`thread_id`) |
