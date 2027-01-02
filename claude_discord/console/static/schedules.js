@@ -9,6 +9,7 @@ window.ConsoleSchedules = (() => {
   const VIEW = "schedules";
   const BADGE_MS = 60_000, IDLE_MS = 30_000, BUSY_MS = 4_000;
   const FOLD_OVER = 8;
+  const ALWAYS_ON = "https://github.com/ebibibi/ebi-agent-chat-relay/blob/main/docs/always-on.md";
   const ja = () => document.documentElement.lang === "ja";
   const JA = {
     title: "🗓 定期実行", create: "＋ 新しい予定", ai: "⚙️ 外部ジョブのAIと、点検の詳しい設定", down: "↓ 実行の結果", loading: "読み込み中…",
@@ -41,11 +42,10 @@ window.ConsoleSchedules = (() => {
       filing: "AIが会話ごとに書いた記録を、普段のノートへ1分ごとに取り込みます。手で写す必要がなくなり、編集中のノートは上書きしません。" },
     filing: {
       missing: "使うには、別のソフト Ebi Workspace（任意）が必要です。無くても、Consoleのほかの機能はすべて使えます。",
-      preview: "この取り込みはEbi Workspace 2.5で追加する予定で、いまは試用版です。", windows: "Windowsではまだ使えません。",
+      since: "取り込みには、バージョン2.5以降が必要です。", windows: "Windowsではまだ使えません。",
       details: "Ebi Workspaceの内容を見る",
       outdated: (v) => `導入済みのEbi Workspace${v ? `（${v}）` : ""}は、ここからの有効化に対応していません。`,
       update: "2.5以降に更新すると、ここで有効にできます。更新は、Claude CodeかCodexのプラグイン更新で行います。",
-      wait: "対応する2.5の正式版は準備中です。公開後にClaude CodeかCodexでプラグインを更新すると、ここで有効にできます。",
       ready: (v) => `Ebi Workspace${v ? ` ${v}` : ""} を確認しました。ほかの仕組みで取り込んでいる場合は、先にそちらを止めてください。`,
       contexts: "新しいコンテキストも、確認なしで取り込む", contexts_about: "AIへの指示書（AGENTS.md）も自動で入ります。オフのときは、人の確認待ちになります。",
       external: "管理者の設定により、別の仕組みが取り込みを担当しています。", on: "有効になっていますが、いまは取り込めません。",
@@ -58,6 +58,7 @@ window.ConsoleSchedules = (() => {
       no_answer: "Ebi Workspaceの対応状況を確認できませんでした。1分ほどで、もう一度確認します。", other_consumer: "別の仕組みが、少し前に取り込みを動かしました。そちらを止めて15分ほどたつと、ここで有効にできます。",
       setting: "管理者が起動時に指定したEbi Workspaceを使えません。設定を確認してください。", unknown: "Ebi Workspaceの準備がまだできていません。",
     },
+    needs: "予定が動くのは、Consoleのあるコンピューターが起きていて、Consoleが動いている間だけです。止まっていた間のAIの予定は、次に動いたとき1回だけ実行します。", keep: "つけっぱなしにする方法（英語）",
     make: "🗓 定期実行にする",
   };
   const EN = {
@@ -87,11 +88,10 @@ window.ConsoleSchedules = (() => {
       filing: "Files the records the AI writes in each conversation into your notes, every minute. Nothing to copy by hand, and a note you are editing is never overwritten." },
     filing: {
       missing: "It needs Ebi Workspace, a separate and optional product. Everything else in the Console works without it.",
-      preview: "This filing is planned for Ebi Workspace 2.5 and is in preview now.", windows: "It does not work on Windows yet.",
+      since: "Filing needs version 2.5 or later.", windows: "It does not work on Windows yet.",
       details: "About Ebi Workspace",
       outdated: (v) => `Your Ebi Workspace${v ? ` (${v})` : ""} cannot be switched on from here yet.`,
       update: "Update it to 2.5 or later, with the plugin update of Claude Code or Codex. Then switch this on here.",
-      wait: "The 2.5 release that can is being prepared. Once it is out, update the plugin in Claude Code or Codex, then switch this on here.",
       ready: (v) => `Ebi Workspace${v ? ` ${v}` : ""} is ready. If something else files your notes, stop that first.`,
       contexts: "Also bring in new contexts without a review", contexts_about: "Their instructions for the AI (AGENTS.md) come in automatically too. While this is off, they wait for a person to check them.",
       external: "The administrator's setting gives this work to something else.", on: "It is on, but cannot file notes right now.",
@@ -104,6 +104,7 @@ window.ConsoleSchedules = (() => {
       no_answer: "Ebi Workspace did not say whether it is ready. The Console asks again in about a minute.", other_consumer: "Something else filed notes a moment ago. Stop it, and about 15 minutes later you can switch this on.",
       setting: "The Ebi Workspace chosen at startup cannot be used. Check the administrator's setting.", unknown: "Ebi Workspace is not ready yet.",
     },
+    needs: "Schedules run only while the computer with the Console is awake and the Console is running. AI work missed meanwhile runs once when it is back.", keep: "How to keep it running",
     make: "🗓 Make this a schedule",
   };
   const L = () => ja() ? JA : EN;
@@ -315,12 +316,12 @@ window.ConsoleSchedules = (() => {
   // product nothing is wrong.
   function providerLines(row) {
     const f = L().filing, { state: found, reason: why, version } = row.provider, on = row.state === "active";
-    const { url, filingReleased } = window.ConsoleWorkspace.intro();
+    const { url } = window.ConsoleWorkspace.intro(), windows = why === "platform";
     const line = (...text) => h("p", { class: "sch-about dim", text: text.filter(Boolean).join(ja() ? "" : " ") });
     if (found === "ready") return on || row.id === "workspace-delivery" ? [] : [line(f.ready(version))];
-    if (found === "missing") return [line(on && f.on, f.missing, !filingReleased && f.preview, why === "platform" && f.windows),
+    if (found === "missing") return [line(on && f.on, f.missing, windows ? f.windows : f.since),
       h("p", { class: "sch-about" }, h("a", { href: url, target: "_blank", rel: "noopener noreferrer", "data-k": `about-${row.key}`, text: f.details }))];
-    if (found === "outdated") return [line(on && f.on, f.outdated(version), filingReleased ? f.update : f.wait, why === "platform" && f.windows)];
+    if (found === "outdated") return [line(on && f.on, f.outdated(version), windows ? f.windows : f.update)];
     return [line(on && f.on, found === "external" ? f.external : f[why] || f.unknown)];
   }
   function standardAbout(row) {
@@ -431,6 +432,7 @@ window.ConsoleSchedules = (() => {
       elsewhere ? h("p", { class: "dim", text: t.zone(data.zone.name) }) : null,
       attentionPart(rows),
       none && data.available ? welcome() : null,
+      h("p", { class: "sch-needs dim" }, t.needs, " ", h("a", { href: ALWAYS_ON, target: "_blank", rel: "noopener noreferrer", "data-k": "always-on", text: t.keep })),
       h("div", { class: "sch-columns" }, h("div", {}, none && !rows.some((row) => ["job", "command"].includes(row.source) && isDue(row)) ? null : nextPart(rows), schedulesPart(rows)), resultsPart(rows)),
       window.ConsoleAutomation ? button("ai", t.ai, (e) => { e.stopPropagation(); window.ConsoleAutomation.show(); }, { class: "btn nav-automation" }) : null,
     ].filter(Boolean);

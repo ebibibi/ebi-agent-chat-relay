@@ -10,6 +10,7 @@
 .sch-part { margin-bottom: 20px; min-width: 0; }
 .sch-problem { border: 1px solid var(--me); border-radius: var(--radius); padding: 8px 12px; margin: 0 0 12px; }
 .sch-attention { border: 1px solid var(--err); border-radius: var(--radius); background: var(--panel); padding: 12px 14px 4px; }
+.sch-needs { font-size: 13px; margin: 0 0 16px; max-width: 80ch; }
 .sch-columns { display: grid; gap: 0 24px; grid-template-columns: minmax(0, 1fr); }
 @container (min-width: 900px) {
   .sch-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

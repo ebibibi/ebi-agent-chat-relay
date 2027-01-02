@@ -281,10 +281,10 @@ const filing = (provider, more = {}) => ({ ...task('note-filing', 'File notes'),
   rule: { type: 'interval', seconds: 60 }, state: 'paused', next_run_at: null, provider: { reason: null, version: null, ...provider }, ...more });
 
 for (const [lang, width, words] of [
-  ['en', 1280, { group: 'Standard jobs', name: 'File notes', what: /Files the records.*every minute/, needs: /needs Ebi Workspace.*optional.*in preview now/, link: 'About Ebi Workspace',
-    old: /2\.4\.0.*being prepared/, on: 'Switch on: File notes', off: 'Pause: File notes', blocked: /not under Git/ }],
-  ['ja', 390, { group: '標準ジョブ', name: 'ノートの取り込み', what: /記録を.*1分ごとに/, needs: /Ebi Workspace（任意）.*いまは試用版/, link: 'Ebi Workspaceの内容を見る',
-    old: /2\.4\.0.*準備中/, on: '有効にする: ノートの取り込み', off: '停止: ノートの取り込み', blocked: /Gitで管理されていないか/ }],
+  ['en', 1280, { group: 'Standard jobs', name: 'File notes', what: /Files the records.*every minute/, needs: /needs Ebi Workspace.*optional.*2\.5 or later/, link: 'About Ebi Workspace',
+    old: /2\.4\.0.*Update it to 2\.5 or later/, on: 'Switch on: File notes', off: 'Pause: File notes', blocked: /not under Git/, windows: /does not work on Windows yet/ }],
+  ['ja', 390, { group: '標準ジョブ', name: 'ノートの取り込み', what: /記録を.*1分ごとに/, needs: /Ebi Workspace（任意）.*2\.5以降/, link: 'Ebi Workspaceの内容を見る',
+    old: /2\.4\.0.*2\.5以降に更新/, on: '有効にする: ノートの取り込み', off: '停止: ノートの取り込み', blocked: /Gitで管理されていないか/, windows: /Windowsではまだ使えません/ }],
 ]) test(`the note filing job is explained, and switched on once it can be (${lang} ${width})`, async (t) => {
   const { page, screen, writes, db } = await open(t, { lang, width, schedules: [filing({ state: 'missing' })] });
   const group = screen.locator('details', { has: page.getByRole('heading', { name: words.group }) });
@@ -304,6 +304,11 @@ for (const [lang, width, words] of [
   await show({ state: 'outdated', version: '2.4.0' });
   assert.match(await row.textContent(), words.old);
   assert.equal(await row.locator('button, a').count(), 0);
+  await show({ state: 'outdated', reason: 'platform', version: '2.4.0' });
+  assert.match(await row.textContent(), words.windows);
+  assert.doesNotMatch(await row.textContent(), words.old, 'an update would not help on Windows');
+  await show({ state: 'missing', reason: 'platform' });
+  assert.match(await row.textContent(), words.windows);
   await show({ state: 'blocked', reason: 'not_git', version: '2.5.0' });
   assert.match(await row.textContent(), words.blocked);
   assert.equal(await row.getByRole('button').count(), 0);
@@ -337,6 +342,20 @@ for (const [lang, width, name, why] of [['en', 1280, 'Also bring in new contexts
   db.schedules = [filing({ state: 'ready', contexts: null })];
   await page.evaluate(() => window.ConsoleSchedules.load());
   await box.waitFor({ state: 'detached' });
+});
+
+for (const [lang, width, says, link] of [['en', 1280, /only while the computer.*is awake.*runs once/, 'How to keep it running'],
+  ['ja', 390, /起きていて.*1回だけ/, 'つけっぱなしにする方法（英語）']]) test(`the screen says what schedules need to run (${lang} ${width})`, async (t) => {
+  for (const schedules of [[], [task(1, 'Morning digest')]]) {
+    const { page, screen } = await open(t, { lang, width, schedules });
+    const note = screen.locator('.sch-needs');
+    await note.waitFor();
+    assert.match(await note.textContent(), says);
+    const guide = note.getByRole('link', { name: link });
+    assert.equal(await guide.getAttribute('href'), 'https://github.com/ebibibi/ebi-agent-chat-relay/blob/main/docs/always-on.md');
+    assert.equal(await guide.getAttribute('rel'), 'noopener noreferrer');
+    assert.ok(await noSideScroll(page));
+  }
 });
 
 test('a switched-on job whose product is gone says so and can be switched off', async (t) => {
