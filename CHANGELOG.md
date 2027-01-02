@@ -104,7 +104,8 @@ releases.
 
 - **The relay works on Windows again.** Since 5.2.69 it ended at the start with `No module named 'pwd'`,
   and since 6.0 `git clone` and `git pull` stopped with `invalid path`, because three demo files had a
-  colon in their name. A test now installs the Console on new Linux, macOS and Windows machines for
+  colon in their name. Claude Code and Codex installed with npm also start with the README's settings;
+  before, only a Claude command written with its `.cmd` extension did. A test now installs the Console on new Linux, macOS and Windows machines for
   every pull request (#2872).
 - **A deadline without a year, such as 12/30, is late just after New Year** instead of a year ahead,
   on the Console's task and goal lists (#2854).

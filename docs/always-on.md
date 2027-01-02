@@ -36,7 +36,8 @@ Ctrl+C.
 
 Run the commands below **in the folder of the Console**, in a terminal where `claude` or `codex` works.
 On Linux and macOS they store that terminal's `PATH`, because a program started by the system does not
-find your tools otherwise. If you later install an AI tool somewhere else, stop it for good as described
+find your tools otherwise. Windows uses the `PATH` saved for your account, where installers add their
+program. If you later install an AI tool somewhere else, stop it for good as described
 and run them again.
 
 ### Linux

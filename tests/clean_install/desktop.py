@@ -149,6 +149,16 @@ def prepare(home: Path) -> dict[str, str]:
     return {**os.environ, "PATH": path, "GIT_CONFIG_GLOBAL": str(config)}
 
 
+def saved_path(value: str | None = None) -> str:
+    """The PATH Windows keeps for this account, which a scheduled task gets; *value* replaces it."""
+    script = "[Environment]::GetEnvironmentVariable('Path', 'User')"
+    if value is not None:
+        script = "[Environment]::SetEnvironmentVariable('Path', $env:NEW_PATH, 'User')"
+    command = ["powershell", "-NoProfile", "-Command", script]
+    env = {**os.environ, "NEW_PATH": value or ""}
+    return subprocess.run(command, env=env, check=True, capture_output=True, text=True).stdout
+
+
 def add_private_job(folder: Path) -> None:
     jobs = folder / "data" / "jobs.d"
     jobs.mkdir(parents=True, mode=0o700)
@@ -201,7 +211,10 @@ def main() -> None:
     time.sleep(4)
 
     step("Start by itself, as docs/always-on.md says")
+    before = saved_path().strip() if WINDOWS else ""
     try:
+        if WINDOWS:  # What the installer of an agent CLI does.
+            saved_path(f"{home / 'bin'};{before}")
         shell(doc_block(f"{SYSTEM} start"), folder, env)
         until("the Console opens", page)
         until("the missed schedule ran", lambda: finished(missed))
@@ -214,6 +227,8 @@ def main() -> None:
     finally:
         show_service_log()
         shell(doc_block(f"{SYSTEM} stop"), folder, env)
+        if WINDOWS:
+            saved_path(before)
     until("it stays stopped", lambda: not listening(), 30)
     shutil.rmtree(home, ignore_errors=True)
     step("Clean install, schedules and the automatic start passed")
