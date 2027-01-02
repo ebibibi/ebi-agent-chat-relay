@@ -575,6 +575,7 @@ async def setup_bridge(
         # Honour ScheduleWakeup tool calls (harness /loop self-pacing) by
         # registering one-shot resume tasks in this scheduler.
         from .cogs._run_helper import configure_wakeup_scheduler
+        from .pause_offer import PauseOffers
 
         configure_wakeup_scheduler(task_repo)
         scheduler_cog = SchedulerCog(
@@ -586,6 +587,7 @@ async def setup_bridge(
             backend_settings=backend_settings,
             frontend=frontend,
             wait_repo=stores.waits if enable_waits else None,
+            pause_offers=PauseOffers(task_repo, stores.decisions),
         )
         await bot.add_cog(scheduler_cog)
         logger.info("Registered SchedulerCog")

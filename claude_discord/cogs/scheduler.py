@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from ..database.repository import SessionRecord, SessionRepository
     from ..database.task_repo import TaskRepository
     from ..database.wait_repo import WaitRepository
+    from ..pause_offer import PauseOffers
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +94,7 @@ class SchedulerCog(commands.Cog):
         frontend: SessionFrontend | None = None,
         wait_repo: WaitRepository | None = None,
         conversation_history: ConversationHistoryReader | None = None,
+        pause_offers: PauseOffers | None = None,
     ) -> None:
         self.bot = bot
         # Threads with an active wait (/api/waits) will also be posted into
@@ -101,6 +103,8 @@ class SchedulerCog(commands.Cog):
         self.wait_repo = wait_repo
         self.runner = runner
         self.repo = repo
+        # Asks the person about a recurring task that keeps failing (#2861).
+        self.pause_offers = pause_offers
         self.session_repo = session_repo
         self.backend_factory = backend_factory
         self.backend_settings = backend_settings
@@ -302,6 +306,7 @@ class SchedulerCog(commands.Cog):
         finally:
             self._running.discard(task_id)
             await self._record_end(run_id, status, error, report.text)
+            await self._offer_pause(task, status)
 
     # The record must never decide whether the work happens: a history that cannot be written
     # is logged, and the task still runs.
@@ -330,6 +335,14 @@ class SchedulerCog(commands.Cog):
             await self.repo.runs.finish(run_id, status, error=error, summary=text)
         except Exception:
             logger.exception("SchedulerCog: could not record the end of run %d", run_id)
+
+    async def _offer_pause(self, task: dict, status: str) -> None:
+        if self.pause_offers is None or task.get("one_shot"):
+            return
+        try:
+            await self.pause_offers.after_run(task["id"], status)
+        except Exception:
+            logger.exception("SchedulerCog: could not ask about failing task %d", task["id"])
 
     async def _conversation_for(self, task: dict) -> tuple[ConversationSurface | None, bool]:
         """Where the task runs, and whether the conversation was opened for this run."""

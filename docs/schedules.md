@@ -48,6 +48,19 @@ all. Results stay when a task is renamed or deleted.
 `failed`, `interrupted` and `timeout` **need attention** until you check them or a later run of the
 same schedule ends well. Runs from before this history existed have a time but no result.
 
+### A task that keeps failing
+
+When the last three runs of a recurring AI task all failed, the Console asks once whether to pause
+it. The card says what the task does and why each run failed, and links to the runs.
+
+- **Pause** turns the task off. Turn it on again in Schedules.
+- **Keep running** changes nothing.
+
+The relay never pauses a task by itself. After asking, it does not ask about that task again for
+14 days, and a run that ends well takes the card away. Runs that a restart cut off or someone
+stopped do not count. Without a conversation to put the card in, the task only shows as needing
+attention. Built-in routines and external jobs are not asked about.
+
 ## Register through the API
 
 ```bash
