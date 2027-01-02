@@ -37,6 +37,21 @@ window.ConsoleLinks = (() => {
     });
     return button;
   }
+  // A link to a thread on the board reads as a chip: status icon, live title, status.
+  // The author's label stays the tooltip and comes back if the thread leaves the board.
+  function paint(root=document) {
+    const items=typeof state==='undefined' ? null : state.byId;
+    for (const a of root.matches?.('a[data-thread-id]') ? [root] : root.querySelectorAll('a[data-thread-id]')) {
+      a.label ??= [...a.childNodes];
+      const item=items?.get(a.dataset.threadId);
+      if (!item) { a.classList.remove('chip','thread-chip'); a.removeAttribute('title'); a.replaceChildren(...a.label); continue; }
+      const title=item.title || item.thread_name || item.id, status=T.st[item.status] || item.status || '';
+      a.classList.add('chip','thread-chip');
+      a.title=a.label.map(n => n.textContent).join('');
+      a.replaceChildren(h('span',{class:'thread-chip-icon','aria-hidden':'true',text:STATUS_ICON[item.status] || '·'}),
+        h('span',{class:'thread-chip-title',text:title}), h('span',{class:'thread-chip-status',text:status}));
+    }
+  }
   let navigation=0;
   async function open(target, push=false) {
     const current=++navigation;
@@ -82,5 +97,5 @@ window.ConsoleLinks = (() => {
       }
     });
   }
-  return {route,note,button,wire};
+  return {route,note,button,wire,paint};
 })();

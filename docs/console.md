@@ -598,6 +598,12 @@ Messages are rendered as Markdown (Discord flavour: headings, lists, tables, cod
 links, spoilers). The renderer builds DOM nodes and never parses HTML, so a message can format
 itself but cannot inject markup.
 
+A link to a Console conversation (`/#focus/t1234`, or this Console's full URL) becomes a chip: the
+status icon, the conversation's current title and its status, repainted on every board refresh.
+The title replaces the link text, which stays as the tooltip and comes back if the conversation
+leaves the board. A conversation the board does not list stays a plain link, and code spans and
+code blocks never turn into links.
+
 Each message carries a `kind`:
 
 | Kind | What it is | Shown |

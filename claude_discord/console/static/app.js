@@ -700,6 +700,7 @@ function render() {
   window.ConsoleZen.paint();
   window.ConsoleSolo.paint();
   syncBoardScope();
+  window.ConsoleLinks.paint();
 }
 
 // A poll between press and click can detach the button under the finger.

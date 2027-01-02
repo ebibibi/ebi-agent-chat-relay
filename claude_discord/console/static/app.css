@@ -391,6 +391,12 @@ a.btn { text-decoration: none; display: inline-block; }
 .md .mention { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); border-radius: 3px; padding: 0 2px; }
 .md .spoiler { background: var(--dim); color: transparent; border-radius: 3px; cursor: pointer; }
 .md .spoiler.shown { background: var(--raise); color: inherit; }
+/* A link to a thread on the board: the .chip pill on one line; a long title is cut, never the line. */
+.md a.thread-chip { position: relative; display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 0 8px; color: var(--text); text-decoration: none; }
+.md a.thread-chip:hover { border-color: var(--accent); }
+.thread-chip-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-chip-icon, .thread-chip-status { flex: none; }
+.thread-chip-status { color: var(--dim); }
 
 .reply { border-top: 1px solid var(--line); padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   display: flex; gap: 8px; align-items: flex-end; flex-shrink: 0; }

@@ -32,9 +32,11 @@ const MD = (() => {
   function link(href, label) {
     const a = el("a");
     a.href = href;
-    if (!window.ConsoleLinks?.route(href) && window.ConsoleLinks?.note(href) == null) a.target = "_blank";
+    const target = window.ConsoleLinks?.route(href);
+    if (!target && window.ConsoleLinks?.note(href) == null) a.target = "_blank";
     a.rel = "noopener noreferrer";
     a.append(...(typeof label === "string" ? [text(label)] : label));
+    if (target) { a.dataset.threadId = target.id; window.ConsoleLinks.paint(a); }
     return a;
   }
   function wrap(tag, inner, cls) { const e = el(tag, cls); e.append(...inline(inner)); return e; }
