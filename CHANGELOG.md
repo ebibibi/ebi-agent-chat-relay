@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-30
+Last updated: 2027-01-02
 
 All notable changes to this project will be documented in this file.
 
@@ -9,35 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
+## [6.3.0] - 2027-01-02
 
-- **Run your own commands on time.** Put a command in a private `*.toml` file and the relay runs it
-  at clock times, on weekdays or days of the month, every few minutes or days, with a time limit,
-  retries and one log per run. `ccdb jobs serve` runs them outside the Console, so updating it does
-  not stop a long job; `ccdb jobs health` tells a monitor when nothing runs them, and
-  `ccdb jobs check` prints the next runs without running anything. `ccdb jobs status --json` says
-  what is running before you restart the machine, and a stopping `ccdb jobs serve` lets jobs finish
-  first. A run that would start too late can be skipped. A failure also raises the core event
-  `job.failed`, so an agent can investigate it. Nothing changes until you add a file
-  ([private jobs](docs/private-jobs.md), ADR-0061, #2847).
-- **Private jobs on 🗓 Schedules**: your own commands are listed by group, with failures, running and
-  paused jobs counted in each heading. Pause, resume, run or stop one, and read the log of a run while
-  it goes on. A broken job file or a stopped engine is explained at the top. What a job runs is still
-  decided only by your files (#2853).
-- **Standard jobs on the Schedules screen**: the jobs that come with the Console have a group of
-  their own. **File notes** is listed for everybody. With a version of Ebi Workspace that supports
-  it, switch it on right there, without environment variables or a restart; without one, the screen
-  says what the job does and what it needs. See
-  [Standard jobs](docs/schedules.md#standard-jobs) (#2848).
-
-### Changed
-
-- **A job that repeats every minute no longer fills Results.** Without a filter for one schedule,
-  consecutive runs of a built-in routine with the same outcome are shown once, as the latest (#2848).
-
-## [6.3.0] - 2026-12-30
-
-The main addition is the 🗓 Schedules screen. See the [release notes](docs/releases/v6.3.0.md) for
+The main addition is scheduled work: for the AI, for your own commands, and standard jobs, all on one
+🗓 Schedules screen. See the [release notes](docs/releases/v6.3.0.md) for
 what behaves differently, upgrade and rollback. This version also collects the changes of the 6.2.x
 releases.
 
@@ -61,6 +36,28 @@ releases.
   counts failures nobody has checked, and the results can be narrowed to the AI's own, to external
   jobs or to failures. Built-in routines and an external scheduler's jobs are in the same list.
   **⚙️ Automation** moved there from the menu. See [Schedules](docs/schedules.md) (#2751).
+- **Run your own commands on time.** Put a command in a private `*.toml` file and the relay runs it
+  at clock times, on weekdays or days of the month, every few minutes or days, with a time limit,
+  retries and one log per run. `ccdb jobs serve` runs them outside the Console, so updating it does
+  not stop a long job; `ccdb jobs health` tells a monitor when nothing runs them, and
+  `ccdb jobs check` prints the next runs without running anything. `ccdb jobs status --json` says
+  what is running before you restart the machine, and a stopping `ccdb jobs serve` lets jobs finish
+  first. A run that would start too late can be skipped. A failure also raises the core event
+  `job.failed`, so an agent can investigate it. Nothing changes until you add a file
+  ([private jobs](docs/private-jobs.md), ADR-0061, #2847).
+- **Private jobs on 🗓 Schedules**: your own commands are listed by group, with failures, running and
+  paused jobs counted in each heading. Pause, resume, run or stop one, and read the log of a run while
+  it goes on. A broken job file or a stopped engine is explained at the top. What a job runs is still
+  decided only by your files (#2853).
+- **Standard jobs on the Schedules screen**: the jobs that come with the Console have a group of
+  their own. **File notes** is listed for everybody. With a version of Ebi Workspace that supports
+  it, switch it on right there, without environment variables or a restart; without one, the screen
+  says what the job does and what it needs. See
+  [Standard jobs](docs/schedules.md#standard-jobs) (#2848).
+- **Do I need a server?** [Keep schedules running](docs/always-on.md) compares your own computer, one that
+  stays on and a cloud server, with commands to start the Console by itself on Linux, macOS and
+  Windows, and to stop it again. The Schedules screen says that work runs only while the computer
+  is awake, and links there (#2751).
 - **A scheduled task that keeps failing asks whether to pause it.** After three failed runs in a row
   the Console shows one card with what the task does and why each run failed. Only your tap pauses
   it, and no agent runs for the answer. See [Schedules](docs/schedules.md#a-task-that-keeps-failing).
@@ -97,12 +94,18 @@ releases.
 
 ### Changed
 
+- **A job that repeats every minute no longer fills Results.** Without a filter for one schedule,
+  consecutive runs of a built-in routine with the same outcome are shown once, as the latest (#2848).
 - **The reply box's night-instruction template button is now 🌃, not 🌙.** The 🌙 beside the capture
   box starts the night shift and sends after a grace period; the one beside a reply box only fills in
   a template. Both looked the same; now only the one that sends is a moon. Contributed by @hanaseleb (#2812, #2813).
 
 ### Fixed
 
+- **The relay works on Windows again.** Since 5.2.69 it ended at the start with `No module named 'pwd'`,
+  and since 6.0 `git clone` and `git pull` stopped with `invalid path`, because three demo files had a
+  colon in their name. A test now installs the Console on new Linux, macOS and Windows machines for
+  every pull request (#2872).
 - **A deadline without a year, such as 12/30, is late just after New Year** instead of a year ahead,
   on the Console's task and goal lists (#2854).
 - **✏️ Another answer** under a decision card's unfolded **More** opens its box right there, ready

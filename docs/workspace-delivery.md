@@ -121,7 +121,8 @@ Existing completion checks for both reservation namespaces remain in force.
 
 ## Compatibility test
 
-Tested with Workspace 2.5.0-dev.6 and 2.5.0-dev.7. To include real plugin cases in the
+Needs Ebi Workspace 2.5 or later. Tested with the release candidate 2.5.0-dev.11; 2.4.0 is reported as
+too old. To include real plugin cases in the
 test suite set `TEST_WORKSPACE_PLUGIN_ROOT` to a trusted absolute installation
-path and run `uv run pytest tests/test_workspace_adapter.py tests/test_console_builtin_routines.py tests/test_vault_guard.py`.
+path and run `uv run pytest tests/test_workspace_adapter.py tests/test_console_note_filing.py tests/test_console_builtin_routines.py tests/test_vault_guard.py`.
 These cases use disposable local repositories and a temporary HOME.

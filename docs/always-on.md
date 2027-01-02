@@ -14,7 +14,7 @@ Begin with 1. Move to 2 or 3 when a missed morning starts to matter.
 
 Whichever you choose, each AI schedule uses the AI plan you already have, like any conversation.
 [Private jobs](private-jobs.md) and [standard jobs](schedules.md#standard-jobs), such as **File notes**,
-use no AI.
+use no AI, unless a command of yours starts one.
 
 ## What happens while it is off
 

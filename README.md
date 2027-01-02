@@ -29,7 +29,12 @@ what runs next, what failed and every result on one screen, one press from its c
   conversation, or turn one that went well into a schedule. Agents know how: the skill is included.
 - **Every day, chosen days, every few hours or once.** Edit, pause, run once now or delete it there.
 - **Failures do not hide.** The menu counts the ones nobody has checked.
-- **One list.** Standard jobs and the jobs of your own scheduler are in it too.
+- **Your own commands too.** Run a script on time, with a time limit, retries and a log, without AI.
+  [Private jobs](docs/private-jobs.md).
+- **Standard jobs.** Switch on the goal check, or **File notes** if you own the optional
+  [Ebi Workspace](docs/console.md#optional-ebi-workspace) 2.5.
+- **No server needed to start.** Schedules run while your computer is awake, and missed work runs once
+  later. To be on time every day, [keep a computer on](docs/always-on.md).
   [Guide](docs/schedules.md).
 
 ## New in [6.2](docs/releases/v6.2.0.md)
@@ -340,6 +345,7 @@ channels and writes `.env` for you. Full walkthrough: **[Getting Started](docs/g
 | **[What You Can Do](docs/guide/features.md)** | Parallel sessions, AI Lounge, claims, session-to-session relay, ingest API, backend switching, account pools, sandboxes |
 | **[Feature Reference](docs/guide/reference.md)** | Every feature at a glance — chat, coordination, scheduler, CI/CD, sessions, security |
 | **[Automation, Scheduler & REST API](docs/guide/automation.md)** | GitHub Actions recipes, scheduled tasks, auto-upgrade, the REST API |
+| **[Schedules](docs/schedules.md)** · [Keep them running](docs/always-on.md) · [Private jobs](docs/private-jobs.md) | Work that starts by itself: for the AI, your own commands, and whether you need a computer that stays on |
 | **[Architecture & Background](docs/guide/architecture.md)** | How it fits together, design philosophy, testing, how this project was built |
 | [Ebi AI Console](docs/console.md) · [Backends](docs/backends.md) · [Teams setup](docs/teams-setup.md) | Deep dives |
 | [Security](docs/SECURITY.md) · [Execution environments](docs/execution-environments.md) · [ADRs](docs/adr/) | Why things are the way they are |

@@ -833,7 +833,9 @@ link can point at a single item.
 
 **🗓 Schedules** lists what runs by itself: what is next, every schedule, and the results of all of
 them with a link to each conversation. Create, edit, pause, resume, run once or delete work for the
-AI there. A number in the menu counts failures nobody has checked. See [Schedules](schedules.md).
+AI there. Your own commands ([private jobs](private-jobs.md)) are in the same list. A number in the menu
+counts failures nobody has checked. See [Schedules](schedules.md), and
+[Keep schedules running](always-on.md) for what happens while the computer is off.
 
 ## Automation AI
 

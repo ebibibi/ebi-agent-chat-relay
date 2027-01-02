@@ -12,7 +12,7 @@
   - [OpenAI Codex CLI](https://github.com/openai/codex) — `npm install -g @openai/codex` then `codex login`. Uses your existing ChatGPT Plus/Pro/Business subscription.
 - You can install both. Switch between them at runtime with `/backend` (see [Backend Switching](features.md#backend-switching--claude--codex--local--ag-ui--pi-on-demand)).
 
-**Platform support:** Developed, tested and run in production on **Linux**; CI runs on Linux only. macOS and Windows are expected to work (Windows npm `.cmd` wrappers for the Claude and Codex CLIs are resolved to `node` + script) but get little real-world testing — bug reports welcome.
+**Platform support:** Developed, tested and run in production on **Linux**; the full test suite runs there. On **macOS** and **Windows**, CI installs the Console, runs schedules and starts it automatically, with a stand-in for the AI CLI. They get little real-world use — bug reports welcome.
 
 ### Step 1 — Create a Discord Bot (one-time, ~2 minutes)
 
@@ -94,6 +94,7 @@ If `ccdb start` stops right away, the message says what to do:
 ### Running as a systemd Service (Production)
 
 For production deployments, run the bot under systemd so it starts on boot and auto-restarts on failure.
+For the Console alone, or on macOS or Windows, see [Keep schedules running](../always-on.md#start-by-itself).
 
 The repo ships a ready-to-adapt template (`discord-bot.service`) and a pre-start script (`scripts/pre-start.sh`). Copy and customize them:
 

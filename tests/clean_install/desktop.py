@@ -117,6 +117,8 @@ def succeeded(task_id: int) -> None:
 
 
 def stop(process: subprocess.Popen[bytes]) -> None:
+    if process.poll() is not None:
+        raise AssertionError(f"the Console had ended by itself, with {process.returncode}")
     if WINDOWS:  # What closing its window comes to: uv and the relay both end.
         subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], check=True)
     else:

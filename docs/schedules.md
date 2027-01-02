@@ -13,8 +13,9 @@ carry on from there.
 3. Press **Create and try it now**. The result appears under **Results** when the run ends; press
    **Open conversation** to read it and ask for more.
 
-It then runs at its time as long as the relay is running. A time that passed while the relay was off
-runs once, when it starts again.
+It then runs at its time while your computer is awake and the Console is running. A time that passed
+meanwhile runs once, when they are back. You need no server to start;
+[Keep schedules running](always-on.md) helps when work has to start on time.
 
 From a conversation that went well, choose **▾ Details → 🗓 Make this a schedule**. Its title and your
 first message are filled in. Each run can open a new conversation or continue that one.
@@ -88,7 +89,7 @@ These come with the Console and use no AI. Everyone has the same list.
 | Job | What it does | Needs |
 | --- | --- | --- |
 | **Goal consistency check** | Looks for work left on achieved goals and records that disagree | Nothing |
-| **File notes** | Files the records the AI writes in each conversation into your notes, every minute | Ebi Workspace, optional, on macOS or Linux |
+| **File notes** | Files the records the AI writes in each conversation into your notes, every minute | [Ebi Workspace](console.md#optional-ebi-workspace) 2.5 or later, on macOS or Linux |
 
 The Console finds Ebi Workspace by itself where Claude Code or Codex installed it for you, and looks
 again about once a minute. There is no path to enter.
@@ -96,7 +97,7 @@ again about once a minute. There is no path to enter.
 | The screen says | Meaning |
 | --- | --- |
 | What it needs, and a link | Ebi Workspace is not installed. Nothing is wrong, and nothing is counted as a failure |
-| Your version cannot be switched on from here | It is installed, but too old for this. Update the plugin |
+| Your version cannot be switched on from here | It is installed, but older than 2.5. Update the plugin |
 | What is in the way | For example, the notes folder is not under Git |
 | **Switch on** | Ready. The choice survives restarts; **Pause** switches it off |
 
@@ -104,8 +105,8 @@ again about once a minute. There is no path to enter.
 agents, so it waits for a person to check it. Switch this on only if you trust everyone who can write to
 your notes. The choice appears when the installed version offers it.
 
-Filing notes is planned for Ebi Workspace 2.5 and is in preview. If something else already files your
-notes, stop that first. [How it works, and the setting for administrators](workspace-delivery.md).
+Ebi Workspace is a separate product; everything else on this screen works without it. If something else
+already files your notes, stop that first. [How it works, and the setting for administrators](workspace-delivery.md).
 
 ### Rules
 
