@@ -102,7 +102,7 @@ Pour `ADMIN_PAT`, utilisez un jeton du propriétaire aux droits strictement limi
 
 ## Tâches planifiées
 
-Enregistrez des tâches périodiques Claude Code pendant l’exécution, sans modification du code ni redéploiement. Pour les jours de la semaine, les travaux ponctuels et les résultats d’exécution, voir [Planifications](../../schedules.md).
+Enregistrez des tâches périodiques Claude Code pendant l’exécution, sans modification du code ni redéploiement. Pour les jours de la semaine, les travaux ponctuels, les résultats d’exécution et la [question sur une tâche qui échoue sans cesse](../../schedules.md#a-task-that-keeps-failing), voir [Planifications](../../schedules.md).
 
 Claude peut enregistrer une tâche depuis une session Discord.
 

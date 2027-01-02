@@ -67,6 +67,7 @@
 - **Auto-registro** — Peça um agendamento em uma conversa e o agente o registra via `POST /api/tasks`
 - **Dias e datas** — Execute em um intervalo, nos `weekdays` escolhidos ou uma única vez em `run_at`; um trabalho único é considerado consumido quando começa e não se repete após uma falha
 - **Resultados por execução** — `GET /api/tasks/{id}/runs` lista como terminaram as execuções mais recentes, com suas conversas (veja [Agendamentos](../../schedules.md))
+- **Oferta de pausa** — Após três execuções seguidas com falha, um cartão no Console pergunta se você quer pausar uma tarefa recorrente; nada é pausado sem o seu toque (veja [Uma tarefa que continua falhando](../../schedules.md#a-task-that-keeps-failing))
 - **Sem alterações de código** — Adicione, remova ou modifique tarefas em tempo de execução
 - **Ativar/desativar** — Pause tarefas sem excluí-las (`PATCH /api/tasks/{id}`)
 - **Backend e modelo por tarefa** — uma tarefa para um backend (e opcionalmente um modelo) com `backend` / `model`; tarefas não fixas continuam seguindo o `/backend` e `/model` ativos

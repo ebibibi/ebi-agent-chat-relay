@@ -22,6 +22,8 @@ Peça um trabalho recorrente ou único em uma conversa ("todo dia útil às 9h, 
 
 Cada execução guarda um resultado: o status, a conversa e, se falhou, o motivo. Consulte-os com `GET /api/tasks/{id}/runs`. Um trabalho único é considerado consumido quando começa, então uma execução que falhou ou foi interrompida não se repete por acidente. Veja [Agendamentos](../../schedules.md).
 
+Quando uma tarefa recorrente falha três vezes seguidas, o Console mostra um único cartão perguntando se você quer pausá-la. A tarefa só é pausada com o seu toque. O Discord e o Teams não mostram esse cartão. Veja [Uma tarefa que continua falhando](../../schedules.md#a-task-that-keeps-failing).
+
 ```
 /skill name:goodmorning         → runs immediately
 Claude calls POST /api/tasks    → registers a recurring or one-time task

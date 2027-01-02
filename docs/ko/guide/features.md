@@ -22,6 +22,8 @@ Discord가 실행되는 모든 곳에서 Claude Code _또는_ OpenAI Codex 사�
 
 실행할 때마다 상태, 대화, 그리고 실패했다면 그 이유가 결과로 남습니다. `GET /api/tasks/{id}/runs`로 확인하세요. 일회성 작업은 시작되는 순간 사용된 것으로 처리되므로, 실패하거나 중단된 실행이 실수로 반복되지 않습니다. [일정](../../schedules.md)을 참조하세요.
 
+반복 작업이 세 번 연속 실패하면 Console에 일시 중지할지 묻는 카드가 한 장 표시됩니다. 사용자가 직접 탭해야만 작업이 일시 중지됩니다. Discord와 Teams에는 이 카드가 표시되지 않습니다. [계속 실패하는 작업](../../schedules.md#a-task-that-keeps-failing)을 참조하세요.
+
 ```
 /skill name:goodmorning         → runs immediately
 Claude calls POST /api/tasks    → registers a recurring or one-time task

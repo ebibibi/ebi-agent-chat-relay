@@ -22,6 +22,8 @@ Demandez un travail récurrent ou ponctuel dans une conversation (« chaque jour
 
 Chaque exécution conserve un résultat : son état, sa conversation et, en cas d’échec, la raison. Consultez-les avec `GET /api/tasks/{id}/runs`. Un travail ponctuel est considéré comme consommé dès son démarrage : une exécution échouée ou interrompue n’est donc pas répétée par accident. Voir [Planifications](../../schedules.md).
 
+Lorsqu’une tâche récurrente échoue trois fois de suite, la Console affiche une seule carte qui demande s’il faut la suspendre. Seul votre appui suspend la tâche. Discord et Teams n’affichent pas cette carte. Voir [Une tâche qui échoue sans cesse](../../schedules.md#a-task-that-keeps-failing).
+
 ```
 /skill name:goodmorning         → runs immediately
 Claude calls POST /api/tasks    → registers a recurring or one-time task
