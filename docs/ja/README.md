@@ -23,6 +23,24 @@
 <sub>この README のスクリーンショットはすべて架空のサンプルデータです。
 [`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs) を実行すると再生成できます。</sub>
 
+## [6.3](../releases/v6.3.0.md) の新機能
+
+**毎朝、AIに同じことを頼んでいませんか。頼まなくても始まるようにできます。** **🗓 定期実行** の画面で、
+次に動くもの、失敗したもの、すべての結果を確認できます。結果からは1回押すだけで会話を開けます。
+
+![定期実行の画面: 確認が必要な失敗、次に動くもの、予定、実行の結果](../images/schedules/schedules-ja.png)
+
+- **ひな形から始めるか、会話で頼むだけ。** 「平日の9時に、新しい Issue をまとめて」と話しかけても、
+  うまくいった会話を定期実行にしても作れます。やり方のスキルを同梱しているので、AIは最初から使えます。
+- **毎日、曜日指定、数時間ごと、1回だけ。** 編集、停止、今すぐ1回、削除も同じ画面でできます。
+- **失敗が埋もれません。** まだ確認していない失敗の件数がメニューに出ます。
+- **自分のコマンドも。** スクリプトを決まった時刻に動かせます。時間制限、再試行、実行ごとのログが付き、AIは使いません。
+  [専用ジョブ](../private-jobs.md)。
+- **標準ジョブ。** ゴールの整合性チェックのほか、別売りの [Ebi Workspace](../console.md#optional-ebi-workspace) 2.5 をお持ちなら
+  「ノートの取り込み」も、画面からオンにできます。
+- **サーバーが無くても始められます。** PCが起きている間に動き、止まっていた間の予定は、次に起動したとき1回だけ動きます。
+  毎日決まった時刻に確実に動かしたくなったら、[つけっぱなしの機械を用意します](../always-on.md)。[ガイド](../schedules.md)。
+
 ## [6.2](../releases/v6.2.0.md) の新機能
 
 **匿名モードが Codex でも使えます。いつもの ChatGPT のログインのままで動きます。** API キーも別料金も要りません。
@@ -299,6 +317,7 @@ uv run ccdb start
 | **[できること](guide/features.md)** | 並行セッション、AI Lounge、claim、セッション間リレー、ingest API、バックエンド切り替え、アカウントプール、サンドボックス |
 | **[機能リファレンス](guide/reference.md)** | 全機能の一覧 — チャット、協調、スケジューラー、CI/CD、セッション、セキュリティ |
 | **[自動化・スケジューラー・REST API](guide/automation.md)** | GitHub Actions のレシピ、スケジュールタスク、自動アップグレード、REST API |
+| **[定期実行](../schedules.md)** ・ [つけっぱなしの機械は要る？](../always-on.md) ・ [専用ジョブ](../private-jobs.md) | 自動で始まる作業の使い方と、確実に動かすための準備 |
 | **[アーキテクチャとプロジェクトの背景](guide/architecture.md)** | 全体構成、設計思想、テスト、このプロジェクトの作り方 |
 | [Ebi AI Console](../console.md) · [バックエンド](../backends.md) · [Teams セットアップ](../teams-setup.md) | 詳細解説（英語） |
 | [セキュリティ](../SECURITY.md) · [実行環境](../execution-environments.md) · [ADR](../adr/) | 設計判断の理由（英語） |
@@ -347,7 +366,7 @@ Windows Server）を 14 年連続で受賞しています。部下を持つ代�
 
 *旧称は Claude Code Discord Bridge、その後 Claude & Codex Discord Bridge（[ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)）。
 既存の識別子はすべて引き続き使えます。パッケージ名は `claude-code-discord-bridge`、コマンドは `ccdb` です。
-リリースノート: [v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) ·
+リリースノート: [v6.3.0](../releases/v6.3.0.md) · [v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) ·
 [CHANGELOG](../../CHANGELOG.md)*
 
 > **免責事項:** 本プロジェクトは Anthropic および OpenAI とは無関係であり、承認・公式な関係はありません。「Claude」「Claude Code」は Anthropic, PBC の商標、「OpenAI」「Codex」「ChatGPT」は OpenAI の商標です。本ツールは Claude Code CLI および OpenAI Codex CLI と連携する独立したオープンソースツールです。

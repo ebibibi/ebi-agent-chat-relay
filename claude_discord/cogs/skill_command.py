@@ -25,6 +25,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from claude_code_core.backend import SessionBackend
+from claude_code_core.bundled_skills import SKILLS_DIR
 from claude_code_core.claude_plugins import plugin_skill_dirs
 
 from ..concurrency import SessionRegistry
@@ -92,6 +93,11 @@ def _get_plugin_skill_dirs(claude_dir: Path | None = None) -> list[Path]:
     return plugin_skill_dirs(claude_dir)
 
 
+def _extra_skill_dirs(claude_dir: Path | None = None) -> list[Path]:
+    """Plugin skills, followed by the skills this package ships."""
+    return [*_get_plugin_skill_dirs(claude_dir), *([SKILLS_DIR] if SKILLS_DIR.is_dir() else [])]
+
+
 def _collect_skills(primary_dir: Path, extra_dirs: list[Path]) -> list[dict[str, str]]:
     """Load skills from primary_dir and extra_dirs, merging by name.
 
@@ -151,16 +157,14 @@ class SkillCommandCog(RestrictedCommandMixin, commands.Cog):
         # Optional override for the Claude config dir (used in tests; defaults to ~/.claude)
         self._claude_dir: Path | None = Path(claude_dir) if claude_dir is not None else None
 
-        self._skills = _collect_skills(self._skills_dir, _get_plugin_skill_dirs(self._claude_dir))
+        self._skills = _collect_skills(self._skills_dir, _extra_skill_dirs(self._claude_dir))
         self._last_loaded: float = time.monotonic()
 
     def _maybe_reload_skills(self) -> None:
         """Reload skills from disk if SKILL_RELOAD_INTERVAL has elapsed."""
         now = time.monotonic()
         if now - self._last_loaded >= SKILL_RELOAD_INTERVAL:
-            self._skills = _collect_skills(
-                self._skills_dir, _get_plugin_skill_dirs(self._claude_dir)
-            )
+            self._skills = _collect_skills(self._skills_dir, _extra_skill_dirs(self._claude_dir))
             self._last_loaded = now
 
     async def _skill_name_autocomplete(

@@ -24,6 +24,14 @@ does not tag the release without it.
 A small stand-in replaces the agent CLI. The test needs no account and spends no quota, and it does
 not check a real agent's answers.
 
+## On macOS and Windows
+
+The `desktop-install` job runs [`desktop.py`](../tests/clean_install/desktop.py) on new Linux, macOS and
+Windows machines. It installs with the README's commands, lets a schedule and a private job run, stops the
+Console while another schedule passes, sets up the automatic start with the commands of
+[Keep schedules running](always-on.md), and checks that the missed work runs once. It does not open a
+browser, sign in, restart the machine or let it sleep.
+
 ## Run it yourself
 
 Use a machine or VM with nothing on ports 8099 and 8100. It needs git, [uv](https://docs.astral.sh/uv/),

@@ -18,6 +18,25 @@ hand the legwork to cheaper ones, and step in only when a decision is actually y
 <sub>Every screenshot in this README uses fictional sample data. Regenerate them with
 [`scripts/readme_screenshots.cjs`](scripts/readme_screenshots.cjs).</sub>
 
+## New in [6.3](docs/releases/v6.3.0.md)
+
+**You ask the AI for the same thing every morning. Let it start without you.** **🗓 Schedules** shows
+what runs next, what failed and every result on one screen, one press from its conversation.
+
+![The Schedules screen: a failure to check, what runs next, the schedules and their results](docs/images/schedules/schedules.png)
+
+- **Start from a template, or just ask.** Say "every weekday at 9, sum up the new issues" in a
+  conversation, or turn one that went well into a schedule. Agents know how: the skill is included.
+- **Every day, chosen days, every few hours or once.** Edit, pause, run once now or delete it there.
+- **Failures do not hide.** The menu counts the ones nobody has checked.
+- **Your own commands too.** Run a script on time, with a time limit, retries and a log, without AI.
+  [Private jobs](docs/private-jobs.md).
+- **Standard jobs.** Switch on the goal check, or **File notes** if you own the optional
+  [Ebi Workspace](docs/console.md#optional-ebi-workspace) 2.5.
+- **No server needed to start.** Schedules run while your computer is awake, and missed work runs once
+  later. To be on time every day, [keep a computer on](docs/always-on.md).
+  [Guide](docs/schedules.md).
+
 ## New in [6.2](docs/releases/v6.2.0.md)
 
 **Anonymized conversations now work with Codex, on the ChatGPT sign-in you already have.** No API key
@@ -64,9 +83,9 @@ in your life, and check whether your days move toward it. A single task needs no
   [Ebi Workspace](docs/console.md#optional-ebi-workspace), to sort conversations under your goals,
   see the 7- and 30-day shares and spot goals that got none. **Review goals with AI** proposes
   what to focus on or drop this week. You decide.
-- **⚙️ Built-in schedules.** Open **Automation** to run the
+- **⚙️ Standard jobs.** Under **Schedules**, run the
   [goal consistency check](docs/routines.md) once or every day. It uses no model calls.
-  Operators can register trusted jobs; you can run, pause, review history and retry them.
+  Operators can register trusted jobs; you can run, pause and retry them.
   [Guide](docs/guide/automation.md#built-in-schedules-in-console).
 - **📣 Social destinations per network.** Choose one language or two in one post and add your own
   instructions for each network. [Guide](docs/guide/features.md#post-to-social-networks-from-quick-capture).
@@ -326,6 +345,7 @@ channels and writes `.env` for you. Full walkthrough: **[Getting Started](docs/g
 | **[What You Can Do](docs/guide/features.md)** | Parallel sessions, AI Lounge, claims, session-to-session relay, ingest API, backend switching, account pools, sandboxes |
 | **[Feature Reference](docs/guide/reference.md)** | Every feature at a glance — chat, coordination, scheduler, CI/CD, sessions, security |
 | **[Automation, Scheduler & REST API](docs/guide/automation.md)** | GitHub Actions recipes, scheduled tasks, auto-upgrade, the REST API |
+| **[Schedules](docs/schedules.md)** · [Keep them running](docs/always-on.md) · [Private jobs](docs/private-jobs.md) | Work that starts by itself: for the AI, your own commands, and whether you need a computer that stays on |
 | **[Architecture & Background](docs/guide/architecture.md)** | How it fits together, design philosophy, testing, how this project was built |
 | [Ebi AI Console](docs/console.md) · [Backends](docs/backends.md) · [Teams setup](docs/teams-setup.md) | Deep dives |
 | [Security](docs/SECURITY.md) · [Execution environments](docs/execution-environments.md) · [ADRs](docs/adr/) | Why things are the way they are |
@@ -381,7 +401,7 @@ If the relay saves you time, a star helps other people find it.
 *Formerly Claude Code Discord Bridge, then Claude & Codex Discord Bridge — see
 [ADR-0001](docs/adr/0001-adopt-ebi-agent-chat-relay.md). Every existing identifier still works:
 the package is `claude-code-discord-bridge` and the command is `ccdb`.
-Release notes: [v6.2.0](docs/releases/v6.2.0.md) · [v6.1.0](docs/releases/v6.1.0.md) · [v6.0.0](docs/releases/v6.0.0.md) · [v5.1.0](docs/releases/v5.1.0.md) · [v5.0.0](docs/releases/v5.0.0.md) ·
+Release notes: [v6.3.0](docs/releases/v6.3.0.md) · [v6.2.0](docs/releases/v6.2.0.md) · [v6.1.0](docs/releases/v6.1.0.md) · [v6.0.0](docs/releases/v6.0.0.md) · [v5.1.0](docs/releases/v5.1.0.md) · [v5.0.0](docs/releases/v5.0.0.md) ·
 [v4.0.0](docs/releases/v4.0.0.md) · [CHANGELOG](CHANGELOG.md).*
 
 > **Disclaimer:** This project is not affiliated with, endorsed by, or officially connected to Anthropic or OpenAI. "Claude" and "Claude Code" are trademarks of Anthropic, PBC; "OpenAI", "Codex", and "ChatGPT" are trademarks of OpenAI. This is an independent open-source tool that interfaces with the Claude Code CLI and the OpenAI Codex CLI.

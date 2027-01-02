@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-30
+Last updated: 2027-01-02
 
 All notable changes to this project will be documented in this file.
 
@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [6.3.0] - 2027-01-02
+
+The main addition is scheduled work: for the AI, for your own commands, and standard jobs, all on one
+🗓 Schedules screen. See the [release notes](docs/releases/v6.3.0.md) for what behaves differently,
+upgrade and rollback. This version also collects the changes of the 6.2.x releases.
 
 ### Security
 
@@ -19,6 +25,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A skill for schedules comes with the relay**: `/relay-schedules` teaches an agent to register,
+  change and pause scheduled work, to write a prompt that works without the earlier conversation, and
+  to find out why a run failed. Claude Code and pi load it at every start without touching your own
+  skill folders; other backends read it at `GET /api/skills/relay-schedules` (#2778).
+- **🗓 Schedules in the Console's menu**: one screen for everything that runs by itself, with what
+  runs next, every schedule, and all results with a link to their conversation. Create work for the
+  AI from a template or from a conversation, edit, pause, resume, run it once or delete it. The menu
+  counts failures nobody has checked, and the results can be narrowed to the AI's own, to external
+  jobs or to failures. Built-in routines and an external scheduler's jobs are in the same list.
+  **⚙️ Automation** moved there from the menu. See [Schedules](docs/schedules.md) (#2751).
+- **Run your own commands on time.** Put a command in a private `*.toml` file and the relay runs it
+  at clock times, on weekdays or days of the month, every few minutes or days, with a time limit,
+  retries and one log per run. `ccdb jobs serve` runs them outside the Console, so updating it does
+  not stop a long job; `ccdb jobs health` tells a monitor when nothing runs them, and
+  `ccdb jobs check` prints the next runs without running anything. `ccdb jobs status --json` says
+  what is running before you restart the machine, and a stopping `ccdb jobs serve` lets jobs finish
+  first. A run that would start too late can be skipped. A failure also raises the core event
+  `job.failed`, so an agent can investigate it. Nothing changes until you add a file
+  ([private jobs](docs/private-jobs.md), ADR-0061, #2847).
+- **Private jobs on 🗓 Schedules**: your own commands are listed by group, with failures, running and
+  paused jobs counted in each heading. Pause, resume, run or stop one, and read the log of a run while
+  it goes on. A broken job file or a stopped engine is explained at the top. What a job runs is still
+  decided only by your files (#2853).
+- **Standard jobs on the Schedules screen**: the jobs that come with the Console have a group of
+  their own. **File notes** is listed for everybody. With a version of Ebi Workspace that supports
+  it, switch it on right there, without environment variables or a restart; without one, the screen
+  says what the job does and what it needs. See
+  [Standard jobs](docs/schedules.md#standard-jobs) (#2848).
+- **Do I need a server?** [Keep schedules running](docs/always-on.md) compares your own computer, one that
+  stays on and a cloud server, with commands to start the Console by itself on Linux, macOS and
+  Windows, and to stop it again. The Schedules screen says that work runs only while the computer
+  is awake, and links there (#2751).
+- **What happens to a permission question when nobody is there** is now explained for
+  [schedules](docs/schedules.md#permissions-when-nobody-is-there), with the setting for Claude Code and
+  the write access Codex needs for File notes. The guide to permission modes wrongly said that
+  commands are always rejected; they are asked about first (#2751).
 - **A scheduled task that keeps failing asks whether to pause it.** After three failed runs in a row
   the Console shows one card with what the task does and why each run failed. Only your tap pauses
   it, and no agent runs for the answer. See [Schedules](docs/schedules.md#a-task-that-keeps-failing).
@@ -32,7 +74,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for up to ten minutes. Add names to a context dictionary in the local Workspace panel.
 - Claude Code shows when the first local inspection takes time. Concurrent starts reuse
   completed checks, and the first inspection gets extra time before the turn times out.
-
 - **No conversation is left without a next step.** When a turn ends without a card, a completion
   candidate or anything that resumes the conversation, the relay asks the agent once what is next,
   and then sends you a card. It never completes a conversation by itself, and it does not touch
@@ -40,7 +81,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CCDB_SETTLE_TURNS=0` turns it off. See [How a turn ends](docs/turn-endings.md) (#2789).
 - **⏳ Waiting to resume automatically says why, and when.** Conversations with an enabled scheduled
   task show its next run. Reserved restarts and child threads that will report count too (#2789).
-
 - **Fluent icons and clearer messages** in the Fluent 2 appearance preview: the Console's own menu and
   status symbols are drawn as bundled one-colour icons, chat names carry a person or robot icon, and
   your own messages have a yellow bar at the left. Emoji in titles and messages stay as written.
@@ -48,7 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Settings in the Console's menu**: the entries that are set once and rarely touched fold under one
   **⚙️ Settings** entry at the bottom of the menu, so the views fit without scrolling. Inside, the
   AIs come first (the default AI, then the child AI) with the running limit (− / +), then parent
-  mode, notes after Done and automation; notifications and web push; list updates and single-key
+  mode and notes after Done; notifications and web push; list updates and single-key
   shortcuts; switches, development preview and social destinations; passkeys; and
   About last. The ▸ beside Settings is larger so it reads on a phone. It is closed
   by default and remembered per browser. **List updates** now says its state (**on** / **paused**),
@@ -57,12 +97,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A job that repeats every minute no longer fills Results.** Without a filter for one schedule,
+  consecutive runs of a built-in routine with the same outcome are shown once, as the latest (#2848).
 - **The reply box's night-instruction template button is now 🌃, not 🌙.** The 🌙 beside the capture
   box starts the night shift and sends after a grace period; the one beside a reply box only fills in
   a template. Both looked the same; now only the one that sends is a moon. Contributed by @hanaseleb (#2812, #2813).
 
 ### Fixed
 
+- **The relay works on Windows again.** Since 5.2.69 it ended at the start with `No module named 'pwd'`,
+  and since 6.0 `git clone` and `git pull` stopped with `invalid path`, because three demo files had a
+  colon in their name. Claude Code, Codex and pi installed with npm now start without extra settings;
+  before, only a Claude command written with its `.cmd` extension did. A test installs the Console on
+  new Linux, macOS and Windows machines for every pull request (#2872).
+- **A deadline without a year, such as 12/30, is late just after New Year** instead of a year ahead,
+  on the Console's task and goal lists (#2854).
 - **✏️ Another answer** under a decision card's unfolded **More** opens its box right there, ready
   to type in. It used to open above the detail, out of sight.
 - **Automatic conversation titles** now follow new Console captures even without Discord.
@@ -91,7 +140,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the conversation looking finished, and a scheduled run was recorded as a success (#2789).
 - **Upgrade notices are finished after their restart**, on every frontend, instead of staying open
   on the Console (#2789).
-
 - **On a phone, a decision card's answer field stays in sight with the keyboard up.** The thread's
   head, family list, notes and composer filled the visible height, so the conversation and the
   card's field in it shrank to nothing. They now step aside while the field is typed in, and the

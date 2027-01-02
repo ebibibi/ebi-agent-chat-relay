@@ -81,7 +81,7 @@ Choose **🧭 Goals** at the top of the menu, press **g → o**, or visit `/#goa
 The board supports 100 Console goals, including completed ones, with titles up to 160 characters and criteria up to 480. Each goal shows up to ten linked conversations. Keep the settings database when upgrading. No Workspace, vault, scheduler or Board pages preview is required.
 
 To check for open work after marking goals achieved, run the
-[goal consistency check](routines.md#check-a-goal-without-starting-ai) in Automation.
+[goal consistency check](routines.md#check-a-goal-without-starting-ai) in Schedules.
 
 ### Connect an optional Workspace
 

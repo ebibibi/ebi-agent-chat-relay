@@ -1,10 +1,11 @@
 """``/console/api/schedules``: everything that runs by itself, in one list (#2751).
 
-Three things run on a timer: AI tasks (``scheduled_tasks``), the Console's built-in routines
-and, where the operator has one, an external scheduler's jobs. A person should not need to
-know the difference to answer "what runs next?" and "did last night's run work?", so they are
-read into one shape here. Only AI tasks are created and edited through these routes. Routines
-keep their own endpoints, and external jobs are read-only.
+Four things run on a timer: AI tasks (``scheduled_tasks``), the Console's built-in routines, the
+operator's private commands (ADR-0061) and, where there is one, an external scheduler's jobs. A
+person should not need to know the difference to answer "what runs next?" and "did last night's
+run work?", so they are read into one shape here. Only AI tasks are created and edited
+through these routes. Routines and private commands keep their own endpoints, and external jobs are
+read-only.
 
 Every route sits behind the Console's sign-in, and every write behind its CSRF header.
 Nothing here accepts a command to execute: a schedule holds a prompt for an agent.
@@ -31,6 +32,7 @@ from ..schedule_rules import RuleError
 from ..turn_ai import TurnAIError, parse_turn_ai
 from .conversations import CONSOLE_FRONTEND
 from .http_helpers import error_response, json_object
+from .job_routes import command_runs, command_state, problem_lines
 
 if TYPE_CHECKING:
     from ..cogs.scheduler import SchedulerCog
@@ -40,6 +42,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 SOURCE_TASK, SOURCE_ROUTINE, SOURCE_JOB = "task", "routine", "job"
+#: A private command. ``job`` was taken by the external scheduler, whose rows are read-only.
+SOURCE_COMMAND = "command"
+SOURCES = (SOURCE_TASK, SOURCE_ROUTINE, SOURCE_JOB, SOURCE_COMMAND)
 MAX_NAME = 120
 MAX_PROMPT = 50_000
 MAX_PATH = 1_000
@@ -90,6 +95,17 @@ def _run(key: str, source: str, name: str, ref: str, raw: dict[str, Any]) -> dic
     }
 
 
+def _command_run(run: dict[str, Any]) -> dict[str, Any]:
+    key = f"{SOURCE_COMMAND}:{run['job_id']}"
+    shown = _run(key, SOURCE_COMMAND, run["job_name"], str(run["id"]), run)
+    return {
+        **shown,
+        "trigger": run["cause"],
+        "exit_code": run["exit_code"],
+        "has_log": run.get("has_log", False),
+    }
+
+
 class ScheduleRoutes:
     def __init__(self, server: ConsoleServer, who: Callable[[web.Request], str]) -> None:
         self._server = server
@@ -104,6 +120,7 @@ class ScheduleRoutes:
         router.add_get(f"{url}/preview", self.preview)
         router.add_post(url, self.create)
         router.add_post(f"{url}/ack", self.acknowledge)
+        router.add_put(f"{url}/note-filing", self.note_filing)
         router.add_patch(f"{url}/{{task_id:\\d+}}", self.change)
         router.add_delete(f"{url}/{{task_id:\\d+}}", self.delete)
         router.add_post(f"{url}/{{task_id:\\d+}}/run", self.run_now)
@@ -190,6 +207,8 @@ class ScheduleRoutes:
                     "source": SOURCE_ROUTINE,
                     "id": job["id"],
                     "name": job["name"],
+                    # Comes with the Console, unlike what an administrator registered.
+                    "standard": job["id"] in engine.builtins,
                     "once": False,
                     "rule": schedule_rules.describe({"interval_seconds": job["interval_seconds"]}),
                     "state": STATE_ACTIVE if job["enabled"] else STATE_PAUSED,
@@ -200,6 +219,49 @@ class ScheduleRoutes:
                 }
             )
         return rows, runs, None
+
+    async def _commands(self) -> tuple[list[dict[str, Any]], dict[str, Any] | None, list[str]]:
+        """The operator's private jobs, the state of their engine and what is wrong with either."""
+        try:
+            views, engine = await command_state(self._server.jobs)
+        except Exception:
+            logger.exception("console: the private jobs could not be read")
+            return [], None, ["The private jobs could not be read."]
+        rows = []
+        for view in views:
+            last = _command_run(view["last"]) if view["last"] else None
+            rows.append(
+                {
+                    "key": f"{SOURCE_COMMAND}:{view['id']}",
+                    "source": SOURCE_COMMAND,
+                    "id": view["id"],
+                    "name": view["name"],
+                    "group": view["group"],
+                    "file": view["file"],
+                    "once": False,
+                    "rule": view["rule"],
+                    "schedules": view["schedules"],
+                    "state": STATE_ACTIVE if view["enabled"] else STATE_PAUSED,
+                    "running": view["running"],
+                    # Due, but its concurrency group is busy or the engine has not got to it yet.
+                    "waiting": view["waiting"],
+                    "next_run_at": schedule_rules.iso(view["due"]) if view["enabled"] else None,
+                    "last_run": last,
+                    "last_run_at": last["started_at"] if last else None,
+                    "skipped_at": schedule_rules.iso(view["skipped_at"]),
+                    "timeout_seconds": view["timeout_seconds"],
+                    "retries": view["retries"],
+                }
+            )
+        return rows, engine, problem_lines(engine)
+
+    async def _command_runs(self, job_id: str | None, **query: Any) -> list[dict[str, Any]]:
+        try:
+            runs = await command_runs(self._server.jobs, job_id=job_id, **query)
+        except Exception:
+            logger.exception("console: the results of the private jobs could not be read")
+            return []
+        return [_command_run(run) for run in runs]
 
     async def _listed_jobs(self) -> tuple[list[dict[str, Any]], str | None]:
         """The external scheduler's jobs, asked for at most once a minute."""
@@ -262,16 +324,46 @@ class ScheduleRoutes:
         return flagged
 
     # -- reading -------------------------------------------------------------------------------
-    async def _all(self) -> tuple[list[dict[str, Any]], list[str]]:
+    async def _all(self) -> tuple[list[dict[str, Any]], list[str], dict[str, Any] | None]:
         tasks = await self._tasks()
         routines, _, routine_error = await self._routines()
         jobs, _, job_error = await self._jobs()
-        rows = await self._flag([*tasks, *routines, *jobs])
-        return rows, [error for error in (routine_error, job_error) if error]
+        commands, engine, command_errors = await self._commands()
+        rows = await self._flag([*tasks, *routines, *commands, *jobs])
+        errors = [error for error in (routine_error, *command_errors, job_error) if error]
+        return rows, errors, engine
+
+    async def _with_provider(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Say what the note filing job needs, and list it even where it cannot run (#2848)."""
+        if self._server.routines.unavailable:
+            return rows
+        filing = self._server.note_filing
+        key = f"{SOURCE_ROUTINE}:{filing.job_id}"
+        provider = (await filing.status()).as_dict()
+        if any(row["key"] == key for row in rows):
+            return [{**row, "provider": provider} if row["key"] == key else row for row in rows]
+        absent = {
+            "key": key,
+            "source": SOURCE_ROUTINE,
+            "id": filing.job_id,
+            "name": "File notes",
+            "standard": True,
+            "once": False,
+            "rule": None,
+            "state": STATE_PAUSED,
+            "running": False,
+            "next_run_at": None,
+            "last_run": None,
+            "last_run_at": None,
+            "attention": False,
+            "provider": provider,
+        }
+        return [*rows, absent]
 
     async def read(self, request: web.Request) -> web.Response:
         """Every schedule. Results have their own endpoint, so a long history loads in parts."""
-        rows, problems = await self._all()
+        rows, problems, engine = await self._all()
+        rows = await self._with_provider(rows)
         finished = [row for row in rows if row["state"] == STATE_FINISHED]
         dropped = {row["key"] for row in finished[FINISHED_SHOWN:] if not row["attention"]}
         return web.json_response(
@@ -285,6 +377,7 @@ class ScheduleRoutes:
                 "finished_total": len(finished),
                 "attention": sum(row["attention"] for row in rows),
                 "problems": problems,
+                "command_engine": engine,
                 "zone": schedule_rules.local_zone(),
                 "now": schedule_rules.iso(time.time()),
                 "backends": self._backends(),
@@ -300,11 +393,11 @@ class ScheduleRoutes:
 
     async def summary(self, request: web.Request) -> web.Response:
         """How many schedules need a look, for the menu."""
-        rows, _ = await self._all()
+        rows, _, _ = await self._all()
         return web.json_response({"attention": sum(row["attention"] for row in rows)})
 
     async def runs(self, request: web.Request) -> web.Response:
-        """Results of every schedule, newest first: ``?status=failed&schedule=<key>&before=``."""
+        """Results, newest first: ``?status=failed&source=task&schedule=<key>&before=``."""
         query = request.query
         try:
             limit = min(max(int(query.get("limit", RUNS_DEFAULT)), 1), RUNS_MAX)
@@ -317,7 +410,10 @@ class ScheduleRoutes:
         status, key = query.get("status"), query.get("schedule")
         if status not in (None, "", "failed"):
             return error_response("status must be failed", 400)
-        found = await self._runs(key, bool(status), before, limit + 1)
+        source = query.get("source") or ""
+        if source and source not in SOURCES:
+            return error_response(f"source must be one of {', '.join(SOURCES)}", 400)
+        found = await self._runs(source, key, bool(status), before, limit + 1)
         found.sort(key=lambda run: run["at"], reverse=True)
         return web.json_response(
             {
@@ -328,9 +424,11 @@ class ScheduleRoutes:
         )
 
     async def _runs(
-        self, key: str | None, failed: bool, before: float | None, limit: int
+        self, only: str, key: str | None, failed: bool, before: float | None, limit: int
     ) -> list[dict[str, Any]]:
-        source, _, ident = (key or "").partition(":")
+        source, _, ident = (key or only).partition(":")
+        if only and source != only:
+            return []
         found: list[dict[str, Any]] = []
         repo = self._repo()
         if repo is not None and source in ("", SOURCE_TASK):
@@ -354,9 +452,14 @@ class ScheduleRoutes:
                 )
         others: list[dict[str, Any]] = []
         if source in ("", SOURCE_ROUTINE):
-            others.extend((await self._routines())[1])
+            history = (await self._routines())[1]
+            others.extend(history if key else _changes(history))
         if source in ("", SOURCE_JOB):
             others.extend((await self._jobs())[1])
+        if source in ("", SOURCE_COMMAND):
+            found.extend(
+                await self._command_runs(ident or None, failed=failed, before=before, limit=limit)
+            )
         found.extend(
             run
             for run in others
@@ -383,6 +486,18 @@ class ScheduleRoutes:
         except (ValueError, RecursionError):
             return error_response("rule must be JSON", 400)
         return web.json_response({"next_runs": times})
+
+    async def note_filing(self, request: web.Request) -> web.Response:
+        """``{contexts}``: whether the note filing job brings in new contexts without a review."""
+        body, err = await json_object(request)
+        if err:
+            return err
+        if set(body) != {"contexts"} or not isinstance(body["contexts"], bool):
+            return error_response("contexts must be true or false", 400)
+        if not await self._server.note_filing.choose_contexts(body["contexts"]):
+            return error_response("The installed version has no such choice.", 409)
+        logger.info("console: %s set new contexts to %s", self._who(request), body["contexts"])
+        return web.json_response({"ok": True})
 
     # -- changing AI tasks ---------------------------------------------------------------------
     async def _fields(self, body: dict[str, Any]) -> dict[str, Any]:
@@ -428,7 +543,9 @@ class ScheduleRoutes:
         return self._server.api.default_channel_id
 
     async def create(self, request: web.Request) -> web.Response:
-        """``{name, prompt, rule, item_id?, continue?, working_dir?, ai?, anonymize?, run_now?}``.
+        """``{name, prompt, rule}`` and optionally how it runs.
+
+        ``working_dir``, ``ai``, ``anonymize``, ``run_now``, ``paused`` (made, but switched off).
 
         ``item_id`` is the conversation the schedule was made from. With ``continue`` every run
         goes on in it; without, each run opens its own, and stays anonymized when it was.
@@ -449,6 +566,7 @@ class ScheduleRoutes:
             protect = _boolean(body, "anonymize")
             continues = _boolean(body, "continue")
             run_now = _boolean(body, "run_now")
+            paused = _boolean(body, "paused")
         except (ValueError, TurnAIError) as exc:
             return error_response(str(exc), 400)
         if continues and source is None:
@@ -472,6 +590,8 @@ class ScheduleRoutes:
         if task_id is None:
             return error_response("A schedule with this name already exists.", 409)
         logger.info("console: %s created scheduled task %d", self._who(request), task_id)
+        if paused:
+            await repo.set_enabled(task_id, enabled=False)
         if run_now:
             await self._start(task_id)
         return web.json_response({"id": task_id, "key": f"{SOURCE_TASK}:{task_id}"}, status=201)
@@ -574,7 +694,7 @@ class ScheduleRoutes:
             return err
         key, ref = body.get("schedule"), body.get("ref")
         source, _, ident = key.partition(":") if isinstance(key, str) else ("", "", "")
-        known = source in (SOURCE_TASK, SOURCE_ROUTINE, SOURCE_JOB) and valid_job_id(ident)
+        known = source in SOURCES and valid_job_id(ident)
         if not known or not isinstance(ref, str) or not 0 < len(ref) <= 60:
             return error_response("schedule and ref are required", 400)
         await repo.runs.acknowledge(str(key), ref)
@@ -586,6 +706,20 @@ def _boolean(body: dict[str, Any], field: str) -> bool:
     if not isinstance(value, bool):
         raise ValueError(f"{field} must be true or false")
     return value
+
+
+def _changes(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each routine's latest run, and the earlier ones that ended differently from the next.
+
+    A routine that runs every minute would otherwise bury every other result. Its own results
+    (``?schedule=``) are complete.
+    """
+    kept, newer = [], {}
+    for run in history:  # newest first within a schedule
+        if newer.get(run["schedule"]) != run["status"]:
+            kept.append(run)
+        newer[run["schedule"]] = run["status"]
+    return kept
 
 
 def _with_conversation(

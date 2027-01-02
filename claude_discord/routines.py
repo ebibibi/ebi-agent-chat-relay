@@ -19,6 +19,7 @@ from aiohttp import web
 Handler = Callable[[], Awaitable[Literal["success", "pending", "failed"] | None]]
 Notify = Callable[[str, str], Awaitable[None]]
 logger = logging.getLogger(__name__)
+NOT_USABLE = "This job cannot be used here at the moment."
 
 
 @dataclass(frozen=True)
@@ -103,6 +104,8 @@ class Engine:
         # Built-ins capture a particular server. Never share them across instances.
         self.builtins: dict[str, Routine] = {}
         self.add = partial(_register, self.builtins)
+        #: Built-ins that need something optional: whether they can be used right now.
+        self.guards: dict[str, Callable[[], Awaitable[bool]]] = {}
         self.state: dict[str, dict[str, Any]] = {}
         self.tasks: dict[str, asyncio.Task[None]] = {}
         self.active: dict[str, asyncio.Task[Any]] = {}
@@ -331,7 +334,14 @@ class Engine:
     async def list_jobs(self, request: web.Request) -> web.Response:
         if self.unavailable:
             return web.json_response({"error": "Routine database busy"}, status=503)
-        return web.json_response({"routines": await self.rows()})
+        rows = await self.rows()
+        # No switch that cannot work. One that is on stays, so that it can be switched off.
+        shown = [row for row in rows if row["enabled"] or await self._usable(row["id"])]
+        return web.json_response({"routines": shown})
+
+    async def _usable(self, key: str) -> bool:
+        guard = self.guards.get(key)
+        return guard is None or await guard()
 
     async def change(self, request: web.Request) -> web.Response:
         if self.unavailable:
@@ -343,6 +353,9 @@ class Engine:
             data = await request.json()
         except (ValueError, RecursionError):
             data = None
+        starts = data == {} if request.method == "POST" else data == {"enabled": True}
+        if starts and not await self._usable(key):
+            return web.json_response({"error": NOT_USABLE}, status=409)
         if (
             request.method == "PUT"
             and isinstance(data, dict)

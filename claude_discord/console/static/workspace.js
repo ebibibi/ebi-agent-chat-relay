@@ -121,10 +121,12 @@ window.ConsoleWorkspace = (() => {
       "会話をコンテキストやプロジェクトに紐づけ、前回の続きから仕事を再開。",
       "ObsidianのタスクをConsoleで確認・更新し、そのままAIに実行を依頼。",
       "計画・記録・知識を手元のMarkdownに蓄積。人間とAIで同じ情報を使えます。",
+      "AIが会話ごとに書いた記録を、普段のノートへ自動で取り込み（2.5以降、macOS・Linux）。",
     ] : [
       "Link conversations to contexts and projects, then resume where you left off.",
       "Review and update Obsidian tasks in Console and ask AI to carry them out.",
       "Keep plans, work logs and knowledge in local Markdown shared by you and your AI.",
+      "File the records the AI writes in each conversation into your notes automatically (2.5 or later, macOS and Linux).",
     ];
     return {features,url:ja?SALES_URL:SALES_URL_EN,description:ja?"Claude Code / CodexとObsidianをつなぐ、買い切りの有料プラグインです。Consoleとの連携で、会話と仕事の文脈を一緒に扱えます。":"A paid, one-time-purchase plugin connecting Claude Code / Codex with Obsidian. Console integration brings your conversations and work context together."};
   }

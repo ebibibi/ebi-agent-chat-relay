@@ -169,6 +169,14 @@ console = { status = "yes", via = "/console/api/schedules" }
 teams = { status = "yes", via = "the same scheduler; results through GET /api/tasks/{id}/runs" }
 
 [[capability]]
+id = "schedules-screen"
+title = "One screen for every schedule: create, edit, pause, run once, and results with their conversation"
+area = "automation"
+discord = { status = "gap", issue = 1838, reason = "Ask the agent in chat, or use /api/tasks; the screen is in the Console." }
+console = { status = "yes", via = "🗓 Schedules" }
+teams = { status = "gap", issue = 1838, reason = "Ask the agent in chat, or use /api/tasks; the screen is in the Console." }
+
+[[capability]]
 id = "scheduled-task-pause-offer"
 title = "Asks whether to pause a recurring task that keeps failing"
 area = "automation"
@@ -286,8 +294,16 @@ id = "scheduled-routines"
 title = "Run, pause and retry registered routines and inspect run history"
 area = "automation"
 discord = { status = "gap", issue = 1838, reason = "The chat scheduler handles prompts. Routine controls require Console access." }
-console = { status = "yes", via = "Automation → Built-in schedules, including the goal check and optional Workspace delivery" }
+console = { status = "yes", via = "Schedules → Standard jobs: the goal check, and note filing with an optional Ebi Workspace" }
 teams = { status = "gap", issue = 1838, reason = "Routine controls and history require Console access." }
+
+[[capability]]
+id = "private-jobs"
+title = "Run an operator's own commands on time, and pause, run, stop and read them by ID (ADR-0061)"
+area = "automation"
+discord = { status = "gap", issue = 1838, reason = "ccdb jobs serve runs them without the Console. Controls and results require Console access." }
+console = { status = "yes", via = "/console/api/schedules and /console/api/schedules/commands/{id}" }
+teams = { status = "gap", issue = 1838, reason = "ccdb jobs serve runs them without the Console. Controls and results require Console access." }
 
 [[capability]]
 id = "goal-tree-refresh"

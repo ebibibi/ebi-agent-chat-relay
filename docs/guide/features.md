@@ -440,7 +440,7 @@ To clear stopped threads and completion candidates without opening each one, pre
 
 ![Console goals with Talk to AI and Plan with AI](../images/guide/en/goals-console.png)
 
-Under **⚙️ Automation → Built-in schedules**, run the **Goal consistency check** once or daily, and run, pause or retry jobs an operator has [registered](../routines.md). See [Built-in schedules](automation.md#built-in-schedules-in-console).
+Under **🗓 Schedules → Standard jobs**, run the **Goal consistency check** once or daily, and run, pause or retry jobs an operator has [registered](../routines.md). See [Built-in schedules](automation.md#built-in-schedules-in-console).
 
 #### Post to social networks from quick capture
 

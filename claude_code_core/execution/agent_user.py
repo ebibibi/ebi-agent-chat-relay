@@ -31,12 +31,15 @@ of what the operator asked for. See ``docs/secret-isolation.md`` and ADR-0031.
 from __future__ import annotations
 
 import os
-import pwd
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from .base import Launch, agent_state_paths, resolve_binary, run_probe
+
+if TYPE_CHECKING:
+    import pwd  # Not on Windows, where the relay has to start as well (#2872).
 
 AGENT_USER_ENV = "CCDB_AGENT_USER"
 AGENT_GROUP_ENV = "CCDB_AGENT_GROUP"
@@ -108,6 +111,10 @@ class AgentUserSettings:
 
 
 def _lookup_user(raw: str) -> pwd.struct_passwd | None:
+    try:
+        import pwd
+    except ImportError:
+        return None  # Windows has no such users; the setting is then refused as unknown.
     try:
         return pwd.getpwuid(int(raw)) if raw.isdigit() else pwd.getpwnam(raw)
     except KeyError:
@@ -228,10 +235,10 @@ def _effective_caps(status_path: str = "/proc/self/status") -> int:
 
 
 def relay_can_switch(
-    geteuid: Callable[[], int] = os.geteuid, caps: Callable[[], int] = _effective_caps
+    geteuid: Callable[[], int] | None = None, caps: Callable[[], int] = _effective_caps
 ) -> bool:
     """Root, or the three capabilities a switch and a later Stop need."""
-    if geteuid() == 0:
+    if (geteuid or os.geteuid)() == 0:
         return True
     effective = caps()
     return all(effective & (1 << bit) for bit in _REQUIRED_CAPS)
@@ -239,6 +246,8 @@ def relay_can_switch(
 
 def relay_home() -> str:
     """The relay user's home: where its own credentials (git, gh, cloud CLIs) live."""
+    import pwd
+
     try:
         home = pwd.getpwuid(os.geteuid()).pw_dir
     except KeyError:

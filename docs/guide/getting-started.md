@@ -12,7 +12,7 @@
   - [OpenAI Codex CLI](https://github.com/openai/codex) — `npm install -g @openai/codex` then `codex login`. Uses your existing ChatGPT Plus/Pro/Business subscription.
 - You can install both. Switch between them at runtime with `/backend` (see [Backend Switching](features.md#backend-switching--claude--codex--local--ag-ui--pi-on-demand)).
 
-**Platform support:** Developed, tested and run in production on **Linux**; CI runs on Linux only. macOS and Windows are expected to work (Windows npm `.cmd` wrappers for the Claude and Codex CLIs are resolved to `node` + script) but get little real-world testing — bug reports welcome.
+**Platform support:** Developed, tested and run in production on **Linux**; the full test suite runs there. On **macOS** and **Windows**, CI installs the Console, runs schedules and starts it automatically, with a stand-in for the AI CLI. They get little real-world use — bug reports welcome.
 
 ### Step 1 — Create a Discord Bot (one-time, ~2 minutes)
 
@@ -94,6 +94,7 @@ If `ccdb start` stops right away, the message says what to do:
 ### Running as a systemd Service (Production)
 
 For production deployments, run the bot under systemd so it starts on boot and auto-restarts on failure.
+For the Console alone, or on macOS or Windows, see [Keep schedules running](../always-on.md#start-by-itself).
 
 The repo ships a ready-to-adapt template (`discord-bot.service`) and a pre-start script (`scripts/pre-start.sh`). Copy and customize them:
 
@@ -442,12 +443,12 @@ for idle deadlines, attachment retries, credentials and startup rollback.
 
 ### Permission Modes — What Works in `-p` Mode
 
-Claude Code CLI runs in **`-p` (non-interactive) mode** when used through ccdb. In this mode, the CLI **cannot prompt for permission** — tools that require approval are immediately rejected. This is a [CLI design constraint](https://code.claude.com/docs/en/headless), not a ccdb limitation.
+Claude Code CLI runs in **`-p` (non-interactive) mode** when used through ccdb. The CLI has no terminal to ask in, so ccdb passes its permission questions on to the Console, Discord or Teams, where you allow or deny them. A question nobody answers within two minutes (`CCDB_PERMISSION_TIMEOUT_SECONDS`) counts as denied, and Claude goes on without that step. For work that runs while you are away, choose a mode that does not ask; see [Schedules](../schedules.md#permissions-when-nobody-is-there).
 
 | Mode | Behavior in `-p` mode | Recommendation |
 |------|----------------------|----------------|
-| `default` | ❌ **All tools rejected** — unusable | Do not use |
-| `acceptEdits` | ⚠️ Edit/Write auto-approved, Bash rejected (Claude falls back to Write for file ops) | Minimum viable option |
+| `default` | ⚠️ Asks before edits and most commands | When you want to decide each step, and are there to answer |
+| `acceptEdits` | ⚠️ Edit/Write auto-approved, asks before most Bash commands | The default. Fine while you are there to answer |
 | `bypassPermissions` | ✅ All tools approved | Works, but prefer the flag below |
 | **`auto`** | ✅ **AI-classified safety** — safe operations auto-approved, dangerous operations blocked | **Recommended** — best balance of safety and usability |
 | `plan` | ✅ AI-classified (read-only bias) — similar to auto but more conservative | For read-heavy workflows |
@@ -473,7 +474,7 @@ Common tool names: `Bash`, `Read`, `Write`, `Edit`, `Glob`, `Grep`, `WebFetch`, 
 
 **Runtime changes via Discord:** Use `/tools-set` to change allowed tools at runtime without restarting the bot. The setting is persisted and takes effect for all new sessions immediately. Use `/tools-show` to see the current configuration, or `/tools-reset` to revert to the `.env` default.
 
-> **Permission buttons in Discord:** When `CLAUDE_PERMISSION_MODE=default`, Claude emits `permission_request` events and ccdb displays Allow/Deny buttons in the thread. stdin is always kept open (stream-json input mode) so the bot can send responses back to Claude. If you are using `auto` or `plan` mode, Claude handles permissions automatically without requiring user interaction. When `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=true` (yolo mode), ccdb **auto-approves** any `permission_request` events immediately — no Allow/Deny buttons are shown. This is a workaround for a CLI regression (v2.1.78+, upstream [#35895](https://github.com/anthropics/claude-code/issues/35895)) where `--dangerously-skip-permissions` fails to bypass the file-level sensitive-path check.
+> **Permission buttons in Discord:** When a mode asks, such as `default` or `acceptEdits`, Claude emits `permission_request` events and ccdb displays Allow/Deny buttons in the thread. stdin is always kept open (stream-json input mode) so the bot can send responses back to Claude. If you are using `auto` or `plan` mode, Claude decides most permissions by itself. When `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=true` (yolo mode), ccdb **auto-approves** any `permission_request` events immediately — no Allow/Deny buttons are shown. This is a workaround for a CLI regression (v2.1.78+, upstream [#35895](https://github.com/anthropics/claude-code/issues/35895)) where `--dangerously-skip-permissions` fails to bypass the file-level sensitive-path check.
 
 ## Discord Bot Setup
 

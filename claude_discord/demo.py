@@ -62,7 +62,7 @@ ITEM_FIELDS = (
     "workspace_path",
 )
 
-_PLACEHOLDER = re.compile(r"\{\{\s*(?:today|date:([+-]?\d+))\s*\}\}")
+_PLACEHOLDER = re.compile(r"\{\{\s*(?:today|date(?::|(?=[+-]))([+-]?\d+))\s*\}\}")
 _DUE = re.compile(r"^([+-]?\d+)(?:@(\d{1,2}):(\d{2}))?$")
 
 
@@ -79,6 +79,8 @@ class Scenario:
     items: list[dict[str, Any]] = field(default_factory=list)
     #: Saved views: ``{"name": ..., "query": ...}`` in the Console's filter language.
     views: list[dict[str, str]] = field(default_factory=list)
+    #: 🗓 Schedules, as ``POST /console/api/schedules`` takes them. Paused unless they say not.
+    schedules: list[dict[str, Any]] = field(default_factory=list)
     #: Declarative pages: ``{"slug", "title", "items": [...]}``, as ``/api/pages`` registers them.
     pages: list[dict[str, Any]] = field(default_factory=list)
 
@@ -133,8 +135,15 @@ def load_scenario(root: Path) -> Scenario:
     for index, page in enumerate(pages):
         if not isinstance(page, dict) or not page.get("slug") or not page.get("title"):
             raise DemoError(f"page {index + 1} needs a slug and a title")
+    schedules = raw.get("schedules", [])
+    for index, schedule in enumerate(schedules):
+        if not isinstance(schedule, dict) or not all(
+            schedule.get(key) for key in ("name", "prompt", "rule")
+        ):
+            raise DemoError(f"schedule {index + 1} needs a name, a prompt and a rule")
     return Scenario(
         root=root,
+        schedules=schedules,
         name=str(raw.get("name") or root.name),
         timezone=str(raw.get("timezone") or "UTC"),
         places=[str(p) for p in raw.get("places", [])],
@@ -162,6 +171,9 @@ def seed_requests(scenario: Scenario, today: date) -> list[tuple[str, dict[str, 
             body["parent"] = render_text(item["parent"], today)
         requests.append(("/console/api/items", body))
     requests.extend(("/console/api/views", dict(view)) for view in scenario.views)
+    requests.extend(
+        ("/console/api/schedules", {"paused": True, **schedule}) for schedule in scenario.schedules
+    )
     for page in scenario.pages:
         path = f"/console/api/pages/{page['slug']}"
         # Everything but the slug and the items is the page's definition (title, labels,

@@ -42,7 +42,8 @@ const assert = require("node:assert/strict");
         await page.goto(process.argv[2] + "?back#goals");
         await title.waitFor();
         // Exercise the real scheduler endpoints on this same standalone server.
-        await page.locator(".nav-automation").first().evaluate(b => b.click());
+        await page.locator(".nav-schedules").evaluate(b => b.click());
+        await page.locator(".nav-automation").click();
         const panel = page.locator(".auto-routines");
         const check = panel.locator('[data-id="goal-check"]');
         const button = (en, jp) => panel.getByRole("button",{name:ja?jp:en,exact:true});

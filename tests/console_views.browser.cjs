@@ -96,7 +96,8 @@ for (const width of [1440, 390]) test(`tag views are automatic and survive refre
   const teams = nav.getByRole('button', {name:'Teams 返信の下書き 2', exact:true});
   await teams.click();
   await page.waitForFunction(() => document.querySelectorAll('#list .row').length === 2);
-  assert.equal(await page.locator('#view-title').innerText(), 'Teams 返信の下書き');
+  // The menu and the title are redrawn just after the click, so the button stays under the finger.
+  await page.waitForFunction(() => document.getElementById('view-title').textContent === 'Teams 返信の下書き');
   assert.equal(await page.locator('#list .row').filter({hasText:'t4'}).count(), 0);
   await openMenu();
   assert.equal(await teams.getAttribute('aria-current'), 'page');

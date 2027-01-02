@@ -39,6 +39,7 @@ async def run(client, key):
 @pytest.fixture
 async def standalone(tmp_path, monkeypatch):
     monkeypatch.delenv("CCDB_WORKSPACE_CONSUMER", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))  # no plugin of the person running the tests
     monkeypatch.setenv("EBI_WORKSPACE_NOTES_FOLDER", str(tmp_path))
     db = WorkItemRepository(str(tmp_path / "console.db"))
     await db.init_db()
@@ -80,6 +81,7 @@ async def test_workspace_registration_is_per_instance(standalone, monkeypatch):
         register("workspace-delivery", handler, name="Delivery", interval_seconds=60)
 
     with monkeypatch.context() as patch:
+        patch.setenv("CCDB_WORKSPACE_CONSUMER", "console")
         patch.setattr(workspace_adapter, "register_workspace_delivery", provide)
         async with console_http(standalone()) as client:
             assert await run(client, "workspace-delivery") == "pending"

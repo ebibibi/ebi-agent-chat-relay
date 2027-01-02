@@ -4,7 +4,7 @@
 
 ## Built-in schedules in Console
 
-Open **⚙️ Automation → Built-in schedules**. An administrator registers trusted jobs at startup. No external scheduler or Workspace is required. You cannot enter a command or path here. The AI settings below the list apply separately to external jobs.
+Open **🗓 Schedules → ⚙️ AI for external jobs, and check details**; the built-in schedules are at the top. An administrator registers trusted jobs at startup. No external scheduler or Workspace is required. You cannot enter a command or path here. The AI settings below the list apply separately to external jobs.
 
 Every Console includes the **Goal consistency check**. It looks for open work on achieved goals and for records that disagree, without AI and without editing anything. It starts paused: choose **Run once** to try it, then **Enable** to run it every 24 hours.
 
@@ -244,6 +244,7 @@ uv sync --extra api
 | GET | `/api/tasks/{id}/runs` | List the task's latest 20 runs, newest first, with [status](../schedules.md#results), conversation and error |
 | DELETE | `/api/tasks/{id}` | Remove a task |
 | PATCH | `/api/tasks/{id}` | Update a task (enable/disable, change schedule, pin backend/model) |
+| GET | `/api/skills/{name}` | A skill that comes with the relay, as Markdown |
 | POST | `/api/spawn` | Create a new Discord thread and start a Claude Code session (non-blocking); pass `auto_start: false` to defer the agent until the first user reply, which reaches it [with the opening post as background](features.md#programmatic-session-creation) (a card asks whether to start), `user_id` to add the requester to the thread, or `ai` (`{backend, model, effort, connection}`) to pin the thread's AI for all its turns (see [backends](../backends.md#choosing-the-ai-per-spawn)). 409 when `parent_thread_id` is a [goal session](../goals.md#take-time-with-your-goals), which starts no other work |
 | POST | `/api/ingest` | Authenticated external spawn (browser extension / webhook) with base64 attachments; returns a `result_id` when result retrieval is configured |
 | GET | `/api/ingest/{result_id}` | Poll the spawned session's final reply (`status`/`result`/`error`/`thread_id`) |

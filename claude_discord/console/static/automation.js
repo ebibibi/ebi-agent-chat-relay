@@ -1,8 +1,8 @@
-// Which AI each automation job runs on (ADR-0027). Opened from the nav ("⚙️ Automation"):
+// Which AI each automation job runs on (ADR-0027). Opened from 🗓 Schedules (schedules.js):
 // every job the scheduler lists, with "use the default", "follow the master" (the AI you use
 // interactively), or a fixed backend with an optional model and effort, plus the AI its last
 // run actually got. Saving replaces the whole policy; the server refuses it if any row is
-// invalid and names the row. Loaded before app.js, which puts nav() in the nav.
+// invalid and names the row. Loaded before app.js.
 "use strict";
 
 window.ConsoleAutomation = (() => {
@@ -98,7 +98,7 @@ window.ConsoleAutomation = (() => {
       const hint = state === "pending" && goalCheck
         ? words("Review open work on achieved goals and any mismatches in Goals.",
           "目標画面で達成済みの目標に残る作業や、記録の不一致を確認してください。")
-        : state === "pending" && job.id === "workspace-delivery"
+        : state === "pending" && ["workspace-delivery", "note-filing"].includes(job.id)
         ? words("Check for unsaved edits, conflicts or a paused delivery provider.",
           "未保存の編集、競合、取り込み処理の停止を確認してください。")
         : state === "pending"
@@ -120,7 +120,7 @@ window.ConsoleAutomation = (() => {
         secs % 60 === 0 ? secs / 60 + words(" min", "分") : secs + words(" s", "秒");
       return h("article", { "data-id": job.id },
         h("strong", { text: goalCheck ? words(job.name, "目標と作業の整合性チェック") :
-          job.id === "workspace-delivery" ? words(job.name, "Workspaceの記録取り込み") : job.name }),
+          ["workspace-delivery", "note-filing"].includes(job.id) ? words(job.name, "ノートの取り込み") : job.name }),
         goalCheck ? h("p", { class: "dim", text: words(
           "Checks for open work on achieved goals and inconsistent records. Uses no AI and makes no edits.",
           "達成済みの目標に残った作業と記録の不一致を調べます。AIの起動や記録の変更はありません。") }) : null,
@@ -246,10 +246,5 @@ window.ConsoleAutomation = (() => {
       h("div", { class: "auth-actions" }, h("button", { class: "btn primary", type: "button", text: t.save, onclick: save }))].filter(Boolean));
   }
 
-  function nav() {
-    return h("button", { class: "nav-automation", type: "button", text: L().nav,
-      onclick: (e) => { e.stopPropagation(); show(); } });
-  }
-
-  return { nav, show };
+  return { show };
 })();

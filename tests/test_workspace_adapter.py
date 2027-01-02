@@ -10,7 +10,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from claude_discord.workspace_adapter import register_workspace_delivery
+from claude_discord.workspace_adapter import consumer, register_workspace_delivery
 
 
 @pytest.mark.parametrize("owner", ["", "external", "true"])
@@ -76,6 +76,13 @@ exit {code}
         assert reason in caplog.messages[-1]
     assert "sentinel" not in caplog.text
     assert str(tmp_path) not in caplog.text
+
+
+async def test_no_plugin_at_the_moment_is_not_a_failure() -> None:
+    async def nothing() -> None:
+        return None
+
+    assert await consumer(nothing)() == "pending"
 
 
 async def test_cancel(job: Mock, tmp_path: Path) -> None:

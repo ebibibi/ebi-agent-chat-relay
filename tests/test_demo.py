@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from claude_discord import demo
+from claude_discord import demo, schedule_rules
 from claude_discord.console.workspace import Workspace, due_on
 from tests.sqlite_helpers import transaction
 
@@ -43,7 +43,7 @@ def _scenario(tmp_path: Path) -> Path:
     )
     (root / "vault" / "logo.png").write_bytes(b"\x89PNG{{today}}")
     (root / "vault" / "01_Daily").mkdir()
-    (root / "vault" / "01_Daily" / "{{date:-1}}.md").write_text("# {{date:-1}}\n", encoding="utf-8")
+    (root / "vault" / "01_Daily" / "{{date-1}}.md").write_text("# {{date:-1}}\n", encoding="utf-8")
     (root / "scenario.toml").write_text(SCENARIO_TOML, encoding="utf-8")
     return root
 
@@ -54,6 +54,10 @@ class TestRenderText:
         assert (
             demo.render_text(text, TODAY) == "a 2026-10-18 b 2026-10-20 c 2026-10-17 d 2026-10-18"
         )
+
+    def test_without_the_colon_for_file_names(self) -> None:
+        assert demo.render_text("{{date-1}} {{date+2}}", TODAY) == "2026-10-17 2026-10-20"
+        assert demo.render_text("{{date}} {{date5}}", TODAY) == "{{date}} {{date5}}"
 
     def test_unknown_placeholders_stay(self) -> None:
         assert demo.render_text("{{project_name}}", TODAY) == "{{project_name}}"
@@ -368,3 +372,26 @@ class TestSeedArchivedProject:
         monkeypatch.setattr(demo, "wait_for_console", lambda *_: None)
         demo.seed(scenario, "http://x", "tok", TODAY, vault)
         assert seen == [True]
+
+
+def test_schedules_are_seeded_paused(tmp_path: Path) -> None:
+    text = """
+name = "x"
+[[schedules]]
+name = "Monday"
+prompt = "Look"
+rule = { type = "daily", time = "09:00" }
+"""
+    (tmp_path / "scenario.toml").write_text(text, encoding="utf-8")
+    [(path, body)] = demo.seed_requests(demo.load_scenario(tmp_path), date(2026, 5, 4))
+    assert path == "/console/api/schedules"
+    assert body["paused"] is True, "a reset must not start an agent by itself"
+    (tmp_path / "scenario.toml").write_text("[[schedules]]\nname = 'x'\n", encoding="utf-8")
+    with pytest.raises(demo.DemoError):
+        demo.load_scenario(tmp_path)
+
+
+@pytest.mark.parametrize("root", sorted(Path("examples/demo").iterdir()), ids=lambda p: p.name)
+def test_the_rules_of_bundled_schedules_are_valid(root: Path) -> None:
+    for schedule in demo.load_scenario(root).schedules:
+        schedule_rules.parse_rule(schedule["rule"])

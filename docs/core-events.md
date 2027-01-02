@@ -18,7 +18,7 @@ enabled, a Console conversation when it is not.
 | `upstream.advanced` | `origin/main` | `WebhookTriggerCog` with `upstream_trigger` | the auto-upgrade's own check of the upstream branch |
 | `trigger` | the trigger's prefix, e.g. `🔄 docs-sync` | `WebhookTriggerCog` | webhook message, `POST /api/events`, `upstream.advanced` |
 | `alert` | (any) | `EventInvestigationCog` | a channel watcher, `POST /api/events` |
-| `job.failed` | the job's name | `EventInvestigationCog` | a channel watcher, `POST /api/events` |
+| `job.failed` | the job's name | `EventInvestigationCog` | a channel watcher, `POST /api/events`, the Console for a [private job](private-jobs.md#when-a-job-fails) |
 | `conversation.started` | the conversation's title | `ContextLinksCog` | the Ebi AI Console when a conversation opens (Discord uses its own thread-create event) |
 
 `GET /api/events` lists the kinds this deployment handles and who handles them.
@@ -80,7 +80,8 @@ docs-sync pull request.
 `EventInvestigationCog` starts an agent run for each configured kind. An
 `Investigation` (kind, title, prompt, opening notice) is server-side; the event only fills
 in `{text}`, `{name}` and the keys of `data`, and missing values read `unknown`. Values are
-inserted once and never read as a template. The same event is not investigated twice at
+inserted once and never read as a template. `prompts` can give events of one source (`api`,
+`discord`, `private-jobs`, ...) a prompt of their own. The same event is not investigated twice at
 the same time. A consumer adds kinds with `register_investigation(bot, runner, components,
 Investigation(...))`; the ebibot examples register `alert` and `job.failed` and keep
 their Discord channel watchers as one more way to raise them:
@@ -90,6 +91,9 @@ curl -s -X POST "$CCDB_API_URL/api/events" -H "Content-Type: application/json" \
   -d '{"kind": "job.failed", "name": "nightly_backup",
        "data": {"job_id": "nightly_backup", "error": "exit 1", "schedule": "0 3 * * *"}}'
 ```
+
+For a [private job](private-jobs.md) the Console raises the event itself, with `job_id`, `job_name`,
+`error`, `schedule`, `status`, `trigger`, `run` and, when the command ended by itself, `exit_code`.
 
 A run raised from a Discord message opens its thread under that message, as the
 watchers always did. A run raised any other way opens a conversation under

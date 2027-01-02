@@ -50,9 +50,13 @@ place = "Office"         # optional
 # state, snoozed_until, tags, workspace_path are passed through as well
 ```
 
+A scenario can also hold `[[schedules]]` for the 🗓 Schedules screen, with a `name`, a `prompt` and
+a `rule` as in [the form](schedules.md#rules). They are created paused, so a reset never starts an
+agent by itself; `paused = false` makes one run on time.
+
 In vault files (and in item text) `{{today}}` and `{{date:+N}}` / `{{date:-N}}` become dates
 relative to the reset day. File names may carry them too, which is how a daily note is named
-after its day. Any other `{{...}}` is left alone.
+after its day; there, leave out the colon (`{{date-1}}.md`), which Windows does not allow. Any other `{{...}}` is left alone.
 
 Items are created through the Console API, so they pass the same validation as anything a person
 types, and the scenario keeps working when the database schema changes. The Console pins an item

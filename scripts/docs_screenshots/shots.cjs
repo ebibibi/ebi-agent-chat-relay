@@ -58,7 +58,7 @@ const GOALS = [
    T('Finish a half marathon in under 2 hours 15 minutes', 'ハーフマラソンを2時間15分以内で完走する')],
 ];
 
-// Automation, social destinations and About are folded under Settings, which stays as it was left.
+// Social destinations and About are folded under Settings, which stays as it was left.
 async function openSettings() {
   const toggle = page.locator('#nav-settings-toggle');
   if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
@@ -98,8 +98,8 @@ async function standalone() {
   await shotPage('goals-console-linked', 520);
 
   // Automation: the built-in goal check, run once.
-  await openSettings();
-  await page.locator('.nav-automation').first().click();
+  await page.locator('.nav-schedules').click();
+  await page.locator('.nav-automation').click();
   const job = page.locator('.auto-routines [data-id="goal-check"]');
   await job.getByRole('button', { name: T('Run once', '1回実行') }).click();
   await page.waitForFunction(async () => {
@@ -107,8 +107,8 @@ async function standalone() {
     return (await r.json()).routines[0].history[0]?.status === 'success';
   });
   await visit('goals');
-  await openSettings();
-  await page.locator('.nav-automation').first().click();
+  await page.locator('.nav-schedules').click();
+  await page.locator('.nav-automation').click();
   await page.waitForTimeout(1500);
   await shotPage('automation');
 

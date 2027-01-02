@@ -829,9 +829,17 @@ view, `?` help. Clearing **Single-key shortcuts** under **Settings** in the menu
 and `?` keys (see [Views](#views)). URLs carry the view and the open item (`/#me/t1234`), so a
 link can point at a single item.
 
+## Schedules
+
+**🗓 Schedules** lists what runs by itself: what is next, every schedule, and the results of all of
+them with a link to each conversation. Create, edit, pause, resume, run once or delete work for the
+AI there. Your own commands ([private jobs](private-jobs.md)) are in the same list. A number in the menu
+counts failures nobody has checked. See [Schedules](schedules.md), and
+[Keep schedules running](always-on.md) for what happens while the computer is off.
+
 ## Automation AI
 
-Open **⚙️ Automation**. Under **Built-in schedules**, try **Goal consistency check**
+Open **🗓 Schedules → ⚙️ AI for external jobs, and check details**. Under **Built-in schedules**, try **Goal consistency check**
 once, inspect **Run history** and optionally enable the daily schedule. See
 [registering trusted jobs](routines.md) and [optional Workspace delivery](workspace-delivery.md).
 

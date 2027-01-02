@@ -454,6 +454,23 @@ def test_due_on_reads_the_notations_goodmorning_reads():
     assert due_on("no date", today) is None
 
 
+@pytest.mark.parametrize(
+    ("today", "text", "expected"),
+    [
+        (date(2027, 1, 1), "12/30", date(2026, 12, 30)),  # two days late, not a year ahead
+        (date(2027, 1, 1), "1/5", date(2027, 1, 5)),
+        (date(2027, 1, 1), "8/1", date(2027, 8, 1)),  # a long deadline stays ahead
+        (date(2027, 2, 28), "12/30", date(2026, 12, 30)),
+        (date(2027, 3, 1), "12/30", date(2027, 12, 30)),
+        (date(2026, 12, 30), "12/30", date(2026, 12, 30)),
+        (date(2028, 2, 29), "2/29", date(2028, 2, 29)),
+        (date(2028, 12, 1), "2/29", None),  # no such day next year
+    ],
+)
+def test_a_short_deadline_across_new_year(today, text, expected):
+    assert due_on(f"x 期限: {text}", today) == expected
+
+
 def test_set_due_rewrites_a_single_action_in_place(notes):
     actions = notes / "02_Contexts" / "Work" / "Client" / "single-actions.md"
     actions.write_text("# Tasks\n- [ ] [P2] Call back 期限: 10/17\n", encoding="utf-8")

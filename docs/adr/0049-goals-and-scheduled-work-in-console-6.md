@@ -8,6 +8,7 @@ date: 2026-12-21
 decided_by: human
 scope: repository
 extends: [ADR-0014, ADR-0027, ADR-0042]
+amended_by: [ADR-0061]
 ---
 
 # ADR-0049: Goals and scheduled work in Console 6

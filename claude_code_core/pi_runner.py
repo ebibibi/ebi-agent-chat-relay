@@ -29,6 +29,7 @@ import os
 from collections.abc import AsyncGenerator
 from typing import Any
 
+from .bundled_skills import SKILLS_DIR
 from .claude_plugins import plugin_skill_dirs
 from .cli_process import _UNSET, SinglePromptProcess, TurnUsage
 from .execution import ExecutionRefusedError, carry_execution_mode, prepare_launch, refusal_event
@@ -380,6 +381,8 @@ class PiRunner(SinglePromptProcess):
         if _claude_plugin_skills_enabled():
             for skills_dir in plugin_skill_dirs(user_scope_only=True, enabled_only=True):
                 args.extend(["--skill", str(skills_dir)])
+        if self.api_port is not None and SKILLS_DIR.is_dir():
+            args.extend(["--skill", str(SKILLS_DIR)])
 
         if self.allowed_tools:
             # The only permission lever pi offers. ``permission_mode`` has no
