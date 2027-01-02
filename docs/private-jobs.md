@@ -35,7 +35,7 @@ A running Console picks the file up within seconds and lists the job under
 | `working_dir` | Absolute path, or `~/...` | Your home folder |
 | `timeout_seconds` | 1 second to 7 days. Then the command and everything it started are ended | 3600 |
 | `retries` | 0–5, after 10, 20, 40, 80 and 160 seconds | 0 |
-| `notify_on` | `"failure"`: once, until the job succeeds again. `"all"`: after every run. It concerns push notifications only | `"failure"` |
+| `notify_on` | `"failure"`: once on failure with no retry pending, until the job succeeds again. `"all"`: after successes and failures with no retry pending. See [When a job fails](#when-a-job-fails); push notifications only | `"failure"` |
 | `concurrency_group` | Jobs with the same text run one at a time; the others wait. The time limit starts with the command, not with the wait | None |
 | `enabled` | `false`: the job begins paused. Only its **first** state; afterwards pausing and resuming in the Console decide, whatever the file says | `true` |
 | `uses_ai` | `true`: the command starts AI work, and the Console offers [which AI](#jobs-that-use-an-ai) | `false` |
@@ -193,8 +193,15 @@ run left behind before anything starts again. Elsewhere, check for it yourself.
 The Console reports it, whichever process runs the jobs. What happened while it was off it reports
 when it is back.
 
-- **Push notification** to the devices that asked for them: the job's name and status. `notify_on`
-  decides how often. News older than a day is left out.
+- **Push notification** to the devices that asked for them: the job's name and status. With
+  `notify_on = "failure"` (the default), the first failure with no retry pending is reported, and
+  later failures are silent until a success. With `notify_on = "all"`, each success and each
+  failure with no retry pending is reported, even if the job was already failing. A cancelled run,
+  an ordinary skipped run, or a failed attempt that will be retried sends nothing in either mode.
+  A retry skipped because it is too late can report the earlier failure with status `skipped`.
+  This follows the `"failure"` rule in either mode, as does an unfinished run discovered after an
+  engine restart or a run interrupted on shutdown before its task starts. News older than a day
+  is left out.
 - **The core event `job.failed`**, for a deployment that handles it, for example to have an agent
   [investigate](core-events.md#alerts-and-failed-jobs). It needs no push notifications and does not
   depend on `notify_on`: it comes once when a job begins to fail, after its retries, and again only
