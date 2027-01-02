@@ -375,6 +375,7 @@ for idle deadlines, attachment retries, credentials and startup rollback.
 | `CCDB_MODEL_DISCOVERY` | Set to `0` to stop the `/model` autocomplete from asking the Anthropic models endpoint which models your credentials can see (and from reading the Codex and pi CLIs' local model catalogs), and always use the static suggestion list instead. Discovery is read-only, reuses the Claude Code CLI's own auth, and already falls back on its own when offline, unauthenticated, or on Bedrock/Vertex/Foundry | `1` |
 | `CCDB_PERMISSION_MODE` | Permission mode for CLI (overrides `CLAUDE_PERMISSION_MODE`) | `acceptEdits` |
 | `CCDB_STATUS_LANG` | Language for the Codex status-line labels (`週次` / `クレジット` / `上限到達`). `en` renders them as `7d` / `credits` / `limit reached`, matching the English used elsewhere in the UI. Unrecognised values fall back to `ja`. Affects only those labels — Japanese prompt text and phrase matching are unaffected. | `ja` |
+| `CCDB_PERMISSION_TIMEOUT_SECONDS` | How long a permission question waits for an answer before it counts as denied. See [Permission Modes](#permission-modes--what-works-in--p-mode) | `120` |
 | `CCDB_DANGEROUSLY_SKIP_PERMISSIONS` | Skip all permission checks — overrides `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS` | `false` |
 | `CCDB_WORKING_DIR` | Working directory for CLI (overrides `CLAUDE_WORKING_DIR`) | current dir |
 | `CCDB_ALLOWED_TOOLS` | Comma-separated list of allowed tools (overrides `CLAUDE_ALLOWED_TOOLS`) | (optional) |
@@ -408,6 +409,9 @@ for idle deadlines, attachment retries, credentials and startup rollback.
 | `CCDB_ERROR_THREAD_MARKER` | Marker prepended when a turn ends in an error. Removed on the next human reply. Set to an empty string to disable | `⚠️` |
 | `CCDB_SETTLE_TURNS` | When a turn ends without a card, a completion candidate or anything that resumes the conversation, ask the agent once what is next, then send the person a card. `0` turns it off. See [How a turn ends](../turn-endings.md) | `1` |
 | `CCDB_SCHEDULED_THREAD_MARKER` | Marker prepended to a thread while a scheduled task is waiting to post into it (removed when it fires, or the task is disabled or deleted). Set to an empty string to disable | `⏰` |
+| `CCDB_JOBS_DIR` | Folder of the `*.toml` files that define your [private jobs](../private-jobs.md) | `jobs.d` beside the relay's database |
+| `CCDB_JOBS_HOST` | What runs private jobs: `console`, or `process` when `ccdb jobs serve` does. See [Long jobs](../private-jobs.md#long-jobs-run-them-outside-the-console) | the Console, until `ccdb jobs serve` has run them once |
+| `CCDB_AUTOMATION_JOBS_URL` | Address of a JSON list of an external scheduler's jobs, shown on the Schedules screen. See [the format](../schedules.md#show-the-jobs-of-your-own-scheduler) | (optional) |
 | `CCDB_WAIT_CWD_ROOTS` | Directories a wait probe's `cwd` must sit under (`os.pathsep`-separated, checked after `realpath`) | relay user's home |
 | `THREAD_INBOX_ENABLED` | Enable the persistent thread inbox (classifies sessions as `waiting`/`done`/`ambiguous` via `claude -p`; shown in thread dashboard) | `false` |
 | `THREAD_AUTO_RENAME` | Suggest short titles for new Discord threads and Console captures, including Console-only mode. A background Claude CLI call can reconsider the title after three human replies and 15 minutes. Explicit titles and existing labels stay protected. See [automatic titles](reference.md#automatic-conversation-titles). | `false` |

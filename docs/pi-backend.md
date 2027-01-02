@@ -141,6 +141,10 @@ Only skills cross over. Plugin hooks, MCP servers and slash commands (`commands/
 equivalent that ccdb can pass on the command line. Set `CCDB_PI_CLAUDE_PLUGIN_SKILLS=0` to turn the
 bridge off.
 
+The relay's own skill, [`relay-schedules`](schedules.md#ask-for-one), is passed the same way whenever
+the session can reach the relay's API. That setting does not affect it, and your own skill of the same
+name wins.
+
 ## Not implemented
 
 pi's `--mode rpc` keeps one process alive and accepts `prompt`, `steer`, `follow_up`, `abort`,
