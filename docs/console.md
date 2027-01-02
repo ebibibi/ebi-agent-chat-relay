@@ -561,8 +561,9 @@ outside the chat). The "Your time" bar above the Focus list narrows the list to 
 | `CCDB_CODEX_COMMAND` | `codex` | The Codex CLI. Triage stays off only when neither CLI is on `PATH` |
 
 Each triage is one model call, billed like any other `claude -p` call on that machine.
-On Windows a Claude CLI installed by npm (`claude.cmd`) is started as `node` + its script, never
-through `cmd.exe`; a wrapper that cannot be resolved that way leaves triage idle and logs why.
+On Windows a Claude CLI installed by npm (`claude.cmd`) is started as `node` + its script, or as
+the program its wrapper names, never through `cmd.exe`; a wrapper that cannot be resolved that
+way leaves triage idle and logs why.
 
 ### Video ideas
 
@@ -942,12 +943,16 @@ for the moments that need you, and only those:
 
 - a new decision request (a card);
 - a thread entering ❓ waiting, 👀 review, 📋 action or ⚠️ error;
-- an agent's explicit alert (`POST /api/threads/{id}/push`, below).
+- an agent's explicit alert (`POST /api/threads/{id}/push`, below);
+- a failed [built-in routine](routines.md);
+- a failed [private job](private-jobs.md#when-a-job-fails), each success too of one with
+  `notify_on = "all"`, and `ccdb jobs serve` going silent.
 
 An ordinary finished turn is **not** pushed. Inside your quiet hours
 ([night-and-morning.md](night-and-morning.md)) only your urgent conditions and alerts sent with
 `"urgent": true` are pushed. A message carries the thread's title and its state; tapping it opens
-the thread. It is off unless the deployment has a VAPID key, and then still opt-in per device.
+the thread. One about a private job has the job's name and status, and opens **🗓 Schedules**.
+Push is off unless the deployment has a VAPID key, and then still opt-in per device.
 Which frontends you run (`CCDB_FRONTENDS`) and Discord's own mentions are unaffected.
 
 **1. Give the relay a VAPID key** (once per deployment; keep the file out of any repository):
