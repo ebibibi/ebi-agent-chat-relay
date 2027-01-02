@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from collections.abc import Mapping, Sequence
 
 from .agent_user import (
@@ -33,6 +34,19 @@ logger = logging.getLogger(__name__)
 # runtime must run as the relay (it needs the runtime's socket) and is told to
 # run the container as the agent instead; ssh logs in as the remote user.
 _WRAPPED_MODES = frozenset({HOST, NATIVE, BWRAP})
+
+
+def _windows_argv(argv: Sequence[str], env: Mapping[str, str]) -> tuple[str, ...]:
+    """``argv`` with npm's ``.cmd`` wrapper replaced by what it starts, for every backend."""
+    from ..runner import resolve_cli_argv
+
+    start = resolve_cli_argv(argv[0], env.get("PATH") or env.get("Path"))
+    if start is None:
+        raise ExecutionRefusedError(
+            f"{argv[0]!r} is a Windows command file that the relay cannot start safely. "
+            "Install the CLI with its own installer or with npm."
+        )
+    return (*start, *argv[1:])
 
 
 def environment_for(mode: str, config: ExecutionConfig) -> ExecutionEnvironment:
@@ -85,6 +99,7 @@ async def prepare_launch(
 
     ``host`` returns the inputs unchanged without any check, so a deployment
     that never configures an execution environment spawns exactly as before.
+    Only on Windows the command is looked up, because npm's wrappers cannot be spawned.
     """
     resolved = config or ExecutionConfig.from_env()
     mode = resolve_mode(requested_mode, resolved)
@@ -94,7 +109,8 @@ async def prepare_launch(
         )
     launch = Launch(argv=tuple(argv), env=dict(env), cwd=cwd)
     if mode == HOST:
-        return PreparedLaunch(argv=launch.argv, env=dict(env), cwd=cwd, mode=HOST)
+        argv = _windows_argv(argv, env) if sys.platform == "win32" else launch.argv
+        return PreparedLaunch(argv=argv, env=dict(env), cwd=cwd, mode=HOST)
 
     environment = environment_for(mode, resolved)
     problem = await environment.preflight(backend, launch)

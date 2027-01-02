@@ -58,7 +58,7 @@ _UNSET = object()
 
 
 def _resolve_windows_cmd(cmd_path: Path) -> list[str] | None:
-    """Resolve a Windows npm .cmd/.bat wrapper to ``[node, cli_js]``.
+    """Resolve a Windows npm .cmd/.bat wrapper to ``[node, cli_js]``, or to ``[cli_exe]``.
 
     npm installs a thin ``.cmd`` wrapper that references the real ``.js``
     entry-point via the ``%~dp0`` batch variable (the wrapper's own directory).
@@ -66,7 +66,9 @@ def _resolve_windows_cmd(cmd_path: Path) -> list[str] | None:
     read the wrapper, extract the ``.js`` path, and prepend the ``node``
     executable.
 
-    Returns ``[node_exe, js_path]`` on success, ``None`` if the wrapper cannot
+    A package with a program of its own, as Claude Code is now, has an ``.exe`` there.
+
+    Returns the argv prefix on success, ``None`` if the wrapper cannot
     be resolved (caller falls back to the original command).
     """
     try:
@@ -78,6 +80,11 @@ def _resolve_windows_cmd(cmd_path: Path) -> list[str] | None:
             if cli_js.exists():
                 node = shutil.which("node") or "node"
                 return [node, str(cli_js)]
+        # A wrapper of a script names node.exe as well, which is not the CLI.
+        for name in re.findall(r'"(?:%~dp0|%dp0%)\\([^"]+\.exe)"', content, re.IGNORECASE):
+            program = cmd_path.parent.joinpath(*name.split("\\"))
+            if program.name.lower() != "node.exe" and program.exists():
+                return [str(program)]
     except OSError:
         pass
 
@@ -87,23 +94,24 @@ def _resolve_windows_cmd(cmd_path: Path) -> list[str] | None:
         return [node, str(cli_js)]
 
     logger.warning(
-        "Windows .cmd wrapper %s could not be resolved to a Node.js script; "
+        "Windows .cmd wrapper %s could not be resolved to what it starts; "
         "Claude CLI will likely fail to start",
         cmd_path,
     )
     return None
 
 
-def resolve_cli_argv(command: str) -> list[str] | None:
+def resolve_cli_argv(command: str, path: str | None = None) -> list[str] | None:
     """The argv prefix that starts the CLI *command*, or None when it cannot be run safely.
 
     On Windows a CLI installed by npm is a ``.cmd`` wrapper, which
     ``create_subprocess_exec`` cannot start, and which must not be started
     through ``cmd.exe`` with untrusted arguments (they would be re-parsed by the
-    batch interpreter). It is resolved to ``[node, cli.js]`` instead; a wrapper
+    batch interpreter). It is resolved to what it starts instead; a wrapper
     that cannot be resolved yields None. Elsewhere the command is used as is.
+    ``path`` is searched instead of the relay's own ``PATH``.
     """
-    found = shutil.which(command) or command
+    found = (shutil.which(command, path=path) if path else shutil.which(command)) or command
     if sys.platform == "win32" and found.lower().endswith((".cmd", ".bat")):
         return _resolve_windows_cmd(Path(found))
     return [found]

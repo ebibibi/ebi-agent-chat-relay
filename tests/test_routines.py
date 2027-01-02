@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from claude_discord import routines
+from claude_discord.console import note_filing
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.server import ConsoleServer
 from claude_discord.console.work_repo import WorkItemRepository
@@ -21,6 +22,8 @@ URL = "/console/api/automation/routines"
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch):
     monkeypatch.setattr(routines, "_registry", {})
+    # Not the Ebi Workspace of the person who runs the tests.
+    monkeypatch.setattr(note_filing, "installs", list)
 
 
 def add(handler, **kw):
