@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the Console shows one card with what the task does and why each run failed. Only your tap pauses
   it, and no agent runs for the answer. See [Schedules](docs/schedules.md#a-task-that-keeps-failing).
   Suggested by @hanaseleb (#2861).
+- **A link to another conversation reads as a chip in the Console.** `/#focus/t…` (or the same
+  Console's full URL) in a message shows that conversation's status icon, its current title and its
+  status, and follows the board as they change. Tapping it opens the conversation in place. A
+  conversation that is not on the board stays a plain link; code keeps links as text.
+  Contributed by @hanaseleb (#2863, #2862).
 - Open the shield in a local anonymized conversation to inspect the last accepted request
   for up to ten minutes. Add names to a context dictionary in the local Workspace panel.
 - Claude Code shows when the first local inspection takes time. Concurrent starts reuse
