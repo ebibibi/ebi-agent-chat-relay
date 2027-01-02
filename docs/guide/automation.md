@@ -110,7 +110,9 @@ holding this job open in a polling loop. See the measurement and trade-offs in
 ## Scheduled Tasks
 
 Register periodic Claude Code tasks at runtime — no code changes, no redeploys. For days of the
-week, one-time work and run results, see [Schedules](../schedules.md).
+week, one-time work, run results and the
+[question about a task that keeps failing](../schedules.md#a-task-that-keeps-failing), see
+[Schedules](../schedules.md).
 
 From within a Discord session, Claude can register a task:
 

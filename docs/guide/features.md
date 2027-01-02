@@ -22,6 +22,8 @@ Ask for recurring or one-time work in a conversation ("every weekday at 9, sum u
 
 Every run keeps a result: its status, its conversation and, if it failed, why. Read them with `GET /api/tasks/{id}/runs`. One-time work is used up when it starts, so a failed or interrupted run is not repeated by accident. See [Schedules](../schedules.md).
 
+When a recurring task fails three times in a row, the Console shows one card asking whether to pause it. Only your tap pauses the task. Discord and Teams do not show this card. See [A task that keeps failing](../schedules.md#a-task-that-keeps-failing).
+
 ```
 /skill name:goodmorning         → runs immediately
 Claude calls POST /api/tasks    → registers a recurring or one-time task
