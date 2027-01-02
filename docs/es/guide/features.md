@@ -22,6 +22,8 @@ Pide un trabajo periódico o puntual en una conversación («todos los días lab
 
 Cada ejecución conserva un resultado: su estado, su conversación y, si falló, el motivo. Consúltalos con `GET /api/tasks/{id}/runs`. Un trabajo puntual se da por consumido al empezar, así que una ejecución fallida o interrumpida no se repite por accidente. Consulta [Programaciones](../../schedules.md).
 
+Cuando una tarea periódica falla tres veces seguidas, la Console muestra una sola tarjeta que pregunta si quieres pausarla. La tarea solo se pausa si tú lo confirmas con un toque. Discord y Teams no muestran esta tarjeta. Consulta [Una tarea que sigue fallando](../../schedules.md#a-task-that-keeps-failing).
+
 ```
 /skill name:goodmorning         → runs immediately
 Claude calls POST /api/tasks    → registers a recurring or one-time task

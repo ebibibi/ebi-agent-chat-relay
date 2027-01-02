@@ -67,6 +67,7 @@
 - **Enregistrement autonome** — Demandez une planification dans une conversation et l’agent l’enregistre via `POST /api/tasks`.
 - **Jours et dates** — Exécution à intervalle régulier, aux `weekdays` choisis ou une seule fois à `run_at` ; un travail ponctuel est considéré comme consommé dès son démarrage et n’est pas répété après un échec.
 - **Résultats par exécution** — `GET /api/tasks/{id}/runs` indique comment les dernières exécutions se sont terminées, avec leurs conversations (voir [Planifications](../../schedules.md)).
+- **Proposition de suspension** — Après trois exécutions échouées de suite, une carte dans la Console demande s’il faut suspendre une tâche récurrente ; rien n’est suspendu sans votre appui (voir [Une tâche qui échoue sans cesse](../../schedules.md#a-task-that-keeps-failing)).
 - **Sans modification du code** — Ajout, retrait et modification à chaud.
 - **Activation et désactivation** — Suspendez les tâches sans les supprimer (`PATCH /api/tasks/{id}`).
 - **Moteur et modèle par tâche** — Imposez un moteur et éventuellement un modèle via `backend` / `model`. Les autres tâches suivent les valeurs actives de `/backend` et `/model`.

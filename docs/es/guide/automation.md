@@ -102,7 +102,7 @@ Usa un token del propietario con permisos limitados para `ADMIN_PAT`, guárdalo 
 
 ## Tareas programadas
 
-Registra tareas periódicas de Claude Code durante la ejecución sin cambiar código ni volver a desplegar. Para los días de la semana, los trabajos puntuales y los resultados de las ejecuciones, consulta [Programaciones](../../schedules.md).
+Registra tareas periódicas de Claude Code durante la ejecución sin cambiar código ni volver a desplegar. Para los días de la semana, los trabajos puntuales, los resultados de las ejecuciones y la [pregunta sobre una tarea que sigue fallando](../../schedules.md#a-task-that-keeps-failing), consulta [Programaciones](../../schedules.md).
 
 Claude puede registrar una tarea desde una sesión de Discord.
 

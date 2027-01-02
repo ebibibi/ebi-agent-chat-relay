@@ -40,6 +40,7 @@ claude_discord/
   opening_material.py      # with_opening() — adds a deferred conversation's first post as background
   session_view.py          # Cross-session views for GET /api/sessions (pure merge logic)
   session_slots.py         # Steerable session slot queue (prioritize / defer / pause + auto-resume)
+  pause_offer.py           # Asks whether to pause a recurring task that keeps failing
   relay.py                 # RelayGuard + relay prompt wrapper (hop/duplicate/burst limits)
   session_sync.py          # CLI session discovery and import
   worktree.py              # WorktreeManager — safe git worktree lifecycle
