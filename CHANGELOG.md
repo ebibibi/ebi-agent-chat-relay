@@ -12,9 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [6.3.0] - 2027-01-02
 
 The main addition is scheduled work: for the AI, for your own commands, and standard jobs, all on one
-🗓 Schedules screen. See the [release notes](docs/releases/v6.3.0.md) for
-what behaves differently, upgrade and rollback. This version also collects the changes of the 6.2.x
-releases.
+🗓 Schedules screen. See the [release notes](docs/releases/v6.3.0.md) for what behaves differently,
+upgrade and rollback. This version also collects the changes of the 6.2.x releases.
 
 ### Security
 
@@ -104,9 +103,9 @@ releases.
 
 - **The relay works on Windows again.** Since 5.2.69 it ended at the start with `No module named 'pwd'`,
   and since 6.0 `git clone` and `git pull` stopped with `invalid path`, because three demo files had a
-  colon in their name. Claude Code and Codex installed with npm also start with the README's settings;
-  before, only a Claude command written with its `.cmd` extension did. A test now installs the Console on new Linux, macOS and Windows machines for
-  every pull request (#2872).
+  colon in their name. Claude Code, Codex and pi installed with npm now start without extra settings;
+  before, only a Claude command written with its `.cmd` extension did. A test installs the Console on
+  new Linux, macOS and Windows machines for every pull request (#2872).
 - **A deadline without a year, such as 12/30, is late just after New Year** instead of a year ahead,
   on the Console's task and goal lists (#2854).
 - **✏️ Another answer** under a decision card's unfolded **More** opens its box right there, ready

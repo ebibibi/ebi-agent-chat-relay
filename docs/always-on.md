@@ -142,7 +142,8 @@ Start-ScheduledTask -TaskName "Ebi Console"
 
 `-ExecutionTimeLimit` matters: otherwise Windows ends a task
 [after three days](https://learn.microsoft.com/powershell/module/scheduledtasks/new-scheduledtasksettingsset).
-The Console has a window of its own, which shows the log. Closing the window stops the Console. If
+The Console has a window of its own, which shows the log. Closing the window stops the Console. It does not
+come back by itself after a crash; the Linux and macOS services above do. If
 registering is refused, open PowerShell as administrator.
 
 To stop it for good:
@@ -153,8 +154,8 @@ Stop-ScheduledTask -TaskName "Ebi Console"
 Unregister-ScheduledTask -TaskName "Ebi Console" -Confirm:$false
 ```
 
-What works on Windows: AI schedules, private jobs and the goal check. **File notes** does not yet; it needs
-macOS or Linux. Running the Console in WSL has not been tested.
+AI schedules and private jobs are tested on Windows. **File notes** does not work there yet; it needs macOS
+or Linux. Running the Console in WSL has not been tested.
 
 ## Keep the computer awake
 
