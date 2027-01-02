@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Automatic conversation titles on a busy computer**: the title helper now gets 90 seconds instead
+  of 30. Before, a slow start could pass the limit, and the conversation kept its first line as its
+  name. Contributed by @hanaseleb (#2869).
+
 ## [6.3.0] - 2027-01-02
 
 The main addition is scheduled work: for the AI, for your own commands, and standard jobs, all on one
