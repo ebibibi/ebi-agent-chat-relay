@@ -632,3 +632,46 @@ async def test_a_tap_sends_the_whole_choice_and_says_not_to_ask_again(env, decis
     assert "入力: 2027-01-06" in told and "ひとこと: 午後なら在宅" in told
     assert "without asking for confirmation again" in told
     assert await decisions.list_open() == []
+
+
+@pytest.mark.parametrize(
+    ("option", "comment", "enabled", "turns"),
+    [(0, "", False, 0), (1, "", True, 0), (0, "why?", False, 1)],
+)
+async def test_a_tap_on_a_failing_task_is_carried_out_by_the_relay(
+    env, decisions, tmp_path, option, comment, enabled, turns
+) -> None:
+    """Pausing needs no agent (#2861); only a note added to the tap reaches one."""
+    from claude_discord.database.task_repo import TaskRepository
+    from claude_discord.pause_offer import PAUSE_ORIGIN, pause_spec
+
+    tasks = TaskRepository(str(tmp_path / "tasks.db"))
+    await tasks.init_db()
+    env.console.api.task_repo = tasks
+    task_id = await tasks.create(name="News", prompt="p", interval_seconds=60, channel_id=1)
+    item_id = await _start(env)
+    key = int(item_id[1:])
+    await _settle(env.host)
+    runs = len(env.runs)
+    spec = pause_spec(await tasks.get(task_id), [], "en")
+    card = await decisions.put(key, spec, origin=PAUSE_ORIGIN, source_thread_id=key)
+    answer = {
+        "text": "x",
+        "request_id": card.id,
+        "choice": {"options": [option], "comment": comment},
+    }
+    url = f"/console/api/items/{item_id}/reply"
+
+    response = await env.client.post(url, json=answer, headers=WRITE)
+    await _settle(env.host)
+    assert response.status < 300
+    assert (await tasks.get(task_id))["enabled"] is enabled
+    assert await decisions.list_open() == []
+    assert len(env.runs) == runs + turns
+    if turns:
+        assert "already carried out" in env.runs[-1].prompt and "why?" in env.runs[-1].prompt
+
+    # A second device still showing the card cannot undo what was done since.
+    await tasks.set_enabled(task_id, enabled=True)
+    await env.client.post(url, json={**answer, "choice": {"options": [0]}}, headers=WRITE)
+    assert (await tasks.get(task_id))["enabled"]

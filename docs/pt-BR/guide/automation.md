@@ -102,7 +102,7 @@ Use um token de proprietário com escopo estreito para `ADMIN_PAT`, armazene-o c
 
 ## Tarefas Agendadas
 
-Registre tarefas periódicas do Claude Code em tempo de execução — sem alterações de código, sem redeploys. Para dias da semana, trabalhos únicos e resultados das execuções, veja [Agendamentos](../../schedules.md).
+Registre tarefas periódicas do Claude Code em tempo de execução — sem alterações de código, sem redeploys. Para dias da semana, trabalhos únicos, resultados das execuções e a [pergunta sobre uma tarefa que continua falhando](../../schedules.md#a-task-that-keeps-failing), veja [Agendamentos](../../schedules.md).
 
 De dentro de uma sessão do Discord, o Claude pode registrar uma tarefa:
 

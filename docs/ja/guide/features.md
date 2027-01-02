@@ -24,6 +24,8 @@ Discord が動く場所ならどこでも Claude Code _または_ OpenAI Codex �
 
 実行ごとに、状態、会話、失敗した場合はその理由が結果として残ります。結果は `GET /api/tasks/{id}/runs` で確認できます。一度きりの作業は開始した時点で使用済みになるため、失敗したり中断されたりした実行が誤って繰り返されることはありません。[スケジュール](../../schedules.md)を参照してください。
 
+繰り返しのタスクが3回続けて失敗すると、Console に、一時停止するかどうかを尋ねるカードが1枚表示されます。タスクが一時停止されるのは、あなたがタップしたときだけです。Discord と Teams にはこのカードは表示されません。[失敗が続くタスク](../../schedules.md#a-task-that-keeps-failing)を参照してください。
+
 ```
 /skill name:goodmorning         → runs immediately
 Claude calls POST /api/tasks    → registers a recurring or one-time task

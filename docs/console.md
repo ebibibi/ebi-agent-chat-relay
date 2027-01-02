@@ -598,6 +598,12 @@ Messages are rendered as Markdown (Discord flavour: headings, lists, tables, cod
 links, spoilers). The renderer builds DOM nodes and never parses HTML, so a message can format
 itself but cannot inject markup.
 
+A link to a Console conversation (`/#focus/t1234`, or this Console's full URL) becomes a chip: the
+status icon, the conversation's current title and its status, repainted on every board refresh.
+The title replaces the link text, which stays as the tooltip and comes back if the conversation
+leaves the board. A conversation the board does not list stays a plain link, and code spans and
+code blocks never turn into links.
+
 Each message carries a `kind`:
 
 | Kind | What it is | Shown |
@@ -2279,6 +2285,7 @@ requests until the user opens the sales link; it does not install or buy anythin
 Use **Copy thread link** in the conversation header to copy a shareable Console URL.
 The URL contains the work-item ID, without authentication parameters. Paste it into
 a message, or write `[thread title](/#focus/t123)` using the actual thread ID.
+In a message, a link to a conversation on the board shows as a chip with its current title and status.
 Same-instance links open inside the current Console tab; browser Back/Forward work.
 A child link opens that child's family view with direct replies still opt-in.
 External links keep opening in a new tab. Missing or inaccessible targets show a

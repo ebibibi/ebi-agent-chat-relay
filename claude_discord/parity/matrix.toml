@@ -177,6 +177,14 @@ console = { status = "yes", via = "🗓 Schedules" }
 teams = { status = "gap", issue = 1838, reason = "Ask the agent in chat, or use /api/tasks; the screen is in the Console." }
 
 [[capability]]
+id = "scheduled-task-pause-offer"
+title = "Asks whether to pause a recurring task that keeps failing"
+area = "automation"
+discord = { status = "gap", issue = 2861, reason = "The question is a decision card, which only the Console shows." }
+console = { status = "yes", via = "a card in the conversation of the latest failed run; the relay carries out the tap" }
+teams = { status = "gap", issue = 2861, reason = "The question is a decision card, which only the Console shows." }
+
+[[capability]]
 id = "scheduled-notification"
 title = "Scheduled notification (/api/schedule)"
 area = "automation"

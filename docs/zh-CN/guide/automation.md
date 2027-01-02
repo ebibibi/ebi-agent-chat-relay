@@ -102,7 +102,7 @@ jobs:
 
 ## 定时任务
 
-在运行时注册周期性 Claude Code 任务，无需改代码或重新部署。关于按星期运行、一次性工作和运行结果，请参见[计划](../../schedules.md)。
+在运行时注册周期性 Claude Code 任务，无需改代码或重新部署。关于按星期运行、一次性工作、运行结果以及[针对持续失败任务的询问](../../schedules.md#a-task-that-keeps-failing)，请参见[计划](../../schedules.md)。
 
 在 Discord 会话中，Claude 可注册任务：
 

@@ -95,6 +95,10 @@ card, so "OK" can no longer arrive alone. A label that says nothing on its own (
 
 A typed answer is passed through as typed: it may be a question back.
 
+One card is carried out by the relay instead: whether to pause a
+[scheduled task that keeps failing](schedules.md#a-task-that-keeps-failing). A tap there reaches the
+agent only when the person added a note, and the agent is told to act on that note alone.
+
 ### 4. The entry point: `ccdb-ask`
 
 Agents no longer hand-write JSON. `claude_discord/ask_cli.py` (standard library only; also the

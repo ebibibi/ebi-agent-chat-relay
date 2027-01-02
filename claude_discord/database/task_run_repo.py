@@ -60,6 +60,11 @@ CREATE TABLE IF NOT EXISTS schedule_acks (
     run_ref         TEXT NOT NULL,
     acknowledged_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS schedule_pause_offers (
+    task_id     INTEGER PRIMARY KEY,
+    after_run   INTEGER NOT NULL,
+    quiet_until REAL    NOT NULL
+);
 """
 
 
@@ -184,3 +189,21 @@ class TaskRunRepository:
                 await db.execute("SELECT schedule_key, run_ref FROM schedule_acks")
             ).fetchall()
         return {row["schedule_key"]: row["run_ref"] for row in rows}
+
+    async def pause_offer(self, task_id: int) -> tuple[int, float]:
+        """(run, time): only runs after that run count, and nothing is asked before that time."""
+        async with sqlite_pool.connect_rows(self.db_path) as db:
+            row = await (
+                await db.execute(
+                    "SELECT after_run, quiet_until FROM schedule_pause_offers WHERE task_id = ?",
+                    (task_id,),
+                )
+            ).fetchone()
+        return (row["after_run"], row["quiet_until"]) if row is not None else (0, 0.0)
+
+    async def set_pause_offer(self, task_id: int, *, after_run: int, quiet_until: float) -> None:
+        await sqlite_pool.execute_write(
+            self.db_path,
+            "INSERT OR REPLACE INTO schedule_pause_offers VALUES (?, ?, ?)",
+            (task_id, after_run, quiet_until),
+        )

@@ -102,7 +102,7 @@ jobs:
 
 ## 예약 작업
 
-코드 변경, 재배포 없이 런타임에 주기적인 Claude Code 작업을 등록하세요. 요일 지정, 일회성 작업, 실행 결과는 [일정](../../schedules.md)을 참조하세요.
+코드 변경, 재배포 없이 런타임에 주기적인 Claude Code 작업을 등록하세요. 요일 지정, 일회성 작업, 실행 결과, [계속 실패하는 작업에 대한 질문](../../schedules.md#a-task-that-keeps-failing)은 [일정](../../schedules.md)을 참조하세요.
 
 Discord 세션 안에서 Claude가 작업을 등록할 수 있습니다:
 

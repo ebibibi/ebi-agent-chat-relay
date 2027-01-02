@@ -61,6 +61,15 @@ releases.
   counts failures nobody has checked, and the results can be narrowed to the AI's own, to external
   jobs or to failures. Built-in routines and an external scheduler's jobs are in the same list.
   **⚙️ Automation** moved there from the menu. See [Schedules](docs/schedules.md) (#2751).
+- **A scheduled task that keeps failing asks whether to pause it.** After three failed runs in a row
+  the Console shows one card with what the task does and why each run failed. Only your tap pauses
+  it, and no agent runs for the answer. See [Schedules](docs/schedules.md#a-task-that-keeps-failing).
+  Suggested by @hanaseleb (#2861).
+- **A link to another conversation reads as a chip in the Console.** `/#focus/t…` (or the same
+  Console's full URL) in a message shows that conversation's status icon, its current title and its
+  status, and follows the board as they change. Tapping it opens the conversation in place. A
+  conversation that is not on the board stays a plain link; code keeps links as text.
+  Contributed by @hanaseleb (#2863, #2862).
 - Open the shield in a local anonymized conversation to inspect the last accepted request
   for up to ten minutes. Add names to a context dictionary in the local Workspace panel.
 - Claude Code shows when the first local inspection takes time. Concurrent starts reuse

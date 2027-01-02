@@ -22,6 +22,8 @@
 
 每次运行都会保留结果：状态、对话，以及失败时的原因。可通过 `GET /api/tasks/{id}/runs` 读取。一次性工作在启动时即视为已用掉，因此失败或中断的运行不会被意外重复。参见[计划](../../schedules.md)。
 
+当定期任务连续失败三次时，Console 会显示一张卡片，询问是否暂停该任务。只有你点按后，任务才会暂停。Discord 和 Teams 不显示此卡片。参见[持续失败的任务](../../schedules.md#a-task-that-keeps-failing)。
+
 ```
 /skill name:goodmorning         → runs immediately
 Claude calls POST /api/tasks    → registers a recurring or one-time task
