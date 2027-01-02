@@ -1,10 +1,11 @@
 """Which AI each automation job runs on, chosen independently of the Console default.
 
-An external scheduler starts work through ``POST /api/spawn`` (or runs a CLI itself). The
-person picks, per job, "follow the master" (the AI they use interactively — the global
-default), or a fixed backend with an optional model and effort. A ``default`` entry covers jobs
-not listed. The relay is the source of truth: the scheduler reads ``GET
-/api/automation/ai-policy`` and falls back to its own file only while nothing is stored here.
+A private job (:mod:`claude_discord.jobs`) starts AI work through ``POST /api/spawn`` with its
+``job_id``, or asks for its AI and runs a CLI itself. The person picks, per job, "follow the
+master" (the AI they use interactively — the global default), or a fixed backend with an optional
+model and effort. A ``default`` entry covers jobs not listed. The relay is the source of truth: a
+job that runs a CLI itself reads ``GET /api/automation/ai-policy/jobs/{job_id}``, which answers
+404 while nothing is stored here.
 
 Entries are validated with the same rules as the Console screen AI (:func:`parse_turn_ai`), so a
 stored policy can never put an arbitrary string on a CLI command line. Short forms are accepted
@@ -69,9 +70,8 @@ def normalize_entry(raw: Any, where: str) -> dict[str, Any]:
 def normalize_policy(raw: Any) -> dict[str, Any]:
     """``{"default": entry, "jobs": {id: entry}}``; every problem is reported at once.
 
-    Strict on purpose: unlike the scheduler's reader (which skips a bad line), this guards a
-    write, and the person saving it should see the typo rather than have a job silently fall
-    back to the default.
+    Strict on purpose: this guards a write, and the person saving it should see the typo rather than
+    have a job silently fall back to the default.
     """
     if not isinstance(raw, Mapping):
         raise PolicyError("policy must be an object with default and jobs")

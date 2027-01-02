@@ -50,6 +50,7 @@ _JOB_KEYS = frozenset(
         "group",
         "enabled",
         "pass_env",
+        "uses_ai",
         "schedules",
     }
 )
@@ -88,6 +89,8 @@ class JobSpec:
     enabled: bool = True
     #: Names of variables the job gets although the relay keeps them from its children.
     pass_env: tuple[str, ...] = ()
+    #: It starts AI work, so a person may choose which AI that is.
+    uses_ai: bool = False
     schedules: tuple[Schedule, ...] = ()
     file: str = ""
 
@@ -248,6 +251,9 @@ def _job(job_id: str, raw: Any, file: str) -> JobSpec:
     enabled = raw.get("enabled", True)
     if type(enabled) is not bool:
         raise DefinitionError(f"{where}: enabled must be true or false")
+    uses_ai = raw.get("uses_ai", False)
+    if type(uses_ai) is not bool:
+        raise DefinitionError(f"{where}: uses_ai must be true or false")
     names = raw.get("pass_env", [])
     if not isinstance(names, list) or any(
         not isinstance(name, str) or not _VARIABLE.fullmatch(name) for name in names
@@ -274,6 +280,7 @@ def _job(job_id: str, raw: Any, file: str) -> JobSpec:
         group=_text(raw, "group", None, where),
         enabled=enabled,
         pass_env=tuple(names),
+        uses_ai=uses_ai,
         schedules=schedules,
         file=file,
     )

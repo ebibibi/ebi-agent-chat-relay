@@ -407,7 +407,6 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_SCHEDULED_THREAD_MARKER` | 有定时任务等待向线程发布时添加的前缀（触发、禁用或删除任务时移除）。空字符串禁用 | `⏰` |
 | `CCDB_JOBS_DIR` | 存放定义[私有任务](../../private-jobs.md)的 `*.toml` 文件的文件夹 | 中继数据库旁的 `jobs.d` |
 | `CCDB_JOBS_HOST` | 由谁运行私有任务：`console`；若由 `ccdb jobs serve` 运行则为 `process`。参见[长时间任务](../../private-jobs.md#long-jobs-run-them-outside-the-console) | Console，直到 `ccdb jobs serve` 运行过一次私有任务 |
-| `CCDB_AUTOMATION_JOBS_URL` | 外部调度器任务 JSON 列表的地址，显示在 Schedules 界面上。参见[格式](../../schedules.md#show-the-jobs-of-your-own-scheduler) | （可选） |
 | `CCDB_WAIT_CWD_ROOTS` | 等待探针的 `cwd` 必须位于这些目录下（用 `os.pathsep` 分隔，经 `realpath` 解析后检查） | 中继用户主目录 |
 | `THREAD_INBOX_ENABLED` | 启用持久线程收件箱（将会话分类为 `waiting`/`done`/`ambiguous`，通过 `claude -p` 执行，显示在线程仪表板） | `false` |
 | `THREAD_AUTO_RENAME` | 为新的 Discord 线程和通过 Console 快速记录创建的对话建议简短标题，仅使用 Console 的模式也支持。收到三条人工回复且经过 15 分钟后，后台 Claude CLI 调用可重新考虑标题。明确指定的标题和现有标签始终受到保护。参见[自动生成对话标题](reference.md#自动生成对话标题)。 | `false` |

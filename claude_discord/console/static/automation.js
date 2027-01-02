@@ -1,5 +1,5 @@
 // Which AI each automation job runs on (ADR-0027). Opened from 🗓 Schedules (schedules.js):
-// every job the scheduler lists, with "use the default", "follow the master" (the AI you use
+// every private job that uses an AI, with "use the default", "follow the master" (the AI you use
 // interactively), or a fixed backend with an optional model and effort, plus the AI its last
 // run actually got. Saving replaces the whole policy; the server refuses it if any row is
 // invalid and names the row. Loaded before app.js.
@@ -10,25 +10,25 @@ window.ConsoleAutomation = (() => {
   const INHERIT = "", MASTER = "master";
   const ja = () => document.documentElement.lang === "ja";
   const L = () => ja() ? {
-    nav: "⚙️ 自動化", title: "自動化ジョブのAI",
-    lead: "外部連携ジョブごとに使うAIを選びます。会話で使う既定AIとは別です。次の実行から効きます（元に戻せます）。",
-    unsaved: "まだ保存していません。いまは scheduler 側の控えファイルの設定で動いています。保存するとこちらが正本になります。",
+    nav: "⚙️ 自動化", title: "ジョブが使うAI",
+    lead: "AIを使う専用ジョブごとに、どのAIを使うかを選びます。会話で使う既定AIとは別です。次の実行から効きます（元に戻せます）。",
+    unsaved: "まだ保存していません。保存するまで、どのジョブも会話の既定AIで動きます。",
     master: "マスター（会話の既定）", def: "指定のないジョブ", inherit: "既定に従う", follow: "マスターに従う",
     model: "モデル（空＝そのAIの既定）", effort: "effort", last: "前回", never: "まだ記録なし",
-    off: "停止中", gone: "scheduler に無い", save: "保存", saved: "保存しました", filter: "絞り込み",
-    jobsError: "scheduler のジョブ一覧を読めませんでした。方針に書いてあるジョブだけ表示しています。",
+    off: "停止中", gone: "このジョブはもうありません", save: "保存", saved: "保存しました", filter: "絞り込み",
+    jobsError: "専用ジョブを読めませんでした。AIを選んであるジョブだけ表示しています。",
     close: "閉じる", job: "ジョブ", ai: "使うAI",
-    direct: "未対応：スクリプトがAIを直接呼んでいるので、この設定はまだ効きません",
+    unmarked: "ジョブのファイルに uses_ai = true がありません。AIを使わないジョブなら、この設定は効きません",
   } : {
-    nav: "⚙️ Automation", title: "AI for automation jobs",
-    lead: "Choose the AI for external jobs, separately from the default you chat with. Applies from the next run (reversible).",
-    unsaved: "Not saved yet: jobs currently follow the scheduler's fallback file. Saving makes this the source of truth.",
+    nav: "⚙️ Automation", title: "AI of your jobs",
+    lead: "Choose the AI of each private job that uses one, separately from the default you chat with. Applies from the next run (reversible).",
+    unsaved: "Not saved yet: until you save, every job uses your chat default.",
     master: "Master (your chat default)", def: "Jobs without their own choice", inherit: "Use the default", follow: "Follow the master",
     model: "Model (empty = that AI's default)", effort: "effort", last: "Last run", never: "no run recorded yet",
-    off: "disabled", gone: "not in the scheduler", save: "Save", saved: "Saved", filter: "Filter",
-    jobsError: "Could not read the scheduler's job list; showing only the jobs named in the policy.",
+    off: "disabled", gone: "this job no longer exists", save: "Save", saved: "Saved", filter: "Filter",
+    jobsError: "The private jobs could not be read; showing only the jobs with a choice of their own.",
     close: "Close", job: "Job", ai: "AI",
-    direct: "Not applied yet: the job's script calls an AI directly, so this choice has no effect",
+    unmarked: "The job's file does not say uses_ai = true. If the job uses no AI, this choice has no effect",
   };
 
   const summary = (ai) => ai ? [LABELS[ai.backend] || ai.backend, ai.model, ai.effort].filter(Boolean).join(" · ") : "";
@@ -202,18 +202,15 @@ window.ConsoleAutomation = (() => {
     const defaultPicker = picker(data.default || { mode: MASTER }, data.backends, { allowInherit: false });
     const rows = data.jobs.map((job) => {
       const p = picker(job.entry, data.backends, { allowInherit: true });
-      const badges = [job.group, job.enabled === false ? t.off : null, job.enabled === null ? t.gone : null,
-        ...(job.schedules || [])].filter(Boolean).join(" · ");
-      // Every route the scheduler reported is "direct": the policy cannot reach this job yet.
-      const direct = Array.isArray(job.ai_routes) && job.ai_routes.length > 0 && job.ai_routes.every((r) => r === "direct");
-      // The relay's own record (a spawn with job_id) first; else what the scheduler logged.
+      const badges = [job.group, job.enabled === false ? t.off : null, job.enabled === null && !data.jobs_error ? t.gone : null,
+        ...job.schedules.map(window.ConsoleScheduleCommands.line)].filter(Boolean).join(" · ");
+      // The relay's own record of the job's last spawn with its job_id.
       const last = job.last_run ? `${t.last}: ${summary(job.last_run)}${job.last_run.mode === MASTER ? ` (${t.follow})` : ""} · ${when(job.last_run.at)}`
-        : job.scheduler_last_ai ? `${t.last}: ${job.scheduler_last_ai}${job.scheduler_last_run_at ? ` · ${when(job.scheduler_last_run_at)}` : ""}`
         : `${t.last}: ${t.never}`;
       const tr = h("tr", { "data-text": `${job.id} ${job.name}`.toLowerCase() },
         h("td", {}, h("div", { text: job.name }), h("div", { class: "dim", text: [job.id, badges].filter(Boolean).join(" · ") })),
         h("td", {}, p.el, h("div", { class: "dim", text: job.entry ? last : `→ ${describe(job.effective, data.master)} · ${last}` }),
-          direct ? h("div", { class: "auto-warn", text: `⚠️ ${t.direct}` }) : null));
+          job.unmarked ? h("div", { class: "auto-warn", text: `⚠️ ${t.unmarked}` }) : null));
       return { id: job.id, tr, value: p.value };
     });
     const search = h("input", { type: "search", class: "auto-filter", placeholder: t.filter, oninput: () => {
@@ -238,8 +235,8 @@ window.ConsoleAutomation = (() => {
       h("div", { class: "auto-default" }, h("strong", { text: `${t.def}: ` }), defaultPicker.el),
       rows.length ? search : null,
       !rows.length && !data.jobs_error ? h("p", { text: words(
-        "No external jobs listed. External integration is optional. You can still set a default AI for future jobs.",
-        "外部ジョブはありません。外部連携は任意です。今後の外部ジョブ用に既定のAIを設定できます。") }) : null,
+        "No private job uses an AI yet. Put uses_ai = true in the file of a job that does, and it appears here.",
+        "AIを使う専用ジョブはまだありません。ジョブのファイルに uses_ai = true と書くと、ここに並びます。") }) : null,
       rows.length ? h("div", { class: "auto-scroll" }, h("table", { class: "auto-table" },
         h("thead", {}, h("tr", {}, h("th", { text: t.job }), h("th", { text: t.ai }))),
         h("tbody", {}, rows.map((r) => r.tr)))) : null,

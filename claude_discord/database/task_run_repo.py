@@ -5,8 +5,8 @@ off by a restart is still on record. The task's name is copied into the row: the
 stays readable after the task is renamed or deleted.
 
 An acknowledgement belongs to a schedule, not to a run. It names the run it covers, so a
-newer failure needs attention again. The same table serves the Console's routines and an
-external scheduler's jobs, whose runs are not stored here.
+newer failure needs attention again. The same table serves the Console's routines and private
+jobs, whose runs are not stored here.
 """
 
 from __future__ import annotations

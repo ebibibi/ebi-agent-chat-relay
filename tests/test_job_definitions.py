@@ -26,6 +26,7 @@ concurrency_group = "reports"
 group = "Reports"
 enabled = false
 pass_env = ["REPORT_WEBHOOK"]
+uses_ai = true
 
 [[jobs.nightly_report.schedules]]
 id = "nightly"
@@ -82,6 +83,7 @@ def test_every_setting():
     assert (often.id, often.every_minutes) == ("schedule-2", 10)
     assert (nightly.max_delay_minutes, often.max_delay_minutes) == (60, None)
     assert (spec.enabled, spec.pass_env) == (False, ("REPORT_WEBHOOK",))
+    assert spec.uses_ai
     assert "report.sh" not in repr(spec)
 
 
@@ -105,6 +107,7 @@ def test_every_setting():
         (job("x", "notify_on = 'never'"), "notify_on"),
         (job("x", "enabled = 1"), "enabled"),
         (job("x", "pass_env = 'NAME'"), "pass_env"),
+        (job("x", "uses_ai = 'claude'"), "uses_ai"),
         (job("x", "pass_env = ['NAME=echo hello']"), "without values"),
         (job("x", "[[jobs.x.schedules]]\ntime='09:00'\nmax_delay_minutes=0"), "max_delay"),
         (job("x", "name = ''"), "name must be text"),

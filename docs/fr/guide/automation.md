@@ -4,7 +4,7 @@
 
 ## Planifications intégrées dans la Console
 
-Ouvrez **🗓 Schedules → ⚙️ AI for external jobs, and check details** ; les planifications intégrées se trouvent en haut. Un administrateur enregistre des tâches de confiance au démarrage. Aucun planificateur externe ni Workspace n’est nécessaire. Vous ne pouvez saisir ici ni commande ni chemin. Les paramètres d’IA sous la liste s’appliquent séparément aux tâches externes.
+Ouvrez **🗓 Schedules → ⚙️ AI of your jobs, and check details** ; les planifications intégrées se trouvent en haut. Un administrateur enregistre des tâches de confiance au démarrage. Workspace n’est pas nécessaire. Vous ne pouvez saisir ici ni commande ni chemin. Les paramètres d’IA sous la liste s’appliquent à vos [tâches privées](../../private-jobs.md#jobs-that-use-an-ai).
 
 Chaque Console comprend la **Goal consistency check**. Elle recherche du travail en cours sur des objectifs atteints et des enregistrements contradictoires, sans IA et sans rien modifier. Elle démarre en pause : choisissez **Run once** pour l’essayer, puis **Enable** pour l’exécuter toutes les 24 heures.
 

@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from claude_discord import automation_routes
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.push import PushNotifier
 from claude_discord.console.server import ConsoleServer
@@ -48,7 +47,7 @@ command = ["bash", "-c", "echo begun; sleep 300"]
 
 @pytest.fixture
 async def console(tmp_path, monkeypatch):
-    for name in (automation_routes.JOBS_URL_ENV, "CCDB_JOBS_DIR", "CCDB_JOBS_HOST"):
+    for name in ("CCDB_JOBS_DIR", "CCDB_JOBS_HOST"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("EBI_WORKSPACE_NOTES_FOLDER", "")
     folder = tmp_path / "jobs.d"

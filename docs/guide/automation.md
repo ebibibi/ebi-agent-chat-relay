@@ -4,7 +4,7 @@
 
 ## Built-in schedules in Console
 
-Open **🗓 Schedules → ⚙️ AI for external jobs, and check details**; the built-in schedules are at the top. An administrator registers trusted jobs at startup. No external scheduler or Workspace is required. You cannot enter a command or path here. The AI settings below the list apply separately to external jobs.
+Open **🗓 Schedules → ⚙️ AI of your jobs, and check details**; the built-in schedules are at the top. An administrator registers trusted jobs at startup. No Workspace is required. You cannot enter a command or path here. The AI settings below the list apply to your [private jobs](../private-jobs.md#jobs-that-use-an-ai).
 
 Every Console includes the **Goal consistency check**. It looks for open work on achieved goals and for records that disagree, without AI and without editing anything. It starts paused: choose **Run once** to try it, then **Enable** to run it every 24 hours.
 

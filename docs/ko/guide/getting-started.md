@@ -407,7 +407,6 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_SCHEDULED_THREAD_MARKER` | 예약 작업이 스레드에 게시하기를 기다리는 동안 붙이는 접두사(실행, 비활성화 또는 삭제 시 제거). 빈 문자열로 끔 | `⏰` |
 | `CCDB_JOBS_DIR` | [비공개 작업](../../private-jobs.md)을 정의하는 `*.toml` 파일이 있는 폴더 | 릴레이 데이터베이스 옆의 `jobs.d` |
 | `CCDB_JOBS_HOST` | 비공개 작업을 실행하는 주체: `console`, 또는 `ccdb jobs serve`가 실행하면 `process`. [긴 작업](../../private-jobs.md#long-jobs-run-them-outside-the-console) 참조 | `ccdb jobs serve`가 한 번 실행하기 전까지는 Console |
-| `CCDB_AUTOMATION_JOBS_URL` | Schedules 화면에 표시할 외부 스케줄러 작업의 JSON 목록 주소. [형식](../../schedules.md#show-the-jobs-of-your-own-scheduler) 참조 | (선택 사항) |
 | `CCDB_WAIT_CWD_ROOTS` | 대기 검사의 `cwd`가 속해야 할 디렉터리(`os.pathsep`로 구분, `realpath` 후 확인) | 릴레이 사용자 홈 |
 | `THREAD_INBOX_ENABLED` | 영구 스레드 받은편지함 활성화(`claude -p`로 세션을 `waiting`/`done`/`ambiguous`으로 분류, 스레드 대시보드에 표시) | `false` |
 | `THREAD_AUTO_RENAME` | 새 Discord 스레드와 Console 빠른 등록으로 만든 대화에 짧은 제목을 제안합니다(Console 전용 모드 포함). 사람의 답장이 세 개 이상이고 15분이 지나면 백그라운드 Claude CLI 호출로 제목을 다시 검토할 수 있습니다. 명시적으로 지정한 제목과 기존 라벨은 계속 보호됩니다. [대화 제목 자동 지정](reference.md#대화-제목-자동-지정)을 참조하세요. | `false` |

@@ -411,7 +411,6 @@ for idle deadlines, attachment retries, credentials and startup rollback.
 | `CCDB_SCHEDULED_THREAD_MARKER` | Marker prepended to a thread while a scheduled task is waiting to post into it (removed when it fires, or the task is disabled or deleted). Set to an empty string to disable | `⏰` |
 | `CCDB_JOBS_DIR` | Folder of the `*.toml` files that define your [private jobs](../private-jobs.md) | `jobs.d` beside the relay's database |
 | `CCDB_JOBS_HOST` | What runs private jobs: `console`, or `process` when `ccdb jobs serve` does. See [Long jobs](../private-jobs.md#long-jobs-run-them-outside-the-console) | the Console, until `ccdb jobs serve` has run them once |
-| `CCDB_AUTOMATION_JOBS_URL` | Address of a JSON list of an external scheduler's jobs, shown on the Schedules screen. See [the format](../schedules.md#show-the-jobs-of-your-own-scheduler) | (optional) |
 | `CCDB_WAIT_CWD_ROOTS` | Directories a wait probe's `cwd` must sit under (`os.pathsep`-separated, checked after `realpath`) | relay user's home |
 | `THREAD_INBOX_ENABLED` | Enable the persistent thread inbox (classifies sessions as `waiting`/`done`/`ambiguous` via `claude -p`; shown in thread dashboard) | `false` |
 | `THREAD_AUTO_RENAME` | Suggest short titles for new Discord threads and Console captures, including Console-only mode. A background Claude CLI call can reconsider the title after three human replies and 15 minutes. Explicit titles and existing labels stay protected. See [automatic titles](reference.md#automatic-conversation-titles). | `false` |

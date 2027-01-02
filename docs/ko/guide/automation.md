@@ -4,7 +4,7 @@
 
 ## Console의 기본 제공 일정
 
-**🗓 Schedules → ⚙️ AI for external jobs, and check details**를 엽니다. 기본 제공 일정은 맨 위에 있습니다. 관리자가 시작 시 신뢰할 수 있는 작업을 등록합니다. 외부 스케줄러나 Workspace는 필요하지 않습니다. 여기에서는 명령이나 경로를 입력할 수 없습니다. 목록 아래의 AI 설정은 외부 작업에 따로 적용됩니다.
+**🗓 Schedules → ⚙️ AI of your jobs, and check details**를 엽니다. 기본 제공 일정은 맨 위에 있습니다. 관리자가 시작 시 신뢰할 수 있는 작업을 등록합니다. Workspace는 필요하지 않습니다. 여기에서는 명령이나 경로를 입력할 수 없습니다. 목록 아래의 AI 설정은 [전용 작업](../../private-jobs.md#jobs-that-use-an-ai)에 적용됩니다.
 
 모든 Console에는 **Goal consistency check**가 들어 있습니다. AI를 사용하지 않고 아무것도 편집하지 않으면서 달성한 목표에 남은 작업과 서로 맞지 않는 기록을 찾습니다. 처음에는 일시 정지 상태입니다. **Run once**로 시험해 본 뒤 **Enable**을 선택하면 24시간마다 실행됩니다.
 

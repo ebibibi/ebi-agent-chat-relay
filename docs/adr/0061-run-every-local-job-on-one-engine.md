@@ -7,6 +7,7 @@ status: accepted
 date: 2027-01-01
 decided_by: human
 scope: repository
+amended_by: [ADR-0062]
 extends: [ADR-0014, ADR-0057]
 amends: [ADR-0027, ADR-0049]
 ---

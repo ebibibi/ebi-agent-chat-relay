@@ -123,11 +123,11 @@ test('failures are counted in the menu until they are checked', async (t) => {
 });
 
 for (const [lang, width, words] of [
-  ['en', 1280, { all: 'All', ai: 'AI schedules', jobs: 'External jobs', bad: 'Failures only', history: 'Results: Nightly export' }],
-  ['ja', 390, { all: 'すべて', ai: 'AIの予定', jobs: '外部ジョブ', bad: '失敗だけ', history: '結果を見る: Nightly export' }],
-]) test(`results can be narrowed to the AI's own or to external jobs (${lang} ${width})`, async (t) => {
-  const good = ran('task:1', 'Digest', 'success'), bad = ran('task:1', 'Digest', 'failed'), other = ran('job:nightly', 'Nightly export', 'success');
-  const job = { ...task('nightly', 'Nightly export'), key: 'job:nightly', source: 'job', rule: { type: 'external', text: [] }, last_run: other };
+  ['en', 1280, { all: 'All', ai: 'AI schedules', jobs: 'Private jobs', bad: 'Failures only', history: 'Results: Nightly export' }],
+  ['ja', 390, { all: 'すべて', ai: 'AIの予定', jobs: '専用ジョブ', bad: '失敗だけ', history: '結果を見る: Nightly export' }],
+]) test(`results can be narrowed to the AI's own or to private jobs (${lang} ${width})`, async (t) => {
+  const good = ran('task:1', 'Digest', 'success'), bad = ran('task:1', 'Digest', 'failed'), other = ran('command:nightly', 'Nightly export', 'success');
+  const job = { ...task('nightly', 'Nightly export'), key: 'command:nightly', source: 'command', schedules: ['04:00'], rule: { type: 'daily', time: '04:00' }, last_run: other };
   const { page, screen } = await open(t, { lang, width, schedules: [task(1, 'Digest'), job], runs: [other, good, bad] });
   const chip = (name) => screen.locator('.sch-filter').getByRole('button', { name, exact: true });
   const shows = (n) => page.waitForFunction((want) => document.querySelectorAll('.sch-results .sch-row').length === want, n);
@@ -154,7 +154,7 @@ for (const [lang, width, words] of [
   assert.equal(await screen.locator('.sch-only').count(), 0);
 });
 
-test('without external jobs there is no kind to choose', async (t) => {
+test('without private jobs there is no kind to choose', async (t) => {
   const { screen } = await open(t, { schedules: [task(1, 'Digest')], runs: [ran('task:1', 'Digest', 'success')] });
   await screen.locator('.sch-results .sch-row').waitFor();
   assert.deepEqual(await screen.locator('.sch-filter .chip').allTextContents(), ['All', 'Failures only']);
@@ -234,28 +234,24 @@ for (const [title, name] of [
   assert.equal(await form.locator('input[type=text]').first().inputValue(), name);
 });
 
-test('one-time work and other timers are kept apart, and nothing unknown looks fine', async (t) => {
-  const job = { ...task('nightly', 'Nightly export'), key: 'job:nightly', source: 'job', rule: { type: 'external', text: [] }, next_run_at: null };
+test('one-time work and other timers are kept apart', async (t) => {
   const check = { ...task('goal-check', 'Goal consistency check'), key: 'routine:goal-check', source: 'routine', state: 'paused',
     rule: { type: 'hours', hours: 24 }, next_run_at: null };
   const over = task(9, 'wakeup-thread-501', { once: true, state: 'finished', item_id: 't501', rule: { type: 'once', at: RAN }, next_run_at: null });
-  const { screen } = await open(t, { schedules: [task(1, 'Daily'), over, job, check] }); // registered by an administrator
+  const { screen } = await open(t, { schedules: [task(1, 'Daily'), over, check] }); // registered by an administrator
   const group = (name) => screen.locator('details', { has: screen.page().getByRole('heading', { name, exact: false }) });
   assert.equal(await group('Repeating (1)').locator('.sch-row').count(), 1);
   assert.equal(await group('Finished one-time work (1)').getAttribute('open'), null);
   assert.match(await group('Finished one-time work (1)').textContent(), /Continues “Morning digest”/);
-  const row = group('Jobs of the external scheduler').locator('.sch-row');
-  assert.match(await row.textContent(), /Timed by its own scheduler.*Next run unknown.*Last run unknown/);
-  assert.equal(await row.getByRole('button').count(), 0);
   assert.equal(await group('Added by the administrator').getAttribute('open'), null);
 });
 
 test('what runs next is not hidden by a job that runs every few minutes', async (t) => {
   const at = (minutes) => new Date(Date.parse(RAN) + minutes * 6e4).toISOString();
-  const job = (id, last, next) => ({ ...task(id, id), key: `job:${id}`, source: 'job', rule: { type: 'external', text: [] }, last_run_at: at(last), next_run_at: at(next) });
+  const job = (id, last, next) => ({ ...task(id, id), key: `command:${id}`, source: 'command', schedules: ['04:00'], rule: { type: 'daily', time: '04:00' }, last_run_at: at(last), next_run_at: at(next) });
   const polls = ['poll-1', 'poll-2', 'poll-3'].map((id, n) => job(id, 0, 5 + n));
   const { screen } = await open(t, { schedules: [...polls, job('nightly', -1000, 440), job('morning', -900, 540)] });
-  // No AI task yet: the templates are there, and so is what the other scheduler runs next.
+  // No AI task yet: the templates are there, and so is what the private jobs run next.
   await screen.locator('.sch-template').first().waitFor();
   assert.deepEqual(await screen.locator('.sch-next li span').allTextContents(), ['poll-1', 'nightly', 'morning']);
 });

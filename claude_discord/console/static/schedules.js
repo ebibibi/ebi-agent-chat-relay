@@ -1,6 +1,6 @@
 // 🗓 Schedules (#2751): everything that runs by itself. What needs a look, what runs next, every
-// schedule, and the results of all of them, newest first. AI tasks, built-in routines, private
-// jobs and an external scheduler's jobs come from /schedules in one shape, so nobody has to know
+// schedule, and the results of all of them, newest first. AI tasks, built-in routines and private
+// jobs come from /schedules in one shape, so nobody has to know
 // which is which. The form is scheduleform.js, private jobs are schedulecommands.js. Loaded before app.js, which asks nav(), title(), active()
 // and paint(). Times are shown in the relay's time zone: that is the clock schedules follow.
 "use strict";
@@ -12,27 +12,27 @@ window.ConsoleSchedules = (() => {
   const ALWAYS_ON = "https://github.com/ebibibi/ebi-agent-chat-relay/blob/main/docs/always-on.md";
   const ja = () => document.documentElement.lang === "ja";
   const JA = {
-    title: "🗓 定期実行", create: "＋ 新しい予定", ai: "⚙️ 外部ジョブのAIと、点検の詳しい設定", down: "↓ 実行の結果", loading: "読み込み中…",
+    title: "🗓 定期実行", create: "＋ 新しい予定", ai: "⚙️ ジョブが使うAIと、点検の詳しい設定", down: "↓ 実行の結果", loading: "読み込み中…",
     failed_load: "予定を読み込めませんでした。", retry: "再読み込み",
     unavailable: "この環境ではスケジューラが動いていないため、予定を作れません。",
     zone: (z) => `時刻は、Consoleが動いているコンピューターの時間（${z}）です。`,
     attention: (n) => `確認が必要な失敗 ${n}件`, checked: "確認した", again: "もう一度実行", open: "会話を開く",
     next: "次に動くもの", nothing_next: "これから動く予定はありません。",
     repeating: "くり返しの予定", once: "1回だけの予定", finished: (n) => `終わった1回だけの予定（${n}件）`,
-    routines: "管理者が追加した処理（AIを使いません）", jobs: "外部スケジューラのジョブ（見るだけ）",
-    results: "実行の結果", all: "すべて", only_ai: "AIの予定", only_jobs: "外部ジョブ", only_commands: "専用ジョブ", rest: (n) => `残り${n}件も表示`, only_failed: "失敗だけ", only_one: (n) => `「${n}」だけ表示中`, show_all: "すべて表示",
+    routines: "管理者が追加した処理（AIを使いません）",
+    results: "実行の結果", all: "すべて", only_ai: "AIの予定", only_commands: "専用ジョブ", rest: (n) => `残り${n}件も表示`, only_failed: "失敗だけ", only_one: (n) => `「${n}」だけ表示中`, show_all: "すべて表示",
     no_results: "まだ結果はありません。予定が動くと、ここに並びます。", no_failures: "失敗はありません。", more: "もっと見る",
     welcome: "決まった時刻に、AIへ仕事を頼めます", lead: "結果は会話として残るので、読んで続きを頼めます。ひな形を選ぶと、内容を直してから作れます。会話の中で「毎朝9時にやって」と頼んでも作れます。",
     run: "今すぐ1回", pause: "停止", resume: "再開", edit: "編集", history: "結果を見る", new_date: "日時を選び直す",
-    paused: "停止中", running: "実行中", next_at: (t) => `次回 ${t}`, last: "前回", never: "まだ実行なし", unknown_next: "次回は不明", unknown_last: "前回は不明",
+    paused: "停止中", running: "実行中", next_at: (t) => `次回 ${t}`, last: "前回", never: "まだ実行なし", unknown_next: "次回は不明",
     started: "実行を始めました", saved: "保存しました", removed: "削除しました", manual: "手動", startup: "起動時", attempt: (n) => `試行${n}回目`,
     continues: (t) => `「${t}」の続き`, conversation: "会話", took: (d) => `所要 ${d}`,
     daily: (t) => `毎日 ${t}`, weekdays: (t) => `平日 ${t}`, weekly: (d, t) => `毎週 ${d} ${t}`, hours: (n) => `${n}時間ごと`,
-    minutes: (n) => `${n}分ごと`, seconds: (n) => `${n}秒ごと`, days_at: (n, t) => `${n}日ごと ${t}`, once_at: (t) => `1回だけ ${t}`, choose: "日時を選ぶ", by_job: "予定は外部で管理",
+    minutes: (n) => `${n}分ごと`, seconds: (n) => `${n}秒ごと`, days_at: (n, t) => `${n}日ごと ${t}`, once_at: (t) => `1回だけ ${t}`, choose: "日時を選ぶ",
     today: "今日", tomorrow: "明日", yesterday: "昨日", days: { mon: "月", tue: "火", wed: "水", thu: "木", fri: "金", sat: "土", sun: "日" }, day_sep: "・",
     s: { running: "実行中", success: "完了", waiting: "返事待ち", failed: "失敗", cancelled: "取り消し", interrupted: "中断", timeout: "時間切れ", pending: "要確認", skipped: "見送り", unknown: "結果不明" },
     interrupted: "Consoleの再起動などで途中で止まりました。", pending: "目標画面や記録を確認してください。",
-    problems: { "The external scheduler's job list could not be read.": "外部スケジューラのジョブ一覧を読めませんでした。",
+    problems: {
       "Another Console process runs the built-in routines.": "内蔵の点検は、別のConsoleが動かしています。",
       "The built-in routines could not be read.": "内蔵の点検を読めませんでした。",
       "The private jobs could not be read.": "専用ジョブを読めませんでした。" },
@@ -62,23 +62,23 @@ window.ConsoleSchedules = (() => {
     make: "🗓 定期実行にする",
   };
   const EN = {
-    title: "🗓 Schedules", create: "+ New schedule", ai: "⚙️ AI for external jobs, and check details", down: "↓ Results", loading: "Loading…",
+    title: "🗓 Schedules", create: "+ New schedule", ai: "⚙️ AI of your jobs, and check details", down: "↓ Results", loading: "Loading…",
     failed_load: "Schedules could not be loaded.", retry: "Try again",
     unavailable: "The scheduler is not running here, so schedules cannot be created.",
     zone: (z) => `Times are those of the computer the Console runs on (${z}).`,
     attention: (n) => n === 1 ? "1 failure to check" : `${n} failures to check`, checked: "Checked", again: "Run again", open: "Open conversation",
     next: "Next", nothing_next: "Nothing is due to run.",
     repeating: "Repeating", once: "One time", finished: (n) => `Finished one-time work (${n})`,
-    routines: "Added by the administrator (no AI)", jobs: "Jobs of the external scheduler (read only)",
-    results: "Results", all: "All", only_ai: "AI schedules", only_jobs: "External jobs", only_commands: "Private jobs", rest: (n) => `Show ${n} more`, only_failed: "Failures only", only_one: (n) => `Only “${n}”`, show_all: "Show all",
+    routines: "Added by the administrator (no AI)",
+    results: "Results", all: "All", only_ai: "AI schedules", only_commands: "Private jobs", rest: (n) => `Show ${n} more`, only_failed: "Failures only", only_one: (n) => `Only “${n}”`, show_all: "Show all",
     no_results: "No results yet. They appear here once a schedule has run.", no_failures: "No failures.", more: "Show more",
     welcome: "Give the AI work at set times", lead: "Each result is a conversation: read it and ask for more. Pick a template and change it before you create it. You can also ask in any conversation: “do this every morning at 9”.",
     run: "Run once now", pause: "Pause", resume: "Resume", edit: "Edit", history: "Results", new_date: "Choose a new date",
-    paused: "Paused", running: "Running", next_at: (t) => `Next ${t}`, last: "Last", never: "Not run yet", unknown_next: "Next run unknown", unknown_last: "Last run unknown",
+    paused: "Paused", running: "Running", next_at: (t) => `Next ${t}`, last: "Last", never: "Not run yet", unknown_next: "Next run unknown",
     started: "Started", saved: "Saved", removed: "Deleted", manual: "by hand", startup: "at engine start", attempt: (n) => `attempt ${n}`,
     continues: (t) => `Continues “${t}”`, conversation: "conversation", took: (d) => `took ${d}`,
     daily: (t) => `Every day at ${t}`, weekdays: (t) => `Weekdays at ${t}`, weekly: (d, t) => `Every ${d} at ${t}`, hours: (n) => n === 1 ? "Every hour" : `Every ${n} hours`,
-    minutes: (n) => `Every ${n} min`, seconds: (n) => `Every ${n} s`, days_at: (n, t) => `Every ${n} days at ${t}`, once_at: (t) => `Once, ${t}`, choose: "you choose when", by_job: "Timed by its own scheduler",
+    minutes: (n) => `Every ${n} min`, seconds: (n) => `Every ${n} s`, days_at: (n, t) => `Every ${n} days at ${t}`, once_at: (t) => `Once, ${t}`, choose: "you choose when",
     today: "today", tomorrow: "tomorrow", yesterday: "yesterday", days: { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" }, day_sep: ", ",
     s: { running: "Running", success: "Finished", waiting: "Waiting for you", failed: "Failed", cancelled: "Cancelled", interrupted: "Cut off", timeout: "Timed out", pending: "Needs a look", skipped: "Skipped", unknown: "Result unknown" },
     interrupted: "A restart or crash stopped it partway.", pending: "Check Goals or the records.",
@@ -145,7 +145,7 @@ window.ConsoleSchedules = (() => {
     if (r.type === "weekly") return t.weekly(r.weekdays.map((d) => t.days[d]).join(t.day_sep), r.time);
     if (r.type === "hours") return t.hours(r.hours);
     if (r.type === "once") return t.once_at(r.at ? when(r.at) : t.choose);
-    if (r.type === "external") return r.text.length ? r.text.join(", ") : t.by_job;
+    if (r.type === "external") return r.text.join(", ");
     if (r.time) return r.seconds % 86400 ? t.minutes(Math.round(r.seconds / 60)) : t.days_at(r.seconds / 86400, r.time);
     return r.seconds % 60 ? t.seconds(r.seconds) : t.minutes(r.seconds / 60);
   }
@@ -286,8 +286,7 @@ window.ConsoleSchedules = (() => {
           h("div", { class: "sch-line" }, statusChip(row.last_run.status), " ", stamp(row.last_run.started_at)),
           reason(row.last_run) ? h("p", { class: "sch-error", text: reason(row.last_run) }) : null),
         h("div", { class: "sch-actions" }, openButton(`a-open-${row.key}`, row.last_run), logButton(`a-log-${row.key}`, row.last_run),
-          row.source === "job" ? null
-            : button(`a-run-${row.key}`, L().again, () => runNow(row.key), { wait: row.running || row.waiting || busy.has(row.key) }),
+          button(`a-run-${row.key}`, L().again, () => runNow(row.key), { wait: row.running || row.waiting || busy.has(row.key) }),
           button(`a-ok-${row.key}`, L().checked, () => act(row.key, "/schedules/ack",
             { method: "POST", body: { schedule: row.key, ref: row.last_run.ref } })))))),
       few ? button("a-rest", L().rest(bad.length - shown.length), () => { allBad = true; paint(); }) : null);
@@ -309,7 +308,7 @@ window.ConsoleSchedules = (() => {
   function lastLine(row) {
     const run = row.last_run;
     if (!run) return h("span", { class: "dim" }, row.last_run_at ? [`${L().last} `, stamp(row.last_run_at), ` · ${L().s.unknown}`]
-      : row.source === "job" ? L().unknown_last : L().never);
+      : L().never);
     return h("span", {}, `${L().last} `, statusChip(run.status), " ", stamp(run.started_at));
   }
   // What a job that needs Ebi Workspace is waiting for. An offer, never a warning: without the
@@ -346,7 +345,7 @@ window.ConsoleSchedules = (() => {
       : row.next_run_at ? t.next_at(when(row.next_run_at)) : row.state !== "active" ? "" : !command ? t.unknown_next : row.schedules?.length ? c.no_next : "";
     const over = row.state === "finished";
     const can = usable(row), offer = Boolean(row.provider) && row.state !== "active";
-    const actions = row.source === "job" || (!can && offer) ? [] : [
+    const actions = !can && offer ? [] : [
       command && row.running ? button(`stop-${row.key}`, c.stop, () => stop(row), labelled(c.stop))
         : !can || (offer && !row.last_run) || (command && !commands.ready(data.command_engine)) ? null : button(`run-${row.key}`, t.run, () => runNow(row.key), { ...labelled(t.run), wait: off || row.running || row.waiting }),
       over ? null : row.state === "active" ? button(`off-${row.key}`, command ? c.pause : t.pause, () => enable(row, false), labelled(command ? c.pause : t.pause))
@@ -369,12 +368,11 @@ window.ConsoleSchedules = (() => {
   function schedulesPart(rows) {
     const t = L(), of = (source, test = () => true) => rows.filter((row) => row.source === source && test(row));
     const repeating = of("task", (row) => !row.once), once = of("task", (row) => row.once && row.state !== "finished");
-    const over = of("task", (row) => row.state === "finished"), standard = of("routine", (row) => row.standard), routines = of("routine", (row) => !row.standard), jobs = of("job");
+    const over = of("task", (row) => row.state === "finished"), standard = of("routine", (row) => row.standard), routines = of("routine", (row) => !row.standard);
     return h("section", { class: "sch-part sch-schedules", "aria-label": t.title },
       group("repeating", `${t.repeating} (${repeating.length})`, repeating, true),
       group("once", `${t.once} (${once.length})`, once, once.length <= FOLD_OVER),
       commands.part(of("command"), data.command_engine, { row: scheduleRow, fold }),
-      group("jobs", `${t.jobs} (${jobs.length})`, jobs, jobs.length <= FOLD_OVER),
       group("standard", `${t.standard} (${standard.length})`, standard, true),
       group("routines", `${t.routines} (${routines.length})`, routines, routines.some((row) => row.state === "active" || row.last_run)),
       group("finished", t.finished(data.finished_total), over, false));
@@ -394,11 +392,10 @@ window.ConsoleSchedules = (() => {
     const t = L(), chip = (k, text, on, change) => h("button", { type: "button", class: `chip${on ? " on" : ""}`, "data-k": k,
       "aria-pressed": on ? "true" : "false", text, onclick: () => filter(change) });
     const chosen = only && refOf(rows, only);
-    // Frequent external jobs bury the AI's answers. Without such jobs there is nothing to tell apart.
+    // Frequent private jobs bury the AI's answers. Without such jobs there is nothing to tell apart.
     const kindChip = (k, text, source) => chip(k, text, kind === source, { kind: kind === source ? "" : source, only: "" });
     const has = (source) => rows.some((row) => row.source === source);
-    const kinds = has("job") || has("command") ? [kindChip("f-ai", t.only_ai, "task"), has("command") ? kindChip("f-commands", t.only_commands, "command") : null,
-      has("job") ? kindChip("f-jobs", t.only_jobs, "job") : null] : [];
+    const kinds = has("command") ? [kindChip("f-ai", t.only_ai, "task"), kindChip("f-commands", t.only_commands, "command")] : [];
     return h("section", { class: "sch-part sch-results", "aria-labelledby": "sch-h-results" }, h("h2", { id: "sch-h-results", text: t.results }),
       h("div", { class: "sch-filter" }, chip("f-all", t.all, !failed && !kind, { failed: false, kind: "" }), ...kinds,
         chip("f-bad", t.only_failed, failed, { failed: !failed }),
@@ -433,7 +430,7 @@ window.ConsoleSchedules = (() => {
       attentionPart(rows),
       none && data.available ? welcome() : null,
       h("p", { class: "sch-needs dim" }, t.needs, " ", h("a", { href: ALWAYS_ON, target: "_blank", rel: "noopener noreferrer", "data-k": "always-on", text: t.keep })),
-      h("div", { class: "sch-columns" }, h("div", {}, none && !rows.some((row) => ["job", "command"].includes(row.source) && isDue(row)) ? null : nextPart(rows), schedulesPart(rows)), resultsPart(rows)),
+      h("div", { class: "sch-columns" }, h("div", {}, none && !rows.some((row) => row.source === "command" && isDue(row)) ? null : nextPart(rows), schedulesPart(rows)), resultsPart(rows)),
       window.ConsoleAutomation ? button("ai", t.ai, (e) => { e.stopPropagation(); window.ConsoleAutomation.show(); }, { class: "btn nav-automation" }) : null,
     ].filter(Boolean);
   }

@@ -4,7 +4,7 @@
 
 ## Agendamentos integrados no Console
 
-Abra **🗓 Schedules → ⚙️ AI for external jobs, and check details**; os agendamentos integrados ficam no topo. Um administrador registra as tarefas confiáveis na inicialização. Não é preciso agendador externo nem Workspace. Não é possível digitar um comando ou caminho aqui. As configurações de IA abaixo da lista valem separadamente para as tarefas externas.
+Abra **🗓 Schedules → ⚙️ AI of your jobs, and check details**; os agendamentos integrados ficam no topo. Um administrador registra as tarefas confiáveis na inicialização. Não é preciso ter o Workspace. Não é possível digitar um comando ou caminho aqui. As configurações de IA abaixo da lista valem para as suas [tarefas privadas](../../private-jobs.md#jobs-that-use-an-ai).
 
 Todo Console inclui a **Goal consistency check**. Ela procura trabalho pendente em metas já alcançadas e registros que não batem entre si, sem IA e sem editar nada. Ela começa pausada: escolha **Run once** para experimentá-la e depois **Enable** para executá-la a cada 24 horas.
 
