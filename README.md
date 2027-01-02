@@ -11,7 +11,7 @@ AG-UI agents side by side — and talk to them wherever you like: a dedicated we
 desktop or phone (with Entra ID sign-in), Discord, or Microsoft Teams. Let a strong model manage,
 hand the legwork to cheaper ones, and step in only when a decision is actually yours.
 
-**[日本語](docs/ja/README.md)** | **[简体中文](docs/zh-CN/README.md)** | **[한국어](docs/ko/README.md)** | **[Español](docs/es/README.md)** | **[Português](docs/pt-BR/README.md)** | **[Français](docs/fr/README.md)**
+**[日本語](docs/ja/README.md)** | **[简体中文](docs/zh-CN/README.md)** | **[繁體中文（台灣）](docs/zh-TW/README.md)** | **[한국어](docs/ko/README.md)** | **[Español](docs/es/README.md)** | **[Português](docs/pt-BR/README.md)** | **[Français](docs/fr/README.md)**
 
 ![Ebi AI Console: a manager agent on Claude Opus coordinating child agents on Codex and a local model](docs/images/readme/console-family.png)
 
