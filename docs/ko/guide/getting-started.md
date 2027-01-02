@@ -12,7 +12,7 @@
   - [OpenAI Codex CLI](https://github.com/openai/codex) — `npm install -g @openai/codex` 후 `codex login`. 기존 ChatGPT Plus/Pro/Business 구독을 사용.
 - 둘 다 설치해 실행 중 `/backend`로 전환할 수 있습니다([백엔드 전환](features.md#백엔드-전환--필요할-때-claude--codex--로컬--ag-ui--pi-사용) 참조).
 
-**플랫폼 지원:** 개발, 테스트와 운영은 **Linux**에서 하며 CI도 Linux에서만 실행합니다. macOS와 Windows에서도 작동할 것으로 예상하지만(Windows의 Claude 및 Codex CLI용 npm `.cmd` 래퍼는 `node` + 스크립트로 해석) 실제 테스트가 적으므로 버그 신고를 환영합니다.
+**플랫폼 지원:** 개발, 테스트와 운영은 **Linux**에서 하며 전체 테스트 모음도 Linux에서 실행합니다. **macOS**와 **Windows**에서는 CI가 AI CLI 대신 대역 프로그램을 사용해 Console을 설치하고 일정을 실행하며 자동으로 시작합니다. 두 플랫폼은 실제 사용이 적으므로 버그 신고를 환영합니다.
 
 ### 1단계 — Discord 봇 생성 (일회성, 약 2분)
 
@@ -91,6 +91,7 @@ ccdb start --mode console        # web console only: no Discord, no .env needed
 ### systemd 서비스로 실행 (프로덕션)
 
 프로덕션 배포의 경우, 부팅 시 시작되고 실패 시 자동 재시작되도록 봇을 systemd 아래에서 실행하세요.
+Console만 실행하거나 macOS 또는 Windows를 사용한다면 [일정을 계속 실행하기](../../always-on.md#start-by-itself)를 참조하세요.
 
 저장소는 바로 적용 가능한 템플릿(`discord-bot.service`)과 사전 시작 스크립트(`scripts/pre-start.sh`)를 제공합니다. 이를 복사하여 커스터마이즈하세요:
 
@@ -370,6 +371,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_MODEL_DISCOVERY` | `0`로 설정하면 `/model` 자동 완성이 Anthropic 모델 엔드포인트에 자격 증명으로 볼 수 있는 모델을 묻지 않고 Codex 및 pi CLI의 로컬 카탈로그도 읽지 않으며 항상 정적 제안 목록을 사용합니다. 검색은 읽기 전용이며 Claude Code CLI 인증을 재사용하고 오프라인, 미인증 또는 Bedrock/Vertex/Foundry에서 자동으로 정적 목록으로 전환합니다. | `1` |
 | `CCDB_PERMISSION_MODE` | CLI 권한 모드(`CLAUDE_PERMISSION_MODE` 재정의) | `acceptEdits` |
 | `CCDB_STATUS_LANG` | Codex 상태 줄 레이블(`週次` / `クレジット` / `上限到達`) 언어. `en`는 다른 UI의 영어와 맞춰 `7d` / `credits` / `limit reached`로 표시합니다. 알 수 없는 값은 `ja`로 대체합니다. 레이블만 바뀌며 일본어 프롬프트와 구문 일치에는 영향이 없습니다. | `ja` |
+| `CCDB_PERMISSION_TIMEOUT_SECONDS` | 권한 질문이 답변을 기다리는 시간. 지나면 거부로 처리합니다. [권한 모드](#권한-모드---p-모드에서-작동하는-것) 참조 | `120` |
 | `CCDB_DANGEROUSLY_SKIP_PERMISSIONS` | 모든 권한 검사 건너뛰기 — `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS` 재정의 | `false` |
 | `CCDB_WORKING_DIR` | CLI 작업 디렉토리(`CLAUDE_WORKING_DIR` 재정의) | 현재 디렉토리 |
 | `CCDB_ALLOWED_TOOLS` | 허용 도구의 쉼표 구분 목록(`CLAUDE_ALLOWED_TOOLS` 재정의) | (선택) |
@@ -403,6 +405,9 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_ERROR_THREAD_MARKER` | 오류로 턴이 끝날 때 붙이는 접두사. 사람이 다시 답하면 제거. 빈 문자열로 끔 | `⚠️` |
 | `CCDB_SETTLE_TURNS` | 카드, 완료 후보 또는 대화를 재개할 요소 없이 턴이 끝나면 에이전트에게 다음 단계를 한 번 묻고, 그래도 정해지지 않으면 사람에게 카드를 보냄. `0`으로 끔. [턴이 끝나는 방식](../../turn-endings.md) 참조 | `1` |
 | `CCDB_SCHEDULED_THREAD_MARKER` | 예약 작업이 스레드에 게시하기를 기다리는 동안 붙이는 접두사(실행, 비활성화 또는 삭제 시 제거). 빈 문자열로 끔 | `⏰` |
+| `CCDB_JOBS_DIR` | [비공개 작업](../../private-jobs.md)을 정의하는 `*.toml` 파일이 있는 폴더 | 릴레이 데이터베이스 옆의 `jobs.d` |
+| `CCDB_JOBS_HOST` | 비공개 작업을 실행하는 주체: `console`, 또는 `ccdb jobs serve`가 실행하면 `process`. [긴 작업](../../private-jobs.md#long-jobs-run-them-outside-the-console) 참조 | `ccdb jobs serve`가 한 번 실행하기 전까지는 Console |
+| `CCDB_AUTOMATION_JOBS_URL` | Schedules 화면에 표시할 외부 스케줄러 작업의 JSON 목록 주소. [형식](../../schedules.md#show-the-jobs-of-your-own-scheduler) 참조 | (선택 사항) |
 | `CCDB_WAIT_CWD_ROOTS` | 대기 검사의 `cwd`가 속해야 할 디렉터리(`os.pathsep`로 구분, `realpath` 후 확인) | 릴레이 사용자 홈 |
 | `THREAD_INBOX_ENABLED` | 영구 스레드 받은편지함 활성화(`claude -p`로 세션을 `waiting`/`done`/`ambiguous`으로 분류, 스레드 대시보드에 표시) | `false` |
 | `THREAD_AUTO_RENAME` | 새 Discord 스레드와 Console 빠른 등록으로 만든 대화에 짧은 제목을 제안합니다(Console 전용 모드 포함). 사람의 답장이 세 개 이상이고 15분이 지나면 백그라운드 Claude CLI 호출로 제목을 다시 검토할 수 있습니다. 명시적으로 지정한 제목과 기존 라벨은 계속 보호됩니다. [대화 제목 자동 지정](reference.md#대화-제목-자동-지정)을 참조하세요. | `false` |
@@ -438,12 +443,12 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 
 ### 권한 모드 — `-p` 모드에서 작동하는 것
 
-Claude Code CLI는 ccdb를 통해 사용될 때 **`-p`(비대화형) 모드**로 실행됩니다. 이 모드에서 CLI는 **권한을 요청할 수 없습니다** — 승인이 필요한 도구는 즉시 거부됩니다. 이는 ccdb의 제한이 아니라 [CLI 설계 제약](https://code.claude.com/docs/en/headless)입니다.
+Claude Code CLI는 ccdb를 통해 사용될 때 **`-p`(비대화형) 모드**로 실행됩니다. CLI에는 물어볼 터미널이 없으므로 ccdb가 권한 질문을 Console, Discord 또는 Teams로 전달하고, 사용자는 그곳에서 허용하거나 거부합니다. 2분(`CCDB_PERMISSION_TIMEOUT_SECONDS`) 안에 아무도 답하지 않은 질문은 거부로 처리되며 Claude는 그 단계를 건너뛰고 계속합니다. 자리를 비운 동안 실행되는 작업에는 묻지 않는 모드를 선택하세요. [일정](../../schedules.md#permissions-when-nobody-is-there)을 참조하세요.
 
 | 모드 | `-p` 모드에서의 동작 | 권장 사항 |
 |------|----------------------|----------------|
-| `default` | ❌ **모든 도구 거부됨** — 사용 불가 | 사용하지 마세요 |
-| `acceptEdits` | ⚠️ Edit/Write 자동 승인, Bash 거부됨(Claude가 파일 작업에 Write로 폴백) | 최소한의 실행 가능 옵션 |
+| `default` | ⚠️ 편집과 대부분의 명령 전에 질문 | 각 단계를 직접 결정하고 싶고 답변할 수 있을 때 |
+| `acceptEdits` | ⚠️ Edit/Write 자동 승인, 대부분의 Bash 명령 전에 질문 | 기본값. 답변할 수 있는 동안에는 충분함 |
 | `bypassPermissions` | ✅ 모든 도구 승인됨 | 작동하지만 아래 플래그를 권장 |
 | **`auto`** | ✅ **AI 분류 안전성** — 안전한 작업은 자동 승인, 위험한 작업은 차단 | **권장** — 안전성과 사용성의 최적 균형 |
 | `plan` | ✅ AI 분류(읽기 전용 편향) — auto와 유사하지만 더 보수적 | 읽기 중심 워크플로우용 |
@@ -469,7 +474,7 @@ CLAUDE_ALLOWED_TOOLS=Read,Glob,Grep
 
 **Discord에서 실행 중 변경:** `/tools-set`로 봇을 재시작하지 않고 허용 도구를 변경하세요. 설정이 저장되어 새 세션에 즉시 적용됩니다. `/tools-show`로 현재 구성을 보거나 `/tools-reset`로 `.env` 기본값으로 돌아갑니다.
 
-> **Discord의 권한 버튼:** `CLAUDE_PERMISSION_MODE=default`이면 Claude가 `permission_request` 이벤트를 내고 ccdb가 스레드에 Allow/Deny 버튼을 표시합니다. 봇이 Claude에 응답을 보낼 수 있게 stdin은 항상 열어 둡니다(stream-json 입력 모드). `auto` 또는 `plan` 모드에서는 사용자 개입 없이 Claude가 권한을 자동 처리합니다. `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=true`(yolo 모드)이면 ccdb는 모든 `permission_request` 이벤트를 즉시 **자동 승인**하며 Allow/Deny 버튼을 표시하지 않습니다. 이는 `--dangerously-skip-permissions`가 파일 수준 민감 경로 검사를 우회하지 못하는 CLI 회귀(v2.1.78 이상, 업스트림 [#35895](https://github.com/anthropics/claude-code/issues/35895))의 해결책입니다.
+> **Discord의 권한 버튼:** `default`나 `acceptEdits`처럼 질문하는 모드에서는 Claude가 `permission_request` 이벤트를 내고 ccdb가 스레드에 Allow/Deny 버튼을 표시합니다. 봇이 Claude에 응답을 보낼 수 있게 stdin은 항상 열어 둡니다(stream-json 입력 모드). `auto` 또는 `plan` 모드에서는 Claude가 대부분의 권한을 스스로 결정합니다. `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=true`(yolo 모드)이면 ccdb는 모든 `permission_request` 이벤트를 즉시 **자동 승인**하며 Allow/Deny 버튼을 표시하지 않습니다. 이는 `--dangerously-skip-permissions`가 파일 수준 민감 경로 검사를 우회하지 못하는 CLI 회귀(v2.1.78 이상, 업스트림 [#35895](https://github.com/anthropics/claude-code/issues/35895))의 해결책입니다.
 
 ## Discord 봇 설정
 

@@ -4,7 +4,7 @@
 
 ## Planifications intégrées dans la Console
 
-Ouvrez **⚙️ Automation → Built-in schedules**. Un administrateur enregistre des tâches de confiance au démarrage. Aucun planificateur externe ni Workspace n’est nécessaire. Vous ne pouvez saisir ici ni commande ni chemin. Les paramètres d’IA sous la liste s’appliquent séparément aux tâches externes.
+Ouvrez **🗓 Schedules → ⚙️ AI for external jobs, and check details** ; les planifications intégrées se trouvent en haut. Un administrateur enregistre des tâches de confiance au démarrage. Aucun planificateur externe ni Workspace n’est nécessaire. Vous ne pouvez saisir ici ni commande ni chemin. Les paramètres d’IA sous la liste s’appliquent séparément aux tâches externes.
 
 Chaque Console comprend la **Goal consistency check**. Elle recherche du travail en cours sur des objectifs atteints et des enregistrements contradictoires, sans IA et sans rien modifier. Elle démarre en pause : choisissez **Run once** pour l’essayer, puis **Enable** pour l’exécuter toutes les 24 heures.
 
@@ -102,7 +102,7 @@ Pour `ADMIN_PAT`, utilisez un jeton du propriétaire aux droits strictement limi
 
 ## Tâches planifiées
 
-Enregistrez des tâches périodiques Claude Code pendant l’exécution, sans modification du code ni redéploiement. Pour les jours de la semaine, les travaux ponctuels, les résultats d’exécution et la [question sur une tâche qui échoue sans cesse](../../schedules.md#a-task-that-keeps-failing), voir [Planifications](../../schedules.md).
+Enregistrez des tâches périodiques Claude Code pendant l’exécution, sans modification du code ni redéploiement. Pour les jours de la semaine, les travaux ponctuels, les résultats d’exécution et la [question sur une tâche qui échoue sans cesse](../../schedules.md#a-task-that-keeps-failing), voir [Planifications](../../schedules.md). Pour exécuter à l’heure une de vos commandes sans IA, utilisez une [tâche privée](../../private-jobs.md).
 
 Claude peut enregistrer une tâche depuis une session Discord.
 
@@ -217,6 +217,7 @@ uv sync --extra api
 | GET | `/api/tasks/{id}/runs` | Lister les 20 dernières exécutions de la tâche, de la plus récente à la plus ancienne, avec [état](../../schedules.md#results), conversation et erreur |
 | DELETE | `/api/tasks/{id}` | Supprimer une tâche |
 | PATCH | `/api/tasks/{id}` | Modifier une tâche (activation, désactivation, calendrier, moteur et modèle imposés) |
+| GET | `/api/skills/{name}` | Une compétence fournie avec le relais, en Markdown |
 | POST | `/api/spawn` | Créer un fil Discord et démarrer une session Claude Code sans bloquer. Utiliser `auto_start: false` pour attendre, avant de lancer l’agent, la première réponse de l’utilisateur, qui lui parvient [avec la publication initiale comme contexte](features.md#création-programmatique-de-sessions) (une carte demande s’il faut commencer), `user_id` pour ajouter le demandeur au fil ou `ai` (`{backend, model, effort, connection}`) pour fixer l’IA pour tous les tours du fil (voir [moteurs](../../backends.md#choosing-the-ai-per-spawn)). Renvoie 409 lorsque `parent_thread_id` est une [session sur les objectifs](../goals.md#prendre-le-temps-de-réfléchir-à-vos-objectifs), qui ne lance aucun autre travail |
 | POST | `/api/ingest` | Lancement externe authentifié (extension de navigateur ou webhook) avec pièces jointes en base64. Renvoie un `result_id` si la récupération du résultat est configurée |
 | GET | `/api/ingest/{result_id}` | Interroger périodiquement la réponse finale de la session lancée (`status`/`result`/`error`/`thread_id`) |

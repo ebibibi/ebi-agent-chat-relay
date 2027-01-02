@@ -14,7 +14,7 @@
   - [OpenAI Codex CLI](https://github.com/openai/codex) — `npm install -g @openai/codex` の後 `codex login`。既存の ChatGPT Plus/Pro/Business サブスクリプションを使用。
 - 両方インストールも可能。実行時に `/backend` でいつでも切り替えられます（[バックエンド切り替え](features.md#バックエンド切り替え--claude--codex--local--ag-ui--pi-をオンデマンドで) 参照）。
 
-**対応プラットフォーム:** **Linux** で開発・テストされ、本番運用されています。CI は Linux のみで実行しています。macOS と Windows でも動作する想定です（Windows では Claude・Codex CLI の npm `.cmd` ラッパーを `node` + スクリプトとして解決します）が、実環境でのテストはほとんどありません — バグ報告歓迎。
+**対応プラットフォーム:** **Linux** で開発・テストされ、本番運用されています。全テストも Linux で実行しています。**macOS** と **Windows** では、AI の CLI を代役に置き換えたうえで、Console のインストール、定期実行、自動起動を CI で確認しています。実環境での利用はまだ少ないため、バグ報告を歓迎します。
 
 ### Step 1 — Discord Bot の作成（一度だけ、約 2 分）
 
@@ -95,6 +95,7 @@ ccdb start --mode console        # web console only: no Discord, no .env needed
 ### systemd サービスとして運用（本番環境）
 
 本番環境では systemd 管理下で動かすと、起動時の自動開始と障害時の自動再起動が得られます。
+Console だけを使う場合や、macOS・Windows の場合は、[定期実行を動かし続ける](../../always-on.md#start-by-itself)を参照してください。
 
 リポジトリにはテンプレートとして `discord-bot.service`（サービスファイル）と `scripts/pre-start.sh`（起動前スクリプト）が同梱されています。コピーしてパスやユーザー名を書き換えてください:
 
@@ -374,6 +375,7 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_MODEL_DISCOVERY` | `0` にすると、`/model` のオートコンプリートが Anthropic のモデル一覧エンドポイントへ「この認証情報から見えるモデル」を問い合わせるのをやめ（あわせて Codex CLI と pi CLI のローカルモデルカタログの読み取りもやめ）、常に静的な候補リストを使用する。この問い合わせは読み取り専用で、Claude Code CLI 自身の認証情報を再利用し、オフライン時・未認証時・Bedrock/Vertex/Foundry 利用時には自動的にフォールバックする | `1` |
 | `CCDB_PERMISSION_MODE` | CLI のパーミッションモード（`CLAUDE_PERMISSION_MODE` より優先） | `acceptEdits` |
 | `CCDB_STATUS_LANG` | Codex ステータス行のラベル（`週次` / `クレジット` / `上限到達`）の言語。`en` にすると UI の他の箇所で使われている英語に合わせて `7d` / `credits` / `limit reached` と表示されます。認識できない値は `ja` にフォールバックします。影響するのはこれらのラベルだけで、日本語のプロンプト文やフレーズ照合には影響しません。 | `ja` |
+| `CCDB_PERMISSION_TIMEOUT_SECONDS` | 許可の確認に回答がないとき、拒否とみなすまでの待ち時間（秒）。[パーミッションモード](#パーミッションモード---p-モードで動作するもの)を参照 | `120` |
 | `CCDB_DANGEROUSLY_SKIP_PERMISSIONS` | 全パーミッションチェックをスキップ（`CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS` より優先） | `false` |
 | `CCDB_WORKING_DIR` | CLI の作業ディレクトリ（`CLAUDE_WORKING_DIR` より優先） | カレントディレクトリ |
 | `CCDB_ALLOWED_TOOLS` | 許可するツールのカンマ区切りリスト（`CLAUDE_ALLOWED_TOOLS` より優先） | （オプション） |
@@ -407,6 +409,9 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_ERROR_THREAD_MARKER` | ターンがエラーで終わったときにタイトル先頭に付けるマーカー。次に人間が返信すると外れる。空文字で無効化 | `⚠️` |
 | `CCDB_SETTLE_TURNS` | カードも完了候補も、会話を再開させるものもないままターンが終わったとき、次に何をするかをエージェントに一度だけ尋ね、それでも決まらなければ人にカードを送る。`0` で無効化。[ターンの終わり方](../../turn-endings.md)を参照 | `1` |
 | `CCDB_SCHEDULED_THREAD_MARKER` | スケジュールされたタスクの投稿を待っているスレッドのタイトル先頭に付けるマーカー（発火・無効化・削除で外れる）。空文字で無効化 | `⏰` |
+| `CCDB_JOBS_DIR` | [専用ジョブ](../../private-jobs.md)を定義する `*.toml` ファイルのフォルダー | リレーのデータベースと同じ場所の `jobs.d` |
+| `CCDB_JOBS_HOST` | 専用ジョブを動かすもの。`console`、または `ccdb jobs serve` が動かす場合は `process`。[長時間のジョブ](../../private-jobs.md#long-jobs-run-them-outside-the-console)を参照 | `ccdb jobs serve` が一度ジョブを動かすまでは Console |
+| `CCDB_AUTOMATION_JOBS_URL` | 外部スケジューラーのジョブを並べた JSON の URL。「定期実行」の画面に表示される。[形式](../../schedules.md#show-the-jobs-of-your-own-scheduler)を参照 | （オプション） |
 | `CCDB_WAIT_CWD_ROOTS` | wait プローブの `cwd` が配下になければならないディレクトリ（`os.pathsep` 区切り、`realpath` 後に判定） | relay ユーザーのホーム |
 | `THREAD_INBOX_ENABLED` | 永続スレッドインボックスを有効化（`claude -p` でセッションを `waiting`/`done`/`ambiguous` に分類し、スレッドダッシュボードに表示） | `false` |
 | `THREAD_AUTO_RENAME` | 新しい Discord スレッドと、Console のクイックキャプチャで作った会話に、短いタイトルを提案（Console だけのモードにも対応）。人間の返信が3件以上あり15分が経過すると、バックグラウンドの Claude CLI 呼び出しでタイトルを見直すことがあります。明示的に付けたタイトルと既存のラベルは保護されます。[会話タイトルの自動設定](reference.md#会話タイトルの自動設定)を参照。 | `false` |
@@ -442,12 +447,12 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 
 ### パーミッションモード — `-p` モードで動作するもの
 
-ccdb を通じて使用する場合、Claude Code CLI は **`-p`（非インタラクティブ）モード** で動作します。このモードでは、CLI は **権限の確認ができない** ため、承認が必要なツールは即座に拒否されます。これは ccdb の制限ではなく、[CLI の設計上の制約](https://code.claude.com/docs/en/headless)です。
+ccdb を通じて使用する場合、Claude Code CLI は **`-p`（非インタラクティブ）モード** で動作します。CLI には確認を表示する端末がないため、ccdb が許可の確認を Console・Discord・Teams に渡し、あなたがそこで許可または拒否します。2分以内（`CCDB_PERMISSION_TIMEOUT_SECONDS`）に誰も回答しなかった確認は拒否とみなされ、Claude はその手順を飛ばして続行します。不在の間に動かす作業には、確認を求めないモードを選んでください。[定期実行](../../schedules.md#permissions-when-nobody-is-there)を参照してください。
 
 | モード | `-p` モードでの動作 | 推奨 |
 |------|----------------------|----------------|
-| `default` | ❌ **すべてのツールが拒否される** — 使用不可 | 使用しないこと |
-| `acceptEdits` | ⚠️ Edit/Write は自動承認、Bash は拒否（Claude はファイル操作に Write にフォールバック） | 最低限動作するオプション |
+| `default` | ⚠️ 編集とほとんどのコマンドの前に確認する | 手順ごとに自分で判断したく、その場で回答できるとき |
+| `acceptEdits` | ⚠️ Edit/Write は自動承認、ほとんどの Bash コマンドの前に確認する | 既定値。その場で回答できる間はこれで十分 |
 | `bypassPermissions` | ✅ すべてのツールが承認される | 動作するが、以下を推奨 |
 | **`auto`** | ✅ **AI による安全性分類** — 安全な操作は自動承認、危険な操作はブロック | **推奨** — 安全性と使いやすさのベストバランス |
 | `plan` | ✅ AI による分類（読み取り優先）— auto と同様だが、より保守的 | 読み取り中心のワークフロー向け |
@@ -473,7 +478,7 @@ CLAUDE_ALLOWED_TOOLS=Read,Glob,Grep
 
 **Discord からの実行時変更：** `/tools-set` を使用すると、Bot を再起動せずに実行時に許可ツールを変更できます。設定は永続化され、以降のすべての新規セッションに即座に反映されます。現在の設定を確認するには `/tools-show`、`.env` デフォルトに戻すには `/tools-reset` を使用してください。
 
-> **Discord のパーミッションボタン：** `CLAUDE_PERMISSION_MODE=default` の場合、Claude は `permission_request` イベントを発行し、ccdb はスレッドに許可／拒否ボタンを表示します。stdin は常時開放（stream-json 入力モード）されているため、Bot が Claude へ応答を返すことができます。`auto` または `plan` モードを使用している場合、Claude はユーザーの操作なしに自動でパーミッションを処理します。`CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=true`（yolo モード）の場合、ccdb は `permission_request` イベントを**即座に自動承認**します — 許可／拒否ボタンは表示されません。これは CLI のリグレッション（v2.1.78+、upstream [#35895](https://github.com/anthropics/claude-code/issues/35895)）の回避策で、`--dangerously-skip-permissions` がファイルレベルの機密パスチェックをバイパスできない問題に対処しています。
+> **Discord のパーミッションボタン：** `default` や `acceptEdits` のように確認を求めるモードでは、Claude は `permission_request` イベントを発行し、ccdb はスレッドに許可／拒否ボタンを表示します。stdin は常時開放（stream-json 入力モード）されているため、Bot が Claude へ応答を返すことができます。`auto` または `plan` モードを使用している場合、Claude はほとんどの許可を自分で判断します。`CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=true`（yolo モード）の場合、ccdb は `permission_request` イベントを**即座に自動承認**します — 許可／拒否ボタンは表示されません。これは CLI のリグレッション（v2.1.78+、upstream [#35895](https://github.com/anthropics/claude-code/issues/35895)）の回避策で、`--dangerously-skip-permissions` がファイルレベルの機密パスチェックをバイパスできない問題に対処しています。
 
 ## Discord Bot のセットアップ
 

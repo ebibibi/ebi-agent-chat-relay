@@ -14,6 +14,19 @@
 
 <sub>Toutes les captures de ce README utilisent des données fictives. Pour les reproduire, utilisez [`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs).</sub>
 
+## Nouveautés de la [6.3](../releases/v6.3.0.md)
+
+**Chaque matin, vous demandez la même chose à l’IA. Laissez-la commencer sans vous.** **🗓 Schedules** montre sur un seul écran ce qui va s’exécuter, ce qui a échoué et tous les résultats, chacun à un clic de sa conversation.
+
+![L’écran Schedules : un échec à vérifier, les prochaines exécutions, les planifications et leurs résultats](../images/schedules/schedules.png)
+
+- **Partez d’un modèle ou demandez simplement.** Dites « chaque jour ouvré à 9 h, résume les nouveaux tickets » dans une conversation, ou transformez en planification une conversation qui s’est bien passée. Les agents savent faire : la compétence est incluse.
+- **Tous les jours, certains jours, toutes les quelques heures ou une seule fois.** Modifiez, suspendez, lancez une fois maintenant ou supprimez au même endroit.
+- **Les échecs ne passent pas inaperçus.** Le menu compte ceux que personne n’a vérifiés.
+- **Vos propres commandes aussi.** Exécutez un script à l’heure, avec une limite de temps, de nouvelles tentatives et un journal, sans IA. [Tâches privées](../private-jobs.md).
+- **Tâches standard.** Activez la vérification des objectifs, ou **File notes** si vous possédez [Ebi Workspace](../console.md#optional-ebi-workspace) 2.5, facultatif.
+- **Aucun serveur nécessaire pour commencer.** Les planifications s’exécutent tant que votre ordinateur est actif, et le travail manqué s’exécute une fois plus tard. Pour être à l’heure chaque jour, [gardez un ordinateur allumé](../always-on.md). [Guide](../schedules.md).
+
 ## Nouveautés de la [6.2](../releases/v6.2.0.md)
 
 **Les conversations anonymisées fonctionnent désormais avec Codex, avec la connexion ChatGPT que vous avez déjà.** Aucune clé d’API ni facture séparée. Les noms présents dans les fichiers, la sortie des commandes et les programmes écrits par Codex sont remplacés sur votre ordinateur, puis rétablis dans la réponse. [Fonctionnement et limites](../anonymization.md#codex).
@@ -39,7 +52,7 @@
 - **Voyez quels objectifs requièrent votre attention maintenant.** L’écran Goals et l’accueil de Secretary présentent jusqu’à trois objectifs à l’arrêt, dont une date est dépassée ou auxquels il manque un élément, chacun avec la raison et une prochaine étape. Des règles fixes les repèrent, sans IA. [Fonctionnement](goals.md#voir-ce-qui-requiert-votre-attention-maintenant).
 - **🧭 Prenez le temps de réfléchir à vos objectifs.** Repensez les objectifs eux-mêmes avec l’IA sur un écran épuré. Elle pose une question à la fois et a pour consigne de ne lancer aucun autre travail. [Fonctionnement](goals.md#prendre-le-temps-de-réfléchir-à-vos-objectifs).
 - **Voyez où est allée votre attention.** Connectez une note des objectifs, par exemple celle de l’[Ebi Workspace](../console.md#optional-ebi-workspace) facultatif, pour classer les conversations sous vos objectifs, voir les parts sur 7 et 30 jours et repérer les objectifs délaissés. **Review goals with AI** propose ce sur quoi vous concentrer ou ce qu’il faut abandonner cette semaine. C’est vous qui décidez.
-- **⚙️ Planifications intégrées.** Ouvrez **Automation** pour lancer la [vérification de cohérence des objectifs](../routines.md) une fois ou chaque jour. Elle n’appelle aucun modèle. Les opérateurs peuvent enregistrer des tâches de confiance, que vous pouvez lancer, suspendre, relancer et dont vous pouvez consulter l’historique. [Guide](guide/automation.md#planifications-intégrées-dans-la-console).
+- **⚙️ Tâches standard.** Sous **Schedules**, lancez la [vérification de cohérence des objectifs](../routines.md) une fois ou chaque jour. Elle n’appelle aucun modèle. Les opérateurs peuvent enregistrer des tâches de confiance, que vous pouvez lancer, suspendre et relancer. [Guide](guide/automation.md#planifications-intégrées-dans-la-console).
 - **📣 Destinations sociales par réseau.** Choisissez une langue, ou deux dans une même publication, et ajoutez vos propres consignes pour chaque réseau. [Guide](guide/features.md#publier-sur-les-réseaux-sociaux-depuis-la-saisie-rapide).
 - **ℹ️ About this Console** affiche la version en cours d’exécution, les notes de version, le guide et le formulaire de ticket.
   **⏱ Load times**, dans ce panneau, indique le temps d’ouverture de la console et les routes d’API lentes. [Guide](../console.md#how-long-the-console-takes).
@@ -196,6 +209,7 @@ Ouvrez <http://localhost:8100>, saisissez le code de configuration à usage uniq
 | **[Possibilités](guide/features.md)** | Sessions parallèles, AI Lounge, réservations, relais entre sessions, API d’ingestion, changement de moteur, groupes de comptes, bacs à sable |
 | **[Référence des fonctionnalités](guide/reference.md)** | Vue d’ensemble des fonctionnalités de discussion, coordination, planification, CI/CD, sessions et sécurité |
 | **[Automatisation, planificateur et API REST](guide/automation.md)** | Exemples GitHub Actions, tâches planifiées, mise à niveau automatique, API REST |
+| **[Planifications](../schedules.md)** · [Les garder actives](../always-on.md) · [Tâches privées](../private-jobs.md) | Le travail qui démarre tout seul : pour l’IA, vos propres commandes, et s’il vous faut un ordinateur toujours allumé |
 | **[Architecture et historique](guide/architecture.md)** | Articulation des composants, principes de conception, tests et réalisation du projet |
 | [Ebi AI Console](../console.md) · [Moteurs](../backends.md) · [Configuration de Teams](../teams-setup.md) | Guides détaillés |
 | [Sécurité](../SECURITY.md) · [Environnements d’exécution](../execution-environments.md) · [Décisions d’architecture](../adr/) | Justification des choix |
@@ -234,7 +248,7 @@ Si le relais vous fait gagner du temps, une étoile aidera d’autres personnes 
 
 [![Star History Chart](https://api.star-history.com/svg?repos=ebibibi/ebi-agent-chat-relay&type=Date)](https://star-history.com/#ebibibi/ebi-agent-chat-relay&Date)
 
-*Auparavant Claude Code Discord Bridge, puis Claude & Codex Discord Bridge, voir [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md). Tous les identifiants existants fonctionnent encore. Le paquet est `claude-code-discord-bridge` et la commande `ccdb`. Notes de version [v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md).*
+*Auparavant Claude Code Discord Bridge, puis Claude & Codex Discord Bridge, voir [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md). Tous les identifiants existants fonctionnent encore. Le paquet est `claude-code-discord-bridge` et la commande `ccdb`. Notes de version [v6.3.0](../releases/v6.3.0.md) · [v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md).*
 
 > **Avertissement.** Ce projet indépendant n’est ni affilié à Anthropic ou OpenAI, ni approuvé par ces sociétés, ni officiellement lié à elles. « Claude » et « Claude Code » sont des marques d’Anthropic, PBC. « OpenAI », « Codex » et « ChatGPT » sont des marques d’OpenAI. Cet outil open source indépendant communique avec les CLI Claude Code et OpenAI Codex.
 

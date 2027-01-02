@@ -22,6 +22,8 @@ Peça um trabalho recorrente ou único em uma conversa ("todo dia útil às 9h, 
 
 Cada execução guarda um resultado: o status, a conversa e, se falhou, o motivo. Consulte-os com `GET /api/tasks/{id}/runs`. Um trabalho único é considerado consumido quando começa, então uma execução que falhou ou foi interrompida não se repete por acidente. Veja [Agendamentos](../../schedules.md).
 
+No Console, **🗓 Schedules** mostra em uma única tela o que será executado a seguir, o que falhou e todos os resultados. Crie ali trabalho para a IA a partir de um modelo ou de uma conversa que deu certo. Seus próprios comandos também podem ser executados na hora certa, sem IA: veja [Tarefas privadas](../../private-jobs.md). O trabalho só é executado enquanto o computador está ativo e o relay está em execução: veja [Manter os agendamentos em execução](../../always-on.md).
+
 Quando uma tarefa recorrente falha três vezes seguidas, o Console mostra um único cartão perguntando se você quer pausá-la. A tarefa só é pausada com o seu toque. O Discord e o Teams não mostram esse cartão. Veja [Uma tarefa que continua falhando](../../schedules.md#a-task-that-keeps-failing).
 
 ```
@@ -428,7 +430,7 @@ Para limpar as threads paradas e as candidatas a conclusão sem abrir cada uma, 
 
 ![Metas do Console com Talk to AI e Plan with AI](../../images/guide/en/goals-console.png)
 
-Em **⚙️ Automation → Built-in schedules**, execute a **Goal consistency check** uma vez ou diariamente, e execute, pause ou tente de novo as tarefas que um operador [registrou](../../routines.md). Veja [Agendamentos integrados](automation.md#agendamentos-integrados-no-console).
+Em **🗓 Schedules → Standard jobs**, execute a **Goal consistency check** uma vez ou diariamente, e execute, pause ou tente de novo as tarefas que um operador [registrou](../../routines.md). Veja [Agendamentos integrados](automation.md#agendamentos-integrados-no-console).
 
 #### Publicar em redes sociais pela captura rápida
 

@@ -81,7 +81,7 @@ Elige **🧭 Goals** al principio del menú, pulsa **g → o** o visita `/#goals
 El tablero admite 100 objetivos de la consola, incluidos los completados, con títulos de hasta 160 caracteres y criterios de hasta 480. Cada objetivo muestra hasta diez conversaciones vinculadas. Conserva la base de datos de configuración al actualizar. No se necesita Workspace, bóveda, programador ni la vista previa de Board pages.
 
 Para buscar trabajo abierto después de marcar objetivos como alcanzados, ejecuta la
-[comprobación de coherencia de objetivos](../routines.md#check-a-goal-without-starting-ai) en Automation.
+[comprobación de coherencia de objetivos](../routines.md#check-a-goal-without-starting-ai) en Schedules.
 
 ### Conectar un Workspace opcional
 

@@ -47,7 +47,7 @@
 #### 🔌 Entrada e skills
 - **Suporte a anexos** — Arquivos de texto adicionados automaticamente ao prompt (até 5 arquivos, 200 KB cada / 500 KB no total; arquivos grandes demais são truncados com um aviso em vez de ignorados); imagens enviadas como URLs de CDN do Discord via `--input-format stream-json` (até 4 × 5 MB); mensagens longas coladas que o Discord converte automaticamente em anexos de arquivo (sem `content_type`) são tratadas via detecção baseada em extensão
 - **Entrega de arquivos sob demanda** — Peça ao Claude para "me enviar" ou "anexar" um arquivo e ele escreve o caminho em `.ccdb-attachments`; o bot o lê e entrega o arquivo como um anexo do Discord quando a sessão termina. Instruções locais também podem exigir que entregáveis escritos substanciais sejam salvos como Markdown e anexados.
-- **Execução de habilidades** — Comando `/skill` com autocompletar, argumentos opcionais, retomada na thread; habilidades de plugins instalados também são descobertas automaticamente
+- **Execução de habilidades** — Comando `/skill` com autocompletar, argumentos opcionais, retomada na thread; habilidades de plugins instalados e a que acompanha o relay também são descobertas automaticamente
 - **Hot reload** — Novas habilidades adicionadas a `~/.claude/skills/` são detectadas automaticamente (atualização de 60s, sem reinício)
 
 ### Concorrência & Coordenação
@@ -64,10 +64,14 @@
 
 ### Tarefas Agendadas
 - **SchedulerCog** — Executor de tarefas com suporte SQLite e um loop mestre de 30 segundos
+- **Tela de agendamentos** — **🗓 Schedules**, no Console, mostra o que será executado a seguir, todos os agendamentos e todos os resultados com suas conversas; crie, edite, pause, execute uma vez ou exclua ali o trabalho para a IA (veja [Agendamentos](../../schedules.md))
 - **Auto-registro** — Peça um agendamento em uma conversa e o agente o registra via `POST /api/tasks`
 - **Dias e datas** — Execute em um intervalo, nos `weekdays` escolhidos ou uma única vez em `run_at`; um trabalho único é considerado consumido quando começa e não se repete após uma falha
 - **Resultados por execução** — `GET /api/tasks/{id}/runs` lista como terminaram as execuções mais recentes, com suas conversas (veja [Agendamentos](../../schedules.md))
 - **Oferta de pausa** — Após três execuções seguidas com falha, um cartão no Console pergunta se você quer pausar uma tarefa recorrente; nada é pausado sem o seu toque (veja [Uma tarefa que continua falhando](../../schedules.md#a-task-that-keeps-failing))
+- **Habilidade incluída** — `/relay-schedules` ensina um agente a registrar e alterar agendamentos e a descobrir por que uma execução falhou; backends que não conseguem carregá-la leem `GET /api/skills/relay-schedules`
+- **Tarefas privadas** — Execute seus próprios comandos na hora certa a partir de arquivos `*.toml` privados, sem IA, com limites de tempo, novas tentativas e um log por execução; `ccdb jobs serve` as executa fora do Console (veja [Tarefas privadas](../../private-jobs.md))
+- **Tarefas padrão** — Ative na tela Schedules a verificação de consistência das metas, ou **File notes** com o Ebi Workspace opcional (veja [Tarefas padrão](../../schedules.md#standard-jobs))
 - **Sem alterações de código** — Adicione, remova ou modifique tarefas em tempo de execução
 - **Ativar/desativar** — Pause tarefas sem excluí-las (`PATCH /api/tasks/{id}`)
 - **Backend e modelo por tarefa** — uma tarefa para um backend (e opcionalmente um modelo) com `backend` / `model`; tarefas não fixas continuam seguindo o `/backend` e `/model` ativos

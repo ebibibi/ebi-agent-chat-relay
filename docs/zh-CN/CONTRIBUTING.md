@@ -175,6 +175,7 @@ Discord 在线程创建时固定时限，默认很短。归档线程会从频道
 - `claude_discord/database/` — SQLite 会话和通知持久化
 - `claude_discord/discord_ui/` — Discord UI 组件（状态、分块器、嵌入消息）
 - `claude_discord/console/` — 需身份验证的控制台 API、对话存储、消息搜索和可选 Workspace 集成，`static/` 包含 Web 客户端。见[控制台指南](../console.md)
+- `claude_discord/jobs/` — 私有命令任务和 `ccdb jobs` 命令。见[私有任务](../private-jobs.md)
 - `claude_discord/ext/` — 可选扩展（REST API 服务器，需要 aiohttp）
 - `tests/` — pytest 测试套件
 

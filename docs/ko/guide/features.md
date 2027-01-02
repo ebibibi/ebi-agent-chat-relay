@@ -22,6 +22,8 @@ Discord가 실행되는 모든 곳에서 Claude Code _또는_ OpenAI Codex 사�
 
 실행할 때마다 상태, 대화, 그리고 실패했다면 그 이유가 결과로 남습니다. `GET /api/tasks/{id}/runs`로 확인하세요. 일회성 작업은 시작되는 순간 사용된 것으로 처리되므로, 실패하거나 중단된 실행이 실수로 반복되지 않습니다. [일정](../../schedules.md)을 참조하세요.
 
+Console의 **🗓 Schedules**는 다음에 실행될 작업, 실패한 작업과 모든 결과를 한 화면에 보여 줍니다. 그곳에서 템플릿이나 잘 진행된 대화로 AI에게 맡길 작업을 만드세요. 직접 만든 명령도 AI 없이 제시간에 실행할 수 있습니다. [비공개 작업](../../private-jobs.md)을 참조하세요. 작업은 컴퓨터가 깨어 있고 릴레이가 실행 중일 때만 실행됩니다. [일정을 계속 실행하기](../../always-on.md)를 참조하세요.
+
 반복 작업이 세 번 연속 실패하면 Console에 일시 중지할지 묻는 카드가 한 장 표시됩니다. 사용자가 직접 탭해야만 작업이 일시 중지됩니다. Discord와 Teams에는 이 카드가 표시되지 않습니다. [계속 실패하는 작업](../../schedules.md#a-task-that-keeps-failing)을 참조하세요.
 
 ```
@@ -427,7 +429,7 @@ Console에서 `.drawio` 파일을 편집하려면 `CONSOLE_DRAWIO_ORIGIN`에 직
 
 ![Talk to AI와 Plan with AI가 있는 Console 목표](../../images/guide/en/goals-console.png)
 
-**⚙️ Automation → Built-in schedules**에서 **Goal consistency check**를 한 번 또는 매일 실행하고 운영자가 [등록](../../routines.md)한 작업을 실행, 일시 정지, 재시도할 수 있습니다. [기본 제공 일정](automation.md#console의-기본-제공-일정)을 참조하세요.
+**🗓 Schedules → Standard jobs**에서 **Goal consistency check**를 한 번 또는 매일 실행하고 운영자가 [등록](../../routines.md)한 작업을 실행, 일시 정지, 재시도할 수 있습니다. [기본 제공 일정](automation.md#console의-기본-제공-일정)을 참조하세요.
 
 #### 빠른 등록에서 소셜 네트워크에 게시
 

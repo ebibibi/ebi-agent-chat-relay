@@ -47,7 +47,7 @@
 #### 🔌 Entrées et compétences
 - **Pièces jointes** — Les fichiers texte rejoignent automatiquement les instructions (5 fichiers maximum, 200 Ko chacun et 500 Ko au total, avec troncature signalée des fichiers trop volumineux). Les images sont transmises sous forme d’URL du CDN Discord via `--input-format stream-json` (4 × 5 Mo maximum). Les longs messages collés que Discord convertit en pièces jointes sans `content_type` sont détectés par leur extension.
 - **Livraison sur demande** — Demandez à Claude de vous envoyer ou de joindre un fichier. Il écrit le chemin dans `.ccdb-attachments`. Le bot le lit et joint le fichier dans Discord en fin de session. Des consignes locales peuvent aussi imposer l’enregistrement et la livraison des textes importants en Markdown.
-- **Exécution de compétences** — Commande `/skill` avec autocomplétion, arguments facultatifs et reprise dans le fil. Détection automatique des compétences des extensions installées.
+- **Exécution de compétences** — Commande `/skill` avec autocomplétion, arguments facultatifs et reprise dans le fil. Détection automatique des compétences des extensions installées et de celle fournie avec le relais.
 - **Rechargement à chaud** — Détection automatique des nouvelles compétences ajoutées à `~/.claude/skills/` toutes les 60 s, sans redémarrage.
 
 ### Parallélisme et coordination
@@ -64,10 +64,14 @@
 
 ### Tâches planifiées
 - **SchedulerCog** — Exécuteur de tâches sur SQLite avec boucle principale de 30 secondes.
+- **Écran des planifications** — **🗓 Schedules**, dans la Console, montre ce qui va s’exécuter, toutes les planifications et tous les résultats avec leurs conversations. Créez-y, modifiez, suspendez, lancez une fois ou supprimez le travail destiné à l’IA (voir [Planifications](../../schedules.md)).
 - **Enregistrement autonome** — Demandez une planification dans une conversation et l’agent l’enregistre via `POST /api/tasks`.
 - **Jours et dates** — Exécution à intervalle régulier, aux `weekdays` choisis ou une seule fois à `run_at` ; un travail ponctuel est considéré comme consommé dès son démarrage et n’est pas répété après un échec.
 - **Résultats par exécution** — `GET /api/tasks/{id}/runs` indique comment les dernières exécutions se sont terminées, avec leurs conversations (voir [Planifications](../../schedules.md)).
 - **Proposition de suspension** — Après trois exécutions échouées de suite, une carte dans la Console demande s’il faut suspendre une tâche récurrente ; rien n’est suspendu sans votre appui (voir [Une tâche qui échoue sans cesse](../../schedules.md#a-task-that-keeps-failing)).
+- **Compétence incluse** — `/relay-schedules` apprend à un agent à enregistrer et modifier des planifications et à trouver pourquoi une exécution a échoué. Les moteurs qui ne peuvent pas la charger lisent `GET /api/skills/relay-schedules`.
+- **Tâches privées** — Exécutez vos propres commandes à l’heure depuis des fichiers `*.toml` privés, sans IA, avec limites de temps, nouvelles tentatives et un journal par exécution. `ccdb jobs serve` les exécute hors de la Console (voir [Tâches privées](../../private-jobs.md)).
+- **Tâches standard** — Activez sur l’écran Schedules la vérification de cohérence des objectifs, ou **File notes** avec Ebi Workspace, facultatif (voir [Tâches standard](../../schedules.md#standard-jobs)).
 - **Sans modification du code** — Ajout, retrait et modification à chaud.
 - **Activation et désactivation** — Suspendez les tâches sans les supprimer (`PATCH /api/tasks/{id}`).
 - **Moteur et modèle par tâche** — Imposez un moteur et éventuellement un modèle via `backend` / `model`. Les autres tâches suivent les valeurs actives de `/backend` et `/model`.

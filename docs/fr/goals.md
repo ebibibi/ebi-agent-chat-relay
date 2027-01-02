@@ -81,7 +81,7 @@ Choisissez **🧭 Goals** en haut du menu, appuyez sur **g → o** ou accédez �
 Le tableau prend en charge 100 objectifs de la Console, objectifs terminés compris, avec des titres de 160 caractères et des critères de 480 caractères au maximum. Chaque objectif affiche jusqu’à dix conversations associées. Conservez la base de données des paramètres lors des mises à niveau. Aucun Workspace, coffre, planificateur ni aperçu Board pages n’est nécessaire.
 
 Pour vérifier s’il reste du travail en cours après avoir marqué des objectifs comme atteints, lancez la
-[vérification de cohérence des objectifs](../routines.md#check-a-goal-without-starting-ai) dans Automation.
+[vérification de cohérence des objectifs](../routines.md#check-a-goal-without-starting-ai) dans Schedules.
 
 ### Connecter un Workspace facultatif
 
