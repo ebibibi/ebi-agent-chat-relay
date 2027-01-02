@@ -4,7 +4,7 @@
 
 ## Programaciones integradas en la Console
 
-Abre **🗓 Schedules → ⚙️ AI for external jobs, and check details**; las programaciones integradas están arriba. Un administrador registra trabajos de confianza al arrancar. No necesitas un programador externo ni Workspace. Aquí no puedes introducir comandos ni rutas. Los ajustes de IA bajo la lista se aplican por separado a los trabajos externos.
+Abre **🗓 Schedules → ⚙️ AI of your jobs, and check details**; las programaciones integradas están arriba. Un administrador registra trabajos de confianza al arrancar. No necesitas Workspace. Aquí no puedes introducir comandos ni rutas. Los ajustes de IA bajo la lista se aplican a tus [trabajos privados](../../private-jobs.md#jobs-that-use-an-ai).
 
 Toda Console incluye **Goal consistency check**. Busca trabajo abierto en objetivos ya alcanzados y registros que se contradicen, sin IA y sin editar nada. Empieza en pausa: elige **Run once** para probarla y después **Enable** para ejecutarla cada 24 horas.
 

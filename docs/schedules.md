@@ -37,14 +37,13 @@ You can start the skill yourself with `/relay-schedules`. Claude Code and pi loa
 your own skill folders are not touched, and a skill of yours with the same name comes first in the
 list. Codex and the others read the same text from the relay (`GET /api/skills/relay-schedules`).
 
-## Four kinds, one list
+## Three kinds, one list
 
 | Kind | What runs | Who changes it |
 | --- | --- | --- |
 | **AI task** | A prompt, in a conversation | You or an agent |
 | **[Built-in routine](routines.md)** | A [standard job](#standard-jobs), or a function the administrator installed; no AI | Run once, on or off |
 | **[Private job](private-jobs.md)** | A command of yours, from a file on this machine | Run once, stop, on or off. What it does: only the file |
-| **External job** | A job of your own scheduler | Read only here |
 
 The relay's own clock and time zone decide when a task runs. "9:00" stays 9:00 when daylight saving
 time starts or ends.
@@ -65,8 +64,8 @@ new date.
   in the list, and their results under **Results**. **Choose a new date** makes one run again.
 - Agents book their own follow-ups as one-time work. They are named after the conversation they
   continue.
-- **AI for external jobs, and check details** at the bottom opens the
-  [per-job AI choice](console.md#automation-ai) and the settings of the built-in checks.
+- **AI of your jobs, and check details** at the bottom opens the
+  [AI choice per private job](console.md#automation-ai) and the settings of the built-in checks.
 
 ### Private jobs on the screen
 
@@ -158,8 +157,8 @@ The relay records every run of an AI task: when it started and ended, its conver
 of the answer and, if it failed, why. It keeps the latest 50 runs of each task and about 2,000 in
 all. Results stay when a task is renamed or deleted.
 
-Narrow the list with **AI schedules**, **External jobs** and **Failures only**; press one again, or
-**All**, to widen it. The first two appear when an external scheduler's jobs are listed, whose frequent
+Narrow the list with **AI schedules**, **Private jobs** and **Failures only**; press one again, or
+**All**, to widen it. The first two appear when there are private jobs, whose frequent
 runs would otherwise bury the AI's answers. For the same reason a built-in routine shows consecutive
 runs with the same outcome once; **Results** on its own row shows them all.
 
@@ -173,7 +172,7 @@ runs with the same outcome once; **Results** on its own row shows them all.
 | `interrupted` | A restart or crash cut it off |
 | `skipped` | A private job that would have started later than it allows |
 | `timeout`, `pending` | Not for AI tasks: too slow; needs a look |
-| `unknown` | An external job that did not report a result, or a private job whose engine stopped |
+| `unknown` | A private job whose engine stopped |
 
 `failed`, `interrupted` and `timeout` **need attention** until you check them or a later run of the
 same schedule ends well. Runs from before this history existed have a time but no result.
@@ -195,7 +194,7 @@ The relay never pauses a task by itself. If you do not answer, the task keeps ru
 does not ask about it again for 14 days. A run that ends well, or stops to ask you something, takes
 the card away. Runs that a restart cut off or someone
 stopped do not count. Without a conversation to put the card in, the task only shows as needing
-attention. Built-in routines and external jobs are not asked about.
+attention. Built-in routines and private jobs are not asked about.
 
 ## Register through the API
 
@@ -228,41 +227,3 @@ task anonymized.
 
 The Console's own routes are under `/console/api/schedules`, behind its sign-in; every change also
 needs its request header. They hold prompts and times. They never accept a command to execute.
-
-## Show the jobs of your own scheduler
-
-Point `CCDB_AUTOMATION_JOBS_URL` at a JSON array, or `{"jobs": [...]}`. Only `id` (or `job_id`) is
-required. What a job does not send is shown as unknown, never as a success.
-
-```json
-{
-  "id": "nightly-report",
-  "name": "Nightly report",
-  "group": "Reports",
-  "enabled": true,
-  "schedules": ["0 2 * * *"],
-  "next_run_at": "2026-05-05T02:00:00+00:00",
-  "runs": [
-    {
-      "started_at": "2026-05-04T02:00:00+00:00",
-      "finished_at": "2026-05-04T02:01:30+00:00",
-      "status": "failed",
-      "error": "The report server did not answer",
-      "thread_id": "1234567890123456789"
-    }
-  ]
-}
-```
-
-- `runs`: up to 20, newest first. `started_at` is required in each. `status` is `running`,
-  `success`, `failed`, `timeout`, `cancelled` or `interrupted`; anything else becomes `unknown`.
-- A scheduler that keeps only the last run can send `last_run_at` with any of `last_status`,
-  `last_finished_at`, `last_error` and `last_thread_id` instead of `runs`.
-- A job that runs every few minutes fills **Results** with successes. Send its latest run and
-  its recent failures only. `error` is shown as it is: keep secrets and long logs out of it.
-- Times are ISO 8601. Without an offset they are read in the relay's time zone. Send `thread_id`
-  as text: it is too long for a JSON number in a browser.
-- A job that starts its conversation through `POST /api/spawn` with its `job_id` needs no
-  `thread_id`: the relay links the conversation itself.
-
-The list is read at most once a minute. If it cannot be read, the screen says so and shows the rest.

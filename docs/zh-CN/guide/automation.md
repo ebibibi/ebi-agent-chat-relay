@@ -4,7 +4,7 @@
 
 ## Console 中的内置定时任务
 
-打开 **🗓 Schedules → ⚙️ AI for external jobs, and check details**；内置定时任务位于顶部。管理员在启动时注册受信任的任务。不需要外部调度器或 Workspace。这里不能输入命令或路径。列表下方的 AI 设置单独适用于外部任务。
+打开 **🗓 Schedules → ⚙️ AI of your jobs, and check details**；内置定时任务位于顶部。管理员在启动时注册受信任的任务。不需要 Workspace。这里不能输入命令或路径。列表下方的 AI 设置适用于您的[私有任务](../../private-jobs.md#jobs-that-use-an-ai)。
 
 每个 Console 都包含 **Goal consistency check**。它会查找已达成目标上仍未完成的工作以及相互矛盾的记录，不使用 AI，也不编辑任何内容。它初始为暂停状态：先选择 **Run once** 试运行，再选择 **Enable** 让它每 24 小时运行一次。
 

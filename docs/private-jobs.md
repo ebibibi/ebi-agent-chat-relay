@@ -38,10 +38,38 @@ A running Console picks the file up within seconds and lists the job under
 | `notify_on` | `"failure"`: once, until the job succeeds again. `"all"`: after every run. It concerns push notifications only | `"failure"` |
 | `concurrency_group` | Jobs with the same text run one at a time; the others wait. The time limit starts with the command, not with the wait | None |
 | `enabled` | `false`: the job begins paused. Only its **first** state; afterwards pausing and resuming in the Console decide, whatever the file says | `true` |
+| `uses_ai` | `true`: the command starts AI work, and the Console offers [which AI](#jobs-that-use-an-ai) | `false` |
 | `pass_env` | Names of variables the job may see although the relay keeps them back: `["CCDB_API_URL"]`. See [Environment](#environment) | None |
 
 The ID (`nightly_report`) has up to 64 characters of `a-z`, `0-9`, `-` and `_`, starting with a
 letter. State and results belong to it, so do not give an old ID to a different job.
+
+## Jobs that use an AI
+
+A command can start work for an agent. Say so in its file, and the Console lets you choose the AI
+under **🗓 Schedules → ⚙️ AI of your jobs, and check details**:
+
+```toml
+[jobs.issue_review]
+name = "Issue review"
+command = ["bash", "-c", '''
+curl -sf -X POST "$CCDB_API_URL/api/spawn" -H "Content-Type: application/json" \
+  -d '{"prompt": "Review the open issues.", "job_id": "issue_review"}'
+''']
+uses_ai = true
+pass_env = ["CCDB_API_URL"]
+```
+
+- **`job_id` applies the choice**: give `POST /api/spawn` the ID of the job and no `ai`. The choice
+  counts from the next run, and the Console shows which AI the last run had.
+- A command that runs an AI itself can ask for its choice:
+  `GET $CCDB_API_URL/api/automation/ai-policy/jobs/issue_review`. It answers `404` until somebody has
+  saved a choice in the Console.
+- `uses_ai` only lists the job there. It starts no AI and changes nothing about the run. A version
+  before this setting existed refuses a file that has it, so update the relay and restart
+  `ccdb jobs serve` first.
+
+For a prompt without a command of your own, make an [AI schedule](schedules.md) instead.
 
 ## When it runs
 

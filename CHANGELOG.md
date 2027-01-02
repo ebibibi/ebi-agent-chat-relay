@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Choose the AI of your private jobs**: a job whose file says `uses_ai = true` is listed under
+  🗓 Schedules → ⚙️ AI of your jobs, and check details. See
+  [Jobs that use an AI](docs/private-jobs.md#jobs-that-use-an-ai) (#2884).
+
+### Removed
+
+- **The job list of an external scheduler** (`CCDB_AUTOMATION_JOBS_URL`): the Console shows its own
+  jobs only. The setting is ignored, stored AI choices keep working, and jobs can move to
+  [private job files](docs/private-jobs.md) (#2884).
+
 ### Fixed
 
 - **Automatic conversation titles on a busy computer**: the title helper now gets 90 seconds instead

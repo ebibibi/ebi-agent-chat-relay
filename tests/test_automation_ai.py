@@ -1,4 +1,4 @@
-"""Automation AI policy: per-job AI, stored in the relay, read by the scheduler."""
+"""Automation AI policy: per-job AI, stored in the relay, used by the private jobs."""
 
 from __future__ import annotations
 
@@ -134,7 +134,7 @@ async def test_entry_for_falls_back_to_default(settings):
     assert (await store.entry_for("unlisted"))["backend"] == "codex"
 
 
-# -- control plane (scheduler) ---------------------------------------------------------
+# -- control plane (the jobs) ----------------------------------------------------------
 
 
 @pytest.fixture
@@ -149,7 +149,7 @@ async def control(tmp_path, settings):
 
 async def test_read_is_404_until_a_policy_exists(control):
     client, _ = control
-    # 404, not an empty policy: the scheduler then keeps using its own file.
+    # 404, not an empty policy: a caller with a fallback of its own keeps using it.
     assert (await client.get("/api/automation/ai-policy")).status == 404
 
 
@@ -270,104 +270,120 @@ async def test_console_reads_and_writes(console):
 
 # -- Console job list ------------------------------------------------------------------
 
+JOBS = """
+[jobs.deep]
+name = "Deep work"
+group = "Reports"
+command = ["true"]
+uses_ai = true
+[[jobs.deep.schedules]]
+time = "07:00"
+
+[jobs.plain]
+command = ["true"]
+uses_ai = true
+enabled = false
+
+[jobs.backup]
+command = ["true"]
+
+[jobs.payroll]
+name = "Payroll"
+command = ["true"]
+"""
+
 
 @pytest.fixture
 async def console_jobs(tmp_path, settings, monkeypatch):
-    from claude_discord import automation_routes
+    """A Console whose own engine has read a job folder. Nothing in it is started."""
     from claude_discord.console import commands
+    from claude_discord.jobs.host import HOST_CONSOLE, hosting
 
     async def no_discovery(backend):
         return [{"value": f"{backend}-model", "label": ""}]
 
     monkeypatch.setattr(commands, "model_choices", no_discovery)
-    listed = [
-        {"id": "deep", "name": "Deep work", "enabled": True, "schedules": ["07:00"]},
-        {"id": "plain", "name": "Plain", "enabled": False, "schedules": []},
-        {"id": "bad id", "name": "ignored"},
-        "junk",
-    ]
-    state = {"fail": False}
-
-    async def fetch():
-        if state["fail"]:
-            raise automation_routes.aiohttp.ClientError("down")
-        return [j for j in map(automation_routes._clean_job, listed) if j]
-
-    monkeypatch.setattr(automation_routes, "fetch_scheduler_jobs", fetch)
-    db = str(tmp_path / "w.db")
-    work = WorkItemRepository(db)
+    for name in ("CCDB_JOBS_DIR", "CCDB_JOBS_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    folder = tmp_path / "jobs.d"
+    folder.mkdir(mode=0o700)
+    file = folder / "jobs.toml"
+    file.write_text(JOBS, encoding="utf-8")
+    file.chmod(0o600)
+    work = WorkItemRepository(str(tmp_path / "w.db"))
     await work.init_db()
     api = console_api()
     api.components.backend_settings = settings
     server = ConsoleServer(api, work, ConsoleAuthenticator(ConsoleAuthConfig(token=TOKEN)), port=0)
+    async with hosting(server.jobs.paths, HOST_CONSOLE):
+        pass
     async with console_http(server) as client:
-        yield client, settings, state
+        yield client, settings, server
 
 
-async def test_job_list_merges_scheduler_jobs_policy_and_last_runs(console_jobs):
+async def ai_rows(client) -> tuple[dict, dict]:
+    response = await client.get("/console/api/automation/jobs", headers=AUTH)
+    assert response.status == 200
+    data = await response.json()
+    return data, {row["id"]: row for row in data["jobs"]}
+
+
+async def test_private_jobs_that_use_an_ai_are_listed(console_jobs):
     client, settings, _ = console_jobs
-    store = AutomationAIPolicy(settings)
-    await store.save({**SCHEDULER_SHAPE, "jobs": {**SCHEDULER_SHAPE["jobs"]}}, "t")
-    await store.record_run("deep", 99, pinned=True)
-    data = await (await client.get("/console/api/automation/jobs", headers=AUTH)).json()
-    rows = {r["id"]: r for r in data["jobs"]}
-    assert rows["deep"]["name"] == "Deep work" and rows["deep"]["schedules"] == ["07:00"]
-    assert rows["deep"]["entry"]["model"] == "opus"
-    assert rows["deep"]["last_run"]["thread_id"] == "99"
-    assert rows["plain"]["entry"] is None and rows["plain"]["effective"]["backend"] == "codex"
+    data, rows = await ai_rows(client)
+    assert set(rows) == {"deep", "plain"}, "a job without AI has no AI to choose"
+    assert data["configured"] is False and data["jobs_error"] is None
+    assert rows["deep"]["name"] == "Deep work" and rows["deep"]["group"] == "Reports"
+    assert rows["deep"]["schedules"] == ["07:00"] and rows["deep"]["enabled"] is True
     assert rows["plain"]["enabled"] is False
-    # In the policy but not in the scheduler's list: still shown, so it can be removed.
-    assert rows["payroll"]["enabled"] is None
-    assert "bad id" not in rows
     assert set(data["backends"]) == {"codex", "claude"}
     assert data["backends"]["codex"]["models"] == ["codex-model"]
-    assert data["jobs_error"] is None
+    assert "command" not in rows["deep"]
+
+    store = AutomationAIPolicy(settings)
+    await store.save(SCHEDULER_SHAPE, "t")
+    await store.record_run("deep", 99, pinned=True)
+    data, rows = await ai_rows(client)
+    assert rows["deep"]["entry"]["model"] == "opus" and not rows["deep"]["unmarked"]
+    assert rows["deep"]["last_run"]["thread_id"] == "99"
+    assert rows["plain"]["entry"] is None and rows["plain"]["effective"]["backend"] == "codex"
 
 
-async def test_job_list_survives_an_unreachable_scheduler(console_jobs):
-    client, _, state = console_jobs
-    state["fail"] = True
-    res = await client.get("/console/api/automation/jobs", headers=AUTH)
-    assert res.status == 200
-    data = await res.json()
-    assert data["jobs"] == [] and data["jobs_error"]
-    assert data["configured"] is False
+async def test_a_choice_stays_visible_without_the_mark_or_the_job(console_jobs):
+    client, settings, _ = console_jobs
+    await AutomationAIPolicy(settings).save(SCHEDULER_SHAPE, "t")
+    _, rows = await ai_rows(client)
+    # Saving replaces the whole policy, so an entry without a row would be lost silently.
+    assert rows["payroll"]["name"] == "Payroll" and rows["payroll"]["unmarked"]
+    assert rows["shikumi_next"]["enabled"] is None and not rows["shikumi_next"]["unmarked"]
+    assert "backup" not in rows
 
 
-def test_clean_job_accepts_the_ai_policy_cli_shape():
-    from claude_discord.automation_routes import _clean_job
+async def test_jobs_recorded_by_an_earlier_engine_have_no_mark(console_jobs, monkeypatch):
+    client, settings, _ = console_jobs
+    from claude_discord.jobs.store import JobStore
 
-    row = _clean_job(
-        {
-            "job_id": "nightly",
-            "name": "Nightly",
-            "group": "Reports",
-            "enabled": True,
-            "active_schedules": 2,
-            "ai_routes": ["direct"],
-            "mode": "backend",
-        }
-    )
-    assert row == {
-        "id": "nightly",
-        "name": "Nightly",
-        "group": "Reports",
-        "enabled": True,
-        "schedules": ["×2"],
-        "ai_routes": ["direct"],
-        "scheduler_last_ai": None,
-        "scheduler_last_run_at": None,
-        "scheduler_next_run_at": None,
-        "scheduler_runs": [],
-    }
-    assert _clean_job({"id": "x", "active_schedules": True})["schedules"] == []
+    views = JobStore.views
+
+    async def earlier(self):
+        return [{k: v for k, v in view.items() if k != "uses_ai"} for view in await views(self)]
+
+    monkeypatch.setattr(JobStore, "views", earlier)
+    assert (await ai_rows(client))[1] == {}
+    await AutomationAIPolicy(settings).save(SCHEDULER_SHAPE, "t")
+    assert (await ai_rows(client))[1]["deep"]["name"] == "Deep work"
 
 
-def test_clean_job_keeps_the_scheduler_last_ai():
-    from claude_discord.automation_routes import _clean_job
+async def test_unreadable_jobs_keep_the_choices_in_reach(console_jobs, monkeypatch):
+    client, settings, server = console_jobs
+    await AutomationAIPolicy(settings).save(SCHEDULER_SHAPE, "t")
+    monkeypatch.setattr(server.jobs, "store", MagicMock(side_effect=OSError("disk")))
+    data, rows = await ai_rows(client)
+    assert data["jobs_error"] == "The private jobs could not be read."
+    assert set(rows) == set(SCHEDULER_SHAPE["jobs"])
 
-    row = _clean_job(
-        {"job_id": "a", "last_ai": "codex（yaml:default）", "last_run_at": "2026-11-15T20:30:51"}
-    )
-    assert row["scheduler_last_ai"] == "codex（yaml:default）"
-    assert row["scheduler_last_run_at"] == "2026-11-15T20:30:51"
+
+async def test_a_relay_without_private_jobs_can_still_choose_a_default(console):
+    client, _ = console
+    data, rows = await ai_rows(client)
+    assert rows == {} and data["jobs_error"] is None and data["backends"]

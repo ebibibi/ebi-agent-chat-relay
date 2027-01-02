@@ -1,11 +1,10 @@
 """``/console/api/schedules``: everything that runs by itself, in one list (#2751).
 
-Four things run on a timer: AI tasks (``scheduled_tasks``), the Console's built-in routines, the
-operator's private commands (ADR-0061) and, where there is one, an external scheduler's jobs. A
-person should not need to know the difference to answer "what runs next?" and "did last night's
-run work?", so they are read into one shape here. Only AI tasks are created and edited
-through these routes. Routines and private commands keep their own endpoints, and external jobs are
-read-only.
+Three things run on a timer: AI tasks (``scheduled_tasks``), the Console's built-in routines and
+the operator's private commands (ADR-0061). A person should not need to know the difference to
+answer "what runs next?" and "did last night's run work?", so they are read into one shape here.
+Only AI tasks are created and edited through these routes. Routines and private commands keep their
+own endpoints.
 
 Every route sits behind the Console's sign-in, and every write behind its CSRF header.
 Nothing here accepts a command to execute: a schedule holds a prompt for an agent.
@@ -22,11 +21,10 @@ from datetime import datetime
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Any
 
-import aiohttp
 from aiohttp import web
 
-from .. import anonymize_policy, automation_routes, schedule_rules
-from ..automation_ai import AutomationAIPolicy, valid_job_id
+from .. import anonymize_policy, schedule_rules
+from ..automation_ai import valid_job_id
 from ..database.task_run_repo import FAILURE_STATUSES
 from ..schedule_rules import RuleError
 from ..turn_ai import TurnAIError, parse_turn_ai
@@ -41,10 +39,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-SOURCE_TASK, SOURCE_ROUTINE, SOURCE_JOB = "task", "routine", "job"
-#: A private command. ``job`` was taken by the external scheduler, whose rows are read-only.
-SOURCE_COMMAND = "command"
-SOURCES = (SOURCE_TASK, SOURCE_ROUTINE, SOURCE_JOB, SOURCE_COMMAND)
+#: ``command`` is a private job.
+SOURCE_TASK, SOURCE_ROUTINE, SOURCE_COMMAND = "task", "routine", "command"
+SOURCES = (SOURCE_TASK, SOURCE_ROUTINE, SOURCE_COMMAND)
 MAX_NAME = 120
 MAX_PROMPT = 50_000
 MAX_PATH = 1_000
@@ -52,8 +49,6 @@ RUNS_DEFAULT, RUNS_MAX = 50, 200
 #: One-time work that is over stays in the results; the list keeps only the latest ones.
 FINISHED_SHOWN = 20
 PREVIEW_RUNS = 3
-#: The menu's badge asks every minute per open tab; the external scheduler is not asked as often.
-JOBS_CACHE_SECONDS = 60
 #: A run with one of these needs a person, until it is checked or a later run succeeds.
 ATTENTION = frozenset({*FAILURE_STATUSES, "timeout"})
 
@@ -110,7 +105,6 @@ class ScheduleRoutes:
     def __init__(self, server: ConsoleServer, who: Callable[[web.Request], str]) -> None:
         self._server = server
         self._who = who
-        self._jobs_cache: tuple[float, list[dict[str, Any]], str | None] | None = None
 
     def register(self, router: web.UrlDispatcher, prefix: str) -> None:
         url = f"{prefix}/schedules"
@@ -263,51 +257,6 @@ class ScheduleRoutes:
             return []
         return [_command_run(run) for run in runs]
 
-    async def _listed_jobs(self) -> tuple[list[dict[str, Any]], str | None]:
-        """The external scheduler's jobs, asked for at most once a minute."""
-        now = time.monotonic()
-        if self._jobs_cache is not None and now - self._jobs_cache[0] < JOBS_CACHE_SECONDS:
-            return self._jobs_cache[1], self._jobs_cache[2]
-        error = None
-        try:
-            jobs = await automation_routes.fetch_scheduler_jobs()
-        except (TimeoutError, aiohttp.ClientError, ValueError) as exc:
-            logger.warning("console: could not read the external job list: %s", exc)
-            jobs, error = [], "The external scheduler's job list could not be read."
-        self._jobs_cache = (now, jobs, error)
-        return jobs, error
-
-    async def _jobs(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str | None]:
-        listed, error = await self._listed_jobs()
-        settings = self._server._backend_settings()
-        store = AutomationAIPolicy(settings) if settings is not None and listed else None
-        rows, runs = [], []
-        for job in listed:
-            key = f"{SOURCE_JOB}:{job['id']}"
-            spawned = await store.last_run(job["id"]) if store is not None else None
-            history = [
-                _run(key, SOURCE_JOB, job["name"], entry["started_at"], entry)
-                for entry in _with_conversation(job["scheduler_runs"], spawned)
-            ]
-            runs.extend(history)
-            rows.append(
-                {
-                    "key": key,
-                    "source": SOURCE_JOB,
-                    "id": job["id"],
-                    "name": job["name"],
-                    "group": job["group"],
-                    "once": False,
-                    "rule": {"type": "external", "text": job["schedules"]},
-                    "state": STATE_ACTIVE if job["enabled"] else STATE_PAUSED,
-                    "running": bool(history) and history[0]["status"] == "running",
-                    "next_run_at": schedule_rules.iso(_epoch(job["scheduler_next_run_at"])),
-                    "last_run": history[0] if history else None,
-                    "last_run_at": history[0]["started_at"] if history else None,
-                }
-            )
-        return rows, runs, error
-
     async def _flag(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Mark the schedules whose latest run failed and nobody has checked yet."""
         repo = self._repo()
@@ -327,10 +276,9 @@ class ScheduleRoutes:
     async def _all(self) -> tuple[list[dict[str, Any]], list[str], dict[str, Any] | None]:
         tasks = await self._tasks()
         routines, _, routine_error = await self._routines()
-        jobs, _, job_error = await self._jobs()
         commands, engine, command_errors = await self._commands()
-        rows = await self._flag([*tasks, *routines, *commands, *jobs])
-        errors = [error for error in (routine_error, *command_errors, job_error) if error]
+        rows = await self._flag([*tasks, *routines, *commands])
+        errors = [error for error in (routine_error, *command_errors) if error]
         return rows, errors, engine
 
     async def _with_provider(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -454,8 +402,6 @@ class ScheduleRoutes:
         if source in ("", SOURCE_ROUTINE):
             history = (await self._routines())[1]
             others.extend(history if key else _changes(history))
-        if source in ("", SOURCE_JOB):
-            others.extend((await self._jobs())[1])
         if source in ("", SOURCE_COMMAND):
             found.extend(
                 await self._command_runs(ident or None, failed=failed, before=before, limit=limit)
@@ -720,25 +666,3 @@ def _changes(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
             kept.append(run)
         newer[run["schedule"]] = run["status"]
     return kept
-
-
-def _with_conversation(
-    runs: list[dict[str, Any]], spawned: dict[str, Any] | None
-) -> list[dict[str, Any]]:
-    """The reported runs, with the conversation the relay knows the latest one opened.
-
-    The relay records each spawn with its ``job_id``. A spawn after the latest reported start
-    belongs to that run. A job that reports no run at all still shows the spawn, with an
-    unknown outcome.
-    """
-    at = _epoch(spawned.get("at")) if spawned else None
-    if spawned is None or at is None:
-        return runs
-    thread = spawned.get("thread_id")
-    if not runs:
-        return [{"started_at": spawned["at"], "status": "unknown", "thread_id": thread}]
-    first = runs[0]
-    started = _epoch(first["started_at"])
-    if first["thread_id"] or started is None or at < started:
-        return runs
-    return [{**first, "thread_id": thread}, *runs[1:]]

@@ -411,7 +411,6 @@ CHAT_ONLY_CHANNEL_IDS=444,555
 | `CCDB_SCHEDULED_THREAD_MARKER` | スケジュールされたタスクの投稿を待っているスレッドのタイトル先頭に付けるマーカー（発火・無効化・削除で外れる）。空文字で無効化 | `⏰` |
 | `CCDB_JOBS_DIR` | [専用ジョブ](../../private-jobs.md)を定義する `*.toml` ファイルのフォルダー | リレーのデータベースと同じ場所の `jobs.d` |
 | `CCDB_JOBS_HOST` | 専用ジョブを動かすもの。`console`、または `ccdb jobs serve` が動かす場合は `process`。[長時間のジョブ](../../private-jobs.md#long-jobs-run-them-outside-the-console)を参照 | `ccdb jobs serve` が一度ジョブを動かすまでは Console |
-| `CCDB_AUTOMATION_JOBS_URL` | 外部スケジューラーのジョブを並べた JSON の URL。「定期実行」の画面に表示される。[形式](../../schedules.md#show-the-jobs-of-your-own-scheduler)を参照 | （オプション） |
 | `CCDB_WAIT_CWD_ROOTS` | wait プローブの `cwd` が配下になければならないディレクトリ（`os.pathsep` 区切り、`realpath` 後に判定） | relay ユーザーのホーム |
 | `THREAD_INBOX_ENABLED` | 永続スレッドインボックスを有効化（`claude -p` でセッションを `waiting`/`done`/`ambiguous` に分類し、スレッドダッシュボードに表示） | `false` |
 | `THREAD_AUTO_RENAME` | 新しい Discord スレッドと、Console のクイックキャプチャで作った会話に、短いタイトルを提案（Console だけのモードにも対応）。人間の返信が3件以上あり15分が経過すると、バックグラウンドの Claude CLI 呼び出しでタイトルを見直すことがあります。明示的に付けたタイトルと既存のラベルは保護されます。[会話タイトルの自動設定](reference.md#会話タイトルの自動設定)を参照。 | `false` |

@@ -1,4 +1,4 @@
-"""The Console's schedules API: AI tasks, routines and external jobs in one list (#2751)."""
+"""The Console's schedules API: AI tasks and routines in one list (#2751)."""
 
 from __future__ import annotations
 
@@ -9,14 +9,12 @@ from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import aiohttp
 import pytest
 
-from claude_discord import anonymize_policy, automation_routes
+from claude_discord import anonymize_policy
 from claude_discord.cogs.scheduler import SchedulerCog
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
 from claude_discord.console.host import ConsoleSessionHost
-from claude_discord.console.schedules import _with_conversation
 from claude_discord.console.server import ConsoleServer
 from claude_discord.database.task_repo import TaskRepository
 from claude_discord.ext.api_server import ApiServer
@@ -38,7 +36,6 @@ DAILY = {"type": "daily", "time": "09:00"}
 @pytest.fixture
 async def env(tmp_path, monkeypatch):
     """A Console-only relay: the real scheduler, host and routes; only the agent is a fake."""
-    monkeypatch.delenv(automation_routes.JOBS_URL_ENV, raising=False)
     monkeypatch.setenv("EBI_WORKSPACE_NOTES_FOLDER", "")
     monkeypatch.setenv("HOME", str(tmp_path))  # no plugin of the person running the tests
     db, work, conversations, frontend = await console_storage(tmp_path)
@@ -358,56 +355,14 @@ async def test_routines_are_listed_with_their_results(env):
     assert await runs(env, "?schedule=task:1") == []
 
 
-async def test_external_jobs_are_read_only_and_never_guessed_fine(env, monkeypatch):
-    raw = [
-        {"id": "backup", "name": "Backup", "last_run_at": "2026-05-04T03:00:00+00:00"},
-        {
-            "id": "report",
-            "name": "Report",
-            "schedules": ["0 9 * * 1"],
-            "next_run_at": "2026-05-11T09:00:00+00:00",
-            "runs": [
-                {
-                    "started_at": "2026-05-04T09:00:00+00:00",
-                    "finished_at": "2026-05-04T09:01:30+00:00",
-                    "status": "failed",
-                    "thread_id": "123",
-                    "error": "exit 1",
-                },
-                {"started_at": "2026-04-27T09:00:00+00:00", "status": "excellent"},
-                {"status": "success"},
-            ],
-        },
-    ]
-    jobs = [automation_routes._clean_job(job) for job in raw]
-    fetch = AsyncMock(return_value=jobs)
-    monkeypatch.setattr(automation_routes, "fetch_scheduler_jobs", fetch)
-    backup, report = await one(env, "job:backup"), await one(env, "job:report")
-    assert (backup["last_run"]["status"], backup["next_run_at"]) == ("unknown", None)
-    assert not backup["attention"]
-    assert report["attention"]
-    assert report["last_run"]["duration_seconds"] == 90
-    assert report["last_run"]["item_id"] == "t123"
-    assert [r["status"] for r in await runs(env, "?schedule=job:report")] == ["failed", "unknown"]
-    assert fetch.await_count == 1, "one request a minute, whatever the tabs ask"
-
-    ident = (await create(env))["id"]
-    await run_now(env, ident)
-    assert {r["source"] for r in await runs(env)} == {"task", "job"}
-    assert [r["schedule"] for r in await runs(env, "?source=task")] == [f"task:{ident}"]
-    assert {r["source"] for r in await runs(env, "?source=job")} == {"job"}
-    assert await runs(env, "?source=task&status=failed") == []
-    assert await runs(env, "?source=task&schedule=job:report") == []
-
-
-async def test_an_external_scheduler_that_is_down_does_not_hide_the_rest(env, monkeypatch):
-    monkeypatch.setattr(
-        automation_routes, "fetch_scheduler_jobs", AsyncMock(side_effect=aiohttp.ClientError)
-    )
+async def test_a_setting_of_an_earlier_version_is_ignored(env, monkeypatch):
+    """``CCDB_AUTOMATION_JOBS_URL`` named another scheduler's job list until 6.3 (ADR-0062)."""
+    monkeypatch.setenv("CCDB_AUTOMATION_JOBS_URL", "http://127.0.0.1:9/jobs")
     await create(env)
     data = await listed(env)
-    assert data["problems"] == ["The external scheduler's job list could not be read."]
-    assert any(row["source"] == "task" for row in data["schedules"])
+    assert data["problems"] == []
+    assert {row["source"] for row in data["schedules"]} == {"task", "routine"}
+    assert (await env.client.get(f"{URL}/runs?source=job", headers=AUTH)).status == 400
 
 
 async def test_a_relay_without_the_scheduler_says_so(env):
@@ -428,13 +383,3 @@ async def test_results_load_in_parts(env):
     assert rest["runs"][0]["ref"] not in {run["ref"] for run in first["runs"]}
     for query in ("?limit=x", "?before=x", "?status=odd", "?source=odd"):
         assert (await env.client.get(f"{URL}/runs{query}", headers=AUTH)).status == 400
-
-
-def test_the_relays_own_record_links_an_external_run_to_its_conversation():
-    run = {"started_at": "2026-05-04T09:00:00+00:00", "status": "success", "thread_id": None}
-    spawned = {"at": "2026-05-04T09:00:20+00:00", "thread_id": 55}
-    assert _with_conversation([run], spawned)[0]["thread_id"] == 55
-    earlier = {**spawned, "at": "2026-05-03T09:00:20+00:00"}
-    assert _with_conversation([run], earlier) == [run], "that conversation is an older run's"
-    assert _with_conversation([], spawned)[0]["status"] == "unknown"
-    assert _with_conversation([], None) == []

@@ -840,12 +840,13 @@ counts failures nobody has checked. See [Schedules](schedules.md), and
 
 ## Automation AI
 
-Open **🗓 Schedules → ⚙️ AI for external jobs, and check details**. Under **Built-in schedules**, try **Goal consistency check**
+Open **🗓 Schedules → ⚙️ AI of your jobs, and check details**. Under **Built-in schedules**, try **Goal consistency check**
 once, inspect **Run history** and optionally enable the daily schedule. See
 [registering trusted jobs](routines.md) and [optional Workspace delivery](workspace-delivery.md).
 
-The separate AI settings list jobs from an external scheduler and let you choose,
-per job, the AI it runs on — separately from the default you chat with (ADR-0027):
+The separate AI settings list the [private jobs](private-jobs.md#jobs-that-use-an-ai) whose file says
+`uses_ai = true` and let you choose, per job, the AI it runs on — separately from the default you
+chat with (ADR-0027, ADR-0062):
 
 - **Use the default** — the row "Jobs without their own choice" decides.
 - **Follow the master** — whatever the global default is when the job runs.
@@ -853,16 +854,10 @@ per job, the AI it runs on — separately from the default you chat with (ADR-00
 
 Each row also shows the AI the job's last spawn actually ran on. **Save** replaces the whole
 policy; an invalid row refuses the save and is named in the error. Until the first save the
-dialog says so: the scheduler then keeps using its own fallback file.
+dialog says so, and every job uses the default you chat with.
 
-The job list comes from `CCDB_AUTOMATION_JOBS_URL` — a JSON array (or `{"jobs": [...]}`) of
-`{id|job_id, name, group, enabled, schedules|active_schedules, ai_routes, last_ai,
-last_run_at}`, and optionally
-[the next run and results](schedules.md#show-the-jobs-of-your-own-scheduler). `last_ai` is shown when the relay has no record of the job's last spawn. A job whose
-`ai_routes` are all `direct` is flagged: its script calls an AI itself, so the choice has no
-effect yet. Without it, or
-when the scheduler is down, the dialog shows only the jobs already named in the policy. See
-[backends](backends.md#automation-ai-policy) for the API.
+A job you chose an AI for stays listed when its file does not have the mark or the job is gone, so
+you can take the choice back. See [backends](backends.md#automation-ai-policy) for the API.
 
 ## Enable it
 

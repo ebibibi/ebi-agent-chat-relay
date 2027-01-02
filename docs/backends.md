@@ -86,7 +86,8 @@ relays in that thread keep the same AI; it wins over the parent's child preferen
 
 ### Automation AI policy
 
-Automation jobs can also leave the choice to a stored per-job policy (ADR-0027):
+[Private jobs](private-jobs.md#jobs-that-use-an-ai) can also leave the choice to a stored per-job
+policy (ADR-0027):
 
 ```json
 {"default": {"mode": "backend", "backend": "codex", "model": null, "effort": null},

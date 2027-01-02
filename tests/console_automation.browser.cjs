@@ -1,4 +1,4 @@
-// The nav opens the automation AI dialog: every scheduler job with its choice and last run.
+// The nav opens the automation AI dialog: every private job that uses an AI, with its choice and last run.
 // Changing one job to a fixed backend and saving PUTs the whole policy with the CSRF header.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -8,7 +8,7 @@ const JOBS={default:{mode:'backend',backend:'codex',model:null,effort:null},mast
  configured:false,jobs_error:null,backends:{codex:{efforts:['low','medium','high'],models:['gpt-5.5']},claude:{efforts:['low','high'],models:['opus','sonnet']}},
  jobs:[
   {id:'deep',name:'Deep work',enabled:true,schedules:['07:00'],entry:{mode:'master'},effective:{mode:'master'},last_run:{mode:'master',backend:'claude',model:'opus',effort:'high',thread_id:'9',at:'2026-11-16T05:00:00+00:00'}},
-  {id:'plain',name:'Plain job',group:'Reports',enabled:false,schedules:[],ai_routes:['direct'],scheduler_last_ai:'codex (yaml:default)',scheduler_last_run_at:'2026-11-15T20:30:51',entry:null,effective:{mode:'backend',backend:'codex',model:null,effort:null},last_run:null}]};
+  {id:'plain',name:'Plain job',group:'Reports',enabled:false,schedules:[],unmarked:true,entry:null,effective:{mode:'backend',backend:'codex',model:null,effort:null},last_run:null}]};
 for(const [width,height] of [[1280,800],[390,844]])test(`automation AI ${width}x${height}`,async t=>{
  const browser = await launchBrowser(t);
  const page=await browser.newPage({viewport:{width,height},isMobile:width<900,hasTouch:width<900});page.setDefaultTimeout(4000);
@@ -34,9 +34,9 @@ for(const [width,height] of [[1280,800],[390,844]])test(`automation AI ${width}x
  assert.equal(await rows.count(),2);
  assert.match(await rows.nth(0).textContent(),/Last run: Claude · opus · high \(Follow the master\)/);
  assert.match(await rows.nth(1).textContent(),/Reports · disabled/);
- assert.match(await rows.nth(1).textContent(),/Not applied yet/);
- assert.match(await rows.nth(1).textContent(),/Last run: codex \(yaml:default\)/);
- assert.doesNotMatch(await rows.nth(0).textContent(),/Not applied yet/);
+ assert.match(await rows.nth(1).textContent(),/does not say uses_ai = true/);
+ assert.match(await rows.nth(1).textContent(),/Last run: no run recorded yet/);
+ assert.doesNotMatch(await rows.nth(0).textContent(),/uses_ai/);
  // Plain job: use the default → Claude with a model and effort.
  const plain=rows.nth(1);
  await plain.locator('select.auto-choice').selectOption('claude');
@@ -121,7 +121,7 @@ for (const [lang, width] of [['en', 1280], ['ja', 360]]) test('built-in routines
   assert.deepEqual(errors,[]);
 });
 
-test('no registered routines or external jobs still allows choosing a default AI', async t => {
+test('no registered routines or private jobs with AI still allows choosing a default AI', async t => {
   const browser = await launchBrowser(t);
   const page = await browser.newPage();
   page.setDefaultTimeout(3000);
@@ -136,8 +136,24 @@ test('no registered routines or external jobs still allows choosing a default AI
   await page.locator('.nav-automation').first().evaluate(b => b.click());
   await page.locator('.auto-default select.auto-choice').waitFor();
   const card = page.locator('.card.automation');
-  assert.match(await card.innerText(), /No external jobs/);
+  assert.match(await card.innerText(), /No private job uses an AI yet/);
   assert.doesNotMatch(await card.innerText(), /null/);
   assert.equal(await card.locator('table, input[type=search]').count(), 0);
   await card.getByText(/No routines registered/).waitFor();
+});
+
+test('the times of a job are in the reader\'s language', async t => {
+  const browser = await launchBrowser(t);
+  const page = await browser.newPage();
+  page.setDefaultTimeout(3000);
+  await routeConsole(page, (route, {pathname}) => {
+    const json = pathname.endsWith('/automation/jobs') ? {...JOBS, jobs:[{...JOBS.jobs[0], schedules:['18:50 on fri']}]} :
+      pathname.endsWith('/automation/routines') ? {routines:[]} :
+      pathname.endsWith('/board') ? {items:[],slots:{},places:[]} :
+      pathname.endsWith('/usage') ? {now:1,backends:[]} : {};
+    return route.fulfill({json});
+  });
+  await page.goto('http://console.test/?lang=ja#schedules');
+  await page.locator('.nav-automation').first().evaluate(b => b.click());
+  await page.locator('.auto-table').getByText(/金曜 18:50/).waitFor();
 });

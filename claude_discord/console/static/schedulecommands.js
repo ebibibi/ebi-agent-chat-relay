@@ -200,5 +200,5 @@ window.ConsoleScheduleCommands = (() => {
     read();
   }
 
-  return { is, ready, skippedAt, path, said, timing, others, notices, part, openLog, words: L };
+  return { is, ready, skippedAt, path, said, line, timing, others, notices, part, openLog, words: L };
 })();

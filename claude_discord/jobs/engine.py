@@ -86,6 +86,7 @@ def view_of(spec: JobSpec) -> dict[str, Any]:
         "retries": spec.retries,
         "notify_on": spec.notify_on,
         "concurrency_group": spec.concurrency_group,
+        "uses_ai": spec.uses_ai,
     }
 
 

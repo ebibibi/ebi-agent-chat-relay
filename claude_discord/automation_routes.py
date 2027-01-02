@@ -3,9 +3,8 @@
 Two audiences, two trust levels:
 
 - :class:`ControlPlaneRoutes` on the localhost control plane (``/api/automation/...``), for the
-  scheduler: read the policy, resolve one job, and seed the policy once from the scheduler's
-  own file. Seeding never overwrites, so the Console stays the source of truth once it has
-  been used.
+  jobs themselves: read the policy, resolve one job, and seed the policy once from a file.
+  Seeding never overwrites, so the Console stays the source of truth once it has been used.
 - :class:`ConsoleRoutes` behind the Console's authentication and CSRF header, for the person:
   read and replace the policy.
 
@@ -16,124 +15,21 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-from collections.abc import Awaitable, Callable
-from typing import Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
-import aiohttp
 from aiohttp import web
 
 from .automation_ai import AutomationAIPolicy, PolicyError, entry_ai, valid_job_id
 
+if TYPE_CHECKING:
+    from .jobs.host import ConsoleJobs
+
 logger = logging.getLogger(__name__)
 
 SettingsGetter = Callable[[], Any]
-JobsFetcher = Callable[[], Awaitable[list[dict[str, Any]]]]
-
-#: Where the scheduler lists its jobs: a JSON array (or ``{"jobs": [...]}``) of rows shaped like
-#: its ``GET /api/jobs/`` or ``ai-policy --json`` output. Unset: only jobs named in the policy.
-JOBS_URL_ENV = "CCDB_AUTOMATION_JOBS_URL"
-#: The backends the Console offers for automation; the scheduler reads only these two.
+#: The backends the Console offers for automation.
 AUTOMATION_BACKENDS = ("codex", "claude")
-_JOBS_TIMEOUT_SECONDS = 3
-#: Run statuses an external scheduler may report.
-EXTERNAL_STATUSES = ("running", "success", "failed", "timeout", "cancelled", "interrupted")
-MAX_EXTERNAL_RUNS = 20
-MAX_THREAD_ID_DIGITS = 20
-
-
-def _clean_job(raw: Any) -> dict[str, Any] | None:
-    """One job from the scheduler, reduced to what the Console shows; ``None`` if unusable.
-
-    Accepts both the scheduler's ``GET /api/jobs/`` rows (``id``, ``schedules`` list) and its
-    ``ai-policy --json`` rows (``job_id``, ``group``, ``active_schedules`` count, ``ai_routes``).
-    """
-    if not isinstance(raw, dict):
-        return None
-    job_id = raw.get("id", raw.get("job_id"))
-    if not valid_job_id(job_id):
-        return None
-    schedules = raw.get("schedules")
-    active = raw.get("active_schedules")
-    if isinstance(schedules, list):
-        shown = [str(x)[:60] for x in schedules[:20]]
-    elif isinstance(active, int) and not isinstance(active, bool):
-        shown = [f"×{active}"] if active else []
-    else:
-        shown = []
-    routes = raw.get("ai_routes")
-    group = raw.get("group")
-    return {
-        "id": job_id,
-        "name": str(raw.get("name") or job_id)[:200],
-        "group": str(group)[:100] if group else None,
-        "enabled": raw.get("enabled") is not False,
-        "schedules": shown,
-        # None: the scheduler did not say how the job reaches an AI.
-        "ai_routes": [str(r)[:30] for r in routes[:10]] if isinstance(routes, list) else None,
-        # What the scheduler itself logged for its last run: covers jobs that never spawn.
-        "scheduler_last_ai": _optional_text(raw.get("last_ai"), 200),
-        "scheduler_last_run_at": _optional_text(raw.get("last_run_at"), 40),
-        # Optional: what the Schedules screen can show beyond that (docs/schedules.md).
-        "scheduler_next_run_at": _optional_text(raw.get("next_run_at"), 40),
-        "scheduler_runs": _clean_runs(raw),
-    }
-
-
-def _clean_runs(raw: dict[str, Any]) -> list[dict[str, Any]]:
-    """The job's runs the scheduler reported, newest first; empty when it reports none.
-
-    ``runs`` is the full form. ``last_status`` beside ``last_run_at`` describes one run. A
-    status that is not one of ours becomes ``unknown``: never a guess that the run was fine.
-    """
-    runs = raw.get("runs")
-    if not isinstance(runs, list):
-        started = raw.get("last_run_at")
-        runs = [
-            {
-                "started_at": started,
-                "status": raw.get("last_status"),
-                "finished_at": raw.get("last_finished_at"),
-                "thread_id": raw.get("last_thread_id"),
-                "error": raw.get("last_error"),
-            }
-        ]
-    cleaned = [_clean_run(run) for run in runs[:MAX_EXTERNAL_RUNS]]
-    return [run for run in cleaned if run is not None]
-
-
-def _clean_run(raw: Any) -> dict[str, Any] | None:
-    if not isinstance(raw, dict) or not _optional_text(raw.get("started_at"), 40):
-        return None
-    status = raw.get("status")
-    thread = str(raw.get("thread_id") or "")
-    return {
-        "started_at": _optional_text(raw.get("started_at"), 40),
-        "finished_at": _optional_text(raw.get("finished_at"), 40),
-        "status": status if status in EXTERNAL_STATUSES else "unknown",
-        "thread_id": thread if thread.isdecimal() and len(thread) <= MAX_THREAD_ID_DIGITS else None,
-        "error": _optional_text(raw.get("error"), 500),
-    }
-
-
-def _optional_text(value: Any, limit: int) -> str | None:
-    return str(value)[:limit] if isinstance(value, str) and value else None
-
-
-async def fetch_scheduler_jobs() -> list[dict[str, Any]]:
-    """The scheduler's job list from :data:`JOBS_URL_ENV`; raises on any failure."""
-    url = os.environ.get(JOBS_URL_ENV, "").strip()
-    if not url:
-        return []
-    timeout = aiohttp.ClientTimeout(total=_JOBS_TIMEOUT_SECONDS)
-    async with aiohttp.ClientSession(timeout=timeout) as session, session.get(url) as response:
-        response.raise_for_status()
-        data = await response.json(content_type=None)
-    if isinstance(data, dict) and isinstance(data.get("jobs"), list):
-        data = data["jobs"]
-    if not isinstance(data, list):
-        raise ValueError("the job list is not a JSON array or an object with jobs")
-    return [job for job in map(_clean_job, data) if job is not None]
 
 
 def _error(message: str, status: int) -> web.Response:
@@ -210,7 +106,7 @@ class ConsoleRoutes:
         self,
         settings: SettingsGetter,
         identity: Callable[[web.Request], str],
-        jobs: JobsFetcher | None = None,
+        jobs: ConsoleJobs,
     ) -> None:
         self._settings = settings
         self._identity = identity
@@ -221,45 +117,50 @@ class ConsoleRoutes:
         router.add_put(f"{prefix}/automation/ai-policy", self.write)
         router.add_get(f"{prefix}/automation/jobs", self.jobs)
 
+    async def _private_jobs(self) -> tuple[list[dict[str, Any]], str | None]:
+        """Every private job of this relay, and what is wrong when they cannot be read."""
+        from .console.job_routes import command_state
+
+        try:
+            return (await command_state(self._jobs))[0], None
+        except Exception:
+            logger.exception("console: the private jobs could not be read for the AI settings")
+            return [], "The private jobs could not be read."
+
     async def jobs(self, request: web.Request) -> web.Response:
-        """Every job with its own entry (or none), the entry in effect, and its last run."""
+        """Every private job that uses an AI: its own entry, the one in effect, its last run.
+
+        A job named in the policy is listed whether or not its file says ``uses_ai``, also when
+        the job is gone: saving replaces the whole policy, and a row is how an entry is removed.
+        """
         store = _store(self._settings)
         if store is None:
             return _error("this deployment has no backend settings", 503)
         stored = await store.stored()
         view = await store.view(stored)
-        error = None
-        try:
-            listed = await (self._jobs or fetch_scheduler_jobs)()
-        except (TimeoutError, aiohttp.ClientError, ValueError) as exc:
-            logger.warning("console: could not read the automation job list: %s", exc)
-            listed, error = [], "the scheduler's job list could not be read"
-        known = {job["id"] for job in listed}
         policy_jobs: dict[str, Any] = (stored or {}).get("jobs", {})
-        extra = [
-            {
-                "id": job_id,
-                "name": job_id,
-                "group": None,
-                "enabled": None,
-                "schedules": [],
-                "ai_routes": None,
-                "scheduler_last_ai": None,
-                "scheduler_last_run_at": None,
-            }
-            for job_id in sorted(policy_jobs)
-            if job_id not in known
-        ]
         default = view.get("default") or {"mode": "master"}
+        private, error = await self._private_jobs()
+        known = {job["id"]: job for job in private}
+        # ``get``: an engine of an earlier version recorded its jobs without the mark.
+        shown = [job["id"] for job in private if job.get("uses_ai") or job["id"] in policy_jobs]
         rows = []
-        for job in [*listed, *extra]:
-            own = policy_jobs.get(job["id"])
+        for job_id in [*shown, *sorted(set(policy_jobs) - set(known))]:
+            job = known.get(job_id, {})
+            own = policy_jobs.get(job_id)
             rows.append(
                 {
-                    **job,
+                    "id": job_id,
+                    "name": job.get("name", job_id),
+                    "group": job.get("group"),
+                    # None: no such job, or nobody can say while the jobs are unreadable.
+                    "enabled": job.get("enabled"),
+                    "schedules": job.get("schedules", []),
+                    # Chosen for, but its file does not say that it starts AI work.
+                    "unmarked": bool(job) and not job.get("uses_ai"),
                     "entry": own,
                     "effective": own or default,
-                    "last_run": await store.last_run(job["id"]),
+                    "last_run": await store.last_run(job_id),
                 }
             )
         from .console.commands import effort_levels, model_choices

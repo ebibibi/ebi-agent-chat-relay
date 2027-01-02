@@ -7,6 +7,7 @@ status: accepted
 date: 2026-12-30
 decided_by: ai
 scope: repository
+amended_by: [ADR-0062]
 extends: [ADR-0027, ADR-0049]
 ---
 

@@ -667,9 +667,9 @@ class ConsoleServer:
         self.routines.register(app, API_PREFIX)
         ScheduleRoutes(self, lambda req: req[IDENTITY]).register(r, API_PREFIX)
         JobRoutes(self.jobs, lambda req: req[IDENTITY]).register(r, API_PREFIX)
-        AutomationConsoleRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
-            r, API_PREFIX
-        )
+        AutomationConsoleRoutes(
+            self._backend_settings, lambda req: req[IDENTITY], self.jobs
+        ).register(r, API_PREFIX)
         CompletionFollowupRoutes(self._backend_settings, lambda req: req[IDENTITY]).register(
             r, API_PREFIX
         )
