@@ -26,13 +26,17 @@ def test_every_job_runs_on_a_github_hosted_runner() -> None:
     """Anyone can open a pull request here, so no job may run on our own machines."""
     workflows = sorted((REPO_ROOT / ".github/workflows").glob("*.y*ml"))
     assert workflows
+    hosted = r"(ubuntu-(latest|\d\d\.\d\d)|macos-latest|windows-latest)"
+    # A matrix names its systems in an ``os:`` line, which is checked here as well.
+    allowed = re.compile(
+        rf"(runs-on: ({hosted}|\${{{{ matrix\.os }}}})|os: \[{hosted}(, {hosted})*\])(\s+#.*)?"
+    )
 
     elsewhere = [
         f"{path.name}: {line.strip()}"
         for path in workflows
         for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip().startswith("runs-on:")
-        and not re.match(r"runs-on: ubuntu-(latest|\d\d\.\d\d)(\s+#.*)?$", line.strip())
+        if line.strip().startswith(("runs-on:", "os:")) and not allowed.fullmatch(line.strip())
     ]
 
     assert elsewhere == []

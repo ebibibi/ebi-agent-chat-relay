@@ -43,7 +43,7 @@ def _scenario(tmp_path: Path) -> Path:
     )
     (root / "vault" / "logo.png").write_bytes(b"\x89PNG{{today}}")
     (root / "vault" / "01_Daily").mkdir()
-    (root / "vault" / "01_Daily" / "{{date:-1}}.md").write_text("# {{date:-1}}\n", encoding="utf-8")
+    (root / "vault" / "01_Daily" / "{{date-1}}.md").write_text("# {{date:-1}}\n", encoding="utf-8")
     (root / "scenario.toml").write_text(SCENARIO_TOML, encoding="utf-8")
     return root
 
@@ -54,6 +54,10 @@ class TestRenderText:
         assert (
             demo.render_text(text, TODAY) == "a 2026-10-18 b 2026-10-20 c 2026-10-17 d 2026-10-18"
         )
+
+    def test_without_the_colon_for_file_names(self) -> None:
+        assert demo.render_text("{{date-1}} {{date+2}}", TODAY) == "2026-10-17 2026-10-20"
+        assert demo.render_text("{{date}} {{date5}}", TODAY) == "{{date}} {{date5}}"
 
     def test_unknown_placeholders_stay(self) -> None:
         assert demo.render_text("{{project_name}}", TODAY) == "{{project_name}}"

@@ -56,7 +56,7 @@ agent by itself; `paused = false` makes one run on time.
 
 In vault files (and in item text) `{{today}}` and `{{date:+N}}` / `{{date:-N}}` become dates
 relative to the reset day. File names may carry them too, which is how a daily note is named
-after its day. Any other `{{...}}` is left alone.
+after its day; there, leave out the colon (`{{date-1}}.md`), which Windows does not allow. Any other `{{...}}` is left alone.
 
 Items are created through the Console API, so they pass the same validation as anything a person
 types, and the scenario keeps working when the database schema changes. The Console pins an item

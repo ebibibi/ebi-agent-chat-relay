@@ -197,6 +197,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0  # The test clones this checkout, which a shallow one does not allow.
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:

@@ -62,7 +62,7 @@ ITEM_FIELDS = (
     "workspace_path",
 )
 
-_PLACEHOLDER = re.compile(r"\{\{\s*(?:today|date:([+-]?\d+))\s*\}\}")
+_PLACEHOLDER = re.compile(r"\{\{\s*(?:today|date(?::|(?=[+-]))([+-]?\d+))\s*\}\}")
 _DUE = re.compile(r"^([+-]?\d+)(?:@(\d{1,2}):(\d{2}))?$")
 
 
